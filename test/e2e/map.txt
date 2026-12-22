@@ -383,7 +383,7 @@ web/src/app/netcheckview.ts     admin
 internal/server/netcheck.go     admin
 internal/netcheck/**            admin
 internal/server/songlookup*.go  admin import embed sources bulksources spotify
-internal/server/spotify*.go     spotify
+internal/server/spotify*.go     spotify buiten
 internal/store/spotify_slots.go spotify notify datarights
 internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
@@ -791,7 +791,7 @@ internal/store/lineup.go        jam
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
 internal/pot/**                 pot
 internal/pot/running*.go        pot wbw
-internal/store/settle.go        pot wbw notify
+internal/store/settle.go        pot wbw notify buiten
 web/src/app/potsettle.ts        pot
 web/src/app/potsettle.test.ts   NONE
 internal/server/pot.go          pot
@@ -2103,6 +2103,7 @@ internal/server/noticephrases.go     buiten
 internal/mail/**                     buiten
 web/src/app/releaseinfo.ts           buiten
 web/src/app/afspraak.ts              buiten
+web/src/app/spotify.ts               buiten
 
 # Naar de groepsapp (E11): Delen on a date, a set, a werklijst and a take; the app pages' link preview card.
 internal/server/appcard.go           buiten afspraak

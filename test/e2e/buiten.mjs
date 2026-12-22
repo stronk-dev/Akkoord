@@ -251,6 +251,40 @@ try {
     await A.go('/'); // a new document: the share sheet and clipboard captures come back
   }
 
+  // A set's Spotify playlist (E42): Anna saved the set to her Spotify and
+  // tapped Delen; the group chat gets the playlist's own name and link, the
+  // band's members open it in Spotify without a link of their own.
+  {
+    const keys = (await call(A, 'GET', '/api/admin/song-lookup')).j;
+    check((await call(A, 'PUT', '/api/admin/song-lookup', { rev: keys?.rev ?? 0, spotify_id: 'fakeclient0001', spotify_secret: 'fakesecret0001' })).status === 200, 'setup: the app\'s Spotify keys (stand-in)');
+    const sp = (await call(A, 'GET', '/api/admin/spotify')).j;
+    check((await call(A, 'PUT', '/api/admin/spotify', { rev: sp?.rev ?? 0, on: true })).status === 200, 'setup: Spotify koppelen per lid on');
+    const haven = (await call(A, 'POST', '/api/songs', { body: `Title: Havenlicht\nLink: https://open.spotify.com/track/1111111111AAAAAAAAAAAA\n\n[Couplet]\nC G\n${LYRIC[0]} op de pier\n` })).j;
+    const spSet = (await call(A, 'POST', '/api/setlists', { name: 'Havenset', items: [{ song: haven?.id }] })).j;
+    await A.go('/ik/instellingen#luisteren');
+    await A.until(`return !!document.querySelector('[data-sp=link]:not([disabled])')`, 8000);
+    await A.ev(`document.querySelector('[data-sp=link]').click()`);
+    check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('[data-sp-state=linked]')`, 12000), 'setup: Anna links her Spotify (stand-in consent)', await A.ev(`return location.href`));
+    await A.go('/setlijsten/' + spSet?.id);
+    await A.until(`return !!document.querySelector('.lhead [data-a=options]')`, 8000);
+    await A.click('.lhead [data-a=options]');
+    await A.until(`return !!document.querySelector('#lOptions [data-a=spotify]')`);
+    await A.click('#lOptions [data-a=spotify]');
+    await A.until(`return document.querySelector('dialog.spdlg[open] [data-sp-save]')`, 8000);
+    await A.click('dialog.spdlg [data-sp-save]');
+    const href = await A.until(`return document.querySelector('dialog.spdlg [data-sp-open]')?.href`, 10000);
+    check(/^https:\/\/open\.spotify\.com\/playlist\//.test(href || ''), 'Anna saved the set as a playlist in Spotify', href);
+    await A.ev(`window.__shared.length=0`);
+    await A.until(`return document.querySelector('dialog.spdlg [data-sp-delen]')?.offsetWidth>0`, 6000);
+    await A.click('dialog.spdlg [data-sp-delen]');
+    const spShared = await A.until(`return window.__shared[0]`, 6000);
+    const spLine = spShared ? shareLine(spShared) : '';
+    check(spShared?.share?.url === href && /Havenset/.test(spLine), 'the playlist share line: the name Anna saw and the playlist\'s own Spotify link', spShared);
+    check(!leaks(spLine, [...LYRIC, ...PRIVATE]).length && !spLine.includes(new URL(BASE).host), 'the playlist line carries no lyrics, member names or link into this server', spLine);
+    await A.ev(`document.querySelector('dialog.spdlg [data-sp-close]')?.click()`);
+    await A.go('/');
+  }
+
   // ---------- 3. the calendar entry ----------
   const feed = (await call(A, 'POST', '/api/planner/feed')).j;
   const cal = await fetchAs(BASE, feed?.path || '/cal/none.ics', 'Google-Calendar-Importer');
@@ -386,6 +420,40 @@ try {
     const ok = await fetch(new URL(runLinks[0], BASE), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', Origin: new URL(BASE).origin }, body: 'antwoord=kan', redirect: 'manual' });
     const larsRun = sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day IN ('${runDays[0]}','${runDays[1]}')`);
     check(ok.status === 200 && String(larsRun).trim() === '1', 'each date in the run mail answers only that date', [ok.status, larsRun]);
+  }
+
+  // Verrekenen by mail (E52): Anna paid the band's pizza for herself and Lars and
+  // settles up; Lars gets the band and a fixed line, never the amount, the
+  // description or a name, and the link opens the band's Pot with his transfer.
+  {
+    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'datum', 'wbw'], digest: false });
+    const anna = +sql("SELECT id FROM members WHERE display_name='Anna'");
+    const pizza = await call(A, 'POST', '/api/wbw/expenses', { description: 'Pizza Geheimpje', amount: 2468, payer: anna, mode: 'weights', parts: [anna, lars].map(member => ({ member, weight: 1 })) });
+    check(pizza.status === 201, 'setup: Anna paid € 24,68 of pizza for herself and Lars', pizza);
+    const potNow = (await call(A, 'GET', `/api/pot?year=${new Date().getFullYear()}`)).j;
+    const sug = potNow?.money?.suggestion ?? [];
+    check(sug.length === 1 && (await call(A, 'POST', '/api/pot/verrekenen', { transfers: sug })).status === 201, 'Anna sends the one transfer Verrekenen suggests', sug);
+    const settle = await mailTo('lars@', m => m.name > (runMail?.name || ask?.name || '') && /verrekent/.test(m.text), 20000);
+    check(!!settle, 'Lars gets a mail that the band settles up', mails().map(m => m.subject));
+    if (settle) {
+      check(!mailHeaderProblems(settle, BASE).length, 'the Verrekenen mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(settle, BASE));
+      check(!brandProblems(settle, BASE).length, 'the Verrekenen mail\'s HTML part has inline images only and no links elsewhere', brandProblems(settle, BASE));
+      check(settle.text.includes('Wolvenband verrekent: er staat een overboeking met jou klaar'), 'the mail names the band and the fixed line', settle.text.split('\n').slice(0, 6));
+      const all = settle.subject + settle.text + settle.html;
+      check(!leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']).length, 'the Verrekenen mail carries no amount, description or name', leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']));
+      const potLink = mailLinks(settle, BASE).find(u => /\/b\/[^/]+\/band\/pot$/.test(new URL(u).pathname));
+      check(!!potLink, 'the mail links to the band\'s Pot', mailLinks(settle, BASE));
+      if (potLink) {
+        await plain(L, potLink);
+        check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith('/band/pot')&&[...document.querySelectorAll('#potOpen li')].some(l=>/12,34/.test(l.textContent)&&l.textContent.includes('Anna'))`, 15000), 'signed in, the link opens the Pot with his transfer to Anna', await L.ev(`return location.pathname`));
+        const O = await newPage(BASE);
+        await O.size(390, 844);
+        await plain(O, potLink);
+        check(await O.until(`const d=document.getElementById('loginCard');return d?.open&&location.pathname===${JSON.stringify(new URL(potLink).pathname)}`, 10000), 'signed out, the Pot link asks to sign in and keeps the page', await O.ev(`return location.pathname`));
+        check(!leaks(await O.ev(`return document.body.innerText`), ['Geheimpje', 'Pizza', '12,34']).length, 'signed out, nothing of the money shows behind the sign-in');
+        await O.closeTab();
+      }
+    }
   }
 
   // ---------- 5. brief and lesson links: the set without lyrics ----------

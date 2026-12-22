@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Batches 61 and 63 migrations are 0210 `playlist_shared` and 0211 `settlements`.
+- Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
+  Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a
+  fixed line, no amount, description or name; the link opens the Pot). Its server runs with `-fake-spotify`.
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
@@ -24,7 +28,6 @@ What bands see in the app is not listed here.
   from `GET /api/band/overzicht` and from the release view. The audio routes
   count nothing and `release_plays` (0128) stays in the schema, unwritten and
   unread, until a count of one real listen per person is built (DESIGN §7.0.5).
-
 - Spotify access tier: `PUT /api/admin/spotify` takes `tier` (`""` Persoonlijk, `business`); `GET` returns `tier`, `tier_at`, `refused` (name, reason, date) and `owner_lapsed_at`. Business lifts the seat cap, `GET /api/spotify` answers `tier` instead of `seats`, `POST /api/spotify/slot` answers 409, and choosing it completes open place requests. Refusals are kept as `server_settings` keys `spotify_refused:<account>` and `spotify_owner_lapsed`; no migration.
 - Spotify Connect device picker: `GET /api/spotify/player/devices` lists the member's own open Spotify apps live (`{devices: [{id, name, type, active, restricted}]}`, nothing stored) and `PUT /api/spotify/player/transfer {device_id, play}` moves playback there (Transfer Playback). Both need the whole-songs consent already granted; no new scope. A picked device that went away (`Device not found`) answers `409 {device}` like no active device. `-fake-spotify` gains `POST /fake-spotify/player?devices=id:name:Type,…` and `?cmd=broken&n=` (500s) for test instances.
 - Deel met de band: migration 0210 `playlist_shared` adds `provider_playlists.shared_at`. `POST /api/spotify/playlist/share {id, shared}` puts the member's own set playlist on the set or takes it off (no Spotify call; `409 {none}` without a saved playlist); `GET /api/spotify/playlist/shared?id=N` lists the playlists current members shared on the set for every member, linked or not, with `stale` derived from the set's tracks now. The share goes with the playlist row (unlink, ended link, deletion, feature off). The data export lists `shared_at`.
@@ -60,11 +63,9 @@ What bands see in the app is not listed here.
   *Dit apparaat* is the group *App en offline* (`#dit-apparaat`). The avatar
   menu lists every Ik tab and the four settings tabs. No migration, no API
   change.
-
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
-
 - Answer a date ask from the notice (E13, band leader's decision, 22 Dec 2026; DESIGN §10.8, §10.15). An availability reminder's alert carries `answer` (`api`, `day`, `part`, `actions` kan/niet, `done`, `other`); `web/sw.js` shows the two as notification actions and answers with `PUT /api/b/{band}/planner/availability` on the device's own session, falling back to opening the day. A date ask in a notice mail carries two single-use links, `GET /m/a/{token}` (the question, one button; changes nothing) and `POST /m/a/{token}` (same origin: records the member's own answer, offers *Toch anders*), bound to the member, day part and answer, expiring at the appointment, never a sign-in, rate-limited like the other link pages. Migration `0202_answer_links.sql` (`answer_links`, hashes only; swept a day after expiry). New notice kind `datum` for push and mail (a date ask), on by default for new devices and addresses; migration `0203_date_ask_default.sql` adds it to mail addresses and push subscriptions still at the old default. Creating an appointment (`POST /api/planner/events`; a weekly series: its first date) now sends the date ask itself through `store.Remind`, which counts as that day's Herinner. Date asks from one sender in one band within 10 minutes of each other go out as one push and one mail ("N nieuwe datums: kun je?", `askbundle.go`); the mail lists each date with its own answer links.
 - An answer filled in for a bandmate tells them in the bell, and may fill over a weekly answer for one date (E12, band leader's decisions, 22 Dec 2026; UX §4ay, DESIGN §7.0.1). New notice kind `invullen` (the notices CHECK widens with migration `0201_availability_via`): "Sam vulde voor je in: kan, do 14 jan avond", one per date and day part, only for the member, never pushed or mailed, gone once the answer is theirs; it opens their Kom je?. `SetAvailabilityFor` now accepts a date whose row came from a weekly answer (weekly=1), for that date only; clearing it restores the weekly answer, and an own dated answer still returns 409. Go `TestAvailabilityForNoticeAndWeekly`; e2e `availability.mjs`, `compleet.mjs`.
 - `PUT /api/planner/availability` takes an optional `for` (a member id): a
@@ -218,26 +219,19 @@ What bands see in the app is not listed here.
   The signed-in audience preview and public page proposal endpoints use the
   same eligibility rules as publication. Preview links and public assets check
   the current release and source on each request.
-
 - Migration 0194 restores legacy backing vocals on standing and event line-ups. A required vocal part can be selected explicitly for a particular song.
 - Public streams and replays expose read-only chat to visitors. Posting requires an account. Recording visibility remains independent of release scheduling and publication.
-
 - `akkoord preview-band [-sha256 HEX] bundle.zip` checks experimental v2 transfer fixtures offline. The current band download is a readable export and lacks the transfer manifest. The preview opens no target database and cannot import data.
-
 - Optional [verified updates](../deploy/UPDATES.md) use operator-pinned artifacts, a designated administrator, quiet windows and per-role recovery. The installed `admin update` command records permissions and receipts. No new public listener or automatic download.
 - Migration 0193 adds standing crew access. Each gig requires an explicit grant for the stage plan and aggregate equipment counts. Confirmed tasks still govern contacts and selected media.
-
 - Lesson links preserve recording positions after removal and recheck the recording origin and lesson consent at playback.
 - Member notices, push and account mail follow the recipient’s explicit language setting. Automatic, unknown and unset preferences fall back to Dutch for delivery. The band chronicle now includes display arguments alongside its original fallback text.
-
 - Migration 0190 adds revocable organiser agreements on direct bookings. Only signed-in band members can prepare the title and composer list.
 - Migration 0191 links an optional stand-in fee to the invitation. Choosing a player prepares a proposal for the band fund.
 - Migration 0192 adds private room choices and a single cost reference per rehearsal. Only test fixtures populate the empty pilot table.
-
 - Band exports include room needs and the band’s default needs profile in `index.json`.
 - `make release-prepare` stages the version for review. `make release-reviewed` checks the approved master commit, its sign-off and tag collisions before creating a local annotated tag.
 - Main navigation recalls section choices on the device per account and membership. Explicit routes retain their own destination. Legacy band-prefixed musician links now redirect to the public page, subject to its normal visibility checks.
-
 - Landing page and README: *Geen diensten van buiten nodig* says the app works on one server, and *Groeit mee als je wilt* names the scaling path (own machines, any S3 store, FrameWorks for video and live, each self-hosted or as a service). Rule 5 separates services of others from infrastructure the operator chooses.
 - Migration 0187 preserves the plan list order. After the grace period, a band moves to the preceding plan. Review the order under Beheer → Plannen before the next expiration.
 - Migration 0188 retains active crew assignments on a rescheduled gig and notifies the helpers. Cancellation, conversion and expiry still end access.
