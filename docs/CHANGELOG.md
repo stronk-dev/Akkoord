@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The address for machines: `-machines-advertise` (`AKKOORD_MACHINES_ADVERTISE`)
+  or Beheer → Machines → *Adres voor machines* (`PUT /api/admin/machines/advertise
+  {addrs}`, audited as `machines_advertise`; 409 when the flag fixed it) sets
+  the private address join codes and the listener certificate carry when it
+  is not where the listener binds, so an app in Docker links a machine on
+  another host through a published port without `network_mode: host`. Same
+  limits as `-machines-listen`; a bare ip takes the listener's port.
+  `GET /api/admin/machines`, `/overview` and `/reach` add `bound` and
+  `advertise {addrs, fixed, container}`; reach rows carry `advertised`. New
+  server settings `machines_advertise` and `machines_advertise_fixed`; no
+  migration.
 - A machine on another network. `akkoord machine -check` dials the app's
   machine listener with the join code (left unused) or the saved link and
   prints one line per address; it announces itself on the listener's new

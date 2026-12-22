@@ -89,6 +89,7 @@ var adminRoutes = []string{
 	// machines.go
 	"GET /api/admin/machines", "GET /api/admin/machines/overview", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
 	"GET /api/admin/machines/reach", "GET /api/admin/machine-checks/{check}", // machinereach.go
+	"PUT /api/admin/machines/advertise", // machineadvertise.go
 	"GET /api/admin/video-placement", "PUT /api/admin/video-placement", "PUT /api/admin/machines/{id}/status-account", "PUT /api/admin/machines/{id}/folders", "PUT /api/admin/machines/{id}/duties", "PUT /api/admin/machines/{id}/recordings", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
@@ -140,7 +141,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/secret-links":    s.adminSecretCaps,
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
-		"GET /api/admin/machines/reach": s.adminMachinesReach, "GET /api/admin/machine-checks/{check}": s.adminMachineCodeCheck,
+		"GET /api/admin/machines/reach": s.adminMachinesReach, "GET /api/admin/machine-checks/{check}": s.adminMachineCodeCheck, "PUT /api/admin/machines/advertise": s.adminMachineAdvertise,
 		"GET /api/admin/video-placement": s.adminVideoPlacement, "PUT /api/admin/video-placement": s.adminVideoPlacement,
 		"PUT /api/admin/machines/{id}/status-account": s.adminMachineReader, "PUT /api/admin/machines/{id}/folders": s.adminMachineFolder, "PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "PUT /api/admin/machines/{id}/recordings": s.adminMachineRecordings, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
 	}

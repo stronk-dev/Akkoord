@@ -49,3 +49,27 @@ func TestParseListenTailnet(t *testing.T) {
 		t.Fatal("Shared")
 	}
 }
+
+// The advertised address (a Docker app behind a published port) follows the
+// listener's limits: private, loopback or link-local, never the shared
+// Tailscale IPv4 range; a bare address takes the listener's port.
+func TestParseAdvertise(t *testing.T) {
+	got, err := ParseAdvertise("10.0.0.5, [fd7a:115c:a1e0::1]:42091", 42090)
+	if err != nil || len(got) != 2 || got[0].String() != "10.0.0.5:42090" || got[1].String() != "[fd7a:115c:a1e0::1]:42091" {
+		t.Fatalf("advertise: %v %v", got, err)
+	}
+	if got, err := ParseAdvertise("192.168.1.10", 0); err != nil || got[0].Port() != 0 {
+		t.Fatalf("a bare address before the listener is known keeps port 0: %v %v", got, err)
+	}
+	if _, err := ParseAdvertise("100.101.102.103:42090", 42090); err == nil || !strings.Contains(err.Error(), "fd7a:115c:a1e0") {
+		t.Fatalf("CGNAT accepted or unexplained: %v", err)
+	}
+	for _, bad := range []string{"0.0.0.0:42090", "203.0.113.5", "[2001:db8::1]:42090", "[::]:42090", "akkoord.example:42090", "[fe80::1%eth0]:42090"} {
+		if _, err := ParseAdvertise(bad, 42090); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+	if got, err := ParseAdvertise(" ", 42090); err != nil || len(got) != 0 {
+		t.Fatalf("empty: %v %v", got, err)
+	}
+}

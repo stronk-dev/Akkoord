@@ -3890,6 +3890,22 @@ which stays valid. When the check arrives the block says *Test gehoord om
 14:02 vanaf 10.8.0.2 via 10.8.0.1:42090*. Nothing heard and the test says
 `fail`: the recipe in deploy/machine/README.md, *On another network*.
 
+**J1c. An app in Docker, a machine on another host (persona R19; E66
+follow-up).** Under the listener line, *Adres voor machines: het adres van
+de koppelpoort zelf* opens to say where the listener binds (in a container:
+the container's address, which another host cannot reach), how to publish
+the port on a private host address, the limits and that linked machines
+keep their own code's address. In a container without one it is open with
+"alleen een machine in hetzelfde Docker-netwerk kan nu koppelen". The
+operator enters `10.8.0.1:42090` → *Opslaan* → the summary and the listener
+line name it; a Tailscale IPv4 address is refused with the tailnet IPv6
+pointer, a public address or a name as not allowed. *Machine toevoegen*
+then lists that address as *adres voor machines*; the machine's test passes
+on it and *Test gehoord … via* names the container address. *Wissen* goes
+back. With `-machines-advertise` the section shows it as fixed, without a
+field. Nobody maintains it: a stale address shows in the summary and the
+test on the machine says `fail`; nothing changes by itself.
+
 **J2. Adding a GPU box.** *Machine toevoegen* → name *gpu-doos* → code and
 the install lines (unchanged). When gpu-doos reports in, the dialog shows
 what it can do and one button, *Naar gpu-doos*. That closes the dialog and

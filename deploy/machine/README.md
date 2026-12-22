@@ -244,11 +244,42 @@ listen there:
 ```
 
 Then add `--network <project>_akkoord` to the dialog's `docker run` line
-(`docker network ls` shows the name). The listener binds the container's
-own address: a machine on another host cannot reach an app container
-through a published port, because the code carries the address the
-listener has inside the container. For that, run the app container with
-`network_mode: host` and use a LAN, WireGuard or Tailscale address above.
+(`docker network ls` shows the name).
+
+### App in Docker, machine on another host
+
+The listener binds the container's own address, which a machine on another
+host cannot reach. Publish the port on a private address of the Docker host
+(its LAN, WireGuard or tailnet IPv6 address, never `0.0.0.0` or a public
+one) and tell Akkoord that address: the **address for machines**. New join
+codes and the listener's certificate carry it instead of the container's.
+No `network_mode: host` needed.
+
+```yaml
+  akkoord:
+    ports:
+      - "10.8.0.1:42090:42090"          # the host's WireGuard address
+    environment:
+      AKKOORD_MACHINES_LISTEN: 172.30.80.3:42090
+      AKKOORD_MACHINES_ADVERTISE: 10.8.0.1:42090
+    networks:
+      akkoord:
+        ipv4_address: 172.30.80.3
+```
+
+Set it in **Beheer → Machines → Adres voor machines** instead of
+`AKKOORD_MACHINES_ADVERTISE` (`-machines-advertise`) when you prefer; the
+flag wins and Beheer then shows it as fixed. A bare address takes the
+listener's port. The same limits as the listener apply (loopback, private
+or link-local; Tailscale's `100.64.0.0/10` is refused, use the tailnet's
+IPv6 address). Machines already linked keep the address from their own
+code: when the address changes, give them a new code. Machine toevoegen's
+reachability block then lists the address for machines; from inside the
+container it may not answer (*antwoordt hier niet*) while the machine
+reaches it, so the `-check` line on the machine is the test that counts.
+For a tailnet IPv6 address, Docker needs IPv6 on its bridge or publish
+through the host's IPv6 (`enable_ipv6` in the daemon), or keep
+`network_mode: host`.
 
 ## Granting disk space to Beheer
 

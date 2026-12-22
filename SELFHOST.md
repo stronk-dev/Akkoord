@@ -50,6 +50,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
 | `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
 | `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`; a machine on another network over a LAN, WireGuard or Tailscale: [On another network](deploy/machine/README.md#on-another-network)). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
+| `-machines-advertise` | `$AKKOORD_MACHINES_ADVERTISE`, off | The address machines dial when it is not the listener's own: an app in Docker behind a port published on a private host address (comma-separated ip[:port]; a bare ip takes the listener's port; the same limits as `-machines-listen`). Join codes and the listener certificate carry it. Fixes Beheer → Machines → *Adres voor machines*. [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host). |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
 | `-recording-reserve-mib` | `$AKKOORD_RECORDING_RESERVE_MIB` or 256 | Keep this many MiB free on the local recordings volume. Use a positive whole number. An explicit flag takes precedence. |
 | `-media` | `media/` next to the database | Session photos and videos. |
@@ -209,6 +210,10 @@ Stop if the replica is missing or the restore fails. Verify the restored databas
 `litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
 
 Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
+
+#### Linking machines to an app in Docker
+
+The [machine listener](deploy/machine/README.md) binds the container's own address. For a machine container on the same host, give the app a fixed address on the compose network and listen there. For a machine on another host, publish the listener's port on a private address of the Docker host (LAN, WireGuard or tailnet IPv6; never `0.0.0.0` or a public address) and set that address as the **address for machines**, in Beheer → Machines or with `AKKOORD_MACHINES_ADVERTISE`; join codes and the listener certificate then carry it. `network_mode: host` is not needed. The commented `AKKOORD_MACHINES_*` lines in compose.yaml and [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host) show both.
 
 #### Upgrading the container
 

@@ -24,10 +24,14 @@
 // machine image's own ENTRYPOINT (Dockerfile) with its env, volumes and
 // arguments, and offers the folder in Beheer. The dialog's reachability
 // test (E66) runs from the same image with the code and the dialog hears
-// it before the machine enrolls. 1440 and 390 px.
+// it before the machine enrolls. An app in Docker (E66 follow-up): the
+// address for machines in Beheer (a published port on a private host
+// address) is what new codes carry; a Tailscale IPv4 or public address is
+// refused; a machine checks and enrolls through it. 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -486,5 +490,64 @@ try {
   await p.click('#admMachineDlg [data-close]');
   check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('NAS van Kim')&&c.dataset.status==='connected')`, 10000), 'the NAS card is connected');
   await fits(p, 'with the NAS');
+  // ---- The address for machines (E66 follow-up): an app in Docker ----
+  // The listener binds inside the container; the operator publishes its
+  // port on a private host address (a forwarder stands in for Docker's
+  // published port, on another loopback address where the host has one)
+  // and enters that address in Beheer. New codes and the listener's
+  // certificate carry it; a machine checks and enrolls through it.
+  const listenAt = sql(`SELECT value FROM server_settings WHERE key='machines_listen'`).split(',')[0];
+  const [lhost, lport] = [listenAt.slice(0, listenAt.lastIndexOf(':')), +listenAt.slice(listenAt.lastIndexOf(':') + 1)];
+  const published = await new Promise(res => {
+    const srv = net.createServer(c => { const up = net.connect(lport, lhost); c.pipe(up); up.pipe(c); c.on('error', () => up.destroy()); up.on('error', () => c.destroy()) });
+    fakes.push({ stop: () => srv.close() });
+    const at = h => srv.listen(0, h, () => res(`${h}:${srv.address().port}`));
+    srv.once('error', () => { srv.removeAllListeners('error'); at('127.0.0.1') });
+    at('127.0.0.2');
+  });
+  const adv = `${linked} [data-advertise]`;
+  check(await p.until(`return !!document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')`), 'Machines shows the address for machines, none set', await p.ev(`return document.querySelector('${linked} [data-listener]')?.innerHTML`));
+  await p.ev(`document.querySelector('${adv}').open=true`);
+  check(await p.ev(`const d=document.querySelector('${adv}');return d.textContent.includes('${listenAt}')&&d.textContent.includes('compose.yaml')&&d.textContent.includes('Tailscale-IPv4')&&d.textContent.includes('nieuwe code')`),
+    'it says where the listener binds, how to publish the port, the limits and what linked machines keep');
+  const saveAdv = async v => { await p.type(`${adv} [name=advertise]`, v); await p.click(`${adv} [data-advertise-save]`) };
+  await saveAdv('100.101.102.103:42090');
+  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('fd7a:115c:a1e0')&&document.querySelector('${adv} [name=advertise]').getAttribute('aria-invalid')==='true'`),
+    'a Tailscale IPv4 address is refused with the tailnet IPv6 pointer');
+  await saveAdv('203.0.113.5');
+  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('openbaar adres')`), 'a public address is refused');
+  check(sql(`SELECT count(*) FROM server_settings WHERE key='machines_advertise' AND value<>''`) === '0', 'nothing refused is kept');
+  await saveAdv(published);
+  check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('${published}')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${published}')`, 10000),
+    'saved: the summary and the listener line name the published address');
+  check(await p.ev(`return document.querySelector('${adv}').open`), 'the section stays open after saving');
+  await fits(p, 'with the address for machines');
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${adv}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-advertise-${w}.png`) }
+  await p.size(1440, 900);
+
+  await p.click(`${linked} [data-machine-add]`);
+  await p.until(`return !!document.querySelector('#admMachineDlg[open] [name=name]')`);
+  await p.type('#admMachineDlg [name=name]', 'Kast op zolder');
+  await p.click('#admMachineDlg [data-make]');
+  const kastCode = await p.until(`return document.querySelector('#admMachineDlg [data-copy-text=code]')?.textContent`);
+  check(await p.until(`const li=document.querySelector('#admMachineDlg [data-reach-addrs] li[data-addr="${published}"]');return !!li&&li.dataset.ok==='1'&&li.textContent.includes('adres voor machines')&&
+      document.querySelectorAll('#admMachineDlg [data-reach-addrs] li').length===1`, 10000),
+    'the reachability block lists only the published address, which answers', await p.ev(`return document.querySelector('#admMachineDlg [data-reach]')?.textContent`));
+  const kastProbe = fromImage(await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=check]')?.textContent`));
+  const kastProbed = await new Promise(res => kastProbe.proc.on('exit', c => res(c)));
+  check(kastProbed === 0 && kastProbe.log.includes(`ok   ${published}: reached the app`) && !kastProbe.log.includes('ok   ' + listenAt) && !kastProbe.log.includes(kastCode),
+    'the check dials the published address only and passes the listener certificate there', kastProbe.log);
+  check(await p.until(`const h=document.querySelector('#admMachineDlg [data-heard]');return h?.dataset.heardFrom&&h.textContent.includes('${listenAt}')`, 10000), 'the dialog hears it, via the address inside');
+  const kast = machine(kastCode);
+  check(await p.until(`return document.querySelector('#admMachineDlg [data-wait]')?.hasAttribute('data-linked')`, 25000), 'the machine enrolls through the published port', kast.log);
+  await p.click('#admMachineDlg [data-close]');
+  check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('Kast op zolder')&&c.dataset.status==='connected')`, 10000), 'its card is connected');
+
+  // Wissen: new codes carry the listener's own address again; it is audited.
+  await p.ev(`document.querySelector('${adv}').open=true`);
+  await p.click(`${adv} [data-advertise-clear]`);
+  check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${listenAt}')`, 10000), 'Wissen goes back to the listener address');
+  check(sql(`SELECT count(*) FROM admin_log WHERE action='machines_advertise'`) === '2', 'saving and clearing are in the audit log');
+  check(!kast.log.includes(kastCode), 'the machine never logs the code');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }

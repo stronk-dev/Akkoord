@@ -5,7 +5,7 @@ package server
 // keeps to loopback, private and link-local addresses (AGENTS rule 5).
 // Machine toevoegen tests it from both ends before a code is used:
 //
-//	GET  /api/admin/machines/reach          each listener address: its kind, its interface, whether it answers here
+//	GET  /api/admin/machines/reach          each address a code carries: its kind, its interface, whether it answers here
 //	GET  /api/admin/machine-checks/{check}  a code by its check id: name, still open, the last -check heard
 //	POST /m/v1/reach {secret}               `akkoord machine -check` announces itself (listener; enrolls nothing)
 //
@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -93,6 +94,10 @@ type listenAddr struct {
 	Iface string `json:"iface"` // the interface holding it, "" when unknown
 	OK    bool   `json:"ok"`    // the listener answers here with this app's certificate
 	Why   string `json:"why,omitempty"`
+	// Advertised: the address for machines (machineadvertise.go), not one
+	// the listener binds; from inside a container it may not answer here
+	// while a machine on the host's network reaches it.
+	Advertised bool `json:"advertised,omitempty"`
 }
 
 // adminMachinesReach dials each listener address from the app itself: the
@@ -110,21 +115,23 @@ func (s *server) adminMachinesReach(w http.ResponseWriter, r *http.Request) {
 	out := []listenAddr{}
 	if l != nil && l.ca != nil {
 		pin := machine.Fingerprint(l.ca.Cert)
-		res := make([]listenAddr, len(l.addrs))
+		addrs := l.codeAddrs()
+		adv := !slices.Equal(addrs, l.addrs)
+		res := make([]listenAddr, len(addrs))
 		var wg sync.WaitGroup
-		for i, a := range l.addrs {
+		for i, a := range addrs {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				iface := machine.Interface(a.Addr())
 				d := machine.Dial(r.Context(), a, pin, nil, 2*time.Second, s.now)
-				res[i] = listenAddr{Addr: a.String(), Kind: machine.Kind(a.Addr(), iface), Iface: iface, OK: d.OK, Why: d.Why}
+				res[i] = listenAddr{Addr: a.String(), Kind: machine.Kind(a.Addr(), iface), Iface: iface, OK: d.OK, Why: d.Why, Advertised: adv}
 			}()
 		}
 		wg.Wait()
 		out = res
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "addrs": out})
+	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "addrs": out, "bound": l.boundView(), "advertise": l.advertiseView()})
 }
 
 // adminMachineCodeCheck is a code by its check id (its secret's hash, from

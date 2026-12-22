@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -51,6 +52,7 @@ type machineLink struct {
 	s       *server
 	ca      *machine.CA
 	addrs   []netip.AddrPort // as bound (port 0 resolved)
+	adv     advertised       // the address for machines (machineadvertise.go)
 	err     string           // why the listener is not open
 	servers []*http.Server
 	limits  *attempts
@@ -60,6 +62,7 @@ type machineLink struct {
 
 	mu     sync.Mutex
 	cert   *tls.Certificate
+	certIP string // the addresses cert names
 	conns  map[net.Conn]string
 	byID   map[string]map[net.Conn]bool
 	hubs   map[string]*vaultlink.Hub // objects lanes by machine id
@@ -90,7 +93,7 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 	if ttl > machine.MaxCodeTTL {
 		return "", "", 0, errors.New("a join code lasts at most 24 hours")
 	}
-	addrs := st.MachinesListen(ctx)
+	addrs := st.MachineCodeAddrs(ctx)
 	if len(addrs) == 0 {
 		return "", "", 0, errMachinesOff
 	}
@@ -144,6 +147,7 @@ func (s *server) startMachines() {
 	if err := s.st.SetMachinesListen(ctx, l.addrs); err != nil {
 		slog.Error("machine listener: recording its addresses failed", "err", err)
 	}
+	l.loadAdvertise(ctx)
 	if len(lns) == 0 {
 		return
 	}
@@ -209,12 +213,14 @@ func (l *machineLink) listenerCert(*tls.ClientHelloInfo) (*tls.Certificate, erro
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.s.now()
-	if l.cert == nil || l.cert.Leaf.NotAfter.Sub(now) < 7*24*time.Hour {
-		c, err := l.ca.ListenerCert(l.addrs, now)
+	names := l.certAddrs()
+	key := fmt.Sprint(names)
+	if l.cert == nil || l.certIP != key || l.cert.Leaf.NotAfter.Sub(now) < 7*24*time.Hour {
+		c, err := l.ca.ListenerCert(names, now)
 		if err != nil {
 			return nil, err
 		}
-		l.cert = c
+		l.cert, l.certIP = c, key
 	}
 	return l.cert, nil
 }
@@ -507,9 +513,7 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 	state := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
-		for _, a := range l.addrs {
-			listen = append(listen, a.String())
-		}
+		listen = l.listenView()
 		state = "on"
 		if l.err != "" && len(l.addrs) == 0 {
 			state = "failed"
@@ -538,8 +542,8 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 	}
 	// What this server can take: whether recordings may live on a machine.
 	storage := s.vault != nil && s.vault.storage != nil
-	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "machines": out, "storage": storage,
-		"catalogue": s.catalogueWhere(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(),
+		"machines": out, "storage": storage, "catalogue": s.catalogueWhere(r.Context())})
 }
 
 func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
@@ -570,7 +574,7 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		// listener on loopback or IPv6 alone (a tailnet) needs the host's
 		// network in the docker run line (machinereach.go).
 		loopback, hostNet := true, true
-		for _, a := range s.machines.addrs {
+		for _, a := range s.machines.codeAddrs() {
 			loopback = loopback && a.Addr().IsLoopback()
 			hostNet = hostNet && (a.Addr().IsLoopback() || a.Addr().Is6())
 		}

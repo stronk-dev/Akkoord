@@ -18,7 +18,7 @@ import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyTex
 import type { PlacementReport } from './adminworkers.ts';
 import { typical } from './adminruns.ts';
 import { binaryLine, dockerLine, folderOK, type InstallFrom } from './machineinstall.ts';
-import { mountReach, reachBinaryRoute, reachCSS, reachHTML } from './machinereach.ts';
+import { mountReach, reachBinaryRoute, reachCSS, reachHTML, advertiseCSS, advertiseHTML, bindAdvertise } from './machinereach.ts';
 
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Pool { id:string; classes:string[]; path:string; free:number; total:number; ok:boolean; reason?:string }
@@ -27,7 +27,7 @@ interface Space { id:string; mount:string; fs:string; total:number; free:number;
 interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
-export const linkedCSS=`${videoCSS}${reachCSS}
+export const linkedCSS=`${videoCSS}${reachCSS}${advertiseCSS}
 [data-move-steps]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 [data-move-steps] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
 [data-move-steps] p{margin:4px 0}
@@ -493,10 +493,14 @@ export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHo
   const s=summaryText(o);
   summary.dataset.level=s.level;
   summary.querySelector('span')!.textContent=s.text;
-  root.querySelector<HTMLElement>('[data-listener]')!.innerHTML=o.listener==='off'
+  // Redrawn only when it changed: the address being typed survives a poll.
+  const listener=root.querySelector<HTMLElement>('[data-listener]')!, lkey=JSON.stringify([o.listener,o.listen,o.bound,o.advertise]);
+  const relisten=listener.dataset.key!==lkey;
+  if(relisten){listener.dataset.key=lkey; listener.innerHTML=o.listener==='off'
     ?`<p class="small admworkerhint" data-machines-off>${uiText('uiBeheer.koppelenStaatUitAdres',{env:'<code>AKKOORD_MACHINES_LISTEN</code>',flag:'<code>-machines-listen</code>',addr:'<code>127.0.0.1:42090</code>'})}</p>`
     :o.listener==='failed'?`<p class="small admworkerhint warn" role="alert">${uiText('uiBeheer.deKoppelpoortKonNietOpen')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.enHetServerlog')}</p>`
-    :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>`;
+    :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>${advertiseHTML(o)}`;
+    bindAdvertise(listener,adm,async()=>{ await drawMachineCards(root,adm,hooks); hooks.changed() })}
   const live=o.machines.filter(m=>m.state!=='revoked'), gone=o.machines.filter(m=>m.state==='revoked');
   const ov=root.querySelector<HTMLDetailsElement>('#admOverview')!;
   const first=ov.hidden;
