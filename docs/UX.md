@@ -159,7 +159,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
 | 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Band → Spullen |
 | 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`); outsiders get one gig link `/optreden/{token}` (old `/podiumplan/{token}` links redirect) |
-| 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
+| 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Geld (was Pot); Ik → Geld (per band your stand, then Wie betaalde wat); the gig's *Gage en kosten*; Vandaag's *Geld* line after a gig (I09) |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
 | 9. Wisselen en stoppen | Vertrek and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
@@ -182,7 +182,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `leider-direct-terms`, `lid-organiser-set`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
   `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
-- **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
+- **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `leider-afrekenen`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
@@ -196,8 +196,8 @@ engineer*, *After a death* 1.
 **Rules.**
 - **Actions on people live in Band → Leden**; Vandaag only lists them
   (§4ad). Band → Overzicht reads, it never acts.
-- **The band's money is a ledger, never a payment** (SOCIAL §7). Pot is the
-  band's; Wie betaalde wat is the person's, across bands.
+- **The band's money is a ledger, never a payment** (SOCIAL §7). Band → Geld
+  (the pot) is the band's; Ik → Geld is the person's, per band and across bands (I09).
 - **A departing member chooses what stays.** Vertrek, oud-lid, In
   memoriam and resting keep history and the export (DESIGN §10.2).
 - **Gig access follows the role.** A one-off helper sees the assigned task.
@@ -4248,8 +4248,8 @@ line or a link to the home, never a second copy.
 | lid, invaller | What should I practise? | **Oefenen** (*Leren voor {gig}* at the top with a tick box per song, then the werklijst; Leden keeps the band's overview: decided, C9) | Vandaag → *Leren voor {gig}* tile (ticks) and *Oefenen* tile (names); the bell when a lid puts songs on the list |
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
-| lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* (the first tile, on a phone above the section rows; U99b) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig with a set this week, which opens the tile. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
-| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer) | the bar badge (count); Vandaag → *Straks* ("nog jouw antwoord") and *Begin hier* (a row); Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26*; notices open the day (U99a) |
+| lid, invaller | Is the band ready for the gig? | **the gig's page** → *Klaar voor …?* (the first block on Vóór: set learnt, who comes, crew, gear; I09) | Vandaag → *Straks*: one line "Klaar voor vrijdag? 12 van 14 ›" for a gig this week; Band → Overzicht: one line "Volgende optreden: za 26 · 9 van 12 klaar ›". Both open the gig's page. Oefenen's ring answers another question ("Jij: 2 van 7 afgevinkt") |
+| lid, invaller | Kom je? Which days still need my answer? | **the day sheet** → *Kom je?* (on top at every width; *Volgende ›* after an answer; *Meer dagen tegelijk* at its foot) | the bar badge (count); Vandaag → *Straks*: one question line "Kom je? do 24 · Repetitie ›" that opens the day sheet over Vandaag (Begin hier no longer asks it); the appointment page: one line "Jij: kan · 4 van 5 komen ›"; Agenda → *Komend* and *Maand*: one line *Nog jouw antwoord: do 24, za 26* (*Alles klopt nog* once, on top of Komend); notices open the day sheet, a push has *Kan* and *Kan niet*; a chat card answers in place and has *Wie komt ›* (I09) |
 | band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
@@ -4259,15 +4259,15 @@ line or a link to the home, never a second copy.
 | lid | Who is in the band, and who plays what? | **Band → Leden** | Band's *Leden* tile (faces) |
 | lid | What did the band do this year? | **Band → Statistiek** | Band's *Dit jaar* tile |
 | lid | What is our history? | **Band → Overzicht** → *Kroniek* | — |
-| anyone | Who paid for the van? Do I owe anyone? | **Ik → Wie betaalde wat** (and the event's *Kosten*) | Ik's *Geld* tile (your balance); Vandaag row for *Klopt dit?* |
-| lid, invaller | How is the band's money split? | **Band → Pot** | — |
+| anyone | Who paid for the van? Do I owe anyone? | **Ik → Geld**: per band your stand (a tap opens that band's Geld), then Wie betaalde wat for what falls outside a band (`/ik/wiebetaaldwat` lands there; I09) | Ik's *Geld* tile (your balance); Vandaag → *Straks*: one *Geld* line after a gig while your balance is open; Vandaag row for *Klopt dit?* |
+| lid, invaller | How is the band's money split? | **Band → Geld** (`/band/geld`; `/band/pot` lands there; I09) | the gig page's *Gage en kosten* (that gig's lines, *In Geld ›*) |
 | anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen instellen** | a link at the foot of the bell |
 | anyone | Is my account safe? Can I get in on a new phone? | **Ik → Instellingen → Account** | Ik's account line; Vandaag row while something is missing |
 | anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band); Vandaag → Te doen *Kies je rollen in {band}* while a lid or invaller of under 30 days has none |
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
 | invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there, and to the next event's setlist (*Setlijst · {name}*) |
 | aanhang | When do they play next? | **Vandaag** (aanhang start page) → *Optredens* | Agenda (`/agenda`, the full list) |
-| aanhang, lid, invaller | Is there anything new to hear? | **Opnames** (takes *Voor aanhang* for aanhang) | Vandaag → *Wat heb ik gemist?* for players, *Nieuw om te horen* for aanhang |
+| aanhang, lid, invaller | Is there anything new to hear? Where is the recording of Thursday? | **the evening** (the appointment on *Erna*: its takes, photos and videos; I09). **Opnames** stays the library for "that song" and search, with one line *Laatste avond: do 18 dec ›* on top and a *Video's* view (Band → Video's folded) | Vandaag → *Net geweest* (three days after an evening with recordings) and *Wat heb ik gemist?* for players, *Nieuw om te horen* for aanhang (to the evening); a song's recordings show "do 18 dec ›" to the evening; old session links land on the evening |
 | aanhang | Did I say I'm coming? A task I took? | **Vandaag** → *Te doen* | — |
 | musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een band komen* |
 | musician without a band | Did anyone answer my card, Gezocht or invaller offer? | **Vandaag** → *Te doen* | Ik → Muzikantkaart |

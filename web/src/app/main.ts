@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, full, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -61,6 +61,7 @@ import { initAfspraak, showAfspraak } from './afspraak.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { parseNight } from './mediapure.ts';
 import { initNeeds } from './needs.ts';
 import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
@@ -124,8 +125,8 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/live\/(\d+)\/?$/.exec(p))) { v = 'live'; id = +m[1] }
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
-  else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|videos|instellingen|pot|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
-  else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
+  else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|videos|instellingen|pot|geld|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
+  else if ((m = /^\/ik(?:\/(profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|geld|opnames))?\/?$/.exec(p))) { v = 'ik'; sub = m[1] ?? 'overzicht' }
   else if (/^\/overleg(?:\/.*)?$/.test(p)) v = 'overleg';
   else if (/^\/scene(?:\/.*)?$/.test(p)) v = 'scene';
   else if (/^\/agenda(\/geweest)?\/?$/.test(p)) v = 'agenda';
@@ -138,11 +139,28 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
   else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4an)
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
+  // I09: Band → Video's folded: a night's videos sit on that night, all of them in Opnames → Video's.
+  // I09: one home for money. Band → Pot became Band → Geld, Ik → Wie betaalde wat became Ik → Geld;
+  // the old addresses land there (the panes keep their names inside).
+  if ((v === 'band' && sub === 'pot') || (v === 'ik' && sub === 'wiebetaaldwat')) history.replaceState(history.state, '', location.pathname.replace(/\/(pot|wiebetaaldwat)\/?$/, '/geld') + location.search + location.hash);
+  if (v === 'band' && sub === 'geld') sub = 'pot';
+  if (v === 'ik' && sub === 'geld') sub = 'wiebetaaldwat';
+  if (v === 'band' && sub === 'videos') { v = 'opnames'; sub = ''; history.replaceState(history.state, '', '/opnames?weergave=video') }
   // The old room task went through the session page, which rewrites its
   // address before the appointment can read the equipment anchor.
   if (night && !edit && location.hash === '#needs' && new URLSearchParams(location.search).get('deel') === 'plan') {
     const event = Number(night.split('_').at(-1));
     if (event) { v = 'afspraak'; id = event; history.replaceState(history.state, '', afspraakPath(event) + '#needs') }
+  }
+  // I09: an evening with an appointment has one page, that appointment on Erna. The library's night
+  // page stays for a recording without one, for editing (/bewerken) and the judging round (?beoordelen=1),
+  // for aanhang, who have no appointment page, and for a link to one moment or one publisher's group
+  // in its recordings (?rec, ?t, ?groep, ?deel=opnames: the recordings side by side). An old link lands on the evening.
+  if (night && !edit && app.me && full() && !['beoordelen', 'rec', 't', 'groep'].some(k => new URLSearchParams(location.search).has(k)) && new URLSearchParams(location.search).get('deel') !== 'opnames') {
+    const event = parseNight(night)?.event;
+    const deel = new URLSearchParams(location.search).get('deel') ?? '';
+    const to = deel === 'plan' ? afspraakPath(event ?? 0) : ['afronden', 'kosten', 'gespeeld'].includes(deel) ? afspraakPath(event ?? 0, 'erna') + '#afronden' : afspraakPath(event ?? 0, 'erna') + location.hash;
+    if (event) { v = 'afspraak'; id = event; history.replaceState(history.state, '', to) }
   }
   // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
   if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }

@@ -25,7 +25,7 @@ import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
 import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
-import { shotButton } from './media.ts';
+import { shotButton, albumHtml, mountAlbums } from './media.ts';
 import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
@@ -34,7 +34,11 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, sideBlocks, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
+import { readyRows, readyDay, type Readiness } from './bandoverzicht.ts';
+import { crewButton, crewSummary } from './crew.ts';
+import { crewRole } from './firstday.ts';
+import { euro } from './potmoney.ts';
 import { delen, shareButton } from './delen.ts';
 import { dateLine } from './delenpure.ts';
 
@@ -170,7 +174,7 @@ function draw() {
   const blocks = blocksFor(e.kind, phase, e.state);
   // A link from the group chat (?kom=1, E11) puts Kom je? on top in every phase.
   if (new URLSearchParams(location.search).has('kom') && blocks.includes('kom')) blocks.unshift(...blocks.splice(blocks.indexOf('kom'), 1));
-  const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'overleg'];
+  const side = sideBlocks(e.kind);
   // The avondstrook spans the page, above both columns (K27 step 2).
   const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
@@ -206,6 +210,10 @@ function draw() {
   for (const b of blocks) {
     const el = slot(b)!;
     if (b === 'kom') beforeNeeds.push(mountKom(el, e.id, e.day));
+    if (b === 'klaar') void drawReady(el, e);
+    if (b === 'podium') void drawPodium(el, e);
+    if (b === 'crew') void drawCrew(el, e);
+    if (b === 'geld') void drawGeld(el, e);
     if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
@@ -234,6 +242,7 @@ function draw() {
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} ${tr('firstday.record')}</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'studio') void studioCard(el, e.day, e.id);
+    if (b === 'album') { el.innerHTML = `<h3>${icon('image')} ${tr('onehome.album')}</h3>${albumHtml(key)}`; mountAlbums(el) }
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
       el.id = 'afronden';
@@ -333,6 +342,64 @@ function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDra
   };
 }
 
+/** *Klaar voor {dag}?* (I09: its home is the gig, on top): the set, the
+ *  answers, the line-up and the open crew tasks, band totals only. */
+async function drawReady(el: HTMLElement, e: Ev) {
+  const who = owner();
+  el.innerHTML = `<h3>${icon('check')} ${esc(tr('onehome.readyFor', { day: readyDay(e.day) }))}</h3><p class="small">${tr('common.loading')}</p>`;
+  const r = await api<{ ready?: Readiness }>('GET', `/api/band/klaar?event=${e.id}`, undefined, true);
+  if (!el.isConnected || owner() !== who) return;
+  const rd = r.ok ? r.j.ready : undefined;
+  if (!rd) { el.hidden = true; return }
+  const s = rd.songs, rows = readyRows(rd);
+  el.innerHTML = `<h3>${icon('check')} ${esc(tr('onehome.readyFor', { day: readyDay(e.day) }))}${s?.total ? ` <span class="afready">${esc(tr('onehome.ready', { done: s.klaar, total: s.total }))}</span>` : ''}</h3>
+    ${rows.length ? `<div class="brrows">${rows.join('')}</div>` : `<p class="small">${tr('firstday.noSet')}</p>`}`;
+}
+
+/** Het podiumplan voor deze avond (I09): the gig's own copy of the band's plan, or the band's plan it follows. */
+async function drawPodium(el: HTMLElement, e: Ev) {
+  const who = owner(), href = `/band/podiumplan?event=${e.id}`;
+  el.innerHTML = `<h3>${icon('layout')} ${tr('onehome.plotTitle')}</h3><p class="small">${tr('common.loading')}</p>`;
+  const r = await api<{ own?: boolean; body?: { items?: unknown[]; inputs?: unknown[] } }>('GET', `/api/stageplot?event=${e.id}`, undefined, true);
+  if (!el.isConnected || owner() !== who) return;
+  const items = r.ok ? r.j.body?.items?.length ?? 0 : 0, inputs = r.ok ? r.j.body?.inputs?.length ?? 0 : 0;
+  const what = !r.ok ? '' : !items && !inputs ? tr('onehome.plotEmpty') : [items ? tn('onehome.plotItems', items) : '', inputs ? tn('onehome.plotInputs', inputs) : ''].filter(Boolean).join(' · ');
+  el.innerHTML = `<h3>${icon('layout')} ${tr('onehome.plotTitle')}</h3>
+    <p class="small">${r.ok ? (r.j.own ? tr('onehome.plotOwn') : tr('onehome.plotBand')) : tr('firstday.load')}${what ? ' · ' + esc(what) : ''}</p>
+    <div class="row"><a class="btn sm" href="${href}">${icon('layout')} ${tr('onehome.plotOpen')}</a></div>`;
+}
+
+/** Crew (I09): who does what at this gig, and Vragen opens the same crew dialog as before. */
+interface PotLine { id: number; kind: string; category: string; event?: number; description: string; amount: number }
+/** Gage en kosten (I09 §3.4): this gig's lines in Band → Geld (a substitute sees only their own,
+ *  the server limits it), and the way in. Costs one person paid stay in Afronden above. */
+async function drawGeld(el: HTMLElement, e: Ev) {
+  if (!full()) { el.hidden = true; return }
+  const who = owner(), year = e.day.slice(0, 4), href = `/band/geld?gage=${e.id}&jaar=${year}`;
+  const head = `<h3>${icon('euro')} ${tr('onehome.feeCosts')}</h3>`;
+  el.innerHTML = head + `<p class="small">${tr('common.loading')}</p>`;
+  const r = await api<{ entries: PotLine[] }>('GET', `/api/pot?year=${year}`, undefined, true);
+  if (!el.isConnected || owner() !== who) return;
+  const lines = r.ok ? (r.j.entries ?? []).filter(x => x.event === e.id && x.kind !== 'verrekend') : [];
+  const sum = lines.reduce((n, x) => n + (x.kind === 'inkomst' ? x.amount : -x.amount), 0);
+  el.innerHTML = head + (lines.length
+    ? `<ul class="afgeld">${lines.map(x => `<li data-entry="${x.id}"><span>${esc(x.description || tr(x.kind === 'inkomst' ? 'onehome.fee' : 'onehome.cost'))}</span><b>${x.kind === 'inkomst' ? '' : '− '}${euro(x.amount)}</b></li>`).join('')}
+      <li class="afgeldsum"><span>${tr('onehome.net')}</span><b>${sum < 0 ? '− ' : ''}${euro(Math.abs(sum))}</b></li></ul>`
+    : `<p class="small">${tr('onehome.feeNone')}</p>`)
+    + `<div class="row"><a class="btn sm" id="afGeld" href="${href}">${icon('euro')} ${tr(lines.length ? 'onehome.inGeld' : 'onehome.feeAdd')}</a></div>`;
+}
+
+async function drawCrew(el: HTMLElement, e: Ev) {
+  const who = owner(), ask = crewButton({ ...e, place: e.place ?? '', start: e.start ?? '' } as Parameters<typeof crewButton>[0]);
+  el.innerHTML = `<h3>${icon('people')} ${tr('onehome.crew')}</h3><p class="small">${tr('common.loading')}</p>`;
+  const jobs = await crewSummary(e.id);
+  if (!el.isConnected || owner() !== who) return;
+  if (!jobs.length && !ask) { el.hidden = true; return }
+  el.innerHTML = `<h3>${icon('people')} ${tr('onehome.crew')}</h3>
+    ${jobs.length ? `<p class="afcrew">${jobs.map(j => `<span>${esc(crewRole(j.role).toLowerCase())}: ${j.who.length ? esc(j.who.join(', ')) : `<b>${tr('onehome.open')}</b>`}</span>`).join(' · ')}</p>` : `<p class="small">${tr('onehome.crewNone')}</p>`}
+    ${ask ? `<div class="row">${ask}</div>` : ''}`;
+}
+
 async function drawSet(el: HTMLElement, e: Ev) {
   const lid = may('beheer');
   if (!e.setlist) {
@@ -368,6 +435,8 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
     box.hidden = false;
     box.innerHTML = `<h3>${icon('wave')} ${tr('rail.opnames')}</h3><p class="small">${e.day > today() ? tr('firstday.takesLater') : tr('firstday.noTakes')}</p>`;
   }
+  // I09: this page is the evening. "Alle opnames van de avond" opens its recordings side by side (groups,
+  // photos in the private tray), a view of this evening rather than a second home.
   el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a>` : ''}</div>`);
   return ids;
 }
@@ -450,6 +519,7 @@ ${CARD_CSS}
 }
 /* On wide screens the review stays beside the receipt through a long split.
    Keep the two columns independent of the programme and its thread below. */
+#vAfspraak .afgeld{list-style:none;margin:0;padding:0}.afgeld li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}.afgeld .afgeldsum{font-weight:650;border-bottom:0}
 #vAfspraak #afronden{grid-column:1/-1;order:-1;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px;scroll-margin-top:12px}
 #afronden .afreview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
 #afronden .afcontext{font-size:14px;font-weight:650}
@@ -499,6 +569,22 @@ ${CARD_CSS}
   #vAfspraak .rnCheck li[data-wrap=notities]{display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
   #vAfspraak .rnCheck li[data-wrap=notities] :is(button,a){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
 }
+#vAfspraak .afready{margin-inline-start:auto;font-size:14px;color:var(--mut);font-weight:600}
+#vAfspraak .afb[data-b=klaar]{border-color:var(--ink)}
+#vAfspraak .brrows{display:grid;gap:6px;margin-top:2px}
+#vAfspraak .brbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}
+#vAfspraak .brbar i,#vAfspraak .brlegend i{display:block;background:var(--c)}
+#vAfspraak .brbar .k,#vAfspraak .brlegend .k{--c:#2f9e44}#vAfspraak .brbar .o,#vAfspraak .brlegend .o{--c:#d9a400}#vAfspraak .brbar .u,#vAfspraak .brlegend .u{--c:var(--mut)}
+#vAfspraak .brlegend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;font-size:13.5px;color:var(--mut)}
+#vAfspraak .brlegend span{display:inline-flex;align-items:center;gap:5px}
+#vAfspraak .brlegend i{width:10px;height:10px;border-radius:2px}
+#vAfspraak .brline{margin:0;font-size:14px;overflow-wrap:anywhere}
+#vAfspraak .brline b{font-weight:600;color:var(--mut)}
+#vAfspraak .afcrew{font-size:14px;overflow-wrap:anywhere}
+#vAfspraak .afkomline{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;text-align:start;justify-content:space-between;white-space:normal;overflow-wrap:anywhere}
+#vAfspraak .afkomline.ask{border-color:var(--accent-text)}
+#vAfspraak .afkomline .grow{flex:1;min-width:0}
+#vAfspraak .afkomgo{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600;white-space:nowrap}
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
 #vAfspraak .afset a{color:var(--ink);overflow-wrap:anywhere}
 #vAfspraak .afstudio{list-style:none;margin:0;padding:0;display:grid;gap:4px}

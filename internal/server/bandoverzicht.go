@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -14,6 +15,7 @@ import (
 //
 //	GET /api/band/overzicht → {ready?, year, waiting?, releases?, plan?}
 //	GET /api/band/klaar     → {ready?} (the start page's Straks tile)
+//	GET /api/band/klaar?event=<id> → {ready?} for that appointment (the gig page)
 //
 // Players only (lid and invaller): aanhang and someone waiting are refused
 // by the tier gate (tiers.go), as these routes are on no list of theirs.
@@ -48,7 +50,14 @@ func (s *server) bandKlaar(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	ready, err := s.st.Readiness(r.Context(), m, time.Now().Format("2006-01-02"))
+	var ready *store.Readiness
+	var err error
+	// ?event=<id>: the readiness of that rehearsal or gig (its own page, I09).
+	if id, perr := strconv.ParseInt(r.URL.Query().Get("event"), 10, 64); perr == nil && id > 0 {
+		ready, err = s.st.ReadinessFor(r.Context(), m, id)
+	} else {
+		ready, err = s.st.Readiness(r.Context(), m, time.Now().Format("2006-01-02"))
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

@@ -21,14 +21,14 @@ import { partsSlot } from './recparts.ts';
 // expanded waveform.
 
 import { followButton } from './volgen.ts';
-import { $, esc, inspectorOpen, tipHide, toast } from './core.ts';
+import { $, esc, inspectorOpen, tipHide, toast, full as playerTier } from './core.ts';
 import { pedalPractice } from './stagepack.ts';
 import { slowerRate } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { toV, toR, markAt, type Line } from '../music/playline.ts';
 import { drawPeaks, loadOverview, onPeaks } from './recpeaks.ts';
-import { nightKey } from './mediapure.ts';
+import { nightKey, nightHref } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
 import { audioClickSlot } from './audioClick.ts';
@@ -113,7 +113,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
     if (x.followed === false) links.push(followButton(x.card ? 'card' : 'band', x.card || x.band, false, x.owner));
   }
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? uiText('uiOpnames.naarDeTake') : uiText('uiOpnames.naarDeOpname')}</a>`);
-  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.sessie2')}</a>`);
+  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="${nightHref(nightKey(r.day, r.part, r.event), playerTier())}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.sessie2')}</a>`);
   const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
   if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} ${uiText('uiLiedjes.liedje')}</a>`);
   return { ctx, title, links: links.join('') };

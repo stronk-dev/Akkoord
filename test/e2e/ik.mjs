@@ -229,8 +229,8 @@ try {
   await A.go('/b/de-wolven/ik');
   await A.until(`return document.querySelector('#ikSecs [data-tab=wiebetaaldwat]')?.offsetWidth>0`);
   await A.ev(`document.querySelector('#ikSecs a[data-tab=wiebetaaldwat]').click()`);
-  check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
-  check(await fits(A), '390: Wie betaalde wat fits');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/geld'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
+  check(await fits(A), '390: Geld fits');
   await A.click('#ikBack a');
   check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.getElementById('ikSecs')?.offsetWidth>0`), '390: ‹ Ik returns to the list');
   for (const [w, path] of [[360, '/b/de-wolven/ik/agenda'], [360, '/b/de-wolven/ik/muzikantkaart'], [360, '/b/de-wolven/ik/instellingen']]) {

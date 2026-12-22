@@ -184,8 +184,8 @@ try {
     const card = `.plev[data-ev="${gig.id}"]`;
     const gs = await A.until(`const b=document.querySelector('${card} .plactions [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
     check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE, path: `/afspraak/${gig.id}` }).length, `${w}: a confirmed gig shares from its card in the day view in one tap`, gs);
-    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!!c.querySelector('.plextra [data-crew-event]')&&!c.querySelector('.plactions [data-crew-event]')}`);
-    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken under Meer`, acts);
+    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!c.querySelector('[data-crew-event]')}`);
+    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken is on the gig's page (I09)`, acts);
   }
   await A.size(390, 844);
   await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);

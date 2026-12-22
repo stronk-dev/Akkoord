@@ -29,9 +29,10 @@ export function phaseOf(day: string, today: string, asked?: string | null): Phas
   return day > today ? 'voor' : day === today ? 'dag' : 'erna';
 }
 
-/** The blocks of the page. What each one shows already exists elsewhere today
- *  (the day sheet, the session's plan, the Draaiboek, Opnames, Overleg). */
-export type Block = 'kom' | 'draaiboek' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'studio' | 'takes' | 'afronden' | 'overleg';
+/** The blocks of the page. Each reads what the band already keeps (the day
+ *  sheet's answers, the session's plan, the Draaiboek, the stage plot, the crew
+ *  tasks, Opnames, Overleg); the page is their one home for this date (I09). */
+export type Block = 'geld' | 'album' | 'klaar' | 'kom' | 'draaiboek' | 'podium' | 'crew' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'studio' | 'takes' | 'afronden' | 'overleg';
 
 /** Which blocks a phase shows, in reading order, for a rehearsal, a gig or a
  *  studio day. A studio day is planned like a rehearsal (who comes, its
@@ -43,12 +44,15 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
   if (state === 'geschrapt') return phase === 'erna' ? ['takes', 'overleg'] : ['overleg'];
   const out: Block[] = [];
   if (phase === 'voor') {
+    // A gig's page is the gig (I09): Klaar voor on top, then Kom je?, the set,
+    // the Draaiboek, the plan for this night, the crew and the gear.
+    if (gig) out.push('klaar');
     out.push('kom');
-    if (gig) out.push('set', 'draaiboek', 'needs');
+    if (gig) out.push('set', 'draaiboek', 'podium', 'crew', 'needs');
     else if (studio) out.push('agenda', 'set');
     else out.push('agenda', 'needs', 'set');
   } else if (phase === 'dag') {
-    if (gig) out.push('draaiboek', 'opnemen', 'kom');
+    if (gig) out.push('draaiboek', 'opnemen', 'kom', 'podium', 'crew');
     else out.push('agenda', 'opnemen', 'kom');
     if (gig || kind === 'repetitie') out.push('needs');
     out.push('takes');
@@ -56,7 +60,10 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
     // K27: the evening as a strip (songs as blocks, talk hatched) on top, then its takes and the one Afronden.
     out.push('strook');
     if (studio) out.push('studio');
-    out.push('takes', 'afronden');
+    // The photos and videos of the night sit on the night too (I09: no Band → Video's tab).
+    out.push('takes', 'album', 'afronden');
+    // Gage en kosten (I09 §3.4): what the gig earned and cost, a pointer into Band → Geld.
+    if (gig) out.push('geld');
     if (!gig) out.push('agenda');
   }
   out.push('overleg');
@@ -91,3 +98,8 @@ export function cueLayout(cues: { cue: string; at: string; what: string }[], wid
   const to = from ? (marks[d+1]?.x ?? width) - (marks[d+1] ? 22 : 6) : 0;
   return { marks, next, cursor, from, to };
 }
+
+/** The blocks beside the main column at 1440: for a gig the set and its plan
+ *  are the main column; Kom je?, the crew and the gear sit beside it (I09). */
+export const sideBlocks = (kind: string): Block[] => kind === 'optreden'
+  ? ['kom', 'crew', 'needs', 'opnemen', 'overleg'] : ['kom', 'set', 'needs', 'opnemen', 'overleg'];

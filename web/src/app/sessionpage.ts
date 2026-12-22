@@ -147,7 +147,7 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
     werklijst:`<div class="row"><a class="btn sm" href="/oefenen?lijst=1">${uiText('set.view')}</a><button class="sm" data-reviewed aria-pressed="${!!review}">${review?uiText('learn.reopen'):labelText('context.done')}</button></div>`,
     notities:action||`<button class="sm" data-check-agenda>${uiText('set.view')}</button>`,
     kosten:`<button class="sm" data-check-cost>${r.costs||r.pot_costs?uiText('set.view'):uiText('firstbook.add')}</button>`,
-    gage:`<a class="btn sm" href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${r.fee?uiText('set.view'):'Invoeren'}</a>`,
+    gage:`<a class="btn sm" href="/band/geld?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${r.fee?uiText('set.view'):'Invoeren'}</a>`,
     media: r.photos||r.videos?`<a class="btn sm" href="/opnames/album/${esc(night)}">${uiText('uiAgenda.album')}</a>`:`<button class="sm" data-check-media data-tip="${uiAttribute('uiAgenda.kiesBestandenVoorJeEigen')}">${uiText('firstbook.add')}</button>`
   };
   const items=eveningTasks({...r,open:[...open],agenda_open:agenda?.count??r.agenda_open});

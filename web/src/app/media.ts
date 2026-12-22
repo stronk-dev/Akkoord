@@ -15,7 +15,7 @@ import { icon } from './icons.ts';
 import { videoPlayback } from './videoplay.ts';
 import { onLive } from './live.ts';
 import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
-import { preferLowVideo, type VideoConnection, nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
+import { preferLowVideo, type VideoConnection, nightKey, nightHref, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
 import { verb } from './touch.ts';
 
 export { nightKey, isTonight };
@@ -152,7 +152,7 @@ function chipInner(key: string) {
   const addLabel=videoAllowed(key)?uiText('uiOpnames.fotoSVideoSToevoegen'):uiText('uiOpnames.fotoSToevoegen');
   const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="${addLabel}" data-tip="${addLabel} ${uiAttribute('uiOpnames.aanDezeAvond')}">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
-  return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${uiText(n.count === 1 ? 'musicMsg.photo' : 'musicMsg.photos',{n:n.count})}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
+  return `<button class="sm mchip-c" data-m="go" data-href="${esc(nightHref(key, full()))}" data-tip="${uiText(n.count === 1 ? 'musicMsg.photo' : 'musicMsg.photos',{n:n.count})}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
 }
 /** The night's cover for the library's grid card and night page (the slot library v2 left for it). */
 export function coverHtml(key: string) {
@@ -169,7 +169,7 @@ export function fillChips(root: ParentNode = document) {
 export function cardMediaHtml(c: { media?: string[]; media_count?: number; night?: string }) {
   if (!c.media?.length || !c.night) return '';
   const more = (c.media_count ?? 0) - c.media.length;
-  return `<a class="cvmedia" href="/opnames/sessie/${esc(c.night)}" aria-label="${c.media_count} ${uiAttribute('uiOpnames.fotoSEnVideoS2')}">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
+  return `<a class="cvmedia" href="${esc(nightHref(c.night, full()))}" aria-label="${c.media_count} ${uiAttribute('uiOpnames.fotoSEnVideoS2')}">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
 }
 
 // ---------- the album page (/opnames/album/{key}) ----------

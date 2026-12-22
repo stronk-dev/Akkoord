@@ -51,7 +51,8 @@ try {
   const day = new Date(Date.now()+4*864e5).toISOString().slice(0,10);
   const event=await h.ev(`const r=await fetch('/api/planner/events',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
     body:JSON.stringify({day:'${day}',part:'avond',state:'bevestigd',kind:'optreden',place:'De Kelder',start:'20:30',details:{doors:'20:00',soundcheck:'17:45',contact:'Andere persoon',phone:'05990000'}})});return r.json()`);
-  const planner='/planner/'+day.slice(0,7)+'?event='+event.id;
+  // I09: Taken lives on the gig's own page (the Crew block), no longer in the day sheet.
+  const planner='/afspraak/'+event.id;
   await h.go(planner);
   const btn='[data-crew-event="'+event.id+'"]';
   await wait(h,btn); await h.click(btn);

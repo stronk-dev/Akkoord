@@ -222,6 +222,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const needsAnswer = !ans && asking.has(k);
     const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${via.has(k) ? ` · <span class="agvia">${esc(t('avfor.via', { name: via.get(k) || t('firstday.theBand') }))}</span>` : ''}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
     const answer = `<a class="btn sm aganswer${needsAnswer ? ' agopen' : ''}" href="${answerPath(e.day,e.id)}" aria-label="${esc(t('agenda.answerLink') + ' ' + when)}">${needsAnswer ? icon('open') : icon('calendar')} ${esc(t(needsAnswer ? 'agenda.yourAnswer' : 'agenda.answerLink'))}</a>`;
+    // Klopt nog has one place, on top of Komend (#agStill, I09): a row only says what you answered and when.
     const still = ans && hand ? `<button type="button" class="sm agstill${old ? ' pri' : ''}" data-still="${e.day}|${e.part}|${ans}" aria-label="${esc(t('agenda.stillAria', { what: `${longDay(e.day)}, ${answerWord(ans)}` }))}">${icon('check')} ${esc(t('agenda.still'))}</button>` : '';
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed here in one tap; a confirmed one says by whom.
     const conf2 = e.state === 'voorstel' || e.state === 'optie'
@@ -234,7 +235,7 @@ async function showBandAgenda(tick?: Set<string>) {
           <span class="small">${esc(time)}</span>${e.kind === 'repetitie' && exceptions.has(e.id) ? `<strong class="small">${esc(t('agenda.exception'))}</strong>` : ''}${load ? `<span class="small agload">${esc(load)}</span>` : ''}</div>
         ${lineup(e)}
       </a>${set || learn ? `<div class="agpack">${set}${learn}</div>` : ''}
-      <div class="agacts">${you}${answer}${still}${conf2}</div></li>`;
+      <div class="agacts">${you}${answer}${conf2}</div></li>`;
   };
   const month = new Intl.DateTimeFormat(locale(), {month:'long',year:'numeric'});
   let current = '';

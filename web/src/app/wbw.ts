@@ -28,6 +28,7 @@ export interface Expense {
   mine: number; can_edit?: boolean; deleted?: boolean;
 }
 import { t as venueText } from './i18n.ts';
+import { mountGeldBands, geldCss } from './ikgeld.ts';
 interface EventPage extends EventCosts { venue?:{rev:number;room:string;amount:number}; event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
 interface Evening { id: number; label: string; day: string }
 interface Payment { id: number; from: Person; to: Person; amount: number; note?: string; state: 'open' | 'klopt' | 'klopt_niet'; created_by: string; from_me: boolean; mine?: boolean; can_confirm?: boolean }
@@ -42,7 +43,7 @@ const plain = (c: number) => euro(c).replace('€ ', '');
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 function css() {
-  if (!document.getElementById('wbwCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'wbwCss', textContent: CSS }));
+  if (!document.getElementById('wbwCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'wbwCss', textContent: CSS + geldCss }));
 }
 
 // ======================================================================
@@ -120,13 +121,13 @@ function drawSlot(el: HTMLElement, id: number) {
   const booked=(p.pot_costs??[]).map(cost=>`<li class="wbwx" data-booked="${cost.id}">
     <div class="wbwline"><b class="wbwdesc">${esc(cost.description||'Bandkosten')}</b>
       <span class="wbwamt">${euro(cost.amount)}</span></div>
-    <div class="small">${uiText('uiBand.betaaldDoor2')} ${esc(cost.payer)} · <a href="/band/pot">${icon('check')} in de pot</a></div>
+    <div class="small">${uiText('uiBand.betaaldDoor2')} ${esc(cost.payer)} · <a href="/band/geld">${icon('check')} in de pot</a></div>
   </li>`);
   el.innerHTML = `<${h}>${icon('euro')} ${uiText('uiLiedjes.kosten')}</${h}>
     ${p.expenses.length||booked.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}${booked.join('')}</ul>` : `<p class="small wbwnone">${uiText('uiBand.nogGeenKostenIngevuld')}</p>`}
     ${p.venue && !st.form ? `<button class="sm" data-w="venue">${venueText('venue.cost')} · ${plain(p.venue.amount)}</button>` : ''}
     ${p.pot_band && !st.form ? `<p class="small">${uiText('uiBand.boekBandkostenInDePot')}</p>` : ''}
-    ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} ${uiText('uiBand.uitgave')}</button><a class="btn sm" href="/ik/wiebetaaldwat">${icon('euro')} ${uiText('uiBand.mijnSaldo')}</a></div>`}`;
+    ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} ${uiText('uiBand.uitgave')}</button><a class="btn sm" href="/ik/geld">${icon('euro')} ${uiText('uiBand.mijnSaldo')}</a></div>`}`;
   if (st.form) syncForm(el, p, st.form);
 }
 
@@ -420,6 +421,7 @@ function drawIk() {
     ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>${uiText('uiBand.rodeVlagVoor')} ${esc(o.band)}: vanaf ${euro(o.threshold)}</summary>
       <form id="wbwRedForm" class="row"><label class="small">${uiText('uiBand.vanaf')} <input name="cents" inputmode="decimal" value="${plain(o.threshold)}" size="8"></label><button class="sm">${uiText('firstday.save')}</button>
       <span class="small">${uiText('uiBand.ledenVan')} ${esc(o.band)} ${uiText('uiBand.zienEenRodeVlagAls')}</span></form></details>` : ''}`;
+  mountGeldBands(el);
   fillCosts(el);
 }
 

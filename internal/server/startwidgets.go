@@ -247,9 +247,22 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			if out.ready != nil {
 				data["ready"] = out.ready
 			}
+			if out.night != nil {
+				data["night"] = out.night
+			}
+			if out.money != nil {
+				data["money"] = out.money
+			}
 			straks = add("straks", soon(d), d, data)
-		} else if out.Shape == "full" {
-			add("straks", uCalm, 99, map[string]any{"next": []store.MyEvent{}})
+		} else if out.Shape == "full" || out.night != nil || out.money != nil {
+			data := map[string]any{"next": []store.MyEvent{}}
+			if out.night != nil {
+				data["night"] = out.night
+			}
+			if out.money != nil {
+				data["money"] = out.money
+			}
+			add("straks", uCalm, 99, data)
 		}
 	}
 	if out.Shape == "aanhang" || out.Shape == "mixed" && len(out.Gigs) > 0 {

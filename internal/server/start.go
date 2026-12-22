@@ -92,6 +92,7 @@ type startTodo struct {
 	} `json:"vote,omitempty"`
 	Ask  *startAsk  `json:"ask,omitempty"`
 	RSVP *startRSVP `json:"rsvp,omitempty"`
+	rec  int64      // begin_take: the recording it is about (Gemist may show the same one)
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -195,6 +196,8 @@ type startOut struct {
 	chats      []startChat      // unread senders and message counts before channel folding
 	attention  bool             // the server needs its admin now
 	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
+	night      *startNight      // Net geweest: the tab band's last evening (startonehome.go)
+	money      *startMoney      // Geld: the viewer's open balance after a gig (startonehome.go)
 }
 type startHome struct {
 	Card *struct {
@@ -360,6 +363,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
 				s.startBegin(rc, b, o, now)
+				s.startOneHome(rc, b, o, now)
 				if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 					o.missedHere = len(c.Items)
 				}
@@ -377,7 +381,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if o.Begin != nil {
-					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool { return r.Kind == "begin_take" && shown[r.Href] })
+					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool {
+						return r.Kind == "begin_take" && shown[fmt.Sprintf("/opnames/%d", r.rec)]
+					})
 				}
 				for _, l := range o.Loops {
 					l.cands = slices.DeleteFunc(l.cands, func(r loopNext) bool { return r.Step == stepTerug && shown[r.Href] })
@@ -498,6 +504,12 @@ func (o *startOut) merge(p *startOut) {
 	o.chatRows = append(o.chatRows, p.chatRows...)
 	o.chats = append(o.chats, p.chats...)
 	o.attention = o.attention || p.attention
+	if o.night == nil {
+		o.night = p.night
+	}
+	if o.money == nil {
+		o.money = p.money
+	}
 }
 
 // startRoles: one line each for an admin and a bemiddelaar, only when something needs attention.
@@ -1278,6 +1290,7 @@ type startNewTakes struct {
 	Count  int      `json:"count"`
 	Titles []string `json:"titles"`
 	Latest int64    `json:"latest,omitempty"`
+	Night  string   `json:"night,omitempty"` // the newest one's evening (I09: the tile points to the evening)
 }
 
 // startUnread adds a band's unread recordings to Nieuw om te horen, through
@@ -1300,6 +1313,9 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 	for _, u := range unread.Latest {
 		if out.NewTakes.Latest == 0 {
 			out.NewTakes.Latest = u.ID
+			if u.Day != "" {
+				out.NewTakes.Night = fmt.Sprintf("n%s_%s_%d", u.Day, u.Part, u.Event)
+			}
 		}
 		if b.Tier == store.TierAanhang {
 			continue // aanhang's start page names no songs (UX §4ad)

@@ -109,7 +109,7 @@ try {
   await B.go(`/opnames/sessie/n${DAY}_avond_${ev.id}`);
   await B.until(`return document.querySelector('.view.active')&&!document.querySelector('.view.active')?.textContent.includes('Laden…')`);
   await sleep(400);
-  check(await B.ev(`return !document.querySelector('#rnHead .rbadge.own,#rnHead [data-sa=edit],#rnRec [data-a=edit]')&&!document.getElementById('vRec').textContent.includes('Eigen ronde')`), 'own round: not on the night page of others');
+  check(await B.ev(`return !document.querySelector('#rnHead .rbadge.own,#rnHead [data-sa=edit],#rnRec [data-a=edit]')&&!document.getElementById('vRec').textContent.includes('Eigen ronde')&&!document.getElementById('vAfspraak').textContent.includes('Eigen ronde')`), 'own round: not on the evening (the night link lands there, I09) of others');
   // The uploader's own private source: on its night page, "Eigen ronde", with Bron bewerken.
   await A.go('/opnames/' + id);
   check(await A.until(`return !!document.querySelector('#rnHead .rbadge.own')&&!!document.querySelector('#rnHead [data-sa=edit][data-id="${id}"]')`), 'the private source on the uploader\'s night page: Eigen ronde, Bron bewerken',

@@ -450,15 +450,15 @@ async function firstDay(admin, p) {
   const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
   const event = (await call(admin, 'POST', '/api/planner/events', { day, kind:'repetitie', part:'avond', state:'bevestigd', place })).j;
   check(!!event?.id, 'fr: scheduled rehearsal');
-  const ask = '#jdBegin a[data-kind=begin_planner]', panel = '#inspB .plkom';
+  const ask = '#tStraks #tKom', panel = '#inspB .plkom'; // I09: Vandaag asks Kom je? once, in Straks
   const labels = ['can','maybe','cannot'].map(k => c['agenda.' + k]);
   for (const [w,h] of [[390,844],[1440,900]]) {
     await p.size(w,h);
     await p.go('/vandaag');
     check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
-      a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.href.includes('event=${event.id}') &&
+      a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.dataset.kom==='${event.id}' &&
       document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
-    check(await fits(p,'#jdBegin') === true, `fr: first steps fit at ${w}`, await fits(p,'#jdBegin'));
+    check(await fits(p,'#tStraks') === true, `fr: the question line fits at ${w}`, await fits(p,'#tStraks'));
     await shot(p, `fr-welcome-${w}`);
     await p.click(ask);
     check(await p.until(`const a=document.querySelector('${panel}'); return a?.dataset.ev==='${event.id}' &&

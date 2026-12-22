@@ -83,7 +83,7 @@ function bandsTile(o: Overzicht): Tile {
 function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
   const value = m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : euro(0);
   return {
-    id: 'ovMoney', title: t('ov.money'), value, href: '/ik/wiebetaaldwat',
+    id: 'ovMoney', title: t('ov.money'), value, href: '/ik/geld',
     lines: [
       m.total > 0 ? t('ov.from', { names: names(m.owed_by) }) : m.total < 0 ? t('ov.to', { names: names(m.owe_to) }) : t('ov.even'),
       m.check ? tn('ov.check', m.check) : '',

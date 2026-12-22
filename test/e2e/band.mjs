@@ -190,7 +190,7 @@ try {
   { const x = await B.ev(sideways); check(x === true, 'band 390px: Spullen scrolls nowhere sideways', x) }
   await B.click('#bBack a');
   check(await B.until(`return ${JSON.stringify('/band')}===location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')&&document.getElementById('bSecs')?.offsetWidth>0`), 'band 390px: ‹ Band returns to the list');
-  for (const t of ['/band/leden', '/band/instellingen', '/band/pot', '/band/podium', '/band/bandpagina']) {
+  for (const t of ['/band/leden', '/band/instellingen', '/band/geld', '/band/podium', '/band/bandpagina']) {
     await B.size(360, 780); await B.go(t);
     const d = await B.until(`return document.getElementById('bBack')?.offsetWidth>0&&!document.getElementById('bSecs').offsetWidth?document.querySelector('#bBack h2')?.textContent:null`, 8000);
     check(!!d, `band 360px: the deep link ${t} opens the section directly, with its back row`, d);
@@ -656,8 +656,9 @@ try {
   await B.click('#inspB [data-rm]'); await B.click('#inspB [data-rm]');
   check(await D.until(`return (await fetch('/api/me')).status===401`), 'remove member: their devices are logged out');
 
-  // ---------- Band → Overzicht: Klaar voor {dag}? (U45) ----------
-  // Bas leads the band now (the gig two days out comes before Café de Zon). From /band, one look answers "is the band ready for the gig?" and one tap opens the day.
+  // ---------- Klaar voor {dag}? on the gig itself (U45, I09: one home per question) ----------
+  // Bas leads the band now (the gig two days out comes before Café de Zon). The gig's own page answers
+  // "is the band ready for the gig?" on top; Band → Overzicht and Straks only point there, one line each.
   await B.send('Page.bringToFront'); await B.size(1440, 1000);
   const api = (method, path, body) => B.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
   const s1 = (await api('POST', '/api/songs', { body: 'Title: Nachtbus\n\n[Couplet]\nde laatste bus rijdt door\n' })).j.id;
@@ -670,28 +671,33 @@ try {
   await api('PUT', '/api/planner/availability', { day: gday, part: 'avond', answer: 'kan' });
   await B.go('/band');
   const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
-  check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
-  check(await B.ev(`return !document.getElementById('bSum')&&document.querySelectorAll('#bReady').length===1&&!!document.querySelector('#bReadyTop>#bReady')`), 'overzicht: readiness has one home, the tile first under the head (no second line in the Kop)');
-  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Volgende optreden/.test(t)&&t.includes('1 van 2 klaar')`), 'overzicht: one line "Volgende optreden: {dag} · 1 van 2 klaar"', await B.ev(ready));
+  check(await B.ev(`const t=document.getElementById('bReady');return !!t&&!t.querySelector('.brrows')&&!/Lantaarn|1 kan/.test(t.textContent)`), 'overzicht: no set, songs or answers of its own: they sit on the gig (I09)', await B.ev(ready));
+  check(await B.ev(`return document.querySelector('#bReady a')?.getAttribute('href')?.endsWith('/afspraak/${gev.id}')`), 'overzicht: the line opens the gig page', await B.ev(`return document.querySelector('#bReady a')?.getAttribute('href')`));
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after the pointer: Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
   check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
-  check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
   if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }
-  await B.size(390, 844); await sleep(300);
-  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect();return r.top>=0&&r.top<innerHeight-120&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'overzicht, phone: Klaar voor is on screen without scrolling and nothing runs sideways', await B.ev(`return Math.round(document.getElementById('bReady').getBoundingClientRect().top)`));
-  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect(),l=document.getElementById('bSecs').getBoundingClientRect();return r.bottom<=l.top+1`), 'overzicht, phone: the tile sits above the section rows (U99b)');
-  if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-390.png');
-  await B.click('#bReady a.tmain');
-  check(await B.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plev[data-ev="${gev.id}"]')`), 'overzicht: one tap opens the gig\'s day in the Planner', await B.ev(`return location.pathname+location.search`));
+  for (const [w, h] of [[1440, 1000], [390, 844]]) {
+    await B.size(w, h); await B.go('/band'); await B.until(`return !!document.querySelector('#bReady a')`);
+    await B.click('#bReady a');
+    const block = '#vAfspraak [data-b=klaar]';
+    check(await B.until(`return location.pathname.endsWith('/afspraak/${gev.id}')&&/Klaar voor/.test(document.querySelector('${block}')?.textContent||'')`), `${w}: one tap opens the gig with Klaar voor on top`, await B.ev(`return location.pathname+location.search`));
+    check(await B.until(`const t=document.querySelector('${block}')?.textContent.replace(/\\s+/g,' ')||'';return t.includes('1 van 2')&&t.includes('Lantaarn')&&t.includes('1 kan')`), `${w}: the gig's Klaar voor: the set, the open song and the answers`, await B.ev(`return document.querySelector('${block}')?.textContent.replace(/\\s+/g,' ')`));
+    check(!(await B.ev(`return /Bas|Anna/.test(document.querySelector('${block}').textContent)`)), `${w}: band totals only, no names in Klaar voor`);
+    check(await B.ev(`const b=document.querySelector('${block}'),r=b.getBoundingClientRect(),all=[...document.querySelectorAll('#vAfspraak .afb:not([hidden])')].filter(x=>x.offsetHeight);
+      return r.top>=0&&r.top<innerHeight-120&&document.documentElement.scrollWidth<=innerWidth+1&&all.every(x=>x===b||x.getBoundingClientRect().top>=r.top-1)`), `${w}: Klaar voor is the first block, on screen, nothing sideways`,
+      await B.ev(`return [...document.querySelectorAll('#vAfspraak .afb')].filter(x=>x.offsetHeight).map(x=>x.dataset.b+':'+Math.round(x.getBoundingClientRect().top)).join()`));
+    if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + `/i09-gig-klaar-${w}.png`);
+  }
   await B.size(1280, 900);
-  // The invaller's start page carries the same readiness on Straks (the gig is this week).
   const st = await api('GET', '/api/me/start');
   check(!!st.j?.widgets?.find(w => w.id === 'straks')?.data?.ready, 'start page: Straks carries the readiness of this week\'s gig');
-  // Straks only points to the tile: one line, no figures of its own (U99b).
+  // Straks only points to the gig: one line, no figures of its own.
   await B.size(390, 844); await B.go('/vandaag');
   check(await B.until(`const a=document.querySelector('#tStraks #tReady');return a&&/^Klaar voor .+\\? 1 van 2$/.test(a.textContent.trim())`), 'start page: Straks has one line "Klaar voor {dag}? 1 van 2" and nothing more', await B.ev(`return document.getElementById('tStraks')?.textContent.replace(/\\s+/g,' ')`));
   check(!(await B.ev(`return /kunnen|taak open|liedjes ·/.test(document.getElementById('tStraks').textContent)`)), 'start page: no answers or tasks in Straks');
   await B.click('#tStraks #tReady');
-  check(await B.until(`return /\\/band$/.test(location.pathname)&&!!document.getElementById('bReady')&&document.getElementById('bReady').getBoundingClientRect().top<innerHeight-120`), 'start page: one tap opens the tile on Band → Overzicht, in view', await B.ev(`return location.pathname+location.hash`));
+  check(await B.until(`return location.pathname.endsWith('/afspraak/${gev.id}')&&!!document.querySelector('#vAfspraak [data-b=klaar]')`), 'start page: one tap opens Klaar voor on the gig', await B.ev(`return location.pathname+location.hash`));
   await B.size(1280, 900);
   finish();
 } catch (e) {

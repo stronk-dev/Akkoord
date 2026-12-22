@@ -129,7 +129,7 @@ function ikList(o?: Overzicht): string {
   const invite: SecRow = { tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' };
   const rows: SecRow[] = none && !app.me.home ? [] : [
     { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
-    { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
+    { tab: 'wiebetaaldwat', href: '/ik/geld', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     card, invite,
   ];
   // Mijn opnames is also the entry point for a first upload.

@@ -166,7 +166,8 @@ test('product names follow the glossary of each language; Akkoord and chord name
 
 test('the personal tabs, account settings and Spotify request use their glossary names', () => {
   const keys: Record<string, string[]> = {
-    'Wie betaalde wat': ['ik.tabWbw'],
+    // One home for money (I09): Band → Geld and Ik → Geld, and Vandaag's line.
+    Geld: ['ik.tabWbw', 'bandtab.pot', 'onehome.money'],
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
     'Weergave en muziek': ['set.gWeergave'],
@@ -229,7 +230,7 @@ test('a practice list, setlist, key, gig and recording keep their musical meanin
 
 test('band navigation and conversation links use their glossary names in context', () => {
   const names: Record<string, string[]> = {
-    'Pot': ['bandtab.pot', 'landing.bs6H', 'landing.gCap'],
+    'Pot': ['landing.bs6H', 'landing.gCap'],
     'Gids': ['firstguide.browse'],
     'Inbox': ['talk.inbox', 'firstday.talk'],
     'Contactverzoeken': ['talk.contactRequests'],
@@ -263,7 +264,7 @@ test('band navigation and conversation links use their glossary names in context
       assert.ok(c[key].includes(c['rail.overleg'] + ' → ' + c['talk.directs']), l + ' ' + key);
     }
   }
-  assert.equal(cat('en')['bandtab.pot'], 'Band fund');
+  assert.equal(cat('en')['bandtab.pot'], 'Money');
 });
 
 test('calendar links use the same name as the rail and keep the original route', () => {

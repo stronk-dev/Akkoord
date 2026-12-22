@@ -12,6 +12,14 @@ export function parseNight(key: string): { day: string; part: string; event: num
   return m ? { day: m[1], part: m[2], event: +m[3] } : null;
 }
 
+/** Where a night opens (I09, one page per evening): an evening with an appointment is that
+ *  appointment's page on Erna; a recording without one keeps the library's night page. */
+export function nightHref(key: string, member = true): string {
+  const n = parseNight(key);
+  // Aanhang has no appointment page: their night stays the library's (main.ts).
+  return n?.event && member ? `/afspraak/${n.event}?fase=erna` : `/opnames/sessie/${key}`;
+}
+
 /** The day a session belongs to at this moment (local time): until 04:00 it is still the evening before. */
 export function sessionDay(now: Date): string {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getHours() < 4 ? 1 : 0), 12);
