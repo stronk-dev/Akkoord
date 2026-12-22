@@ -179,8 +179,9 @@ function initStageMenu() {
     showStageBar();
     if (open) tools.scrollTop = 0;
   });
+  // A button in the sheet acts first (Samen opens its menu at the button), then the sheet closes.
   tools.addEventListener('click', e => {
-    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) closeStageMenu();
+    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) setTimeout(closeStageMenu);
   }, true);
   $('stageLight').onclick = () => setSetting('stageLight', lights[(lights.indexOf(lightMode()) + 1) % lights.length]);
   for (const l of lights) {

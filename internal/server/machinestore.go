@@ -196,6 +196,11 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "recordings on a machine are not set up on this server", "reason": "storage"})
 		return
 	}
+	// Vervangen door is open: the choice waits until it is done or stopped.
+	if s.moveTarget() != "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a replacement is open", "reason": "replacing"})
+		return
+	}
 	if in.Session == "" || in.Session != v.session {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "storage session changed", "reason": "session"})
 		return

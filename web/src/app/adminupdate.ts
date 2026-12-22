@@ -125,6 +125,8 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string):{re
     const dev=u.notes?`<details class="upDev"><summary>${text('update.devNotes')}</summary><p class="upNotes">${esc(u.notes)}</p></details>`
       :`<p class="upNotes small">${text('update.noNotes')}</p>`;
     const step=h?.connected&&h.step!=='idle'?h.step:'';
+    // The only admin can designate themselves here: the observer line would contradict the button.
+    const selfClaim=!u.designated&&!!h?.connected&&u.claim==='self';
     const helper=h?`<div class="upHelper" data-helper="${h.connected?'on':'off'}"${step?` data-step="${esc(step)}"`:''}>
       <b>${text('update.helper')}</b>
       <p>${h.connected?text('update.helperOn',{version:h.running||''}):text('update.helperOff',{ago:ago(h.ago)})}</p>
@@ -157,7 +159,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string):{re
           ${toggle('hold')}<div class="upTime">${time('from')}${time('until')}</div>
           <label>${text('update.zone')}<input name="timezone" required maxlength="64" autocomplete="off" value="${esc(u.timezone)}"></label>
           <button type="submit" data-update="policy">${text('update.policy')}</button>
-        </form>`:`<div><b>${text('update.settings')}</b><p>${window(u)}</p><p class="small">${text('update.observer')}</p></div>`}
+        </form>`:`<div><b>${text('update.settings')}</b><p>${window(u)}</p>${selfClaim?'':`<p class="small">${text('update.observer')}</p>`}</div>`}
       </div></details>`;
     const summary=box.querySelector('summary')!;
     if(focus){

@@ -94,7 +94,7 @@ function hostControls(j:Job,seats:Seat[]) {
       ${button('edit',icon('pencil')+` ${uiText('uiBand.taakBewerken')}`)}
       ${button('invite',icon('link')+(j.invite?` ${uiText('uiBand.linkVervangen')}`:` ${uiText('uiBand.gastUitnodigen')}`))}
       ${j.invite?button('revoke','Link intrekken'):''}
-      ${button('cancel','Taak schrappen')}
+      ${button('cancel',uiText('uiBand.taakSchrappen2'))}
     </div>`;
 }
 

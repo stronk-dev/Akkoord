@@ -47,7 +47,8 @@ export function videoRates(player: () => IFrameRates) {
   };
 }
 
-export function drawSpeed(select: HTMLSelectElement, source: Source | null, local: number) {
+/** alt: where Spotify's fixed speed leads (E42), a button beside the note. */
+export function drawSpeed(select: HTMLSelectElement, source: Source | null, local: number, alt?: { id: string; label: string; run(): void }) {
   const iframe = source?.videoRates;
   const choices = iframe ? iframe.rates() : audioRates;
   const current = iframe ? iframe.current() : local;
@@ -59,7 +60,18 @@ export function drawSpeed(select: HTMLSelectElement, source: Source | null, loca
     select.after(note);
   }
   note.hidden = !label;
-  note.textContent = label;
+  const go = label && alt ? (alt.id === 'file' ? uiText('tm.slowerFile') : uiText('tm.slower', { name: alt.label })) : '';
+  if (note.dataset.text !== label + '|' + (alt?.id ?? '') + '|' + go) {
+    note.dataset.text = label + '|' + (alt?.id ?? '') + '|' + go;
+    note.textContent = label;
+    if (go) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sm', textContent: go });
+      b.dataset.rateAlt = alt!.id;
+      note.append(' ', b);
+    }
+  }
+  const b = note.querySelector<HTMLButtonElement>('[data-rate-alt]');
+  if (b) b.onclick = () => alt?.run();
   select.hidden = !source?.setRate || choices.length < 2;
   if (select.hidden) return;
   const key = choices.join(',');

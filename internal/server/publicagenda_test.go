@@ -55,7 +55,7 @@ func icsEvents(t *testing.T, body string) []map[string]string {
 						t.Fatalf("VEVENT without %s: %v", req, cur)
 					}
 				}
-				if cur["DTSTART"] == "" && cur["DTSTART;VALUE=DATE"] == "" {
+				if cur["DTSTART;TZID=Europe/Amsterdam"] == "" && cur["DTSTART;VALUE=DATE"] == "" {
 					t.Fatalf("VEVENT without DTSTART: %v", cur)
 				}
 				out = append(out, cur)
@@ -176,7 +176,7 @@ func TestPublicAgenda(t *testing.T) {
 		t.Fatalf("page = %d", code)
 	}
 	for _, want := range []string{"Open jam", "De Wolven", "Regio: Utrecht e.o.", "Blues en funk, iedereen welkom", "20:30",
-		`href="/scene/` + itoa(jam.ID) + `"`, `href="/uitagenda.ics?id=` + itoa(jam.ID) + `"`, "Optreden", "Regio: Amsterdam e.o.",
+		`href="/uitagenda/` + itoa(jam.ID) + `#meespelen"`, `href="/uitagenda/` + itoa(jam.ID) + `"`, `href="/uitagenda.ics?id=` + itoa(jam.ID) + `"`, "Optreden", "Regio: Amsterdam e.o.",
 		`property="og:title"`, `property="og:description"`, `name="description"`, "<title>Uitagenda · Akkoord</title>", "/uitagenda.rss", "Abonneer in je agenda-app"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
@@ -259,7 +259,7 @@ func TestPublicAgenda(t *testing.T) {
 	}
 	_, ics2, _ := pubGet(t, ts.URL+"/uitagenda.ics?regio=utrecht", nil)
 	j1 := icsEvents(t, ics2)[0]
-	if j1["UID"] != j0["UID"] || j1["SEQUENCE"] <= j0["SEQUENCE"] || j1["DTSTART"] != strings.ReplaceAll(next, "-", "")+"T190000" {
+	if j1["UID"] != j0["UID"] || j1["SEQUENCE"] <= j0["SEQUENCE"] || j1["DTSTART;TZID=Europe/Amsterdam"] != strings.ReplaceAll(next, "-", "")+"T190000" {
 		t.Fatalf("moved: before %v after %v", j0, j1)
 	}
 	// Cancelled: still in the feed, as cancelled; on the page as Afgelast, without Aanmelden.
@@ -272,7 +272,7 @@ func TestPublicAgenda(t *testing.T) {
 	if j2["UID"] != j0["UID"] || j2["STATUS"] != "CANCELLED" || j2["SEQUENCE"] <= j1["SEQUENCE"] {
 		t.Fatalf("cancelled: %v", j2)
 	}
-	if _, body := page("?regio=utrecht"); !strings.Contains(body, "Afgelast") || strings.Contains(body, `href="/scene/`) {
+	if _, body := page("?regio=utrecht"); !strings.Contains(body, "Afgelast") || strings.Contains(body, `#meespelen"`) {
 		t.Errorf("cancelled on the page: %s", body)
 	}
 

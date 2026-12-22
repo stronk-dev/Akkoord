@@ -335,7 +335,7 @@ function drawAlong(r: P.PRec) {
   }).join('');
   waveKey = '';
   const source=P.following()!.source();
-  full?.refresh(r,l,source==='Meespelen'?source:'Meespelen · '+esc(source),'');
+  full?.refresh(r,l,source==='Meespelen'?source:uiText('uiShell.meespelen2')+' '+esc(source),'');
   drawWave(); tick();
 }
 
@@ -824,6 +824,12 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along .dk-media iframe{display:block;margin:auto;border:0;border-radius:10px}
 .np-along .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}
 .np-along .dk-media>iframe:not(.pl-yt){width:100%;height:80px}
+.np-along .sp-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.np-along .sp-devs{margin-top:6px;padding:6px 8px;border-radius:10px;background:var(--card)}.np-along .sp-devs[hidden]{display:none}
+.np-along .sp-devlist{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px}
+.np-along .sp-dev{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;width:100%;min-height:44px;justify-content:flex-start;text-align:left}
+.np-along .sp-dev[aria-pressed=true]{border-color:var(--acc)}.np-along .sp-devname{font-weight:600;overflow-wrap:anywhere}.np-along .sp-devsub{opacity:.75}
+.np-along .sp-devs-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .np-along .np-time{justify-content:space-between;align-items:center}
 .np-along .dk-time{font-variant-numeric:tabular-nums}
 .np-along .dk-sec{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;min-height:40px;color:var(--accent-text);font-weight:600}
@@ -836,7 +842,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along #dkSlow b{font-variant-numeric:tabular-nums}
 /* On the sheet: the repeating section says so by its name, where the next tap goes. */
 #pages .ak-b.ak-rep{outline:.18em solid var(--ak-chord,#2f9e44);outline-offset:.25em;border-radius:.2em}
-#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:#fff;font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
+#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:var(--st-paper,#fff);font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
 @media print{#pages .ak-b.ak-rep{outline:0}#pages .ak-b.ak-rep .ak-sh::after{content:none}}
 .np-along .dk-grp,.np-along .dk-klik{display:inline-flex;align-items:center;gap:4px}
 .np-along #dkTempoActions{flex-wrap:wrap;max-width:100%}

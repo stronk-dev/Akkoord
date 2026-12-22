@@ -38,6 +38,7 @@ export interface BackupStatus {
   folder?:FolderStatus; machines_on?:boolean;
   recovery:RecoveryStatus; own?:boolean;
   restored?:{ at:number; snapshot:string; taken:number };
+  left_behind?:{ from:string; from_name:string; at:number; snapshots:number[]; files:number };
 }
 
 type Adm=<T = any>(method:string, path:string, body?:unknown)=>Promise<ApiRes<T>>;
@@ -240,6 +241,18 @@ function wireFolder(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
 
 // ---------- a machine with the duty Backups ----------
 
+// What Vervangen door could not take along from the machine it replaced:
+// each snapshot left behind by its date, and the sealed file copies the
+// next backup makes again. Named until the next move.
+function leftPart(b:BackupStatus, h:Fmt):string {
+  const l=b.left_behind;
+  if(!l)return '';
+  const from=esc(l.from_name||uiText('adminMsg.machine')), to=esc(b.name||uiText('adminMsg.machine'));
+  const snaps=l.snapshots.length?`<p class="small" data-backup-left-snapshots>${uiText('bleft.snapshots',{from,date:h.day(l.at),list:l.snapshots.map(t=>h.day(t)).join(', ')})}</p>`:'';
+  const files=l.files?`<p class="small" data-backup-left-files>${uiText('bleft.files',{n:l.files,from,to})}</p>`:'';
+  return `<dt class="small">${uiText('bleft.title')}</dt><dd data-backup-left role="note">${snaps}${files}</dd>`;
+}
+
 function machinePart(b:BackupStatus, h:Fmt):string {
   const now=Math.floor(Date.now()/1000);
   const p=b.policy;
@@ -256,7 +269,7 @@ function machinePart(b:BackupStatus, h:Fmt):string {
       <dt class="small">${uiText('uiAgenda.wat')}</dt><dd data-backup-what>${whatLine(b.classes)}${b.files?`<br><span class="small">${uiText('bfolder.files',{n:b.files,size:h.size(b.file_bytes||0)})}</span>`:''}<br><span class="small">${uiText('bcheck.machineSealed')}</span></dd>
       <dt class="small">${uiText('uiBeheer.hoeVaak')}</dt><dd>${uiText('uiBeheer.elke')} ${p.interval_min} ${uiText('uiBeheer.minutenJeVerliestHoogstensZo')}<br><span class="small">${uiText('bcheck.machineIncremental')}</span></dd>
       <dt class="small">${uiText('uiOpnames.bewaard')}</dt><dd data-backup-count>${b.count} ${b.count===1?uiText('adminMsg.one'):uiText('adminMsg.many')} · ${h.size(b.bytes)}${b.free?` · ${uiText('adminMsg.available', {size:h.size(b.free)})}`:''}<br><span class="small">${uiText('adminMsg.keep', {n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
-      <dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-backup-drill-result>${checkLine(b.check,!!b.checking,h)}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
+      ${leftPart(b,h)}<dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-backup-drill-result>${checkLine(b.check,!!b.checking,h)}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
       ${b.key_id&&!b.folder?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('uiBeheer.bewaarEenKopieVan')} <code>backup.key</code> ${uiText('uiBeheer.naastDeDatabaseBuitenDeze')}</span></dd>`:''}
       <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-backup-restore>${uiText('bcheck.machineBack')}<br><code class="admpath">akkoord admin backup restore -dir …/backups -key backup.key -to …</code></dd>
     </dl>

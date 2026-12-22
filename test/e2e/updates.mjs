@@ -274,7 +274,14 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   check((await p.ev(`return (await fetch('/api/account/password',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({username:'robin',password:'robin haar wachtwoord'})})).status`)) === 200, 'setup: Robin has a password');
   await opened();
   check(await p.until(`return !!document.querySelector('${card('[data-update=claim]')}')`), 'the only admin is offered to decide about updates', await text('[data-helper]'));
-  if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-claim-390.png`);
+  for (const w of [1440, 390]) {
+    await p.size(w, w === 390 ? 844 : 920);
+    const fit = await p.until(`const b=document.querySelector('${card('[data-update=claim]')}');if(innerWidth!==${w}||!b)return;
+      document.querySelector('${card('[data-helper]')}').scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();
+      return {ok:r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight,help:!!b.closest('[data-helper]').textContent.includes('enige beheerder')}`);
+    check(fit?.ok && fit.help, w + ': the button to decide and why it is offered fit', fit);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-claim-${w}.png`);
+  }
   // The sign-in grew old while the card was open.
   q(`UPDATE sessions SET auth_at=auth_at-86400 WHERE account_id=${account}`);
   await p.click(card('[data-update=claim]'));

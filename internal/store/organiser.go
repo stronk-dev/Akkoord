@@ -147,9 +147,25 @@ func (s *Store) OrganiserMailView(ctx context.Context, token string) (int64, err
 	return id, err
 }
 
+// OrganiserStopValid: does this stop link still name an address? Stopping
+// deletes the address and with it its links.
+func (s *Store) OrganiserStopValid(ctx context.Context, token string) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM evening_mail_links WHERE stop_hash=?)`, HashToken(token)).Scan(&ok)
+	return ok
+}
+
+// StopOrganiserMail deletes the address the stop link names; ErrNotFound
+// for a token that names none (made up, or already used).
 func (s *Store) StopOrganiserMail(ctx context.Context, token string) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM evening_mail WHERE request_id=(SELECT request_id FROM evening_mail_links WHERE stop_hash=?)`, HashToken(token))
-	return err
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM evening_mail WHERE request_id=(SELECT request_id FROM evening_mail_links WHERE stop_hash=?)`, HashToken(token))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Do not mark a replacement contact when a late SMTP result arrives.

@@ -12,7 +12,14 @@ import (
 // A poster is public only while the event is public and the announced
 // audience permits it. It cannot grant playback or reveal a private preview.
 func (s *server) watchPlans(ctx context.Context, scope store.SceneLiveScope, viewer int64) []publicLiveRow {
-	if s.publicOff || s.st.PublicAgendaOff(ctx) {
+	return s.watchPlansFor(ctx, scope, viewer, false)
+}
+
+// watchPlansFor: with private, also a night whose stream is for the band or
+// its aanhang, when the signed-in viewer belongs to that audience (the
+// night's own watch link). A night hosted by a person has a poster too.
+func (s *server) watchPlansFor(ctx context.Context, scope store.SceneLiveScope, viewer int64, private bool) []publicLiveRow {
+	if s.publicOff || !private && s.st.PublicAgendaOff(ctx) {
 		return nil
 	}
 	cfg, err := s.st.Frameworks(ctx)
@@ -25,10 +32,11 @@ func (s *server) watchPlans(ctx context.Context, scope store.SceneLiveScope, vie
 	}
 	var out []publicLiveRow
 	for _, p := range rows {
-		if p.State != "upcoming" || !p.Public || p.Band == 0 || !s.upcomingLive(ctx, cfg, p, viewer) {
+		if p.State != "upcoming" || !p.Public && !(private && viewer != 0) || !s.upcomingLive(ctx, cfg, p, viewer) {
 			continue
 		}
-		row := publicLiveRow{Upcoming: true, Event: p.Event, Key: "agenda/" + strconv.FormatInt(p.Event, 10), Band: p.Band, Title: p.Title, Date: p.Day, Start: p.Start, Part: p.Part, ServerNow: s.now().UnixMilli()}
+		row := publicLiveRow{Upcoming: true, Event: p.Event, Key: "agenda/" + strconv.FormatInt(p.Event, 10), Band: p.Band, Host: p.Host, Title: p.Title, Date: p.Day, Start: p.Start, Part: p.Part, ServerNow: s.now().UnixMilli()}
+		row.Link = s.st.NightWatchKey(ctx, p.Event)
 		if p.Start != "" {
 			if at, err := time.ParseInLocation("2006-01-02 15:04", p.Day+" "+p.Start, time.Local); err == nil {
 				row.Scheduled = at.UnixMilli()
@@ -111,10 +119,22 @@ func (s *server) viewerStatus(ctx context.Context, b store.LiveStream, viewer in
 	if b.Trial {
 		return
 	}
+	// A night hosted by a person: follow the host's card, also when the
+	// co-host streams it.
+	host := b.Streamer
 	if b.Event > 0 && b.Workspace == 0 {
-		return
+		e, err := s.st.SceneEvent(ctx, b.Event)
+		if err != nil {
+			return
+		}
+		host = e.HostAccount
 	}
-	if target := s.watchFollow(ctx, viewer, b.Workspace, b.Streamer); target != nil {
+	if b.Event > 0 {
+		v["link"] = s.nightWatchPath(ctx, b.Event)
+	} else if b.Workspace == 0 {
+		v["link"] = s.cardWatchPath(ctx, b.Streamer)
+	}
+	if target := s.watchFollow(ctx, viewer, b.Workspace, host); target != nil {
 		v["follow"] = target
 	}
 	if b.State != "ended" && b.State != "stopping" {

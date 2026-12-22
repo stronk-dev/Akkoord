@@ -120,6 +120,13 @@ export function sectionRange(src: string, row: number): { head?: number; first?:
   return null;
 }
 const sectionOf = sectionRange;
+/** Every section with its header row and the rows of its first and last line (own margin notes, ownmargin.ts). */
+export function sectionSpans(src: string): { head?: number; first?: number; last?: number; name: string }[] {
+  return parseSong(src).sections.map(s => {
+    const rows = s.lines.filter(l => l.kind !== 'blank').map(l => rowOf.get(l)).filter((r): r is number => r !== undefined);
+    return { head: headRow.get(s), first: rows[0], last: sectionEnd(s), name: s.name };
+  });
+}
 
 /** How many sheet lines (a chord line over its lyric is one) start between rows `lo` and `hi`. */
 export function sheetLineCount(src: string, lo: number, hi: number): number {

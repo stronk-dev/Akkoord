@@ -36,11 +36,13 @@ export async function showProfile() {
   const request=++profileRequest, member=app.me?.id;
   draw();
   if (!app.me) return;
-  const [me, ms] = await Promise.all([api('GET', '/api/me'), api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members')]);
+  // The band's member list only for who is in it: a former member or someone waiting has no roles to pick from.
+  const inBand = tier() === 'lid' || tier() === 'invaller' || tier() === 'aanhang';
+  const [me, ms] = await Promise.all([api('GET', '/api/me'), inBand ? api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members') : null]);
   if(request!==profileRequest||member!==app.me?.id||writingRoles)return;
   // In place: the other groups of Instellingen compare app.me by identity while they load (account.ts).
   if (me.ok && app.me && me.j.id === app.me.id) Object.assign(app.me, me.j);
-  if (ms.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
+  if (ms?.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
   draw();
   if(document.getElementById('prBrings'))void showBrings($('prBrings'));
 }

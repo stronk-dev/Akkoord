@@ -64,6 +64,8 @@ try {
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
   check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
+  // E23: the own band going live falls under the gig and rehearsal row, on by default.
+  check(await L.ev(`return document.querySelector('[data-ntrow=events] .ntk')?.textContent.includes('Ook als je band live gaat')`), 'the events row says it also tells when your band goes live');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
   check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,datum,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
@@ -107,7 +109,7 @@ try {
   await L.size(390, 844);
   await L.go('/ik/instellingen#meldingen');
   await L.until(`return !!document.getElementById('ntOn')`);
-  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth`), 'phone: #meldingen opens the group as its own page');
+  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`), 'phone: #meldingen opens Dit apparaat at Meldingen');
   await L.ev(`document.getElementById('ntGrid').scrollIntoView()`);
   check(await L.ev(`const g=document.getElementById('ntGrid').getBoundingClientRect();return g.right<=innerWidth+1&&g.width>300`), 'phone: the grid fits the width');
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-390.png`) }

@@ -1,12 +1,4 @@
 # Accepted or untriaged findings of TestAuditMatrix (AKKOORD_AUDIT=strict fails on any other).
-# Key: method pattern principal variant verdict. First run 22 Dec 2026 at master 5782d69d: untriaged.
-GET /api/planner/events/{id}/venue lid-owner missing-id missing-id-2xx
-GET /api/songs/{id}/files lid-owner missing-id missing-id-2xx
-POST /api/setlists/{id}/seen cross-band base cross-band-2xx
-POST /m/avond-stop/{token} cross-band base cross-band-2xx
-DELETE /api/blocks/{id} cross-band base cross-band-2xx
-DELETE /api/leerlijsten/{id} cross-band base cross-band-2xx
-DELETE /api/me/live-blocks/{id} cross-band base cross-band-2xx
-DELETE /api/setlists/{id} cross-band base cross-band-2xx
-DELETE /api/sheets/{id} cross-band base cross-band-2xx
-DELETE /api/songs/{id} cross-band base cross-band-2xx
+# Key: method pattern principal variant verdict. First run 22 Dec 2026 at master 5782d69d: 10 rows,
+# all fixed or taught as by design in batch 68 (O20). Keep it empty: fix a new finding, or teach the
+# matrix why it is by design, rather than accepting it here.

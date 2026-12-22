@@ -70,6 +70,10 @@ func (s *server) venue(w http.ResponseWriter, r *http.Request) {
 		needsOut(w, cur, err)
 		return
 	}
+	if _, err := s.st.Event(ctx, m.Workspace.ID, id); err != nil {
+		storeErr(w, err) // no such event in this band: 404, not "not enabled"
+		return
+	}
 	v, err := s.st.Venue(ctx, m, id)
 	if err != nil || v == nil {
 		needsOut(w, map[string]any{"enabled": false}, err)

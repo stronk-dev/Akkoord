@@ -72,7 +72,7 @@ function showSync(error?: string) {
   box.classList.toggle('sg-picking', picking);
   box.querySelector('.sg-status')!.textContent = error ?? (picking
     ? rest === undefined ? uiText('uiLiedjes.tikOpDeRegelDie') : uiText('uiLiedjes.tussenspelTikOpDeEerste')
-    : points.length ? `${uiText('uiLiedjes.geschat')} ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} ${uiText('uiLiedjes.voorDezeSessie')}` : host!.status()==='Secties geschat'?uiText('uiLiedjes.timingGeschatVoorDezeTake'):host!.status());
+    : points.length ? `${uiText('uiLiedjes.geschat')} ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} ${uiText('uiLiedjes.voorDezeSessie')}` : host!.status()===uiText('uiLiedjes.sectiesGeschat')?uiText('uiLiedjes.timingGeschatVoorDezeTake'):host!.status());
   const save=box.querySelector<HTMLElement>('[data-sg=save]')!;
   save.hidden=picking||!points.length||!host!.canSave();
   box.querySelector('[data-sg=align]')!.textContent = picking ? uiText('firstsub.cancel') : 'Gelijkzetten';

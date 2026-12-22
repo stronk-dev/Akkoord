@@ -519,3 +519,30 @@ func TestPlanNoticePush(t *testing.T) {
 		t.Fatal("pushed again", fp.messages("/pim"))
 	}
 }
+
+// A moved date says where it is now in every language: the weekday and day,
+// the start (or the day part) and the place; the path opens the new month.
+func TestMovedAlertSaysWhere(t *testing.T) {
+	n := store.BandNotice{Notice: store.Notice{ID: 21, Kind: "event", Event: 7, Day: "2027-01-07", What: "moved", EventKind: "repetitie", By: "Anna",
+		NewDay: "2027-02-05", NewPart: "avond", NewStart: "19:30", NewPlace: "Oefenhok Noord"}}
+	for i, body := range []string{
+		"De repetitie van 7 januari is verplaatst naar vr 5 februari, 19:30, Oefenhok Noord (door Anna)",
+		"The rehearsal on 7 January has moved to Fri 5 February, 19:30, Oefenhok Noord (by Anna)",
+		"Die Probe am 7. Januar wurde verlegt auf Fr 5. Februar, 19:30, Oefenhok Noord (von Anna)",
+		"La répétition du 7 janvier change : désormais ven. 5 février, 19:30, Oefenhok Noord (par Anna)",
+	} {
+		a := noticeLanguage(i).alertOf(n)
+		if a == nil || a.Body != body || a.Kind != "events" || a.Path != "/planner/2027-02?event=7" {
+			t.Errorf("%s: %+v", noticeCodes[i], a)
+		}
+	}
+	// Without a start time: the day part. Without the event (deleted): the old line.
+	n.NewStart, n.NewPlace = "", ""
+	if a := alertOf(n); a.Body != "De repetitie van 7 januari is verplaatst naar vr 5 februari, avond (door Anna)" {
+		t.Errorf("day part: %+v", a)
+	}
+	n.NewDay = ""
+	if a := alertOf(n); a.Body != "De repetitie van 7 januari is verplaatst (door Anna)" || a.Path != "/planner/2027-01?event=7" {
+		t.Errorf("no event: %+v", a)
+	}
+}

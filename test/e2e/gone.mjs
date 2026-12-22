@@ -2,6 +2,9 @@
 // (UX §4an) and of old links without a band:
 // - an unknown address under /b/{band}/ shows the gone page (never a silent
 //   Liedjes), keeps the address, and leads back to Vandaag; at 390 too;
+// - an unknown address outside a band answers 404 with the app (an unknown
+//   API path and a missing static file stay plain) and shows the same page,
+//   signed in and signed out (no Inloggen dialog over it);
 // - a deleted setlist, one that never existed and another band's read the
 //   same for someone outside that band (no leak), with Naar Setlijsten;
 // - someone in both bands gets "Openen in <band>" and lands on the object;
@@ -70,6 +73,32 @@ try {
   check(g && g.title === 'Deze pagina bestaat niet' && g.backOnScreen, 'unknown path at 390: the page and its way back on screen', g);
   await shot(A, 'unknown-390');
   await A.size(1440, 900);
+
+  // ---------- an unknown address outside a band: the server answers 404 with the app ----------
+  const raw = (p, u, accept) => p.ev(`const r=await fetch(${JSON.stringify(u)},{headers:{Accept:${JSON.stringify(accept)}}});const b=await r.text();return {status:r.status,type:r.headers.get('content-type'),shell:b.includes('id="vGone"'),json:/^\\s*\\{/.test(b)}`);
+  const HTML = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8';
+  let r = await raw(A, '/bestaat-niet', HTML);
+  check(r.status === 404 && /^text\/html/.test(r.type) && r.shell, 'top-level unknown address: 404 with the app, not a plain text 404', r);
+  r = await raw(A, '/api/bestaat-niet', HTML);
+  check(r.status === 404 && !r.shell, 'unknown API path: still a plain 404, no app', r);
+  r = await raw(A, '/bestaat-niet.js', '*/*');
+  check(r.status === 404 && !r.shell, 'a missing static file: still a plain 404', r);
+  await A.go('/bestaat-niet');
+  g = await gone(A);
+  check(g && g.title === 'Deze pagina bestaat niet' && g.back === '/vandaag' && g.others.length === 0, 'top-level unknown address signed in: the gone page with Naar Vandaag', g);
+  check(/\/bestaat-niet$/.test(await path(A)) && g?.asked === '/bestaat-niet', 'top-level unknown address: the address stays and is named', { path: await path(A), asked: g?.asked });
+  await shot(A, 'toplevel-1440');
+  await A.click('#goneBack');
+  check(await A.until(`return /\\/vandaag$/.test(location.pathname)&&document.getElementById('vToday').classList.contains('active')`), 'top-level unknown address: Naar Vandaag opens Vandaag', await path(A));
+  const S = await page(BASE);
+  await S.size(390, 844);
+  await S.go('/bestaat-niet');
+  g = await gone(S);
+  check(g && g.title === 'Deze pagina bestaat niet' && g.backOnScreen, 'top-level unknown address signed out: the gone page, its way back on screen at 390', g);
+  check(!(await S.ev(`const d=document.getElementById('loginCard');return !!(d&&d.open)`)) && !(await S.ev(`return document.getElementById('vSkel').classList.contains('active')`)), 'signed out: no Inloggen dialog or skeleton over a page that does not exist');
+  await shot(S, 'toplevel-signedout-390');
+  await S.click('#goneBack');
+  check(await S.until(`const d=document.getElementById('loginCard');return /\\/vandaag$/.test(location.pathname)&&!!d&&d.open`), 'signed out: Naar Vandaag asks to sign in', await path(S));
 
   // ---------- a deleted setlist, a missing one and another band's: the same for an outsider ----------
   await X.go(`/b/wolven/setlijsten/${wset.id}`);

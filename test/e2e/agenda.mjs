@@ -2,12 +2,13 @@
 // host ticks Openbaar under Scene in Organiseren; a visitor without an
 // account sees the jam on /uitagenda (kind, band, day, region, text; never
 // the address, the planner place or who comes), filters by region, gets the
-// .ics and the feeds; Aanmelden opens the event page, which asks to sign in
-// with a line on why; the admin switch (CLI) gives 404 and hides the tick;
+// .ics and the feeds; Ik wil meespelen opens the night's own page, whose
+// Al een account? opens the event page, which asks to sign in with a line on why; the admin switch (CLI) gives 404 and hides the tick;
 // unticking takes it off the page.
 // usage: node test/e2e/agenda.mjs <baseURL> <newWolven> <newKoperkapel> <bin> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { sceneAction } from './scene-check.mjs';
 const [BASE, NEW_W, NEW_K, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const page = () => newPage(BASE);
@@ -30,6 +31,26 @@ try {
   await L.join(NEW_W, 'Lars');
   await S.join(NEW_K, 'Sanne');
   cli('trust', '-account', /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1] ?? '0', '-lift-probation');
+  // ---------- the first day (P0-44): nothing on yet ----------
+  await plain(V, '/uitagenda');
+  check(await V.ev(`const h=document.querySelector('#empty #host'),a=document.querySelector('#empty a#hostNight');return !!h&&/Organiseer je zelf een avond/.test(h.textContent)&&a?.getAttribute('href')==='/scene/spelen?organiseren=1'`), 'empty uitagenda: a hosting line says how a night gets here, with Een avond organiseren', await V.ev(`return document.getElementById('empty')?.innerText ?? document.body.innerText.slice(0,400)`));
+  for (const w of [390, 1440]) {
+    await V.size(w, w === 390 ? 844 : 1000);
+    await sleep(150);
+    check(await V.ev(`const a=document.getElementById('hostNight'),r=a?.getBoundingClientRect();return !!r&&r.width>=44&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth+1`), `empty uitagenda: Een avond organiseren fits at ${w}`);
+    if (process.env.SHOTS) await V.shot(`${process.env.SHOTS}/agenda-firstday-${w}.png`);
+  }
+  await L.send('Page.bringToFront');
+  await L.go('/scene/spelen');
+  check(await L.until(`const f=document.getElementById('scFirst');return !!f&&/Zet een vaste avond op/.test(f.textContent)&&f.querySelector('a')?.getAttribute('href')==='/scene/spelen?vaste-avond=1'&&!/Nog niets gedeeld/.test(document.getElementById('scList').textContent)`), 'first day: Spelen offers a band lid Zet een vaste avond op', await L.ev(`return document.getElementById('scList')?.innerText`));
+  await sceneAction(L, 'first-series', '#scFirst a');
+  // The one Vaste avond form (E60 review): who hosts, when, who sees it and Herhalen in one sheet.
+  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&!!f.querySelector('[name=host][value=band]:checked')&&!!f.querySelector('[name=host][value=self]')&&!!f.querySelector('[name=vis][value=hub]')&&+f.elements.monthly_count.value>=2&&!f.querySelector('[name=monthly_count] option[value="0"]')&&f.elements.kind.value==='jam'`, 8000), 'Zet een vaste avond op: one sheet with the host, who sees it, the date and Herhalen', await L.ev(`return document.getElementById('scMain')?.innerText.slice(0,600)`));
+  await L.ev(`const f=document.querySelector('#scSeriesNew #scHost');f.elements.host.value='self';f.querySelector('[name=host][value=self]').dispatchEvent(new Event('change',{bubbles:true}))`);
+  // Lars is new here: hosting as himself waits for the end of his probation, and the sheet says so.
+  check(await L.until(`const w=document.querySelector('#scSeriesNew #scWhy');return !!w&&/proeftijd/.test(w.textContent)&&!!document.querySelector('#scSeriesNew [name=host][value=self]:checked')&&!document.querySelector('#scSeriesNew #scHost')`), 'Ikzelf during probation: the choice stays and the sheet says when', await L.ev(`return document.getElementById('scSeriesNew')?.innerText`));
+  await L.ev(`document.querySelector('#scSeriesNew [name=host][value=band]').click()`);
+  check(await L.until(`return !!document.querySelector('#scSeriesNew #scHost [name=vis][value=hub]')`), 'back to the band: its audience choice returns');
   const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Oefenhok Noord', note: 'Geheime notitie' })).j;
 
   // ---------- the host: Openbaar under Scene ----------
@@ -72,16 +93,28 @@ try {
   const txt = await V.ev(`return document.querySelector('${card}').textContent`);
   check(txt.includes('Open jam') && txt.includes('De Wolven') && txt.includes('Regio: Utrecht e.o.') && txt.includes('20:30') && txt.includes('Blues en funk'), 'card: kind, band, time, region, text', txt);
   const html = await V.ev(`return document.documentElement.outerHTML`);
-  check(await V.ev(`return document.querySelector('#e${gig.id}')?.textContent.includes('Regio: Amsterdam e.o.')&&!!document.querySelector('#e${gig.id} h3 a[href^="/p/"]')`), 'the band page gig: listed, linking to the band page');
+  check(await V.ev(`return document.querySelector('#e${gig.id}')?.textContent.includes('Regio: Amsterdam e.o.')&&!!document.querySelector('#e${gig.id} a[href^="/p/"]')`), 'the band page gig: listed, linking to the band page');
   check(!['Kerkstraat', 'Oefenhok', 'Café De Kroeg', 'Geheime', 'Sanne', 'Koperkapel'].some(w => html.includes(w)), 'never the address, the place, the note or who comes');
   check(await V.ev(`return document.title==='Uitagenda · Akkoord'&&!!document.querySelector('meta[property="og:title"]')&&document.querySelector('meta[name=description]').content.includes('2 evenementen')`), 'title, description and OpenGraph');
   check(await V.ev(`return !!document.querySelector('#regions a[href="/uitagenda?regio=utrecht"]')`), 'region filter: Utrecht offered');
-  // An organiser finds Avond aanvragen from the agenda (one tap) and, on a band page, only when the band is Boekbaar.
-  check(await V.ev(`const a=document.querySelector('header.top a#avond[href="/avond?via=uitagenda"]'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight`), 'organiser: Avond aanvragen in the agenda header, above the fold');
+  // An organiser finds the door from the agenda (one tap). Without a Bemiddelaar it leads to the bands
+  // (Vraag een band of muzikant, E59); with one, Avond aanvragen, and on a band page only when the band is Boekbaar.
+  check(await V.ev(`const a=document.querySelector('header.top a#avond[href="/avond?via=uitagenda"]'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.textContent.includes('Vraag een band of muzikant')`), 'organiser: the door in the agenda header, above the fold, to the bands while nobody mediates');
   const pub = (await call(L, 'GET', '/api/band/page')).j?.public_url;
   await plain(V, pub);
   check(pub && await V.ev(`return !!document.querySelector('h1')&&!document.querySelector('a[href^="/avond"]')`), 'band page: no Avond aanvragen while the band is not Boekbaar', pub);
+  // The public pages link to each other (P0-45): the band page to the agenda, the agenda never to itself.
+  check(await V.ev(`return !!document.querySelector('footer a#doorAgenda[href="/uitagenda"]')`), 'band page: its footer links the Uitagenda');
+  await V.ev(`document.getElementById('doorAgenda').click()`);
+  check(await V.until(`return location.pathname==='/uitagenda'&&!!document.querySelector('${card}')`, 8000) && await V.ev(`return !document.getElementById('doorAgenda')&&!document.getElementById('doorHouse')&&document.querySelector('h1').textContent==='Uitagenda'`), 'band page → Uitagenda in one tap; no place name set: just Uitagenda');
+  await plain(V, pub);
   check((await call(L, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'amsterdam' })).status === 200, 'setup: the band turns Boekbaar on');
+  await plain(V, pub);
+  check(await V.ev(`return !document.querySelector('a[href^="/avond"]')&&!!document.querySelector('#askJump')`), 'band page: Boekbaar but no Bemiddelaar on the server: Vraag het de band, no mediated door');
+  const lars = /^(\d+)\s/m.exec(cli('list', '-q', 'Lars').split('\n').slice(1).find(l => l.includes('Lars')) ?? '')?.[1];
+  cli('mediator', '-account', lars);
+  await plain(V, '/uitagenda');
+  check(await V.ev(`return document.querySelector('a#avond')?.textContent.includes('Vraag een avond aan')`), 'with a Bemiddelaar: Vraag een avond aan in the header');
   await plain(V, pub);
   check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.textContent.includes('Deze band vragen voor een avond')&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');
   await V.ev(`document.querySelector('a#avond').click()`);
@@ -108,10 +141,12 @@ try {
   const rss = await fetchText(V, '/uitagenda.rss');
   check(rss.status === 200 && await L.ev(`const d=new DOMParser().parseFromString(${JSON.stringify(rss.t)},'application/xml');return !d.querySelector('parsererror')&&d.querySelectorAll('item').length===2&&d.querySelector('item title').textContent.includes('Open jam · De Wolven')`), 'RSS: valid, two items');
 
-  // ---------- Aanmelden: sign in first, with a reason ----------
+  // ---------- Ik wil meespelen: the night's page, then sign in with a reason (P0-40) ----------
   await plain(V, '/uitagenda');
-  await V.click(`${card} .btn`);
-  check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Aanmelden opens the event page and asks to sign in');
+  await V.click(`${card} a[href="/uitagenda/${ev.id}#meespelen"]`);
+  check(await V.until(`return location.pathname==='/uitagenda/${ev.id}'&&!!document.getElementById('play')`, 10000), 'Ik wil meespelen opens the night\'s own page');
+  await V.click('#haveAccount');
+  check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Al een account? opens the event page and asks to sign in');
   check(await V.ev(`return document.getElementById('loginH').textContent.includes('Inloggen om je aan te melden')&&!!document.querySelector('#loginSceneNew a[href="/uitagenda"]')`), 'the dialog says why, and leads back to the agenda');
   if (process.env.SHOTS) { await V.shot(`${process.env.SHOTS}/agenda-signin.png`); await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-signin-390.png`); await V.size(1440, 1000) }
   // Signed in (Sanne), the same address opens the event itself.

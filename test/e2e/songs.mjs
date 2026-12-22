@@ -142,6 +142,8 @@ try {
   await sleep(400);
   await A.click('#pInk');
   check(!(await A.ev(`return document.getElementById('inkBar').hidden`)), 'ink: pencil mode shows the toolbar');
+  // The pen starts on Alleen ik (E85); Mijn laag is the layer the band reads along.
+  await A.click('#inkBar [data-target=me]');
   check(await A.ev(`const bar=document.getElementById('inkBar');
     return bar.querySelector('[data-target=me]').getAttribute('aria-label').includes('kan je laag zien') &&
       bar.querySelector('.layers').textContent.includes('alleen op dit apparaat')`), 'ink: personal editing rights and local visibility are distinguished');

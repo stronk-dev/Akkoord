@@ -44,6 +44,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'fill', label: uiText('cover.fill'), hint: uiText('uiLiedjes.ontbrekendeAkkoordenOfTekstLaten'), icon: 'fill', where: ['row'] },
     { id: 'roles', label: uiText('firstday.standing'), hint: uiText('uiLiedjes.wieSpeeltEnZingtWat'), icon: 'users', where: ['row'] },
     { id: 'ink', label: uiText('uiLiedjes.tekenenOpHetBlad'), icon: 'pencil', where: ['page'] },
+    { id: 'mynotes', label: uiText('ownNotes.myNotes'), hint: uiText('ownNotes.onlyYouSee'), icon: 'lock', where: ['page'] },
     { id: 'lyrics', label: uiText('copy.import'), icon: 'upload', where: ['page'] },
   ] },
   // Step 3 (Oefenen): at home, and someone else's leerlijst.

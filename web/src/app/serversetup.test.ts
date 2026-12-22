@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { basis, journeys, MANUAL, PROXY_TEST, type Basics, type SetupFacts } from './serversetup.ts';
+import { basis, journeys, publicLine, MANUAL, PROXY_TEST, type Basics, type SetupFacts } from './serversetup.ts';
 
 const GB = 1e9;
 // A fresh server: Deezer on by default, no keys, no downloads, no worker.
@@ -347,4 +347,21 @@ test('Basis: the backup waits for the recovery sheet', () => {
   const stale = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb', stale: true}}}, 'Back-up');
   assert.equal(stale.to, '/beheer?tab=bewaken&focus=admBackup');
   assert.doesNotMatch(stale.note!, /herstelblad/);
+});
+
+// One line under Basis: what is public on this server and who moderates it,
+// derived from the switches the server serves now (E63).
+test('the Basis line names what is public and who moderates, from the switches', () => {
+  const on = publicLine({pages: true, agenda: true, discover: false, musician: true, cafe: []});
+  assert.match(on, /bandpagina's met hun releases/);
+  assert.match(on, /muzikantpagina's/);
+  assert.match(on, /de uitagenda/);
+  assert.doesNotMatch(on, /Luisteren/);
+  assert.match(on, /Het Café modereert beheer\./);
+  assert.match(on, /over een plein ook bij zijn moderatoren/);
+  const named = publicLine({pages: true, agenda: false, discover: true, musician: false, cafe: ['Ivo', 'Noor']});
+  assert.match(named, /Het Café modereert beheer en Ivo en Noor\./);
+  assert.doesNotMatch(named, /uitagenda/);
+  const off = publicLine({pages: false, agenda: false, discover: false, musician: false, cafe: []});
+  assert.match(off, /Openbaar op deze server: niets: openbare pagina's staan uit\./);
 });

@@ -6,7 +6,7 @@ import { t } from './i18n.ts';
 import { isoLocal } from './quorum.ts';
 
 type Route = (active?: () => boolean) => Promise<void>;
-type Anchor = 'add' | 'songs' | 'along' | 'sets' | 'calendar';
+type Anchor = 'add' | 'songs' | 'along' | 'practise' | 'sets' | 'calendar' | 'takes';
 interface Step { path: string; anchor: Anchor; title: string; text: string }
 const eligible = () => !!app.me && full();
 const seenKey = () => 'akkoord.tour.' + owner();
@@ -30,8 +30,11 @@ function steps(): Step[] {
     ? {path:'/liedjes', anchor:'songs', title:t('rail.liedjes'), text:t('tour.find')}
     : {path:'/liedjes', anchor:'add', title:t('rail.liedjes'), text:t('tour.add')}];
   if (song) list.push({path:'/liedjes/'+song, anchor:'along', title:t('tour.along'), text:t('tour.listen')});
-  list.push({path:'/setlijsten', anchor:'sets', title:t('rail.setlijsten'), text:t('tour.order')},
-    {path:'/planner/'+isoLocal(new Date()).slice(0,7), anchor:'calendar', title:t('rail.planner'), text:t('tour.date')});
+  // The loop's order (E57): practise alone, the set, the date together, then listen back.
+  list.push({path:'/oefenen', anchor:'practise', title:t('rail.oefenen'), text:t('tour.practise')},
+    {path:'/setlijsten', anchor:'sets', title:t('rail.setlijsten'), text:t('tour.order')},
+    {path:'/planner/'+isoLocal(new Date()).slice(0,7), anchor:'calendar', title:t('rail.planner'), text:t('tour.date')},
+    {path:'/opnames', anchor:'takes', title:t('rail.opnames'), text:t('tour.takes')});
   return list;
 }
 
@@ -114,7 +117,8 @@ export function initTour(route: Route) {
         dialog.dataset.step = step.anchor;
         card.querySelector('#tourCount')!.textContent = t('tour.step', {n:index+1, total:plan.length});
         card.querySelector('#tourTitle')!.textContent = step.title;
-        card.querySelector('#tourText')!.textContent = step.text;
+        // The last step says where to find the tour again.
+        card.querySelector('#tourText')!.textContent = index === plan.length-1 ? step.text+' '+t('tour.again') : step.text;
         back.disabled = !index;
         next.disabled = false;
         next.textContent = t(index === plan.length-1 ? 'tour.finish' : 'tour.next');

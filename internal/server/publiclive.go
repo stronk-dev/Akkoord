@@ -20,6 +20,7 @@ type publicLiveRow struct {
 	Host          int64  `json:"-"`
 	Scheduled     int64  `json:"-"`
 	Start         string `json:"-"`
+	Short         string `json:"-"` // a short day for a phone button ("di 22 dec")
 	Part          string `json:"-"`
 	Stopped       int64  `json:"stopped,omitempty"`
 	Started       int64  `json:"started,omitempty"`
@@ -30,6 +31,7 @@ type publicLiveRow struct {
 	PremiereUntil int64  `json:"premiere_until,omitempty"`
 	ServerNow     int64  `json:"server_now,omitempty"`
 	Key           string `json:"-"`
+	Link          string `json:"-"` // the night's watch key, when it has one
 	Date          string `json:"-"`
 	Replay        bool   `json:"replay"`
 	Event         int64  `json:"-"`
@@ -53,7 +55,7 @@ func (s *server) publicLiveLimit(limits *attempts, next http.HandlerFunc) http.H
 func (s *server) publicLiveRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /api/kijken/{key}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		v, ok := s.publicLiveFor(r, r.PathValue("key"))
+		v, ok := s.publicLiveFor(r, s.watchAlias(r, r.PathValue("key")))
 		if !ok {
 			writeErr(w, 404, "not found")
 			return
@@ -72,7 +74,7 @@ func (s *server) publicLiveRoutes(mux *http.ServeMux, limits *attempts) {
 			}
 			part = n
 		}
-		v, err := s.publicLiveGrant(r, r.PathValue("key"), q.Get("protocol"), part)
+		v, err := s.publicLiveGrant(r, s.watchAlias(r, r.PathValue("key")), q.Get("protocol"), part)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			writeErr(w, 404, "not found")
@@ -101,9 +103,46 @@ func (s *server) publicLiveRows(ctx context.Context, workspace, event int64) []p
 	}
 	out := make([]publicLiveRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, projectLive(r))
+		s.nameHomeStream(ctx, &r)
+		row := projectLive(r)
+		if row.Event != 0 {
+			row.Link = s.st.NightWatchKey(ctx, row.Event)
+		}
+		out = append(out, row)
 	}
 	return out
+}
+
+// Href: public pages link a night by its one watch link, so the link a
+// visitor copies works before, during and after; otherwise the item's key.
+func (r publicLiveRow) Href() string {
+	if r.Link != "" {
+		return "/kijken/" + r.Link
+	}
+	return "/kijken/" + r.Key
+}
+
+// nameHomeStream: a public home stream carries the musician's card name.
+// A stream that is in these rows is Openbaar by the musician's own choice,
+// so it (and its public replay) carries the card's name even without a
+// public page; nothing else from the card (P0-35).
+func (s *server) nameHomeStream(ctx context.Context, v *store.PublicLive) {
+	if v.Event != 0 || v.Workspace != 0 || v.Media != 0 || v.Owner == 0 || !s.st.CardChannelVisible(ctx, 0, v.Owner) {
+		return
+	}
+	if c, err := s.st.Card(ctx, v.Owner); err == nil && c.On && c.Name != "" {
+		v.Title = c.Name
+	}
+}
+
+// publicCardName: the name on the account's public musician page, or "".
+func (s *server) publicCardName(ctx context.Context, acct int64) string {
+	if p := s.st.CardPage(ctx, acct); p.On && p.Slug != "" {
+		if owner, card, _, ok := s.publicMusician(ctx, p.Slug); ok && owner == acct {
+			return card.Name
+		}
+	}
+	return ""
 }
 
 func projectLive(v store.PublicLive) publicLiveRow {
@@ -157,6 +196,10 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 	if _, err := hex.DecodeString(key); err != nil {
 		return zero, store.FWConfig{}, false
 	}
+	// A kijklink (E79) plays the night's stream for whoever holds it.
+	if v, c, ok, kijk := s.kijkSource(ctx, key, acct); kijk {
+		return v, c, ok
+	}
 	c, err := s.st.Frameworks(ctx)
 	if err != nil || !c.Ready() {
 		return zero, c, false
@@ -170,6 +213,7 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 		return zero, c, false
 	}
 	v := rows[0]
+	s.nameHomeStream(ctx, &v)
 	if v.Media != 0 {
 		if acct != 0 && (s.st.ReleaseBlocked(ctx, v.Workspace, acct) || s.st.BlockedBy(ctx, v.Owner, acct) || s.st.BlockedBy(ctx, acct, v.Owner) || s.st.BlockedBy(ctx, v.Uploader, acct) || s.st.BlockedBy(ctx, acct, v.Uploader)) {
 			return zero, c, false
