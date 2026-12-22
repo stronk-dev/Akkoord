@@ -174,6 +174,20 @@ try {
   await A.ev(`window.__shared.length=0`);
   const plShare = await A.until(`const b=document.querySelector('.plev[data-ev="${reh.id}"] [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   if (SHOT) { await A.shot(join(SHOT, 'e11-planner-390.png')); await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-planner-1440.png')); await A.size(390, 844) }
+  // A confirmed gig (leader 22 Dec, "Open zetten"): Delen in view on its card, one tap from the day view, at both widths;
+  // the card keeps three actions and Meer, Taken sits under Meer.
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go(`/planner/${GIG.slice(0, 7)}?event=${gig.id}`);
+    await A.ev(`window.__shared.length=0`);
+    const card = `.plev[data-ev="${gig.id}"]`;
+    const gs = await A.until(`const b=document.querySelector('${card} .plactions [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+    check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE, path: `/afspraak/${gig.id}` }).length, `${w}: a confirmed gig shares from its card in the day view in one tap`, gs);
+    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!!c.querySelector('.plextra [data-crew-event]')&&!c.querySelector('.plactions [data-crew-event]')}`);
+    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken under Meer`, acts);
+  }
+  await A.size(390, 844);
+  await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
   check(plShare && !shareLineProblems(shareLine(plShare), { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }).length, 'the day sheet shares the same date line', plShare);
   // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
   const viaSheet = async (path, label) => {

@@ -7747,7 +7747,7 @@ part lanes (J58, J60); a keyboard diagram (I5).
 
 **Who and when.** The regelaar (R1) has just proposed Thursday's rehearsal and wants the band to answer; the band talks in its WhatsApp group, where the quiet member (R4) and the passive one (R3) read along. Akkoord does not compete with that chat: it feeds it. The regelaar is on a phone, one hand free, between other things.
 
-**What there is.** One action, *Delen*, on the date's page (`/afspraak/{id}`: beside ⋯ in the phone header, in the header row on the desk; a gig keeps *Laten weten* there and *Delen* heads ⋯), on each upcoming date's card in the planner's day sheet (and in its ⋯), on a setlist (Meer, and ⋯ → *Naar de groepsapp* on a phone), on each werklijst in Band → Leden (the leerlijst section) and on a published band take (⋯ on a phone). It hands the OS share sheet one line and a link; without a share sheet it copies them and says *Gekopieerd. Plak het in de groepsapp.*; without a clipboard it shows the line to copy by hand.
+**What there is.** One action, *Delen*, on the date's page (`/afspraak/{id}`: beside ⋯ in the phone header, in the header row on the desk; a gig keeps *Laten weten* there and *Delen* heads ⋯), in view on each upcoming date's card in the planner's day sheet, a confirmed gig included (band leader, 22 Dec 2026: "Open zetten"; the gig's *Taken* moved under Meer so the card keeps three actions in view) and in the sheet's ⋯, on a setlist (Meer, and ⋯ → *Naar de groepsapp* on a phone), on each werklijst in Band → Leden (the leerlijst section) and on a published band take (⋯ on a phone). It hands the OS share sheet one line and a link; without a share sheet it copies them and says *Gekopieerd. Plak het in de groepsapp.*; without a clipboard it shows the line to copy by hand.
 
 | Object | The line (sharer's language; day and time in its locale) | The link |
 |---|---|---|
@@ -7764,7 +7764,7 @@ part lanes (J58, J60); a keyboard diagram (I5).
 | Moment | Path | Taps |
 |---|---|---|
 | The regelaar puts the coming date in the group chat (`leider-delen-groepsapp`) | the date's page → Delen | 1 (2 from Vandaag) |
-| … from the planner | Agenda → the day → Delen | 2 |
+| … from the planner, a rehearsal or a gig (`leider-delen-optreden`) | Agenda → the day → Delen | 2 (1 from the day view) |
 | A set, a werklijst, a take | ⋯ → Naar de groepsapp / Delen | 2 |
 
 Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing anywhere. What WhatsApp and Instagram really show is the field check E82.
