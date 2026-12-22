@@ -26,6 +26,19 @@ const fits = (p, sel) => p.ev(`const c=document.querySelector(${JSON.stringify(s
   return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&c.scrollWidth<=c.clientWidth+1&&[...c.querySelectorAll('button')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=innerWidth+1&&q.height>=28})`);
 const into = (p, sel) => p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
 const text = (p, sel) => p.ev(`return document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
+// E88 (leader 22 Dec): while Spotify plays, the sheet does not follow the
+// track by itself: no highlighted section, no stage turn, no Meezingen; the
+// dock says so in one plain line. Own recordings and YouTube keep following.
+const noFollow = async (p, label) => {
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h); await sleep(700);
+    const st = await p.ev(`const n=document.getElementById('dkNoFollow'),r=n?.getBoundingClientRect();
+      return {line:!!n&&!n.hidden&&n.textContent.includes('Bij Spotify loopt het blad niet vanzelf mee')&&r.width>0&&r.left>=-1&&r.right<=innerWidth+1,
+        now:!!document.querySelector('#pages .ak-now,#stage .ak-now'), sing:!document.getElementById('dkSing')?.hidden,
+        sec:document.querySelector('#dkSec .dk-secn')?.textContent||'', t:document.getElementById('dkTime')?.textContent}`);
+    check(st.line && !st.now && !st.sing && !st.sec, `${label} ${w}: Spotify plays, the sheet stays put (no section lit, no Meezingen) and the dock says why`, st);
+  }
+};
 
 // The Web Playback SDK: Spotify.Player({name, getOAuthToken}), connect() →
 // 'ready' {device_id}; its state follows the stand-in's player on this origin
@@ -263,6 +276,8 @@ try {
   await A.click('#dkPlay');
   check(await A.until(`const n=document.getElementById('dkNote');return !n.hidden&&n.textContent.includes('30 seconden')&&!!n.querySelector('[data-a=sp-whole]')`, 8000), 'the 30 s note offers Zet Hele nummers aan', await text(A, '#dkNote'));
   if (shots) await A.shot(`${shots}/spotify-preview-offer.png`);
+  await noFollow(A, 'embed');
+  await A.size(1440, 900);
   await A.click('#dkNote [data-a=sp-whole]');
   check(await A.until(`const d=[...document.querySelectorAll('dialog.dlg')].find(d=>d.open&&d.textContent.includes('Hele nummers via je Spotify'));return !!d&&d.textContent.includes('naam en e-mailadres')&&d.textContent.includes('bewaart niets')`), 'the consent line says what Spotify will show and that nothing is kept');
   await A.ev(`[...document.querySelectorAll('dialog.dlg')].find(d=>d.open&&d.textContent.includes('Hele nummers via je Spotify')).querySelector('.pri').click()`);
@@ -289,6 +304,8 @@ try {
   check(fp?.device === 'sdkdev1' && fp.track === '1111111111AAAAAAAAAAAA' && fp.playing, 'SDK: Spotify plays the song\'s track on this browser\'s device', fp);
   check(await A.ev(`return window.__sdk.calls.includes('activate')`), 'SDK: the tap lets the browser play sound (activateElement)');
   if (shots) await A.shot(`${shots}/spotify-whole-sdk.png`);
+  await noFollow(A, 'SDK');
+  await A.size(1440, 900);
   await A.click('#dkPlay');
   check(await A.until(`return window.__sdk.calls.includes('cmd=pause')&&document.getElementById('dkPlay').dataset.on==='false'`), 'SDK: pause through the player');
   await A.click('#recNow.np-along [data-a=close]');
@@ -314,6 +331,7 @@ try {
   check(await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')?.textContent==='Speelt via Spotify op Testtelefoon'&&document.getElementById('dkPlay').dataset.on==='true'`, 8000), 'Connect: plays on the phone, the dock names it', await text(A, '#dkMedia'));
   fp = await fake(A);
   check(fp.device === 'phone1' && fp.playing && fp.track === '1111111111AAAAAAAAAAAA', 'Connect: the track plays on the member\'s own device', fp);
+  await noFollow(A, 'Connect');
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h); await sleep(300);
     check(await A.ev(`const e=document.querySelector('#dkMedia [data-sp-via]');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1`), `${w}: the dock's Speelt via line fits`);
