@@ -6,7 +6,8 @@
 //     let in once, the whole home (U35: Scene → Prikbord, Ik → Muzikantkaart);
 //   - a lid leaves through the Vertrek: as oud-lid the Afscheid page offers
 //     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
-//     and nothing of the band;
+//     and nothing of the band; a bandmate writes her and Overleg and the
+//     Gesprek show the unread dot;
 //   - a stranger asks on the public band page to become aanhang, waits, and
 //     withdraws: never let in, so no home (no Scene, no Prikbord); another asks
 //     and a lid approves in Band → Leden.
@@ -136,6 +137,10 @@ try {
   check(!ms.some(m => m.id === joris), 'the lid no longer sees Joris in the band', ms.map(m => m.name));
 
   // ---- a lid leaves; as oud-lid she keeps her home (U09) ----
+  // While they play together, Anna once wrote Sanne directly.
+  const sanne = (await call(S, 'GET', '/api/me')).j.id;
+  const gesprek = (await call(A, 'POST', `/api/members/${sanne}/gesprek`, null)).j?.conv;
+  check(!!gesprek, 'Anna opens a Gesprek with Sanne');
   const d = (await call(S, 'POST', '/api/departures', {})).j;
   check((await call(A, 'POST', `/api/departures/${d.id}/finish`, { afscheid: false })).status === 200, 'Vertrek finished by a lid');
   await S.go('/liedjes');
@@ -158,6 +163,20 @@ try {
   check(await S.until(`return !!document.querySelector('#vTalk .tkside')&&(!!document.getElementById('tNoDirects')||!!document.querySelector('#vTalk [data-direct]'))`), 'oud-lid: Overleg opens with her Gesprekken');
   check(await S.ev(`return !document.querySelector('#vTalk .tkside a[href^="/overleg/"][data-conv]:not([data-direct])')`), 'oud-lid: no band channel in the side list');
   check((await call(S, 'GET', '/api/songs')).status === 403 && (await call(S, 'GET', '/api/convs')).status === 403, 'oud-lid: the band stays closed');
+  // Someone writes her: Overleg and the Gesprek show the dot (O15).
+  check((await call(A, 'POST', `/api/convs/${gesprek}/messages`, { text: 'Hoe gaat het nu met je?' })).status === 201, 'Anna writes the former member directly');
+  check((await call(A, 'POST', `/api/convs`, { kind: 'topic', title: 'Setlijst zaterdag', text: 'eerst het nieuwe nummer' })).status === 201, 'the band talks on without her');
+  await S.go('/scene');
+  const sCounts = await call(S, 'GET', '/api/convs/counts');
+  check(sCounts.status === 200 && sCounts.j.directs?.[gesprek] === 1 && sCounts.j.topics === 0 && !Object.keys(sCounts.j.songs ?? {}).length, 'oud-lid: the counts answer with her own Gesprek only', sCounts);
+  check(await S.until(`return document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 9000), 'oud-lid: the Overleg rail shows the unread dot');
+  await S.go('/overleg/inbox');
+  check(await S.until(`return !!document.querySelector('#vTalk [data-direct="${gesprek}"].unread .udot')`, 9000), 'oud-lid: her Gesprek with Anna shows the dot');
+  await both(S, 'oudlid-gesprek-dot', `#vTalk [data-direct="${gesprek}"]`);
+  await S.click(`#vTalk [data-direct="${gesprek}"]`);
+  check(await S.until(`return /Hoe gaat het nu met je/.test(document.getElementById('vTalk').textContent)`, 9000), 'oud-lid: she reads it');
+  await S.go('/scene');
+  check(await S.until(`return !document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 9000), 'oud-lid: read, the dot goes');
   await S.go('/planner');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: a band page leads to Afscheid');
   // `/` is her start page: the ways back in, her card and the farewell, nothing new from the band.
