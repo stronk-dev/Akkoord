@@ -7823,7 +7823,7 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
 .agList .agw{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0}
 .agList .agst{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--ok-fill);color:#fff;flex:none}
 .agList .agst.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}
-.agList .agst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.3) 4px 7px)}
+.agList .agst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 7px)}
 .agList .agst.st-geschrapt{background:#6b645c}.agList li.st-geschrapt .agw{text-decoration:line-through;color:var(--mut)}
 .agList .agclash{color:var(--accent-text);font-weight:600;font-size:12px;display:inline-flex;gap:3px;align-items:center}
 .agList .agfx{color:var(--mut)}
@@ -10226,7 +10226,7 @@ Repeteren
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
 [data-colour=rustig] .tiled>[data-u="1"]{background:color-mix(in srgb,var(--action) 11%,var(--bg));border-color:transparent;box-shadow:inset 4px 0 0 var(--action)}
 [data-colour=rustig] .tiled>[data-u="1"] .tu{color:var(--accent-text)}
-[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffe4dc;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
+[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffeae4;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] .tu{color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] :is(button.pri,a.btn.pri){background:#fff;color:var(--action);border-color:#fff}
 [data-colour=rustig] .tiled>[data-u="2"]{background:var(--bg);border-color:var(--line);box-shadow:inset 3px 0 0 var(--action)}

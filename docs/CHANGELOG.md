@@ -11,7 +11,9 @@ What bands see in the app is not listed here.
   text moves from `--acc` to `--action`, accent text to `--accent-text`, and
   faded rows lose their opacity. New browser check `contrast` (the audit
   crawler's probe on the band, public and landing pages, light and dark, 1440
-  and 390).
+  and 390). The hatched *optie* chips use dark stripes so white words keep AA
+  on every stripe; the probe now measures text over a repeating gradient
+  (each stop, worst decides) instead of skipping it.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

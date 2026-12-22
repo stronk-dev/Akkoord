@@ -57,7 +57,7 @@ const CSS = `
 .agList .agw{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0}
 .agList .agst{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--ok-fill);color:#fff;flex:none}
 .agList .agst.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}
-.agList .agst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.3) 4px 7px)}
+.agList .agst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 7px)}
 .agList .agst.st-geschrapt{background:#6b645c}.agList li.st-geschrapt .agw{text-decoration:line-through;color:var(--mut)}
 .agList .agclash{color:var(--accent-text);font-weight:600;font-size:12px;display:inline-flex;gap:3px;align-items:center}
 .agList .agfx{color:var(--mut)}
