@@ -141,7 +141,12 @@ func Run(ctx context.Context, cfg Config) error {
 					return nil
 				}
 			} else {
-				cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				var ne net.Error
+				if errors.As(err, &ne) {
+					cfg.log().Warn("machine enrollment failed: the app's machine listener is not reachable from here; `akkoord machine -check` tells per address why (deploy/machine/README.md, On another network)", "err", err)
+				} else {
+					cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				}
 				if st == nil || refused {
 					sleep(ctx, 15*time.Second)
 					continue

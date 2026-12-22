@@ -22,7 +22,9 @@
 // folder (owned by the image's user, granted with -spaces) and the CUDA
 // image for a GPU host; a machine enrolls from that line, run as the
 // machine image's own ENTRYPOINT (Dockerfile) with its env, volumes and
-// arguments, and offers the folder in Beheer. 1440 and 390 px.
+// arguments, and offers the folder in Beheer. The dialog's reachability
+// test (E66) runs from the same image with the code and the dialog hears
+// it before the machine enrolls. 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -62,7 +64,7 @@ function fromImage(line) {
   let i = 2, image = '';
   for (; i < t.length; i++) {
     const a = t[i];
-    if (a === '-d') continue;
+    if (a === '-d' || a === '--rm') continue;
     if (['--name', '--restart', '--network', '--gpus'].includes(a)) { i++; continue }
     if (a === '-e') { const [k, ...v] = t[++i].split('='); env[k] = v.join('='); continue }
     if (a === '-v') { const [h, c] = t[++i].split(':'); vols.push({ h, c }); continue }
@@ -468,6 +470,12 @@ try {
     if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/machinelink-docker-${w}.png`);
   }
   await p.size(1440, 900);
+  // The reachability test (E66) from the same image, before the code is used.
+  const probe = fromImage(await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=check]')?.textContent`));
+  const probed = await new Promise(res => probe.proc.on('exit', c => res(c)));
+  check(probed === 0 && probe.args.includes('-check') && probe.log.includes('reached the app; the code is for "NAS van Kim"') && !probe.log.includes(nasCode),
+    'the image runs the reachability test with the code and exits', probe.log);
+  check(await p.until(`return document.querySelector('#admMachineDlg [data-heard]')?.dataset.heardFrom==='127.0.0.1'`, 10000), 'and the dialog hears it');
   const nas = fromImage(await dockerText());
   check(nas.args[0] === 'machine' && nas.args.includes('-spaces') && nas.args[nas.args.indexOf('-state') + 1] === nas.map['/state'], 'the image entrypoint runs machine mode with the state volume', nas.args);
   check(await p.until(`return document.querySelector('#admMachineDlg [data-wait]')?.hasAttribute('data-linked')`, 25000), 'the NAS enrolls from the image line and the dialog says so', nas.log);

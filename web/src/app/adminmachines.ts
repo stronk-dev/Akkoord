@@ -18,6 +18,7 @@ import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyTex
 import type { PlacementReport } from './adminworkers.ts';
 import { typical } from './adminruns.ts';
 import { binaryLine, dockerLine, folderOK, type InstallFrom } from './machineinstall.ts';
+import { mountReach, reachBinaryRoute, reachCSS, reachHTML } from './machinereach.ts';
 
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Pool { id:string; classes:string[]; path:string; free:number; total:number; ok:boolean; reason?:string }
@@ -26,7 +27,7 @@ interface Space { id:string; mount:string; fs:string; total:number; free:number;
 interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
-export const linkedCSS=`${videoCSS}
+export const linkedCSS=`${videoCSS}${reachCSS}
 [data-move-steps]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 [data-move-steps] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
 [data-move-steps] p{margin:4px 0}
@@ -493,7 +494,7 @@ export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHo
   summary.dataset.level=s.level;
   summary.querySelector('span')!.textContent=s.text;
   root.querySelector<HTMLElement>('[data-listener]')!.innerHTML=o.listener==='off'
-    ?`<p class="small admworkerhint" data-machines-off>${uiText('uiBeheer.koppelenStaatUitZet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuw')}</p>`
+    ?`<p class="small admworkerhint" data-machines-off>${uiText('uiBeheer.koppelenStaatUitAdres',{env:'<code>AKKOORD_MACHINES_LISTEN</code>',flag:'<code>-machines-listen</code>',addr:'<code>127.0.0.1:42090</code>'})}</p>`
     :o.listener==='failed'?`<p class="small admworkerhint warn" role="alert">${uiText('uiBeheer.deKoppelpoortKonNietOpen')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.enHetServerlog')}</p>`
     :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>`;
   const live=o.machines.filter(m=>m.state!=='revoked'), gone=o.machines.filter(m=>m.state==='revoked');
@@ -638,7 +639,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   add.disabled=false;
   add.onclick=()=>{
     if(o.listener!=='on'){
-      void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`${uiText('uiLiedjes.zet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuwDaarnaKun')} <span data-grant-intro>`+grantIntro+'</span>',ok: uiText('uiIk.begrepen')});
+      void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`<span data-listen-help>${uiText('uiBeheer.koppelenStaatUitAdres',{env:'<code>AKKOORD_MACHINES_LISTEN</code>',flag:'<code>-machines-listen</code>',addr:'<code>127.0.0.1:42090</code>'})}</span> ${uiText('uiBeheer.daarnaKunJeToevoegen')} <span data-grant-intro>`+grantIntro+'</span>',ok: uiText('uiIk.begrepen')});
       return;
     }
     void addMachine(adm,async id=>{await redraw(); if(id)showCard(root,id)});
@@ -862,9 +863,11 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
         <label class="chk"><input type="checkbox" name="gpu"> <span>${uiText('uiBeheer.machineGpu')}</span></label>
       </fieldset>
       ${route(uiText('uiBeheer.machineMetDocker'),dockerLine(from,{folder:'',gpu:false}),'docker')}
-      ${from.loopback?`<p class="small" data-loopback>${uiText('uiBeheer.machineLoopback')} <code>AKKOORD_MACHINES_LISTEN</code>.</p>`:''}
+      ${from.loopback?`<p class="small" data-loopback>${uiText('uiBeheer.machineLoopback',{env:'<code>AKKOORD_MACHINES_LISTEN</code>'})}</p>`:''}
+      ${reachHTML(from,route)}
       <details data-other-routes><summary class="small">${uiText('uiBeheer.machineZonderDocker')}</summary>
         ${route(uiText('uiBeheer.machineDownload'),binaryLine(from,{folder:'',gpu:false}),'binary')}
+        ${reachBinaryRoute(from,route)}
         ${route(uiText('uiBeheer.vanafJeBeheerlaptopCheckout'),`make machine HOST=beheer@${n.replace(/\s+/g,'-')} CODE=${code}`,'make')}
         ${route(uiText('uiBeheer.alGeinstalleerdZetDeCode'),`sudo sh -c 'echo ${code} > /etc/akkoord-machine/join && systemctl restart akkoord-machine'`,'join')}
       </details>
@@ -891,7 +894,9 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     const close=form.querySelector<HTMLButtonElement>('[data-close]')!;
     close.onclick=end;
     const wait=form.querySelector<HTMLElement>('[data-wait]')!;
+    const reach=mountReach(form.querySelector<HTMLElement>('[data-reach]')!,adm,from);
     const poll=async()=>{
+      void reach.poll();
       const l=await adm<{machines:Linked[]}>('GET','/api/admin/machines');
       if(closed||!l.ok)return;
       const m=l.j.machines.find(x=>x.name===n&&x.state==='active');

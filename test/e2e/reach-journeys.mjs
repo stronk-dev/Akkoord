@@ -1589,6 +1589,9 @@ export const JOURNEYS = c => {
     J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled')], goal:'dialog[open] [data-grant-intro]',
       trigger:{kind:'installing a machine',path:'/beheer?tab=machines',steps:[tap('[data-machine-add]:enabled')]} }),
+    // A machine on another network (E66): with the link port closed, Machine toevoegen says how to open it on a LAN, WireGuard or Tailscale address, without a deploy script. The open dialog's reachability test is in machines.mjs (J6).
+    J('adm-machine-reach', 'admin', 'once', 'desk', 'Find how a machine on another network reaches this server', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
+      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled')], goal:'dialog[open] [data-listen-help]' }),
     J('adm-video-delivery', 'admin', 'rare', 'desk', 'Check the playback choice for members separately from the location of the original', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Video’s → Afspelen voor leden',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=delivery]' }),
     J('adm-video-placement', 'admin', 'rare', 'desk', 'Choose where video originals live before reviewing a move', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Bewaren → Video’s',

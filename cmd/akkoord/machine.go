@@ -54,7 +54,17 @@ func machineMode(args []string) error {
 	devices := fs.String("devices", "auto", "Partijen and video: cpu, cuda, auto or comma-separated NVIDIA indices")
 	sessions := fs.Int("nvenc-sessions", 1, "maximum simultaneous NVENC sessions per selected GPU including other programs (1-64)")
 	slots := fs.String("slots", "", "concurrent jobs per class, e.g. audio=2,video=1")
+	check := fs.Bool("check", false, "test that this host reaches the app's machine listener (with the join code, which stays unused, or the saved link), then exit")
 	fs.Parse(args)
+	if *check {
+		code := strings.TrimSpace(os.Getenv("AKKOORD_MACHINE_CODE"))
+		if b, err := os.ReadFile(*join); err == nil && strings.TrimSpace(string(b)) != "" {
+			code = strings.TrimSpace(string(b))
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return machine.CheckReach(ctx, code, *state, os.Stdout)
+	}
 	var restrict []string
 	if strings.TrimSpace(*kinds) != "" {
 		restrict = []string{}

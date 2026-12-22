@@ -156,6 +156,21 @@ func (s *Store) CreateMachineCode(ctx context.Context, a Actor, name, hash strin
 	return name, exp, tx.Commit()
 }
 
+// MachineCodeState is a join code by its hash: the name it was made for,
+// and whether it can still enroll (unused and unexpired). ok is false for
+// an unknown hash.
+func (s *Store) MachineCodeState(ctx context.Context, hash string) (name string, open, ok bool, err error) {
+	var used, exp int64
+	err = s.DB.QueryRowContext(ctx, `SELECT name, used_at, expires_at FROM machine_codes WHERE hash = ?`, hash).Scan(&name, &used, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, false, nil
+	}
+	if err != nil {
+		return "", false, false, err
+	}
+	return name, used == 0 && exp > s.clock(), true, nil
+}
+
 // Enrollment is what the link hands the registry when a machine presents a
 // code. Sign makes the certificate for the new id.
 type Enrollment struct {

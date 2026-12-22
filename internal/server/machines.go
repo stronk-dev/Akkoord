@@ -13,7 +13,7 @@ package server
 //
 // On the machine listener (never the public one; machine.Path*):
 //
-//	POST /m/v1/enroll   {secret, csr, offers}   the only route without a client certificate
+//	POST /m/v1/enroll   {secret, csr, offers}   without a client certificate, as is /m/v1/reach (machinereach.go)
 //	POST /m/v1/control  offers → duties, renew  heartbeat
 //	POST /m/v1/renew    {csr} → cert            a new certificate, no restart
 
@@ -54,6 +54,7 @@ type machineLink struct {
 	err     string           // why the listener is not open
 	servers []*http.Server
 	limits  *attempts
+	heard   reachLog // what `akkoord machine -check` announced (machinereach.go)
 
 	clientTTL, renewBefore time.Duration
 
@@ -168,6 +169,7 @@ func (s *server) startMachines() {
 	cfg.ClientCAs.AddCert(ca.Cert)
 	mux := http.NewServeMux()
 	mux.HandleFunc(machine.PathEnroll, l.limits.limit(l.enroll))
+	mux.HandleFunc(machine.PathReach, l.limits.limit(l.reach))
 	mux.HandleFunc(machine.PathControl, l.authed(l.control))
 	mux.HandleFunc(machine.PathRenew, l.authed(l.renew))
 	mux.HandleFunc(machine.PathJobs, l.authed(l.jobs))
@@ -564,13 +566,17 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 	default:
 		s.adminChanged()
-		loopback := true
+		// The default Docker bridge reaches a private IPv4 address only: a
+		// listener on loopback or IPv6 alone (a tailnet) needs the host's
+		// network in the docker run line (machinereach.go).
+		loopback, hostNet := true, true
 		for _, a := range s.machines.addrs {
 			loopback = loopback && a.Addr().IsLoopback()
+			hostNet = hostNet && (a.Addr().IsLoopback() || a.Addr().Is6())
 		}
 		img := machineInstall(version.Version)
 		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp,
-			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback})
+			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback, "host_network": hostNet, "check": codeCheck(code)})
 	}
 }
 

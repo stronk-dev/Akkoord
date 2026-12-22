@@ -6,6 +6,16 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A machine on another network. `akkoord machine -check` dials the app's
+  machine listener with the join code (left unused) or the saved link and
+  prints one line per address; it announces itself on the listener's new
+  `POST /m/v1/reach`. `GET /api/admin/machines/reach` names each listener
+  address's network and dials it from the app; `GET /api/admin/machine-checks/{check}`
+  says whether a check arrived (`POST /api/admin/machines/codes` also returns
+  `check` and `host_network`). Machine toevoegen shows both and the test line.
+  `-machines-listen` refuses Tailscale's `100.64.0.0/10` with a pointer to the
+  tailnet's IPv6 address. deploy/machine/README.md, *On another network*: LAN,
+  WireGuard, Tailscale and Docker network recipes. No migration.
 - A machine is added without a checkout. Dockerfile stages `machine` and
   `machine-cuda` (`akkoord machine -state /state`, uid 65532, no port); the
   image workflow publishes `ghcr.io/stronk-dev/akkoord-machine:vX` and

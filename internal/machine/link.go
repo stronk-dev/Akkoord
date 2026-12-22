@@ -189,6 +189,9 @@ func ParseListen(raw string) ([]netip.AddrPort, error) {
 		}
 		a = netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
 		ip := a.Addr()
+		if ip.Zone() == "" && Shared(ip) {
+			return nil, errors.New("machines listen: " + f + " is a shared (Tailscale or carrier-grade NAT) address, not a private one: use the tailnet's IPv6 address (fd7a:115c:a1e0::…) or a WireGuard or LAN address")
+		}
 		if ip.Zone() != "" || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
 			return nil, errors.New("machines listen: " + f + " is not a loopback, private or link-local address")
 		}

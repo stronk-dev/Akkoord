@@ -37,7 +37,8 @@ that duty, so no folder is written before you choose.
 On the app host, open the machine listener on an address the machine can
 reach. Deploy defaults it to loopback (`127.0.0.1:42090`), enough for a
 machine on the app host itself. For another host, set a private address in
-the app's environment, never a public one, and keep it off the proxy:
+the app's environment, never a public one, and keep it off the proxy (a
+machine on another network: [below](#on-another-network)):
 
 ```sh
 # /etc/akkoord/env or the unit's drop-in
@@ -72,8 +73,9 @@ docker run -d --name akkoord-machine-kelder --restart unless-stopped \
   choose **Map kiezen** in Beheer → Machines → Bewaren. Leave the folder empty
   for a machine that only processes.
 - `--network host` is added when the app's listener is loopback only (a
-  machine container on the app host itself). Elsewhere the default bridge
-  network reaches the app's private address.
+  machine container on the app host itself) or IPv6 only (a tailnet).
+  Elsewhere the default bridge network reaches the app's private address
+  ([On another network](#on-another-network)).
 - GPU host: `:vX-cuda` with `--gpus all` needs the NVIDIA driver and the
   NVIDIA Container Toolkit; the self-check then tests NVENC for video work.
   Partijen still need their own runtime ([Partijen runtime](../stems/README.md)).
@@ -124,6 +126,129 @@ Host limits: `STORE_MOUNT` (the mount the store must stay on),
 `STORE_BACKING` (its devices), `STORE_BUDGET_MIB`, `CATALOGUE_BUDGET_MIB`,
 `DEVICES` (Partijen: `cpu`, `cuda` or GPU indices). A processing machine
 with a GPU needs the [Partijen runtime](../stems/README.md) installed first.
+
+## On another network
+
+The listener takes loopback, private (RFC 1918, RFC 4193) and link-local
+addresses only, never a public one, and it never sits behind the reverse
+proxy. A machine somewhere else (a friend's NAS, a GPU host at home) reaches
+it over a private network you set up between the two hosts. Pick one below,
+put the app host's address on that network in `AKKOORD_MACHINES_LISTEN`
+(keep `127.0.0.1:42090` for a machine on the app host itself) and restart
+Akkoord: with deploy, set it in `deploy/deploy.env` and deploy; elsewhere
+in `/etc/akkoord/env`, the unit's drop-in, `-machines-listen` or the
+container's environment. The interface must exist before Akkoord starts,
+or the listener stays closed (Beheer says so): order the unit after it
+(`After=wg-quick@wg0.service` or `After=tailscaled.service`, with `Wants=`).
+
+**Test before you enroll.** Machine toevoegen lists each listener address
+with its network (*alleen deze server zelf*, *privénetwerk*, *WireGuard*,
+*Tailscale*, *Docker-netwerk*) and whether it answers on the app host, and
+shows a test line for the machine:
+
+```sh
+docker run --rm -e AKKOORD_MACHINE_CODE=AKM1-… ghcr.io/stronk-dev/akkoord-machine:vX -check
+# without Docker
+AKKOORD_MACHINE_CODE=AKM1-… ./akkoord machine -check
+```
+
+`-check` dials every address in the code, checks the listener's certificate
+against the code and prints one line per address (`ok` or `fail` with the
+reason: no route, refused, another server, an expired code). The code stays
+unused, and the dialog shows *Test gehoord … via …* once a check arrives.
+An enrolled machine runs `akkoord machine -check` without a code to test its
+saved link. A machine that cannot reach the listener logs that at every
+attempt and keeps trying until the code expires.
+
+### Same LAN
+
+```sh
+AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,192.168.1.10:42090
+```
+
+Allow TCP 42090 from the LAN only (`ufw allow from 192.168.1.0/24 to any port 42090 proto tcp`).
+
+### WireGuard
+
+The app host gets a WireGuard interface with a private address; the machine
+dials out to it, so a machine behind NAT needs no open port. Only the app
+host opens one UDP port (51820 below) to the internet; port 42090 stays on
+the tunnel.
+
+```ini
+# app host: /etc/wireguard/wg0.conf
+[Interface]
+Address = 10.8.0.1/24
+ListenPort = 51820
+PrivateKey = <app host private key>
+
+[Peer]
+# the machine
+PublicKey = <machine public key>
+AllowedIPs = 10.8.0.2/32
+```
+
+```ini
+# machine: /etc/wireguard/wg0.conf
+[Interface]
+Address = 10.8.0.2/24
+PrivateKey = <machine private key>
+
+[Peer]
+PublicKey = <app host public key>
+Endpoint = <app host public name or address>:51820
+AllowedIPs = 10.8.0.1/32
+PersistentKeepalive = 25
+```
+
+Make each key pair with `wg genkey | tee wg.key | wg pubkey > wg.pub`, start
+both with `systemctl enable --now wg-quick@wg0`, then on the app host:
+
+```sh
+AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,10.8.0.1:42090
+ufw allow 51820/udp && ufw allow in on wg0 to any port 42090 proto tcp
+```
+
+The machine container needs nothing extra: the default bridge network
+reaches `10.8.0.1` through the host's tunnel.
+
+### Tailscale
+
+Put both hosts in the same tailnet (`tailscale up`). Tailscale's IPv4
+addresses (`100.64.0.0/10`) are shared address space, not private, so the
+listener refuses them and says so; use the app host's tailnet IPv6 address,
+which is private (RFC 4193):
+
+```sh
+tailscale ip -6          # on the app host, e.g. fd7a:115c:a1e0::1234
+AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,[fd7a:115c:a1e0::1234]:42090
+```
+
+Limit who may reach the port with a tailnet access rule (the machine's tag
+to the app host's port 42090). Docker's default bridge has no IPv6, so with
+a listener on IPv6 alone the dialog's lines add `--network host`.
+
+### Docker network (app and machine containers on one host)
+
+When the app runs in Docker (compose.yaml) and the machine container runs
+on the same host, give the app a fixed address on the compose network and
+listen there:
+
+```yaml
+  akkoord:
+    environment:
+      AKKOORD_MACHINES_LISTEN: 172.30.80.3:42090
+    networks:
+      akkoord:
+        ipv4_address: 172.30.80.3
+```
+
+Then add `--network <project>_akkoord` to the dialog's `docker run` line
+(`docker network ls` shows the name). The listener binds the container's
+own address: a machine on another host cannot reach an app container
+through a published port, because the code carries the address the
+listener has inside the container. For that, run the app container with
+`network_mode: host` and use a LAN, WireGuard or Tailscale address above.
 
 ## Granting disk space to Beheer
 
