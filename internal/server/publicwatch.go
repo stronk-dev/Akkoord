@@ -21,7 +21,7 @@ func (s *server) publicWatchRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /kijken/agenda/{event}", s.watchPage)
 	mux.HandleFunc("GET /api/kijken/agenda/{event}/status", s.planStatus)
 	mux.HandleFunc("GET /api/kijken/{key}/status", s.watchLinkStatus)
-	mux.HandleFunc("GET /kijken/kaart/{key}", s.publicLiveLimit(limits, s.watchPreview))
+	mux.HandleFunc("GET /kijken/kaart/{key}", s.watchPreview) // cached per band logo
 	mux.HandleFunc("POST /kijken/{key}", s.publicLiveLimit(limits, s.watchPage))
 }
 
