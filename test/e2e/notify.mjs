@@ -60,14 +60,14 @@ try {
   await L.ev(`const c=document.getElementById('ntOn');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntGrid').dataset.devoff`), 'switched on: the device column is live');
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
-  check(kinds.split(',').sort().join(',') === 'events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
+  check(kinds.split(',').sort().join(',') === 'datum:true,events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
   check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
-  check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,wbw', 'the subscription is stored with its kinds', sub);
+  check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,datum,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
-  check(await L.until(`return /^Aan · 5 van 7/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 5 van 7 soorten');
+  check(await L.until(`return /^Aan · 6 van 8/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 6 van 8 soorten');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
 
   // The chosen interval, not the runner clock, decides whether the next mention is shown.
@@ -96,7 +96,7 @@ try {
   await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
   await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===5`), 'talk off: the subscription follows');
-  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 4/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 4');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 5/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 5');
   await mention('@Lars hallo?');
   await sleep(2500);
   check((await notes(L)).length === 0, 'talk off: no notification for a mention');
