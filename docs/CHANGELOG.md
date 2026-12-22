@@ -6,6 +6,20 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- One backup scope for a folder and a machine: the machine with
+  `class:backups` now keeps what a backup folder keeps, in the same format
+  (the database snapshot, the key files and every recordings and media file,
+  each sealed under `backup.key`, objects `ako-<id>` beside the `akb-`
+  snapshots, incremental through `backup_files`/`backup_objects` keyed by the
+  machine's id). `POST /api/admin/backups/run` and `/drill` now start in the
+  background and answer 202; `GET /api/admin/backups` gains `files`,
+  `file_bytes`, `classes`, `checking`, `progress` and `check` (the last
+  Hersteltest, stored in `server_settings.backup_machine_check`) in place of
+  `drill`. *Hersteltest* on a folder or a machine also runs check-recordings
+  on the restored copy and names each missing or wrong original with its
+  band (`check.recordings`, reason `recordings_bad`). `akkoord admin backup
+  restore -dir` also restores from a copy of a machine's `backups/` folder.
+  The machine duty is now called *Back-ups*. No migration.
 - Backups to a folder on this server: the Back-up card in Beheer → Bewaken
   (and Basis's backup step) picks a folder on a second disk, USB disk or NAS
   share; every interval the server seals a database snapshot and every new or

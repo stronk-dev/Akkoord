@@ -18,6 +18,7 @@ import (
 )
 
 const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder on this server, or on the machine with the duty class:backups
+                                     (both hold the database, the key files and every recordings and media file)
 
   folder -data PATH [-path DIR | -off]
                                 show, pick or stop the backup folder on this server (a second disk, USB
@@ -28,7 +29,8 @@ const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder o
                                 restore from a backup folder without a running server: the database, the
                                 key files and every recordings and media file go into -to (empty or new)
                                 as akkoord.db, provider.key, storage/, recordings/ and media/; each file is
-                                checked against its SHA-256 and the database with integrity_check
+                                checked against its SHA-256 and the database with integrity_check.
+                                DIR may also be a copy of a backup machine's <store>/backups/ folder
 
   list -data PATH               the snapshots on that machine, newest first
   run -data PATH [-wait 10m]    take a backup now (the running server ships it)
@@ -37,6 +39,8 @@ const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder o
                                 newest) from the machine; this command opens it with backup.key into
                                 DIR (empty or new), checks every file, PRAGMA integrity_check and the
                                 schema version, and prints the result. The live database is not touched.
+                                The recordings and media files stay on the machine: restore them too
+                                with restore -dir on a copy of its backups/ folder
   restore -from FILE -key PATH -to DIR
                                 the same without a running server: FILE is a sealed backup, also a
                                 <key>.object file copied from the machine's backups/ folder
@@ -227,6 +231,13 @@ func restoreBackup(ctx context.Context, file, keyPath, dir, wantDB string) error
 		dir, time.Unix(m.Created, 0).Format("2006-01-02 15:04:05"), m.Version, mib(m.DBBytes), m.Schema, db.Latest())
 	for _, x := range m.Files {
 		fmt.Printf("  %s\n", x.Name)
+	}
+	if len(m.Objects) > 0 {
+		var n int64
+		for _, o := range m.Objects {
+			n += o.Bytes
+		}
+		fmt.Printf("  files    %d recordings and media files (%s) are named in this snapshot and kept beside it:\n           restore them with restore -dir on a copy of the backup's folder (on a machine: <store>/backups/)\n", len(m.Objects), mib(n))
 	}
 	return nil
 }

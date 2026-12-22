@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +22,13 @@ type auditGroup struct {
 	Bytes int64 `json:"bytes"`
 }
 type storageAudit struct {
-	finding      func(name, issue string)
+	finding func(name, issue string)
+	// files, when set, stands in for the recordings folder: Hersteltest
+	// checks a backup's manifest (name → size and SHA-256 of a copy that
+	// opened whole) instead of a disk. heard hears every finding with
+	// whether it is a derived file.
+	files        map[string]auditFile
+	heard        func(name, issue string, derived bool)
 	Checks       *IntegrityCounts `json:"checks,omitempty"`
 	Originals    auditGroup       `json:"originals"`
 	Parts        auditGroup       `json:"parts"`
@@ -57,9 +65,20 @@ func (s *server) auditStorage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, report)
 }
 
-func (a *storageAudit) note(name, issue string) {
+// auditFile is one file of a backup's manifest.
+type auditFile struct {
+	size int64
+	sum  string
+}
+
+func (a *storageAudit) note(name, issue string) { a.noteIn(name, issue, nil) }
+
+func (a *storageAudit) noteIn(name, issue string, g *auditGroup) {
 	if a.finding != nil && issue != "" {
 		a.finding(name, issue)
+	}
+	if a.heard != nil && issue != "" {
+		a.heard(name, issue, g == &a.Derived)
 	}
 }
 
@@ -166,8 +185,75 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	dir, err := os.Open(s.recDir)
-	if errors.Is(err, os.ErrNotExist) && len(expect) == 0 && a.Checks == nil {
+	// One entry of the recordings folder, or of a backup's manifest.
+	visit := func(n string, size int64, regular bool) {
+		if !regular {
+			if x, ok := expect[n]; ok && x.required && a.Checks != nil {
+				a.Checks.Unavailable++
+				delete(expect, n)
+				a.noteIn(n, "unavailable", x.group)
+			} else {
+				a.note(n, "unknown")
+			}
+			a.Unknown.Files++
+			return
+		}
+		prefix, _, _ := strings.Cut(n, ".")
+		group := &a.Unknown
+		if x, ok := expect[n]; ok {
+			delete(expect, n)
+			group = x.group
+			if x.required && x.size >= 0 && x.size != size {
+				a.SizeMismatch++
+				a.noteIn(n, "size_mismatch", group)
+			} else if x.required && a.Checks != nil && (group == &a.Originals || group == &a.Parts || group == &a.Derived && takeNamePattern.MatchString(n)) {
+				if a.files != nil {
+					a.noteIn(n, a.Checks.match(a.files[n].sum, digests[n]), group)
+				} else {
+					a.noteIn(n, a.Checks.verify(filepath.Join(s.recDir, n), x.size, digests[n]), group)
+				}
+			}
+		} else if retiring[prefix] && (chapterRender.MatchString(n) || derivedAudio.MatchString(n)) {
+			group = &a.Retiring
+		} else if scratchName.MatchString(n) || chapterRender.MatchString(n) {
+			group = &a.Temporary
+		}
+		switch group {
+		case &a.Unknown:
+			a.note(n, "unknown")
+		case &a.Retiring:
+			a.note(n, "retiring")
+		case &a.Temporary:
+			if scratchName.MatchString(n) {
+				a.note(n, "scratch")
+			}
+		}
+		group.Files++
+		group.Bytes += size
+	}
+	if a.files != nil {
+		for _, n := range slices.Sorted(maps.Keys(a.files)) {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			visit(n, a.files[n].size, true)
+		}
+	} else if err := a.scanDir(ctx, s.recDir, len(expect) == 0, visit); err != nil {
+		return err
+	}
+	for name, x := range expect {
+		if x.required {
+			a.noteIn(name, "missing", x.group)
+			a.Missing++
+		}
+	}
+	return nil
+}
+
+// scanDir lists the recordings folder for scan.
+func (a *storageAudit) scanDir(ctx context.Context, path string, none bool, visit func(string, int64, bool)) error {
+	dir, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) && none && a.Checks == nil {
 		return nil
 	}
 	if err != nil {
@@ -187,61 +273,30 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 			if statErr != nil {
 				return statErr
 			}
-			if !info.Mode().IsRegular() {
-				if x, ok := expect[e.Name()]; ok && x.required && a.Checks != nil {
-					a.Checks.Unavailable++
-					delete(expect, e.Name())
-					a.note(e.Name(), "unavailable")
-				} else {
-					a.note(e.Name(), "unknown")
-				}
-				a.Unknown.Files++
-				continue
-			}
-			n := e.Name()
-			prefix, _, _ := strings.Cut(n, ".")
-			group := &a.Unknown
-			if x, ok := expect[n]; ok {
-				delete(expect, n)
-				group = x.group
-				if x.required && x.size >= 0 && x.size != info.Size() {
-					a.SizeMismatch++
-					a.note(n, "size_mismatch")
-				} else if x.required && a.Checks != nil && (group == &a.Originals || group == &a.Parts || group == &a.Derived && takeNamePattern.MatchString(n)) {
-					a.note(n, a.Checks.verify(filepath.Join(s.recDir, n), x.size, digests[n]))
-				}
-			} else if retiring[prefix] && (chapterRender.MatchString(n) || derivedAudio.MatchString(n)) {
-				group = &a.Retiring
-			} else if scratchName.MatchString(n) || chapterRender.MatchString(n) {
-				group = &a.Temporary
-			}
-			switch group {
-			case &a.Unknown:
-				a.note(n, "unknown")
-			case &a.Retiring:
-				a.note(n, "retiring")
-			case &a.Temporary:
-				if scratchName.MatchString(n) {
-					a.note(n, "scratch")
-				}
-			}
-			group.Files++
-			group.Bytes += info.Size()
+			visit(e.Name(), info.Size(), info.Mode().IsRegular())
 		}
 		if err == io.EOF {
-			break
+			return nil
 		}
 		if err != nil {
 			return err
 		}
 	}
-	for name, x := range expect {
-		if x.required {
-			a.note(name, "missing")
-			a.Missing++
-		}
+}
+
+// match counts a manifest's SHA-256 against the registered digest, as
+// verify does for a file on disk.
+func (a *IntegrityCounts) match(got, want string) string {
+	switch {
+	case want == "":
+		a.NoDigest++
+		return "no_digest"
+	case got != want:
+		a.Corrupt++
+		return "digest_mismatch"
 	}
-	return nil
+	a.Verified++
+	return ""
 }
 
 func (a *IntegrityCounts) verify(path string, size int64, want string) string {

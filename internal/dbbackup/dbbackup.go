@@ -576,10 +576,13 @@ func SealObject(w io.Writer, k Key, r io.Reader) (int64, string, error) {
 }
 
 // OpenObject opens a sealed object from r with k and writes its contents to
-// w. It returns the size and SHA-256 of what it wrote; a changed, cut or
+// w; a file copied straight from a machine's store opens too. It returns the size and SHA-256 of what it wrote; a changed, cut or
 // reordered object fails with ErrCorrupt before its end is reached.
 func OpenObject(r io.Reader, k Key, w io.Writer) (int64, string, error) {
 	br := bufio.NewReaderSize(r, 64<<10)
+	if err := unwrap(br); err != nil {
+		return 0, "", ErrCorrupt
+	}
 	head := make([]byte, HeaderSize)
 	if _, err := io.ReadFull(br, head); err != nil || string(head[:len(objMagic)]) != objMagic {
 		return 0, "", ErrCorrupt
