@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
+  machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
+  machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
+  timers, and the reach fixture refreshes its admin's sign-in before connecting Frameworks.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
