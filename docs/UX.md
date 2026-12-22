@@ -4384,18 +4384,19 @@ Vandaag.
 - *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
   It opens Band → Instellingen → Plan en gebruik.
 
-**J3a. A lid checks activity on a release (U29, reach `lid-cijfers`).**
-Jules (lid) put a take out on Friday. On Tuesday he checks its numbers.
+**J3a. A lid checks who a release reached (U29, E17, reach `lid-cijfers`).**
+Jules (lid) put a take out on Friday. On Tuesday he checks how far it went.
 - At 1440 he opens Band in the rail, then the *Releases* tile. On a
   phone he opens Band (via Meer if needed), the *Bandpagina* row and
-  its *Releases* shortcut. The tile and row say "nieuw" for activity
-  this week. They show no play count.
-- Band → Bandpagina → *Releases* shows the follower total and weekly total.
-  Each release's row adds a line, "30 keer afgespeeld of gedownload · 5 deze week",
-  and a strip of twelve bars, one per week, with the counts in its label for a
-  screen reader. A start of the file can be an automatic podcast download.
-  A client counts at most once per release per clock hour. The band's own
-  activity is excluded. Followers and listeners stay anonymous.
+  its *Releases* shortcut. The tile and row say how many releases are
+  out and public; no play count and no "nieuw" for plays.
+- Band → Bandpagina → *Releases* shows the follower total and one line:
+  Akkoord does not count listens yet, because a file that starts or
+  downloads by itself is not a listen. Each release's row says since when
+  it is out and how many notices went out ("23 meldingen"). Followers stay
+  anonymous.
+- No listen count anywhere until the rule in DESIGN §7.0.5 (*Listens are
+  hidden until they count honestly*) is built.
 - Invallers and the aanhang see none of it: no figures, no tile line, and
   the endpoint refuses them (DESIGN §7.0.5, *The owner's numbers*).
 - Nothing else changes: no notice when the count moves, no counts on the
@@ -4878,10 +4879,9 @@ group of Instellingen only the group's own back shows.
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
   - *Dit jaar*: it opens Statistiek.
-  - *Releases* (lid): live releases, how many are public and, in a week
-    with plays, how often they were played this week (a count, never who;
-    U29). It opens Bandpagina → Releases, where the follower total and the
-    plays per week stand.
+  - *Releases* (lid): live releases and how many are public; no play
+    count (E17). It opens Bandpagina → Releases, where the follower total
+    stands.
   - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
 - **Kroniek.** The newest six entries of the band's timeline. The full
   timeline is at `/band#kroniek` (*Hele kroniek*). This is the band's
@@ -5264,7 +5264,7 @@ may see. All three are `no-store` and mark nothing read.
   - `members`: counts per tier, the first eight faces, who is new, and,
     for lids, `waiting`;
   - `year`: gigs, distinct songs, the most played;
-  - for lids only, `releases {live, public, week_plays}` and `plan`.
+  - for lids only, `releases {live, public}` and `plan`.
   The Kroniek keeps `GET /api/kroniek` (the client keeps six, as
   `kroniekPane` does). Presence stays client-side.
 - **Reused as they are:**

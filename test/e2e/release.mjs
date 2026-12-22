@@ -17,6 +17,8 @@ const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS; // optional folder for screenshots
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
+// E17: no listen count anywhere until one real listen counts once per person (DESIGN §7.0.5).
+const PLAYCOUNT = `/afgespeeld|gedownload|beluisterd|keer gespeeld|luisterbeurt|deze week/i`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
 const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
 const toast = `return document.getElementById('toast')?.textContent||''`;
@@ -205,7 +207,7 @@ try {
   check(await A.until(`return /Geen songtekst/.test(document.querySelector('#relDlg[open] [role=alert]')?.innerText)`), 'a note with a line of the song is refused in the sheet');
   await A.ev(`document.querySelector('#relDlg form').note.value='Live in de oefenruimte, december.'`);
   await A.click('#relSave');
-  check(await A.until(`const d=document.querySelector('#relDone[open]');return d?.innerText.includes('Lantaarn (live) is uit')&&/3 mensen.*1 van je aanhang en 2 volgers/s.test(d.innerText)&&!/(Mira|Jess|Yara|Fan)/.test(d.innerText)&&d.querySelector('[data-done-share]')?.offsetWidth`,10000),'only the three eligible listeners count, without names');
+  check(await A.until(`const d=document.querySelector('#relDone[open]');return d?.innerText.includes('Lantaarn (live) is uit')&&/3 mensen.*1 van je aanhang en 2 volgers/s.test(d.innerText)&&!/(Mira|Jess|Yara|Fan)/.test(d.innerText)&&!${PLAYCOUNT}.test(d.innerText)&&d.querySelector('[data-done-share]')?.offsetWidth`,10000),'only the three eligible listeners count, without names or a play count');
   await shot(A,'done');
   await A.click('#relDone [data-done-share]');
   check(await A.until(`return !!document.querySelector('#relShare[open] #relSecret')&&!document.querySelector('#relEmbed')`),'the artist can share a private preview from the done card');
@@ -264,7 +266,7 @@ try {
   await B.click(`#tCardReleases [data-release="${rel.id}"] a`);
   check(await B.until(`return document.getElementById('relTitle')?.textContent==='Lantaarn (live)'&&document.querySelector('#relPage img.relcov')?.naturalWidth>0&&document.querySelector('#relPage ak-preview')&&/december/.test(document.getElementById('relNote')?.textContent)`, 8000),
     'and on its own page: cover, title, note, player');
-  check(await B.ev(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#relPage [data-release-status]')?.textContent)`),'the release status is visible to the band');
+  check(await B.ev(`const s=document.querySelector('#relPage [data-release-status]')?.textContent||'';return /Uit sinds.*3 meldingen/.test(s)&&!${PLAYCOUNT}.test(document.getElementById('relPage').innerText)`),'the release status is visible to the band, without a play count', await B.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
   check(await B.ev(`return !document.body.innerText.includes('geheime regel')&&!/Repetitie/.test(document.getElementById('relPage').innerText)&&document.querySelector('#relPeopleList')?.innerText.includes('Anna · Zang (wacht op akkoord)')`), 'only the band sees pending names, without song text or session');
   await G.go(page);
   check(await G.until(`const l=document.querySelector('#relPeopleList');return l?.innerText.includes('Joris de Vries · mix')&&!l.innerText.includes('Anna')&&!l.querySelector('a')`),'a guest name has no link and a pending name stays private');
@@ -310,10 +312,10 @@ try {
   await A.go('/band/bandpagina');
   check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Bandpagina lists the release');
   check(await A.ev(`return !/\\bcover\\b/i.test(document.querySelector('#bRelList [data-release="${rel.id}"]').innerText)`),'the band list does not call an unmarked original a cover');
-  check(await A.ev(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#bRelList [data-release="${rel.id}"] [data-release-status]')?.textContent)`),'the management row shows the same count');
+  check(await A.ev(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#bRelList [data-release="${rel.id}"] [data-release-status]')?.textContent)&&!${PLAYCOUNT}.test(document.getElementById('uitgaven').innerText)&&!document.querySelector('#uitgaven .relplays,#relWeek')`),'the management row shows the same count and Releases no play count', await A.ev(`return document.getElementById('uitgaven').innerText`));
   await A.size(390,844);
   await A.go('/scene/luisteren');
-  check(await A.until(`const b=document.querySelector('[data-fresh-release="${rel.id}"] [data-ls-share]');return b?.offsetWidth&&b.getBoundingClientRect().bottom<=innerHeight&&/Uit sinds.*3 meldingen/.test(document.querySelector('[data-listen=eigen] [data-release-status]')?.textContent)`),'Net uit keeps Delen above the fold at 390 and Van jou shows the status');
+  check(await A.until(`const b=document.querySelector('[data-fresh-release="${rel.id}"] [data-ls-share]');return b?.offsetWidth&&b.getBoundingClientRect().bottom<=innerHeight&&/Uit sinds.*3 meldingen/.test(document.querySelector('[data-listen=eigen] [data-release-status]')?.textContent)&&!${PLAYCOUNT}.test(document.querySelector('[data-listen=eigen]').innerText)`),'Net uit keeps Delen above the fold at 390 and Van jou shows the status without a play count');
   await shot(A,'fresh');
   // T67: Net uit is for the first week. Eight days on, the strip is gone
   // and the release stays in Van jou.

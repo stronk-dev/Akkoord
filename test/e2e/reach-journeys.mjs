@@ -967,7 +967,7 @@ export const JOURNEYS = c => {
       steps: [nav('band')], goal: '#bKron ol.kroniek li' }),
     J('lid-delen-insta', 'lid', 'monthly', 'phone', 'Share the public release link in a story', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Luisteren → Net uit → Delen → Link kopiëren',
       steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap('[data-fresh-release] [data-ls-share]'),tap({sel:'#relShare[open] [data-copy*="/p/"]',trusted:true})], goal:{sel:'#relShare[open] [data-copy*="/p/"]',t:'Gekopieerd'} }),
-    J('lid-cijfers', 'lid', 'monthly', 'desk', 'Did anyone listen to our new release? (U29)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Releases tile (phone: the Bandpagina row) → Bandpagina → Releases: plays per week and the follower total, never who',
+    J('lid-cijfers', 'lid', 'monthly', 'desk', 'Who did our new release reach? (U29, E17)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Releases tile (phone: the Bandpagina row) → Bandpagina → Releases: the follower total and notices sent, never who; no play count until one real listen counts once per person',
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),

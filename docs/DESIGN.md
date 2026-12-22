@@ -670,7 +670,7 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   id or round number in this tab, never names, and changes no sign-ups or votes. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
-- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*, built U29), nobody else any count.
+- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*), nobody else any count.
   The hub agenda (`GET /api/scene/agenda`) lists aanhang/hub events from today, followed bands
   first, with the going count and my status, never the address.
 - **App routes** (the Scene rail item, UX §4n; `web/src/app/sceneview.ts`): `/scene` (agenda),
@@ -809,8 +809,7 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 (`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
 `post`, migration 0122; a public post, and one for everyone signed in, may hold no line of any of the band's songs; a band that
 beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
-`0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
-total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) and a line on Band's *Releases* tile, for lids only. A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+`0128_release_plays`, `internal/server/numbers.go`): the follower total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`), for lids only; plays are hidden until they count honestly (E17, *The owner's own numbers*). A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -846,16 +845,13 @@ person's answer under a post. A *follower* follows explicitly or through a curre
 - **`release_covers`**: one image per release (JPEG, PNG or WebP, sniffed from the bytes, at most
   2 MB, re-encoded to a 1200 px square JPEG without metadata by the image path the band logo
   uses; `none` shows initials, `logo` the band's approved logo).
-- **`release_plays`** (built, U29, migration `0128_release_plays`): `(release_id, week)` →
-  `plays`, `week` an ISO week (`2026-W51`), nothing else. A play is counted on both audio routes
-  (`/api/releases/{id}/audio`, `/p/{slug}/r/{rid}/audio`) when a GET is served with 200 or 206
-  from the start of the file (no `Range`, or one starting at byte 0), the listener is not one of
-  the band's own lids or invallers, the User-Agent is not a known crawler, link previewer or
-  fetch tool, and the same client has not been counted for that release in this clock hour.
-  The client key lives in memory only (an HMAC of the account id when signed in, else the
-  address, with the release id, under a random key replaced every hour together with the set; at
-  most 100 000 entries an hour, past that nothing more counts until the hour turns) and is never
-  written. Rows older than 53 weeks are deleted when the hour turns. No row names a listener.
+- **`release_plays`** (migration `0128_release_plays`): `(release_id, week)` → `plays`, nothing
+  else. Unwritten and unread since E17 (22 Dec 2026). U29 counted a GET from the first byte of the
+  file, once per client per clock hour, and that number was not a listen: a podcast app or an
+  offline save downloads the file without anyone hearing it, a page or player that fetches the
+  start counts on open, a person who comes back an hour later counts again, and a signed-out
+  household behind one address counts once. The rows from that time stay unread; the build that
+  brings counts back drops them.
 - **`card_recordings`** (narrow slice built, U71, migration `0125_card_recordings`: upload, listening copy, placement, Zo klinkt het; §6.6 *Mijn opnames*): a musician's own uploads, outside every band: `id`, `account_id`,
   `name`, `day`, the file fields of `recordings` (`ext`, `mime`, `size`, `received`, `state`
   `uploading | ready`, `duration`, `peaks_json`), `own_work`, `created_at`. Stored under
@@ -962,11 +958,11 @@ Signed in (`auth`; tiers in `tiers.go`: the band writes are `lidOnly`, the music
 
 ```
 GET    /api/{band|me}/releases/public-page     proposed address, page state and any reason public is unavailable
-GET    /api/band/releases                       the band's releases, with plays per week (lids)
+GET    /api/band/releases                       the band's releases (lids)
 POST   /api/band/releases                       {recording, title, note, day, audience, download, replies, post?}
 PUT    /api/band/releases/{id}                  the same fields; {state: withdrawn} = Intrekken
 PUT    /api/band/releases/{id}/cover            image body, or {cover: none|logo}
-GET    /api/band/numbers                        {followers, week, releases: [{id, total, weeks: [{week, plays}]}]} (lids; built)
+GET    /api/band/numbers                        {followers} (lids; plays hidden, E17)
 POST   /api/band/posts                          {body, audience, replies, release?, as_band}
 PUT    /api/band/posts/{id}                     {body?, replies?}; DELETE removes the post and its replies
 GET    /api/me/opnames, POST /api/me/opnames    a musician's own recordings (chunked upload as /api/recordings; built, U71)
@@ -1074,9 +1070,9 @@ withdrawn, hidden and refused items all give the same 404.
   current followers subject to the server's cover policy. Older releases
   retain their previous audience.
 - Publication records `releases.told_count` and the first `told_at` (0198).
-  A wider audience adds the new recipients. The band sees a total and
-  weekly plays on the release, in *Van jou* and under Releases on
-  Band → Bandpagina (`/band/bandpagina`).
+  A wider audience adds the new recipients. The band sees that total
+  on the release, in *Van jou* and under Releases on
+  Band → Bandpagina (`/band/bandpagina`); no play count (E17).
   *Net uit* offers *Delen* in Luisteren for seven days.
 - **Bell.** A new release or post an account may see, from an owner it follows: one
   `scene-release` or `scene-post` notice per owner per day ("De Wolven bracht *Nachtbus* uit",
@@ -1164,16 +1160,33 @@ grant no room access. Playback, scheduling and moderation require no provider.
 
 #### The owner's own numbers
 
-`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): the follower total and,
-per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else: no listener,
-place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
-not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
-export of another account. Built for bands (U29): the endpoint refuses everyone but a lid (403);
-Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) shows the follower total,
-this week's plays or downloads and per release the total, this week and a strip of the last
-12 weeks. A file start may be an automatic podcast download. Neither the chart nor its label
-claims that someone listened. Band's *Releases* tile and the phone's Bandpagina row use
-`week_plays` (`GET /api/band/overzicht`, lids) only to show "nieuw" in a week with activity.
+`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): `{followers}`, the
+follower total. Nothing else: no listener, place, device, referrer, follower name or comparison
+with other owners. Invallers and aanhang do not get the numbers (403). Numbers never appear on any
+page someone else can see, in a feed or in an export of another account. Band → Bandpagina →
+Releases (`/band/bandpagina#uitgaven`) shows the follower total with one line saying that
+Akkoord does not count listens yet; Ik → Muzikantkaart shows the musician's own total.
+
+**Listens are hidden until they count honestly** (band leader's decision, 22 Dec 2026, E17).
+No play, listen or download count appears anywhere: not on the release page, Luisteren (*Van
+jou*), the done card, Ik → Mijn opnames, Ik → Muzikantkaart, Bandpagina → Releases, Band's
+*Releases* tile or the phone's Bandpagina row (no "nieuw" for activity either), and no API
+response carries one. The audio routes count nothing. A count comes back only when this rule
+is built and its tests pass: **one real listen, once per person** (the 30 seconds and the
+signed-out case below are the proposal the leader confirms when that build is scheduled).
+- *A listen* is playback in Akkoord's own player (the release page, Luisteren, the public
+  release page, the embed) that has played at least 30 seconds, or the whole release when it
+  is shorter, reported by the page while it plays. A file request on its own never counts: no
+  feed enclosure, podcast app, download button, offline save, preload, link preview, crawler
+  or seek.
+- *Once per person*: signed in, once per account per release, ever. Signed out, once per
+  browser per release, remembered only in that browser (no cookie or id sent; the page sends
+  the listen once and notes locally that it did). The band's own lids and invallers, and the
+  musician on their own channel, never count.
+- *Shown as*: people who listened, per release since its release, never who; the label says
+  what it counts.
+Until then the band reads its reach from the told count on the done card and the release
+("{n} meldingen") and from the follower total, which are both exact.
 No notice, push or digest line when a count moves.
 
 #### The public musician page
