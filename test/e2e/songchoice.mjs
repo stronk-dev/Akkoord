@@ -57,6 +57,17 @@ export async function songChoice({a, b, add, action, shots}) {
   await b.ev("const x=[...document.querySelectorAll('#toast.act button')].find(x=>x.textContent.includes('Openen'));x?.click();return !!x");
   check(await at(b, '/liedjes/' + dijk.id) && await sheet(b, 'Dijkpad'), 'busy: Openen opens it');
 
+  // ---------- from a phone's song page: ⋯ → Deel dit nummer ----------
+  await go(a, '/liedjes/' + zee.id);
+  await sheet(a, 'Zeewind');
+  await b.click('#vSongs .objhead .objmore');
+  check(await b.until("const x=document.querySelector('.pop [role=menuitem][data-a=samenShare]');return !!x?.offsetWidth&&x.textContent.includes('Deel dit nummer')"), 'phone: Deel dit nummer heads the song sheet (⋯, two taps)');
+  if (shots) await b.shot(shots + '/songchoice-sheet-390.png');
+  await b.click('.pop [role=menuitem][data-a=samenShare]');
+  check(await at(a, '/liedjes/' + dijk.id) && await sheet(a, 'Dijkpad'), 'phone: sharing from the phone opens the song on the laptop');
+  check(await toastHas(a, 'Pien deelt Dijkpad'), 'phone: the laptop says who shared it');
+  check(await toastHas(b, 'Dijkpad staat open bij Lars'), 'phone: the phone reads who it reached');
+
   // ---------- on Podium: Dit liedje → Deel dit nummer ----------
   await go(b, '/setlijsten/' + set.id);
   check(await b.until("return !!document.querySelector('#lMain [data-a=playall]')"), 'podium: Pien opens Friday\'s set');

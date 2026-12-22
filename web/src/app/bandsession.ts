@@ -6,7 +6,7 @@ import { onLive, onLiveOpen, relay, liveConnected, presenceItems, presence, memb
 import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
-import { playSet, songBusy, closeStage, presentSong, stageChoice, stageToSong, stageHasSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, lookAtInk, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
+import { playSet, songBusy, closeStage, presentSong, stageChoice, stageToSong, stageHasSong, offerShare, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, lookAtInk, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
 import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
 import { clockAnchor, stageLocked } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
@@ -655,6 +655,7 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   const b=button();
   b.onclick=()=>openControl(b);
   $('samenResume').onclick=()=>{const s=current();if(s)join(s)};
+  offerShare(()=>{const c=shareable();return c?{action:'samenShare',label:uiText('uiBand.deelDitNummer'),hint:uiText('uiBand.deelDitNummerHint'),icon:'share',off:!online(),run:()=>void shareSong(c)}:undefined});
   $('stageShare').onclick=()=>{const c=shareable();if(c)void shareSong(c);else stageToast(uiText('uiBand.geenNummerInBeeld'),3000)};
   new MutationObserver(paint).observe($('stage'),{attributes:true,attributeFilter:['hidden']});
   watchPanes(schedule,pause);
