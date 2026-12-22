@@ -155,7 +155,7 @@ try {
   // Labels beheren: a new label for many songs at once, then renamed.
   await B.click('#sfPanel [data-fa=manage]');
   check(await B.until(`return !!document.querySelector('#tagMgr #tagMgrNew')`), 'Labels beheren opens');
-  check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&new RegExp('\\b'+${nVloer}+' liedjes').test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')`), 'each label with its count');
+  check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'').includes('${nVloer} liedjes')`), 'each label with its count');
   await B.type('#tagMgrNew', 'jaren 80');
   await B.ev(`document.getElementById('tagMgrNew').form.requestSubmit()`);
   check(await B.until(`return !!document.querySelector('#tagMgr #tagFind')`), 'a new label opens its song checklist');
