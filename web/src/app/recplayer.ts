@@ -357,6 +357,7 @@ export function loadRec(r: PRec, src = '') {
   preset = 'all';
   speed = 1; speedScope = ''; practice = undefined;
   rec = r; srcOverride = src; loop = null; bound = null; plan = null;
+  au.dataset.listenRelease = r.release ? String(-r.id) : ''; // an offline copy plays from a blob (listencount.ts)
   setSrc(0);
   media();
   emit('state'); drawMini();

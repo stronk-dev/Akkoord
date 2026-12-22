@@ -134,6 +134,9 @@ try {
   check(await starts(hidden.id),'the native ended event advances the queue in a background tab');
   await F.send('Page.bringToFront');
   await F.click('#recNow [data-n=close]');
+  // E83: starting a track and dragging it to the end is no listen.
+  const people = id => Number(sql(`SELECT coalesce(sum(people),0) FROM release_listens WHERE release_id=${id}`));
+  check(people(open.id) === 0, 'a supporter who skips to the end of a track counts no listen', people(open.id));
   await F.click(`[data-listen=volg] [data-release="${hidden.id}"] [data-ls-options]`);
   await F.click(`[data-listen=volg] [data-save-release="${hidden.id}"]`);
   check(await find(F,`[data-listen=lijst] [data-release="${hidden.id}"]`),'a saved track appears on the private list');
@@ -149,6 +152,10 @@ try {
   check(await find(X,'#recNow [data-volg=band][aria-pressed=false]'),'Nu speelt offers Volgen');
   await X.click('#recNow [data-volg=band]');
   check(await find(X,'#recNow [data-volg=band][aria-pressed=true]'),'follow without leaving playback');
+  // E83: the outsider hears the whole (short) track from Luisteren: one person.
+  check(await X.until(`const a=document.getElementById('recAudio');return a.src.includes('/releases/${open.id}/audio')&&a.currentTime>0`, 8000), 'the outsider plays the track from Luisteren');
+  check(await X.until(`const a=document.getElementById('recAudio');return a.ended||a.paused&&a.currentTime>2`, 15000) && await (async () => { for (let i = 0; i < 20 && people(open.id) !== 1; i++) await sleep(250); return people(open.id) === 1 })(),
+    'played through in Luisteren, the band counts one person', people(open.id));
   await X.go('/scene');
   check(await find(X,'#scMusic [data-play-release]')&&await X.ev(`return document.querySelectorAll('#scMusic li').length===1`),'Voor jou highlights only the accessible release');
   await target(X,'#scMusic [data-play-release]','member');
@@ -162,6 +169,17 @@ try {
   check(await A.ev(`const e=document.querySelector('[data-listen=eigen]');return !!e.querySelector('[data-release-status]')&&!/afgespeeld|gedownload|beluisterd|luisterbeurt|deze week/i.test(e.innerText)`), 'Van jou has a release status without a play count', await A.ev(`return [...document.querySelectorAll('[data-listen=eigen] [data-release-status]')].map(x=>x.textContent)`));
   await target(A,'#scListenOwn a[href$="/band/bandpagina#uitgaven"]','owner');
   check(await find(A, '#scListenOwn a[href$="/ik/opnames#releases"]'), 'my releases opens personal recordings');
+  // E83: the musician's own release on Ik → Mijn opnames says who counts, and how many.
+  await J.send('Page.bringToFront');
+  await J.go('/ik/opnames#releases');
+  const mine = (await J.ev(req('GET', '/api/me/releases'))).j?.releases?.[0];
+  for (const w of [1440, 390]) {
+    await J.size(w, w === 390 ? 844 : 1000);
+    check(await J.until(`const s=document.querySelector('[data-owner-list] [data-release="${mine?.id}"] small[data-listened]');const why=document.getElementById('ownListensWhy');
+      const n=Number(s?.dataset.listened);
+      return s&&s.textContent===(n?(n===1?'1 persoon luisterde 30 s of langer':n+' mensen luisterden 30 s of langer'):'Nog niemand luisterde 30 s of langer')&&/Alleen jij ziet/.test(why?.textContent)&&/jijzelf tellen niet/.test(why.textContent)&&document.documentElement.scrollWidth<=innerWidth+1`, 8000),
+      'Ik → Mijn opnames: the own release says how many people listened, and what counts, at '+w, await J.ev(`return document.querySelector('[data-owner-list]')?.innerText`));
+  }
   await A.click(`[data-listen=eigen] [data-release="${hidden.id}"] [data-manage-release]`);
   check(await A.until(`return location.hash==='#release-${hidden.id}' && document.activeElement?.id==='bRelease-${hidden.id}'`), 'Van jou goes directly to management of the chosen band release');
   // A new band cannot recommend a release yet, even without a link.

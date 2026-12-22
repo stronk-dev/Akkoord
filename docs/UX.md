@@ -4404,23 +4404,30 @@ Vandaag.
 - *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
   It opens Band → Instellingen → Plan en gebruik.
 
-**J3a. A lid checks who a release reached (U29, E17, reach `lid-cijfers`).**
+**J3a. A lid checks who a release reached (U29, E17, E83, reach `lid-cijfers`).**
 Jules (lid) put a take out on Friday. On Tuesday he checks how far it went.
 - At 1440 he opens Band in the rail, then the *Releases* tile. On a
   phone he opens Band (via Meer if needed), the *Bandpagina* row and
   its *Releases* shortcut. The tile and row say how many releases are
-  out and public; no play count and no "nieuw" for plays.
-- Band → Bandpagina → *Releases* shows the follower total and one line:
-  Akkoord does not count listens yet, because a file that starts or
-  downloads by itself is not a listen. Each release's row says since when
-  it is out and how many notices went out ("23 meldingen"). Followers stay
-  anonymous.
-- No listen count anywhere until the rule in DESIGN §7.0.5 (*Listens are
-  hidden until they count honestly*) is built.
-- Invallers and the aanhang see none of it: no figures, no tile line, and
-  the endpoint refuses them (DESIGN §7.0.5, *The owner's numbers*).
-- Nothing else changes: no notice when the count moves, no counts on the
-  release page, the band page or anywhere public.
+  out and public; no count and no "nieuw" for plays.
+- Band → Bandpagina → *Releases* shows the follower total and one line
+  saying what a listen is: once per release, anyone who listened 30
+  seconds (or the whole track when shorter) in Akkoord, on the public
+  page or in an embedded player; downloads, podcast apps, preloading and
+  the band's own lids and invallers do not count; never who. Each
+  release's row says since when it is out, how many notices went out and
+  how many people listened ("Uit sinds vr 18 dec. · 23 meldingen · 12
+  mensen luisterden 30 s of langer"). A release that was out before
+  counting began adds "(geteld vanaf 23 december 2026)". The release
+  page shows the same line to the band's lids.
+- Mira (musician) reads the same under each of her own releases in Ik →
+  Mijn opnames, with a line that only she sees it and that she herself
+  does not count.
+- Invallers and the aanhang see none of it: no figures, no tile line, no
+  count on the release page, and the endpoint refuses them (DESIGN
+  §7.0.5, *The owner's own numbers*).
+- No notice when the count moves; no count on Luisteren (*Van jou*), the
+  done card, the band page or anywhere public.
 
 **J4. Changing notifications.** Bram gets too many pings. He opens the
 bell, then *Meldingen instellen* at its foot, which leads to Ik →

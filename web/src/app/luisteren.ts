@@ -87,7 +87,7 @@ function row(x: ListenItem, list = false, offline = false, ownList = false) {
     ${play}
     <button data-ls-options aria-expanded="false" aria-label="${uiAttribute('uiScene.meerVoor')} ${esc(x.title)}">⋯</button>
     ${recLines(x)}
-    ${inline ? `${releaseStatus(x)}<div class="lsmanage">${manage}${share}</div>` : ''}
+    ${inline ? `${releaseStatus(x, false)}<div class="lsmanage">${manage}${share}</div>` : ''}
     <div class="lsoptions" hidden>${keep}${saveButton(x)}${recButton(x)}${inline ? '' : manage + share}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }

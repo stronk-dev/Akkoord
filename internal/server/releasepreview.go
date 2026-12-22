@@ -22,18 +22,33 @@ import (
 
 //go:embed releaseplayer.js
 var releasePlayerJS string
-var releasePlayerPolicy = func() string {
-	h := sha256.Sum256([]byte(releasePlayerJS))
-	return publicCSP("'none'") + "; script-src 'sha256-" + base64.StdEncoding.EncodeToString(h[:]) + "'; connect-src 'self'"
-}()
 
-// Only the detail page gets the player. Feeds, lists, and the frame are
-// independent of the visitor's session and keep the script-free policy.
+// releaseListenJS reports one real listen (numbers.go, E83). The detail page
+// and the embed carry it; feeds and lists stay script-free.
+//
+//go:embed releaselisten.js
+var releaseListenJS string
+
+func scriptHash(js string) string {
+	h := sha256.Sum256([]byte(js))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(h[:]) + "'"
+}
+
+var releasePlayerPolicy = publicCSP("'none'") + "; script-src " + scriptHash(releasePlayerJS) + " " + scriptHash(releaseListenJS) + "; connect-src 'self'"
+
+// releaseEmbedPolicy: the frame any site may embed, with the listen report
+// only. It never reads the visitor's session.
+var releaseEmbedPolicy = publicCSP("*") + "; script-src " + scriptHash(releaseListenJS) + "; connect-src 'self'"
+
+// Only the detail page gets the player. Feeds and lists are independent of
+// the visitor's session and keep the script-free policy; the frame gets the
+// listen report alone.
 func (s *server) releasePlayer(w http.ResponseWriter, r *http.Request, c releaseCtx, v *pubReleaseView, ask bool) {
 	h := w.Header()
 	h.Add("Vary", "Cookie")
 	h.Set("Content-Security-Policy", releasePlayerPolicy)
 	v.Script = template.JS(releasePlayerJS) // a fixed embedded asset
+	v.ListenJS = template.JS(releaseListenJS)
 	v.Ask = ask
 	v.Wave = s.releaseWavePath(c)
 	v.Date = nlDate(time.UnixMilli(c.x.CreatedAt).Format(time.DateOnly))

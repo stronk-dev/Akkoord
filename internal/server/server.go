@@ -104,9 +104,11 @@ type server struct {
 	imgSem       chan struct{} // one photo decoded at a time
 	// sign-in (credentials.go): the passkey relying party (nil: passkeys off),
 	// the public limiter and the password backoff
-	rp      *webauthn.RP
-	limits  *attempts
-	pwFails backoff
+	rp     *webauthn.RP
+	limits *attempts
+	// listenMemo: signed-out listens per address and release this hour, memory only (numbers.go)
+	listenMemo listenMemo
+	pwFails    backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard    requestGuard
 	fanGuard    requestGuard // Aanhang worden (fanrequests.go)
