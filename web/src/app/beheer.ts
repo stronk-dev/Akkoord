@@ -129,6 +129,7 @@ ${lifecycleCSS}
 .admgrid>.admcard>.admrow:last-child{margin-top:auto}
 .admrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
 .admrow .grow{flex:1 1 200px;min-width:0}
+[data-recovery]{display:grid;gap:10px;margin-top:14px}[data-recovery]>h4,[data-recovery]>p{margin:0}[data-recovery-form]{align-items:flex-end}[data-recovery-form] .grow{flex:0 1 15em}
 .admwrap .form{max-width:none}
 .admwrap .field,.admwrap .form,.admwrap .admrow>*{min-width:0}
 .admwrap :is(input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;max-width:100%;width:100%;text-overflow:ellipsis}

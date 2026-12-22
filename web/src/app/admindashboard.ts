@@ -8,7 +8,7 @@ import { summaryText, type Overview as MachinesOverview } from './machinesview.t
 
 export interface Attention {
   open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
-  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; disks?:string[] };
+  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[] };
 }
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
@@ -35,6 +35,7 @@ function tasks(o: Attention):Task[] {
     ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||uiText('uiBeheer.eenMachine')} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),
     {n:a?.no_backup?1:0,flag:true,title:uiText('uiBeheer.geenBackUpIngesteld'),url:path('bewaken',{focus:'admBackup'}),key:'backup_none'},
     {n:a?.stale_backup?1:0,flag:true,title: uiText('copy.age'),url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
+    {n:a?.no_sheet?1:0,flag:true,title:uiText('recsheet.attention'),url:path('bewaken',{focus:'admBackup',row:'recovery'}),key:'backup_sheet'},
     ...(a?.disks || []).map(k=>({n:1,flag:true,title: uiText('copy.diskLimit') + ' '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
   ];
   return list.filter(x=>x.n>0);

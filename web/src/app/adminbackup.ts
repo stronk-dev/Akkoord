@@ -9,6 +9,7 @@ import { t as uiText, uiTable } from './i18n.ts';
 // mounted, full, a damaged file found.
 import { esc, modal, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
+import { recoveryPart, sheetHtml, fileText, type RecoveryStatus, type Sheet } from './recoverysheet.ts';
 
 export interface BackupSnap { key:string; at:number; bytes:number; db_bytes:number; schema:number }
 export interface FolderStatus {
@@ -26,6 +27,7 @@ export interface BackupStatus {
   drill?:{ at:number; key:string; ok:boolean; error?:string; schema?:number };
   snapshots:BackupSnap[];
   folder?:FolderStatus; machines_on?:boolean;
+  recovery:RecoveryStatus; own?:boolean;
 }
 
 type Adm=<T = any>(method:string, path:string, body?:unknown)=>Promise<ApiRes<T>>;
@@ -55,6 +57,12 @@ export async function drawBackup(box:HTMLElement, adm:Adm, h:Fmt) {
   const r=await adm<BackupStatus>('GET','/api/admin/backups');
   if(!r.ok){ box.innerHTML=`<p class="small">${uiText('firstday.load')}</p>`; return }
   render(box,r.j,adm,h);
+  // Basis and Overzicht lead straight to the recovery sheet.
+  if(new URLSearchParams(location.search).get('row')==='recovery'){
+    const part=box.querySelector<HTMLElement>('[data-recovery]');
+    part?.scrollIntoView({block:'center'});
+    part?.querySelector<HTMLElement>('[data-recovery-print]')?.focus({preventScroll:true});
+  }
 }
 
 function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
@@ -68,8 +76,12 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
   // A machine already keeps backups: the folder is an extra, folded away.
   const folder=f?folderPart(f,b,h):b.configured?`<details data-folder-extra><summary>${uiText('bfolder.extra')}</summary>${pickPart(b,true)}</details>`:pickPart(b);
   const machine=b.configured?`<div data-machine-part>${machinePart(b,h)}</div>`:'';
-  box.innerHTML=f||!b.configured?`<div data-folder-backup>${folder}</div>${machine}`:`${machine}<div data-folder-backup>${folder}</div>`;
+  // The recovery sheet, once any backup is set up (or its sheet was kept).
+  const rec=f||b.configured||b.own||b.recovery?.confirmed_at?recoveryPart(b.recovery):'';
+  card?.classList.toggle('on',card.classList.contains('on')||!!rec&&!b.recovery.confirmed_at);
+  box.innerHTML=(f||!b.configured?`<div data-folder-backup>${folder}</div>${machine}`:`${machine}<div data-folder-backup>${folder}</div>`)+rec;
   wireFolder(box,b,adm,h);
+  wireRecovery(box,adm,async status=>{ if(status)render(box,status,adm,h); else await drawBackup(box,adm,h) });
   if(b.configured)wireMachine(box,adm,h);
   // While a copy or a check runs, follow it.
   clearTimeout(poll);
@@ -122,7 +134,7 @@ function folderPart(f:FolderStatus, b:BackupStatus, h:Fmt):string {
       <dt class="small">${uiText('bfolder.space')}</dt><dd data-folder-space>${uiText('bfolder.spaceLine',{stored:h.size(f.stored),free:f.free?h.size(f.free):'?'})}<br><span class="small">${uiText('bfolder.snaps',{n:f.count})} · ${uiText('adminMsg.keep',{n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
       <dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-folder-check>${check}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
       ${b.key_id?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('bfolder.keyNote')}</span></dd>`:''}
-      <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-folder-restore>${uiText('bfolder.backLine')}<br><code class="admpath">akkoord admin backup restore -dir ${esc(f.path)} -key backup.key -to …</code></dd>
+      <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-folder-restore>${uiText('bfolder.backLine')}<br><code class="admpath">akkoord admin backup restore -dir ${esc(f.path)} -code … -to …</code></dd>
     </dl>
     <div class="admrow">${busy?`<p class="small" data-folder-wait>${f.checking?uiText('bfolder.checking'):uiText('uiBeheer.erLooptAlEenBack2')}</p>`
       :`${f.ready?`<button type="button" class="primary" data-folder-run>${uiText('uiBeheer.nuBackUpMaken')}</button>`:''}
@@ -221,4 +233,58 @@ function wireMachine(box:HTMLElement, adm:Adm, h:Fmt) {
   const runBtn=part.querySelector<HTMLButtonElement>('[data-backup-run]'), drillBtn=part.querySelector<HTMLButtonElement>('[data-backup-drill]');
   if(runBtn)runBtn.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/run',()=>uiText('adminMsg.created'));
   if(drillBtn)drillBtn.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/drill',()=>uiText('adminMsg.passed'));
+}
+
+// ---------- the recovery sheet (recoverysheet.ts draws it) ----------
+
+/** Wire the part's buttons. redraw: draw the card again with a new status. */
+function wireRecovery(box:HTMLElement, adm:Adm, redraw:(status?:any)=>void) {
+  const part=box.querySelector<HTMLElement>('[data-recovery]');
+  if(!part||part.dataset.recoveryState==='kept')return;
+  const err=part.querySelector<HTMLElement>('[data-recovery-error]')!;
+  const say=(msg:string)=>{ err.hidden=false; err.textContent=msg };
+  const fetchSheet=async():Promise<Sheet|null>=>{
+    const r=await adm<Sheet>('GET','/api/admin/backups/recovery');
+    if(r.ok)return r.j;
+    if(r.status===410){ toast(uiText('recsheet.gone'),5000,'shake'); redraw(); return null }
+    if(r.status===403)return null; // the sign-in check was cancelled
+    say(uiText('recsheet.loadFailed'));
+    return null;
+  };
+  part.querySelector<HTMLButtonElement>('[data-recovery-print]')!.onclick=async()=>{
+    const s=await fetchSheet();
+    if(!s)return;
+    const paper=document.getElementById('print')!;
+    paper.innerHTML=sheetHtml(s,location.origin);
+    // The sheet leaves the page once printed.
+    const clear=()=>{ if(paper.querySelector('[data-recovery-sheet]'))paper.replaceChildren(); removeEventListener('afterprint',clear) };
+    addEventListener('afterprint',clear);
+    window.print();
+    part.querySelector<HTMLInputElement>('[name=check]')?.focus();
+  };
+  part.querySelector<HTMLButtonElement>('[data-recovery-save]')!.onclick=async()=>{
+    const s=await fetchSheet();
+    if(!s)return;
+    const url=URL.createObjectURL(new Blob([fileText(s,location.origin)],{type:'text/plain;charset=utf-8'}));
+    const a=document.createElement('a');
+    a.href=url; a.download=`${uiText('recsheet.fileName')}-${s.key_id.slice(0,8)}.txt`; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    toast(uiText('recsheet.saved'),5000,'nod');
+    part.querySelector<HTMLInputElement>('[name=check]')?.focus();
+  };
+  const form=part.querySelector<HTMLFormElement>('[data-recovery-form]')!;
+  const input=form.querySelector<HTMLInputElement>('[name=check]')!, btn=form.querySelector<HTMLButtonElement>('[data-recovery-confirm]')!;
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const check=input.value.trim();
+    if(!check){ say(uiText('recsheet.checkEmpty')); input.focus(); return }
+    btn.style.pointerEvents='none'; btn.textContent=uiText('uiBeheer.bezig');
+    const r=await adm<any>('POST','/api/admin/backups/recovery',{check});
+    btn.style.pointerEvents=''; btn.textContent=uiText('recsheet.confirm');
+    if(r.ok){ document.getElementById('print')?.replaceChildren(); toast(uiText('recsheet.confirmed'),5000,'nod'); redraw(r.j.status); return }
+    const reason=(r.j as any)?.reason;
+    if(reason==='confirmed'){ redraw((r.j as any).status); return }
+    input.setAttribute('aria-invalid','true'); input.focus();
+    say(reason==='not_served'?uiText('recsheet.notServed'):reason==='wrong_check'?uiText('recsheet.wrong'):uiText('uiLiedjes.mislukt'));
+  };
 }

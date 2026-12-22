@@ -25,7 +25,7 @@ export interface SetupFacts {
   mail?: { configured:boolean; on:boolean; test_ok:boolean; env:boolean; notices:boolean; digest:boolean; recovery:boolean };
   origin?:string; // this server's address, for the Spotify redirect URI hint
   about?: { operator_name:string; operator_contact:string };
-  health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean; folder?:string; machine?:string; error?:string };
+  health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean; folder?:string; machine?:string; error?:string; recovery?:boolean };
     stems_worker?:{ paused?:boolean; model?:string; stale?:boolean } };
   storage?: { default:string; s3:boolean; worker?:{ healthy:boolean; revoked:boolean; machine?:string; name?:string } };
   parts:{ available:boolean; online:boolean };
@@ -56,7 +56,7 @@ const url = (tab:string, focus:string) => '/beheer?' + new URLSearchParams({tab,
 const TO = {
   lookup:url('inrichten','admDiscovery'), index:url('inrichten','admIndex'), push:url('inrichten','admPushBox'),
   agenda:url('publiek','admAgendaBox'), mail:url('inrichten','admMailBox'), frameworks:url('inrichten','admFWBox'), about:url('publiek','admAbout'), health:url('bewaken','admHealth'),
-  backup:url('bewaken','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMachSummary'),
+  backup:url('bewaken','admBackup'), recovery:url('bewaken','admBackup')+'&row=recovery', storage:url('machines','admStorage'), mirror:url('machines','admMachSummary'),
   compute:url('machines','admMachSummary'), where:url('machines','admCatWhere'), runs:url('machines','admMachSummary'),
   net:url('overzicht','admNetCheck'),
 };
@@ -186,8 +186,13 @@ export function basis(f:SetupFacts):Journey {
   // folder form on the Back-up card), a machine or the operator's own job
   // (-backup-stamp) count too.
   const bk = h?.backup, away = ['folder_missing', 'not_mounted', 'other_key', 'full'].includes(bk?.error ?? '');
-  items.push({label: uiText('copy.backup'), on:!!bk && bk.configured && !bk.stale && !bk.missing, need:'instelling', to:TO.backup, action:bk?.configured ? uiText('bfolder.basisOpen') : uiText('journeyAdmin.backup'),
-    note:!bk?.configured ? uiText('bfolder.basisNone') : away ? uiText('bfolder.basisAway') : bk.missing ? uiText('uiBeheer.nogNooitGemeld') : bk.stale ? uiText('uiBeheer.teOud2') : bk.folder ? uiText('bfolder.basisOn', {path:bk.folder}) : uiText('journeyAdmin.recent')});
+  // It counts only once the recovery sheet is kept (E20): without the keys
+  // outside the database no backup opens.
+  const fresh = !!bk && bk.configured && !bk.stale && !bk.missing;
+  items.push({label: uiText('copy.backup'), on:fresh && !!bk?.recovery, need:'instelling', to:fresh && !bk?.recovery ? TO.recovery : TO.backup,
+    action:fresh && !bk?.recovery ? uiText('recsheet.basisAction') : bk?.configured ? uiText('bfolder.basisOpen') : uiText('journeyAdmin.backup'),
+    note:!bk?.configured ? uiText('bfolder.basisNone') : away ? uiText('bfolder.basisAway') : bk.missing ? uiText('uiBeheer.nogNooitGemeld') : bk.stale ? uiText('uiBeheer.teOud2')
+      : !bk.recovery ? uiText('recsheet.basisNote') : bk.folder ? uiText('bfolder.basisOn', {path:bk.folder}) : uiText('journeyAdmin.recent')});
   return journey('basis', uiText('basis.title'), items, {label:uiText('basis.howTo'), to:MANUAL_SIMPLE}, !!b && !!h && !!f.about);
 }
 

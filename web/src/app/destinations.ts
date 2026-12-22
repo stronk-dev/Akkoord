@@ -50,6 +50,7 @@ export function opsPath(what?: string, label?: string): string {
     case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
     case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
+    case 'backup_sheet': return '/beheer?tab=bewaken&focus=admBackup&row=recovery';
     case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
   }

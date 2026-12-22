@@ -211,16 +211,19 @@ Every 15 minutes (the same policy as below) Akkoord then puts there, sealed unde
 
 The folder must already exist: Akkoord never makes it, and it writes a marker file into it once. When the disk is not mounted, the empty mount point has no marker, so nothing is written to the main disk and Beheer says *Map niet bereikbaar* at once. A full disk is reported before anything is written. *Hersteltest* restores the newest snapshot into a scratch folder, runs `integrity_check` and opens every file it names; it also runs once a week by itself. A damaged file is named and copied again by the next run. Beheer shows the last good copy, what the folder holds, the space it takes and what is free on that disk; it warns when the folder is on the same disk as the database.
 
-**Keep a copy of `backup.key` off the server.** It is not in the folder: without it nobody can open the backup, you neither. To restore (also on a new server), with the folder and that copy:
+**Keep the recovery sheet off the server.** `backup.key` is not in the folder: without it nobody can open the backup, you neither. As soon as a backup is set up, the Back-up card offers the **recovery sheet**: *Herstelblad printen* prints one A4 page with `backup.key` as a recovery code, *Als bestand bewaren* saves a text file with every key file outside the database (`backup.key`, `provider.key`, the storage keys and the media link key). Keep either outside the server (in a drawer, a password manager), then type the sheet's six-character check code back on the card. Only then does the backup count in *Basis*, and from then on Akkoord never shows that sheet again. Lost it? On the server: `akkoord admin backup recovery -data /var/lib/akkoord/akkoord.db -o herstel.txt`.
+
+To restore (also on a new server), with the folder and the sheet or the file:
 
 ```sh
 akkoord admin backup list -dir /mnt/backup
-akkoord admin backup restore -dir /mnt/backup -key ~/backup.key -to /tmp/akkoord-restore    # the newest; -snapshot akb-… for another
+akkoord admin backup restore -dir /mnt/backup -code "ABCD-EFGH-…" -to /tmp/akkoord-restore      # the code typed from the sheet
+akkoord admin backup restore -dir /mnt/backup -key ~/herstel.txt -to /tmp/akkoord-restore        # or the recovery file (or backup.key itself); -snapshot akb-… for another
 ```
 
-The restore folder then holds `akkoord.db`, `provider.key`, `storage/` (with machines), `recordings/` and `media/`, each file checked against its SHA-256. Stop Akkoord, put them in place of the old ones, put `backup.key` next to the database, run `akkoord -check-migrations` and start it. *Stoppen* on the card stops the backups and leaves the files in the folder.
+The restore folder then holds `akkoord.db`, `backup.key`, `provider.key`, `storage/` (with machines), `recordings/` and `media/` (with the media link key, so links handed out before still work), each file checked against its SHA-256. Stop Akkoord, put them in place of the old ones, run `akkoord -check-migrations` and start it. *Stoppen* on the card stops the backups and leaves the files in the folder. Restored the database by your own means? `akkoord admin backup restore-keys -key ~/herstel.txt -to /var/lib/akkoord` puts the keys from the recovery file next to it.
 
-Beheer → Bewaken → Status en back-ups reads one answer for all of this: the folder, a linked machine with the duty Backups ([Uitgebreid](#database-backups-on-a-linked-machine)), or, with neither, the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one is there, and *Back-up te oud* when it stops running or the folder cannot be reached; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up (see [The server calls you](#the-server-calls-you)).
+Beheer → Bewaken → Status en back-ups reads one answer for all of this: the folder, a linked machine with the duty Backups ([Uitgebreid](#database-backups-on-a-linked-machine)), or, with neither, the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one is there, *Herstelblad nog niet bewaard* until the sheet is confirmed, and *Back-up te oud* when it stops running or the folder cannot be reached; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up or the recovery sheet is still not kept (see [The server calls you](#the-server-calls-you)).
 
 ### Your own backup job
 
@@ -388,7 +391,7 @@ Instead of (or next to) Litestream, a linked machine (`akkoord machine -store �
 
 You lose at most one interval of work while the machine is reachable. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the age and size of the last good one, the machine's state, **Nu back-up maken** and **Hersteltest**, and warns when the last good backup is older than an hour (four intervals).
 
-**Keep a copy of `backup.key` off the server** (a password manager, a USB stick in a drawer). It never leaves the server, so the machine only ever holds ciphertext; without the key no backup opens. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows its fingerprint so you can check your copy.
+**Keep the recovery sheet off the server** (see [Backups](#backups)): `backup.key` never goes to the machine, so it only ever holds ciphertext; without the key no backup opens. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows its fingerprint so you can check your copy.
 
 Restore drill, without touching the live database:
 

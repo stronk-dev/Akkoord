@@ -691,7 +691,7 @@ try {
         const j=await r.clone().json();
         return Response.json({...j,about:{...j.about,operator_name:'Anna',operator_contact:'Anna'}});
       }
-      if(path.endsWith('/admin/health'))return Response.json({...await r.clone().json(),backup:{configured:true,at:Date.now()/1000,stale_after:129600}});
+      if(path.endsWith('/admin/health'))return Response.json({...await r.clone().json(),backup:{configured:true,recovery:true,at:Date.now()/1000,stale_after:129600}});
       if(!path.endsWith('/admin'))return r;
       const j=await r.clone().json();
       return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,advanced:{machines:true,video:false},
