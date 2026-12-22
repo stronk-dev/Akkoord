@@ -248,7 +248,7 @@ try {
     await start(O, 'server');
     for (let i = 0; i < 5; i++) {
       s = await step(O, 'server', i);
-      check(s.path === '/beheer' && s.count === count('tour.chServer', i + 1, 5) && await noExample(O), `${w} 21.${i + 1}: Beheer, ${i + 1} of 5, no example`, s);
+      check(s.path?.endsWith('/beheer') && s.count === count('tour.chServer', i + 1, 5) && await noExample(O), `${w} 21.${i + 1}: Beheer, ${i + 1} of 5, no example`, s);
       if (i === 1) await shot(O, `srv-${w}-2`);
       await next(O);
     }

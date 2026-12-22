@@ -1,12 +1,13 @@
 // Chapter 21 · Een server beheren (I20 design §3, F15): for the admin. No
 // examples, ever: an admin always sees the real state (an example of "back-up
 // gelukt" would be a lie, builder rule 7). Beheer's own cards and tabs; on a
-// phone the tab bar is the row of tabs on top.
+// phone its Onderdeel list stands for the tabs.
 import { register, anchors } from '../tourbook.ts';
 import { t } from '../i18n.ts';
 import { els } from './facts.ts';
 
-const tab = (k: string) => () => els(`#vAdmin.active #admTab-${k}`).concat(els(`#vAdmin.active #admTab-${k}`).length ? [] : els('#vAdmin.active .admtabs')).slice(0, 1);
+// The tab itself from 701 px; on a phone Beheer's Onderdeel list (the tab is chosen there).
+const tab = (k: string) => () => [els(`#vAdmin.active #admTab-${k}`), els('#vAdmin.active .admSelect')].find(l => l.length)?.slice(0, 1) ?? [];
 // The tabs by the names Beheer shows (beheer.ts adminTab).
 const names = () => ({ admit: t('copy.admit'), watch: t('journeyAdmin.watch'), moderate: t('journeyAdmin.moderate') });
 anchors['srv-setup'] = () => els('#vAdmin.active #admSetup');
