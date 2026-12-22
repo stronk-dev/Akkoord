@@ -398,7 +398,7 @@ internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
 internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
-web/src/app/ink.ts              songs lineup pen followset
+web/src/app/ink.ts              songs lineup pen followset printfor
 web/src/app/editor.ts           pen
 web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
@@ -489,7 +489,7 @@ internal/server/lesbrief.go     lesbrief
 internal/store/lesbrief.go      lesbrief publicrelease
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
-web/src/app/settimes.ts         gig afspraak
+web/src/app/settimes.ts         gig afspraak printfor
 web/src/app/stagepack.ts        gig songs play tempo
 web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
@@ -2222,3 +2222,10 @@ internal/server/publicwatch.go     kijklink
 internal/store/broadcast.go        kijklink livehome
 web/src/app/broadcast.ts           kijklink livehome
 internal/server/livechat_test.go   NONE
+# ---- Voor wie: print for a bandmate (E33) ----
+internal/server/printfor.go          printfor
+internal/server/printfor_test.go     NONE
+internal/store/printfor.go           printfor
+internal/store/songviews.go          printfor
+web/src/app/songs.ts                 printfor
+test/e2e/printfor.mjs                printfor

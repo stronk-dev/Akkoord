@@ -4,7 +4,7 @@
 // translations (a suggestion to the server's admin, like Probleem melden).
 import { formDialog, $, api, app, esc, settings, setSetting, toast } from './core.ts';
 import { icon } from './icons.ts';
-import { t, lang, negotiate, loadLanguage, LANGS, LANG_NAME, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { t, lang, negotiate, loadLanguage, speech, LANGS, LANG_NAME, MACHINE, type Dict, type Lang, type Speech } from './i18n.ts';
 import { redactedRoute } from './datarights.ts';
 import { row } from './settingsui.ts';
 
@@ -12,13 +12,38 @@ const browser = () => typeof navigator === 'undefined' ? [] : navigator.language
 /** The language the settings and the browser ask for. */
 export const wanted = (): Lang => negotiate(settings.lang, browser());
 
+/** The content-hashed catalogue of each language (app.html). */
+function assetUrls(): Record<string, string> {
+  try { return JSON.parse(document.getElementById('i18nAssets')?.textContent || '{}') } catch { return {} /* no map: Dutch */ }
+}
+async function getDict(url: string): Promise<Dict | null> {
+  try { const r = await fetch(url); return r.ok ? await r.json() as Dict : null } catch { return null }
+}
+
 /** Before the first render: load the catalogue for the wanted language. */
 export function startLanguage(): Promise<Lang> {
-  let urls: Record<string, string> = {};
-  try { urls = JSON.parse(document.getElementById('i18nAssets')?.textContent || '{}') } catch { /* no map: Dutch */ }
-  return loadLanguage(wanted(), urls, async url => {
-    try { const r = await fetch(url); return r.ok ? await r.json() as Dict : null } catch { return null }
-  });
+  return loadLanguage(wanted(), assetUrls(), getDict);
+}
+
+const spoken = new Map<string, Promise<Speech | null>>();
+/**
+ * A bandmate's language for what is printed for them (E33): the cover and
+ * labels in their catalogue. null when it is mine already, or when their
+ * catalogue cannot load (offline, never cached): then the print speaks mine.
+ */
+export function speechOf(l: string): Promise<Speech | null> {
+  if (!(LANGS as readonly string[]).includes(l) || l === lang()) return Promise.resolve(null);
+  if (l === 'nl') return Promise.resolve(speech('nl', null));
+  let p = spoken.get(l);
+  if (!p) {
+    const urls = assetUrls();
+    p = Promise.all([urls[l] ? getDict(urls[l]) : null, l !== 'en' && urls.en ? getDict(urls.en) : null])
+      .then(([cat, en]) => cat ? speech(l as Lang, cat, en) : null);
+    // A failure is tried again next time.
+    void p.then(sp => { if (!sp) spoken.delete(l) });
+    spoken.set(l, p);
+  }
+  return p;
 }
 
 /** Switch language: stored in the account (or on this device signed out), then the page opens again in it. */

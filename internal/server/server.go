@@ -344,6 +344,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/members/{id}/tier", s.auth(s.setMemberTier))
 	mux.Handle("POST /api/devices", s.auth(s.createDeviceLink))
 	mux.Handle("DELETE /api/members/{id}", s.auth(s.removeMember))
+	mux.Handle("GET /api/members/{id}/print", s.auth(s.getPrintFor))
 	mux.Handle("GET /api/members/{id}/avatar", s.auth(s.getAvatar))
 	mux.Handle("PUT /api/members/{id}/avatar", s.auth(s.putAvatar))
 	mux.Handle("DELETE /api/members/{id}/avatar", s.auth(s.deleteAvatar))
