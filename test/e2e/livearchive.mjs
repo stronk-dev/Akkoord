@@ -101,7 +101,14 @@ try {
     await host.click(tile(source.id));
     const action='dialog.mlb[open] [data-archive-action=clip]';
     check(await visible(host,action)&&await host.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>4`,12000),w+' original has playable media and a clip action');
-    await host.click('dialog.mlb[open] [data-archive-action=release]');
+    const rel='dialog.mlb[open] [data-archive-action=release]';
+    if(!await visible(host,rel)){
+      check(false,w+' the full stream offers Uitbrengen in the night viewer',await host.ev(`const d=document.querySelector('dialog.mlb[open]');
+        return {buttons:[...(d?.querySelectorAll('[data-archive-action]')??[])].map(b=>b.dataset.archiveAction+':'+b.offsetWidth+':'+Math.round(b.getBoundingClientRect().top)),
+          item:(await (await fetch('/api/media?night=${night}')).json()).tray.filter(it=>it.id===${source.id}).map(it=>[it.kind,it.state,it.warn,it.duration,it.mine])}`));
+      throw Error('No Uitbrengen in the night viewer at '+w);
+    }
+    await host.click(rel);
     check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`return document.querySelector('#relDlg [name=kind]').value==='live'`),w+' open full stream as a live release');
     await host.click('#relDlg [data-rel=no]');
     await host.click(action);
