@@ -6,6 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0201 adds `live_event_moderators`: up to three chat moderators
+  picked before the show in a night's Live settings, by membership. New route
+  `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart
+  from the settings, so a running stream keeps going; `GET /api/live/options?event=`
+  lists the candidates. Picks moderate from the stream's first second and share
+  the cap of three with appointments from a chat line. Beheer → Video en live
+  now names the plans with live on and links to each plan's Live switch;
+  the `-live` flag of `akkoord admin` no longer calls the setting reserved.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

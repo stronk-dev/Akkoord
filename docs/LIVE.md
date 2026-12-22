@@ -329,9 +329,29 @@ Removed messages still count toward the interval.
 
 - The streamer and event organiser manage the room. `assign` takes a
   visible message ID, checks that the author can still watch and participate,
-  and appoints up to three additional moderators. A viewer can volunteer
+  and appoints an additional moderator. A viewer can volunteer
   by posting in the chat. `unassign` takes the assignment ID. No one can
   infer who else is watching from the list of candidates.
+- **Moderators before the show.** In the night's *Live instellen* (and in the
+  *Live gaan* sheet) whoever may stream that night picks up to three people
+  who look after the chat, so the band can play. The candidates are people
+  the picker already sees: members of the night's band of every tier but
+  *wacht* (aanhang included, so a partner, friend or roadie can do it; a
+  missing friend is invited as aanhang), people who signed up for the night
+  with their name shown, and at a person's night the organiser's bandmates.
+  A candidate who cannot watch at the chosen audience is shown so and cannot
+  be picked. `GET /api/live/options?event=` lists them by membership ID
+  (never an account ID); `PUT /api/live/events/{id}/moderators` with
+  `{"members":[…]}` replaces the picks and saves at once, apart from the
+  settings, so a change never stops a running stream. The picks moderate
+  every stream of that night from its first second, also before anyone
+  wrote. Nothing is taken away: the streamer and organiser keep managing,
+  and the picks and the appointments from a chat line share one cap of
+  three. The manager sees the picks in the chat menu, marked as chosen
+  before the show. A pick is checked again on every request and lapses by
+  itself when its membership or sign-up ends, the person is blocked or
+  frozen; nobody has to clean it up. Picks are stored in
+  `live_event_moderators` and go with the event.
 - Moderators can change the pace, `remove` a line for everyone, `mute` its
   author for ten minutes or `block` new posts at this host's broadcasts.
   Blocks leave playback alone. The host can lift them in *Ik → Instellingen

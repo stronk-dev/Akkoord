@@ -238,3 +238,81 @@ func TestLiveChatPublicWatchAccess(t *testing.T) {
 	f.exec("UPDATE live_streams SET replay_until=1 WHERE id=?", p.ID)
 	want(t, f.guest.do("GET", path, nil, nil), 404)
 }
+
+// Moderators picked in the night's Live settings moderate from the first
+// second of the stream, beside the streamer and anyone appointed from a chat
+// line, within one shared cap of three; a pick lapses with its membership.
+func TestLiveChatModeratorsBeforeShow(t *testing.T) {
+	f := broadcastSetup(t)
+	f.enable()
+	roos := joined(t, f.ts, f.st, f.ws, "Roos")
+	f.exec("UPDATE members SET tier='aanhang' WHERE account_id=?", account(roos))
+	f.exec("INSERT INTO social_events(event_id,workspace_id,visibility,created_at,updated_at) VALUES(?,?,'aanhang',unixepoch(),unixepoch()) ON CONFLICT(event_id) DO UPDATE SET visibility='aanhang'", f.event, f.ws)
+	f.exec("UPDATE live_settings SET audience='aanhang',rev=rev+1 WHERE event_id=?", f.event)
+	mods := "/api/live/events/" + itoa(f.event) + "/moderators"
+	var opt struct {
+		Moderators []store.ModeratorCandidate `json:"moderators"`
+	}
+	want(t, f.host.do("GET", "/api/live/options?event="+itoa(f.event), nil, &opt), 200)
+	ids := map[string]int64{}
+	for _, c := range opt.Moderators {
+		ids[c.Name] = c.Member
+		if c.Name == "Roos" && (c.Role != "aanhang" || c.Sees != "aanhang") || c.Name == "Lars" && c.Sees != "band" {
+			t.Fatalf("candidate: %+v", c)
+		}
+	}
+	if ids["Roos"] == 0 || ids["Lars"] == 0 || ids["Piet"] != 0 {
+		t.Fatalf("candidates: %+v", opt.Moderators)
+	}
+	var piet int64
+	if err := f.st.DB.QueryRow("SELECT id FROM members WHERE account_id=?", account(f.visitor)).Scan(&piet); err != nil {
+		t.Fatal(err)
+	}
+	want(t, f.visitor.do("PUT", mods, map[string]any{"members": []int64{ids["Roos"]}}, nil), 404)
+	want(t, f.host.do("PUT", mods, map[string]any{"members": []int64{piet}}, nil), 404)
+	want(t, f.host.do("PUT", mods, map[string]any{"members": []int64{1, 2, 3, 4}}, nil), 409)
+	want(t, f.member.do("PUT", mods, map[string]any{"members": []int64{ids["Roos"]}}, nil), 200)
+
+	p := f.create(map[string]any{"event": f.event, "encoder": true, "audience": "aanhang"})
+	f.fake.Signal(true, 2)
+	f.poll(p.ID, "live")
+	// First second: nobody wrote yet and the room does not exist.
+	var v store.LiveChat
+	want(t, roos.do("GET", p.path()+"/chat", nil, &v), 200)
+	if !v.Moderate || v.Manager {
+		t.Fatalf("picked moderator lacks rights at the start: %+v", v)
+	}
+	chatChange(t, roos, p, "slow", 0, "", 200)
+	chatChange(t, roos, p, "normal", 0, "", 200)
+	chatChange(t, roos, p, "disable", 0, "", 403)
+	spam := joined(t, f.ts, f.st, f.ws, "Spam")
+	id := chatSay(t, spam, p, "Koop nu")
+	chatChange(t, roos, p, "mute", id, "", 200)
+	chatChange(t, spam, p, "post", 0, "Nog eens", 403)
+	var host store.LiveChat
+	want(t, f.host.do("GET", p.path()+"/chat", nil, &host), 200)
+	if len(host.Ahead) != 1 || host.Ahead[0].Name != "Roos" {
+		t.Fatalf("host does not see the pick: %+v", host.Ahead)
+	}
+	// Changing picks during the show does not stop it and counts in the cap.
+	want(t, f.host.do("PUT", mods, map[string]any{"members": []int64{ids["Roos"], ids["Lars"]}}, nil), 200)
+	if b, err := f.st.LiveStream(t.Context(), p.ID); err != nil || b.State != "live" {
+		t.Fatalf("stream stopped: %+v %v", b, err)
+	}
+	// A moderator cannot silence another moderator, picked or appointed.
+	roosLine := chatSay(t, roos, p, "Ik let op")
+	chatChange(t, f.member, p, "slow", 0, "", 200)
+	chatChange(t, f.member, p, "mute", roosLine, "", 403)
+	chatChange(t, f.member, p, "normal", 0, "", 200)
+	a := joined(t, f.ts, f.st, f.ws, "Anna")
+	b := joined(t, f.ts, f.st, f.ws, "Bas")
+	chatChange(t, f.host, p, "assign", chatSay(t, a, p, "Anna hier"), "", 200)
+	chatChange(t, f.host, p, "assign", chatSay(t, b, p, "Bas hier"), "", 409)
+	// The pick lapses when the membership ends.
+	f.exec("UPDATE members SET removed_at=unixepoch() WHERE account_id=?", account(roos))
+	f.exec("UPDATE social_events SET visibility='hub' WHERE event_id=?", f.event)
+	want(t, f.host.do("GET", p.path()+"/chat", nil, &host), 200)
+	if len(host.Ahead) != 1 || host.Ahead[0].Name != "Lars" {
+		t.Fatalf("removed member still a pick: %+v", host.Ahead)
+	}
+}
