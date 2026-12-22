@@ -1561,6 +1561,14 @@ export const JOURNEYS = c => {
     J('nieuw-rondleiding', 'nieuw', 'once', 'phone', 'Start the first chapter of the tour', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → Begin hier → Rondleiding → Zo werkt Akkoord',
       steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=akkoord]')], goal: '#appTour[data-step="akkoord.0"][data-ready] [data-next]' }),
+    // I20 F12: a new member's first set, through the tour's chapter De set en het podium (Voor jou in a full band).
+    J('lid-eerste-set', 'nieuw', 'once', 'phone', 'Learn the set from the tour', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → Begin hier → Rondleiding → De set en het podium',
+      steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=set]')], goal: '#appTour[data-step^="set."][data-ready] [data-next]' }),
+    // I20 F12: the founder's song list into the band; chapter Liedjes erin ends on Nu echt with the same import.
+    J('oprichter-lijst-importeren', 'leider', 'once', 'phone', 'Import the band’s song list in one go', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Liedjes → + Liedje → Hele map of zip (also the tour: Liedjes erin → Nu echt)', act: true,
+      steps: [nav('liedjes'), tap('#sAdd'), menu('^Hele map of zip')], goal: '#bulkImport[open] #biDrop' }),
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
