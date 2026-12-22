@@ -81,8 +81,10 @@ func (s *server) watchLanguage(r *http.Request, viewer int64) string {
 			_ = json.Unmarshal(doc.Settings, &pref)
 		}
 	}
+	// A link preview crawler states no language, or any ("*"): the card in
+	// a group app reads like the band's own pages, in Dutch.
 	header := r.Header.Get("Accept-Language")
-	if header == "" {
+	if header == "" || strings.TrimSpace(header) == "*" {
 		header = "nl"
 	}
 	return invite.Negotiate(pref.Lang, header)
