@@ -118,6 +118,12 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	} else if len(told) > 0 {
 		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
 	}
+	// A bandmate quiet for six weeks: one quiet notice to the other lids (store/drift.go).
+	if told, err := s.st.RemindQuiet(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("quiet members", "err", err)
+	} else if len(told) > 0 {
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+	}
 }
 
 // sweepInvallers: at start, then every minute.

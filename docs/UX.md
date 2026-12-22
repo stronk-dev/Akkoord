@@ -180,7 +180,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
-| 9. Wisselen en stoppen | Vertrek and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
+| 9. Wisselen en stoppen | A bandmate who went quiet (one quiet notice to the other lids, §4i2), Vertrek and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
 
 **Measured by.**
 
@@ -205,7 +205,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
-  `leider-handover`, `leider-end`, `leider-wake`, `nabestaand-first`
+  `leider-handover`, `leider-end`, `leider-wake`, `nabestaand-first`, `leider-stil`
 
 **Flows.** *De regelaar* 1–6, *Actief lid* 1, 2 (planner, pot), 4–5,
 *Passief lid* 1–2, *Het stille lid* 1–2, *Invaller* 1, 3–4, *Wachtend*,
@@ -1782,6 +1782,53 @@ The model and its server rules are in DESIGN §10.2. In the app:
   or Agenda, never on an error page.
 - **Voor aanhang.** On a band take, its uploader or a lid toggles *Voor
   aanhang*; a badge shows it on the take for members.
+
+## 4i2. Stil geworden: a bandmate who drifts away (built Dec 2026)
+
+The model and its rules are in DESIGN §10.2f.
+
+**Who and when.** The passive member (R3) stopped answering dates weeks ago
+and no longer opens Akkoord; nobody said anything, and the band will notice
+only when it becomes a row. The founder or another lid (R1) is on a phone
+between other things, one hand free, and opens the bell for something else.
+The member must never feel watched or accused, and the band must not have
+to keep anything up to date for this to work.
+
+**Places that already answer it.** The member's card in Band → Leden holds
+every action on a person (*Bericht*, *Soort lid*, an invaller's
+*Einddatum*); the bell is where a lid hears that something waits. No new
+screen, list or badge: the notice points at the card.
+
+**The journey** (`leider-stil`, 3 taps at 390 and at 1440):
+
+1. Six weeks after Ruben last answered or opened anything in the band, the
+   other lids who use the band get one notice in the bell: "**Ruben is stil
+   geworden**: niets beantwoord of geopend sinds 3 november. Vraag hoe het
+   gaat." No push, no mail, no count anywhere.
+2. The notice opens Ruben's card in Leden with a *Stil geworden* box: the
+   same sentence with the date, "Alleen de leden zien dit, één keer. Ruben
+   krijgt er niets van te zien en er verandert niets vanzelf.", and three
+   buttons: **Vraag hoe het gaat** (a Bericht with Ruben, focused first),
+   **Invaller maken** (for an invaller: *Aanhang maken*) and **Einddatum
+   geven** (an invaller's last day; a lid becomes invaller first).
+3. Nothing else changes. When Ruben answers a date (also by the link in a
+   mail, or a bandmate fills it in for him) or opens the band, the notice
+   leaves every bell by itself. Six quiet weeks later the band hears once
+   more.
+
+The six weeks count only while the band uses Akkoord. After a summer break
+or any stretch where nobody opened the band, the clock starts again when
+someone opens it, so coming back from a pause never fills the bell. Ruben's
+own data download names the days such a notice went out about him, never
+who got it.
+
+**States.** Before six weeks: nothing. The notice: once per quiet spell, per
+lid. The card from the notice: the box; the same card opened any other way:
+no box. After an action: the tier or the end date shows on the card as
+usual; the box stays until the card closes. When the member is back, gone,
+In memoriam, aanhang or an invaller past the end date: no notice. Back from
+a whole-band pause: no notice until six weeks of use. The member never sees
+any of it on any screen; only their own data download lists the days.
 
 ## 4m. The band page, the public band page and the Muzikantkaart (built Dec 2026)
 

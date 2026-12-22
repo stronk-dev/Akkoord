@@ -4515,6 +4515,81 @@ UX in docs/UX.md §4k.
   only after all referenced ids are available. An interrupted batch can leave
   successful imports in the band. Existing songs and lists are never updated.
 
+### 10.2f Stil geworden: a bandmate who drifts away (built Dec 2026)
+
+The commonest way someone leaves a band leaves no trace: they stop
+answering and stop opening anything, and the band notices only when it has
+become a row. When a lid or an invaller has shown no sign of life in their
+band for six weeks (`DriftAfter`), the band's other lids get **one quiet
+notice** (kind `stil`): "Sanne is stil geworden: niets beantwoord of geopend
+sinds 3 november. Vraag hoe het gaat." Migration 0232
+adds `members.opened_at`, `members.drift_noticed_at`, `workspaces.used_at`,
+`workspaces.used_since`, the table `quiet_told` and the kind. Store:
+`internal/store/drift.go`, sweep: `runInvallerSweep`
+(`internal/server/invallerend.go`), client: the notice in `talkview.ts`, the
+card in `web/src/app/band.ts`.
+
+- **A sign of life** in that band: opening it in a signed-in session
+  (`opened_at`, stamped at most daily when `SessionMemberBand` resolves the
+  member, so the stamp is read with the session and never written more than
+  once a day); an answer in the planner, also by an answer link from a mail or
+  one a bandmate filled in because they answered in the group chat (§E12),
+  but not the dates a standing weekly answer fills by itself; setting a
+  weekly answer; a message, a song revision or a recording; joining the band.
+  The migration starts `opened_at` at the account's newest device visit, so
+  no spell starts before the feature existed.
+- **Only while the band is in use** (leader, 22 Dec 2026). The six weeks
+  count only while someone uses the band. `workspaces.used_at` is the last
+  time anyone opened it and `used_since` the start of the current stretch of
+  use: an opening after `BandPause` (two weeks) without anyone opening the
+  band starts a new stretch. A spell is counted from the later of the
+  member's last sign of life and `used_since`, so a summer break, a band
+  between projects or a server that was off tells nobody about anybody; the
+  notice still names the member's own last day.
+- **Who counts.** Lids and invallers of a band in use (status active or
+  grace; a resting or read-only band is skipped). Not an invaller past
+  their end date (also before the sweep ends the period), aanhang, someone
+  waiting to get in, or a member In memoriam.
+- **Who hears it.** The band's other lids who used the band within the same
+  six weeks, so a lid who drifted too is not told about others. Never the
+  member. The notice is quiet: in the bell only, never pushed or mailed
+  (`alertOf` has no line for it), no count, mark or badge in any list; the
+  member list and Overzicht look the same as before.
+- **Once per spell.** `drift_noticed_at` records that the current spell was
+  told; the sweep tells a spell only when nobody was told after the last sign
+  of life. A sign of life ends the spell; six quiet weeks after it tell
+  again. The notice's `what` is `<member>:<last sign of life>` (unique per
+  lid).
+- **What a lid can do.** The notice opens the member's card in Leden
+  (`/band/leden?lid=<id>&stil=<day>`) with a *Stil geworden* box: *Vraag hoe
+  het gaat* (a Bericht with that member, K50), a lower tier (lid to
+  invaller, invaller to aanhang; a second lid may need to agree, §10.2) and
+  *Einddatum geven* (an invaller's last day, §10.2c; for a lid it first asks
+  invaller). The box shows only on that card, only for a lid, never on the
+  member's own card.
+- **When nobody maintains it** (builder rule 7). Nothing needs upkeep:
+  everything is derived. When no lid acts, nothing else happens: no
+  reminder, no tier change, no second notice for the same spell. The notice
+  leaves every bell by itself as soon as the member shows a sign of life, or
+  is no longer a lid or invaller, so a stale "stil" is never shown as fact.
+- **Privacy.** The privacy text names the per-band "last opened" day and
+  the one notice. The data export lists `last_opened` per membership and,
+  because it is the member's own data (leader, 22 Dec 2026), the days a quiet
+  notice went out about them (`quiet_notices`, from `quiet_told`): the day
+  only, never who got it. Deleting the account drops those days. The notice
+  carries only the name and the day, never what the member did or did not do.
+
+Tests: `TestQuietMember` (fake clock: 41 days nothing, 43 days told once,
+never to the member, never pushed, gone when the member answers by mail,
+a weekly fill is no sign of life, a new spell told again to the lids who use
+the band, past end date and In memoriam never, the member's export lists
+each day told and no lid), `TestQuietBandPause` (90 days nobody opened the
+band: nothing when it is opened again, 41 days of use nothing, 43 told with
+the member's own last day), `TestMemberActiveUsesIndexes`;
+e2e `inactive.mjs` (the lid's bell and card at 390 and 1440, no notice after
+a whole-band pause, the day in the member's own export), `notify.mjs`
+(no local or pushed notification for it).
+
 ### Gig assignments
 
 A full member manages tasks for a confirmed *optreden*. Aanhang, Invaller
