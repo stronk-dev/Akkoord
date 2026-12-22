@@ -503,7 +503,7 @@ const kindLabel = (k: DeviceKind) => ({ computer: uiText('spDevices.computer'), 
 export function spotifyConnectSource(track: string, label: string, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, stop: SpotifyStop, leading:()=>boolean): Source {
   const clock = new Interp(() => performance.now());
   let started = false, alive = true, timer = 0, dur: number | null = null, device = picked?.name ?? '';
-  let pickerOpen = false, playAfterPick = false, listed = 0;
+  let pickerOpen = false, playAfterPick = false, listed = 0, settling = 0;
   const show = () => {
     box.innerHTML = `<div class="sp-line"><span class="small sp-via" data-sp-via="connect">${esc(viaLine('connect', device))}</span>`
       + ` <button type="button" class="sm" data-a="sp-devs" aria-expanded="${pickerOpen}" aria-controls="spDevs">${icon('device')} ${uiText('spDevices.pick')}</button></div>`
@@ -560,9 +560,12 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     picked = d; device = d.name; ++generation; clearTimeout(timer);
     pickerOpen = false; playAfterPick = false; show();
     box.querySelector<HTMLElement>('[data-a=sp-devs]')?.focus({ preventScroll: true });
-    if (!started) { if (then) await start(); return }
+    if (!started || then) { if (then) await start(true); return }
+    // Spotify reports the new device a moment after the move: until then a
+    // poll naming the old one is not a lost output.
+    settling = performance.now() + 4000;
     const r = await playerCall('transfer', { device_id: d.id, play: clock.playing });
-    if (!alive || failed(r)) return;
+    if (!alive || failed(r, true)) return;
     void poll();
   };
   let generation=0;
@@ -573,6 +576,7 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     const sent = performance.now();
     const r = await api<{ active: boolean; playing?: boolean; position_ms?: number; duration_ms?: number; track?: string; device?: string }>('GET', bp('/api/spotify/player'), undefined, true);
     if (!alive || request!==generation) return;
+    if (r.ok && performance.now() < settling && (r.j.device ?? '') !== device) { timer = window.setTimeout(poll, 500); return }
     // The device can change outside this page. Never send a compensating
     // pause or a resume to an unexpected output on behalf of the band.
     if(leading() && (!r.ok || lostOutput(track,device,r.j))){
@@ -592,21 +596,26 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     }
     if (clock.playing) timer = window.setTimeout(poll, 1000);
   };
-  const failed = (r: { ok: boolean; status: number; j: unknown }) => {
+  /** A command failed; `playing`: it was meant to make the song play (play, resume, a move). */
+  const failed = (r: { ok: boolean; status: number; j: unknown }, playing = false) => {
     if (r.ok) return false;
     const why = reasonOf(r.j, r.status);
     clock.set(clock.time(), false, 0);
-    if (why === 'device') { picked = null; device = ''; void openPicker(true) } // gone or none active: choose where
+    if (why === 'device') { // none active, or the picked one gone: choose where it plays
+      picked = null; device = '';
+      if (playing) void openPicker(true); else show();
+    }
     else if (stopsWhole(why)) stop(why);
     else problem({ fatal: false, msg: why === 'quota' ? uiText('uiOpnames.spotifyRemtDezeServerEven') : uiText('uiOpnames.spotifyReageertNuNietProbeer') });
     return true;
   };
   const target = () => picked ? { device_id: picked.id } : {};
-  const start = async () => {
+  /** Play from the clock's spot; `fresh`: start the track again (on a newly picked device) rather than resume. */
+  const start = async (fresh = false) => {
     const at = clock.time();
     clock.set(at, true);
-    const r = started ? await playerCall('resume', target()) : await playerCall('play', { track, position_ms: Math.round(at * 1000), ...target() });
-    if (!alive || failed(r)) return;
+    const r = started && !fresh ? await playerCall('resume', target()) : await playerCall('play', { track, position_ms: Math.round(at * 1000), ...target() });
+    if (!alive || failed(r, true)) return;
     started = true;
     timer = window.setTimeout(poll, 600);
   };
