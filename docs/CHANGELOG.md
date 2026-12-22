@@ -6,16 +6,18 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The venue page of a shared evening (`/optreden/{key}`, E80) follows the visitor's language (nl, en, de, fr) with the language switch at its foot; keys `pub.venue.*`.
 - The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
+- This integration's migrations run in order 0236 `song_tags`, 0237 `dep_jobs`, 0238 `invaller_free`, 0239 `band_kind`, 0240 `night_places` and 0241 `coach`; the previous round's list follows.
 - This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
-- Repertoire filters and band labels (E87, DESIGN §4e, UX §4 Liedjes). Migration `song_tags` (numbered 0228 on this branch; renumbered at integration): table `song_tags`, and `songs.tempo` and `songs.duration` cached from the head text, filled for existing songs by the migration (`internal/songfacts`). `GET /api/songs` adds `tempo`, `duration`, `tags`. New routes `PUT /api/songs/{id}/tags`, `POST /api/songs/tags` (bulk), `POST /api/songs/tags/rename`; lid and invaller. The band export's `songs` gains `labels`. Liedjes: one Filters button and panel (key, tempo, length, labels) replaces the phone-only filter sheet; Labels in the song menus; Labels beheren. New e2e script `repfilter`.
+- Repertoire filters and band labels (E87, DESIGN §4e, UX §4 Liedjes). Migration 0236 `song_tags`: table `song_tags`, and `songs.tempo` and `songs.duration` cached from the head text, filled for existing songs by the migration (`internal/songfacts`). `GET /api/songs` adds `tempo`, `duration`, `tags`. New routes `PUT /api/songs/{id}/tags`, `POST /api/songs/tags` (bulk), `POST /api/songs/tags/rename`; lid and invaller. The band export's `songs` gains `labels`. Liedjes: one Filters button and panel (key, tempo, length, labels) replaces the phone-only filter sheet; Labels in the song menus; Labels beheren. New e2e script `repfilter`.
 - Setlists: a medley is one slot (E88). A set item may carry `join` (the song runs on from the song before it) and `medley` (the medley's name, on its first song); the server drops marks that cannot apply. Podium counts slots, a song inside a medley starts without count-in or Bladeren wait; the print, the gig brief and the personal brief show one numbered slot. No migration (set JSON). New e2e script `setlists`.
 - `POST /api/leerlijsten` takes `event`: a Leerlijst from that one event's set, in set order over every set (E91). `GET /api/leerlijst` items carry the slot (`in_set`, `set_no`, `slot_key`, `capo`, `version`, `version_name`; the version's reference first) and the list its event's `setlist`; `GET /api/leerlijsten` marks a list `changed` when its set moved on. No migration. The gig page's set block gets *Leerlijst uit deze set* for lids; browser test `invallerend` covers it, reach journey `invaller-40`.
 - Ik → Invalwerk (`/ik/invalwerk`): a dep's own ledger of jobs, fee and paid. Routes `GET`/`POST /api/me/invalwerk`,
   `PUT`/`DELETE /api/me/invalwerk/{id}` (the account's own, every tier and no band); `deps` in `GET /api/me/overzicht`;
-  `invalwerk.json` in the personal export. Migration 0228 `dep_jobs` (provisional number; after 0230 at integration)
+  `invalwerk.json` in the personal export. Migration 0237 `dep_jobs`
   adds `dep_jobs` and `invaller_spells`, kept by triggers on `members` from now on (current invallers are backfilled).
 - Own chart notes stay the person's after access ends (E93): an invaller's end date *daarna aanhang*, a
   lid setting someone to aanhang and a band wipe now hand over own kanttekeningen and private ink too
@@ -23,21 +25,21 @@ What bands see in the app is not listed here.
   `DELETE /api/me/aantekeningen/{id}` (`?kind=note|ink&i=&at=` for one item) and
   `POST /api/me/aantekeningen/{id}/terug`; page `/ik/aantekeningen`; `notes_kept` in
   `GET /api/me/overzicht`. Kept notes gain `nth` (which appearance of the section). No migration.
-- Vrij voor invalwerk (E94): migration `invaller_free` (one row per range of days a person on the invallerlijst
-  marked free; provisional number 0228, renumbered at integration). Routes `POST /api/me/invaller/vrij`
+- Vrij voor invalwerk (E94): migration 0238 `invaller_free` (one row per range of days a person on the invallerlijst
+  marked free). Routes `POST /api/me/invaller/vrij`
   `{from, to?}`, `DELETE /api/me/invaller/vrij/{id}` and `DELETE /api/me/invaller/vrij`; `GET /api/me/invaller`
   adds `free`. `PublicCard.free` carries the marked days still free in all the holder's bands, only for a lid
   viewer or the holder; Invaller zoeken asks people who marked the date first. In the personal export
   (`invallen.json` → `vrij`), deleted with the account, past ranges swept.
-- Solo of duo (E95): migration 0228 `band_kind` (provisional number; renumbered at integration) adds `kind` (`band` or `solo`) to `band_requests` and `workspaces`. `POST /api/band-requests` and `POST /api/bands` take `kind`; `PATCH /api/band` sets it (lids); `GET /api/band` returns `kind` and `lids`, `/api/me` `band_kind` and `band_lids`, `GET /api/rust` `lids`, and the admin's request list `kind`. The planner's ask rule (`askOpen`) no longer asks a band's only lid, and her unanswered date counts as covered (readiness, line-up, quorum).
+- Solo of duo (E95): migration 0239 `band_kind` adds `kind` (`band` or `solo`) to `band_requests` and `workspaces`. `POST /api/band-requests` and `POST /api/bands` take `kind`; `PATCH /api/band` sets it (lids); `GET /api/band` returns `kind` and `lids`, `/api/me` `band_kind` and `band_lids`, `GET /api/rust` `lids`, and the admin's request list `kind`. The planner's ask rule (`askOpen`) no longer asks a band's only lid, and her unanswered date counts as covered (readiness, line-up, quorum).
 - The jam board on a jam's Avondlijst: the balance per instrument and a
   place moved into a round by tap (a sign-up or walk-in on that instrument,
-  or open for the house band). Migration `night_places` (table
-  `event_places`, provisional number); routes `PUT
+  or open for the house band). Migration 0240 `night_places` (table
+  `event_places`); routes `PUT
   /api/scene/events/{id}/places` and `DELETE /api/scene/events/{id}/places`;
   the event page carries `places` for the night's hosts only. Places are
   purged with the night's walk-ins.
-- A coach label on the invaller tier (E97, DESIGN §10.2 *Coach*; migration `coach`, provisional number 0228, renumbered at integration): `members.coach`, `invites.coach`, `tier_requests.coach` and the trigger `coach_clear`. The API speaks of tier `coach` in `POST /api/invites`, `PUT /api/members/{id}/tier` and `GET /api/requests`; `GET /api/me`, `GET /api/members`, `GET /api/approvals` and `GET /api/invites/{token}` carry `coach`. Three tier rules split out of `muziek` (`stemmen`, `geld`, `bezetting`); `coachGate` answers 403 `{coach: true}`. `GET /api/me/start` gains `coach` rows and the widget `coach`.
+- A coach label on the invaller tier (E97, DESIGN §10.2 *Coach*; migration 0241 `coach`): `members.coach`, `invites.coach`, `tier_requests.coach` and the trigger `coach_clear`. The API speaks of tier `coach` in `POST /api/invites`, `PUT /api/members/{id}/tier` and `GET /api/requests`; `GET /api/me`, `GET /api/members`, `GET /api/approvals` and `GET /api/invites/{token}` carry `coach`. Three tier rules split out of `muziek` (`stemmen`, `geld`, `bezetting`); `coachGate` answers 403 `{coach: true}`. `GET /api/me/start` gains `coach` rows and the widget `coach`.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

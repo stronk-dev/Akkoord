@@ -230,8 +230,8 @@ readers.
   reading a band's charts hands the notes over: also an invaller's end date
   *daarna aanhang*, a lid setting someone to aanhang (`SetTier`; the sweep
   covers any tier but lid and invaller) and a band wipe (`WipeBand`, every
-  member first). The person reads them under **Ik → Eigen aantekeningen**
-  (`/ik/aantekeningen`, `GET /api/me/aantekeningen`, the account's own, in
+  member first). The person reads them under
+  Ik → Eigen aantekeningen (`/ik/aantekeningen`, `GET /api/me/aantekeningen`, the account's own, in
   every tier and in no band): by band and date, per song title the section,
   which time it comes (`nth`) and the note; private ink as a stroke count
   (the export keeps the strokes). Never a line of the song. They delete one
