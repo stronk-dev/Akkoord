@@ -225,7 +225,7 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await S.size(w, h);
     await openPot(S);
-    const box = await S.until(`const li=[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'));const b=li?.querySelector('.paybox');return b&&{t:b.textContent.replace(/\s+/g,' '),copies:[...b.querySelectorAll('[data-copy]')].map(x=>x.dataset.copy),link:!!b.querySelector('a'),fits:document.documentElement.scrollWidth<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1}`, 10000);
+    const box = await S.until(`const li=[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'));const b=li?.querySelector('.paybox');return b&&{t:b.textContent.replace(/\\s+/g,' '),copies:[...b.querySelectorAll('[data-copy]')].map(x=>x.dataset.copy),link:!!b.querySelector('a'),fits:document.documentElement.scrollWidth<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1}`, 10000);
     check(box && box.t.includes(EVA_IBAN) && box.t.includes('E. Jansen') && box.t.includes('€ 76,80') && box.t.includes('Verrekening De Wolven') && !box.link && box.fits, `E53 Sanne at ${w}: Eva's number, holder, amount and description, no link, fits`, box);
     check(JSON.stringify(box?.copies) === JSON.stringify(['NL91ABNA0417164300', '76,80', 'Verrekening De Wolven']), `E53 Sanne at ${w}: Kopieer copies the number, the amount and the description`, box?.copies);
     check(await S.ev(`return [...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Bas'))?.textContent.includes('Bas heeft geen rekeningnummer ingevuld')`), `E53 Sanne at ${w}: Bas has none, so she asks him`);
