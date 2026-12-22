@@ -12693,5 +12693,18 @@
   "copy.reference": "Referenz",
   "copy.ratingSize": "größer = besser bewertet",
   "copy.myOrigin": "{origin} von dir",
-  "copy.theirOrigin": "{origin} von {name}"
+  "copy.theirOrigin": "{origin} von {name}",
+  "delen.label": "Teilen",
+  "delen.tip": "In den Gruppenchat: eine Zeile mit Tag, Uhrzeit, Ort und Link",
+  "delen.copied": "Kopiert. Füge es im Gruppenchat ein.",
+  "delen.copyTitle": "Kopiere diese Zeile in den Gruppenchat",
+  "delen.done": "Fertig",
+  "delen.off": "fällt aus",
+  "delen.canYou": "Kannst du?",
+  "delen.comeYou": "Kommst du?",
+  "delen.listFor": "Übungsliste für {name}",
+  "delen.forGig": "für {when}",
+  "delen.take": "Take",
+  "delen.listen": "Hör mal rein",
+  "delen.toGroup": "In den Gruppenchat"
 }

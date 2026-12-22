@@ -12693,5 +12693,18 @@
   "copy.reference": "reference",
   "copy.ratingSize": "larger = higher rating",
   "copy.myOrigin": "{origin} by you",
-  "copy.theirOrigin": "{origin} by {name}"
+  "copy.theirOrigin": "{origin} by {name}",
+  "delen.label": "Share",
+  "delen.tip": "To the group chat: one line with the day, the time, the place and a link",
+  "delen.copied": "Copied. Paste it in the group chat.",
+  "delen.copyTitle": "Copy this line to the group chat",
+  "delen.done": "Done",
+  "delen.off": "called off",
+  "delen.canYou": "Can you make it?",
+  "delen.comeYou": "Are you coming?",
+  "delen.listFor": "Practice list for {name}",
+  "delen.forGig": "for {when}",
+  "delen.take": "Take",
+  "delen.listen": "Have a listen",
+  "delen.toGroup": "To the group chat"
 }

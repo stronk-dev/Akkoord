@@ -12763,5 +12763,18 @@
   "copy.reference": "référence",
   "copy.ratingSize": "plus grand = mieux noté",
   "copy.myOrigin": "{origin} de toi",
-  "copy.theirOrigin": "{origin} de {name}"
+  "copy.theirOrigin": "{origin} de {name}",
+  "delen.label": "Partager",
+  "delen.tip": "Vers le groupe : une ligne avec le jour, l’heure, le lieu et un lien",
+  "delen.copied": "Copié. Colle-le dans le groupe.",
+  "delen.copyTitle": "Copie cette ligne dans le groupe",
+  "delen.done": "Terminé",
+  "delen.off": "annulé",
+  "delen.canYou": "Tu peux ?",
+  "delen.comeYou": "Tu viens ?",
+  "delen.listFor": "Liste de travail pour {name}",
+  "delen.forGig": "pour {when}",
+  "delen.take": "Prise",
+  "delen.listen": "Écoute",
+  "delen.toGroup": "Vers le groupe"
 }

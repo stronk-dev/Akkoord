@@ -246,6 +246,11 @@ export const JOURNEYS = c => {
     J('lid-date-page', 'lid', 'weekly', 'phone', 'Open the next rehearsal and see what it asks: Kom je?, who comes (K47)', { home: 'the afspraak page → Vóór (Kom je? on top)', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak .plkom .plkc',
       trigger: { kind: 'push', path: `/afspraak/${c.prop}` } }),
+    // E11: the regelaar puts the date in the band's group chat: Delen on the date's page hands the share
+    // sheet one line (day, time, place, Kun je?) and a link that opens the page with Kom je? on top.
+    J('leider-delen-groepsapp', 'leider', 'weekly', 'phone', 'Put the coming date in the band\'s group chat with Kun je? and a link (E11)', { home: 'the afspraak page → Delen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2, act: true,
+      steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak.active [data-share]',
+      trigger: { kind: 'the date page', path: `/afspraak/${c.prop}`, steps: [] } }),
     // K47: preparing a rehearsal at the desk: its programme (until now under Opnames) on the same page.
     J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Repetitieplan', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=agenda] #rAdd' }),

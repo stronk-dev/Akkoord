@@ -6,6 +6,13 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Every app page carries a link preview card for chat crawlers: OpenGraph and
+  Twitter tags naming only the kind of page (a date, a set, a werklijst, a
+  take) in the crawler's Accept-Language, and one generic 1200×630 image at
+  `GET /og/akkoord.jpg`. No band, title, day, name or lyrics reach the card.
+  Delen on a date, a set, a werklijst and a take hands the OS share sheet (or
+  the clipboard) one line and a deep link; `?kom=1` on `/afspraak/{id}` puts
+  Kom je? on top.
 - Browser test `buiten` checks what a person receives outside the app: link
   previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
   lint), notice mails and their unsubscribe headers, brief and lesson links

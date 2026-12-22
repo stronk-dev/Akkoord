@@ -12693,5 +12693,18 @@
   "copy.reference": "referentie",
   "copy.ratingSize": "groter = beter beoordeeld",
   "copy.myOrigin": "{origin} van jou",
-  "copy.theirOrigin": "{origin} van {name}"
+  "copy.theirOrigin": "{origin} van {name}",
+  "delen.label": "Delen",
+  "delen.tip": "Naar de groepsapp: één regel met de dag, de tijd, de plek en een link",
+  "delen.copied": "Gekopieerd. Plak het in de groepsapp.",
+  "delen.copyTitle": "Kopieer deze regel naar de groepsapp",
+  "delen.done": "Klaar",
+  "delen.off": "gaat niet door",
+  "delen.canYou": "Kun je?",
+  "delen.comeYou": "Kom je?",
+  "delen.listFor": "Werklijst voor {name}",
+  "delen.forGig": "voor {when}",
+  "delen.take": "Take",
+  "delen.listen": "Luister even",
+  "delen.toGroup": "Naar de groepsapp"
 }

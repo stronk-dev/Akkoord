@@ -1,3 +1,5 @@
+import { delen, shareButton } from './delen.ts';
+import { dateLine } from './delenpure.ts';
 import { t as uiText } from './i18n.ts';
 import { elapsed as ago, eventName, eventState, partName } from './firstday.ts';
 import { openAvailabilityRange } from './availabilityrange.ts';
@@ -651,8 +653,8 @@ function partHtml(day: string, part: Part) {
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">${tr('firstday.book')}</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${announceButton(e)}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', e.kind === 'optreden' ? tr('firstday.run') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
-      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="${esc(tr('firstday.runHint'))}">${icon('list')} ${tr('firstday.run')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${tr('firstday.delete')}</button>` : ''}</div>
+      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) && e.kind !== 'optreden' ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([shares(e) && e.kind === 'optreden' ? tr('delen.label') : '', manage(e) ? tr('firstday.edit') : '', e.kind === 'optreden' ? tr('firstday.run') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
+      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${shares(e) && e.kind === 'optreden' ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="${esc(tr('firstday.runHint'))}">${icon('list')} ${tr('firstday.run')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${tr('firstday.delete')}</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">${tr('firstday.by')} ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -834,6 +836,7 @@ function manageItems(d: string): CtxItem[] {
       },
     })) : []);
     const people: CtxItem[] = [];
+    if (shares(e)) people.push({ label: tr('delen.label'), hint: tr('delen.tip'), icon: 'share', run: () => void shareDate(e) });
     // Herinner of the bar's appointment is in the bar itself, not twice.
     const remind = komRemind(e) && komEvent(d)?.id === e.id ? null : document.querySelector<HTMLElement>(`#inspB .plday [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: tr('firstday.remind'), hint: tr('firstday.remindTip'), icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
@@ -1218,6 +1221,7 @@ function dayClick(e: MouseEvent) {
   if (deleting) { keepEvent(); drawDay() }
   switch (b.dataset.a) {
     case 'announce': if (ev) void gigSheet(ev.id); return;
+    case 'delen': if (ev) void shareDate(ev); return;
     case 'more': {
       const id = +b.dataset.id!, box = document.getElementById('plMore' + id);
       if (moreOpen.has(id)) moreOpen.delete(id); else moreOpen.add(id);
@@ -1246,6 +1250,10 @@ function dayClick(e: MouseEvent) {
     case 'manage': { const items = manageItems(d), at = document.querySelector<HTMLElement>('#inspB .plkom [data-a=manage]'); if (items.length && at) menu(at, items, tr('firstday.dayMore'), 'end', { sheet: true }) } break;
   }
 }
+/** Delen for a date to come that still goes ahead; on a gig's card under Meer, so the card keeps three buttons in view (U59). */
+const shares = (e: Ev) => e.state !== 'geschrapt' && e.day >= today();
+/** Naar de groepsapp (E11): the date's line, and a link to its page with Kom je? on top. */
+const shareDate = (e: Ev) => delen(dateLine(e, today()), afspraakPath(e.id) + '?kom=1', `${eventName(e.kind)} · Akkoord`);
 /** Remove an event after 10 seconds, with Ongedaan maken in its place meanwhile. */
 function startDelete(ev: Ev) {
   deleting = { id: ev.id, timer: window.setTimeout(async () => {

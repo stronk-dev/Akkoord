@@ -157,7 +157,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 1. Beginnen | Request a band, the operator approves, the start code makes the first lid. | `/aanvragen`; the no-band start page → *Band aanvragen* |
 | 2. Erbij halen | Invite as lid, invaller or aanhang; four eyes approve; revoke links. | Band → Leden → *Uitnodigen*, *Wacht op jullie*, *Links en zoeken* |
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
-| 4. Plannen | Propose a date, answer availability, nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar); Band → Spullen |
+| 4. Plannen | Propose a date, answer availability, nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Band → Spullen |
 | 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`, shared link `/podiumplan/{token}`) |
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
@@ -7742,6 +7742,32 @@ above; the list and the resolver by `internal/instruments` and
 **Not yet (later items).** The written key for B♭, E♭ and F instruments, a
 lyrics-only view and Nashville numbers (I2); hits, stops and pushes (I3);
 part lanes (J58, J60); a keyboard diagram (I5).
+
+## 4ax. Naar de groepsapp: Delen on a date, a set, a werklijst and a take (E11, 22 Dec 2026)
+
+**Who and when.** The regelaar (R1) has just proposed Thursday's rehearsal and wants the band to answer; the band talks in its WhatsApp group, where the quiet member (R4) and the passive one (R3) read along. Akkoord does not compete with that chat: it feeds it. The regelaar is on a phone, one hand free, between other things.
+
+**What there is.** One action, *Delen*, on the date's page (`/afspraak/{id}`: beside ⋯ in the phone header, in the header row on the desk; a gig keeps *Laten weten* there and *Delen* heads ⋯), on each upcoming date's card in the planner's day sheet (and in its ⋯), on a setlist (Meer, and ⋯ → *Naar de groepsapp* on a phone), on each werklijst in Band → Leden (the leerlijst section) and on a published band take (⋯ on a phone). It hands the OS share sheet one line and a link; without a share sheet it copies them and says *Gekopieerd. Plak het in de groepsapp.*; without a clipboard it shows the line to copy by hand.
+
+| Object | The line (sharer's language; day and time in its locale) | The link |
+|---|---|---|
+| A date ask (voorstel, optie) | Repetitie do 24 dec · 19:30 · Oefenhok Noord · Kun je? → link | `/b/{band}/afspraak/{id}?kom=1` |
+| A confirmed date | Optreden za 16 jan · 20:30 · De Kroeg · Kom je? → link | the same |
+| A set | Setlijst Winterset · za 16 jan · De Kroeg · 12 liedjes, 48 min → link | `/b/{band}/setlijsten/{id}` |
+| A werklijst | Werklijst voor Lars · 8 liedjes · voor za 16 jan, De Kroeg → link | `/b/{band}/oefenen?lijst=1#prLearnG` (the reader's own werklijst) |
+| A take | Take Kadelicht · do 14 jan · Luister even → link | `/b/{band}/opnames/{id}` |
+
+**After the tap.** Signed in, the link opens the page; a date opens with *Kom je?* on top in every phase (`?kom=1`), one tap from an answer. Signed out, the sign-in opens over the same path and returns there. The chat app's crawler gets a card for every app page (`internal/server/appcard.go`): the kind of page and one generic image, in the crawler's Accept-Language, never the band, a title, a day, a place, a name or lyrics (hard rule 1). The line carries the details because the member chose to type them into their own chat.
+
+**When nobody maintains it.** Nothing to maintain: the line is derived from the date, set, list or take at the moment of sharing. A line already in the chat can go stale (a moved date); the link always opens the current page, where the new day shows, and the move's own notice tells the band.
+
+| Moment | Path | Taps |
+|---|---|---|
+| The regelaar puts the coming date in the group chat (`leider-delen-groepsapp`) | the date's page → Delen | 1 (2 from Vandaag) |
+| … from the planner | Agenda → the day → Delen | 2 |
+| A set, a werklijst, a take | ⋯ → Naar de groepsapp / Delen | 2 |
+
+Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing anywhere. What WhatsApp and Instagram really show is the field check E82.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
