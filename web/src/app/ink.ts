@@ -302,10 +302,23 @@ export function inkAttach(root: HTMLElement, id: number | null) {
 /** Print: draw ink into the print container if the user asked for it. */
 export function inkPrint(root: HTMLElement, id: number | null) {
   if (!prefs.print || id == null || !songs.get(id)?.loaded) return;
+  drawPrinted(root, new Map([[id, pagesIn(root)]]));
+}
+/** Meeprinten: the member's choice to print ink (Lagen in the pen bar, Papier, the set print dialog). */
+export const inkPrintOn = () => prefs.print;
+export function setInkPrint(v: boolean) { prefs.print = v; savePrefs(); drawBar() }
+/** Print a set (E32): each song's pages get that song's ink, the same layers as on its sheet.
+ *  A song not opened on this device yet loads its ink first; one that fails prints without. */
+export async function inkPrintSongs(root: HTMLElement, pages: Map<number, HTMLElement[]>) {
+  if (!prefs.print || !app.me || !pages.size) return;
+  await Promise.all([...pages.keys()].map(id => ink(id).loaded ? null : load(id).catch(() => null)));
+  drawPrinted(root, new Map([...pages].filter(([id]) => ink(id).loaded)));
+}
+function drawPrinted(root: HTMLElement, pages: Map<number, HTMLElement[]>) {
   // #print is display:none on screen: lay it out off-screen just to measure.
   const old = root.style.cssText;
   root.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
-  for (const p of pagesIn(root)) drawPage(p, id); // pt-sized pages: offsets stay consistent within a page
+  for (const [id, ps] of pages) for (const p of ps) drawPage(p, id); // pt-sized pages: offsets stay consistent within a page
   root.style.cssText = old;
 }
 

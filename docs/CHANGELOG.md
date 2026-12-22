@@ -311,6 +311,7 @@ What bands see in the app is not listed here.
   now names the plans with live on and links to each plan's Live switch;
   the `-live` flag of `akkoord admin` no longer calls the setting reserved.
 
+- Set print carries ink (E32): `printSet` tags each song's pages and `inkPrintSongs` (`ink.ts`) loads the ink of songs not yet loaded and draws it in the paper frame, honouring hidden layers. *Pen* (Aan/Uit) in Opmaak → Papier and the set print dialog is the device's Meeprinten choice (`akkoord.ink`). No migration, no API change. Tests: `pen`, `tabsheet`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

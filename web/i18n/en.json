@@ -2506,6 +2506,7 @@
   "chart.assigned": "{key} is now assigned to {action}.",
   "chart.setPrint": "Print setlist",
   "chart.paperNote": "Your settings on all devices, also under Opmaak → Papier in each song.",
+  "chart.inkPrint": "the layers you show, on this device",
   "chart.nextDelay": "Next song starts in {n} s. Press the pedal or → to start now.",
   "chart.autoPages": "Automatic: full-screen pages on every device.",
   "chart.pagesHint": "Pages: fill the screen. Tap or use arrows to turn.",
