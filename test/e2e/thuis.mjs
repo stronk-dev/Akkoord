@@ -172,7 +172,7 @@ try {
   check(await S.until(`return document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 9000), 'oud-lid: the Overleg rail shows the unread dot');
   await S.go('/overleg/inbox');
   check(await S.until(`return !!document.querySelector('#vTalk [data-direct="${gesprek}"].unread .udot')`, 9000), 'oud-lid: her Gesprek with Anna shows the dot');
-  await both(S, 'oudlid-gesprek-dot', `#vTalk [data-direct="${gesprek}"]`);
+  await both(S, 'oudlid-gesprek-dot');
   await S.click(`#vTalk [data-direct="${gesprek}"]`);
   check(await S.until(`return /Hoe gaat het nu met je/.test(document.getElementById('vTalk').textContent)`, 9000), 'oud-lid: she reads it');
   await S.go('/scene');
