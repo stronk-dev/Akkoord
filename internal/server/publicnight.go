@@ -149,7 +149,8 @@ func (s *server) publicNight(r *http.Request) (store.PublicNight, bool) {
 type nightStream struct{ Href, Label string }
 
 type publicNightView struct {
-	Lang, Locale, Title, Desc, URL, Image, Fonts string
+	Lang, Locale, Title, Desc, URL, Image        string
+	Fonts                                        template.CSS // the self-hosted fonts, content-hashed (as the app)
 	Kind, KindKey, Host, Slug, When, Place, Text string
 	Weekday, DayNum, Month                       string
 	Cancelled, Past, Play, SignedIn              bool
@@ -171,13 +172,13 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 	n, ok := s.publicNight(r)
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
-		nightGoneTmpl.Execute(w, map[string]any{"Lang": t.lang, "Fonts": template.CSS(s.fontFaces()), "Line": t.get("gone"), "More": t.get("more"), "Title": t.get("agenda")})
+		nightGoneTmpl.Execute(w, map[string]any{"Lang": t.lang, "Fonts": s.fontFaces(), "Line": t.get("gone"), "More": t.get("more"), "Title": t.get("agenda")})
 		return
 	}
 	acct, _ := s.publicViewer(r)
 	base := s.baseURL(r)
 	id := strconv.FormatInt(n.ID, 10)
-	v := publicNightView{Lang: t.lang, Locale: nightLocales[t.lang], Fonts: string(s.fontFaces()), ID: n.ID,
+	v := publicNightView{Lang: t.lang, Locale: nightLocales[t.lang], Fonts: s.fontFaces(), ID: n.ID,
 		Kind: t.get("kind." + n.Kind), KindKey: n.Kind, Host: n.BandName, Slug: n.Slug, When: t.when(n.PublicEvent),
 		Text: n.Blurb, Cancelled: n.Cancelled, Past: n.Past && !n.Cancelled, Play: n.Play(), SignedIn: acct > 0}
 	v.T = map[string]string{}
