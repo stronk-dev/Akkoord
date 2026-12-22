@@ -960,7 +960,7 @@ NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
   : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? uiText('socialMsg.cancelled') : uiText('socialMsg.moved')}`;
 NOTICE_TEXT['scene-request'] = n => `${uiText('uiOverleg.iemandWilMeeNaar')} <b>${sceneWhat(n)}</b>${uiText('uiOverleg.keurJeHetGoed')}`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
-const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet'), verrekenen: uiText('settle.noticeSent'), betaald: uiText('settle.noticePaid') }));
+const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet') }));
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? uiText('ik.tabWbw'))}${n.day ? `: ${esc(n.day)}` : ''}`;
 // "Nog eens spelen?" (samen.ts): the round opened (n.band: the host,
 // n.count: how many people), or both ticked (n.band: "Naam · Band" of the other).
@@ -973,7 +973,7 @@ NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b
 // A band or musician you follow. Each broadcast or première has its own notice.
 NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij', {title: esc(n.subject)})}${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
 NOTICE_TEXT['scene-aanhang'] = n => `<b>${esc(tr('follow.now',{band:n.band||''}))}</b> ${tr('follow.hear')}`;
-NOTICE_TEXT['scene-live'] = n => n.what === 'replay' ? `<b>${esc(n.band)}</b>: ${uiText('uiOverleg.liveTerugkijken')}` : n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
+NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> ${uiText('socialMsg.releases', {n:n.count ?? 0})} <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> ${uiText('socialMsg.release', {title:'<b>' + esc(n.what) + '</b>'})}`;
@@ -1001,6 +1001,8 @@ NOTICE_TEXT['scene-inval'] = n => ({
 } as Record<string, string>)[n.what ?? ''] ?? `${uiText('uiOverleg.invalvraagVan')} ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
+// Vraag deze muzikant (musicianquestion.go): only that a question came in; its words are in Ik → Muzikantkaart.
+NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
@@ -1011,13 +1013,12 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : uiText('socialMsg.reports', {n:c})} ${uiText('socialMsg.review')}`;
     case 'backup_none': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.erIsGeenBackUp')}`;
     case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
-    case 'backup_sheet': return `<b>${uiText('firstday.admin')}</b>${uiText('recsheet.notice')}`;
     case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} ${uiText('socialMsg.almostFull')}`;
     case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} ${uiText('socialMsg.offline')}`;
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
+const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

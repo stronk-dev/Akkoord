@@ -1,5 +1,5 @@
 import { t as msg, tn, locale } from './i18n.ts';
-import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared } from './spotify.ts';
+import { openSpotifyPlaylist } from './spotify.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { setSongPath, setPracticePath } from './afspraakpure.ts';
@@ -22,7 +22,7 @@ import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { agendaTabs } from './tiers.ts';
 import { avatarStack, type AvMember } from './avatar.ts';
-import { loadBandSongs, playSet, printSet, type SetEntry, type GigTimes } from './songs.ts';
+import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { listenSet, playSetLink, type Shown } from './follow.ts';
 import { linkSources } from './sources.ts';
 import { assignSong } from './prepare.ts';
@@ -237,25 +237,6 @@ function keyFor(it: Item) {
 }
 const clock = (sec: number) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
 const setEvent = () => Number(new URLSearchParams(location.search).get('event'));
-type GigEv = GigTimes & { id: number; day: string; kind: string; state?: string; setlist?: number };
-/**
- * The gig this set is for, for the times on its printed running order (E33):
- * the event the page was opened from, else a gig on the set's date linked to
- * it. Read at the moment of printing; offline or unknown, the set prints
- * without times.
- */
-async function gigOf(c: SetDoc): Promise<GigTimes | null> {
-  if (!c.id) return null;
-  const id = setEvent();
-  if (id > 0) {
-    const r = await api<GigEv>('GET', '/api/planner/events/' + id, undefined, true);
-    if (r.ok && r.j.setlist === c.id) return r.j;
-  }
-  if (!c.date) return null;
-  const r = await api<{ events?: GigEv[] }>('GET', `/api/planner?from=${c.date}&to=${c.date}`, undefined, true);
-  const evs = (r.ok ? r.j.events ?? [] : []).filter(e => e.setlist === c.id && e.state !== 'geschrapt');
-  return evs.find(e => e.kind === 'optreden') ?? evs[0] ?? null;
-}
 /** Rows whose controls are open, by position. A reorder or another setlist closes them. */
 const openRows = new Set<number>();
 /** One row of the running order: read first (number, title, key, tempo,
@@ -387,7 +368,6 @@ function drawMain() {
       </div>
       ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
       <p class="small">${tn('setlist.songs', count)}${total ? ` · ${msg('setlist.durationMin',{n:Math.round(total/60)})}${known < count ? ` (${msg('setlist.known',{n:known})})` : ''}` : ''} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
-      ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     <div id="lRoles"></div>
     <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0, fromEvent)).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
@@ -400,7 +380,6 @@ function drawMain() {
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? msg('setlist.last',{day:fmtDate(f.last)}) : msg('setlist.never'))}">${icon('plus')} ${esc(f.title || msg('songs.untitled'))} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">${msg('setlist.addAll')}</button>` : `<span class="small">${msg('setlist.nothing')}</span>`}<button class="sm" data-a="fillx" aria-label="${esc(msg('setlist.close'))}">${icon('x')}</button></div>` : ''}
     <p id="lMoveHelp" hidden>${msg('setlist.moveHint')}</p>`;
   fitCurve();
-  if (c.id) fillShared(document.getElementById('lSpotify'), c.id);
   drawPoint();
   head();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
@@ -814,7 +793,7 @@ function bind() {
         void delen(setLine({ name: c.name, date: c.date, place: c.place, songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `/setlijsten/${c.id}`, `${c.name || msg('agenda.setlist')} · Akkoord`);
       } break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
-      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => [fmtDate(c.date), c.place].filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
+      case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries(), c.id ?? undefined); break;
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;

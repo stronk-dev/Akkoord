@@ -120,6 +120,9 @@ try {
   j = await A.until(`${journey.replace('return j&&', 'return j&&j.dataset.state===\'aan\'&&')}`);
   check(j?.state === 'aan', 'Server inrichten: E-mail now reads Aan', j);
 
+  // Someone reads organiser requests (E59): the admin also mediates on this server.
+  const adminAcct = (await call(A, 'GET', '/api/me')).j?.account;
+  check((await call(A, 'PUT', `/api/admin/accounts/${adminAcct}/mediator`, { on: true })).status === 204, 'setup: a Bemiddelaar on the server');
   // The organiser has no account. A scanner GET is insufficient, and
   // the mail never carries the request code, phone number or wishes.
   const guest=await newPage(BASE);

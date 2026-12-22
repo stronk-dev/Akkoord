@@ -289,6 +289,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .rgrp{margin-top:30px}
 .lnd .rgrp h3{font:700 15px Inter,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:10px}
 .lnd .roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.lnd #lndOrgRole{display:contents}
 .lnd .role{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--card);display:grid;gap:8px;align-content:start;min-width:0}
 .lnd .role h4{font:750 17px Archivo,sans-serif;display:flex;gap:8px;align-items:center}
 .lnd .role h4 .ic{color:var(--at)}
@@ -797,7 +798,7 @@ function roles() {
   </div></div>
   <div class="rgrp"><h3>${t('landing.rgAround')}</h3><div class="roles">
     ${role('crew', t('landing.rCrewH'), t('landing.rCrewP'), t('landing.rCrewD'))}
-    ${role('cup', t('landing.rOrgH'), t('landing.rOrgP'), t('landing.d4Btn'), '/avond')}
+    <div id="lndOrgRole">${role('cup', t('landing.rOrgH'), t('landing.rOrgP'), t('landing.d4Btn'), '/avond')}</div>
     ${role('book', t('landing.rPupH'), t('landing.rPupP'), t('landing.rPupD'))}
     ${role('server', t('landing.rAdmH'), t('landing.rAdmP'), t('landing.selfHost'), '#lnd-zelf')}
   </div></div>
@@ -998,6 +999,12 @@ async function facts() {
   if (name) for (const [id, key] of [['lndOp', 'landing.footOp'], ['lndOpErbij', 'landing.erOp'], ['lndOpFaq', 'landing.erOp']] as const) {
     const el = document.getElementById(id);
     if (el) { el.textContent = key === 'landing.footOp' ? t('landing.footOp', { name }) : t('landing.erOp', { name }); el.hidden = false }
+  }
+  // Without a Bemiddelaar the organiser's door leads to the bands themselves (E59).
+  if (about?.mediator === false) {
+    const org = document.getElementById('lndOrgRole'), d4 = document.getElementById('lnd-door-4');
+    if (org) org.innerHTML = role('cup', t('landing.rOrgH'), t('door.landingRole'), t('door.landingBtn'), '/avond');
+    if (d4) { d4.querySelector('p')!.textContent = t('door.landingDoor'); d4.querySelector('a')!.innerHTML = `${I('cup')} ${esc(t('door.landingBtn'))}` }
   }
   const req = document.getElementById('lndAanvraag'), shut = document.getElementById('lndAanvraagDicht');
   if (req && shut && form) { req.hidden = !form.open; shut.hidden = !!form.open }

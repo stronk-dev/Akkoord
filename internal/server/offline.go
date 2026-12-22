@@ -12,7 +12,7 @@ func (s *server) offlineIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws := member(r).Workspace.ID
-	heads, err := s.st.OfflineHeads(r.Context(), ws, member(r).ID)
+	heads, err := s.st.OfflineHeads(r.Context(), ws)
 	if err != nil {
 		serverErr(w, err)
 		return

@@ -335,14 +335,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Never the expense's description: no user-written text goes through
 		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
-		if n.What == "verrekenen" || n.What == "betaald" {
-			// Verrekenen (DESIGN §10.6): the band and a fixed line, never the
-			// amount, a name or a note; it opens that band's Pot.
-			a.Title, a.Body, a.Path = l.line("settle"), n.Band+" "+l.line("settle."+n.What), "/band/pot"
-			if n.HomeSlug != "" {
-				a.Path = "/b/" + n.HomeSlug + a.Path
-			}
-		}
 	case "scene-prikbord":
 		// Saved-search matches are quiet: a bell notice, never a push
 		// (SOCIAL §8, Decision 4). The rest falls under "requests". Never the
@@ -360,8 +352,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		switch {
 		case n.Kind == "scene-live" && n.What == "broadcast":
 			a.Body = l.line("broadcast", a.Title)
-		case n.Kind == "scene-live" && n.What == "replay":
-			a.Body = l.line("replay", a.Title)
 		case n.Kind == "scene-live":
 			a.Body = l.line("premiere", n.Band)
 		case n.Kind == "scene-rec":
@@ -373,12 +363,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Body = l.line("new", n.Band)
 		}
-		// The person's own band going live (LIVE.md, The band's own
-		// members) and its stream ready to watch back (Terugkijken klaar):
-		// "events", on by default, not a follow.
-		if n.Kind == "scene-live" && (n.What == "broadcast" && n.OwnBand || n.What == "replay") {
-			a.Kind = "events"
-		}
 		switch {
 		case n.Page != "":
 			a.Path = n.Page
@@ -387,6 +371,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Path = "/scene/muzikanten"
 		}
+	case "scene-vraag":
+		// Vraag deze muzikant (musicianquestion.go): only that a question came
+		// in, never the visitor's name, contact or words.
+		a.Kind, a.Body, a.Path = "requests", l.line("cardQuestion"), "/ik/muzikantkaart#mkVragen"
 	case "scene-server":
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the

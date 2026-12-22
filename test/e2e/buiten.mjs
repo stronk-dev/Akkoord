@@ -17,8 +17,7 @@
 //   5. a brief or lesson link: the set without lyrics (rule 1 marker scan);
 //   6. a public stream opened in an in-app browser plays or says what to do.
 // A known gap prints GAP with the item that closes it (buiten-lib.mjs gap());
-// later builds that name something outside the app add their case here
-// (E26: a night's own page).
+// later builds that name something outside the app add their case here.
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -109,13 +108,6 @@ try {
   await previews('the release page', rel.public_url);
   await previews('the band page', '/p/' + slug, 'O10');
   await previews('the public agenda', '/uitagenda', 'O10');
-  // A night's own page (P0-40, E26): the link a jam host pastes in a group chat or a story.
-  const jam = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00', place: 'Zaal Geheimpje', note: 'Zijdeur open' })).j;
-  const jamSet = await call(A, 'PUT', `/api/scene/events/${jam.id}`, { visibility: 'hub', kind: 'jam', region: 'utrecht', address: 'Zijdeur 3', blurb: 'Open jam, iedereen welkom.', instruments: { bas: 1, drums: 0 }, public: true, rev: jam.rev, scene_rev: 0 });
-  check(jamSet.status === 200, 'an open jam, Openbaar', jamSet);
-  await previews("a night's own page", `/uitagenda/${jam.id}`);
-  const nightTags = metaTags((await fetchAs(BASE, `/uitagenda/${jam.id}`, CRAWLERS.whatsapp)).text);
-  check(nightTags['og:title']?.includes('Open jam') && nightTags['og:description']?.includes('Bas') && !/Zijdeur|Geheimpje/.test(JSON.stringify(nightTags)), "the night's card names the kind and the instruments, never the place", nightTags);
   // A band-only page: the crawler has no session, so the card may name the
   // app and the kind of page, never what is on it (E11).
   await previews('a rehearsal link (band-only)', `/afspraak/${reh.id}`);
@@ -259,40 +251,6 @@ try {
     await A.go('/'); // a new document: the share sheet and clipboard captures come back
   }
 
-  // A set's Spotify playlist (E42): Anna saved the set to her Spotify and
-  // tapped Delen; the group chat gets the playlist's own name and link, the
-  // band's members open it in Spotify without a link of their own.
-  {
-    const keys = (await call(A, 'GET', '/api/admin/song-lookup')).j;
-    check((await call(A, 'PUT', '/api/admin/song-lookup', { rev: keys?.rev ?? 0, spotify_id: 'fakeclient0001', spotify_secret: 'fakesecret0001' })).status === 200, 'setup: the app\'s Spotify keys (stand-in)');
-    const sp = (await call(A, 'GET', '/api/admin/spotify')).j;
-    check((await call(A, 'PUT', '/api/admin/spotify', { rev: sp?.rev ?? 0, on: true })).status === 200, 'setup: Spotify koppelen per lid on');
-    const haven = (await call(A, 'POST', '/api/songs', { body: `Title: Havenlicht\nLink: https://open.spotify.com/track/1111111111AAAAAAAAAAAA\n\n[Couplet]\nC G\n${LYRIC[0]} op de pier\n` })).j;
-    const spSet = (await call(A, 'POST', '/api/setlists', { name: 'Havenset', items: [{ song: haven?.id }] })).j;
-    await A.go('/ik/instellingen#luisteren');
-    await A.until(`return !!document.querySelector('[data-sp=link]:not([disabled])')`, 8000);
-    await A.ev(`document.querySelector('[data-sp=link]').click()`);
-    check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('[data-sp-state=linked]')`, 12000), 'setup: Anna links her Spotify (stand-in consent)', await A.ev(`return location.href`));
-    await A.go('/setlijsten/' + spSet?.id);
-    await A.until(`return !!document.querySelector('.lhead [data-a=options]')`, 8000);
-    await A.click('.lhead [data-a=options]');
-    await A.until(`return !!document.querySelector('#lOptions [data-a=spotify]')`);
-    await A.click('#lOptions [data-a=spotify]');
-    await A.until(`return document.querySelector('dialog.spdlg[open] [data-sp-save]')`, 8000);
-    await A.click('dialog.spdlg [data-sp-save]');
-    const href = await A.until(`return document.querySelector('dialog.spdlg [data-sp-open]')?.href`, 10000);
-    check(/^https:\/\/open\.spotify\.com\/playlist\//.test(href || ''), 'Anna saved the set as a playlist in Spotify', href);
-    await A.ev(`window.__shared.length=0`);
-    await A.until(`return document.querySelector('dialog.spdlg [data-sp-delen]')?.offsetWidth>0`, 6000);
-    await A.click('dialog.spdlg [data-sp-delen]');
-    const spShared = await A.until(`return window.__shared[0]`, 6000);
-    const spLine = spShared ? shareLine(spShared) : '';
-    check(spShared?.share?.url === href && /Havenset/.test(spLine), 'the playlist share line: the name Anna saw and the playlist\'s own Spotify link', spShared);
-    check(!leaks(spLine, [...LYRIC, ...PRIVATE]).length && !spLine.includes(new URL(BASE).host), 'the playlist line carries no lyrics, member names or link into this server', spLine);
-    await A.ev(`document.querySelector('dialog.spdlg [data-sp-close]')?.click()`);
-    await A.go('/');
-  }
-
   // ---------- 3. the calendar entry ----------
   const feed = (await call(A, 'POST', '/api/planner/feed')).j;
   const cal = await fetchAs(BASE, feed?.path || '/cal/none.ics', 'Google-Calendar-Importer');
@@ -430,40 +388,6 @@ try {
     check(ok.status === 200 && String(larsRun).trim() === '1', 'each date in the run mail answers only that date', [ok.status, larsRun]);
   }
 
-  // Verrekenen by mail (E52): Anna paid the band's pizza for herself and Lars and
-  // settles up; Lars gets the band and a fixed line, never the amount, the
-  // description or a name, and the link opens the band's Pot with his transfer.
-  {
-    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'datum', 'wbw'], digest: false });
-    const anna = +sql("SELECT id FROM members WHERE display_name='Anna'");
-    const pizza = await call(A, 'POST', '/api/wbw/expenses', { description: 'Pizza Geheimpje', amount: 2468, payer: anna, mode: 'weights', parts: [anna, lars].map(member => ({ member, weight: 1 })) });
-    check(pizza.status === 201, 'setup: Anna paid € 24,68 of pizza for herself and Lars', pizza);
-    const potNow = (await call(A, 'GET', `/api/pot?year=${new Date().getFullYear()}`)).j;
-    const sug = potNow?.money?.suggestion ?? [];
-    check(sug.length === 1 && (await call(A, 'POST', '/api/pot/verrekenen', { transfers: sug })).status === 201, 'Anna sends the one transfer Verrekenen suggests', sug);
-    const settle = await mailTo('lars@', m => m.name > (runMail?.name || ask?.name || '') && /verrekent/.test(m.text), 20000);
-    check(!!settle, 'Lars gets a mail that the band settles up', mails().map(m => m.subject));
-    if (settle) {
-      check(!mailHeaderProblems(settle, BASE).length, 'the Verrekenen mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(settle, BASE));
-      check(!brandProblems(settle, BASE).length, 'the Verrekenen mail\'s HTML part has inline images only and no links elsewhere', brandProblems(settle, BASE));
-      check(settle.text.includes('Wolvenband verrekent: er staat een overboeking met jou klaar'), 'the mail names the band and the fixed line', settle.text.split('\n').slice(0, 6));
-      const all = settle.subject + settle.text + settle.html;
-      check(!leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']).length, 'the Verrekenen mail carries no amount, description or name', leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']));
-      const potLink = mailLinks(settle, BASE).find(u => /\/b\/[^/]+\/band\/pot$/.test(new URL(u).pathname));
-      check(!!potLink, 'the mail links to the band\'s Pot', mailLinks(settle, BASE));
-      if (potLink) {
-        await plain(L, potLink);
-        check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith('/band/pot')&&[...document.querySelectorAll('#potOpen li')].some(l=>/12,34/.test(l.textContent)&&l.textContent.includes('Anna'))`, 15000), 'signed in, the link opens the Pot with his transfer to Anna', await L.ev(`return location.pathname`));
-        const O = await newPage(BASE);
-        await O.size(390, 844);
-        await plain(O, potLink);
-        check(await O.until(`const d=document.getElementById('loginCard');return d?.open&&location.pathname===${JSON.stringify(new URL(potLink).pathname)}`, 10000), 'signed out, the Pot link asks to sign in and keeps the page', await O.ev(`return location.pathname`));
-        check(!leaks(await O.ev(`return document.body.innerText`), ['Geheimpje', 'Pizza', '12,34']).length, 'signed out, nothing of the money shows behind the sign-in');
-        await O.closeTab();
-      }
-    }
-  }
-
   // ---------- 5. brief and lesson links: the set without lyrics ----------
   const brief = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { contact: true, setlist: true })).j;
   const b = await fetchAs(BASE, brief?.path || '/optreden/none', 'Mozilla/5.0');
@@ -484,52 +408,13 @@ try {
   sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
   const tonight = (await call(A, 'POST', '/api/planner/events', { day: sql("SELECT date('now','localtime')"), part: 'avond', start: '23:59', kind: 'optreden', place: 'Kelderzaal' })).j;
   await call(A, 'PUT', `/api/band/page/gigs/${tonight.id}`, { public: true });
-  check((await call(A, 'PUT', `/api/live/events/${tonight.id}`, { enabled: true, audience: 'public', record: true, replay: '30d' })).status === 200, 'Live is on for tonight, public');
-  // E24: the night's one watch link exists from the Live switch on; the
-  // same link shows Komend, Nu live, Terugkijken and Afgelopen, each with a
-  // full preview card and a page that works in an in-app browser.
-  const link = (await call(A, 'GET', `/api/live/options?event=${tonight.id}`)).j?.watch;
-  check(/^\/kijken\/[0-9a-f]{32}$/.test(link || ''), 'Live on gives the night its one watch link', link);
-  const inApp = async (name, test) => {
-    for (const [app, ua] of Object.entries(IN_APP)) {
-      const V = await newPage(BASE);
-      await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
-      await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
-      await V.size(390, 844);
-      await plain(V, BASE + link);
-      check(await V.until(test, 8000), `${app}: ${name}`, await V.ev(`return document.body.innerText.slice(0,300)`));
-      check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&location.pathname===${JSON.stringify(link)}`), `${app}: ${name}: fits the phone at the same link`);
-      await V.closeTab?.();
-    }
-  };
-  const ogTitle = async () => metaTags((await fetchAs(BASE, link, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
-  if (link) {
-    await previews('the watch link before the night (Komend)', link);
-    check(/Wolvenband · Komend/.test(await ogTitle()), 'the Komend preview names the band and the state', await ogTitle());
-    await inApp('the Komend page shows the countdown and how to be reminded', `return !!document.querySelector('[data-countdown]')?.innerText&&/Herinner me|Volgen/.test(document.body.innerText)`);
-  }
-  const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: true, replay: '30d', notice: false, rights: true })).j;
+  check((await call(A, 'PUT', `/api/live/events/${tonight.id}`, { enabled: true, audience: 'public' })).status === 200, 'Live is on for tonight, public');
+  const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: false, replay: 'none', notice: false, rights: true })).j;
   check(await A.until(`return (await (await fetch('/api/live/streams/${stream?.id}')).json()).state==='live'`, 25000), 'the stream is live');
-  // E23: Lars is not at the gig and follows nobody; his own band going live
-  // reaches him by mail under "events" (bell, push and mail share the notice),
-  // a fixed line and the player's link, never chat or lyrics.
-  const told = await mailTo('lars@', m => /Wolvenband is nu live/.test(m.text), 20000);
-  check(!!told, 'Lars, a lid who does not follow, gets a mail that his band is live', mails().map(m => m.subject));
-  if (told) {
-    check(!mailHeaderProblems(told, BASE).length && !leaks(told.text + told.html, [...LYRIC, 'Geheimpje']).length, 'the live mail has its headers and no lyrics or notes', mailHeaderProblems(told, BASE));
-    const live = mailLinks(told, BASE).find(u => new URL(u).pathname === '/live/' + stream.id);
-    check(!!live, 'the live mail links straight to the player', mailLinks(told, BASE));
-    if (live) {
-      await plain(L, live);
-      check(await L.until(`return location.pathname.endsWith('/live/${stream.id}')&&!!document.querySelector('#vLive')`, 10000), 'signed in, one tap on the mail link opens the player', await L.ev(`return location.pathname`));
-    }
-  }
   const watch = ((await fetchAs(BASE, '/p/' + slug, 'Mozilla/5.0')).text.match(/\/kijken\/[0-9a-f]{16,}/) || [])[0];
   check(!!watch, 'the band page links the live stream', watch);
-  check(watch === link, 'the band page links the same watch link while live', watch);
   if (watch) {
-    await previews('the live stream link (Nu live)', watch);
-    check(/Wolvenband · Nu live/.test(await ogTitle()), 'the Nu live preview names the band and the state', await ogTitle());
+    await previews('the live stream link', watch, 'E24');
     for (const [app, ua] of Object.entries(IN_APP)) {
       const V = await newPage(BASE);
       await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
@@ -545,116 +430,6 @@ try {
       check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the stream page fits the phone`);
     }
     G(false, 'the public stream link plays in Firefox as well', 'E82 (no Firefox on the runner)');
-  }
-  if (link && stream?.id) {
-    // Terugkijken: the same link after the stream, once the recording is in.
-    check((await call(A, 'POST', `/api/live/streams/${stream.id}/stop`, {})).status === 200, 'the band stops the stream');
-    check(await A.until(`const r=await fetch('/api/kijken/${link.slice(8)}/status');return r.ok&&(await r.json()).state==='replay'`, 25000), 'the watch link turns to Terugkijken');
-    await previews('the watch link after the night (Terugkijken)', link);
-    check(/Wolvenband · Terugkijken/.test(await ogTitle()), 'the Terugkijken preview names the band and the state', await ogTitle());
-    await inApp('the Terugkijken page offers the recording', `return /Opname afspelen/.test(document.querySelector('#watch')?.textContent||'')&&!!document.querySelector('#watch').offsetWidth`);
-    // E27 review: Terugkijken klaar. Lars, a lid, gets one mail once the band's
-    // own copy is ready: the band, a fixed line and the player's link, never a
-    // title, chat or lyrics; the link opens the player signed in.
-    // buiten streams without a camera, so the band's own copy arrives as raw
-    // chapters; mark the first as the whole video (livearchive proves the real
-    // archive and the bell). Weer aanzetten tells whoever was not told yet.
-    let arrived = false;
-    for (let i = 0; i < 60 && !arrived; i++) {
-      arrived = sql(`SELECT count(*) FROM media WHERE source_stream=${stream.id} AND source_moment IS NULL AND state='ready'`) !== '0';
-      if (!arrived) await sleep(1000);
-    }
-    check(arrived, 'the band keeps its own copy of the stream');
-    sql(`UPDATE media SET warn='',source_part=0 WHERE id=(SELECT min(id) FROM media WHERE source_stream=${stream.id} AND source_moment IS NULL)`);
-    const toggled = [];
-    for (const members of [false, true]) toggled.push((await call(A, 'PUT', `/api/live/streams/${stream.id}/archive`, { members })).status);
-    const back = await mailTo('lars@', m => /Wolvenband: de livestream is terug te kijken/.test(m.text), 45000);
-    check(!!back, 'Lars gets a mail that the band stream can be watched back', [toggled, sql(`SELECT group_concat(kind||':'||what||':'||(read_at IS NULL),',') FROM scene_notices WHERE stream_id=${stream.id}`), (await call(L, 'GET', '/api/notices')).j?.filter(n => n.kind === 'scene-live').map(n => n.what), (await call(L, 'GET', `/api/live/streams/${stream.id}/archive`)).j?.state, mails().map(m => m.subject)]);
-    if (back) {
-      check(!mailHeaderProblems(back, BASE).length && !leaks(back.text + back.html, [...LYRIC, 'Geheimpje']).length, 'the Terugkijken mail has its headers and no lyrics or notes', mailHeaderProblems(back, BASE));
-      const player = mailLinks(back, BASE).find(u => new URL(u).pathname.endsWith('/live/' + stream.id));
-      check(!!player, 'the Terugkijken mail links straight to the player', mailLinks(back, BASE));
-      if (player) {
-        await plain(L, player);
-        check(await L.until(`return location.pathname.endsWith('/live/${stream.id}')&&!!document.querySelector('#vLive')`, 10000), 'signed in, one tap on the Terugkijken mail opens the player', await L.ev(`return location.pathname`));
-      }
-    }
-    // Afgelopen: the replay withdrawn, the link says it is over and where to go.
-    check((await call(A, 'DELETE', `/api/live/streams/${stream.id}/replay`)).status === 204, 'the band withdraws the replay');
-    check(await A.until(`const r=await fetch('/api/kijken/${link.slice(8)}/status');return r.ok&&(await r.json()).state==='ended'`, 8000), 'the watch link turns to Afgelopen');
-    await previews('the watch link without a replay (Afgelopen)', link);
-    check(/Wolvenband · Afgelopen/.test(await ogTitle()), 'the Afgelopen preview names the band and the state', await ogTitle());
-    await inApp('the Afgelopen page says it is over and links the band page', `return document.querySelector('.tag')?.textContent==='Afgelopen'&&!!document.querySelector('a[data-page][href="/p/${slug}"]')?.offsetWidth`);
-  }
-  // E79 (I12): a kijklink for a night the band streams for itself only, sent
-  // to family in WhatsApp: the preview names the band, live, the date and the
-  // start, never the venue, the link's name or members; the in-app browser
-  // shows the countdown without an account; a revoked link says so.
-  {
-    const later = (await call(A, 'POST', '/api/planner/events', { day: sql("SELECT date('now','localtime','+1 day')"), part: 'avond', start: '20:30', kind: 'optreden', state: 'bevestigd', place: 'Zijdeur' })).j;
-    check((await call(A, 'PUT', `/api/live/events/${later?.id}`, { enabled: true, audience: 'band', record: true })).status === 200, 'Live on for tomorrow, for the band only');
-    const made = (await call(A, 'POST', `/api/live/events/${later?.id}/kijklinks`, { label: 'Oma Geheimpje', term: '7d' })).j;
-    const kijk = made?.path || '';
-    check(/^\/kijken\/[0-9a-f]{32}$/.test(kijk), 'a kijklink for family', made);
-    if (kijk) {
-      await previews('the kijklink before the night', kijk);
-      const title = metaTags((await fetchAs(BASE, kijk, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
-      check(/Wolvenband live · .*20:30/.test(title) && !/Zijdeur|Geheimpje/.test(title), 'the kijklink preview: the band, live, the date and the start', title);
-      for (const [app, ua] of Object.entries(IN_APP)) {
-        const V = await newPage(BASE);
-        await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
-        await V.size(390, 844);
-        await plain(V, BASE + kijk);
-        check(await V.until(`return !!document.querySelector('[data-countdown]')?.innerText&&/Geen account nodig/.test(document.body.innerText)&&!/Zijdeur|Geheimpje|Anna/.test(document.body.innerText)`, 8000), `${app}: the kijklink shows Komend without an account`, await V.ev(`return document.body.innerText.slice(0,300)`));
-        check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the kijklink page fits the phone`);
-      }
-      check((await call(A, 'DELETE', `/api/live/events/${later.id}/kijklinks/${made.id}`)).status === 204, 'the band revokes the kijklink');
-      const gone = await fetchAs(BASE, kijk, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0]);
-      const goneTitle = metaTags(gone.text)['og:title'] || '';
-      check(gone.status === 410 && /werkt niet meer/.test(goneTitle) && !/Wolvenband/.test(gone.text), 'a revoked kijklink previews as no longer working, without the band', { status: gone.status, title: goneTitle });
-    }
-    G(false, 'the kijklink preview and player in the real WhatsApp and Instagram apps', 'E82 (real apps and devices)');
-  }
-  // E28: a public Muzikantkaart's one watch link names the musician in its
-  // preview before going live, while live and after; a fan in a chat app
-  // opens it in the in-app browser. The card name is public on her page.
-  check((await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Merel Avond', instruments: ['zang'], region: 'utrecht' })).status === 200 &&
-    (await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: true })).status === 200, 'a Muzikantkaart with a public page');
-  const cardLink = (await call(A, 'GET', '/api/live/options')).j?.watch;
-  check(/^\/kijken\/[0-9a-f]{32}$/.test(cardLink || ''), 'the card has its one watch link', cardLink);
-  if (cardLink) {
-    const cardTitle = async () => metaTags((await fetchAs(BASE, cardLink, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
-    await previews('the card watch link before going live', cardLink);
-    check(await cardTitle() === 'Merel Avond · Nu niet live', 'before going live the preview names the musician', await cardTitle());
-    const home = (await call(A, 'POST', '/api/live/streams', { audience: 'public', rights: true, chat: true, record: false })).j;
-    check(await A.until(`return (await (await fetch('/api/live/streams/${home?.id}')).json()).state==='live'`, 25000), 'the home stream is live, Openbaar');
-    await previews('the card watch link while live', cardLink);
-    check(await cardTitle() === 'Merel Avond · Nu live', 'the Nu live preview names the musician', await cardTitle());
-    for (const [app, ua] of Object.entries(IN_APP)) {
-      const V = await newPage(BASE);
-      await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
-      await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
-      await V.size(390, 844);
-      await plain(V, BASE + cardLink);
-      check(await V.until(`return !!document.querySelector('#watch')?.offsetWidth&&document.querySelector('h1')?.textContent.includes('Merel Avond')`, 8000), `${app}: the card link plays under the musician's name`, await V.ev(`return document.body.innerText.slice(0,300)`));
-      check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the card stream page fits the phone`);
-    }
-    check((await call(A, 'POST', `/api/live/streams/${home?.id}/stop`, {})).status === 200, 'the musician stops');
-    check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link turns back to Nu niet live');
-    check(await cardTitle() === 'Merel Avond · Nu niet live', 'after the stream the preview still names the musician', await cardTitle());
-    // Without a public page, an Openbaar stream still names the musician in
-    // the preview while it runs (her choice for that stream), the name only.
-    check((await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: false })).status === 200, 'the public musician page off');
-    check(!(await cardTitle()).includes('Merel'), 'without a public page the idle preview names nobody', await cardTitle());
-    const open = (await call(A, 'POST', '/api/live/streams', { audience: 'public', rights: true, chat: true, record: false })).j;
-    check(await A.until(`return (await (await fetch('/api/live/streams/${open?.id}')).json()).state==='live'`, 25000), 'Openbaar again, without a public page');
-    await previews('the card watch link live without a public page', cardLink);
-    check(await cardTitle() === 'Merel Avond · Nu live', 'an Openbaar stream names the musician without a public page', await cardTitle());
-    const page = (await fetchAs(BASE, cardLink, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text;
-    check(!page.includes('/muzikant/') && !/utrecht/i.test(page), 'the preview carries the name only, nothing else from the card');
-    check((await call(A, 'POST', `/api/live/streams/${open?.id}/stop`, {})).status === 200, 'the musician stops again');
-    check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link is idle again');
-    check(!(await cardTitle()).includes('Merel'), 'after the stream, without a public page, the preview names nobody', await cardTitle());
   }
   // ---------- 7. the outer ring from the outsider's first tap (O09) ----------
   // The artefacts behind reach's crew-link, org-geen-bemiddelaar, fam-kijken and docent-binnen.

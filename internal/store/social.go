@@ -216,7 +216,7 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 	ws, id := m.Workspace.ID, e.ID
 	personal := e.Band == 0
 	if personal {
-		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || in.MonthlyCount != 0 || announce != nil || in.Venue == "" || in.City == "" {
+		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || in.MonthlyCount != 0 || in.Public != nil && *in.Public || announce != nil || in.Venue == "" || in.City == "" {
 			return e, ErrForbidden
 		}
 		ws = 0
@@ -1122,7 +1122,7 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
         SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
-    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='replay' AND n.workspace_id IS NOT NULL) OR (n.kind='live' AND n.what='broadcast' AND (EXISTS (
+    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='broadcast' AND (EXISTS (
       SELECT 1 FROM live_followers v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.streamer=n.owner_account)
       OR EXISTS(SELECT 1 FROM (` + bandLiveFollowers + `) v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.workspace_id=n.workspace_id))))
     AND (n.kind <> 'live' OR n.release_id IS NULL OR EXISTS (SELECT 1 FROM releases x
@@ -1151,16 +1151,14 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, CASE WHEN n.stream_id IS NOT NULL THEN coalesce(mc.name,host.name,'') ELSE n.band_name END, coalesce(n.post_id, 0),
-		coalesce(n.request_id, 0), coalesce(w.name, sw.name, ''), coalesce(w.slug, sw.slug, ''),
+		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
 		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), coalesce(n.stream_id,0), n.detail,
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
 			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account),
-		n.stream_id IS NOT NULL AND EXISTS (SELECT 1 FROM members m WHERE m.workspace_id = n.workspace_id AND m.account_id = n.account_id AND m.removed_at IS NULL AND m.tier IN ('lid','invaller')),
 		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
 		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0),
         coalesce(crew_w.name,''),coalesce(crew_e.day,''),coalesce(crew_e.part,''),coalesce(crew_e.start,'')
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
-		LEFT JOIN workspaces sw ON sw.id = n.workspace_id AND n.kind = 'wbw' -- Verrekenen: the band whose Pot it is
         LEFT JOIN crew_seats crew_s ON crew_s.id=n.crew_seat
         LEFT JOIN workspaces crew_w ON crew_w.id=crew_s.workspace_id
         LEFT JOIN crew_helpers crew_h ON crew_h.id=n.crew_helper
@@ -1179,9 +1177,9 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		var n Notice
 		var home, slug, detail, crewBand, crewDay, crewPart, crewStart string
 		var release int64
-		var following, ownBand, gone bool
+		var following, gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &ownBand, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart); err != nil {
+			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -1212,7 +1210,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			out = append(out, BandNotice{Notice: n})
 			continue
 		case "aanhang", "live", "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
-			n.Following, n.Release, n.detail, n.OwnBand = following, release, detail, ownBand
+			n.Following, n.Release, n.detail = following, release, detail
 		case "digest":
 			if detail != "" {
 				json.Unmarshal([]byte(detail), &n.Lines)
@@ -1222,16 +1220,13 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			n.Expense, n.Count = int64(n.Count), 0
 		}
 		b := BandNotice{}
-		if n.Kind == "wbw" && n.FollowBand != 0 { // Verrekenen (settle.go): the band's Pot, not a follow
-			b.Home, b.HomeSlug, n.FollowBand = home, slug, 0
-		}
 		if n.Kind == "inval" { // invaller.go: what is "ask:bas"; a Kan goes to the asking band's planner
 			n.What, n.Instrument, _ = strings.Cut(n.What, ":")
 			if n.What == "kan" {
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag
 		b.Notice = n
 		out = append(out, b)
 	}
@@ -1243,14 +1238,13 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-vraag" { // Vraag deze muzikant (musicianquestions.go): only that one came in
+			n.Page = "/ik/muzikantkaart#mkVragen"
+			visible = append(visible, out[i])
+			continue
+		}
 		if n.Kind == "scene-live" && n.stream != 0 {
-			if n.What == "replay" {
-				// Terugkijken klaar (livereplay.go): no follow, no unfollow.
-				n.Following, n.OwnBand = false, false
-				if s.ReplayVisible == nil || !s.ReplayVisible(ctx, n.stream, acct) {
-					continue
-				}
-			} else if s.BroadcastVisible != nil && !s.BroadcastVisible(ctx, n.stream, acct) {
+			if s.BroadcastVisible != nil && !s.BroadcastVisible(ctx, n.stream, acct) {
 				continue
 			}
 			n.Page = "/live/" + strconv.FormatInt(n.stream, 10)
@@ -1384,7 +1378,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	var n int
 	var streams string
-	if err := s.DB.QueryRowContext(ctx, `SELECT count(*), json_group_array(CASE WHEN n.what='replay' THEN -n.stream_id ELSE n.stream_id END) FILTER(WHERE n.stream_id IS NOT NULL)
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*), json_group_array(n.stream_id) FILTER(WHERE n.stream_id IS NOT NULL)
     FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct, s.clock(), s.today()).Scan(&n, &streams); err != nil {
 		return 0
 	}
@@ -1394,8 +1388,7 @@ func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 			return 0
 		}
 		for _, id := range ids {
-			// A negative id is a Terugkijken klaar notice (livereplay.go).
-			if id < 0 && (s.ReplayVisible == nil || !s.ReplayVisible(ctx, -id, acct)) || id > 0 && !s.BroadcastVisible(ctx, id, acct) {
+			if !s.BroadcastVisible(ctx, id, acct) {
 				n--
 			}
 		}
