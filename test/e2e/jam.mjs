@@ -31,7 +31,7 @@ const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
 try {
   const L = await page(), S = await page(), G = await page(), Kp = await page();
   for (const p of [L, S, G, Kp]) await visible(p);
-  await S.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
+  for (const p of [S, Kp]) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
   await L.join(NEW_W, 'Lars');
   await S.join(NEW_K, 'Sanne');
   await G.join(DIR_W, 'Joris');
@@ -346,8 +346,29 @@ try {
   await S.click('#scOrganize');
   check(await S.until(`const f=document.querySelector('#scNewNight #scHost');return !!f && !f.querySelector('[name=kind] option[value=gig]') && !f.querySelector('[name=public]')`),'organize as a person, gigs and public listing stay with the band');
   await S.ev(`const f=document.querySelector('#scNewNight #scHost'); f.elements.venue.value='De Kelder'; f.elements.city.value='Zeist'; f.elements.address.value='Bosweg 28'; f.elements.region.value='utrecht'; f.elements.level.value='beginners'; f.querySelector('.scinst select').value='gitaar'; f.requestSubmit()`);
-  check(await S.until(`return document.getElementById('scVenue')?.textContent.includes('Sanne') && !!document.querySelector('#scCancelNight') && !document.querySelector('#scNight')`),'a named organizer, with no band-only tools');
+  check(await S.until(`return document.getElementById('scVenue')?.textContent.includes('Sanne') && !!document.querySelector('#scCancelNight') && !!document.querySelector('#scNight') && !document.querySelector('#scEvent a[href^="/planner"]')`),'a named organizer, with the night list and no band-only tools');
   const evening = await S.ev(`return document.getElementById('scEvent').dataset.id`);
+  // A host without a band runs the night list too: Ilse walks in on Sanne's
+  // own night, plays in the rotation and is invited on Sanne's own quota.
+  for (const w of [390,1440]) {
+    await S.size(w,w===390?844:900);
+    await S.go(`/b/${K}/scene/${evening}`);
+    await S.click('#scNight summary');
+    if (w===390) {
+      check(await S.until(`return !!document.querySelector('#scNight[open] #scWalkIns #scWalkForm input[name=wname]')`),'390: a person’s night list has a place for walk-ins');
+      await S.ev(`const f=document.getElementById('scWalkForm');f.elements.wname.value='Ilse';f.querySelector('select[name=winst]').value='drums';f.requestSubmit()`);
+    }
+    check(await S.until(`${drums} return document.querySelector('#scNight').open && names.includes('Ilse') && document.querySelector('#scWalkIns [data-walkin]')?.textContent.includes('Ilse') && !!document.querySelector('#scWalkIns [data-walk=invite]')`),`${w}: on a person’s night the walk-in plays on drums in the rotation, with Nodig uit on her row`);
+    await S.ev(`document.getElementById('scWalkIns').scrollIntoView({block:'center'})`);
+    check(await S.ev(`const n=document.querySelector('#scNight');return n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('#scWalkIns button,#scWalkIns input,#scWalkIns select')].filter(x=>x.offsetWidth).every(x=>x.getBoundingClientRect().height>=44)`),`${w}: a person’s walk-ins fit and stay one-handed`);
+    if (nightShots) await S.shot(`${nightShots}/jam-person-walkins-${w}.png`);
+  }
+  await S.ev(`window.__walkShare=null;navigator.share=async d=>{window.__walkShare=d}`);
+  await S.click('#scWalkIns [data-walk=invite]');
+  const personShare = await S.until(`return window.__walkShare`);
+  check(/\/i\//.test(personShare?.url||'') && /Ilse/.test(personShare?.text||'') && /Sanne/.test(personShare?.text||''),'the invite for the next time names Ilse and Sanne, with her own link', personShare);
+  check((await call(S,'GET','/api/me/uitnodigingen')).j?.invites?.open?.some(o=>o.note==='Ilse · drums'),'it counts on Sanne’s own quota');
+  await S.size(1280,900);
   await Kp.go(`/b/${K}/scene/spelen`);
   check(await Kp.until(`return !!document.querySelector('#scList [data-ev="${evening}"]')`),'the unfiltered evening appears');
   await Kp.click('#scLevel [data-level=advanced]');
@@ -357,5 +378,7 @@ try {
   check(await Kp.until(`return document.getElementById('scVenue')?.textContent.includes('Zeist') && !!document.querySelector('[data-report=event]') && !document.querySelector('#scAddress,#scHost,#scFollow')`),'even her bandmate only sees the town and can report the evening');
   await Kp.click('#scRsvp [type=submit]');
   check(await Kp.until(`return document.getElementById('scAddress')?.textContent==='Bosweg 28'`),'the address opens after confirmation');
+  l = await leak(Kp, ['ilse']);
+  check(!l.dom && !l.net.length,'her bandmate never sees the walk-in on Sanne’s night, not after signing up either', l);
   finish();
 } catch (e) { finish(e) }
