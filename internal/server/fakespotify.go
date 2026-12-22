@@ -64,11 +64,24 @@ type fakePlayer struct {
 	playing bool
 	pos     int64 // ms at `at`
 	at      time.Time
+	length  int64 // every track's length in ms; 0 = 215000 (e2e: ?cmd=length&ms=)
 }
 
+func (p *fakePlayer) dur() int64 {
+	if p.length > 0 {
+		return p.length
+	}
+	return 215000
+}
+
+// now is the position; a track that played to its end stops there and
+// Spotify reports it paused at 0, as it does at the end of a single track.
 func (p *fakePlayer) now() int64 {
 	if p.playing {
-		return p.pos + time.Since(p.at).Milliseconds()
+		if t := p.pos + time.Since(p.at).Milliseconds(); t < p.dur() {
+			return t
+		}
+		p.playing, p.pos = false, 0
 	}
 	return p.pos
 }
@@ -431,9 +444,10 @@ func (f *fakeSpotify) playerAPI(w http.ResponseWriter, r *http.Request, body str
 			w.WriteHeader(204)
 			return
 		}
-		out := map[string]any{"is_playing": p.playing, "progress_ms": p.now(), "device": map[string]any{"id": p.device, "name": p.name, "type": "Smartphone", "volume_percent": 80}}
+		pos := p.now() // first: a track at its end stops
+		out := map[string]any{"is_playing": p.playing, "progress_ms": pos, "device": map[string]any{"id": p.device, "name": p.name, "type": "Smartphone", "volume_percent": 80}}
 		if p.track != "" {
-			out["item"] = map[string]any{"id": p.track, "duration_ms": 215000, "name": "Stand-in", "artists": []any{map[string]any{"name": "De Testers"}, map[string]any{"name": "Gast"}},
+			out["item"] = map[string]any{"id": p.track, "duration_ms": p.dur(), "name": "Stand-in", "artists": []any{map[string]any{"name": "De Testers"}, map[string]any{"name": "Gast"}},
 				"album": map[string]any{"name": "Proefopnamen", "images": []any{map[string]any{"url": "https://i.scdn.co/image/fakecover", "width": 640, "height": 640}}}}
 		}
 		fakeJSON(w, 200, out)
@@ -563,6 +577,9 @@ func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
 				f.refuse = q.Get("as")
 			}
 			f.dropScope = q.Get("scope") == "drop"
+		case q.Get("cmd") == "length": // e2e: tracks this long (ms) end by themselves
+			p.pos = p.now()
+			p.length, _ = strconv.ParseInt(q.Get("ms"), 10, 64)
 		case q.Get("cmd") == "broken":
 			f.broken, _ = strconv.Atoi(q.Get("n"))
 		case q.Get("cmd") == "premium":
@@ -576,5 +593,6 @@ func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	fakeJSON(w, 200, map[string]any{"device": p.device, "name": p.name, "track": p.track, "playing": p.playing, "position_ms": p.now(), "duration_ms": 215000})
+	pos := p.now()
+	fakeJSON(w, 200, map[string]any{"device": p.device, "name": p.name, "track": p.track, "playing": p.playing, "position_ms": pos, "duration_ms": p.dur()})
 }
