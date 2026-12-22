@@ -13,7 +13,8 @@ import (
 // assigns them a part, or an event they planned themselves. Without such an
 // ask an invaller's silence never keeps a date from being complete, and
 // nobody reminds them; a "kan" they give anyway still covers what they play.
-// A substitute found through Invaller zoeken counts with their instrument.
+// A substitute found through Invaller zoeken counts with their instrument,
+// and so does someone outside the band who confirmed a personal brief.
 
 // eventAsks is, per event, the invallers asked and the instruments found.
 type plannedAsks struct {
@@ -49,6 +50,26 @@ func (s *Store) eventAsks(ctx context.Context, ws int64, ids []int64) (plannedAs
 			return out, err
 		}
 		out.subs[ev] = append(out.subs[ev], strings.ToLower(strings.TrimSpace(inst)))
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	// Someone outside the band who confirmed on their personal brief
+	// ("Ik speel mee") fills the open part the link was made for.
+	rows, err = s.DB.QueryContext(ctx, `SELECT event_id, role FROM event_brief_links
+		WHERE workspace_id = ? AND member_id IS NULL AND answer = 'ja' AND role != '' AND event_id IN (`+in+`) ORDER BY created_at, ref`, args...)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var ev int64
+		var role string
+		if err := rows.Scan(&ev, &role); err != nil {
+			rows.Close()
+			return out, err
+		}
+		out.subs[ev] = append(out.subs[ev], strings.ToLower(strings.TrimSpace(role)))
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

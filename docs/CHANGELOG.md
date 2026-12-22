@@ -33,6 +33,19 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
+- Personal gig briefs (E14, DESIGN §13): `POST /api/planner/events/{id}/briefs`
+  takes an optional `person {member, name, role, fee}` and makes one
+  person's own `/optreden/{token}` page (their part from the line-up, times,
+  place, contact, the set with keys and tempos as scat, the band's reference
+  takes, their own fee only); a new link for the same person replaces the old.
+  `GET` adds `fees`, `songs`, `refs` and `cut`. New public routes
+  `GET /optreden/{token}/agenda.ics` and
+  `GET /optreden/{token}/referentie/{song}`. Personal links are swept once
+  they stop working. Migration 0201 adds `member_id`, `person`, `role`,
+  `fee` and `answer` to `event_brief_links`.
+  `POST /optreden/{token}/antwoord` (`answer=ja|nee`, a plain form) records
+  the person's *Ik speel mee* / *Toch niet*; a confirmed outsider fills the
+  part in the planner's `subs`.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and
