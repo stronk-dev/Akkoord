@@ -18,11 +18,11 @@ export interface Earlier { id: number; who: string; text: string }
 export interface ReportOpts { label?: string; earlier?: Earlier[]; plein?: boolean }
 
 const categories = (): [string, string, string][] => [
-  ['spam', 'Spam of reclame', 'Steeds dezelfde reclame, volgers kopen, links overal.'],
+  ['spam', uiText('modr.catSpam'), 'Steeds dezelfde reclame, volgers kopen, links overal.'],
   ['oplichting', 'Oplichting', uiText('uiShell.betalenOmTeMogenSpelen')],
   ['intimidatie', 'Intimidatie', 'Lastigvallen, ongewenste toenadering, bedreigen.'],
   ['onwettig', uiText('uiShell.onwettigDSA'), uiText('uiShell.ietsWatInStrijdIs')],
-  ['jonger16', 'Jonger dan 16', labelText('runband.age')],
+  ['jonger16', uiText('modr.catJonger16'), labelText('runband.age')],
   ['anders', uiText('uiAgenda.anders'), uiText('uiShell.ietsAndersWatNietHoort')],
 ];
 /** Only on a release (releases.ts): someone else's work. */

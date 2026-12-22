@@ -365,7 +365,7 @@ function drawTools() {
       : n ? uiText('uiOpnames.deGekozenLiedjesPublicerenElk')
       : `${uiText('uiOpnames.selectiePublicerenKiesWelkeNummers')}${byPointer(` ${uiText('uiOpnames.shiftOfCmdKlikKiest')}`, '')}${uiText('uiOpnames.dezeOpnameBlijftPrive')}`;
   }
-  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? uiText('uiLiedjes.bijwerken') : 'Selectie publiceren';
+  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? uiText('uiLiedjes.bijwerken') : uiText('uiLiedjes.selectiePubliceren');
   if (pn) pn.textContent = n ? `(${n})` : upd ? `(${changedN()})` : '';
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-v]')) {
     const v = b.dataset.v as Verb, p = v === 'link' ? { doc: {} as T.Doc, text: '' } : plan(v);
@@ -989,7 +989,7 @@ function ctxItems(t: number): CtxItem[] {
 // ---------- shortcuts ----------
 const KEYS: [string, string][] = uiTable(() => ([
   [uiText('chart.space'), uiText('uiOpnames.afspelenPauze')], [uiText('uiOpnames.jKL'), uiText('uiOpnames.terugStopVooruitLNog')], ['← / →', uiText('uiOpnames.n5SecondenTerugVooruitOf')],
-  ['Shift + ← / →', uiText('musicMsg.segment')], ['Alt + PageUp / PageDown', uiText('musicMsg.chooseSegment')], ['Esc', uiText('musicMsg.release')],
+  [uiText('uiOpnames.shift'), uiText('musicMsg.segment')], ['Alt + PageUp / PageDown', uiText('musicMsg.chooseSegment')], ['Esc', uiText('musicMsg.release')],
   ['S', uiText('uiOpnames.splitsenOpDeAfspeelpositie')], ['V', uiText('uiOpnames.samenvoegenMetHetVolgendeSegment')], ['O', uiText('uiOpnames.overslaanAanUit')], ['Enter', uiText('uiOpnames.koppelenAanLiedje2')], ['N', uiText('uiOpnames.pauzeWordtLiedje')], ['Delete', uiText('uiOpnames.liedjeVerwijderenWordtPauze')],
   ['A', uiText('uiOpnames.knipBeluisteren')], ['R', uiText('uiOpnames.gekozenSegmentHerhalen')], ['B', uiText('uiOpnames.speelZoalsDeBandHoort2')], ['M', uiText('uiOpnames.markeringOpDeAfspeelpositie')],
   ['+ / −', uiText('uiOpnames.inUitzoomen')], ['F', uiText('uiOpnames.segmentPassend')], ['0', uiText('uiOpnames.allesInBeeld')], [uiText('uiOpnames.shiftCmdKlik'), uiText('uiOpnames.liedjeKiezenVoorSelectiePubliceren')], [uiText('uiOpnames.ctrlCmdZ'), uiText('uiAgenda.ongedaanMaken')], [uiText('uiOpnames.shiftCtrlCmdZ'), uiText('uiOpnames.opnieuw')], ['?', uiText('uiOpnames.dezeLijst')],

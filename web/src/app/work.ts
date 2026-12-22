@@ -37,7 +37,7 @@ export function reasonNL(reason?: string): string {
   switch (reason) {
     case 'decode': case 'input': return uiText('uiLiedjes.hetBestandKonNietGelezen');
     case 'encode': case 'gpu': return uiText('uiLiedjes.deKopieKonNietGemaakt');
-    case 'timeout': return 'duurde te lang';
+    case 'timeout': return uiText('journeyAdmin.workerTimeout');
     case 'cancelled': return uiText('uiLiedjes.gestoptDoorDeBeheerder');
     case 'disk': return 'te weinig opslagruimte';
   }

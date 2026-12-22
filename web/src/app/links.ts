@@ -87,7 +87,7 @@ export async function refreshAccess() {
     box.hidden = !qs.length;
     changed(box, qs.length ? `<h3>${title}</h3><p class="small">${uiText('uiShell.vergelijkHetNummerMetDe')}</p>` + qs.map(q =>
       `<div class="grant"><div><b>${q.device ? uiText('uiShell.jeEigenApparaatKoppelen') : esc(q.name) + (q.tier && q.tier !== 'lid' ? ` ${uiText('uiShell.wilErbijAls')} ${TIER_NAME[q.tier].toLowerCase()}` : ` ${uiText('uiShell.wilMeespelen')}`)}</b>
-        <span class="small" data-asked>${q.expires ? 'Geldig tot ' + time(q.expires) : (q.asked ? 'Gevraagd ' + time(q.asked) + ' · ' : '') + uiText('uiShell.wachtTotIemandBeslist')}</span></div><strong class="plate">${esc(q.check)}</strong>
+        <span class="small" data-asked>${q.expires ? uiText('kijk.term') + ' ' + time(q.expires) : (q.asked ? 'Gevraagd ' + time(q.asked) + ' · ' : '') + uiText('uiShell.wachtTotIemandBeslist')}</span></div><strong class="plate">${esc(q.check)}</strong>
         <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? uiText('invite.link') : 'Toelaten'}</button>
         <button data-deny="${q.id}">${uiText('uiBeheer.weigeren')}</button></div></div>`).join('') : '');
   };
@@ -202,7 +202,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
       ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
-    <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : uiText('context.copyLink')}</button>
+    <div class="row"><button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
   holder.querySelector('button')!.onclick = async () => {
     toast(await copy(url) ? uiText('context.copied') : 'Kopieer de link hierboven.');
@@ -277,7 +277,7 @@ export function initAccess(onMembers: () => void) {
           : q?.mine ? uiText('request.withdrawn') : q?.joining ? `${q.name} ${uiText('uiShell.isNietToegelaten')}` : 'Afgewezen.', 5000, r.ok && tapprove ? 'nod' : undefined);
         refreshAccess(); refreshMembers();
       };
-      if (treject && q?.joining && !q.mine) arm(b, 'Echt afwijzen?', go); else go();
+      if (treject && q?.joining && !q.mine) arm(b, uiText('uiBand.echtAfwijzen'), go); else go();
       return;
     }
     if (allow || deny) {

@@ -329,7 +329,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
         body += who(v);
       } else if (v.state === 'removed') {
         const { source } = creditParts(v.value);
-        body = `<div class="small" data-removed><b>${uiText('uiLiedjes.akkoordenVan')} ${esc(source || 'de catalogus')} weggehaald.</b> ${uiText('uiLiedjes.deTekstHeeftGeenAkkoorden')}${esc(v.value)}).</div>
+        body = `<div class="small" data-removed><b>${uiText('uiLiedjes.akkoordenVan')} ${esc(source || uiText('journeyAdmin.workerCatalogue'))} weggehaald.</b> ${uiText('uiLiedjes.deTekstHeeftGeenAkkoorden')}${esc(v.value)}).</div>
           <div class="row"><button class="sm pri" data-act="chart-again"${dis}>${uiText('uiLiedjes.opnieuwVoorstellen')}</button><button class="sm" data-act="chart-other"${dis}>${uiText('uiLiedjes.anderResultaatZoeken')}</button><button class="sm" data-act="chart-wrong"${dis}>${uiText('uiLiedjes.kloptNiet')}</button><button class="sm" data-act="chart-unlink"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
       } else if (v.state === 'suggested' && v.suggestion!.chart && (fit = plausibility(v.suggestion!.chart, host.body())).verdict === MISMATCH) {
         // Found by the song's own track, but it fits under no shift: never a plain Voorstel.

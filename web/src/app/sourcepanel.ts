@@ -57,7 +57,7 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
   return {
     along(id: string) {
       if (!takes.has(id)) return '';
-      const label = 'Meespelen · ' + esc(status(id));
+      const label = uiText('uiShell.meespelen2') + ' ' + esc(status(id));
       return `<button class="sm source-take" data-along="${esc(id)}" aria-label="${label}" data-tip="${label}">${icon('metro')}</button>`;
     },
     /** The song's sections over a take of `length` seconds (U56 mini waveform). */

@@ -23,7 +23,7 @@ type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Task { n:number; title:string; url:string; key:string; flag?:boolean }
 function tasks(o: Attention):Task[] {
   const a = o.attention;
-  const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:'Foto’s en video’s'};
+  const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:uiText('adminMsg.media')};
   const list:Task[] = [
     {n:o.open_musicians||0,title:uiText('uiBeheer.aanvragenVanMuzikanten'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
     {n:o.open_requests-(o.open_musicians||0),title: uiText('copy.requests'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},

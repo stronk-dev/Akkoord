@@ -48,7 +48,7 @@ export function partsState(h:ServerInfo|null|undefined, placement?:PlacementRepo
   const {stems:s,stems_worker:w,stems_queue:q}=h;
   if(!w)return [uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.nogGeenBerichtVanDe')} <code>akkoord-machine</code> draait.`,true];
   if(w.paused)return ['Gepauzeerd',''];
-  if(w.stale)return ['Contact verlopen',`${uiText('uiBeheer.al90SecondenGeenBericht')} <code>akkoord-machine</code> draait.`,true];
+  if(w.stale)return [uiText('uiBeheer.contactVerlopen'),`${uiText('uiBeheer.al90SecondenGeenBericht')} <code>akkoord-machine</code> draait.`,true];
   if(w.model==='missing')return [uiText('uiOpnames.modelOntbreekt'),uiText('uiBeheer.controleerDeInstallatieEnHerstel'),true];
   if(w.model==='failed')return [uiText('uiBeheer.modelcontroleMislukt'),uiText('uiBeheer.controleerModelbestandenEnStuurprogrammaOp'),true];
   if(!s)return [uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.controleerOf')} <code>akkoord-machine</code> draait.`,true];
@@ -71,7 +71,7 @@ export function storageState(data:PlacementReport|null|undefined):State {
   if(!w)return [uiText('uiBeheer.geenMachine'),data.s3?uiText('uiBeheer.deServerGebruiktEenRechtstreekse'):uiText('uiBeheer.opnamesStaanAlleenOpDeze')];
   if(!w.machine)return [uiText('uiBeheer.geenMachine'),uiText('uiBeheer.opnamesStaanAlleenOpDeze2')];
   if(!w.enabled)return ['Uitgeschakeld',uiText('uiBeheer.opslagOpEenMachineStaat')];
-  if(!w.connected)return [w.seen?uiText('uiBeheer.contactVerlopen'):uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.controleerOf')} <code>akkoord-machine</code> ${uiText('uiBeheer.op')} ${w.name||'de machine'} draait.`,true];
+  if(!w.connected)return [w.seen?uiText('uiBeheer.contactVerlopen'):uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.controleerOf')} <code>akkoord-machine</code> ${uiText('uiBeheer.op')} ${w.name||uiText('adminMsg.machine')} draait.`,true];
   if(!w.healthy)return [uiText('uiBeheer.opslagOnbereikbaar'),uiText('uiBeheer.lokaleOpnamesBlijvenBeschikbaarKopieren'),true];
   if(w.missing)return ['Bestanden ontbreken',`${w.missing} ${uiText('uiBeheer.ontbrekendeKopieenControleerDeSchijven')}`,true];
   if(!w.ready)return [uiText('uiBeheer.controleBezig'),uiText('uiBeheer.wachtOpDeInventariscontrole')];

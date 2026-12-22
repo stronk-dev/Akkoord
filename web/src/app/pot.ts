@@ -595,7 +595,7 @@ function bind(el: HTMLElement) {
       case 'del': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast(uiText('uiBand.weghalenLukteNiet')) }); break;
       case 'accept': accepting = +sc!.dataset.sc!; draw(); break;
       case 'noaccept': accepting = 0; draw(); break;
-      case 'decline': arm(b, 'Echt afwijzen?', async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
+      case 'decline': arm(b, uiText('uiBand.echtAfwijzen'), async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
       case 'scdel': arm(b, uiText('uiBand.echtIntrekken'), async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast(uiText('uiBand.intrekkenLukteNiet')) }); break;
       case 'print': window.print(); break;
       case 'stgo': settling = true; draw(); host?.querySelector('#potSettle')?.scrollIntoView({ block: 'nearest' }); break;

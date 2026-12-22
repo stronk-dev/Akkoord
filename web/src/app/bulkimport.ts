@@ -291,7 +291,7 @@ function drawSets(resolve: ReturnType<typeof choices>) {
     const details = s.open ? `<ol class="bi-order">${s.items.map((r,j)=>`<li>${esc(r.title || uiText('uiLiedjes.geenTitel'))}${r.artist ? ' · '+esc(r.artist) : ''} <span>${!targets[j] ? uiText('uiLiedjes.geenUniekeMatch') : targets[j]?.id ? uiText('uiLiedjes.uitDeBand2') : uiText('uiLiedjes.nieuweImport')}</span></li>`).join('')}</ol>` : '';
     const controls = s.done ? (s.done === 'ok' ? 'Geïmporteerd' : uiText('uiLiedjes.mislukt')) : blocked ? 'Overgeslagen' :
       `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.setlijstImporterenOfOverslaan')}"><button class="${s.take?'on':''}" data-r="take" aria-pressed="${s.take}">${uiText('songs.import')}</button><button class="${!s.take?'on':''}" data-r="skip" aria-pressed="${!s.take}">${uiText('tour.skip')}</button></span>`;
-    return `<section class="bi-row" data-set-row="${i}"><div class="bi-main"><span class="bi-badge ${blocked || s.duplicate ? 'dup':'new'}">${s.duplicate?'Mogelijk dubbel':uiText('agenda.setlist')}</span><b>${esc(s.name)}</b><div class="small">${desc}</div></div>
+    return `<section class="bi-row" data-set-row="${i}"><div class="bi-main"><span class="bi-badge ${blocked || s.duplicate ? 'dup':'new'}">${s.duplicate?uiText('uiLiedjes.mogelijkDubbel'):uiText('agenda.setlist')}</span><b>${esc(s.name)}</b><div class="small">${desc}</div></div>
       <div class="bi-ctl">${controls}<button class="sm" data-r="pre" aria-expanded="${s.open}">${uiText('uiLiedjes.volgorde')}${s.items.length})</button></div>${details}</section>`;
   }).join('');
   return total;

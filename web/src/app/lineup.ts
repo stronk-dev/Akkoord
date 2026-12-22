@@ -393,7 +393,7 @@ export async function rustPane(box: HTMLElement) {
   const s = r.j, lid = may('beheer');
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} ${uiText('copy.required')})` : `${uiText('uiAgenda.nogNiemand2')}${s.need} ${uiText('copy.required')})`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
-  box.innerHTML = `<h3>${s.resting ? 'De band rust' : uiText('bandset.rest')}</h3>
+  box.innerHTML = `<h3>${s.resting ? uiText('copy.resting') : uiText('bandset.rest')}</h3>
     ${s.resting ? `<p id="rustState">${uiText('uiAgenda.sinds')} ${s.since ? msDay(s.since) : 'kort'} ${uiText('uiAgenda.rustDeBandAllesIs')} <a href="/band#kroniek">${uiText('uiAgenda.bandkroniek')}</a> ${uiText('uiAgenda.enExporterenLedenWerkt')}</p>
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> ${uiText('uiAgenda.zichtbaarBlijvenInDeBandgids')}</label>` : ''}
       <p class="small">${uiText('uiAgenda.wekken')} ${votes}${uiText('uiAgenda.tweeLedenVanToenOf')}</p>

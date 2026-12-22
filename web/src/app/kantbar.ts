@@ -165,7 +165,7 @@ export function bindKant(h: KantHost) {
     if (a === 'keepme') { asking = false; bar.querySelector<HTMLFormElement>('form')!.requestSubmit(); return }
     if (a === 'drop' && sel) { input().value = ''; sel = { ...sel, text: '' }; setAud('band'); return }
     if (a === 'x') close();
-    if (a === 'rm' && sel?.row !== undefined) { const next = removeKant(h.text(), sel.row); close(); h.edit(next); toast('Kanttekening weggehaald.', 3000) }
+    if (a === 'rm' && sel?.row !== undefined) { const next = removeKant(h.text(), sel.row); close(); h.edit(next); toast(uiText('ownNotes.removed'), 3000) }
     if (a === 'rm' && sel?.own !== undefined) { const c = h.own?.(), id = sel.own; close(); if (c) void ownRemove(c.song, id).then(ok => ok && toast(uiText('ownNotes.removed'), 3000)) }
   });
   bar.addEventListener('submit', e => {

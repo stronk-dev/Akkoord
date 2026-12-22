@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Query strings are the only list state. Links, history, reload and the mobile
 // selector all resolve the same route. Only send fields supported by this list.
 import { esc, nav } from './core.ts';
@@ -19,7 +19,7 @@ export function link(title: string, tab: Tab, values: Query = {}, cls = '') {
 export const positive = (v: string|null) => v && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : undefined;
 export interface Page<T> { items: T[]; total: number; page: number }
 const limit = 50;
-const time = {newest:'Nieuwste eerst',oldest:'Oudste eerst'};
+const time = uiTable(() => ({newest:uiText('uiOpnames.nieuwsteEerst'),oldest:'Oudste eerst'}));
 type Labels = Record<string,string>;
 interface Options {
   title: string; placeholder?: string; categories: Labels; sorts?: Labels;
