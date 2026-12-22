@@ -98,7 +98,7 @@ export async function refreshAccess() {
   if (who.tier === 'lid') {
     const pj = await api<Joined[]>('GET', '/api/personal-joins');
     if (seq !== current || app.me?.id !== who.id) return;
-    if (pj.ok) renderJoined(document.getElementById('joined'), pj.j);
+    if (pj.ok) { joinedList = pj.j; redrawJoined() }
   }
   revealRequest(document.getElementById('vBand')!, 'approval');
   const n = document.getElementById('bReqN');
@@ -121,15 +121,20 @@ export async function refreshAccess() {
     <button class="sm" data-revoke="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></div>`).join('') || `<span class="small">${uiText('uiShell.geenActieveLinks')}</span>`);
 }
 
-/** Net binnen: who a personal invite let in, with Toch weigeren until the window closes (DESIGN §6.1). */
+/** Net binnen: who a personal invite let in, with Toch weigeren until the window closes (DESIGN §6.1).
+ *  The list and the armed second tap live here, so a redraw of Leden (presence, a member change) keeps both. */
+let joinedList: Joined[] = [];
+let armedJoin = { member: 0, until: 0 };
+export function redrawJoined() { renderJoined(document.getElementById('joined'), joinedList) }
 function renderJoined(box: HTMLElement | null, qs: Joined[]) {
   if (!box) return;
+  const armed = (id: number) => armedJoin.member === id && armedJoin.until > Date.now();
   box.hidden = !qs.length;
   changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText('personal.joinedHint')}</p>` + qs.map(q =>
     `<div class="grant" data-joined="${q.member}"><div><b>${esc(uiText('personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
       <span class="small">${esc(uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
       <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>
-      <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}">${uiText('personal.refuse')}</button></div></div>`).join('') : '');
+      <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}"${armed(q.member) ? ' data-armed="1"' : ''}>${uiText(armed(q.member) ? 'personal.refuseSure' : 'personal.refuse')}</button></div></div>`).join('') : '');
 }
 
 /** Goedkeuren / Afwijzen of a tier (a new member waiting, or a raise). */
@@ -242,14 +247,22 @@ export function initAccess(onMembers: () => void) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     const { allow, deny, revoke: ref, b: action, tapprove, treject, refuse } = b.dataset;
-    if (refuse) {
-      arm(b, uiText('personal.refuseSure'), async () => {
-        b.disabled = true;
-        const r = await api('POST', `/api/personal-joins/${refuse}/refuse`);
-        b.disabled = false;
-        toast(r.ok ? uiText('personal.refused', { name: b.dataset.name ?? '' }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
-        refreshAccess(); refreshMembers();
-      });
+    if (refuse) { // two taps, like every removal: Toch weigeren, then Echt weigeren? within 4 s
+      const id = +refuse, name = b.dataset.name ?? '';
+      if (!(armedJoin.member === id && armedJoin.until > Date.now())) {
+        armedJoin = { member: id, until: Date.now() + 4000 };
+        redrawJoined();
+        document.querySelector<HTMLButtonElement>(`#joined [data-refuse="${id}"]`)?.focus();
+        setTimeout(() => { if (armedJoin.member === id && armedJoin.until <= Date.now()) { armedJoin = { member: 0, until: 0 }; redrawJoined() } }, 4100);
+        return;
+      }
+      armedJoin = { member: 0, until: 0 };
+      b.disabled = true;
+      const r = await api('POST', `/api/personal-joins/${id}/refuse`);
+      if (r.ok) joinedList = joinedList.filter(j => j.member !== id);
+      redrawJoined();
+      toast(r.ok ? uiText('personal.refused', { name }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
+      refreshAccess(); refreshMembers();
       return;
     }
     if (action === 'inv' || action === 'dev') return makeLink(b, action === 'dev');

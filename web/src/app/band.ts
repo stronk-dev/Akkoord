@@ -35,7 +35,7 @@ import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem, may } from './core.ts';
-import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
+import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid, redrawJoined } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
@@ -607,6 +607,7 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawCard();
   redrawReclaims();
+  redrawJoined(); // Net binnen from its cached list, so a redraw keeps it (links.ts)
   redrawOtherSeats();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
