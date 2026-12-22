@@ -1519,7 +1519,7 @@ async function drawMachines(panel:HTMLElement) {
   // What a redraw would change: states, duties and the summary, not the
   // queue counts that move with every job.
   const key=(o:MachinesOverview)=>JSON.stringify([o.listener,o.storage_encrypted,o.summary,o.subjects.map(x=>[x.subject,x.waiting,Object.entries(x.cells).map(([id,c])=>[id,c.mark,c.delay_s])]),
-    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status,r.mode,r.left,r.cleanup,r.bands]),readyKey(m.offers?.ready)])]);
+    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status,r.mode,r.left,r.cleanup,r.bands]),readyKey(m.offers?.ready)]),(o as {replace?:unknown}).replace]);
   let last=current?key(current):'';
   const timer=setInterval(async()=>{
     if(!root.isConnected){clearInterval(timer);return}

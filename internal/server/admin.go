@@ -97,6 +97,8 @@ var adminRoutes = []string{
 	"GET /api/admin/machines/reach", "GET /api/admin/machine-checks/{check}", // machinereach.go
 	"PUT /api/admin/machines/advertise", // machineadvertise.go
 	"GET /api/admin/video-placement", "PUT /api/admin/video-placement", "PUT /api/admin/machines/{id}/status-account", "PUT /api/admin/machines/{id}/folders", "PUT /api/admin/machines/{id}/duties", "PUT /api/admin/machines/{id}/recordings", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
+	// machinereplace.go
+	"PUT /api/admin/machines/{id}/replace", "DELETE /api/admin/machines/{id}/replace", "POST /api/admin/machines/{id}/replace/retry", "POST /api/admin/machines/{id}/replace/cleanup",
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 	"PUT /api/admin/backups/folder", "DELETE /api/admin/backups/folder", "POST /api/admin/backups/folder/run", "POST /api/admin/backups/folder/check",
@@ -156,6 +158,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/machines/reach": s.adminMachinesReach, "GET /api/admin/machine-checks/{check}": s.adminMachineCodeCheck, "PUT /api/admin/machines/advertise": s.adminMachineAdvertise,
 		"GET /api/admin/video-placement": s.adminVideoPlacement, "PUT /api/admin/video-placement": s.adminVideoPlacement,
 		"PUT /api/admin/machines/{id}/status-account": s.adminMachineReader, "PUT /api/admin/machines/{id}/folders": s.adminMachineFolder, "PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "PUT /api/admin/machines/{id}/recordings": s.adminMachineRecordings, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
+		// Vervangen door (machinereplace.go).
+		"PUT /api/admin/machines/{id}/replace": s.adminReplaceMachine, "DELETE /api/admin/machines/{id}/replace": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/retry": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/cleanup": s.adminReplaceMachine,
 	}
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun

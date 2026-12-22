@@ -482,6 +482,7 @@ func (s *Store) disconnectMachine(ctx context.Context, a Actor, id string, rev i
             OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
             OR EXISTS(SELECT 1 FROM video_policies WHERE policy IN ('worker','worker+local'))
             OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')
+            OR EXISTS(SELECT 1 FROM card_recordings WHERE target LIKE 'worker-%' AND object_key<>'')
             OR EXISTS(SELECT 1 FROM server_settings WHERE key=?3 AND value=?1)))
           OR (subject='class:catalogue' AND EXISTS(SELECT 1 FROM server_settings WHERE key=?4 AND
              (json_extract(value,'$.where')='worker' OR json_extract(value,'$.pending')='worker')))))`,

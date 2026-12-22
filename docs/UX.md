@@ -3978,6 +3978,22 @@ card of the machine that does the work:
   is ready, *Alleen hier* asks the operator to confirm an independent restore.
   *Niet hier* brings everything back and drops the duty once nothing is left
   on the machine. Another machine shows a sentence naming the holder.
+  *Vervangen door…* beside *Per band anders…* and on the machine's card
+  (E68) hands everything to another machine: pick one that has a folder
+  for each kind of data the old one keeps, see the files, bytes, its free
+  space, the backups going over sealed, the catalogue it builds anew, the
+  processing that goes with it or back to this server, that this server
+  stores nothing and that the old machine has no duty left, then
+  *Vervangen*. The old machine's card shows the step: "12 van 40
+  gekopieerd en gecontroleerd", the backups, the catalogue being built
+  (with what it waits for), with *Stoppen*; the choice is hidden meanwhile
+  and the new machine's card says it takes over. A mismatch says how many
+  files, that nothing changed for the band, and offers *Opnieuw proberen*
+  and *Stoppen*. After *Stoppen* the new machine's card says "Van een
+  gestopte vervanging staat nog op nas: 2 kopieën (…)" and that they stay
+  for a later replacement, with *Kopieën opruimen*. Done, the old machine's
+  card says "Vervangen door nas … kelder heeft geen taken meer" with
+  *kelder uitfaseren*.
 - **Catalogus**: ticking previews the space required by the enabled datasets.
   Confirmation assigns the machine and starts the build together. Unticking
   offers a verified return or online lookup only. The row also shows
@@ -4165,7 +4181,9 @@ kelder uitfaseren
 its own move with progress in the same plan. When every line says *klaar*,
 the button becomes *Loskoppelen*, which revokes it. *Toegang intrekken*
 stays in the ⋯ menu as the emergency path, with its warning. The old toasts
-that sent the admin to Opslag and Catalogus are gone.
+that sent the admin to Opslag and Catalogus are gone. A machine with steps
+left offers *Vervangen door…* below them, so everything goes to another
+machine at once instead of back to Deze server.
 
 **J7. A machine is offline.** After 20 s without contact the pill turns
 *Niet bereikbaar sinds 14:02*. The summary line at the top says it, and

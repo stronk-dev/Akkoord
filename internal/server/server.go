@@ -141,6 +141,7 @@ type server struct {
 	firstStart   *firstStart
 	machineAdv   []netip.AddrPort // -machines-advertise (machineadvertise.go)
 	machines     *machineLink
+	moves        *replaceService // Vervangen door (machinereplace.go)
 	machineTimes *[2]time.Duration
 	// e-mail (mail.go): the mailer; the relay from the server's environment,
 	// extra trusted roots, and for tests the sender, clock and short waits
@@ -208,6 +209,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.startBackups()
 	if len(s.machineAddrs) > 0 {
 		s.startMachines()
+		s.startReplace()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	} else if err := s.st.SetMachinesAdvertiseFixed(context.Background(), nil); err != nil {

@@ -10,6 +10,40 @@ What bands see in the app is not listed here.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a
   fixed line, no amount, description or name; the link opens the Pot). Its server runs with `-fake-spotify`.
+- Vervangen door… hands every duty of a machine to another machine (card,
+  Opnames and the Uitfaseren plan): the preview names the files, bytes and
+  the new machine's free space, the sealed backups, the catalogue built anew
+  and the processing kinds; recordings, Partijen, photos, videos and card
+  recordings are copied machine to machine through this server and checked
+  against the original's checksum, the sealed database backups go as they
+  are and are read back against their recorded checksum, the new machine
+  builds the catalogue from the fixed hosts and takes over after the canary
+  queries, and the processing kinds it offers follow; each data class
+  switches in one step, the copy resumes after an interruption, and the old
+  machine can then be retired with nothing to bring back. After *Stoppen*
+  the copies on the new machine stay for reuse and its card offers *Kopieën
+  opruimen*. Routes `PUT`/`DELETE /api/admin/machines/{id}/replace`, `POST
+  …/replace/retry`, `POST …/replace/cleanup`; the overview gains `replace`.
+  CLI `akkoord admin machine replace FROM TO [-yes]` and `replace
+  status|retry|stop|cleanup`. Migration 0210 (`machine_moves`,
+  `machine_move_objects`).
+- Vervangen door also moves the sealed recording and media copies a machine
+  keeps for backups (`ako-` objects), unsealing each on this server to check
+  it; a snapshot or file copy left behind as damaged or missing is named on
+  the Back-up card (`left_behind` in `GET /api/admin/backups`). A backup the
+  machine's link cut off, or one that failed before a duty change, is tried
+  again within seconds instead of after two minutes.
+- Card recordings kept on a machine now count as objects there: the machine
+  cannot be retired and its recordings duty not dropped while one is there.
+- A machine is added without a checkout. Dockerfile stages `machine` and
+  `machine-cuda` (`akkoord machine -state /state`, uid 65532, no port); the
+  image workflow publishes `ghcr.io/stronk-dev/akkoord-machine:vX` and
+  `:vX-cuda` and attaches static `akkoord-linux-amd64|arm64` and `SHA256SUMS`
+  to the tag's release. `POST /api/admin/machines/codes` also returns `image`,
+  `image_cuda`, `binary` and `loopback`; Machine toevoegen shows a `docker run`
+  line with the code, a state volume, an optional granted folder and the CUDA
+  image for a GPU host, and the download, checkout and join-file routes under
+  *Zonder Docker* (deploy/machine/README.md).
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
