@@ -72,6 +72,9 @@ try{
   const clients=[host,mod,viewer];
   for(const p of clients)await p.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
   await host.join(invite,'Noor');await mod.join(second,'Ari');await viewer.join(third,'Tess');
+  // Every lid of the band moderates its streams (AGENTS rule 5); Ari and Tess
+  // play along as invallers, so they start as ordinary viewers.
+  sql("UPDATE members SET tier='invaller' WHERE display_name IN ('Ari','Tess')");
   await guest.go('/');
   execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
   check((await post(host,'/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'in-process broadcast transport connected');
@@ -206,5 +209,10 @@ try{
   for(const action of ['post','remove','mute'])check((await post(guest,api+'/chat',{action,id:Number(line),body:'Gast'})).status===401,'signed out cannot '+action);
   check((await post(host,api+'/chat',{action:'remove',id:Number(line)})).status===200,'host removes the public message');
   check(await guest.until(`const log=document.querySelector('[role=log]');return log&&!log.textContent.includes('Een mooie avond')`,8000),'removed messages disappear for visitors');
+  // A lid of the band moderates without being picked or appointed.
+  sql("UPDATE members SET tier='lid' WHERE display_name='Tess'");sql('DELETE FROM live_chat_blocks');
+  await front(viewer);await viewer.go('/live/'+concert.j.id);
+  check(await visible(viewer,'.liveChat [data-controls-chat]')&&(await post(viewer,api+'/chat',{action:'slow'})).status===200,'a lid of the band moderates the stream on top of the picked moderator');
+  check((await post(viewer,api+'/chat',{action:'disable'})).status===403,'a lid moderates but does not switch the chat off');
   finish();
 }catch(e){finish(e)}

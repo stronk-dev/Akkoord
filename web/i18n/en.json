@@ -501,7 +501,7 @@
   "live.chat": "Chat",
   "live.chatNote": "Only signed-in viewers can post. Anyone can read a public broadcast’s chat, including on the replay.",
   "live.mods": "Moderators",
-  "live.modsNote": "Pick up to three people to look after the chat while you play. From the first second they can remove messages, mute or block someone and slow the chat down. Whoever streams and the organiser always moderate too. During the stream you can still pick someone from the chat, three at most in total.",
+  "live.modsNote": "Pick up to three people to look after the chat while you play. From the first second they can remove messages, mute or block someone and slow the chat down. Whoever streams, the organiser and the band’s members always moderate too. During the stream you can still pick someone from the chat, three at most in total.",
   "live.modsBand": "Someone missing, like a friend or roadie? Invite them to the band’s entourage. People who signed up for this night with their name are listed too.",
   "live.modsNight": "You see your bandmates and the people who signed up for this night with their name.",
   "live.modsEmpty": "There is nobody to pick yet.",

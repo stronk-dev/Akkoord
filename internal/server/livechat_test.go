@@ -17,6 +17,12 @@ func chatShow(t *testing.T, record bool) (*broadcastFixture, publisher) {
 	f.poll(p.ID, "live")
 	return f, p
 }
+// Lids of the band moderate (AGENTS rule 5); invallers watch and write like
+// any viewer, so tests of ordinary viewers use them.
+func invaller(f *broadcastFixture, c *client) *client {
+	f.exec("UPDATE members SET tier='invaller' WHERE account_id=?", account(c))
+	return c
+}
 func chatChange(t *testing.T, c *client, p publisher, action string, id int64, body string, status int) store.LiveChat {
 	t.Helper()
 	var v store.LiveChat
@@ -75,12 +81,13 @@ func TestLiveChatPrivacyAndReport(t *testing.T) {
 }
 func TestLiveChatModeration(t *testing.T) {
 	f, p := chatShow(t, false)
+	invaller(f, f.member)
 	id := chatSay(t, f.member, p, "Ik kan helpen")
 	chatChange(t, f.member, p, "assign", id, "", 403)
 	many := make([]int64, 4)
 	for i := range many {
 		name := "Robin " + itoa(int64(i))
-		c := joined(t, f.ts, f.st, f.ws, name)
+		c := invaller(f, joined(t, f.ts, f.st, f.ws, name))
 		many[i] = chatSay(t, c, p, name)
 	}
 	v := chatChange(t, f.host, p, "assign", id, "", 200)
@@ -118,6 +125,7 @@ func TestLiveChatModeration(t *testing.T) {
 }
 func TestLiveChatBlockAndExpiry(t *testing.T) {
 	f, p := chatShow(t, false)
+	invaller(f, f.member)
 	ctx := t.Context()
 	id := chatSay(t, f.member, p, "Bas")
 	chatChange(t, f.host, p, "block", id, "", 200)
@@ -285,7 +293,7 @@ func TestLiveChatModeratorsBeforeShow(t *testing.T) {
 	chatChange(t, roos, p, "slow", 0, "", 200)
 	chatChange(t, roos, p, "normal", 0, "", 200)
 	chatChange(t, roos, p, "disable", 0, "", 403)
-	spam := joined(t, f.ts, f.st, f.ws, "Spam")
+	spam := invaller(f, joined(t, f.ts, f.st, f.ws, "Spam"))
 	id := chatSay(t, spam, p, "Koop nu")
 	chatChange(t, roos, p, "mute", id, "", 200)
 	chatChange(t, spam, p, "post", 0, "Nog eens", 403)
@@ -304,8 +312,8 @@ func TestLiveChatModeratorsBeforeShow(t *testing.T) {
 	chatChange(t, f.member, p, "slow", 0, "", 200)
 	chatChange(t, f.member, p, "mute", roosLine, "", 403)
 	chatChange(t, f.member, p, "normal", 0, "", 200)
-	a := joined(t, f.ts, f.st, f.ws, "Anna")
-	b := joined(t, f.ts, f.st, f.ws, "Bas")
+	a := invaller(f, joined(t, f.ts, f.st, f.ws, "Anna"))
+	b := invaller(f, joined(t, f.ts, f.st, f.ws, "Bas"))
 	chatChange(t, f.host, p, "assign", chatSay(t, a, p, "Anna hier"), "", 200)
 	chatChange(t, f.host, p, "assign", chatSay(t, b, p, "Bas hier"), "", 409)
 	// The pick lapses when the membership ends.
@@ -315,4 +323,38 @@ func TestLiveChatModeratorsBeforeShow(t *testing.T) {
 	if len(host.Ahead) != 1 || host.Ahead[0].Name != "Lars" {
 		t.Fatalf("removed member still a pick: %+v", host.Ahead)
 	}
+}
+
+// At every stream of a band each lid of that band moderates the chat, on top
+// of the streamer, the organiser and the picked moderators, outside the cap
+// of three. Invallers and aanhang do not, and nobody can silence a lid.
+func TestLiveChatBandLidsModerate(t *testing.T) {
+	f, p := chatShow(t, false)
+	var v store.LiveChat
+	want(t, f.member.do("GET", p.path()+"/chat", nil, &v), 200)
+	if !v.Moderate || v.Manager {
+		t.Fatalf("a lid of the band does not moderate: %+v", v)
+	}
+	sub := invaller(f, joined(t, f.ts, f.st, f.ws, "Vera"))
+	line := chatSay(t, sub, p, "Invaller hier")
+	want(t, sub.do("GET", p.path()+"/chat", nil, &v), 200)
+	if v.Moderate {
+		t.Fatal("an invaller moderates")
+	}
+	chatChange(t, f.member, p, "slow", 0, "", 200)
+	chatChange(t, f.member, p, "normal", 0, "", 200)
+	chatChange(t, f.member, p, "remove", line, "", 200)
+	chatChange(t, f.member, p, "disable", 0, "", 403)
+	chatChange(t, f.member, p, "assign", chatSay(t, sub, p, "Nog een"), "", 403)
+	lars := chatSay(t, f.member, p, "Lars let op")
+	chatChange(t, f.host, p, "mute", lars, "", 403)
+	chatChange(t, f.host, p, "assign", lars, "", 403)
+	// Lids do not count towards the three.
+	for _, name := range []string{"Anna", "Bas", "Cees"} {
+		c := invaller(f, joined(t, f.ts, f.st, f.ws, name))
+		chatChange(t, f.host, p, "assign", chatSay(t, c, p, name+" hier"), "", 200)
+	}
+	// A lid who leaves the band loses the rights at once.
+	f.exec("UPDATE members SET removed_at=unixepoch() WHERE account_id=?", account(f.member))
+	want(t, f.member.do("GET", p.path()+"/chat", nil, nil), 404)
 }

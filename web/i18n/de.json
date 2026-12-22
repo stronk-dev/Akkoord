@@ -501,7 +501,7 @@
   "live.chat": "Chat",
   "live.chatNote": "Nur Angemeldete können schreiben. Bei einer öffentlichen Übertragung können alle mitlesen, auch in der Aufzeichnung.",
   "live.mods": "Moderation",
-  "live.modsNote": "Wähle bis zu drei Personen, die den Chat im Blick behalten, während ihr spielt. Ab der ersten Sekunde können sie Nachrichten entfernen, jemanden stummschalten oder blockieren und den Chat verlangsamen. Wer streamt und wer veranstaltet, moderiert immer mit. Während der Übertragung kannst du noch jemanden aus dem Chat wählen, insgesamt höchstens drei.",
+  "live.modsNote": "Wähle bis zu drei Personen, die den Chat im Blick behalten, während ihr spielt. Ab der ersten Sekunde können sie Nachrichten entfernen, jemanden stummschalten oder blockieren und den Chat verlangsamen. Wer streamt, wer veranstaltet und die Mitglieder der Band moderieren immer mit. Während der Übertragung kannst du noch jemanden aus dem Chat wählen, insgesamt höchstens drei.",
   "live.modsBand": "Fehlt jemand, etwa ein Freund oder Roadie? Lade die Person ins Umfeld der Band ein. Wer sich mit Namen für diesen Abend angemeldet hat, steht auch hier.",
   "live.modsNight": "Du siehst deine Bandmitglieder und alle, die sich mit Namen für diesen Abend angemeldet haben.",
   "live.modsEmpty": "Es gibt noch niemanden zur Auswahl.",

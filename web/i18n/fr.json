@@ -501,7 +501,7 @@
   "live.chat": "Discussion",
   "live.chatNote": "Seules les personnes connectées peuvent écrire. Tout le monde peut lire la discussion d’une diffusion publique, même en rediffusion.",
   "live.mods": "Modération",
-  "live.modsNote": "Choisis jusqu’à trois personnes qui surveillent la discussion pendant que vous jouez. Dès la première seconde, elles peuvent retirer des messages, rendre muet ou bloquer quelqu’un et ralentir la discussion. La personne qui diffuse et l’organisateur modèrent toujours aussi. Pendant la diffusion, tu peux encore choisir quelqu’un dans la discussion, trois au plus en tout.",
+  "live.modsNote": "Choisis jusqu’à trois personnes qui surveillent la discussion pendant que vous jouez. Dès la première seconde, elles peuvent retirer des messages, rendre muet ou bloquer quelqu’un et ralentir la discussion. La personne qui diffuse, l’organisateur et les membres du groupe modèrent toujours aussi. Pendant la diffusion, tu peux encore choisir quelqu’un dans la discussion, trois au plus en tout.",
   "live.modsBand": "Il manque quelqu’un, un ami ou un roadie ? Invite-le dans l’entourage du groupe. Les personnes inscrites à cette soirée avec leur nom apparaissent aussi.",
   "live.modsNight": "Tu vois les membres de tes groupes et les personnes inscrites à cette soirée avec leur nom.",
   "live.modsEmpty": "Il n’y a encore personne à choisir.",

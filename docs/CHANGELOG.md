@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Live chat: at every stream of a band each lid of that band moderates
+  (pace, remove, mute, block), on top of the streamer, the organiser and the
+  moderators, outside their cap of three; no moderator can mute or block a lid.
+  AGENTS.md rule 5 records this, the camera link for a helper and the
+  *kijklink* audience (built later).
+
 - Migration 0201 adds `live_event_moderators`: up to three chat moderators
   picked before the show in a night's Live settings, by membership. New route
   `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart

@@ -73,6 +73,11 @@ func (s *Store) LiveChat(ctx context.Context, r LiveChatRoom, viewer int64) (v L
 	// A moderator picked before the show has rights from the first second,
 	// also before anyone wrote and the room exists.
 	_, mod = ahead[viewer]
+	lids, err := bandLids(ctx, s.DB, r.Band)
+	if err != nil {
+		return
+	}
+	mod = mod || lids[viewer]
 	var assigned bool
 	err = s.DB.QueryRowContext(ctx, `SELECT coalesce(r.id,0),coalesce(r.enabled,?5),coalesce(r.slow,0),
  EXISTS(SELECT 1 FROM live_moderators WHERE room=r.id AND account=?1),
@@ -125,7 +130,7 @@ func (s *Store) LiveChat(ctx context.Context, r LiveChatRoom, viewer int64) (v L
 		if err = rows.Scan(&x.ID, &x.Name, &x.Body, &x.At, &x.Account, &x.Moderator); err != nil {
 			return
 		}
-		if _, ok := ahead[x.Account]; ok {
+		if _, ok := ahead[x.Account]; ok || lids[x.Account] {
 			x.Moderator = true
 		}
 		x.Mine = x.Account == viewer
@@ -229,7 +234,11 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
 		if err != nil {
 			return err
 		}
-		if _, ok := ahead[viewer]; ok {
+		lids, err := bandLids(ctx, tx, r.Band)
+		if err != nil {
+			return err
+		}
+		if _, ok := ahead[viewer]; ok || lids[viewer] {
 			mod = true
 		}
 		manager := viewer == r.Host || r.Manager
@@ -293,7 +302,7 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
 			_, err = tx.ExecContext(ctx, `UPDATE live_chat SET body='' WHERE id=? AND room=?`, a.ID, room)
 			return err
 		}
-		if _, ok := ahead[target]; ok {
+		if _, ok := ahead[target]; ok || lids[target] {
 			assigned = true
 		}
 		if target == r.Host || target == viewer || assigned {
@@ -336,4 +345,26 @@ func (s *Store) PurgeLiveChat(ctx context.Context) error {
  SELECT 1 FROM live_streams s WHERE s.id=owner_id AND s.state='ended' AND s.stopped_at>0 AND s.stopped_at<=?1-604800
  AND NOT EXISTS (SELECT 1 FROM live_recordings p JOIN fw_objects f ON p.object_id=f.id WHERE p.stream_id=s.id AND f.state IN ('pending','ready'))))`, now)
 	return err
+}
+
+// bandLids: at a stream of a band every lid of that band moderates its chat,
+// beside the streamer, the organiser and the moderators (outside their cap).
+func bandLids(ctx context.Context, q queryer, band int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if band <= 0 {
+		return out, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT account_id FROM members WHERE workspace_id=? AND tier='lid' AND removed_at IS NULL AND account_id IS NOT NULL`, band)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a int64
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out[a] = true
+	}
+	return out, rows.Err()
 }

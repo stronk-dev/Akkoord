@@ -327,6 +327,12 @@ readable. `enable` reopens it. `slow` limits each account to one post per
 30 seconds in the room. `normal` returns to the usual anti-spam limit.
 Removed messages still count toward the interval.
 
+- At a stream of a band every lid of that band moderates its chat
+  (AGENTS rule 5, band leader's decision 22 Dec 2026), on top of the streamer,
+  the organiser and the moderators below and outside their cap of three: they
+  change the pace, remove, mute and block like a moderator, but do not switch
+  the chat off or appoint. Invallers and aanhang do not, and no moderator
+  can mute or block a lid. Leaving the band ends it at once.
 - The streamer and event organiser manage the room. `assign` takes a
   visible message ID, checks that the author can still watch and participate,
   and appoints an additional moderator. A viewer can volunteer
@@ -345,7 +351,8 @@ Removed messages still count toward the interval.
   `{"members":[…]}` replaces the picks and saves at once, apart from the
   settings, so a change never stops a running stream. The picks moderate
   every stream of that night from its first second, also before anyone
-  wrote. Nothing is taken away: the streamer and organiser keep managing,
+  wrote. Nothing is taken away: the streamer and organiser keep managing, the
+  band's lids keep moderating,
   and the picks and the appointments from a chat line share one cap of
   three. The manager sees the picks in the chat menu, marked as chosen
   before the show. A pick is checked again on every request and lapses by

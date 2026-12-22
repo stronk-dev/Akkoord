@@ -501,7 +501,7 @@
   "live.chat": "Chat",
   "live.chatNote": "Alleen ingelogde kijkers schrijven mee. Bij een openbare uitzending kan iedereen meelezen, ook met de opname.",
   "live.mods": "Moderatoren",
-  "live.modsNote": "Kies tot drie mensen die de chat bijhouden terwijl jullie spelen. Vanaf de eerste seconde mogen ze berichten weghalen, iemand dempen of blokkeren en de chat vertragen. Wie streamt en de organisator modereren altijd mee. Tijdens de uitzending kun je nog iemand uit de chat kiezen, samen hooguit drie.",
+  "live.modsNote": "Kies tot drie mensen die de chat bijhouden terwijl jullie spelen. Vanaf de eerste seconde mogen ze berichten weghalen, iemand dempen of blokkeren en de chat vertragen. Wie streamt, de organisator en de leden van de band modereren altijd mee. Tijdens de uitzending kun je nog iemand uit de chat kiezen, samen hooguit drie.",
   "live.modsBand": "Staat iemand er niet bij, zoals een vriend of roadie? Nodig die uit als aanhang van de band. Wie zich met naam voor deze avond heeft aangemeld, staat er ook bij.",
   "live.modsNight": "Je ziet je bandgenoten en wie zich met naam voor deze avond heeft aangemeld.",
   "live.modsEmpty": "Er is nog niemand om te kiezen.",
