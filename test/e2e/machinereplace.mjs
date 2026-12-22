@@ -75,10 +75,16 @@ try {
   await p.until(`return !!document.querySelector('#admStoragePlan[open] .pri')`);
   await p.click('#admStoragePlan .pri');
   check(await p.until(`return document.querySelector('${rec(kid)}')?.dataset.mode==='copy'`, 15000), 'Kopie hier on kelder');
-  await p.until(`return !!document.querySelector('${rec(kid)} input[value=only]')`, 10000);
-  await p.click(`${rec(kid)} input[value=only]`);
-  check(await p.until(`return !!document.querySelector('#admStoragePlan[open] input[name=backup]')`, 15000), 'Alleen hier asks for the backup acknowledgement',
-    await p.ev(`return document.querySelector('#admStoragePlan')?.textContent`));
+  // Alleen hier needs kelder's first inventory: review again until it is there.
+  let asked = false;
+  for (let i = 0; i < 20 && !asked; i++) {
+    await p.until(`return !!document.querySelector('${rec(kid)} input[value=only]')&&!document.querySelector('#admStoragePlan')`, 10000);
+    await p.click(`${rec(kid)} input[value=only]`);
+    await p.until(`return !!document.querySelector('#admStoragePlan[open]')`, 10000);
+    asked = await p.ev(`return !!document.querySelector('#admStoragePlan[open] input[name=backup]')`);
+    if (!asked) { await p.click('#admStoragePlan [data-cancel]'); await sleep(1000) }
+  }
+  check(asked, 'Alleen hier asks for the backup acknowledgement', await p.ev(`return document.querySelector('#admStoragePlan')?.textContent`));
   await p.click('#admStoragePlan input[name=backup]');
   await p.click('#admStoragePlan .pri');
   check(await p.until(`return document.querySelector('${rec(kid)}')?.dataset.mode==='only'`, 15000), 'Alleen hier on kelder');

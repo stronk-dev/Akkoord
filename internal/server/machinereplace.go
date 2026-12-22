@@ -317,7 +317,15 @@ func (s *server) startReplace() {
 		defer s.jobs.wg.Done()
 		for ctx.Err() == nil {
 			wait := 30 * time.Second
-			if m, err := s.st.OpenMove(ctx); err == nil && m.State == "copying" {
+			m, err := s.st.OpenMove(ctx)
+			switch {
+			case err == nil:
+				to := m.To
+				v.moveTo.Store(&to)
+			case errors.Is(err, store.ErrNotFound):
+				v.moveTo.Store(nil)
+			}
+			if err == nil && m.State == "copying" {
 				wait = s.replaceStep(ctx, m)
 			} else if errors.Is(err, store.ErrNotFound) {
 				s.replaceSweep(ctx)
