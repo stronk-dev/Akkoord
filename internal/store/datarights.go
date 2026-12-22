@@ -140,6 +140,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Invalwerk (invalwerk.go): the person's own dep ledger, kept and typed jobs.
 	q("invalwerk", `SELECT day, band, part, place, CASE source WHEN 'own' THEN 'zelf' ELSE 'band' END AS bron, band_fee AS gage_band_centen,
 		fee AS eigen_bedrag_centen, paid_at AS betaald_op, note AS notitie, hidden AS weggehaald, created_at FROM dep_jobs WHERE account_id = ? ORDER BY day, id`, acct)
+	q("invaller_free", `SELECT day_from AS "from", day_to AS "to", created_at FROM invaller_free WHERE account_id = ? ORDER BY day_from`, acct)
 	// Only the member's own inventory and borrowing data, never another borrower's dates.
 	q("gear", `SELECT w.name AS band,i.name,i.band_owned,i.archived FROM gear_items i
   JOIN members m ON m.id=i.keeper JOIN workspaces w ON w.id=i.workspace_id
@@ -686,6 +687,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM invaller_optin WHERE account_id = ?`,
 			`DELETE FROM dep_jobs WHERE account_id = ?`, // Invalwerk (invalwerk.go)
 			`DELETE FROM invaller_instruments WHERE account_id = ?`,
+			`DELETE FROM invaller_free WHERE account_id = ?`,
 			`DELETE FROM invaller_asks WHERE account_id = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
 			// Nummers die ik ken (repertoire.go): my list and its snapshot.

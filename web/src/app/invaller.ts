@@ -1,6 +1,6 @@
 const yesClass = 'kan';
 import { invalReason } from './invalreason.ts';
-import { t as tx, locale } from './i18n.ts';
+import { t as tx, tn, locale } from './i18n.ts';
 import { euro, parseEuro } from './potmoney.ts';
 import { dayAfter } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
@@ -29,11 +29,13 @@ import { pairFields, pairOf, pairPath, type PairRes } from './gesprek.ts';
 import { onLive } from './live.ts';
 import { knowsHint } from './repertoire.ts';
 import { listOf } from './quorum.ts';
+import { runLabel } from './freedays.ts';
 
 interface Can { ok: boolean; code?: string; message?: string }
 interface Region { id: string; name: string }
 interface OptIn { instruments: string[]; last_minute: boolean; member: number; region: string }
-interface OptInRes { optin: OptIn; instruments: string[]; regions: Region[]; hats: { id: number; label: string }[]; can: Can; ask_max: number }
+interface FreeRange { id: number; from: string; to: string; busy: number }
+interface OptInRes { optin: OptIn; instruments: string[]; regions: Region[]; hats: { id: number; label: string }[]; can: Can; ask_max: number; free?: FreeRange[]; free_max?: number; free_days?: number }
 export interface Question {
   songs: number; fee?: number; load_in?: string; soundcheck?: string; set_start?: string; set_end?: string; curfew?: string;
   id: number; kind: 'invaller' | 'jam'; band: string; instrument: string; day: string; part: string; start?: string; event_kind?: string; place?: string;
@@ -94,6 +96,21 @@ input.ivtg:disabled{opacity:.45;cursor:not-allowed}
 .ivstate{display:inline-flex;gap:6px;align-items:center;font-weight:600;font-size:14px}
 .ivstate.kan{color:#2b8a3e}.ivstate .ic{width:16px;height:16px}
 .ivfine{font-size:12px;color:var(--mut);line-height:1.4}
+/* Vrij voor invalwerk (E94) */
+.ivfree{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.ivfree h4{margin:0;font-size:14.5px;display:flex;gap:6px;align-items:center}.ivfree h4 .ic{color:var(--sup);width:16px;height:16px}
+.ivfreeform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px 10px;align-items:end}
+.ivfreeform label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--mut);min-width:0}
+.ivfreeform input{width:100%;min-width:0;min-height:44px;font-weight:400;color:var(--ink)}
+.ivfreeform button{min-height:44px}
+@media (max-width:520px){.ivfreeform{grid-template-columns:1fr 1fr}.ivfreeform button{grid-column:1/-1}}
+.ivfreelist{list-style:none;margin:0;padding:0;display:grid;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+.ivfreelist li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 6px 6px 12px;min-height:48px}
+.ivfreelist li+li{border-top:1px solid var(--line)}
+.ivfreelist li>span{display:grid;gap:1px;min-width:0}.ivfreelist b{font-weight:600;font-size:14px}
+.ivfreelist .small{color:var(--mut);font-size:12.5px}
+.ivfreelist button{min-width:44px;min-height:44px;border:0;background:none;color:var(--mut)}
+.ivfreeacts{display:flex;justify-content:flex-end}
 @media (max-width:520px){.ivq{grid-template-columns:1fr;padding:12px}.ivqdate{grid-auto-flow:column;gap:6px;justify-self:start;padding:4px 10px}.ivqdate b{font-size:16px}.ivqacts button{flex:1}}
 /* the planner slot */
 .ivslot{display:grid;gap:8px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
@@ -242,8 +259,10 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
     <div class="ivadd"><select id="ivAdd" aria-label="${esc(tx('firstsub.add'))}"${blocked ? ' disabled' : ''}><option value="">${rows.length ? tx('firstsub.more') : tx('firstsub.choose')}</option>${instOptions(res.instruments.filter(x => !shown.has(x)))}</select></div>
     <ul class="ivsws"><li><label class="ivsw${!any ? ' dim' : ''}"><span><b>${tx('firstsub.last')}</b><span class="small">${tx('firstsub.urgent')}</span></span>
       <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="${esc(tx('firstsub.lastLabel'))}"></label></li></ul>
+    ${freeHtml(res, any, blocked)}
     <p class="ivfine">${tx('firstsub.privacy', { max: res.ask_max })}</p>
   </section>`;
+  bindFree(el, cardInstruments);
   // From a moment card (moments.ts): /ik/muzikantkaart#invallerlijst lands here.
   if (location.hash === '#invallerlijst') { history.replaceState(null, '', location.pathname); requestAnimationFrame(() => document.getElementById('ivList')?.scrollIntoView({ block: 'start', behavior: 'smooth' })) }
   const save = async (next: Partial<OptIn>, msg: (o: OptIn) => string) => {
@@ -276,6 +295,72 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
     save({ instruments: insts, region: o.region || (document.getElementById('ivRegion') as HTMLSelectElement).value, last_minute: insts.length ? o.last_minute : false },
       () => on ? tx('firstsub.listed', { instrument: storedInstrument(inst) }) : insts.length ? tx('firstsub.removed', { instrument: storedInstrument(inst) }) : tx('firstsub.left'));
   };
+}
+
+// ---------- Vrij voor invalwerk (E94) ----------
+
+const localDay = (offset = 0) => {
+  const t = new Date();
+  t.setDate(t.getDate() + offset);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+};
+
+/** The dep's own free dates, under the list's switches: off by default,
+ *  locked until an instrument is on; each row says how many of its days a
+ *  band claimed (they do not show), never which band. */
+function freeHtml(res: OptInRes, on: boolean, blocked: boolean) {
+  const free = res.free ?? [], dis = !on || blocked ? ' disabled' : '';
+  const row = (r: FreeRange) => {
+    const label = runLabel(r, locale());
+    return `<li data-free="${r.id}"><span><b>${esc(label)}</b>${r.busy ? `<span class="small">${tn('firstsub.freeBusy', r.busy)}</span>` : ''}</span>
+      <button type="button" data-free-del="${r.id}" aria-label="${esc(tx('firstsub.freeRemove', { day: label }))}">${icon('x')}</button></li>`;
+  };
+  return `<div class="ivfree" id="ivFree">
+    <h4 id="ivFreeH">${icon('calendar')} ${tx('firstsub.freeH')}</h4>
+    <p class="ivlead">${tx('firstsub.freeLead')}</p>
+    ${!on && !blocked ? `<p class="ivnote" id="ivFreeOff">${icon('lock')}<span>${tx('firstsub.freeOff')}</span></p>` : ''}
+    <form class="ivfreeform" id="ivFreeForm" aria-labelledby="ivFreeH">
+      <label>${tx('firstsub.freeFrom')}<input type="date" name="from" id="ivFreeFrom" min="${localDay()}" max="${localDay(365)}" required${dis}></label>
+      <label>${tx('firstsub.freeTo')}<input type="date" name="to" id="ivFreeTo" min="${localDay()}" max="${localDay(365)}"${dis}></label>
+      <button class="pri" id="ivFreeAdd"${dis}>${icon('plus')} ${tx('firstsub.freeAdd')}</button>
+    </form>
+    ${free.length ? `<ul class="ivfreelist" id="ivFreeList" aria-labelledby="ivFreeH">${free.map(row).join('')}</ul>` : `<p class="small" id="ivFreeEmpty">${tx('firstsub.freeEmpty')}</p>`}
+    ${free.length > 1 ? `<div class="ivfreeacts"><button type="button" class="sm" id="ivFreeClear">${tx('firstsub.freeClear')}</button></div>` : ''}
+  </div>`;
+}
+
+function bindFree(el: HTMLElement, cardInstruments: string[]) {
+  const f = el.querySelector<HTMLFormElement>('#ivFreeForm');
+  if (!f) return;
+  const from = f.elements.namedItem('from') as HTMLInputElement, to = f.elements.namedItem('to') as HTMLInputElement;
+  from.onchange = () => { to.min = from.value || to.min; if (to.value && to.value < from.value) to.value = '' };
+  const redraw = (focus: string) => showOptIn(el, cardInstruments).then(() => document.getElementById(focus)?.focus({ preventScroll: true }));
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (!from.value) { from.focus(); return }
+    const btn = f.querySelector<HTMLButtonElement>('#ivFreeAdd')!;
+    btn.disabled = true;
+    const r = await api('POST', '/api/me/invaller/vrij', { from: from.value, to: to.value });
+    btn.disabled = false;
+    if (!r.ok) { toast(invalReason(r.j, tx('firstsub.saveFailed')), 5000, 'shake'); return }
+    toast(tx('firstsub.freeSaved'), 3500, 'nod');
+    redraw('ivFreeFrom');
+  };
+  el.querySelector<HTMLElement>('#ivFreeList')?.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-free-del]');
+    if (!b) return;
+    const r = await api('DELETE', `/api/me/invaller/vrij/${b.dataset.freeDel}`);
+    if (!r.ok) { toast(tx('firstsub.saveFailed'), 4000, 'shake'); return }
+    toast(tx('firstsub.freeRemoved'), 3500, 'nod');
+    redraw('ivFreeFrom');
+  });
+  const clear = el.querySelector<HTMLElement>('#ivFreeClear');
+  if (clear) clear.onclick = () => arm(clear, tx('firstsub.freeClearAsk'), async () => {
+    const r = await api('DELETE', '/api/me/invaller/vrij');
+    if (!r.ok) { toast(tx('firstsub.saveFailed'), 4000, 'shake'); return }
+    toast(tx('firstsub.freeCleared'), 3500, 'nod');
+    redraw('ivFreeFrom');
+  });
 }
 
 // ---------- the planner: Invaller zoeken on an event ----------

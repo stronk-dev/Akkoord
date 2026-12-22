@@ -315,7 +315,7 @@ vertrekkend lid (R7), invaller looking for work (R5).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Bij een band komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page or band chip → *Bij een band komen*; the link `/i/{code}`; Ik → *Uitnodigen* |
-| 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Nummers die ik ken*, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart → *Gevonden worden* (the page's first tab); Scene → Prikbord |
+| 2. Gevonden worden | The Muzikantkaart, the invallerlijst and the days you are free for dep work (E94), *Nummers die ik ken*, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart → *Gevonden worden* (the page's first tab); Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou; while a question waits, the Muzikantkaart has one line pointing there, never a second answer place |
 | 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Live, *Iets uitbrengen*, posts, videos and the public profile in Muzikantkaart → *Eigen werk* → *Mijn berichten* · `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
@@ -330,7 +330,7 @@ Accounts koppelen* for both shared and separate bands.
 
 - **5.1 Bij een band komen** · `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`
 - **5.2 Gevonden worden** · `nob-card`, `nob-card-delete`, `nob-prikbord`, `nob-invallerlijst`,
-  `lid-musician`, `lid-card-instrument`
+  `dep-vrij`, `lid-musician`, `lid-card-instrument`
 - **5.3 Gevraagd worden** · `nob-contact`, `nob-koffie`, `nob-replies`, `nob-asked`, `leider-ask-card`
 - **5.4 Eigen werk** · `nob-channel`, `nob-own-recordings`, `nob-live-uitgave`, `lid-own-recording`
 - **5.5 Meerdere bands** · `two-week`, `two-clash`, `two-answer`, `two-switch`, `two-roles`,
@@ -6816,6 +6816,22 @@ and the relevant group.
   the fine print (8 per question, 3 dates per band per week, nothing kept).
   Each switch saves at once with a toast. Probation: the
   switches are locked with the reason on top.
+- **Vrij voor invalwerk** (E94). Under *Ook last-minute* in the same card: a
+  small heading with a calendar icon, one lead line (bands on this server see
+  only these days; a band asking for such a day asks you first; a day one of
+  your bands claims drops off, nobody sees why or which band; off by
+  default), *Van* / *Tot en met (optioneel)* / *Toevoegen* in one row (on a
+  phone the two dates share a row and *Toevoegen* takes the width), then the
+  rows soonest first ("za 9 jan", "vr 15 jan – zo 17 jan", with "1 dag bezet:
+  die zien bands niet" under it when it applies) with a quiet × each, and
+  *Alles weghalen* (armed) from two rows. Until an instrument is on: the
+  fields are disabled and a note says to switch one on first. Searchers (a
+  lid) see "Vrij voor invalwerk: …" on the card (first four runs, then "+2"),
+  a *Vrij op* date in the Muzikanten filters (only when a card has days; not
+  remembered), and in *Vragen om in te vallen* the gig on such a day is picked
+  and says "vrij voor invalwerk". Taps: the dep 3 at 1440 (Ik, Muzikantkaart,
+  Toevoegen), 4 at 390 (avatar, Ik, Muzikantkaart, Toevoegen), reach
+  `dep-vrij`; the searcher 3 to a filtered list (Scene, Muzikanten, the date).
 - **The question.** In Scene → Voor jou, one card per open
   question: a date block, the kicker (*Invalvraag*, *Invallerlijn ·
   vanavond* in the accent colour, or *Jam-oproep*), "Kan jij op za 26 dec?"

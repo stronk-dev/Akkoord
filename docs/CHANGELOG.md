@@ -23,6 +23,12 @@ What bands see in the app is not listed here.
   `DELETE /api/me/aantekeningen/{id}` (`?kind=note|ink&i=&at=` for one item) and
   `POST /api/me/aantekeningen/{id}/terug`; page `/ik/aantekeningen`; `notes_kept` in
   `GET /api/me/overzicht`. Kept notes gain `nth` (which appearance of the section). No migration.
+- Vrij voor invalwerk (E94): migration `invaller_free` (one row per range of days a person on the invallerlijst
+  marked free; provisional number 0228, renumbered at integration). Routes `POST /api/me/invaller/vrij`
+  `{from, to?}`, `DELETE /api/me/invaller/vrij/{id}` and `DELETE /api/me/invaller/vrij`; `GET /api/me/invaller`
+  adds `free`. `PublicCard.free` carries the marked days still free in all the holder's bands, only for a lid
+  viewer or the holder; Invaller zoeken asks people who marked the date first. In the personal export
+  (`invallen.json` → `vrij`), deleted with the account, past ranges swept.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

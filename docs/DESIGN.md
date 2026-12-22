@@ -3562,6 +3562,28 @@ last-minute (binnen 48 uur)*, and with more than one band "Je reageert als"
 accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
+**Vrij voor invalwerk** (E94; band leader's decision C21, 22 Dec 2026). Under
+the switches the person marks days or ranges free for dep work (*Van*, *Tot en
+met*, *Toevoegen*; × removes a row at once, *Alles weghalen* all). Off by
+default (`invaller_free`, one row per range, touching ranges merged; at most
+24 rows of at most 62 days, no further than a year ahead). A lid of any band
+(the tier that may ask) sees on the Muzikantkaart, in the musician list
+(`/scene/muzikanten`) and on the musician's page, "Vrij voor invalwerk: za 9 jan · vr 15 jan – zo 17
+jan" and can filter Muzikanten by *Vrij op* a date (never remembered); the
+person sees it on their own card. Shown are only the marked days from today
+to 120 days ahead that are free in **both** day parts across all their bands
+(`FreeOn`), while they are on the list (an instrument on), not frozen, not in
+memoriam, with no person or band block either way. A day a band claims drops
+off by itself and nothing says why: no *bezet*, no band. The person sees per
+row how many of its days dropped off ("1 dag bezet: die zien bands niet").
+Switching the list off hides the days and keeps them; rows whose last day
+passed are swept. *Vragen om in te vallen* pre-selects the band's gig on such
+a day and marks it; Invaller zoeken asks the people who marked the date first
+(after a card's person, random among themselves; nobody learns the order).
+In the personal export (`invallen.json`, `vrij`); deleted with the account.
+No requests board, ratings or fees (SOCIAL rules). Code: `store/invallerfree.go`,
+`server/invallerfree.go`, `web/src/app/freedays.ts`.
+
 **Asking (planner).** On a *bevestigd* optreden or repetitie, today or later,
 a lid of a band at least 14 days old (and off probation) taps
 *Invaller zoeken* under the event card (an invaller does not ask or pick on
