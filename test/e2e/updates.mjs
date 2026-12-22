@@ -187,6 +187,19 @@ async function oneBox(p, account, from, until) {
   // container's database gets a folder of its own, the builds another.
   const job = dirname(db);
   const tmp = mkdtempSync(join(job, 'box-'));
+  // On a failure the runner keeps only lines that start with FAIL or Error:
+  // the helper's and the engine's last lines, once.
+  let dumped = false;
+  const check = (ok, msg, extra) => {
+    checkScript(ok, msg, extra);
+    if (ok || dumped) return;
+    dumped = true;
+    for (const f of ['helper.log', 'engine.log']) {
+      let lines = [];
+      try { lines = readFileSync(join(tmp, f), 'utf8').trim().split('\n').slice(f === 'helper.log' ? -15 : -6) } catch {}
+      for (const l of lines) console.log(`Error: ${f} ${l.slice(0, 220)}`);
+    }
+  };
   const [running, next, broken] = ['v2031.02.01', 'v2031.02.02', 'v2031.02.03'];
   const stamp = v => '-X github.com/stronk-dev/akkoord/internal/version.Version=' + v;
   const notes = join(tmp, 'adminnotes.md');
@@ -238,19 +251,6 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   helper.stdout.pipe(hlog); helper.stderr.pipe(hlog);
   box.close = async () => { helper.kill(); await engine.close(); hlog.end(); elog.end(); rmSync(usb, { recursive: true, force: true }) };
   const tail = () => { try { return readFileSync(join(tmp, 'helper.log'), 'utf8').split('\n').slice(-8).join('\n') } catch { return '' } };
-  // On a failure the runner keeps only lines that start with FAIL or Error:
-  // the helper's and the engine's last lines, once.
-  let dumped = false;
-  const check = (ok, msg, extra) => {
-    checkScript(ok, msg, extra);
-    if (ok || dumped) return;
-    dumped = true;
-    for (const f of ['helper.log', 'engine.log']) {
-      let lines = [];
-      try { lines = readFileSync(join(tmp, f), 'utf8').trim().split('\n').slice(f === 'helper.log' ? -15 : -6) } catch {}
-      for (const l of lines) console.log(`Error: ${f} ${l.slice(0, 220)}`);
-    }
-  };
   const card = sel => `#admUpdates ${sel}`;
   const api = () => p.ev(`return (await fetch('/api/admin/update')).json()`);
   const yes = () => p.click(dialog + ' .pri');
