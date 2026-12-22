@@ -523,6 +523,7 @@ async function keyboard(p, role, surface, path, config, focusable) {
   const w = await tabWalk(p);
   const base = { role, surface: surface.id, path, config };
   if (w.stops && w.ring === 0) report({ ...base, type: 'no-focus-ring', detail: `none of ${w.stops} focused elements shows a focus ring` });
+  if (w.untabbable.length) report({ ...base, type: 'keyboard-unreached', detail: `out of the Tab order (tabindex -1, no arrow-key widget): ${w.untabbable.slice(0, 8).join(', ')}${w.untabbable.length > 8 ? ` and ${w.untabbable.length - 8} more` : ''}` });
   if (w.missed.length || w.end === 'stuck') report({ ...base, type: 'keyboard-unreached', detail: `Tab reached ${w.reached} of ${w.expected} stops in the view (${w.stops} in all, ${w.end})${w.missed.length ? ': missed ' + w.missed.slice(0, 8).join(', ') + (w.missed.length > 8 ? ` and ${w.missed.length - 8} more` : '') : ''}${w.end === 'stuck' ? ': focus stays inside one control' : ''}` });
 }
 

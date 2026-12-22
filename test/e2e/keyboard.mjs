@@ -23,6 +23,7 @@ async function walk(p, name, opts = {}) {
   const w = await tabWalk(p, opts);
   check(w.expected >= (opts.min ?? 3), `${name}: the walk finds the page's controls (${w.expected} stops expected)`, w);
   check(w.missed.length === 0, `${name}: Tab reaches all ${w.expected} stops (${w.stops} in all, ${w.inner} inside fields, ${w.end})`, { missed: w.missed, order: w.order });
+  check(w.untabbable.length === 0, `${name}: no control is taken out of the Tab order outside a widget with arrow keys`, w.untabbable);
   check(w.end === 'wrapped', `${name}: focus comes back to the start after the last control, no trap`, { end: w.end, order: w.order.slice(-6) });
   if (opts.inner) check(w.inner > 0, `${name}: the date and time fields are passed through part by part`, { inner: w.inner });
   return w;

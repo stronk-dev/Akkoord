@@ -34,6 +34,13 @@ for(const e of cand){
   out.push({k:e.dataset.kw,d:desc(e),inScope});
 }
 for(const o of out)if(o.g){o.keys=groups.get(o.g)}
+// Controls taken out of the Tab order (tabindex="-1") outside a composite
+// widget whose arrow keys reach them, and outside an aria-hidden honeypot.
+for(const e of document.querySelectorAll('a[href],button,input,select,textarea,summary')){
+  if(e.type==='hidden'||e.type==='radio'||!shown(e)||e.matches(':disabled')||e.tabIndex>=0)continue;
+  if(e.closest('[role=tablist],[role=menu],[role=menubar],[role=radiogroup],[role=listbox],[role=toolbar],[role=grid],[role=tree],[aria-hidden=true],dialog:not([open])'))continue;
+  out.push({k:'',d:desc(e)+' (tabindex -1)',inScope:scope.contains(e),untabbable:true});
+}
 return out;`;
 
 const FOCUSED = String.raw`
@@ -52,11 +59,14 @@ const key = async (p, k, code, vk, shift) => {
 // tabWalk(p, { scope }) → { expected, reached, missed, stops, inner, ring, end }
 //   expected: the stops Tab should reach in the scope (default the active view)
 //   missed:   those it never reached, described
+//   untabbable: controls in the scope that tabindex=-1 keeps out of Tab
+//             outside a widget with arrow keys (a tablist, a menu, …)
 //   stops:    distinct elements focused, inner: repeats inside one control
 //   end:      'wrapped' (focus came back), 'cap' (still moving) or 'lost'
 export async function tabWalk(p, opts = {}) {
   const expected = await p.ev(KEYWALK_EXPECT(opts.scope));
-  const want = expected.filter(e => e.inScope);
+  const want = expected.filter(e => e.inScope && !e.untabbable);
+  const untabbable = expected.filter(e => e.inScope && e.untabbable).map(e => e.d);
   await p.ev(`document.activeElement?.blur();window.scrollTo(0,0)`).catch(() => {});
   const seen = new Set(), order = []; let prev = '', inner = 0, run = 0, nulls = 0, ring = 0, end = 'cap';
   const cap = Math.min(400, expected.length * 2 + 30);
@@ -72,5 +82,5 @@ export async function tabWalk(p, opts = {}) {
   }
   const hit = e => e.keys ? e.keys.some(k => seen.has(k)) : seen.has(e.k);
   const missed = want.filter(e => !hit(e)).map(e => e.d);
-  return { expected: want.length, reached: want.length - missed.length, missed, stops: seen.size, inner, ring, end, order };
+  return { expected: want.length, reached: want.length - missed.length, missed, untabbable, stops: seen.size, inner, ring, end, order };
 }
