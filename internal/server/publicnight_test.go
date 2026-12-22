@@ -94,6 +94,20 @@ func TestPublicNightPage(t *testing.T) {
 		t.Fatalf("english page:\n%s", en)
 	}
 
+	// The place's name and Luisteren in the footer, in the visitor's language (P0-45); the header links the agenda.
+	if err := st.SetPublicHouse(ctx, store.Actor{}, store.PublicHouse{Name: "Poppodium De Kelder"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPublicDiscover(ctx, store.Actor{}, true); err != nil {
+		t.Fatal(err)
+	}
+	_, nl, _ := pubGet(t, ts.URL+path, map[string]string{"Accept-Language": "nl"})
+	_, en, _ = pubGet(t, ts.URL+path, map[string]string{"Accept-Language": "en"})
+	if !strings.Contains(nl, `id="doorHouse">Poppodium De Kelder`) || !strings.Contains(nl, `href="/luisteren" id="doorListen">Luisteren`) ||
+		!strings.Contains(en, `href="/luisteren" id="doorListen">Listen`) || strings.Contains(nl, `id="doorAgenda"`) {
+		t.Fatalf("night page footer:\n%s", nl)
+	}
+
 	// The preview card: a 1200×630 JPEG.
 	code, img, hdr := pubGet(t, ts.URL+path+"/og.jpg", nil)
 	if code != 200 || hdr.Get("Content-Type") != "image/jpeg" {
