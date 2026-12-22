@@ -596,7 +596,7 @@ async function measure(page, lang, name, selector) {
     return document.documentElement.lang === '${lang}' && innerWidth === 390 &&
       target?.offsetWidth > 0 && target.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
       pane.innerText.trim().length > 0`, 15000); // Beheer loads its overview first: slow under a full run
-  check(ready, `${lang}: ${name} has a rendered pane at 390`, { selector, control, path: await page.ev(`return location.pathname`), shown: await page.ev(`return (document.querySelector('.view.active')?.innerText||'').slice(0,300)`) });
+  check(ready, `${lang}: ${name} has a rendered pane at 390`, { selector, control, path: await page.ev(`return location.pathname`), state: await page.ev(`const pane=${root}, target=${target};return {lang:document.documentElement.lang, iw:innerWidth, w:target?.offsetWidth, vis:target?.checkVisibility({visibilityProperty:true,opacityProperty:true}), op:target&&getComputedStyle(target).opacity, vi:target&&getComputedStyle(target).visibility, n:document.querySelectorAll(${JSON.stringify(control||selector)}).length}`), shown: await page.ev(`return (document.querySelector('.view.active')?.innerText||'').slice(0,120)`) });
   if (!ready) {
     await shot(page, `${lang}-${name}-missing-390`);
     return;
