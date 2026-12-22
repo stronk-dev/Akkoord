@@ -1,9 +1,9 @@
 // Chapter 6 · De set en het podium (I20 design §3): a setlist, its order and keys,
 // Podium, Samen, paper and a Lesbrief. The band's own first set, or the example
 // "Voorbeeld: Café" in an empty band.
-import { $, nav } from '../core.ts';
+import { $ } from '../core.ts';
 import { register } from '../tourbook.ts';
-import { forget, pick, tapped } from './music.ts';
+import { forget, pick, settle, tapped } from './music.ts';
 
 const set = () => '/setlijsten/' + pick.set;
 
@@ -24,5 +24,6 @@ register({
     { anchor: 'samen', route: set, kind: 'kijk', title: 'tour.set4Title', lead: 'tour.set4Lead', text: 'tour.set4Text' },
     { anchor: 'set-more', route: set, kind: 'kijk', title: 'tour.set5Title', lead: 'tour.set5Lead', text: 'tour.set5Text' },
   ],
-  end: { label: 'tour.setReal', run: async () => { nav('/setlijsten'); for (let i = 0; i < 30 && !$('lNew')?.offsetWidth; i++) await new Promise(r => setTimeout(r, 100)); $('lNew')?.click() } },
+  // Nu echt: Nieuwe setlijst, ready to press (pressing it makes the set at once, so the person does).
+  end: { label: 'tour.setReal', run: () => settle('/setlijsten', 'lNew') },
 });

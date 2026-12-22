@@ -9,7 +9,7 @@
 // says so. The sound (leader's answer to §10 question 2): only Kortjakje and Oh
 // Susanna, public domain, from this server's own file, softly, only after the
 // person's tap, and it stops with the step.
-import { api, app } from '../core.ts';
+import { api, app, nav } from '../core.ts';
 import { anchors, hooks } from '../tourbook.ts';
 import { EX } from '../tourmockdata.ts';
 
@@ -43,7 +43,8 @@ hooks.begin.push(async c => {
   // A suggestion: the band's own when there is one, else the example (the page of an example is
   // answered by the layer, never by the server, beside the band's real list).
   pick.suggestion = songs.find(s => s.status === 'suggestie' && !isExample(s.id))?.id ?? (c.mock?.length ? EX.lantaarn : 0);
-  if (c.id === 'set') pick.set = (await list<Row>('/api/setlists'))[0]?.id ?? 0;
+  // A set with songs (Podium needs one); an empty set of the band only when it has no other.
+  if (c.id === 'set') { const sets = await list<Row & { items?: unknown[] }>('/api/setlists'); pick.set = (sets.find(s => s.items?.length) ?? sets[0])?.id ?? 0 }
   if (c.id === 'opnemen') {
     const recs = await list<Row>('/api/recordings');
     // The take that plays (7.3, 7.4): Oh Susanna among the examples, else the band's own first take or session.
@@ -54,6 +55,18 @@ hooks.end.push(c => {
   if (!MUSIC.has(c.id)) return;
   running = ''; taps = []; quiet();
 });
+
+/** Nu echt: go to the place, wait until its control is drawn and stays, then focus or press it. */
+export async function settle(path: string, id: string, press = false) {
+  nav(path);
+  const ready = () => { const e = document.getElementById(id); return e && e.offsetWidth && e.closest('.view.active') ? e : null };
+  let e: HTMLElement | null = null;
+  for (let k = 0; k < 50 && !(e = ready()); k++) await new Promise(r => setTimeout(r, 100));
+  await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+  e = ready();
+  if (!e) return;
+  if (press) e.click(); else e.focus();
+}
 
 // ---------- taps: what a probeer step waits for ----------
 let taps: Element[] = [];

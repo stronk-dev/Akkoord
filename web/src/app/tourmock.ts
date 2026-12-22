@@ -200,6 +200,8 @@ function localWrite(path: string, method: string, body: BodyInit | null): Respon
   let r: RegExpExecArray | null;
   // Transposing for yourself (3.3): the view is the person's own and changes only on screen.
   if (method === 'PUT' && /^\/api\/songs\/\d+\/myview$/.test(path)) return json({ semis: 0, capo: null, ...b });
+  // The account's settings follow the device's (prefs.ts): what changed during a chapter is in the shadow storage and dropped with it.
+  if (method === 'PUT' && path === '/api/me/settings') return json({ rev: b.rev ?? 0, settings: b.settings ?? {} });
   // Where this page is (live presence): during a chapter nothing is told to the band, and nothing is refused.
   if (method === 'POST' && path === '/api/live') return new Response(null, { status: 204, headers: { 'X-Akkoord-Example': '1' } });
   // Opening an example set says it was seen: nothing to tell anyone.
@@ -217,6 +219,18 @@ function localWrite(path: string, method: string, body: BodyInit | null): Respon
     return json(th);
   }
   return null;
+}
+
+/** A reaction on the band's own suggestion during a chapter (5.2): shown on the card, never sent. */
+async function localVote(realFetch: typeof fetch, url: URL, body: BodyInit | null): Promise<Response> {
+  let b: { choice?: string } = {};
+  try { b = typeof body === 'string' ? JSON.parse(body) : {} } catch { /* not JSON */ }
+  const r = await realFetch(url.href.replace(/\/vote$/, ''), { headers: { 'X-Akkoord-Client': '1' } }).catch(() => null);
+  if (!r?.ok || !app.me || typeof b.choice !== 'string') return refuse(url.pathname);
+  const th = await r.json(), me = app.me.id;
+  th.votes = [...(th.votes ?? []).filter((v: { member: number }) => v.member !== me), { member: me, name: app.me.name, choice: b.choice }];
+  th.waiting = (th.waiting ?? []).filter((v: { member: number }) => v.member !== me);
+  return json(th);
 }
 
 function becameReal(n: MockNeed) {
@@ -240,6 +254,8 @@ function install() {
       if (ALLOW.some(re => re.test(path)) && !EXAMPLE_ID.test(url.href)) return realFetch(input, init);
       // A try on an example answers here, as the real screen would, and nothing leaves the page.
       // Your own view of a sheet and a set seen are answered in the page for a real song too (nothing is saved in a chapter).
+      const vote = /^\/api\/threads\/(\d+)\/vote$/.exec(path);
+      if (method === 'POST' && vote && +vote[1] !== EX.suggestion) return localVote(realFetch, url, init?.body ?? null);
       return localWrite(path, method, init?.body ?? null) || refuse(path);
     }
     if (url.origin !== location.origin) return realFetch(input, init);
@@ -360,6 +376,8 @@ function css() {
 .vbframe h3{margin:2px 0 4px;font-size:13px;color:var(--mut);text-transform:none}
 .vbframe ul{margin:0;padding:0;list-style:none}
 #vbStrip{position:sticky;top:0;z-index:30;padding:8px 14px;background:var(--card);border-bottom:1px dashed var(--mut);color:var(--ink);font-size:14px;line-height:1.35}
+/* On a desk the shell is a grid (rail and page): the strip floats over the page's foot instead of taking a cell of the rail. */
+@media(min-width:701px){#vbStrip{position:fixed;top:auto;left:100px;bottom:12px;max-width:min(440px,calc(100vw - 120px));z-index:960;border:1px dashed var(--mut);border-radius:10px;box-shadow:0 6px 20px #0002}}
 `;
   document.head.append(s);
 }

@@ -22,7 +22,7 @@ const origin = new URL(base).origin;
 // What each probeer step taps, by chapter and step index (the real controls, rule 5).
 const TRY = {
   liedjes: { 1: ['#vSongs.active #sAdd'] },
-  liedblad: { 1: ['#vSongs.active #sLinks [data-play]'], 2: ['#vSongs.active #sUp', '#vSongs.active #sUp'] },
+  liedblad: { 1: ['#vSongs.active #sLinks [data-play]'], 2: ['#vSongs.active #sUp'] },
   oefenen: { 1: ['MORE', '.pop [data-a=practice]'], 2: ['#vPrac.active [data-tab=wissels]'] },
   kiezen: { 1: ['#vSongs.active [data-kz-vote]'] },
   set: { 1: ['#vSets.active .slotKey[data-a=keyopen]'], 2: ['#vSets.active [data-a=playall]'] },
@@ -34,8 +34,8 @@ const REAL = {
   liedblad: `location.pathname.endsWith('/liedjes')&&!!document.querySelector('#vSongs.active #sList')`,
   oefenen: `document.activeElement?.id==='prAddQ'`,
   kiezen: `!!document.querySelector('dialog[open]')`,
-  set: `/\\/setlijsten\\/\\d+$/.test(location.pathname)&&document.activeElement?.id==='lName'`,
-  opnemen: `!!document.querySelector('dialog[open], .pop')&&location.pathname.endsWith('/opnames')`,
+  set: `location.pathname.endsWith('/setlijsten')&&document.activeElement?.id==='lNew'`,
+  opnemen: `location.pathname.endsWith('/opnames')&&!!document.querySelector('#vRec.active #rForm')`,
 };
 const ORDER = ['liedjes', 'liedblad', 'oefenen', 'kiezen', 'set', 'opnemen'];
 
@@ -139,7 +139,7 @@ async function chapter(p, id, w, band) {
     const ok = await p.until(`return document.readyState==='complete'&&!document.querySelector('#appTour')&&!document.querySelector('.vbchip,#vbStrip,[data-vb-frame]')&&document.body.dataset.ready==='1'&&(${REAL[id]})`, 15000);
     check(!!ok, `${tag}: Nu echt opens the real action, no example left`, ok ? undefined : await p.ev(`return [location.pathname,document.activeElement?.id,!!document.querySelector('#appTour'),document.querySelectorAll('.vbchip,#vbStrip').length,[...document.querySelectorAll('dialog[open]')].map(d=>d.id)]`));
     if (shots) await p.shot(`${shots}/muziek-${band}-${w}-${id}-echt.png`);
-    // Close what it opened; a new set stays (that action is real).
+    // Close what it opened.
     await p.ev(`for(const d of document.querySelectorAll('dialog[open]'))d.close();document.querySelector('.pop')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   } else {
     check(band === 'leeg' && id === 'liedblad', `${tag}: the end offers Nu echt`);
@@ -147,7 +147,7 @@ async function chapter(p, id, w, band) {
     await p.until(`return !document.querySelector('#appTour')`, 8000);
   }
   await sleep(500);
-  // After the chapter the app is itself again (Nu echt may write, presence resumes): only no example and no other host.
+  // After the chapter the app is itself again (presence resumes): only no example and no other host.
   const bad = [...wrong(from, band === 'vol', to),
     ...reqs.slice(to).filter(r => /9007199254740\d{3}/.test(r.url) || !/^(data|blob):/.test(r.url) && new URL(r.url).origin !== origin).map(r => 'after: ' + r.method + ' ' + r.url)];
   check(!bad.length, `${tag}: the network stays silent (no write but the tour's own, no example id, no other host, no media but the tour's sound)`, bad.slice(0, 8));
