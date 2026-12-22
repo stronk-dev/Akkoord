@@ -10,7 +10,11 @@ const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',db,q],{encoding:'utf
 const call=(p,method,path,body)=>p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});
   const j=await r.json().catch(()=>null);return {status:r.status,j}`);
 const shot=async(p,name,w)=>{if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/kijklink-${name}-${w}.png`)};
-const fits=p=>p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('button:not([hidden]),a.btn')].filter(el=>el.offsetWidth).every(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=44})`);
+// Within the page, or within the open sheet: no sideways scroll, every
+// visible control inside the screen and at least 44 px tall.
+const fits=(p,scope='body')=>p.ev(`const root=document.querySelector(${JSON.stringify(scope)});const bad=[...root.querySelectorAll('button,a.btn,input:not([type=radio]):not([type=hidden])')].filter(el=>el.offsetWidth&&!el.closest('[hidden]')).filter(el=>{const r=el.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1||r.height<44}).map(el=>(el.textContent||el.name||'').trim().slice(0,30));
+  return document.documentElement.scrollWidth<=innerWidth+1&&root.scrollWidth<=root.clientWidth+1&&!bad.length||bad`);
+const fitsOk=async(p,scope)=>(await fits(p,scope))===true;
 const PRIVATE=['Kelderzaal','Besloten notitie','Oma en opa','Noor'];
 const leaks=p=>p.ev(`const t=document.body.innerText;return ${JSON.stringify(PRIVATE)}.filter(w=>t.includes(w))`);
 const WHATSAPP='WhatsApp/2.23.20.0 A';
@@ -50,7 +54,8 @@ try{
     check(await lid.until(`return window.__shared.length===1&&window.__shared[0]===${JSON.stringify(url)}`,3000),w+' Delen hands the kijklink to the share sheet');
     check(await lid.until(`return [...document.querySelectorAll('dialog.bc [data-kijk-list] li')].some(li=>li.textContent.includes('Oma en opa ${w}')&&li.textContent.includes('Noor')&&li.querySelector('[data-kijk-revoke]'))`,4000),w+' the list names it, who made it, until when, and Intrekken');
     check(await lid.ev(`return !document.querySelector('dialog.bc [data-kijk-list]').textContent.includes(${JSON.stringify(made.at(-1).slice(8))})`),w+' the list never shows the link again');
-    check(await fits(lid),w+' the kijklink sheet fits');
+    const sheetFit=await fits(lid,'dialog.bc');
+    check(sheetFit===true,w+' the kijklink sheet fits',sheetFit);
     await shot(lid,'made',w);
     await lid.click('dialog.bc [data-kijk-done]');
     await lid.ev(`document.querySelector('dialog.bc')?.close()`);
@@ -63,7 +68,7 @@ try{
     await fam.go(link);
     check(await fam.until(`return !!document.querySelector('[data-countdown]')?.textContent.includes('23:59')&&!!document.querySelector('[data-kijk]')&&!!document.querySelector('a[data-ics]')&&document.body.innerText.includes('Geen account nodig')`,6000),w+' Komend with the countdown, Zet in mijn agenda and no account needed');
     check(!(await leaks(fam)).length&&await fam.ev(`return !document.querySelector('[data-signin],[data-follow],[data-share]')`),w+' no venue, notes, label or names, and no follow or share for family',await leaks(fam));
-    check(await fits(fam),w+' the poster fits');
+    check(await fitsOk(fam),w+' the poster fits',await fits(fam));
     await shot(fam,'poster',w);
   }
   const preview=await (await fetch(base+link,{headers:{'User-Agent':WHATSAPP,'Accept-Language':'*'}})).text();
@@ -83,7 +88,7 @@ try{
     await fam.click('#watch');
     check(await fam.until(`return window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&document.querySelector('video').srcObject?.active`,9000),w+' family watch the band’s stream without an account');
     check(await fam.until(`return !!document.querySelector('[data-quality]')?.offsetWidth`,5000),w+' Kwaliteit with Alleen geluid');
-    check(await fits(fam)&&!(await leaks(fam)).length,w+' the player fits and shows nothing private');
+    check(await fitsOk(fam)&&!(await leaks(fam)).length,w+' the player fits and shows nothing private',await fits(fam));
     await shot(fam,'live',w);
   }
   check((await call(lid,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Welkom familie'})).status===200,'the band writes in the chat');
@@ -104,7 +109,7 @@ try{
   for(const [w,h] of [[390,844],[1440,900]]){
     await late.size(w,h);
     await late.go(made[1]);
-    check(await late.until(`return document.body.innerText.includes('Vraag de band om een nieuwe')&&!document.querySelector('#watch:not([hidden])')`,5000)&&!(await leaks(late)).length&&await fits(late),w+' the revoked page asks for a new link, without the band’s details');
+    check(await late.until(`return document.body.innerText.includes('Vraag de band om een nieuwe')&&!document.querySelector('#watch')?.offsetWidth&&!document.body.innerText.includes('De Wolven')`,5000)&&!(await leaks(late)).length&&await fitsOk(late),w+' the revoked page asks for a new link, without the band’s details',await fits(late));
     await shot(late,'revoked',w);
   }
   check((await (await fetch(base+'/api/kijken/'+made[1].slice(8)+'/play?protocol=HLS',{method:'POST',headers:{'X-Akkoord':'1'}})).status)===404,'no new grant through a revoked link');
