@@ -148,7 +148,8 @@ try {
   await B.until(`return document.getElementById('padBtn')?.offsetWidth>0`);
   await B.click('#padBtn');
   check(await B.until(`const p=document.getElementById('pad'),r=p.getBoundingClientRect();return !p.hidden&&Math.round(r.bottom)>=innerHeight-1&&r.height<innerHeight*0.62&&r.height>innerHeight*0.4&&Math.round(r.width)===innerWidth`), '390: a sheet over the lower half');
-  check(await B.ev(`const p=document.getElementById('pad');return p.scrollWidth<=p.clientWidth+1&&[...p.querySelectorAll('button')].filter(b=>b.offsetWidth).every(b=>b.getBoundingClientRect().height>=32)`), '390: nothing sideways, tap targets fit');
+  const fit = await B.ev(`const p=document.getElementById('pad');return {sideways:p.scrollWidth-p.clientWidth,small:[...p.querySelectorAll('button')].filter(b=>b.offsetWidth&&b.getBoundingClientRect().height<32).map(b=>b.textContent.trim()+':'+Math.round(b.getBoundingClientRect().height))}`);
+  check(fit.sideways <= 1 && !fit.small.length, '390: nothing sideways, tap targets fit', fit);
   await shot(B, 'sheet-390');
   await B.click('#pad [data-pad-switch]');
   await B.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(i=>i.textContent.includes('Losse avond'))`);

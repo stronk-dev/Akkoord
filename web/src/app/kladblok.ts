@@ -581,7 +581,7 @@ const CSS = `
 .padLines .padW{font-size:12px;color:var(--mut);font-weight:600}
 .padLines .padQ{font-size:11px;color:var(--accent-text);font-weight:700}
 .padLines .padEmpty,.padEmpty{color:var(--mut);font-size:14px;border:0}
-.padActs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 2px 62px;width:100%}
+.padActs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 2px 62px;width:100%}.padActs button{min-height:40px}
 .padEdit{display:flex;gap:6px;flex:1;min-width:0}.padEdit input{flex:1;min-width:0;font-size:16px}
 #pad .padF{display:flex;gap:8px;padding:10px 14px 4px;border-top:1px solid var(--line)}
 #pad .padF input{flex:1;min-width:0;font-size:16px;border:1.5px solid var(--ink);border-radius:12px;padding:9px 12px;background:var(--bg);color:var(--ink);min-height:44px}
