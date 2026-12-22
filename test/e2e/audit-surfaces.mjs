@@ -80,8 +80,10 @@ const S = [
   ['overleg/home', '/overleg', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew'], { redirect: true }], // always lands on the Inbox
   ['overleg/inbox', '/overleg/inbox', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
   ['overleg/conv', '/overleg/{channel}', 'vTalk', FULLA, { own: 'A' }],
+  // Onderwerpen needs /api/threads: lid and invaller (other bands' lids reach their own).
   ['overleg/topics', '/overleg/onderwerpen', 'vTalk', FULL],
-  ['overleg/newspace', '/overleg/ruimte/nieuw', 'vTalk', FULL],
+  // Making a space needs beheer, a lid (tierrules.go); an invaller lands on the Inbox.
+  ['overleg/newspace', '/overleg/ruimte/nieuw', 'vTalk', FULL.filter(r => r !== 'invaller')],
   ['overleg/new', '/overleg/nieuw', 'vTalk', FULL],
   ['scene/voorjou', '/scene', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
   ['scene/luisteren', '/scene/luisteren', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
@@ -97,7 +99,7 @@ const S = [
   ['wacht', '/vandaag', 'vWait', ['wacht'], { only: ['wacht'] }], // every band path shows the waiting page
   // A signed-out join request sees its strip (the check number) at / and /band only.
   ['ticket', '/band', null, ['ticket'], { only: ['ticket'], mark: '#inbox:not([hidden]) #inbT .plate' }],
-  ['afscheid', '/afscheid', 'vBye', ['oudlid']],
+  ['afscheid', '/afscheid', 'vBye', ['oudlid']], // the others land on Vandaag
   ['beheer', '/beheer', 'vAdmin', ADMIN],
   ...['overzicht', 'toelaten', 'bewaken', 'inrichten', 'publiek', 'bands', 'plannen', 'mensen', 'moderatie', 'machines', 'logboek']
     .map(t => ['beheer/' + t, '/beheer?tab=' + t, 'vAdmin', ADMIN]),
