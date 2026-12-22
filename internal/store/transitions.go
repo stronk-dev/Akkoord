@@ -260,13 +260,16 @@ func (s *Store) CancelDeparture(ctx context.Context, ws, id int64) error {
 
 // Takeaway is what a leaver takes along: their ink of the songs they chose
 // "take" for (strokes anchored to section names; never the song's text) and
-// their werklijst notes. Song titles name them.
+// their werklijst notes. Song titles name them. Their own private ink and
+// own kanttekeningen always go along (OwnNotesLeft, ownnotes.go): nobody
+// else ever read them, so there is nothing to choose.
 type Takeaway struct {
 	Band      string         `json:"band"`
 	Member    string         `json:"member"`
 	At        int64          `json:"at"`
 	Ink       []TakeawayInk  `json:"ink"`
 	Werklijst []TakeawayWork `json:"werklijst"`
+	OwnNotesLeft
 }
 
 // TakeawayInk is one song's layer.
@@ -347,7 +350,12 @@ func (s *Store) takeaway(ctx context.Context, q queryer, ws, id int64) (Takeaway
 		}
 		t.Werklijst = append(t.Werklijst, it)
 	}
-	return t, rows.Err()
+	if err := rows.Err(); err != nil {
+		return t, err
+	}
+	rows.Close()
+	t.OwnNotesLeft, err = ownNotesOf(ctx, q, member)
+	return t, err
 }
 
 // FinishDeparture applies the choices and makes the member oud-lid:
@@ -417,6 +425,11 @@ func (s *Store) finishTx(ctx context.Context, tx *sql.Tx, ws, id, member int64, 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM ink WHERE song_id = ? AND layer = ?`, it.Song, member); err != nil {
 			return err
 		}
+	}
+	// Their own notes go with them first (in the takeaway and their own
+	// export), then leave the band.
+	if take.OwnNotesLeft, err = s.leaveOwnNotesTx(ctx, tx, member); err != nil {
+		return err
 	}
 	tb, _ := json.Marshal(take)
 	res, err := tx.ExecContext(ctx, `UPDATE departures SET done_at = ?, takeaway = ?, prev_tier = ? WHERE id = ? AND done_at IS NULL`, nowMS(), string(tb), tier, id)

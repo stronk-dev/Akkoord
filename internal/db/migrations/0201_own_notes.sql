@@ -40,11 +40,25 @@ CREATE TABLE margin_notes (
 CREATE INDEX margin_notes_song ON margin_notes(song_id, member_id);
 CREATE INDEX margin_notes_member ON margin_notes(member_id);
 
--- A membership that ends (Overdracht, account deletion, In memoriam) takes
--- its private notes along: nobody else may read them, and the old member
--- id can no longer.
-CREATE TRIGGER own_notes_end AFTER UPDATE OF tier, removed_at ON members
- WHEN new.tier = 'oud-lid' OR new.removed_at IS NOT NULL BEGIN
- DELETE FROM ink_private WHERE member_id = new.id;
- DELETE FROM margin_notes WHERE member_id = new.id;
-END;
+-- A membership that ends (Overdracht, an invaller's end, removal, account
+-- deletion, In memoriam) hands the person's own notes to them first: the
+-- store copies them into own_notes_left (their own export; a departure's
+-- takeaway too) and only then removes them from the band
+-- (store.leaveOwnNotesTx). Nobody else may read them.
+--
+-- own_notes_left: one membership's own notes as they were when it ended,
+--   kept for the person's own account (account_id) only. notes is JSON:
+--   eigen_inkt (song, title, strokes) and kanttekeningen (song, title,
+--   section name, rows of the revision, text); never a line of the song.
+--   member_id lets an In memoriam undo put them back. Account deletion
+--   removes the rows.
+CREATE TABLE own_notes_left (
+  id         INTEGER PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+  member_id  INTEGER NOT NULL,
+  band       TEXT NOT NULL,
+  left_at    INTEGER NOT NULL,
+  notes      TEXT NOT NULL CHECK (json_valid(notes))
+);
+CREATE INDEX own_notes_left_account ON own_notes_left(account_id);
+CREATE INDEX own_notes_left_member ON own_notes_left(member_id);

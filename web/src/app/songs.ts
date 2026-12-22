@@ -55,7 +55,7 @@ import { showGone, isGone } from './gone.ts';
 import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
-import { ownAttach, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
+import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
@@ -2945,7 +2945,7 @@ async function ownNotesPanel() {
   }
   await paint();
 }
-function doPrint() {
+async function doPrint() {
   render();
   const who = paperWho();
   asPerson(who, () => {
@@ -2955,6 +2955,9 @@ function doPrint() {
     $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, false)).html;
   });
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
+  // My own kanttekeningen go on my own paper with the pen (Meeprinten), never on someone else's.
+  const c = who || !inkPrintOn() ? null : pageOwnCtx();
+  await ownPrint($('print'), c ? [{ ctx: c, pages: [...$('print').querySelectorAll<HTMLElement>('.ak-page:not(.ak-cover)')] }] : [], !!who);
   print();
 }
 /** The bandmate Opmaak → Papier prints the open band song for (shown in its preview), else null. */
@@ -3414,6 +3417,11 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
   render(); // back to this device's open song (tuning etc.)
   asPerson(who, usePaperRule); // their paper size
   await inkPrintSongs(box, inked, who ? who.id : 'me');
+  const own = who || !inkPrintOn() ? [] : [...inked].flatMap(([id, pages]) => {
+    const e = songs.find(x => x.id === id), ctx = e && stageOwnCtx(e);
+    return ctx ? [{ ctx, pages }] : [];
+  });
+  await ownPrint(box, own, !!who);
   print();
 }
 /** The set's sheets into box (call inside asPerson for a bandmate); inked gets each song's pages. */

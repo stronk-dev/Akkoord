@@ -199,12 +199,30 @@ readers.
   with the caller's own rows; another member's id is not found; changes go
   to the author's pages only (`liveAudience`, and `margin` is a self-only
   topic). A private stroke is never relayed as a live preview; the pointer
-  stays a band gesture. Not in the band export, the Overdracht or its
-  takeaway, scat or share pages, or a print for someone else
-  (`inkPrintSongs(..., {forOther: true})`). The offline index stamps them
-  (`p:`, `m:`) in the author's index only. The personal export has them
-  (`eigen-aantekeningen.json`). A membership that ends (oud-lid, removed)
-  deletes them (trigger `own_notes_end`); a member merge moves them.
+  stays a band gesture. Not in the band export, the Overdracht's choices,
+  scat or share pages, or a print for someone else. The offline index stamps
+  them (`p:`, `m:`) in the author's index only. The personal export has them
+  (`eigen-aantekeningen.json`). A member merge moves them.
+- **Paper (leader, 22 Dec 2026).** With Meeprinten (*Pen* in Papier and the
+  set print dialog) on, my own paper carries my private strokes and my own
+  kanttekeningen, written out beside their lines (in the band's margin when
+  it is free, else just past the line's text; `ownPrint` in
+  `web/src/app/ownmargin.ts`), honouring *Eigen kanttekeningen tonen*. A
+  print for someone else (Voor wie, E33) never carries either: `ink.ts`
+  `layerFor(l, member)` passes only the band layer and that bandmate's own
+  *Mijn laag*, never the private layer (`-1`), and `ownPrint` draws nothing
+  while `core.ts` `standIn()` renders for a bandmate.
+- **When a membership ends (leader, 22 Dec 2026).** The person keeps their
+  own words: their notes are handed to them first, then removed from the
+  band (`store.leaveOwnNotesTx`). Overdracht (also an invaller's end date
+  and account deletion's farewell): into the leaver's takeaway
+  (`eigen_inkt`, `kanttekeningen`, with title and section name, never a
+  line; the Vertrek panel says so) and `own_notes_left`. A removal by a lid
+  and In memoriam: into `own_notes_left`, which the person's own export
+  lists under `na_vertrek`; an In memoriam undo puts them back. Account
+  deletion leaves nothing (own rows, `own_notes_left` and the takeaway's
+  copy). The invaller sweep hands over any left by another path
+  (`SweepOwnNotes`).
 - **Revisions (rule 4).** A band save never touches a note. The author's page
   places it on the new text when that is certain (`song/ownmargin.ts`: the
   bounds found unchanged by a line match in which a chord line counts by its

@@ -6570,8 +6570,17 @@ on **Alleen ik**.
   Lagen lists *Alleen ik — alleen jij ziet dit* and *Mijn laag — de band
   leest mee*. A private stroke has no live preview on anyone's screen;
   *Aanwijzen* stays a band gesture.
-- *Print.* My own print follows Meeprinten for my private ink; my own margin
-  notes stay off paper; a print for someone else carries the band's ink only.
+- *Print.* With *Pen* on in Papier or the set print dialog, my own paper
+  carries my private strokes and my own kanttekeningen, written out beside
+  their lines (the Pen row reads *de lagen die je toont en je eigen
+  kanttekeningen*). A print for someone else carries the band's ink and
+  their own *Mijn laag* (E33), never anyone's private strokes or own
+  kanttekeningen.
+- *Leaving.* Sanne leaves: the Vertrek panel says *Je eigen kanttekeningen
+  en je privé-pen gaan altijd mee in je download en je eigen export. Daarna
+  zijn ze uit de band.* Nothing to choose: nobody else ever read them. After
+  a removal by a lid or In memoriam they are in the person's own export
+  (*na_vertrek*); an undone In memoriam brings them back.
 
 ### The section panel
 

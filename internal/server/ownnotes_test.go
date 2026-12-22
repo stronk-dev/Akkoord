@@ -3,9 +3,12 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // Own margin notes and the private pen layer (P61 A/B/C): seen only by
@@ -171,11 +174,16 @@ func TestOwnNotesStayPrivate(t *testing.T) {
 		t.Fatalf("offline stamps: author %q, other %q", sa, sb)
 	}
 
-	// Leaving: the transfer never carries them, and they are gone after.
+	// Leaving: nothing to choose in the Overdracht (nobody else gets them); the
+	// leaver's own takeaway carries them (TestOwnNotesGoWithThePerson), and
+	// the band holds none after.
 	var d struct{ ID int64 }
 	want(t, a.do("POST", "/api/departures", map[string]any{}, &d), 200)
-	if _, raw, _ := a.raw("GET", "/api/departures/"+itoa(d.ID)+"/takeaway", nil, nil); bytes.Contains(raw, []byte(secret)) || bytes.Contains(raw, []byte("privA1")) {
-		t.Fatalf("the takeaway carries private material: %s", raw)
+	if _, raw, _ := a.raw("GET", "/api/departures/"+itoa(d.ID)+"/takeaway", nil, nil); !bytes.Contains(raw, []byte(secret)) || !bytes.Contains(raw, []byte("privA1")) {
+		t.Fatalf("the leaver's own takeaway lacks their own notes: %s", raw)
+	}
+	if code, raw, _ := b.raw("GET", "/api/departures/"+itoa(d.ID)+"/takeaway", nil, nil); code != 404 || bytes.Contains(raw, []byte(secret)) {
+		t.Fatalf("a bandmate reads the leaver's takeaway: %d %s", code, raw)
 	}
 	var dep struct{ Items []any }
 	b.do("GET", "/api/departures/"+itoa(d.ID), nil, &dep)
@@ -220,4 +228,99 @@ func TestPrivateInkAloneOnItsLayer(t *testing.T) {
 	}
 	// Signed out, nothing.
 	want(t, newClient(t, ts.URL).do("PUT", ink+"/private", map[string]any{"base": 0, "strokes": []any{}}, nil), 401)
+}
+
+// A membership that ends hands the person their own notes first (leader,
+// 22 Dec): the Overdracht's takeaway and their own export carry their
+// private ink and own kanttekeningen, then the band holds none of them. A
+// removal by a lid and In memoriam do the same; an undo puts them back;
+// deleting the account leaves nothing.
+func TestOwnNotesGoWithThePerson(t *testing.T) {
+	ts, st := setupWith(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	sa := joined(t, ts, st, ws, "Sanne")
+	rk := joined(t, ts, st, ws, "Rik")
+	lyric := "vlinderkoorts"
+	song := newSong(t, a, "Title: Haven\n\n[Couplet]\nC\n"+lyric+" in de straat\n\n[Refrein]\nG\nna na\n")
+	var doc struct{ Rev int64 }
+	want(t, a.do("GET", "/api/songs/"+itoa(song), nil, &doc), 200)
+	own := func(c *client, secret string) {
+		t.Helper()
+		want(t, c.do("PUT", "/api/ink/"+itoa(song)+"/private", map[string]any{"base": 0, "strokes": []any{inkStrokeOf("p-" + secret)}}, nil), 200)
+		want(t, c.do("POST", "/api/margin/"+itoa(song), map[string]any{"rev_id": doc.Rev, "from": 6, "to": 6, "whole": true, "text": secret}, nil), 200)
+	}
+	held := func(member int64) int {
+		var n int
+		st.DB.QueryRow(`SELECT (SELECT count(*) FROM ink_private WHERE member_id = ?) + (SELECT count(*) FROM margin_notes WHERE member_id = ?)`, member, member).Scan(&n)
+		return n
+	}
+	exported := func(acct int64) string {
+		t.Helper()
+		x, err := st.MyData(ctx, acct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(x.Docs["own_notes_left"])
+		return string(b)
+	}
+	own(sa, "sanne-eigen")
+	own(rk, "rik-eigen")
+	own(b, "bas-eigen")
+	sid, rid, bid := meID(sa), meID(rk), meID(b)
+	rAcct, bAcct := meAccount(t, rk), meAccount(t, b)
+
+	// 1. In memoriam: handed to Bas's own export and out of the band; his undo puts them back.
+	want(t, a.do("POST", "/api/memoriam", map[string]any{"member": bid}, nil), 200)
+	want(t, rk.do("POST", "/api/memoriam", map[string]any{"member": bid}, nil), 200)
+	if tierOf(t, b) != store.TierOudLid || held(bid) != 0 || !strings.Contains(exported(bAcct), "bas-eigen") {
+		t.Fatalf("in memoriam: tier %s, still in the band %d, export %s", tierOf(t, b), held(bid), exported(bAcct))
+	}
+	al := memoriamAlertOf(t, b)
+	want(t, b.do("POST", "/api/account/memoriam/"+itoa(al.ID)+"/undo", nil, nil), 200)
+	var mine []struct{ Text string }
+	want(t, b.do("GET", "/api/margin/"+itoa(song), nil, &mine), 200)
+	_, inkBody, _ := b.raw("GET", "/api/ink/"+itoa(song), nil, nil)
+	if len(mine) != 1 || mine[0].Text != "bas-eigen" || !strings.Contains(string(inkBody), "p-bas-eigen") || strings.Contains(exported(bAcct), "bas-eigen") {
+		t.Fatalf("undone: notes %+v, ink %s, export %s", mine, inkBody, exported(bAcct))
+	}
+
+	// 2. The Overdracht: the takeaway has them before and after, with the section, never a line.
+	var d depDoc
+	want(t, a.do("POST", "/api/departures", map[string]any{"member": sid}, &d), 200)
+	_, pre, _ := sa.raw("GET", "/api/departures/"+itoa(d.ID)+"/takeaway", nil, nil)
+	var tk struct {
+		Notes []struct{ Text, Section string } `json:"kanttekeningen"`
+		Ink   []json.RawMessage                `json:"eigen_inkt"`
+	}
+	json.Unmarshal(pre, &tk)
+	if len(tk.Notes) != 1 || tk.Notes[0].Text != "sanne-eigen" || tk.Notes[0].Section != "Refrein" || len(tk.Ink) != 1 || bytes.Contains(pre, []byte(lyric)) || bytes.Contains(pre, []byte("na na")) {
+		t.Fatalf("takeaway before leaving = %s", pre)
+	}
+	want(t, sa.do("POST", "/api/departures/"+itoa(d.ID)+"/finish", nil, nil), 200)
+	_, post, _ := sa.raw("GET", "/api/afscheid/takeaway", nil, nil)
+	if !bytes.Contains(post, []byte("sanne-eigen")) || !bytes.Contains(post, []byte("p-sanne-eigen")) || held(sid) != 0 {
+		t.Fatalf("after leaving: takeaway %s, still in the band %d", post, held(sid))
+	}
+	_, zipBody, _ := sa.raw("GET", "/api/account/export", nil, nil)
+	if f := unzip(t, zipBody)["eigen-aantekeningen.json"]; !bytes.Contains(f, []byte("sanne-eigen")) || !bytes.Contains(f, []byte("na_vertrek")) {
+		t.Fatalf("Sanne's export after leaving = %s", f)
+	}
+
+	// 3. Removed by a lid: Rik's own export keeps them, the band does not.
+	want(t, a.do("DELETE", "/api/members/"+itoa(rid), nil, nil), 204)
+	if held(rid) != 0 || !strings.Contains(exported(rAcct), "rik-eigen") {
+		t.Fatalf("removed: still in the band %d, export %s", held(rid), exported(rAcct))
+	}
+
+	// 4. Bas deletes his account: nothing of his own stays anywhere.
+	want(t, b.do("POST", "/api/account/delete", map[string]any{"confirm": "verwijderen"}, nil), 200)
+	var left, inTake int
+	st.DB.QueryRow(`SELECT count(*) FROM own_notes_left WHERE account_id = ?`, bAcct).Scan(&left)
+	st.DB.QueryRow(`SELECT count(*) FROM departures WHERE member_id = ? AND takeaway LIKE '%bas-eigen%'`, bid).Scan(&inTake)
+	if held(bid) != 0 || left != 0 || inTake != 0 {
+		t.Fatalf("account deleted: band %d, kept %d, takeaway %d", held(bid), left, inTake)
+	}
 }

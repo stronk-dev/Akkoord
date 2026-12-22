@@ -100,6 +100,10 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	} else if len(told) > 0 {
 		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
 	}
+	// Own notes of a membership that ended by a path that did not hand them over itself.
+	if _, err := s.st.SweepOwnNotes(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("own notes sweep", "err", err)
+	}
 	if told, err := s.st.RemindInvallerEnds(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("invaller reminders", "err", err)
 	} else if len(told) > 0 {
