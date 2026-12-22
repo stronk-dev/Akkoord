@@ -103,6 +103,8 @@ What bands see in the app is not listed here.
   (checked in the last 180 days, no new admin or machine since, complete), also in `akkoord admin
   handover-check`. Kaart downloaden saves the card as text. Migration 0210 (`admin_card`,
   `admin_card_checks`; provisional number). Audit `admin_card` (field names only), `admin_card_check`.
+- Context menus: a row's menu stays open when a panel above it finishes loading and the browser keeps
+  the row in place by scrolling; a scroll by the person still closes it (Band → Leden, every `onCtx` list).
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
