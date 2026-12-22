@@ -194,7 +194,8 @@ function songHref(id: number, section: string, w?: WorkItem, gig?: Gig) {
   const event = gig ?? (w?.learn ? learnGig() : undefined) ??
     data.gigs?.find(g => g.songs.includes(id)) ?? data.gig;
   // The band's list reads the set it was made from (E91), so the song opens in the set's key, capo and version.
-  const listSet = w?.learn ? learnSet ?? data.learn?.setlist : undefined;
+  const own = data.learn?.setlist, inOwn = !!own && !!setlists.find(s => s.id === own)?.items.some(i => i.song === id);
+  const listSet = w?.learn ? learnSet ?? (inOwn ? own : undefined) : undefined;
   const set = listSet ?? event?.setlist;
   const item = setlists.find(s => s.id === set)?.items.find(i => i.song === id);
   return lessonHref(id, section, target, item);
