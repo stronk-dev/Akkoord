@@ -107,7 +107,7 @@ try {
   await L.size(390, 844);
   await L.go('/ik/instellingen#meldingen');
   await L.until(`return !!document.getElementById('ntOn')`);
-  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth`), 'phone: #meldingen opens the group as its own page');
+  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`), 'phone: #meldingen opens Dit apparaat at Meldingen');
   await L.ev(`document.getElementById('ntGrid').scrollIntoView()`);
   check(await L.ev(`const g=document.getElementById('ntGrid').getBoundingClientRect();return g.right<=innerWidth+1&&g.width>300`), 'phone: the grid fits the width');
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-390.png`) }
