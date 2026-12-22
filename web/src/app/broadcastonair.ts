@@ -2,7 +2,7 @@ import {api,owner,toast} from './core.ts';
 import {afterBroadcast,type Destination,type Recorder} from './broadcastafter.ts';
 import {icon} from './icons.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
-import {txt,path,sheet,mark,clip,hold,type Status} from './broadcastcontrols.ts';
+import {txt,path,sheet,mark,clip,hold,shareButton,wireShare,type Status} from './broadcastcontrols.ts';
 import {clock,retryDelay} from './broadcastpure.ts';
 import {connectPeer,health} from './broadcastrtc.ts';
 
@@ -34,6 +34,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
       <button data-mark>${icon('flag')} ${txt('live.mark')}</button>
       <button data-clip>${txt('live.clip')}</button>
       <button data-audio>${txt('live.audio')}</button>
+      <span data-share-slot></span>
       <button data-stop>${txt('live.stop')}</button>
     </div></div>`,()=>true);
   d.classList.add('bc-air');
@@ -197,6 +198,9 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
       if(r.j.trial===false&&pub.trial)await promoted(r.j);
       if(stopped||closing)return;
       status=r.j;offset=r.j.now-Date.now();
+      // Link delen: the night's or card's watch link, once the server has it.
+      const slot=get('[data-share-slot]');
+      if(!pub.trial&&!r.j.trial&&r.j.link&&!slot.firstChild){slot.innerHTML=shareButton(r.j.link);wireShare(slot,destination.title)}
       if(status.state==='interrupted'&&!retry&&source)schedule();
       if(status.state==='live'&&reconnect&&!source){reconnect=false;audioState()}
       if(inspect&&!retry){

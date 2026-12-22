@@ -57,6 +57,7 @@ interface Page extends LiveNotice {
   instruments?: Inst[]; pool?: Pool[]; pool_knows?: Knows; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
   samen?: Samen; // Jam follow-up (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
+  cohost?: boolean; // a night hosted by a person: its host named you co-host, so you may start its stream
   // The jam-oproep (invaller.ts), the acting host only: what was called, what may be, the weekly dates.
   calls?: JamCall[]; call_instruments?: string[]; call_can?: { ok: boolean; code?: string; message?: string }; call_limits?: { dates: string[]; dates_max: number; last_minute: boolean };
 }
@@ -265,7 +266,7 @@ function tileActs(i: Item) {
 }
 async function showAgenda(main: HTMLElement) {
   document.title = liveText('landing.ss1H') + ' · ' + liveText('rail.scene') + ' · Akkoord';
-  const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
+  const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; public_agenda?: boolean; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
   if (!main.isConnected) return;
   if (!r.ok) { main.innerHTML = `<p class="tkpanel">${uiText('uiScene.deAvondenKondenNietWorden')}</p>`; return }
   const {items, regions, today} = r.j;
@@ -277,7 +278,7 @@ async function showAgenda(main: HTMLElement) {
       visibility:'hub', effective:'hub', kind:'jam', region:r.j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
     document.title = uiText('uiScene.eenAvondOrganiserenAkkoord');
     main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>${uiText('uiScene.eenAvondOrganiseren')}</h2></header>
-      <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
+      <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event, public_agenda: r.j.public_agenda}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
     const f = main.querySelector<HTMLFormElement>('#scHost');
     if (f) {
       wireHost(f);
@@ -464,7 +465,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">${uiText('firstday.planner')}</a>` : p.acting || p.mine?.status === 'going' ? `<a href="/ik/agenda">${uiText('agenda.mine')}</a>` : ''}</div>
-        ${p.acting?'<div class="row bc-event" data-host-live hidden></div>':''}
+        ${p.acting||p.cohost?'<div class="row bc-event" data-host-live hidden></div>':''}
         <div class="row bc-event" data-watch-live hidden></div>
         ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> ${uiText('uiScene.georganiseerdDoor')} ${esc(e.band_name)}</div>` : ''}
         ${e.kind !== 'gig' ? `<div id="scLevelText">${esc(levels[e.level])}</div>` : ''}
@@ -485,9 +486,9 @@ async function showEvent(main: HTMLElement, id: number) {
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
   mountEventLive(wrap.querySelector<HTMLElement>('[data-watch-live]')!,e.id,p.acting);
-  if(p.acting)void mountLive(wrap.querySelector<HTMLElement>('[data-host-live]')!,{
+  if(p.acting||p.cohost)void mountLive(wrap.querySelector<HTMLElement>('[data-host-live]')!,{
     id:e.id,day:e.day,part:e.part,kind:e.plan_kind||e.kind,state:e.state,place:e.venue||e.band_name,
-  },p.acting);
+  });
   const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
   if (night) {
     hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? []);
@@ -618,7 +619,8 @@ function hostHtml(p: HostPage) {
       <div role="alert" data-conflict hidden>${uiText('uiScene.deAfspraakIsIntussenGewijzigd')} <a href="/scene/${e.id}" target="_blank" rel="noopener">${uiText('uiScene.bekijkDeHuidigeVersie')}</a> of <button type="button" class="sm">${uiText('uiScene.verwerpMijnInvoerEnHerlaad')}</button></div>
       ${!e.band ? `<p>${liveText('publish.eventBy', { name: '<b>'+esc(e.band_name)+'</b>' })}</p>
         <div class="field-pair"><label class="field">${uiText('uiScene.naamVanDeZaal')} <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
-          <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
+          <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>
+        ${publicHtml(p)}` :
         `<fieldset class="field" data-visibility><legend>${uiText('uiScene.wieZietDitInAkkoord')}</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ` <span class="small">${uiText('uiScene.eerstBevestigenInDeAgenda')}</span>` : ''}</label>`).join('')}
       </div>${publicHtml(p)}</fieldset>`}
@@ -664,9 +666,11 @@ function hostHtml(p: HostPage) {
 function publicHtml(p: HostPage) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
+  // A night hosted by a person (no band): its host's name is shown where a
+  // band's would be, never the venue, the address or who comes.
   return `${p.page_gig ? `<p class="small" id="scPageGig">${uiText('uiScene.ookOpenbaarViaDe')} <a href="/band/bandpagina">bandpagina</a>${uiText('uiScene.pasDaarDePublicatieAan')}</p>` : ''}
     <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
-      <span class="small">${uiText('uiScene.ookZichtbaarVoorMensenZonder')} <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> ${uiText('uiScene.vanDezeServerMetSoort')}</span></span></label>
+      <span class="small">${uiText('uiScene.ookZichtbaarVoorMensenZonder')} <a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareAgenda')}</a> ${uiText(e.band ? 'uiScene.vanDezeServerMetSoort' : 'uiScene.vanDezeServerPersoon')}</span></span></label>
     </div>`;
 }
 

@@ -84,6 +84,17 @@ What bands see in the app is not listed here.
   Delen on a date, a set, a werklijst and a take hands the OS share sheet (or
   the clipboard) one line and a deep link; `?kom=1` on `/afspraak/{id}` puts
   Kom je? on top.
+- One watch link per night and per musician card (`/kijken/{key}`), made
+  when Live is switched on or the card is shown (migration 0202,
+  `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the
+  current streams and audience, with OpenGraph and Twitter tags and a card
+  image at `/kijken/kaart/{key}`; `GET /api/kijken/{key}/status` returns
+  `{state, path}`; the viewer API accepts the watch key. `GET
+  /api/live/options` adds `watch`, `GET /api/live/streams/{id}` adds `link`.
+  `/kijken/agenda/{event}` redirects to the night's link. Public band pages
+  and `/uitagenda` link one button per night; nights hosted by a person get
+  the Komend poster and follow the host's card.
+
 - Browser test `buiten` checks what a person receives outside the app: link
   previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
   lint), notice mails and their unsubscribe headers, brief and lesson links
@@ -216,6 +227,20 @@ What bands see in the app is not listed here.
   without a follow, once per person, under the `events` push and mail kind
   (`own_band` on the notice); `GET /api/me/start` adds the `live` widget
   (Nu live) with the streams the person may watch. No migration.
+- Nights hosted by a person without a band can be marked Openbaar: they reach
+  `/uitagenda`, its iCal and RSS under the host's name (never the venue or the
+  address) while the host is out of probation and not frozen and the basis plan
+  allows public pages; `GET /api/scene/agenda` and the event page say whether
+  the tick is offered (`public_agenda`). Such a night may stream Openbaar under
+  the same rights tick and probation. Migration 0201 adds `live_settings.cohost`:
+  `PUT /api/live/events/{id}` takes `cohost` (an answer id of someone going),
+  `GET /api/live/options?event=` lists `cohosts` for the host and `is_cohost`
+  for the co-host, who may start the stream but not change its settings.
+
+- `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
+  current configuration when the machine has not received it yet, so a retry
+  right after choosing the machine starts the dataset instead of answering 503.
+
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

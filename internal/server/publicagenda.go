@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -205,7 +206,10 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 
 	streams := make(map[int64][]publicLiveRow)
 	for _, row := range append(s.publicLiveRows(r.Context(), 0, 0), s.watchPlans(r.Context(), store.SceneLiveScope{}, 0)...) {
-		streams[row.Event] = append(streams[row.Event], row)
+		// One button per night: its watch link shows live before a replay.
+		if !slices.ContainsFunc(streams[row.Event], func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+			streams[row.Event] = append(streams[row.Event], row)
+		}
 	}
 	n := 0
 	for _, e := range all {
@@ -572,7 +576,7 @@ footer a{font-weight:600}
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">Muzikant? Log in</a>
-<p>Optredens, open jams en open repetities van bands op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
+<p>Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
 <main class="wrap">
 {{if gt (len .Chips) 1}}<nav class="chips" id="regions" aria-label="Regio"><span class="lbl">Regio</span>{{range .Chips}}<a href="/uitagenda{{if .ID}}?regio={{.ID}}{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{range .Months}}<section class="month"><h2>{{.Label}}</h2>
@@ -582,7 +586,7 @@ footer a{font-weight:600}
 <h3>{{if .Slug}}<a href="/p/{{.Slug}}">{{.Band}}</a>{{else}}{{.Band}}{{end}}</h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · Regio: {{.Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
-{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
+{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
 </div></article>
 {{end}}</section>
 {{else}}<section class="empty" id="empty"><img src="/brand/akkoord-logo.svg" alt=""><div><b>Er staat {{if .Region}}in {{.Region}} {{end}}nog niets op de uitagenda.</b>

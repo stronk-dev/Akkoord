@@ -880,6 +880,19 @@ web/src/app/luisteren.ts livehome
 web/src/app/muzikant.ts livehome
 web/src/app/scenevoorjou.ts livehome
 test/e2e/livepublic.mjs SELF
+test/e2e/hostlive.mjs SELF
+internal/store/publicagenda.go hostlive agenda livepublic
+internal/server/publicagenda.go hostlive agenda
+internal/store/broadcast.go hostlive livepublic
+internal/server/broadcast.go hostlive
+internal/store/publiclive.go hostlive
+internal/store/livefollowers.go hostlive
+internal/store/frameworks.go hostlive
+internal/store/social.go hostlive
+internal/server/social.go hostlive
+internal/store/bandpage.go hostlive
+web/src/app/scene.ts hostlive
+web/src/app/broadcast.ts hostlive
 internal/db/migrations/0184_public_video.sql livepublic livearchive livehome
 internal/server/publiclive.go livepublic livehome livearchive
 internal/server/publiclive_test.go NONE
@@ -2138,3 +2151,15 @@ internal/server/start.go         live
 internal/server/startwidgets.go  live
 web/src/app/today.ts             live
 web/src/app/notify.ts            live
+# E24: one watch link per night and per card (Komend, Nu live, Afgelopen, Terugkijken, Link delen)
+internal/db/migrations/0202_watch_links.sql livepublic live livescene buiten
+internal/store/watchlinks.go      livepublic live livescene buiten
+internal/server/watchlink.go      livepublic live livescene buiten
+internal/server/watchlink_test.go NONE
+internal/server/publicwatch.go    buiten live
+internal/server/watchplan.go      buiten live
+web/src/watch.ts                  buiten
+web/src/app/broadcastcontrols.ts  live livearchive
+web/src/app/broadcastonair.ts     live
+web/src/app/broadcastafter.ts     live
+web/src/app/broadcast.ts          live

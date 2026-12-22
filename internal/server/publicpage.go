@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -251,7 +252,10 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			if row.Date != "" {
 				row.Date = nlDate(row.Date)
 			}
-			v.Replays = append(v.Replays, row)
+			// One button per night: its watch link shows the newest replay.
+			if !slices.ContainsFunc(v.Replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+				v.Replays = append(v.Replays, row)
+			}
 		} else {
 			v.Streams = append(v.Streams, row)
 		}

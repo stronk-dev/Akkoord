@@ -21,13 +21,28 @@ playback grants. Only the public grant permits anonymous requests.
 - `POST /streams` starts or prepares a stream. Pass `event` for a confirmed
   date in the jam window. Its band comes exclusively from the event.
   A band member can publish for their own band and the organiser can
-  publish a personal scene evening. An open jam or rehearsal requires
+  publish a personal scene evening, as can the one co-host that organiser
+  named (below). An open jam or rehearsal requires
   `notice: true` at start. The audience can narrow the date's settings.
   At home, the default is `hub`. Other options are `followers`, `band`
   with the ID of a band the musician plays in, or `public`.
 - `public` requires permission on the plan and server, an account out of
   probation and `rights: true`. A public event also has to qualify for the
-  public agenda. A private trial (`trial: true`) disables recording, chat
+  public agenda; a personal scene evening qualifies once its host ticked
+  Openbaar (DESIGN §7.0.3, band leader's decision of 22 Dec 2026, P0-37).
+- **Co-host of a personal scene evening.** In the evening's live settings
+  the host may name one co-host among the people signed up as going
+  (`cohost`: their answer id; `0` clears it; absent keeps it). The options
+  list them for the host only (`cohosts`, `cohost`), by answer id and name,
+  never an account id. The co-host sees `is_cohost`, finds the evening among
+  today's start choices and on its page, and may start the stream as the
+  host could, Openbaar included under the same rights tick and probation;
+  only the host saves the settings (403 otherwise). The stream, its
+  recording and its live hours are the co-host's own, as for any personal
+  stream. When the co-host signs off, the right lapses at once: a running
+  stream ends and a public replay of theirs is no longer served; nobody has
+  to remove them. The host may stop a public replay
+  that the co-host streamed. Migration `live_settings.cohost`. A private trial (`trial: true`) disables recording, chat
   and discovery. Only the publisher can watch it.
 - Recording defaults off. `record: true` requires video capability.
   `session: true` requests a band session recording. `replay` describes
@@ -374,12 +389,48 @@ synthetic media boundary in `live-rtc.mjs` with the playback journey.
 
 ## Watching without signing in
 
-When a public event has a confirmed public broadcast, the band's page and
-the agenda offer a poster at `/kijken/agenda/{event}`. It counts down to the
-announced start if a time is known. Guests can sign in to follow the band.
-*Herinner me* uses the same follow action as the Scene. The poster checks
-the current audience and opens the player at the first public signal.
-This step grants no playback and does not start the video.
+### One watch link per night and per card
+
+Every night gets one watch link, `/kijken/{key}`, the moment Live is
+switched on for it, and every shown musician card has one for its home
+streams (table `watch_links`, migration 0202). The key only locates the
+night or card and never changes, so a link posted in a group app before
+the night still works during and after it. Each request derives what the
+link shows from the streams themselves, with the stream's own audience
+check; nobody keeps a state up to date by hand:
+
+- *Komend*: Live is on and the night has not started. A countdown to the
+  announced start, *Herinner me* and *Volgen* (signed in), and a reload at
+  the first signal. A night hosted by a person has the same poster, and
+  *Volgen* follows the host's card, also while a co-host streams.
+- *Nu live*: the public player of the current stream on the same address
+  (the page's player uses the stream's own key underneath). A stream for
+  the band or its aanhang opens the signed-in player `/live/{id}` for
+  whoever belongs to that audience.
+- *Terugkijken*: the newest public replay of the night.
+- *Afgelopen*: nothing to watch back. The page says so and links the
+  public band or musician page and a public release made from the stream.
+- A card that is not live says *Nu niet live* and reloads when it goes live.
+
+A night that is not public asks a signed-out visitor to sign in, without
+the band's name; signed in, only its audience sees it. A public night
+taken off the agenda answers 404. `GET /api/kijken/{key}/status` returns
+`{state, path}` for the poster's reload; `GET` and `POST /play` under
+`/api/kijken/{key}` accept the watch key and answer for the stream it
+shows. The page carries OpenGraph and Twitter tags (the band or host and
+the state) with T69's landscape card at `/kijken/kaart/{key}`, around the
+band's published logo or the plain card.
+
+*Link delen* sits on the night's Live block, on the streamer screen and
+on the after page: the phone's share sheet, else the clipboard.
+`GET /api/live/options` returns `watch` (the night's link once Live is on,
+or the card's), and `GET /api/live/streams/{id}` returns `link`. The old
+poster address `/kijken/agenda/{event}` redirects to the night's link.
+
+The band's page and the agenda link a night by its watch link, one button
+per night. The poster checks the current audience and opens the player at
+the first public signal. This step grants no playback and does not start
+the video.
 
 The public band page and agenda link to `/kijken/{key}` for an eligible
 performance. Both pages remain script-free. Opening a link checks current

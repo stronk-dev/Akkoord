@@ -785,9 +785,20 @@ feeds), the tick in `web/src/app/scene.ts`.
   A gig can be both; the Organiseren tick then says it is already on through the band page.
   The two flags stay separate rows (a jam or open repetitie has no band page entry), and the
   agenda reads either.
+  - a **night hosted by a person** without a band (migration 0155, `events.owner_account`;
+    band leader's decision, 22 Dec 2026, P0-37): its host ticks **Openbaar** in the same form,
+    offered when the server's agenda is on, the basis plan allows public pages (the plan a
+    personal stream uses, docs/LIVE.md) and the host is out of probation and not frozen.
+    Shown with the host's name where a band's would be (no band page, so no link), kind, region
+    and the text; never the venue name, the city or the address. It is listed only while its
+    host is out of probation and not frozen, checked on every read (`store.openbaar`): when
+    nobody keeps the host's standing up, a frozen or new host's night drops off by itself and
+    comes back when that lapses; the stored tick never claims it is public meanwhile (the
+    host is not offered the tick then).
 - **Which.** `PublicEvents(from)`: today on, `bevestigd`, plus `geschrapt` ones (listed as
   *Afgelast*, so feeds can cancel); never a voorstel or optie; a band whose plan has
-  `may_public = 0` has none. Sorted by day, day part, start.
+  `may_public = 0` has none, nor a person's night while the basis plan has it. Sorted by day,
+  day part, start.
 - **What, never what.** `PublicEvent` has only band name, public page slug, day, part, start,
   kind, region and the scene text. Never the address, the planner place or note, setlists,
   songs or lyrics, participants (names or counts), followers. `TestPublicAgenda` checks the page,
@@ -1762,6 +1773,15 @@ share a global reservation per account. A host band also reserves its
 own slot. Only the publisher can retrieve a new ingest key or see a
 viewer count. Neither is stored. The live scheduler collects protected
 recording parts separately from video transfers.
+
+**One watch link per night and per card** (leader 22 Dec 2026, P0-32;
+LIVE.md *One watch link per night and per card*). Switching Live on for a
+night, or showing a musician card, makes one `/kijken/{key}` that the band
+shares with *Link delen* (the Live block, the streamer screen, the after
+page) and the public pages link. Nobody maintains its state: every request
+derives Komend, Nu live, Terugkijken or Afgelopen from the night's streams
+and repeats the audience check, so a link posted weeks ago never shows a
+stale state; a night that is not public asks to sign in and names nobody.
 
 Pausing stops remote work without removing content. Manual *Controleren*
 compares the inventory with the local registry. Confirmed disconnect first

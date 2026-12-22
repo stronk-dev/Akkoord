@@ -517,9 +517,14 @@ func (s *Store) ShowsName(ctx context.Context, m int64) (name, photo bool) {
 	return
 }
 
-// MayPublic: does the band's plan allow a public page?
+// MayPublic: does the band's plan allow a public page? Band 0, a night
+// hosted by a person, follows the basis plan (as its stream does).
 func (s *Store) MayPublic(ctx context.Context, ws int64) bool {
 	ok := true
+	if ws == 0 {
+		s.DB.QueryRowContext(ctx, `SELECT may_public FROM plans WHERE key = 'basis'`).Scan(&ok)
+		return ok
+	}
 	s.DB.QueryRowContext(ctx, `SELECT coalesce(p.may_public, 1) FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(&ok)
 	return ok
 }
