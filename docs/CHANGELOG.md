@@ -6,6 +6,18 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0201 (provisional number) adds the Lesbrief practice list:
+  `lesson_brief_practice` (assignments per link: setlist position with the
+  song, version and transpose it had, section, instrument, repetitions,
+  tempo, take slot) and on `lesson_brief_links` the lesson day, save time,
+  setlist revision and a never-reused audio slot counter; consent moves per
+  recording on `lesson_brief_takes`. New routes
+  `PUT /api/setlists/{id}/lesbrief/{ref}/oefenen` (the practice list and,
+  for the maker, the recordings of an existing link; 409 when the setlist
+  revision changed) and `POST /api/setlists/{id}/lesbrief/voorbeeld` (the
+  page as pupils will see it). `POST /api/setlists/{id}/lesbrief` takes
+  `for`, `rev` and `practice` too. No attendance and no pupil data.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
