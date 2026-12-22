@@ -3621,7 +3621,8 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   moment: someone at the rehearsal picks the next song, from a phone or the
   tablet on the stand, and wants everyone on it; then each reads on their
   own, looking ahead or back as they like. On a song: *Samen → Deel dit
-  nummer* (2 taps). On Podium: *Deel dit nummer* under *Dit liedje* (one tap
+  nummer* (2 taps; a phone's song header has no Samen while no session
+  runs, so there it heads the song's ⋯ sheet, also 2 taps). On Podium: *Deel dit nummer* under *Dit liedje* (one tap
   at desk width, *Meer* first on a phone). No session starts and nobody
   follows afterwards. The server checks the song is the band's and sends
   only its id, version and title to the band's open pages, the sender's other
