@@ -227,6 +227,9 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   // A backup folder (the USB disk) and the designated admin, manual approval.
   const usb = mkdtempSync(join(dirname(work), 'usb-'));
   admin(['backup', 'folder', '-path', usb]);
+  // A box that never had a management host: the offers above came from a
+  // fixture installation, which a helper may not take over.
+  execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, "DELETE FROM server_settings WHERE key LIKE 'installation_%'"]);
   cli('designate', { account });
   cli('policy', { auto: false, hold: false, from, until, timezone: 'UTC' });
   const hlog = createWriteStream(join(tmp, 'helper.log'));

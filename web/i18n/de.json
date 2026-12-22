@@ -149,6 +149,7 @@
   "update.problemSpace": "Zu wenig Speicherplatz für eine Kopie der Datenbank. {tag} wurde nicht installiert.",
   "update.problemHealth": "{tag} ist nicht richtig gestartet. Akkoord läuft wieder mit {running}, mit der Datenbank von kurz vor dem Aktualisieren.",
   "update.problemRollback": "{tag} ist nicht richtig gestartet und die vorige Version kam nicht von selbst zurück. Siehe docker compose logs des Helfers.",
+  "update.problemInstallation": "Dieser Server bekommt seine Updates schon von einem Verwaltungsrechner. Der Helfer arbeitet nicht daneben: Nutze eins von beiden.",
   "update.problemDocker": "Der Helfer erreicht Docker oder den Akkoord-Container nicht.",
   "update.problemRunning": "Dieser Server läuft nicht mit einer veröffentlichten Version ({running}), daher kann der Helfer nicht bestimmen, was neuer ist.",
   "update.compose": "Deine Compose-Datei nennt eine feste Version. Trage {image} ein, sonst startet docker compose up wieder die vorige Version.",

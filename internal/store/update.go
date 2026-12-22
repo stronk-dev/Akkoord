@@ -157,7 +157,9 @@ var (
 	// the previous one runs again; rollback: that rollback failed as well;
 	// docker: the helper cannot reach Docker or the app's container;
 	// running: the running app is not a release, so nothing is newer.
-	helperProblems = []string{"", "pull", "older", "version", "backup", "space", "health", "rollback", "docker", "running"}
+	// installation: the decision belongs to a management host
+	// (deploy/UPDATES.md), so the helper cannot offer here.
+	helperProblems = []string{"", "pull", "older", "version", "backup", "space", "health", "rollback", "docker", "running", "installation"}
 )
 
 func (h HelperReport) valid() bool {

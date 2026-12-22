@@ -149,6 +149,7 @@
   "update.problemSpace": "Not enough disk space for a copy of the database. {tag} was not installed.",
   "update.problemHealth": "{tag} did not start properly. Akkoord runs {running} again, with the database from just before the update.",
   "update.problemRollback": "{tag} did not start properly and the previous version did not come back by itself. See the helper’s docker compose logs.",
+  "update.problemInstallation": "This server already gets its updates from a management host. The helper does not work alongside it: use one of the two.",
   "update.problemDocker": "The helper cannot reach Docker or the Akkoord container.",
   "update.problemRunning": "This server does not run a released version ({running}), so the helper cannot tell what is newer.",
   "update.compose": "Your compose file names a fixed version. Put {image} in it, or docker compose up starts the previous version again.",

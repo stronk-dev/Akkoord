@@ -470,3 +470,16 @@ func TestImageFor(t *testing.T) {
 		}
 	}
 }
+
+func TestHelperDoesNotTakeOverAManagementHost(t *testing.T) {
+	f, h := rig(t, true)
+	f.cli("publish", store.UpdateOffer{Installation: "hosts", Tag: "v2031.01.02", Commit: strings.Repeat("a", 40), Manifest: strings.Repeat("b", 64),
+		Artifact: strings.Repeat("c", 64), Targets: []string{"app", "disk"}, Expires: time.Now().Add(time.Hour).Unix(), Newer: true})
+	f.cli("request", map[string]any{"version": "v2031.01.03"})
+	f.registry[repo+":v2031.01.03"] = &fakeImage{id: "sha256:" + strings.Repeat("3", 64), version: "v2031.01.03", healthy: true}
+	h.Pass(context.Background())
+	st := f.cli("status", map[string]any{})
+	if st.Tag != "v2031.01.02" || st.Helper.Problem != "installation" || st.Request != "" {
+		t.Fatalf("the management host's offer stays and Beheer says why: %+v %+v", st, st.Helper)
+	}
+}
