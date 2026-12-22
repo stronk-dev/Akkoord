@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-22-beheer-versies",
+    "date": "2026-12-22",
+    "title": "Voor wie de server beheert: versies, bijwerken en de beheerkaart",
+    "items": [
+      "Beheer → Bewaken toont bij de draaiende versie een korte notitie voor beheerders. ‘Actie nodig’ en ‘Beveiliging’ springen eruit, en Overzicht wijst je erop.",
+      "Draai je Akkoord met Docker Compose op één machine? Dan werk je bij vanuit Beheer: typ de versie, tik ‘Ophalen’ en keur hem goed. Eerst komt er een back-up, en start de nieuwe versie niet goed, dan komt de vorige terug. Ben je de enige beheerder, dan wijs je jezelf aan in Beheer.",
+      "Wil je horen dat er een nieuwe versie is? Zet in Beheer de dagelijkse versiecheck aan. Standaard staat hij uit, hij stuurt niets mee en hij installeert nooit iets.",
+      "De beheerkaart zet op één plek wat een volgende beheerder moet weten: adres, back-ups, machines en wie er beheert. Je kunt hem nalopen en downloaden."
+    ]
+  },
+  {
     "id": "2026-12-22-fotos-van-de-avond",
     "date": "2026-12-22",
     "title": "Foto's van de avond op de bandpagina",
