@@ -117,6 +117,28 @@ try {
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&[...document.querySelectorAll('#inbA button')].some(b=>b.textContent==='Verzoek intrekken')`), 'approval: reopening Akkoord shows the waiting request', await B.ev(`return document.getElementById('inbT')?.textContent`));
   // It stays until a lid decides (J38): no end time, the day it was asked, and the lid's list says so too.
   check(await B.ev(`const t=document.getElementById('inbT').textContent;return /tot een lid beslist/.test(t)&&/Gevraagd op/.test(t)&&!/Geldig tot/.test(t)`), 'approval: the request waits until someone decides', await B.ev(`return document.getElementById('inbT')?.textContent`));
+  // A set link a bandmate posted in the group chat, opened while the request waits (J36): the strip with the
+  // four digits and Verzoek intrekken stays above the Inloggen dialog, usable (not under a modal), and
+  // withdrawing works from there. A second asker, so Bas's request goes on below.
+  {
+    const D = await page(), setLink = '/b/' + invite.split('/')[0] + '/setlijsten/3';
+    await D.size(390, 844);
+    await D.go('/i/' + invite);
+    await D.until(`return !document.getElementById('inbName').hidden`);
+    await D.type('#inbName', 'Daan'); await D.age16(); await D.click('#inbA .pri');
+    const pin2 = await D.until(`return document.querySelector('#inbT .plate')?.textContent`);
+    const up = `const i=document.getElementById('inbox'),d=document.getElementById('loginCard'),b=[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Verzoek intrekken');if(!b||i.hidden||!d?.open||d.hidden)return false;const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin2)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&!document.querySelector(':modal')&&!b.closest('[inert]')&&(hit===b||b.contains(hit))&&i.getBoundingClientRect().bottom<=d.getBoundingClientRect().top+1&&!!d.querySelector('#loginForm')&&document.getElementById('vSkel').classList.contains('active')&&location.pathname===${JSON.stringify(setLink)}`;
+    const seen = () => D.ev(`const d=document.getElementById('loginCard');return [location.pathname,document.getElementById('inbox').hidden,document.getElementById('inbT')?.textContent,d?.open,d?.matches(':modal'),document.getElementById('inbox').getBoundingClientRect().bottom,d?.getBoundingClientRect().top]`);
+    await D.go(setLink);
+    check(/^\d{4}$/.test(pin2) && await D.until(up), 'approval: a set link at 390 shows the waiting strip above the Inloggen dialog', await seen());
+    await D.size(1440, 900);
+    await D.go(setLink);
+    check(await D.until(up), 'approval: a set link at 1440 shows the waiting strip above the Inloggen dialog', await seen());
+    await D.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Verzoek intrekken').click()`);
+    check(await D.until(`const d=document.getElementById('loginCard');return document.getElementById('inbox').hidden&&d?.open&&d.matches(':modal')&&!localStorage.getItem('akkoord.pending')&&location.pathname===${JSON.stringify(setLink)}`), 'approval: Verzoek intrekken from a set link withdraws, the dialog stays', await seen());
+    check(await A.until(`const r=await (await fetch('/api/requests')).text();return r.includes(${JSON.stringify(pin)})&&!r.includes(${JSON.stringify(pin2)})`), 'approval: the withdrawn request is gone from the lid\'s list', await A.ev(`return (await (await fetch('/api/requests')).text()).slice(0,300)`));
+    await D.close?.();
+  }
   await A.send('Page.bringToFront');
   await A.pull();
   check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
