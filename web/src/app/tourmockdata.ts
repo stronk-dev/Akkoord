@@ -27,7 +27,7 @@ export const EX = {
   zomerregen: EX_BASE + 1, kortjakje: EX_BASE + 2, susanna: EX_BASE + 3, nachtbus: EX_BASE + 4, fietsen: EX_BASE + 5, lantaarn: EX_BASE + 6,
   set: EX_BASE + 101,
   rehearsal: EX_BASE + 201, gig: EX_BASE + 202,
-  session: EX_BASE + 301, take1: EX_BASE + 302, take2: EX_BASE + 303, take3: EX_BASE + 304, fanTake: EX_BASE + 305,
+  session: EX_BASE + 301, take1: EX_BASE + 302, take2: EX_BASE + 303, take3: EX_BASE + 304, fanTake: EX_BASE + 305, susannaTake: EX_BASE + 306,
   singer: EX_BASE + 401, guitarist: EX_BASE + 402, bassist: EX_BASE + 403, drummer: EX_BASE + 404,
   topic: EX_BASE + 501, suggestion: EX_BASE + 502, notice: EX_BASE + 503, msg: EX_BASE + 510,
   gage: EX_BASE + 601, hire: EX_BASE + 602, strings: EX_BASE + 603,
@@ -146,6 +146,9 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     created_at: at, updated_at: at, visibility: 'band', helpers: [], take: true, ...extra });
   const takes = [take(EX.take1, EX.nachtbus, 'Nachtbus · take 1'), take(EX.take2, EX.nachtbus, 'Nachtbus · take 2'), take(EX.take3, EX.fietsen, 'Fietsen')];
   const fanTake = take(EX.fanTake, EX.zomerregen, w('tourmock.demoTake'), { aanhang: true });
+  // The take the music chapter plays back (I20 F12, 7.4): public domain, so it may sound after a tap
+  // (the server's own generated backing, /api/tour/audio/oh-susanna). Only opened by id, never in a list.
+  const susannaTake = take(EX.susannaTake, EX.susanna, 'Oh Susanna · take 1', { duration: 46 });
   // Opnames reads its library by session (reclib.ts): one night with the session and its three takes.
   const night = `n${d.session}_avond_0`;
   const libRow = (r: typeof session | typeof takes[number]) => ({ ...ex, vb: r.vb, id: r.id, name: r.name, song: (r as { song?: number }).song, day: r.day, part: 'avond', duration: r.duration,
@@ -195,7 +198,7 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     rules: '', share_lyrics: false, votes_locked: false, level: '', followed: false, faces: jam.people.slice(0, 3).map(p => ({ name: p.name })) };
   const card = { ...ex, vb: 'vb-card', instruments: [w('tourmock.partGuitar'), w('tourmock.partVocals')], city: w('tourmock.city'), seeking: w('tourmock.seekingBand') };
 
-  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
+  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, susannaTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
     work: [{ ...ex, vb: 'vb-work-nachtbus', id: EX.work + 1, song: EX.nachtbus, section: w('tourmock.chorus'), note: '', pos: 1, created: at },
       { ...ex, vb: 'vb-work-fietsen', id: EX.work + 2, song: EX.fietsen, section: w('tourmock.bridge'), note: w('tourmock.slower'), pos: 2, created: at },
       { ...ex, vb: 'vb-work-zomerregen', id: EX.work + 3, song: EX.zomerregen, section: '', note: '', pos: 3, created: at }] };
