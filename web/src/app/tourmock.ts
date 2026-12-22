@@ -29,7 +29,7 @@ const ALLOW = [/^\/api\/me\/tour(?:\/|$|\?)/];
 export type Frame = 'suggestie';
 
 const layer = new Map<string, unknown>(); // the only place examples live
-let needs = new Set<MockNeed>(), active = false;
+let needs = new Set<MockNeed>(), active = false, gen = 0;
 const served = new Set<MockNeed>(), real = new Set<MockNeed>(), frames = new Set<Frame>();
 let who = '', redraw: (() => Promise<void> | void) | null = null, blockedAt = 0, realAt = 0;
 
@@ -44,6 +44,7 @@ export const exampleShown = () => examplesOn() && (served.size > 0 || frames.siz
 export function startExamples(list: readonly MockNeed[]) {
   if (!app.me) return;
   endQuiet();
+  gen++;
   // A chapter without gaps to fill still runs under the write guard: nothing is saved during a chapter.
   active = true;
   who = owner();
@@ -56,18 +57,29 @@ export function startExamples(list: readonly MockNeed[]) {
   watch();
 }
 
-/** End the examples: empty the Map and the shadow storage, then draw the page again from the server. */
-export async function endExamples() {
+/** End the examples: empty the Map and the shadow storage, then draw the page again from the server.
+ *  True when the page loads anew to clear a screen that kept an example. */
+export async function endExamples(): Promise<boolean> {
+  // On an example's own page, let the route go back first: redrawing it would ask the server for an example.
+  if (active && EXAMPLE_ID.test(location.pathname)) {
+    const g = gen;
+    await new Promise<void>(res => {
+      const t = setTimeout(res, 1500);
+      addEventListener('popstate', () => { clearTimeout(t); setTimeout(res, 300) }, { once: true });
+    });
+    if (g !== gen) return false; // the next chapter began meanwhile: its examples stay
+  }
   const had = served.size > 0 || frames.size > 0, m = mock();
   // What only an example says (people by role, the venue, the set), in this language.
   const marks = m ? [...m.people.map(p => p.name), t('tourmock.venue'), t('tourmock.setName'), t('tourmock.bio')] : [];
   endQuiet();
-  if (!had) return;
+  if (!had) return false;
   dispatchEvent(new Event('akkoord-tour-cleared'));
   await redraw?.();
   // A screen that kept an example in its own memory, or a hidden view that still holds one:
   // load the page anew from the server, so nothing of an example stays anywhere.
-  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) location.reload();
+  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) { location.reload(); return true }
+  return false;
 }
 
 function endQuiet() {

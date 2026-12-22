@@ -55,13 +55,14 @@ async function watch(p) {
   await p.ev(`location.reload()`).catch(() => {});
   await p.until(`return document.body?.dataset.ready==='1'`, 15000);
 }
-const wrong = from => reqs.slice(from).filter(r => {
+// The band's own recordings may play along on its own sheet (a full band); nothing else is media.
+const wrong = (from, own) => reqs.slice(from).filter(r => {
   const u = new URL(r.url);
   if (u.protocol === 'data:' || u.protocol === 'blob:') return false;
   if (u.origin !== origin) return true;
   if (/9007199254740\d{3}/.test(r.url)) return true;
   if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method)) return !/^\/api\/(b\/[\w-]+\/)?me\/tour$/.test(u.pathname);
-  return r.type === 'Media' && !u.pathname.startsWith('/api/tour/audio/');
+  return r.type === 'Media' && !u.pathname.startsWith('/api/tour/audio/') && !(own && /^\/api\/(b\/[\w-]+\/)?recordings\/\d+\/audio$/.test(u.pathname));
 }).map(r => r.method + ' ' + r.url.replace(origin, ''));
 const sounds = from => reqs.slice(from).filter(r => new URL(r.url).pathname.startsWith('/api/tour/audio/')).map(r => new URL(r.url).pathname.split('/').pop());
 
@@ -75,13 +76,16 @@ async function tap(p, sel) {
   return p.ev(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length);
     const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,hit=document.elementFromPoint(x,y);
     const through=!!hit&&(e.contains(hit)||hit.contains(e)||!hit.closest('#appTour'));
-    e.click();return through`);
+    const what=h=>h?h.tagName.toLowerCase()+(h.id?'#'+h.id:'')+(typeof h.className==='string'&&h.className?'.'+h.className.trim().replace(/\s+/g,'.'):''):'none';
+    e.click();return through||[what(hit),what(hit?.parentElement),[b.left,b.top,b.width,b.height].map(Math.round),document.querySelector('#appTour')?.className]`);
 }
 
 async function chapter(p, id, w, band) {
   const tag = `${band} ${w} ${id}`;
-  const from = reqs.length;
   await p.go('/vandaag');
+  // What the page asks on loading (live, the bell) is not the chapter's.
+  await sleep(1500);
+  const from = reqs.length;
   await openBook(p);
   if (!await p.until(`return !!document.querySelector('#tourBook [data-chapter=${id}]')`, 10000)) { check(false, `${tag}: the chapter is in the book`); return }
   await p.ev(`document.querySelector('#tourBook [data-chapter=${id}]').click()`);
@@ -100,12 +104,14 @@ async function chapter(p, id, w, band) {
     const taps = TRY[id]?.[i];
     if (taps) {
       const s = reqs.length;
-      let through = true;
-      for (const sel of taps) { through = (await tap(p, sel)) && through; await sleep(300) }
+      const ready = await p.until(`return document.querySelector('#appTour')?.classList.contains('trying')`, 5000);
+      check(!!ready, `${tag} step ${i + 1}: the page opens for the try`);
+      const blocked = [];
+      for (const sel of taps) { const r = await tap(p, sel); if (r !== true) blocked.push([sel, r]); await sleep(300) }
       const done = nl[`tour.${id}${i + 1}Done`];
       const ok = await p.until(`return (document.querySelector('#appTour #tourTry')?.textContent||'').includes(${JSON.stringify(done)})`, 8000);
       check(!!ok, `${tag} step ${i + 1}: the try answers "${done.slice(0, 40)}…"`, ok ? undefined : await p.ev(`return [location.pathname,document.querySelector('#tourTry')?.textContent]`));
-      check(through, `${tag} step ${i + 1}: the control to try is reachable through the shade`, taps);
+      check(!blocked.length, `${tag} step ${i + 1}: the control to try is reachable through the shade`, blocked);
       if (shots) await p.shot(`${shots}/muziek-${band}-${w}-${id}-${i + 1}-done.png`);
       await sleep(400);
       const heard = sounds(s);
@@ -140,7 +146,7 @@ async function chapter(p, id, w, band) {
   }
   await sleep(500);
   // Nu echt for a set really makes one (after the chapter): that write is the person's own.
-  const bad = wrong(from).filter(x => !(id === 'set' && real && /^POST \/api\/(b\/[\w-]+\/)?setlists$/.test(x)));
+  const bad = wrong(from, band === 'vol').filter(x => !(id === 'set' && real && /^POST \/api\/(b\/[\w-]+\/)?setlists$/.test(x)));
   check(!bad.length, `${tag}: the network stays silent (no write but the tour's own, no example id, no other host, no media but the tour's sound)`, bad.slice(0, 8));
   check(await p.ev(`return window.__mic===0&&![...document.querySelectorAll('iframe')].some(f=>f.src&&!f.src.startsWith(location.origin))`), `${tag}: no microphone and no player from outside`);
 }

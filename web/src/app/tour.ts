@@ -460,7 +460,9 @@ async function after(r: Run) {
   teardown(r);
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
-    await r.ended;
+    // The page loads anew to clear an example: the action runs after the reload (realAfterReload).
+    const ended = await r.ended as PromiseSettledResult<unknown>[];
+    if (ended.some(x => x.status === 'fulfilled' && x.value === true)) return;
     try { sessionStorage.removeItem(REAL_KEY) } catch { /* nothing kept */ }
     await routeFn();
     await r.ch.end.run();
@@ -491,7 +493,11 @@ function realAfterReload() {
   let id: string | null = null;
   try { id = sessionStorage.getItem(REAL_KEY); sessionStorage.removeItem(REAL_KEY) } catch { return }
   const end = id ? chapter(id)?.end : undefined;
-  if (end) void (async () => { await frame(); await end.run() })();
+  // After the app drew its first screen, so the action is not drawn over.
+  if (end) void (async () => {
+    for (let k = 0; k < 100 && document.body.dataset.ready !== '1'; k++) await wait(100);
+    await frame(); await end.run();
+  })();
 }
 
 export function initTour(route: Route) {
