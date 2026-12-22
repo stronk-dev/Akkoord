@@ -118,7 +118,7 @@ try {
   await step(a, 'plannen', 4, 4, 5, 390);
   check(await ringAround(a, '#vAfspraak [data-b=agenda]') && await a.until(`const t=document.querySelector('#vAfspraak [data-b=agenda]')?.innerText||'';return t.includes('Nachtbus')&&t.includes('Fietsen')`) &&
     await a.until(`return (document.querySelector('#vAfspraak [data-b=needs]')?.innerText||'').toLowerCase().includes('basversterker')`),
-    '390 8.4: the Repetitieplan holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`return [document.querySelector('#vAfspraak [data-b=agenda]')?.innerText.slice(0,160),document.querySelector('#vAfspraak [data-b=needs]')?.innerText.slice(0,160)]`));
+    '390 8.4: the Repetitieplan holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`const n=document.querySelector('#vAfspraak [data-b=needs]');return [!!n,n?.getClientRects().length,(n?.textContent||'').replace(/\\s+/g,' ').slice(0,220)]`));
   await next(a);
   await step(a, 'plannen', 5, 5, 5, 390);
   check(await ringAround(a, '[data-tour~=meerdere-dagen]'), '390 8.5: the ring is around Meerdere dagen');
@@ -182,7 +182,8 @@ try {
   check([nl['uiBand.uitnodigenAls'], nl['landing.whoLid'], nl['firstday.sub'], nl['gigsub.fan']].every(x => t111.includes(x)), '11.1 names Uitnodigen als, Lid, Invaller, Aanhang', t111);
   await next(a);
   await step(a, 'band', 1, 2, 4, 1440);
-  check(await ringAround(a, '[data-tour~=wacht]') && (await cardText(a)).includes(nl['bandset.waiting']), '1440 11.2: the ring is around Wacht op jullie');
+  // Nobody waits in a new band: the section is hidden, so the ring goes around Links en zoeken (Actieve links).
+  check(await ringAround(a, '#links') && (await cardText(a)).includes(nl['bandset.waiting']) && (await cardText(a)).includes(nl['bandset.links']), '1440 11.2: nobody waits, so the ring is around the links, and the card explains Wacht op jullie');
   await next(a);
   await step(a, 'band', 2, 3, 4, 1440);
   check(await a.ev(`return document.querySelector('#appTour').dataset.kind==='probeer'`), '11.3 is a probeer step');
