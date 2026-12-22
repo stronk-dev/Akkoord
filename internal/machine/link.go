@@ -90,15 +90,8 @@ func NewJoin(addrs []netip.AddrPort, ca [32]byte) (Join, error) {
 // String is the code people copy: AKM1- and base32 in groups of five.
 func (j Join) String() string {
 	var b bytes.Buffer
-	encodeAddrs(&b, j.Addrs)
-	b.Write(j.CA[:])
-	b.Write(j.Secret[:])
-	return groupCode(codePrefix, b.Bytes())
-}
-
-func encodeAddrs(b *bytes.Buffer, addrs []netip.AddrPort) {
-	b.WriteByte(byte(len(addrs)))
-	for _, a := range addrs {
+	b.WriteByte(byte(len(j.Addrs)))
+	for _, a := range j.Addrs {
 		ip := a.Addr().Unmap()
 		if ip.Is4() {
 			b.WriteByte(4)
@@ -109,75 +102,59 @@ func encodeAddrs(b *bytes.Buffer, addrs []netip.AddrPort) {
 			v := ip.As16()
 			b.Write(v[:])
 		}
-		binary.Write(b, binary.BigEndian, a.Port())
+		binary.Write(&b, binary.BigEndian, a.Port())
 	}
-}
-
-// groupCode is prefix and base32 in groups of five.
-func groupCode(prefix string, raw []byte) string {
-	enc := b32.EncodeToString(raw)
+	b.Write(j.CA[:])
+	b.Write(j.Secret[:])
+	raw := b32.EncodeToString(b.Bytes())
 	var out strings.Builder
-	out.WriteString(prefix)
-	for i := 0; i < len(enc); i += 5 {
+	out.WriteString(codePrefix)
+	for i := 0; i < len(raw); i += 5 {
 		if i > 0 {
 			out.WriteByte('-')
 		}
-		out.WriteString(enc[i:min(i+5, len(enc))])
+		out.WriteString(raw[i:min(i+5, len(raw))])
 	}
 	return out.String()
 }
 
-// decodeCode reads prefix and base32; spaces, dashes and case do not matter.
-func decodeCode(prefix, s string) ([]byte, bool) {
+// ParseJoin reads a code; spaces, dashes and case do not matter.
+func ParseJoin(s string) (Join, error) {
+	var j Join
 	s = strings.ToUpper(strings.TrimSpace(s))
-	if !strings.HasPrefix(s, prefix) {
-		return nil, false
+	if !strings.HasPrefix(s, codePrefix) {
+		return j, errCode
 	}
-	raw := strings.NewReplacer("-", "", " ", "", "\n", "", "\t", "", "\r", "").Replace(s[len(prefix):])
+	raw := strings.NewReplacer("-", "", " ", "", "\n", "", "\t", "").Replace(s[len(codePrefix):])
 	b, err := b32.DecodeString(raw)
-	return b, err == nil && len(b) > 0
-}
-
-// decodeAddrs reads 1 to 8 private listener addresses; it returns the rest.
-func decodeAddrs(b []byte) ([]netip.AddrPort, []byte, bool) {
+	if err != nil || len(b) < 1 {
+		return j, errCode
+	}
 	n := int(b[0])
 	b = b[1:]
 	if n < 1 || n > 8 {
-		return nil, nil, false
+		return j, errCode
 	}
-	var out []netip.AddrPort
 	for range n {
 		if len(b) < 1 {
-			return nil, nil, false
+			return j, errCode
 		}
 		size := map[byte]int{4: 4, 6: 16}[b[0]]
 		if size == 0 || len(b) < 1+size+2 {
-			return nil, nil, false
+			return j, errCode
 		}
 		ip, _ := netip.AddrFromSlice(b[1 : 1+size])
 		port := binary.BigEndian.Uint16(b[1+size:])
 		b = b[1+size+2:]
 		a := netip.AddrPortFrom(ip, port)
 		if !Private(a) {
-			return nil, nil, false
+			return j, errCode
 		}
-		out = append(out, a)
+		j.Addrs = append(j.Addrs, a)
 	}
-	return out, b, true
-}
-
-// ParseJoin reads a code; spaces, dashes and case do not matter.
-func ParseJoin(s string) (Join, error) {
-	var j Join
-	b, ok := decodeCode(codePrefix, s)
-	if !ok {
+	if len(b) != 32+16 {
 		return j, errCode
 	}
-	addrs, b, ok := decodeAddrs(b)
-	if !ok || len(b) != 32+16 {
-		return j, errCode
-	}
-	j.Addrs = addrs
 	copy(j.CA[:], b[:32])
 	copy(j.Secret[:], b[32:])
 	return j, nil

@@ -18,9 +18,6 @@ func seesNight(ctx context.Context, tx *sql.Tx, m Member, n Night, media NightMe
 	if err != nil || visible {
 		return visible, err
 	}
-	if visible, err = padSeen(ctx, tx, m, n); err != nil || visible {
-		return visible, err
-	}
 	rows, err := tx.QueryContext(ctx, `SELECT coalesce(i.uploader_id,0),coalesce(i.shared_at,0),i.state,i.warn,coalesce(s.aanhang,0)
  FROM media i LEFT JOIN media_nights s USING(workspace_id,day,part,event_id)
  WHERE i.workspace_id=? AND i.day=? AND i.part=? AND i.event_id=?`, m.Workspace.ID, n.Day, n.Part, n.Event)
@@ -184,8 +181,6 @@ func (s *Store) LinkNight(ctx context.Context, m Member, n Night, e Event, media
 	for _, stmt := range []string{
 		`UPDATE media SET event_id=?1, part=?2 WHERE workspace_id=?3 AND day=?4 AND part=?5 AND event_id=0`,
 		`UPDATE media_nights SET event_id=?1, part=?2 WHERE workspace_id=?3 AND day=?4 AND part=?5 AND event_id=0`,
-		// The evening's kladblok goes along, every line, also the private ones.
-		`UPDATE pad_lines SET event_id=?1, part=?2 WHERE workspace_id=?3 AND day=?4 AND part=?5 AND event_id IS NULL`,
 	} {
 		if _, err := tx.ExecContext(ctx, stmt, id, e.Part, ws, n.Day, n.Part); err != nil {
 			return Night{}, err

@@ -4,8 +4,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
-import { t as tr, tn, locale, inSpeech } from './i18n.ts';
-import { speechOf } from './language.ts';
+import { t as tr, tn, locale } from './i18n.ts';
 import { plan as setPlan, dayLines, localClock } from './settimes.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Section, type Song } from '../song/parse.ts';
 import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
@@ -72,7 +71,7 @@ import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, phoneWidth } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
-import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
+import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -328,7 +327,7 @@ const paperPrefs = () => ({ paper: settings.paper, margin: settings.margin, punc
 const printFrame = (v: View, pageBase = 0) => paperFrame(paperPrefs(), headRows(v.song), pageBase);
 /** Paper's footer and (in the preview) the binder holes. */
 const paperRo = (v: View, preview: boolean): Pick<RenderOpts, 'foot' | 'holes'> => ({
-  foot: settings.printFoot ? { title: v.song.title || tr('songs.untitled') } : false,
+  foot: settings.printFoot ? { title: v.song.title } : false,
   holes: preview ? holes(settings.punch, printFrame(v).height) : null,
 });
 /** The @page rule follows my paper size (the pages carry their own margins and binding gutter). */
@@ -377,9 +376,9 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   if (hasLine) txt = txt.replace(capoLine, '$1' + show);
   const vs = parseSong(txt, names);
   const notes: string[] = [];
-  if (sounding) notes.push(tr('chart.sheetSounding', { n: g }));
-  if (t) notes.push(tr('chart.sheetTransposed', { steps: fmtSteps(t) }));
-  if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? tr('chart.sheetCapo', { n: g }) : uiText('uiLiedjes.zonderCapo'));
+  if (sounding) notes.push(`klinkend (capo ${g} ${uiText('uiLiedjes.nietNodig2')}`);
+  if (t) notes.push(`${fmtSteps(t)} getransponeerd`);
+  if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? `capo ${g}` : uiText('uiLiedjes.zonderCapo'));
   if (tabWarn.length) notes.push(uiText('uiLiedjes.tabDeelsEenOctaafVerschoven'));
   return {
     song: vs, mine, semis, note: notes.join(' · '),
@@ -505,9 +504,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
   const f = screen ?? paperFit(secs, fr, o, extra, n);
   if (screen) fr = { ...fr, height: screen.height };
-  // The head's words in the reader's language (inSpeech: a bandmate's, E33); the song itself never translates.
-  const head = headInfo(v.song, { key: tr('chart.key'), capo: tr('musicMsg.capo'), tuning: tr('uiLiedjes.tuning') });
-  head.title ||= tr('songs.untitled');
+  const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
   // The leader may start Samen on an already mounted sheet.
@@ -652,7 +649,7 @@ function render() {
   v.paper=!v.preview;
   if (view.sheet === 'screen') return renderScreen(v);
   const who = paperWho();
-  const { f, frame, html } = who ? asReader(who, () => { const pv = viewFor(who); return layout(pv, printFrame(pv), printOpts(pv), 'pt', 40, false, paperRo(pv, true)) })
+  const { f, frame, html } = who ? asPerson(who, () => { const pv = viewFor(who); return layout(pv, printFrame(pv), printOpts(pv), 'pt', 40, false, paperRo(pv, true)) })
     : layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, true));
   last = { f, frame, o };
   const box = $('pages');
@@ -684,7 +681,7 @@ function render() {
   if (fit === 'page' && n > 1) box.append(pageNav(n));
   box.scrollTop = fit === 'width' ? top : 0;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
-  ownAttach(box, pageOwnCtx());
+  ownAttach(box, who ? null : pageOwnCtx());
   layShown = { pages: f.pages, columns: f.columns, font: f.font, paper: true };
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (who) w.push(`<b>${esc(tr('chart.printForCover', { name: who.name }))}</b>`);
@@ -854,21 +851,10 @@ async function fillWho(root: HTMLElement) {
   if (!whoLoading) sel.value = want;
 }
 async function loadWho(id: number, name: string): Promise<PrintPerson | null> {
-  const r = await api<{ id: number; name: string; lang?: string; instrument: string; usual: string[]; settings: Record<string, unknown>; views: { song: number; semis: number; capo: number | null }[] }>('GET', `/api/members/${id}/print`, undefined, true);
+  const r = await api<{ id: number; name: string; instrument: string; usual: string[]; settings: Record<string, unknown>; views: { song: number; semis: number; capo: number | null }[] }>('GET', `/api/members/${id}/print`, undefined, true);
   if (!r.ok) { toast(tr('chart.printForFailed', { name }), 6000, 'shake'); return null }
-  return { id: r.j.id, name: r.j.name, instrument: r.j.instrument, usual: r.j.usual ?? [], settings: r.j.settings ?? {}, views: new Map(r.j.views.map(v => [v.song, { semis: v.semis, capo: v.capo }])),
-    speech: await speechOf(r.j.lang ?? '') };
+  return { id: r.j.id, name: r.j.name, instrument: r.j.instrument, usual: r.j.usual ?? [], settings: r.j.settings ?? {}, views: new Map(r.j.views.map(v => [v.song, { semis: v.semis, capo: v.capo }])) };
 }
-/**
- * Render what is printed for who: their part, key, paper (asPerson) and, on
- * the cover and the sheet's labels, their own language. My screen around it
- * (rows, hints, toasts) stays in mine. fn must not wait.
- */
-function asReader<T>(who: PrintPerson | null, fn: () => T): T {
-  return asPerson(who, () => inSpeech(who?.speech ?? null, fn));
-}
-/** The print tree's language, for hyphenation and screen readers. */
-const printLang = (who: PrintPerson | null) => { $('print').lang = who?.speech?.lang ?? '' };
 /** Voor wie changed in root: load that person (or back to me) and redraw. */
 let whoLoading = 0;
 async function pickWho(sel: HTMLSelectElement) {
@@ -2672,10 +2658,6 @@ function assignHere(id: number) {
 /** Tekst importeren (AANVULLEN.md A11): the editor's proposal with the words' card; the whole importer is one tap from there. */
 function importLyrics() { if (app.me && !viewing) { closeInspector(); void fillStart({}, undefined, undefined, 'lyrics') } else startImport(true) }
 // One page menu at both widths. An action in the header does not recur here.
-// Deel dit nummer on a phone (bandsession.ts): the phone's song header has no Samen button
-// while no session runs, so the action heads the song's ⋯ sheet there.
-let shareItem: (() => CtxItem | undefined) | undefined;
-export const offerShare = (f: () => CtxItem | undefined) => { shareItem = f };
 function pageActions(): CtxItem[] {
   const c = cur;
   if (!c) return [];
@@ -2773,8 +2755,6 @@ function pageActions(): CtxItem[] {
     items.push(...g.acts.map(item));
     if (g.more.length) items.push({ label: uiText('firstday.more'), icon: 'dots', sub: g.more.map(item) });
   }
-  const share = phone && id ? shareItem?.() : undefined;
-  if (share) items.unshift({ label: tr('object.together') }, share, '-');
   return items;
 }
 
@@ -2968,13 +2948,12 @@ async function ownNotesPanel() {
 function doPrint() {
   render();
   const who = paperWho();
-  asReader(who, () => {
+  asPerson(who, () => {
     const v = who ? viewFor(who) : makeView(), o = printOpts(v);
     usePaperRule();
     v.paper=true;
     $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, false)).html;
   });
-  printLang(who);
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
   print();
 }
@@ -3156,13 +3135,11 @@ function leadChunks(v: View, force = false) {
   chunkSet = { song: id, chunks, code: chunkEncode(chunks), binding: screenLabel(ss[binding]), sizes, turned: same ? chunkSet!.turned : !roleRender };
   chunkCur = same ? Math.max(0, chunks.findLastIndex(c => c[0] <= keep)) : 0;
 }
-// Paused (a dropped connection, or the reader stepped away) keeps the shared breaks of the
-// song on screen: the page does not reflow, and Weer volgen finds the same lines again.
-function chunkMode(): 'lead' | 'follow' | 'paused' | null {
+function chunkMode(): 'lead' | 'follow' | null {
   if ($('stage').hidden || curEntry()?.kind === 'break') return null;
   const r = samenRole();
-  if (chunkSet?.song !== chunkSong()) return null;
-  return r === 'lead' || r === 'follow' || r === 'paused' ? r : null;
+  if (r === 'lead') return chunkSet?.song === chunkSong() ? 'lead' : null;
+  return r === 'follow' && chunkSet?.song === chunkSong() ? 'follow' : null;
 }
 export function toggleOverlap() {
   store(OVERLAP, !overlapOn());
@@ -3179,12 +3156,7 @@ export function chunkMisfit(): string | undefined {
 export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks(curView(), true); stageRender(); stageMoved(false) }
 /** Leader: the session's screens changed; before the first turn of a song the breaks follow them. */
 /** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
-export function stageRoleChanged() {
-  if ($('stage').hidden) { clearSight(); updateSight(); return }
-  // Weer volgen is an explicit return to the leader: a page read ahead before is let go.
-  if (samenRole() === 'follow') localTurn = undefined;
-  roleRender = true; try { stageRender() } finally { roleRender = false }
-}
+export function stageRoleChanged() { if ($('stage').hidden) { clearSight(); updateSight(); return } roleRender = true; try { stageRender() } finally { roleRender = false } }
 export function screensChanged() {
   if ($('stage').hidden) { updateSight(); return }
   if (chunkMode() === 'lead') updateSight();
@@ -3201,8 +3173,7 @@ function chunkStage(v: View): number {
   const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
   // Joining screens can change the breaks before the first leader turn.
   // Remember rows in the song so those layout updates keep our place.
-  const m = chunkMode();
-  const reading = !scroll && (m === 'follow' || m === 'paused') && localTurn?.song === chunkSet!.song &&
+  const reading = !scroll && chunkMode() === 'follow' && localTurn?.song === chunkSet!.song &&
     localTurn.leader === cs[chunkCur]?.[0] ? screenAt(cs, localTurn.row) : undefined;
   if (reading === undefined) localTurn = undefined;
   chunkScr = scr;
@@ -3284,15 +3255,11 @@ function chunkScroll() {
 function chunkShow() {
   localTurn = undefined;
   if (!chunkSet) return;
-  chunkMark();
-  if (scrolling) { chunkScroll(); showLabel(); return }
-  turnTo(screenAt(chunkScr, chunkCur));
-}
-/** Mark the current chunk (outline, "nu", the stage's position) without turning this device's page. */
-function chunkMark() {
   $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', chunkCur >= +el.dataset.chunk! && chunkCur <= +el.dataset.last!));
   $('stage').querySelectorAll<HTMLElement>('.ak-cut').forEach(el => el.classList.toggle('now', +el.dataset.cut! === chunkCur + 1));
   $('stage').dataset.cur = String(chunkCur);
+  if (scrolling) { chunkScroll(); showLabel(); return }
+  turnTo(screenAt(chunkScr, chunkCur));
 }
 /** A turn on this device. Leader: the next or previous screen of the leader's device, its first chunk for everyone. Follower: look ahead here, still following. */
 function chunkGo(d: number): boolean {
@@ -3305,7 +3272,6 @@ function chunkGo(d: number): boolean {
   }
   if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'instant' }); return true }
   const to = stagePage + d;
-  if (m === 'paused' && (to < 0 || to >= stagePages)) return false; // not following: past the ends is the set's next song, as alone
   if (to >= 0 && to < stagePages) {
     // Anchor inside the page. A boundary row can move onto the preceding
     // page when a joining device changes the fit by a single line.
@@ -3331,22 +3297,8 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
   const id = chunkSong(), changed = chunkSet?.song !== id || chunkSet.code !== p.chunks;
   chunkSet = { song: id, chunks: cs, code: p.chunks!, binding: '', sizes: '', turned: false };
   chunkCur = Math.max(0, Math.min(cs.length - 1, p.chunk ?? 0));
-  // Reading ahead keeps Volgt (UX §4aq): a reader whose own page is past the leader keeps it
-  // while the leader's turns stay behind that page, in either direction; the leader reaching
-  // or passing it brings them along. Looking back, the leader's next turn brings them back.
-  const ahead = !scrolling && localTurn?.song === id && localTurn.row > localTurn.leader ? localTurn : undefined;
-  const leader = cs[chunkCur]?.[0] ?? 0;
-  if (changed) {
-    if (ahead && leader < ahead.row) ahead.leader = leader; else localTurn = undefined;
-    stageRender();
-    if (localTurn && stagePage <= screenAt(chunkScr, chunkCur)) { localTurn = undefined; chunkShow() }
-    return true;
-  }
-  if (previous === chunkCur) return true;
-  const mine = stagePage, theirs = screenAt(chunkScr, chunkCur);
-  if (ahead && theirs < mine) { ahead.leader = leader; chunkMark(); showLabel(); return true }
-  if (ahead && theirs === mine) { localTurn = undefined; chunkMark(); showLabel(); return true }
-  chunkShow();
+  if (changed) stageRender()
+  else if (previous !== chunkCur) chunkShow();
   return true;
 }
 function stagePosition() {
@@ -3442,9 +3394,8 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
  * capo. Double-sided, every song starts on a new sheet (a blank back fills in),
  * so songs can be moved in the binder, and the punched side follows the sheet.
  * gig: the gig the set is for; its times (draaiboek) go on the running order.
- * sub: the line under the title; a function formats it in the reader's language.
  */
-export async function printSet(name: string, sub: string | (() => string), entries: SetEntry[], set?: number, gig?: GigTimes | null) {
+export async function printSet(name: string, sub: string, entries: SetEntry[], set?: number, gig?: GigTimes | null) {
   // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
   // Voor wie starts at me every time (E33).
   setFor = null;
@@ -3459,8 +3410,7 @@ export async function printSet(name: string, sub: string | (() => string), entri
   // The band's paper for me (the gig's key and capo); for a bandmate the gig's
   // key with their own capo, their part and their paper.
   const box = $('print'), inked = new Map<number, HTMLElement[]>();
-  asReader(who, () => setPages(box, inked, name, typeof sub === 'string' ? sub : sub(), entries, songs, who, gig ?? null));
-  printLang(who);
+  asPerson(who, () => setPages(box, inked, name, sub, entries, songs, who, gig ?? null));
   render(); // back to this device's open song (tuning etc.)
   asPerson(who, usePaperRule); // their paper size
   await inkPrintSongs(box, inked, who ? who.id : 'me');
@@ -3498,7 +3448,7 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
     let n = 0;
     const rows = entries.map(e => e.kind === 'break'
       ? `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`
-      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>capo ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     const forLine = who ? `<p class="for">${esc(tr('chart.printForCover', { name: who.name }))}</p>` : '';
     html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${coverTimes(gig, entries)}<ol>${rows}</ol></div>`;
@@ -3809,8 +3759,8 @@ function stageFollow(seq: number, progress=0) {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
   if (st.hidden || !el) return;
   if (auto) autoStop();
-  if (chunkMode() === 'follow') return;
-  if (chunkMode() === 'lead' && chunkSet) {
+  if (chunkMode() && chunkSet) {
+    if (chunkMode() !== 'lead') return;
     const env = chunkEnv(curView()), us = env.us, u = us.findIndex(x => x.seq === seq - (env.seqOff ?? 0));
     const i = u < 0 ? -1 : chunkSet.chunks.findLastIndex(c => c[0] <= u);
     if (i >= 0 && i !== chunkCur) { chunkCur = i; chunkSet.turned = true; chunkShow(); stageMoved() }
@@ -3919,33 +3869,13 @@ function autoTick() {
     const left = autoWait - now;
     autoP = 1 - Math.max(0, left) / BETWEEN;
     if (left > 0) { markNow(autoPlan.cues[0].seq); drawAuto(); return }
-    songBegins(now);
+    autoWait = 0; autoClock = startClock(now, 0, autoClock.rate);
   }
   const t = autoT(now);
   if (t >= autoPlan.total) { autoEnd(); return }
   autoShow(t, dt);
   autoP = Math.min(1, t / (autoPlan.total || 1));
   drawAuto();
-}
-/**
- * The next song of the set begins (the wait is over, or the pedal cut it
- * short). While the set's audio runs (E34) its ready source starts with the
- * count-in and the sheet's clock starts with the music; once the music plays
- * it leads the sheet. Without a ready source the clock starts now and the
- * stage says why: the sheet never waits for the audio.
- */
-function songBegins(now: number) {
-  autoWait = 0; autoClock = startClock(now, 0, autoClock?.rate ?? speed());
-  carryOn(now);
-}
-function carryOn(now: number) {
-  const lead = stageCarry(why => stageToast(tr(why === 'missing' ? 'chart.audioMissing' : 'chart.audioLate'), 5000));
-  if (lead > 0 && autoClock) autoClock = startClock(now + lead, autoClock.at, autoClock.rate);
-}
-/** The stage's source played to its end (follow.ts): with Bladeren on, the set goes on as at the end of the sheet's own clock. */
-function sourceEnded() {
-  if (!autoSet || !queue || $('stage').hidden || samenRole() === 'follow' || autoWait) return;
-  if (qi < queue.length - 1) { autoLeadIn = true; try { stageSong(1) } finally { autoLeadIn = false } }
 }
 /** The song is over: in a set, on to the next song after a short wait; else stop at the end. */
 function autoEnd() {
@@ -3963,7 +3893,7 @@ function autoFrom(plan: Plan): number {
   const seq = stagePosition().section, c = plan.cues.find(x => x.seq === seq);
   return c ? c.start : 0;
 }
-function autoStart(wait = false, song = false) {
+function autoStart(wait = false) {
   if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true;
   autoStop();
   const plan = stagePlan();
@@ -3972,8 +3902,7 @@ function autoStart(wait = false, song = false) {
   const now = nowS();
   autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
   autoWait = wait ? now + BETWEEN : 0;
-  if (wait) stageToast(tr(stageCarrying() ? 'chart.nextDelayAudio' : 'chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
-  else if (song) carryOn(now);
+  if (wait) stageToast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
   autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
   $('stagePlay').dataset.tip = tr('chart.autoHint',{basis:stageBasis(plan)});
   autoTick();
@@ -3986,7 +3915,7 @@ function autoToggle() {
   if (autoPlan) stageToast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
-function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn, true) }
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
 /**
  * Next or previous section (the pedal, or a turn while Bladeren runs). Running,
  * it re-anchors the clock (song/autoscroll.ts correct): pressing is a
@@ -4003,7 +3932,7 @@ function sectionStep(d: number) {
   }
   const now = nowS();
   if (autoWait) { // waiting for the next song: next starts it now, previous goes back
-    if (d > 0) { songBegins(now); autoTick() } else stageSong(-1);
+    if (d > 0) { autoWait = 0; autoClock = startClock(now, 0, autoClock.rate); autoTick() } else stageSong(-1);
     return;
   }
   const i = cueAt(autoPlan, autoT(now)), to = i + d;
@@ -4034,24 +3963,6 @@ async function keepAwake() {
     const lock = await navigator.wakeLock?.request('screen');
     if ($('stage').hidden || (wake && !wake.released)) await lock?.release(); else wake = lock;
   } catch { /* optional */ }
-}
-/** Deel dit nummer (bandsession.ts): the song Podium shows now, and whether it is part of an open set. */
-export function stageChoice(){
-  if($('stage').hidden)return;
-  const e=curEntry();
-  if(e?.kind==='song'&&e.id)return {id:e.id,version:e.version,title:e.title,set:!!queue};
-  // Podium opened from the sheet shows that sheet without an entry of its own.
-  const sheet=queue?undefined:sheetSelection();
-  return sheet?{...sheet,title:song.title,set:false}:undefined;
-}
-/** Deel dit nummer, received on Podium: go to that song in the open set as a turn of one's own would; false when the set does not have it. */
-export const stageHasSong=(id:number,version?:number)=>!$('stage').hidden&&!!queue&&queue.some(e=>e.kind==='song'&&e.id===id&&(e.version??0)===(version??0));
-export function stageToSong(id:number,version?:number){
-  if(!queue||$('stage').hidden)return false;
-  const i=queue.findIndex(e=>e.kind==='song'&&e.id===id&&(e.version??0)===(version??0));
-  if(i<0)return false;
-  if(i!==qi)stageSong(i-qi);
-  return true;
 }
 export const openStage=()=>void stageOpen();
 export const closeStage=()=>stageClose();
@@ -4374,7 +4285,7 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); bindLayBar(); drawPanes();
   bindMatrix();
-  initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, stageEnded: sourceEnded, addLink: linkPop });
+  initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
     metadata: editData,
     parts: () => laneChoices(openParts),
@@ -5059,10 +4970,9 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   const stq = q0.searchParams.get('status');
   if (stq && STATUSES.some(([k]) => k === stq)) { view.filter = stq; saveView(); q0.searchParams.delete('status'); history.replaceState(null, '', q0) }
   // A link shared from another app (manifest share_target): the Voorstellen form, filled in.
-  // ?voorstel=1 (Begin hier's Stel een liedje voor, E57): the same form, empty.
-  if (q0.searchParams.has('vtitle') || q0.searchParams.has('vtext') || q0.searchParams.has('vurl') || q0.searchParams.has('voorstel')) {
+  if (q0.searchParams.has('vtitle') || q0.searchParams.has('vtext') || q0.searchParams.has('vurl')) {
     const pre = fromShare({ title: q0.searchParams.get('vtitle'), text: q0.searchParams.get('vtext'), url: q0.searchParams.get('vurl') });
-    for (const k of ['vtitle', 'vtext', 'vurl', 'voorstel']) q0.searchParams.delete(k);
+    for (const k of ['vtitle', 'vtext', 'vurl']) q0.searchParams.delete(k);
     history.replaceState(null, '', q0);
     if (app.me) setTimeout(() => void proposeSong(pre), 0);
   }
