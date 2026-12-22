@@ -804,6 +804,18 @@ func (s *Store) Lineup(ctx context.Context, e SceneEvent) ([]LineupRow, error) {
 			players = append(players, LineupPlayer{ID: r.ID, Name: r.Name + " · " + r.Band, Instrument: r.Instrument, Voted: votes[r.Account]})
 		}
 	}
+	// Walk-ins (walkins.go) play too, after the sign-ups. Their slot's
+	// player is the negative walk-in id: it never names an RSVP, so only
+	// the host, who sees every slot, sees their name.
+	walkins, err := s.WalkIns(ctx, e.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range walkins {
+		if w.Instrument != "" {
+			players = append(players, LineupPlayer{ID: -w.ID, Name: w.Name, Instrument: w.Instrument})
+		}
+	}
 	return SuggestLineup(songs, players), nil
 }
 
