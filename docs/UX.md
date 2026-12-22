@@ -7297,8 +7297,9 @@ it; leading in Samen it turns the band's chunk, and followers move as with a
 turn by hand (the cue carries the section that plays). At the end of a song
 in a set the next song comes up and starts by itself after 8 s (a toast
 counts it in); the pedal starts it at once. **The set's audio comes along
-(E34).** Once a recording or embed has played on Podium in this run and was
-not paused by hand, its own end counts as the end of the song, and when the
+(E34).** Once a recording or embed has played on Podium in this run (alone,
+or on the device that leads Samen; followers read along and play nothing
+unless they play along themselves) and was not paused by hand, its own end counts as the end of the song, and when the
 next song starts its prepared source starts too, with the chosen count-in
 (the toast says "de muziek telt af"); the sheet's clock starts with the
 music, which then leads it. A source still loading may join within 3 s;

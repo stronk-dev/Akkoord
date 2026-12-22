@@ -68,9 +68,9 @@ export interface FollowHooks {
 let hooks: FollowHooks;
 let setSource: Shown | null = null;
 let stageOccurrence = '', stagePreloaded = false;
-// The set's audio runs (E34): a stage source played in this Podium run and was
-// not paused by hand. Derived from playback, never stored: a pause, leaving
-// Podium or a Samen role ends it, so a stale state never starts music unasked.
+// The set's audio runs (E34): a stage source played in this Podium run (alone,
+// or leading Samen) and was not paused by hand. Derived from playback, never
+// stored: a pause, leaving Podium or following in Samen ends it, so a stale state never starts music unasked.
 let carry = false, carryWas = false, carryMedia: Source | null = null, carryGrace = 0;
 let runSlot: P.QItem | undefined;
 let exercise: { song: number; bpm?: number } | undefined;
@@ -593,7 +593,9 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 // When another member changes the chart, the sound desk stays with the
 // local musician. The remote sheet cannot start, seek or replace a source.
 let sessionRole='watch';
-export function sessionPlayback(role:string){sessionRole=role}
+/** This device runs its own stage: alone, or leading Samen. A follower's stage only shows the leader's turns. */
+const runsStage = () => sessionRole === 'watch' || sessionRole === 'lead';
+export function sessionPlayback(role:string){sessionRole=role;if(role==='follow')carryReset()}
 
 // Joining never sends a remote player command. Only the local listener
 // can confirm a pause, and only for the source offered in the dialog.
@@ -1508,7 +1510,7 @@ function prepareEntry(s: Shown, slot?: P.QItem, start = false, first = false) {
   pendingStart = () => {
     pendingStart = undefined;
     if (s.occurrence !== shownSource()?.occurrence) return;
-    if (!slot && (!stageOpen() || sessionRole !== 'watch')) return;
+    if (!slot && (!stageOpen() || !runsStage())) return;
     const take = runTake(takes, slot);
     const chosen = picked(key);
     const source = slot ? take && specific(take)
@@ -1746,8 +1748,9 @@ function drawStage() {
 export const stageSource = () => {
   const s = hooks.shown();
   // Samen may move a screen independently of its musician's local audio.
-  // Never claim playback or load a source in response to a remote turn.
-  if (sessionRole === 'watch' && stageOpen() && full()) {
+  // Never claim playback or load a source in response to a remote turn: a
+  // follower's stage loads nothing; the leader's turns are its own (E34).
+  if (runsStage() && stageOpen() && full()) {
     if (s?.occurrence && s.stage != null && stageOccurrence !== s.occurrence) {
       stageOccurrence = s.occurrence;
       setSource = null;
@@ -1769,7 +1772,7 @@ export const stageSource = () => {
 export function leaveStageRun() {
   const entry = stageOccurrence && hooks.shown();
   stageOccurrence = ''; carryReset();
-  if (sessionRole !== 'watch') return;
+  if (!runsStage()) return;
   if (stagePreloaded && !playing()) closeDock();
   else if (entry && dock && !$('vSongs').matches('.active.has-song')) {
     setSource = { ...entry, stage:undefined };
@@ -1781,7 +1784,7 @@ export function leaveStageRun() {
 function carryReset() { carry = false; carryWas = false; carryMedia = null; clearTimeout(carryGrace); carryGrace = 0 }
 /** Watch the stage source: playing marks the set's audio as running; its own end hands over to the stage; a pause by hand ends the run. */
 function carryTick(t: number) {
-  if (!stageOccurrence || sessionRole !== 'watch' || !stageOpen()) { carryWas = false; carryMedia = null; return }
+  if (!stageOccurrence || !runsStage() || !stageOpen()) { carryWas = false; carryMedia = null; return }
   const on = mode === 'media' && !!media && media.playing();
   if (on) { carry = true; clearTimeout(carryGrace); carryGrace = 0 }
   else if (carryWas && carryMedia === media && media) {
@@ -1792,7 +1795,7 @@ function carryTick(t: number) {
   carryWas = on; carryMedia = media;
 }
 /** Bladeren asks before it starts the clock of the next song in its set. */
-export const stageCarrying = () => carry && sessionRole === 'watch' && stageOpen();
+export const stageCarrying = () => carry && runsStage() && stageOpen();
 /**
  * The next song starts by Bladeren while the set's audio runs: start its ready
  * source with the chosen count-in. Returns the seconds until the music starts
