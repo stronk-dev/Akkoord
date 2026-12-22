@@ -99,7 +99,8 @@ internal/machine/**             machinelink workerjobs backups machinereplace
 internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups machinereplace
 internal/server/machinereplace.go machinereplace machinelink machines
 internal/store/machinemoves.go  machinereplace
-internal/server/backup.go       backups
+cmd/akkoord/machine.go          machinereplace machinelink machines
+internal/server/backup.go       backups machinereplace
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
 internal/dbbackup/**            backups
