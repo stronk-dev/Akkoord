@@ -112,7 +112,7 @@ interface Run {
   present: boolean[]; i: number; tried: boolean; busy: boolean;
   leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string;
   root: HTMLElement; card: HTMLElement; ring: number; timers: number[]; poll: number;
-  inerted: HTMLElement[]; described: HTMLElement | null;
+  inerted: HTMLElement[]; described: HTMLElement | null; ended?: boolean;
 }
 let run: Run | null = null;
 
@@ -132,7 +132,8 @@ const active = () => !!run && !run.leaving && run.member === owner();
 
 async function go(path: string) {
   if (!run) return;
-  if (here() !== path) {
+  // The query counts: Beheer's tabs (/beheer, /beheer?tab=bewaken) are one path.
+  if (here() + location.search !== path) {
     history.replaceState(history.state, '', pagePath(path));
     await routeFn(active);
   }
@@ -421,9 +422,13 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  if (how === 'next') { void ends(r.ch); void startTour(r.next, 0, r.opener, true); return }
-  // Pop our history entry: the app routes back to where the chapter began.
-  history.back();
+  // The examples go first, on the page that shows them (it is drawn anew from the server).
+  void ends(r.ch).then(() => {
+    r.ended = true;
+    if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
+    // Pop our history entry: the app routes back to where the chapter began.
+    history.back();
+  });
 }
 
 /** Later verder: the step's index and its number on the card. */
@@ -443,17 +448,15 @@ const FOCUS = 'akkoord.tourFocus';
 
 async function after(r: Run) {
   teardown(r);
-  // Nu echt: the real page first, then the examples go (a reload, if one is needed, stays there).
+  const o = r.opener;
+  // The back button (no leave): the examples go now. Kept for a reload in the next seconds only (initTour reads and drops it).
+  try { if (o?.id && !r.ended) sessionStorage.setItem(FOCUS, o.id + ' ' + Date.now()) } catch { /* private mode */ }
+  if (!r.ended) await ends(r.ch);
   if (r.leaving === 'real' && r.ch.end) {
     await routeFn();
     await r.ch.end.run();
-    await ends(r.ch);
     return;
   }
-  const o = r.opener;
-  // Kept for a reload in the next seconds only (initTour reads and drops it).
-  try { if (o?.id) sessionStorage.setItem(FOCUS, o.id + ' ' + Date.now()) } catch { /* private mode */ }
-  await ends(r.ch);
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   await frame();
   // The page may have been drawn anew: the same control, by id or as Begin hier.
