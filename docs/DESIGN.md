@@ -2046,7 +2046,9 @@ adds it on purpose. On the allowed routes the data is filtered:
 - *Search, notices, live*: search returns only gigs (place, day) and
   readable conversations; notices skip spaces, shares and song work; the
   live stream filters by topic (`liveFor`) and relays nothing a non-full
-  member did not already get; a tier change updates open streams at once.
+  member did not already get; someone waiting (`wacht`) gets no presence
+  and no band event, only their own membership changing (`bands`, let in or
+  refused) and server-wide news; a tier change updates open streams at once.
 - *Everything with lyrics* (songs, sheets, setlists, practice, exports,
   share/scat links, copying a song to or from another band, offline
   download) is simply not in the aanhang list. The service worker drops a

@@ -434,7 +434,9 @@ func tierAllows(tier string, r *http.Request) bool {
 // liveFor: may a stream of this tier receive ev? Aanhang gets presence and
 // the pings of what they can open (each re-fetched through its filtered
 // endpoint); never relays (stage follow, ink) or song/setlist/sheet pings.
-// Someone waiting gets only their band's name and member list changing.
+// Someone waiting gets no presence and nothing of the band: only their own
+// membership changing (let in or refused: the account's bands, which retier
+// sends) and server-wide news (the notice bar, push switched off).
 func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
@@ -450,8 +452,10 @@ func liveFor(tier string, ev liveEvent) bool {
 		return false
 	}
 	switch ev.Topic {
-	case "band", "members", "settings", "bands", "status", "push":
+	case "bands", "status", "push":
 		return true
+	case "band", "members", "settings":
+		return tier != store.TierWacht
 	case "crew", "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}

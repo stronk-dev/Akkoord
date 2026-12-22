@@ -9,6 +9,10 @@ What bands see in the app is not listed here.
 - A member waiting for a second lid (tier `wacht`) no longer requests
   `GET /api/members`, `/api/convs/counts` or `/api/recordings/unread` from the
   app shell; the server's 403 for those routes is unchanged.
+- The live channel of a member waiting for a second lid no longer carries the
+  band's `band`, `members` or `settings` pings (no presence as before); it
+  keeps their own `bands` change (let in or refused) and server-wide `status`
+  and `push`. Go `TestLiveForWacht`, `TestWachtReadsNoBandLists`.
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
