@@ -21,6 +21,7 @@ import { $, esc, api, copy, modal, toast, inspector, tier, menu, settings, setSe
 import { hostNight } from './hostnight.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { volHtml } from './listen.ts';
 import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
@@ -263,6 +264,14 @@ function tileActs(i: Item) {
   if (i.kind !== 'gig' && tier() !== 'aanhang' && musician()) return `<a class="btn sm" href="/scene/${i.id}#meespelen">${uiText('firstsub.join')}</a>`;
   return `<button class="sm" data-come="${i.id}">${icon('check')} ${uiText('uiScene.ikKom')}</button>`;
 }
+/** An empty week (P0-44): a band's lid sets up a vaste avond (a monthly jam is a band's
+ *  planner event: plan it, then Zichtbaarheid → Scene, Jam, Herhalen); anyone else
+ *  organises a night of their own here, which does not repeat. */
+function firstNight(title: string, today: string) {
+  return may('beheer')
+    ? firstStep('scFirst', title, uiText('firstStep.seriesText'), [{ href: `/planner?dag=${today}&plannen=avond`, label: uiText('firstStep.series'), icon: 'calendar', primary: true }])
+    : firstStep('scFirst', title, uiText('firstStep.soloText'), [{ href: '/scene/spelen?organiseren=1', label: uiText('uiScene.eenAvondOrganiseren'), icon: 'plus', primary: true }]);
+}
 async function showAgenda(main: HTMLElement) {
   document.title = liveText('landing.ss1H') + ' · ' + liveText('rail.scene') + ' · Akkoord';
   const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
@@ -329,8 +338,9 @@ async function showAgenda(main: HTMLElement) {
         return `<h3 tabindex="-1" id="scDay-${day}">${esc(title)}</h3><ul class="sclist">${events.map(tile).join('')}</ul>`;
       });
       const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
-      if (later >= 0) groups.splice(later,0,`${later ? '' : `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>`}<h2>${uiText('uiScene.later')}</h2>`);
-      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
+      const filtered = !!(levelFilter || kindFilter || genreFilter || matchOnly); // a region is the account's own default, not a search
+      if (later >= 0) groups.splice(later,0,`${later ? '' : filtered ? `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>` : firstNight(uiText('uiScene.dezeWeekNietsGevonden'), today)}<h2>${uiText('uiScene.later')}</h2>`);
+      wrap.querySelector('#scList')!.innerHTML = groups.join('') || (!items.length && !filtered ? firstNight(uiText('firstStep.nightsTitle'), today) : '') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
       drawLive();
     }, { memo: 'agendaView' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === levelFilter));

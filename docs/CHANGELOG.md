@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `POST /api/admin/pleinen/starter {moderator, pleinen}` opens a starter set
+  of instrument and topic pleinen in one call and skips titles that exist.
+  Empty Scene screens (Gids, Pleinen, Luisteren, Uitagenda) and an empty
+  `/uitagenda` now point to the first action.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

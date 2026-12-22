@@ -2048,3 +2048,8 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# The Scene's first day (P0-44): empty screens with their first action, the starter set of pleinen.
+web/src/app/firststep.ts        pleinen agenda luisteren profile
+web/src/app/pleinstarter.ts     pleinen admin
+internal/server/pleinstarter.go pleinen

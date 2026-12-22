@@ -2122,6 +2122,12 @@ words, and fails if any response contains one.
 
 ### 10.4 Pleinen (scene channels, Dec 2026)
 
+**Starter set** (P0-44). `POST /api/admin/pleinen/starter {moderator, pleinen}` (admin only,
+`server/pleinstarter.go`) opens up to 12 instrument or topic pleinen with one first moderator, under a
+lock, skipping any title that already exists (case-insensitive, any state). The client sends the titles
+in the admin's language (`web/src/app/pleinstarter.ts`); nothing is stored about the set itself, so the
+offer in Beheer is derived from which titles exist.
+
 **Café.** Every musician automatically belongs to one national forum. The account can mute its unread dot, digest and notifications without leaving. Migration 0148 pins the read-only rules and the introduction topic. Regions belong on topics. An admin can transfer an existing regional conversation to a locked topic in the Café, keeping message and conversation ids.
 
 

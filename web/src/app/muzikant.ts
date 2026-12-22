@@ -17,6 +17,7 @@ import { bindDemo } from './demo.ts';
 
 import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
 import { settingsReady } from './prefs.ts';
@@ -156,7 +157,10 @@ export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
   if (!el.isConnected) return;
   if (!r.ok) { el.innerHTML = `<p class="small">${tx('firstcard.listFail')}</p>`; return }
-  if (!r.j.length) { el.innerHTML = `<p class="small" id="mkList">${tx('firstcard.empty')}</p>`; return }
+  // First day (P0-44): nobody's card is on, so the viewer's is not either.
+  if (!r.j.length) { el.innerHTML = `<div id="mkList">${firstStep('mkFirst', tx('firstcard.empty'), tx('firstStep.cardText'), [
+    { href: '/ik/muzikantkaart', label: tx('firstStep.cardOn'), icon: 'user', primary: true },
+    { href: '/ik/uitnodigen', label: tx('firstStep.invite'), icon: 'users' }])}</div>`; return }
   el.innerHTML = `<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>`;
   const list = el.querySelector<HTMLElement>('#mkList')!;
   guide(el.querySelector<HTMLElement>('#mkViews')!, list, r.j, true, results => {

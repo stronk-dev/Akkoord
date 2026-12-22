@@ -1810,7 +1810,10 @@ keeps the author in the conversation when someone answers.
   when that is on), time and "Regio: …", the text, *Aanmelden* / *Aanmelden of meespelen* and *In
   je agenda zetten (.ics)*; a gig from the band page has *Bandpagina* instead; cancelled ones say
   *Afgelast*, struck through, without buttons. Empty: the logo with "Er staat nog niets op de
-  uitagenda." Below, *Abonneer in je agenda-app*: the feed address, how to add it in Google and
+  uitagenda." and a hosting line (*Organiseer je zelf een avond?*: a band
+  sets a gig, jam or open repetitie in its Agenda to Scene and ticks
+  Openbaar; a musician organises a jam or open podium) with *Een avond
+  organiseren* (`/scene/spelen?organiseren=1`, sign-in first). Below, *Abonneer in je agenda-app*: the feed address, how to add it in Google and
   Apple Agenda, *Abonneren* (webcal), *iCal-feed* and *RSS-feed*; both follow the region filter.
 - **Aanmelden without an account** opens `/scene/{id}`: the Inloggen dialog reads
   *Inloggen om je aan te melden*, with a red-edged line ("Log in, dan meld je je meteen aan voor
@@ -6147,6 +6150,40 @@ landing page:
   opheffen*.
 - The affected person sees a statement of reasons as a banner (what, rule,
   note, how to object via Contact met beheer).
+
+## 4n1. The Scene's first day (P0-44, Dec 2026)
+
+A new server, or a new scene on it, starts empty. Each empty Scene screen
+says what is missing and offers the one action that fills it, as the
+Prikbord and the Café already did (`web/src/app/firststep.ts`, a dashed
+block with a bold line, a short reason and up to two actions). The state is
+derived from the list: it shows while the list is empty and is gone by
+itself once something is there, so nobody keeps it up to date.
+
+- **Gids → Muzikanten** with no card on: *Zet je kaart aan* (Ik →
+  Muzikantkaart) and *Nodig een muzikant uit* (Ik → Uitnodigen).
+- **Gids → Bands** with no other band listed: *Nodig een muzikant uit*. A
+  badge filter that finds nothing keeps the plain line.
+- **Pleinen** with nothing but the Café: *Stel een plein voor* unfolds the one
+  proposal form, title focused. An admin reads that they run the server and
+  gets *Naar de startset* first.
+- **Luisteren → Nieuw op deze server** with nothing (no genre or kind
+  filter): *Breng iets uit*, to the band page's releases for a lid, to Ik →
+  Opnames for a musician; an aanhang reads the line without an action.
+- **Uitagenda (in the app)** with nothing at all, or nothing this week: a
+  lid of a band gets *Zet een vaste avond op*, which opens tonight's
+  planning form in the Agenda, with the next steps (Zichtbaarheid: Scene,
+  Jam, Herhalen) said in the line; a musician without a band gets *Een
+  avond organiseren* (a personal night does not repeat). A kind, level,
+  genre or *Plek voor mij* filter keeps the plain lines.
+- **Beheer → Moderatie → Pleinen: Startset pleinen.** Open on the first day
+  (no plein but the Café), folded later, gone once all exist: six
+  instruments (Gitaar, Bas, Drums, Toetsen, Zang, Blazers) and four topics
+  (Oefenruimtes en studio's; Spullen: kopen, verkopen, lenen; Optreden en
+  podia; Opnemen en mixen), named in the admin's language, with the chosen
+  first moderator. One tap (`POST /api/admin/pleinen/starter`) opens what is
+  missing; a title that exists in any case is skipped, so a second tap makes
+  nothing twice. Afterwards they are ordinary pleinen.
 
 ## 4o. Pleinen (Dec 2026)
 
