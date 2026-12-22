@@ -26,7 +26,7 @@ export interface Card {
 }
 
 export const cardCSS = `
-#admCard [data-card-status]{margin:0;line-height:1.45}
+#admCard [data-card-status]{margin:0;line-height:1.45;flex-wrap:nowrap;align-items:flex-start}
 #admCard [data-card-status] .ic{width:17px;height:17px;flex:none}
 #admCard h4{margin:6px 0 0;font-size:15px}
 .admfacts{display:grid;grid-template-columns:minmax(0,1fr);gap:6px 18px;margin:0}
