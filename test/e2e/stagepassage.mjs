@@ -138,6 +138,8 @@ export async function stagePassage({a,b,add,key,action,status,settled,shots}) {
 
       start('ordinary shared turn',width);
       // A reader deliberately skips ahead while the leader is on page one.
+      // A shared turn that stays behind that screen must leave it alone and
+      // keep Volgt; the leader reaching it brings the two together again.
       const last = await reach(b,94);
       required(last.away && (await at(a)).lines.includes(1),'read ahead independently');
       const moved = await turn(a,1);
@@ -146,14 +148,35 @@ export async function stagePassage({a,b,add,key,action,status,settled,shots}) {
       if(!equal(last,after))trial.jumps.push({from:loc(last),to:loc(after),reason:'ordinary leader turn during local read-ahead'});
       trial.passages.push({leader:loc(moved),before:loc(last),after:loc(after)});
       check(!after.auto && after.slot===2 && after.cur===moved.cur,'ordinary turn shares a position, not just the selected song at '+width);
+      check(equal(last,after) && after.away && await status(b,'Volgt'),'a shared turn behind the reader keeps their place and Volgt at '+width,{before:loc(last),after:loc(after)});
+      // The leader plays on to the reader's screen: no jump on the way, then
+      // the two read the same lines without a tap.
+      let lead = moved, still = true;
+      for(let i=0;i<12 && !lead.lines.includes(94);i++) {
+        lead = await turn(a,1);
+        required(await b.until('return stage.dataset.cur==='+JSON.stringify(lead.cur)) && await settled(b),'receive shared turn '+i);
+        const now = await at(b);
+        if(!equal(last,now)){still=false;trial.jumps.push({from:loc(last),to:loc(now),reason:'leader turn on the way to the reader'})}
+      }
+      let met = await at(b);
+      // A tablet's last screen can start before the phone's last page: the
+      // shared chunk then still sits behind the reader, who keeps reading.
+      check(lead.lines.includes(94) && still && met.lines.includes(94) && (width===1440 || !met.away),'the leader playing on to the reader never moves them, and joins them on their screen at '+width,{leader:loc(lead),reader:loc(met)});
+      if(met.away) {
+        await b.click('#stageNow');
+        required(await b.until('return stageNow.hidden') && await settled(b),'Naar nu');
+        met = await at(b);
+      }
 
       // Browser connectivity events exercise the pause and rejoin contract,
       // not physical packet loss or the availability of an offline cache.
       const network = online => b.ev(`Object.defineProperty(navigator,'onLine',{configurable:true,value:${online}});dispatchEvent(new Event(navigator.onLine?'online':'offline'))`);
+      const breaks = await b.ev('return stage.dataset.chunks');
       await network(false);
       required(await status(b,'Offline'),'offline follower');
       const paused = await at(b);
-      if(!equal(after,paused))trial.jumps.push({from:loc(after),to:loc(paused),reason:'offline pause reflow'});
+      if(!equal(met,paused))trial.jumps.push({from:loc(met),to:loc(paused),reason:'offline pause reflow'});
+      check(equal(met,paused) && await b.ev('return stage.dataset.chunks')===breaks,'a dropped connection keeps the page breaks and the page at '+width,{before:loc(met),after:loc(paused)});
       await control(a,'Tussendoor');
       required(await a.until("return !!document.querySelector('#tussendoor [data-id]')"),'library');
       await a.type('#tussendoor input','Steigerproef');

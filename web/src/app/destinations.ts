@@ -50,6 +50,7 @@ export function opsPath(what?: string, label?: string): string {
     case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
     case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
+    case 'backup_sheet': return '/beheer?tab=bewaken&focus=admBackup&row=recovery';
     case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
   }
@@ -70,6 +71,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'event' && n.event) return afspraakPath(n.event);
   if (n.kind === 'scene-event' && n.what === 'series' && n.event) return '/scene/' + n.event + '#meespelen';
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;
+  if (n.kind === 'scene-wbw' && (n.what === 'verrekenen' || n.what === 'betaald')) return '/band/pot'; // Verrekenen: that band's Pot (home_slug)
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-aanhang') return '/scene/luisteren';

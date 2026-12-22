@@ -17,17 +17,19 @@ export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:numbe
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
 export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
-  attention:{code:string;subject:string;n:number}[] }
+  attention:{code:string;subject:string;n:number}[];
+  /** After the listener moved (a restore onto another host): the code and the machines still dialling the old address. */
+  repoint?:{code:string;from:string[];at:number;waiting:{id:string;name:string;seen:number}[]} }
 
 /** Overview rows (merged kinds), as titles. */
 export const subjectTitles:Record<string,string> = uiTable(() => ({
-  db:uiText('uiBeheer.databaseEnSleutels'), recordings:uiText('uiBeheer.opnamesEnSporen'), media:uiText('journeyAdmin.workerPhotos'), video_original:uiText('journeyAdmin.workerVideos'), catalogue:uiText('journeyAdmin.workerCat'), backups:uiText('uiBeheer.backUpsVanDeDatabase'),
+  db:uiText('uiBeheer.databaseEnSleutels'), recordings:uiText('uiBeheer.opnamesEnSporen'), media:uiText('journeyAdmin.workerPhotos'), video_original:uiText('journeyAdmin.workerVideos'), catalogue:uiText('journeyAdmin.workerCat'), backups:uiText('uiBeheer.backUpsDuty'),
   audio:uiText('journeyAdmin.workerAudio'), renders:uiText('journeyAdmin.workerRenders'), parts:uiText('uiBeheer.sporen'), video:uiText('journeyAdmin.workerVideo'),
   align:uiText('uiBeheer.timingEnZangUitlijnen'), mprep:uiText('uiBeheer.fotoSEnVideoS2'), mclean:uiText('uiBeheer.locatieWeghalen'), probe:uiText('uiBeheer.duurEnFormaatLezen'),
 }));
 // The same subjects inside a sentence.
 const subjectWords:Record<string,string> = uiTable(() => ({
-  db:uiText('journeyAdmin.workerDatabase'), recordings:uiText('uiBeheer.kopieenVanOpnames'), media:uiText('journeyAdmin.workerPics'), video_original:uiText('journeyAdmin.workerVids'), catalogue:uiText('journeyAdmin.workerCatalogue'), backups:uiText('uiBeheer.backUpsVanDeDatabase').toLowerCase(),
+  db:uiText('journeyAdmin.workerDatabase'), recordings:uiText('uiBeheer.kopieenVanOpnames'), media:uiText('journeyAdmin.workerPics'), video_original:uiText('journeyAdmin.workerVids'), catalogue:uiText('journeyAdmin.workerCatalogue'), backups:uiText('uiBeheer.backUpsDuty').toLowerCase(),
   audio:uiText('journeyAdmin.workerAudios'), renders:uiText('journeyAdmin.workerTakes'), parts:uiText('uiBeheer.sporen'), video:uiText('journeyAdmin.workerCopies'),
   align:'timing', mprep:uiText('journeyAdmin.workerMedia'), mclean:uiText('journeyAdmin.workerRemove'), probe:uiText('journeyAdmin.workerDuration'),
 }));
@@ -44,7 +46,7 @@ export const subjectTitle = (sub:string) => subjectTitles[sub] || rowTitle({subj
 export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
   const t:Record<string,string> = {
     'class:db':uiText('uiBeheer.databaseEnSleutels'), 'class:recordings':builtin?uiText('uiBeheer.originelenVanOpnamesEnSporen'):uiText('uiBeheer.kopieVanOpnamesEnSporen'),
-    'class:media':builtin?uiText('journeyAdmin.workerPhotos'):uiText('uiBeheer.kopieVanFotoS'), 'class:video':uiText('journeyAdmin.workerVideos'), 'class:catalogue':uiText('journeyAdmin.workerCat'), 'class:backups':uiText('uiBeheer.backUpsVanDeDatabase'),
+    'class:media':builtin?uiText('journeyAdmin.workerPhotos'):uiText('uiBeheer.kopieVanFotoS'), 'class:video':uiText('journeyAdmin.workerVideos'), 'class:catalogue':uiText('journeyAdmin.workerCat'), 'class:backups':uiText('uiBeheer.backUpsDuty'),
     'job:peaks':uiText('journeyAdmin.workerWaveTitle'), 'job:proxy':uiText('journeyAdmin.workerListenTitle'), 'job:rlow':uiText('uiBeheer.zuinigeLuisterkopieen'), 'job:short':uiText('uiBeheer.ingekorteVersies'), 'job:chapter':uiText('uiBeheer.hoofdstukkenOmTeDownloaden'),
     'job:publish':uiText('landing.hTakes'), 'job:parts':uiText('uiBeheer.sporen'), 'job:mstream':uiText('journeyAdmin.workerVideo'), 'job:align':uiText('uiBeheer.timingSchatten'), 'job:align-vocal':uiText('uiBeheer.zangUitlijnen'),
     'job:mprep':uiText('journeyAdmin.workerPrep'), 'job:mclean':uiText('uiBeheer.locatieWeghalen'), 'job:probe':uiText('uiBeheer.duurEnFormaatLezen'),
@@ -145,8 +147,12 @@ function merged(cs:OvConsequence[]) {
 
 /** The page's one sentence: the most urgent problem first, else who does
  *  what and that Deze server does the rest. */
-export function summaryText(o:Pick<Overview,'summary'>, now=Date.now()/1000): {level:'ok'|'warn'; text:string} {
+export function summaryText(o:Pick<Overview,'summary'>&Partial<Pick<Overview,'repoint'>>, now=Date.now()/1000): {level:'ok'|'warn'; text:string} {
   const s = o.summary;
+  // After a restore elsewhere, machines that have not reached the new
+  // listener do nothing yet: that comes first.
+  const moved = o.repoint?.waiting.map(w => w.name) || [];
+  if (moved.length) return {level:'warn', text:uiText('repoint.summary').replace('{names}', list(moved))};
   if (s.only_app) return {level:'ok', text:uiText('uiBeheer.allesDraaitOpDezeServer')};
   const problems = s.problems.map(p => {
     const state = p.code==='paused' ? uiText('journeyAdmin.workerPaused') : p.code==='expired' ? uiText('uiBeheer.heeftEenVerlopenCertificaat') : uiText('uiBeheer.isNietBereikbaar');

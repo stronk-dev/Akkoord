@@ -99,6 +99,10 @@ func crewLinkByToken(ctx context.Context, db crewQuery, token string) (crewLink,
 func (s *server) gigLink(w http.ResponseWriter, r *http.Request) {
 	tok := r.PathValue("token")
 	if tok != "" && len(tok) <= 64 {
+		// A camera link (camera.go), also one riding on a personal brief.
+		if s.cameraPage(w, r, tok) {
+			return
+		}
 		ctx := r.Context()
 		c, err := crewLinkByToken(ctx, s.st.DB, tok)
 		if err == nil {

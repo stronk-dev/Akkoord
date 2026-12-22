@@ -19,6 +19,7 @@ import { practiceLater } from './prepare.ts';
 import { settingsReady } from './prefs.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { performanceText, type Played } from './playlog.ts';
+import { mountPad } from './kladblok.ts';
 
 export interface Appointment extends EventLike {
   part:string; start:string; state:string; note?:string; setlist_name?:string;
@@ -205,8 +206,10 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   if(!night)return;
   const back=`<a class="small sessBack" href="/agenda/geweest">${icon('back')} ${uiText('agenda.past')}</a>`;
   if(!night.event){
-    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?` <button class="sm" data-link-night>${uiText('context.newEvent')}</button>`:''}</div>`;
+    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?` <button class="sm" data-link-night>${uiText('context.newEvent')}</button>`:''}</div><section class="sessPad" id="kladblok"></section>`;
     box.querySelector<HTMLButtonElement>('[data-link-night]')?.addEventListener('click',()=>makeAppointment(key));
+    // A loose evening's kladblok (a jam outside the agenda): Band and Mijn kladblok, apart.
+    mountPad(box.querySelector<HTMLElement>('#kladblok')!,key);
     return;
   }
   // The evening's own parts (plan, notes, Afronden) are on its page (K47, K27): an old URL goes there.

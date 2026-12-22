@@ -1523,8 +1523,12 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   if(!current())return;
   const hasAlbum=!found && !ev && (await loadNights(true)).some(n=>n.key===key);
   if(!current())return;
+  // A loose evening with only kladblok lines (a jam outside the agenda, kladblok.ts) is a night too.
+  const hasPad=!found && !ev && !hasAlbum && !!info && !info.event && full() &&
+    !!(await api<{lines:unknown[]}>('GET','/api/pad/night/'+key,undefined,true)).j?.lines?.length;
+  if(!current())return;
   let n=found;
-  if(!n&&info&&(ev||hasAlbum)){
+  if(!n&&info&&(ev||hasAlbum||hasPad)){
     if(ev&&!hasAlbum)key=nightKey(ev.day,ev.part,ev.id);
     n={key,rows:[],g:{...info,key,day:ev?.day??info.day,part:ev?.part??info.part,event_kind:ev?.kind,count:0,takes:0,duration:0}};
   }

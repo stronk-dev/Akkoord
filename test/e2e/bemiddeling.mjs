@@ -85,6 +85,8 @@ try {
   await both(O, 'door', '#avDoor', 'De deur met een band');
   await O.ev(`document.querySelector('#avDoor [data-ask-band]').click()`);
   check(await O.until(`return location.pathname.startsWith('/p/')&&!!document.querySelector('#vraag textarea')&&!document.querySelector('a#avond')`, 8000), 'one tap: the band page at Vraag het de band, no mediated door on it');
+  // The rest of this script follows a band without a public page: the proposal names it, links nothing.
+  check((await call(K, 'PUT', '/api/band/page', { ...kp0, public: { ...kp0.public, on: false } })).status === 200, 'De Kraaien: the public page off again');
 
   // ---------- Marit: Bemiddeling (S2) ----------
   check((await call(M, 'GET', '/api/bemiddeling')).status === 404, 'before the role: Bemiddeling does not exist');

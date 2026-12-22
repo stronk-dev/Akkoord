@@ -1107,6 +1107,13 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		// Own private ink and own kanttekeningen (ownnotes.go) stay the person's.
+		`UPDATE ink_private SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink_private.strokes)
+			UNION ALL SELECT j.value FROM ink_private f, json_each(f.strokes) j WHERE f.song_id = ink_private.song_id AND f.member_id = ?1)), rev = rev + 1
+			WHERE member_id = ?2 AND song_id IN (SELECT song_id FROM ink_private WHERE member_id = ?1)`,
+		`UPDATE OR IGNORE ink_private SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM ink_private WHERE member_id = ?1`,
+		`UPDATE margin_notes SET member_id = ?2 WHERE member_id = ?1`,
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE messages SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
@@ -1149,6 +1156,12 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
 		`DELETE FROM pot_shares WHERE member_id = ?1`,
+		// Verrekenen: transfers keep their sides; one between the two hats nets out and goes.
+		`DELETE FROM settlements WHERE ((from_member = ?1 AND to_member = ?2) OR (from_member = ?2 AND to_member = ?1))`,
+		`UPDATE settlements SET from_member = ?2 WHERE from_member = ?1 AND to_member <> ?2`,
+		`UPDATE settlements SET to_member = ?2 WHERE to_member = ?1 AND from_member <> ?2`,
+		`UPDATE settlements SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE settlements SET paid_by = ?2 WHERE paid_by = ?1`,
 		// Wie betaalde wat: expenses, parts (a part of both adds up), Betalingen, the log.
 		`UPDATE wbw_expenses SET payer = ?2 WHERE payer = ?1`,
 		`UPDATE wbw_expenses SET created_by = ?2 WHERE created_by = ?1`,

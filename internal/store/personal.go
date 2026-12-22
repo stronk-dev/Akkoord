@@ -118,7 +118,7 @@ func (s *Store) RefusePersonal(ctx context.Context, m Member, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrRefuseClosed
 	}
-	if err := removeMemberTx(ctx, tx, m.Workspace.ID, id, true); err != nil {
+	if err := s.removeMemberTx(ctx, tx, m.Workspace.ID, id, true); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

@@ -14,17 +14,37 @@ import { solve } from './pow.ts';
 import { refusedText } from './badges.ts';
 import { askDialog, newBand } from './bands.ts';
 
-import { instSelect, instStyle, instValue, wireInst } from './instpick.ts';
+import { instSelect, instStyle, instValue, wireInst, showInst } from './instpick.ts';
+import { nightLabel } from './nightlabel.ts';
 import { loadRegions, regionOptions } from './regions.ts';
 
 let musician = false;
-let welcome: (me: Me) => void;
+let welcome: (me: Me, to?: string) => void;
+// "Ik wil meespelen" on a night's public page (/uitagenda/{id}, P0-40): the
+// request carries that night; once the account is made it signs up there,
+// waiting for the host, and the host is told (publicnight.go).
+interface Night { id: number; kind: 'gig' | 'jam' | 'open'; host: string; day: string; part?: string; start?: string; region?: string; region_id?: string; city?: string; instruments: string[]; open: string[]; room: boolean; rules?: string; play: boolean; cancelled?: boolean; past?: boolean }
+let night: Night | null = null;
+let nightClosed = false;
+async function loadNight(id: number): Promise<Night | null> {
+  if (!(id > 0)) return null;
+  const r = await api<Night>('GET', '/api/uitagenda/' + id, undefined, true);
+  return r.ok ? r.j : null;
+}
+function nightCard(n: Night) {
+  const pool = n.open.length ? n.open : n.instruments;
+  return `<div id="aqNight" class="aqnight" data-night="${n.id}"><span class="small">${uiText('night.askWith')}</span>
+    <b><a href="/uitagenda/${n.id}">${esc(nightLabel(n))}</a></b>${n.city || n.region ? `<span class="small">${esc([n.city, n.region].filter(Boolean).join(' · '))}</span>` : ''}
+    ${n.kind === 'jam' && pool.length ? `<label for="aqNightInst">${uiText('night.askInstrument')}</label><select id="aqNightInst" required><option value="">${uiText('uiLanding.kiesEenInstrument')}</option>${pool.map(w => `<option value="${esc(w)}">${esc(showInst(w))}</option>`).join('')}</select>` : ''}
+    ${n.rules ? `<span class="small">${uiText('night.rulesLine')}</span><p class="aqrules" id="aqRules">${esc(n.rules)}</p>
+    <label class="aqage"><input type="checkbox" id="aqNightRules" required> ${uiText('night.askRules')}</label>` : ''}</div>`;
+}
 const key = () => musician ? 'akkoord.aanvraag.muzikant' : 'akkoord.aanvraag';
 const requestPath = '/aanvragen?muzikant=1';
 const title = () => musician ? uiText('uiLanding.erbijVragen') : t('bandStart.title');
 
 interface Form { open: boolean; message: string; bits: number; challenge: string; min_seconds: number }
-interface Status { region?: string; instruments?: string[]; state: 'open' | 'approved' | 'rejected' | 'used' | 'expired'; name: string; band: string; note?: string; start?: string; expires: number; created: number; slug?: string; age16?: boolean }
+interface Status { night?: number; region?: string; instruments?: string[]; state: 'open' | 'approved' | 'rejected' | 'used' | 'expired'; name: string; band: string; note?: string; start?: string; expires: number; created: number; slug?: string; age16?: boolean }
 
 const CSS = `
 #vAanvraag{overflow:auto;width:100%}
@@ -43,6 +63,8 @@ const CSS = `
 .aqstate{font-size:18px;font-weight:700}
 #aqMsg{color:var(--accent-text)}#aqMsg:empty{display:none}
 .aqrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.aqnight{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--bg)}
+.aqnight select{margin-top:2px}.aqnight a{color:var(--accent-text)}.aqrules{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
 @media(max-width:700px){.aqwrap{padding:8px}.aqcode{font-size:20px}}
 `;
 let styled = false;
@@ -82,10 +104,16 @@ function readProfile() {
   return { musician: true, instruments, region: $<HTMLSelectElement>('aqRegion').value };
 }
 
-export async function showAanvraag(onWelcome: (me: Me) => void) {
+export async function showAanvraag(onWelcome: (me: Me, to?: string) => void) {
   style();
   welcome = onWelcome;
-  musician = new URLSearchParams(location.search).get('muzikant') === '1';
+  const q = new URLSearchParams(location.search);
+  musician = q.get('muzikant') === '1';
+  night = null; nightClosed = false;
+  if (musician && q.get('avond')) {
+    night = await loadNight(Number(q.get('avond')));
+    if (!night?.play) { night = null; nightClosed = true }
+  }
   document.title = title() + ' · Akkoord';
   const root = $('aqWrap');
   // The bearer code travels in the fragment only. Remove it before any fetch.
@@ -121,11 +149,16 @@ async function drawForm(root: HTMLElement) {
     root.querySelector('[data-q=other]')?.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
     return;
   }
-  if (musician && app.me) { root.innerHTML = `<section>${uiText('uiLanding.jeHebtAlEenAccount')} <a href="/">${uiText('uiLanding.naarAkkoord')}</a></section>`; return }
+  if (musician && app.me) {
+    root.innerHTML = night ? `<section><p id="aqSignedIn">${uiText('night.askSignedIn')}</p><a class="btn pri" href="/scene/${night.id}">${uiText('night.toNight')}</a></section>`
+      : `<section>${uiText('uiLanding.jeHebtAlEenAccount')} <a href="/">${uiText('uiLanding.naarAkkoord')}</a></section>`;
+    return;
+  }
   if (musician) await loadRegions();
   // Start the proof of work now: it runs while the person types.
   work = solve(form.challenge, form.bits);
   root.innerHTML = `<section>${intro}
+    ${night ? nightCard(night) : nightClosed ? `<p class="small" id="aqNightClosed">${uiText('night.askClosed')}</p>` : ''}
     <form id="aqForm" autocomplete="on">
       <label for="aqName">${uiText('invite.namePlaceholder')}</label><input id="aqName" name="name" maxlength="40" required autocomplete="name">
       ${musician ? `${profile()}
@@ -143,6 +176,9 @@ async function drawForm(root: HTMLElement) {
     <p class="small">${uiText('uiLanding.hebJeAlEenCode')} <button type="button" class="sm" data-q="other">${uiText('firstday.code')}</button></p></section>`;
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   if (musician) wireProfile(root);
+  // The night's region is the likely one: preselect it when the person has not chosen.
+  const region = document.getElementById('aqRegion') as HTMLSelectElement | null;
+  if (night?.region_id && region && !region.value && [...region.options].some(o => o.value === night!.region_id)) region.value = night.region_id;
   $<HTMLFormElement>('aqForm').onsubmit = e => { e.preventDefault(); send(root) };
 }
 
@@ -152,14 +188,25 @@ async function send(root: HTMLElement, retry = true) {
   const details = musician ? readProfile() : { band: v('band') };
   if (!details) return;
   if (musician && [...v('note').trim()].length < 40) { msg.textContent = uiText('uiLanding.vertelWatMeerOverJezelf'); return }
+  const nightInst = document.getElementById('aqNightInst') as HTMLSelectElement | null, nightRules = document.getElementById('aqNightRules') as HTMLInputElement | null;
+  if (night && nightInst && !nightInst.value) { msg.textContent = uiText('night.askInstrumentNeed'); nightInst.focus(); return }
+  if (night && nightRules && !nightRules.checked) { msg.textContent = uiText('night.askRulesNeed'); nightRules.focus(); return }
+  const withNight = night && musician ? { night: night.id, night_instrument: nightInst?.value ?? '', night_rules: !!nightRules?.checked } : {};
   btn.disabled = true;
   msg.textContent = 'Even rekenen (bescherming tegen bots)…';
   try {
     const nonce = await work!;
     const wait = form!.min_seconds * 1000 - (Date.now() - fetched);
     if (wait > 0) await new Promise(r => setTimeout(r, wait + 200));
-    const r = await api<{ code: string }>('POST', '/api/band-requests', { challenge: form!.challenge, nonce, name: v('name'), ...details, known: musician ? v('known') : '', note: v('note'), contact: v('contact'), website: v('website'), age16: $<HTMLInputElement>('aqAge').checked });
+    const r = await api<{ code: string }>('POST', '/api/band-requests', { challenge: form!.challenge, nonce, name: v('name'), ...details, known: musician ? v('known') : '', note: v('note'), contact: v('contact'), website: v('website'), age16: $<HTMLInputElement>('aqAge').checked, ...withNight });
     if (r.ok) { keep(r.j.code); drawSent(root, r.j.code); mascot('nod'); return }
+    if (r.j?.night) { // the night closed while the person typed: say so, keep the form, send without it
+      night = null; nightClosed = true;
+      document.getElementById('aqNight')?.replaceWith(Object.assign(document.createElement('p'), { className: 'small', id: 'aqNightClosed', textContent: uiText('night.askClosed') }));
+      msg.textContent = uiText('night.askClosed');
+      return;
+    }
+    if (r.j?.rules || r.j?.night_instrument) { msg.textContent = uiText(r.j.rules ? 'night.askRulesNeed' : 'night.askInstrumentNeed'); return }
     if (r.j?.pow && retry) { // a stale or used challenge: once more with a new one
       const g = await api<Form>('GET', '/api/band-requests/form');
       if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, false); return }
@@ -177,7 +224,7 @@ function drawSent(root: HTMLElement, code: string) {
   if (musician) {
     const link = statusLink(code);
     root.innerHTML = `<section><h2 id="aqH">${uiText('uiLanding.aanvraagVerstuurd')}</h2>
-      <p>${uiText('uiLanding.jeAanvraagIsBijDe')}</p>
+      <p>${uiText('uiLanding.jeAanvraagIsBijDe')}</p>${night ? `<p id="aqNightSent">${uiText('night.askSent')} <a href="/uitagenda/${night.id}">${esc(nightLabel(night))}</a></p>` : ''}
       <a id="aqLink" style="overflow-wrap:anywhere" href="${esc(link)}">${esc(link)}</a>
       <div class="aqrow"><button data-q="copy">${icon('copy')} ${uiText('context.copyLink')}</button><button data-q="status">${uiText('uiLanding.aanvraagBekijken')}</button></div></section>`;
     root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(link) ? uiText('context.copied') : 'Kopieer de link hierboven.'));
@@ -204,6 +251,9 @@ async function drawStatus(root: HTMLElement, code: string) {
   const s = r.j, until = new Date(s.expires * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
   musician = !!s.region;
   keep(code);
+  // The night the request came from, while it still takes sign-ups (else the request goes on without it).
+  const n = musician && s.night && (s.state === 'open' || s.state === 'approved') ? await loadNight(s.night) : null;
+  const nightLine = n?.play ? `<p id="aqNightSent">${uiText('night.askSent')} <a href="/uitagenda/${n.id}">${esc(nightLabel(n))}</a></p>` : '';
   if (musician && s.state === 'approved') await loadRegions();
   const body = musician && s.state !== 'expired' ? musicianStatus(s, until, code) : s.state === 'open' ? `<p>${uiText('uiLanding.jeAanvraagVoor')} <b>${esc(s.band)}</b> ${uiText('uiLanding.ligtBijDeBeheerderVan')} ${esc(until)} ${uiText('uiLanding.alsErNietsMeeGebeurt')}</p>`
     : s.state === 'approved' ? `<p>${uiText('uiLanding.jeMag')} <b>${esc(s.band)}</b> ${uiText('uiLanding.beginnenMetDezeStartcodeMaak')}</p>
@@ -215,7 +265,7 @@ async function drawStatus(root: HTMLElement, code: string) {
     : s.state === 'used' ? `<p><b>${esc(s.band)}</b> bestaat. ${s.slug ? `<a href="/b/${esc(s.slug)}/liedjes" data-band-link>${uiText('invite.toBand')}</a>` : ''}</p>`
     : `<p>${uiText('uiLanding.jeAanvraagIsNa30')}</p>`;
   root.innerHTML = `<section><h2 id="aqH">${icon(s.state === 'approved' || s.state === 'used' ? 'check' : s.state === 'open' ? 'calendar' : 'warn')} ${title()}</h2>
-    <p class="aqstate" id="aqState" data-state="${s.state}">${musician && s.state === 'used' ? 'Account gemaakt' : esc(STATE[s.state])}</p>${body}
+    <p class="aqstate" id="aqState" data-state="${s.state}">${musician && s.state === 'used' ? 'Account gemaakt' : esc(STATE[s.state])}</p>${body}${nightLine}
     <div id="aqMsg" role="alert"></div>
     <div class="aqrow">${s.state === 'open' ? `<button data-q="again">${uiText('uiLanding.opnieuwKijken')}</button>` : ''}${s.state === 'rejected' || s.state === 'expired' ? `<button data-q="new">${uiText('uiLanding.nieuweAanvraag')}</button>` : ''}
       <button data-q="forget">${uiText('uiLanding.codeVergetenOpDitApparaat')}</button></div></section>`;
@@ -229,7 +279,7 @@ async function drawStatus(root: HTMLElement, code: string) {
       btn.disabled = true;
       const x = await api<Me>('POST', '/api/band-requests/start', { code: s.start, ...details, name: $<HTMLInputElement>('aqStartName').value.trim() });
       btn.disabled = false;
-      if (x.ok) { keep(''); welcome(x.j); return }
+      if (x.ok) { keep(''); welcome(x.j, s.night ? '/scene/' + s.night : undefined); return }
       $('aqMsg').textContent = x.status === 409 ? uiText('uiLanding.jeBentAlIngelogd') : x.status === 423 ? uiText('uiLanding.aanmeldenStaatEvenStilProbeer') : uiText('uiLanding.datLukteNietOpenJe');
     };
   }
