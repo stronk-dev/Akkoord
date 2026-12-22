@@ -2741,6 +2741,25 @@ line in the recipient’s selected language ("Anna noemde je in Algemeen" in Dut
 expense's description is the one user-written word in it. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
 
+**Answer from the notice** (band leader's decision, 22 Dec 2026: "Kan en
+Kan niet in de melding"; `internal/server/askanswer.go`). A date ask (an
+availability reminder for an appointment, *reminders*) carries
+`alert.answer`: `{api: /api/b/{band}/planner/availability, day, part,
+actions: [kan, niet], done, other}` in the recipient's language. The
+service worker shows the two as notification actions; *Kan* or *Kan niet*
+sends `PUT {day, part, answer}` with that device's own session (the same
+request as Kom je? in the day sheet, so the answer is the member's own and
+replaces one a bandmate filled in), then replaces the notification with
+what it noted ("Genoteerd: je kan op 24 december (avond).") and *Toch
+anders*, which opens the day. When the request fails (signed out, offline,
+the date moved) the day opens instead. A tap on the notification itself
+opens the day sheet as before; Misschien and everything else stay there.
+Browsers without notification actions (Safari) show no buttons: a tap opens
+the day. The open tab's local notification carries the same actions. A vote
+reminder has none. When nobody maintains it: the answer is derived from the
+ask itself; a moved or cancelled date makes the request fail and opens the
+day, so a stale button never writes a stale answer.
+
 **Direct messages, once per burst** (K50, `store.addDirectNotice`).
 Every message in a one-on-one makes a `dm` notice for the other person in
 their account's bell (unless they muted that Gesprek or blocked the writer).
@@ -3510,6 +3529,25 @@ apply. Never lyrics or the text of a message. Every such mail carries
 switch one kind or all of them off (`/m/u/…`, stateless, bound to the
 account and its current address; it can only switch mail off). Three
 refused deliveries in a row mark the address as not working.
+
+**Answering a date ask from the mail** (band leader's decision, 22 Dec
+2026, P0-03; `askanswer.go`, `store/answerlinks.go`, migration
+`0202_answer_links.sql`). A date ask in a notice mail carries two buttons,
+*Kan* and *Kan niet*, and the day's link for Misschien and the rest. Each
+is a link `/m/a/{token}` bound to that member, that appointment's day part
+and that one answer; only its SHA-256 is stored; it works once, expires at
+the appointment's start (the end of its day without a start, at most 30
+days) and never signs anyone in. Opening it (GET) only shows the band, the
+question ("Kun je 24 december (avond)?"), the kind and start time (never the
+place or a note) and one button; the answer is the POST from that page
+(same origin), so a mail scanner or chat preview that fetches every link
+answers nothing. The confirmation (*Genoteerd: Kan*) has *Toch anders*:
+the other answer once more (a fresh single-use link, same binding and
+expiry) and the day in the app. A used, expired, forged link, a moved or
+cancelled date, or a member no longer in the band gets *Deze link werkt
+niet meer* with the way to the agenda. Failed attempts count against the
+per-address limit of the link pages. The pages follow the member's
+language. Expired links are swept a day later.
 
 **Weekoverzicht.** Migration 0175 extends `plein_prefs`. `GET/PUT
 /api/me/notifications` controls the account's quiet interval and the Band,

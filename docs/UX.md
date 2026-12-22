@@ -172,7 +172,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
   `leider-leerlijst`, `inv-until`, `leider-until`
 - **2.4 Plannen** · `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`,
-  `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
+  `lid-next`, `lid-answer`, `passief-antwoord-push`, `stil-antwoord-mail`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
   `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-invite-date`, `leider-remind`,
   `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
@@ -7785,6 +7785,22 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 |---|---|---|
 | The regelaar fills in what Noor said (`leider-answer-for`) | the day sheet → Noor → Kan | 2 from the date; 4 from Vandaag (Agenda → the date → Noor → Kan) |
 | Noor checks what was filled in for her | the day sheet → *Klopt* | 1 from the date; 2 from the bell (the notice → *Klopt*) |
+
+## 4az. Kan of Kan niet in de melding: answer where the ask arrives (E13, 22 Dec 2026)
+
+**Who and when.** The passive member (R3) sees "Wolvenband: wil je je beschikbaarheid voor 24 december (avond) invullen?" on the lock screen on the bus, one hand holding the pole. The quiet member (R4) only reads mail. Neither will open the app, learn the Agenda and find the day sheet for a yes or no (band leader's decision, 22 Dec 2026: "Kan en Kan niet in de melding"; P0-03 "Ja, push en mail").
+
+**Where.** The ask itself carries the two answers; the day sheet stays the one home for *Kom je?* (I09) and for Misschien and the rest.
+- **The notification** (a Herinner from a bandmate, on a device with *Herinneringen* on): *Kan* and *Kan niet* under the line. One tap answers with that device's session, no page opens; the notification then reads "Genoteerd: je kan op 24 december (avond)." with *Toch anders*, which opens the day sheet. A tap on the notification itself opens the day sheet on *Kom je?*. Safari shows no buttons: the tap opens the day.
+- **The mail** (*Herinneringen* on under Meldingen per e-mail): *Kan* and *Kan niet* as buttons, and "Misschien, of iets anders? Open de dag in Akkoord". A button opens a small page with the band, *Kun je 24 december (avond)?*, the kind and the time, and one button; its tap answers. Signed out is fine: the link is only for that member, works once and signs nobody in. The confirmation *Genoteerd: Kan* has *Toch anders* (Kan niet once more, or the day in the app).
+
+**When nobody maintains it.** Nothing to keep up: the buttons follow the ask. Once the date moves, is cancelled or has started, or the member left, the button opens the day and the mail link says it no longer works; an answer is never written for a date that changed.
+
+| Moment | Path | Taps |
+|---|---|---|
+| R3 answers the pushed ask (`passief-antwoord-push`) | the notification → Kan | 1 |
+| R4 answers the mailed ask (`stil-antwoord-mail`) | the mail → Kan → the page's Kan | 2 (the second tap keeps mail scanners from answering) |
+| Either wants Misschien | the notification (or the mail's day link) → the day sheet → Misschien | 2 |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

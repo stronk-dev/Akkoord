@@ -311,7 +311,7 @@ try {
     const unsub = moved.hdr('List-Unsubscribe').slice(1, -1);
     const one = await fetch(unsub, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
     check(one.ok && !(await call(L, 'GET', '/api/mail')).j?.kinds?.length, 'one-click unsubscribe from the mail client stops the mail', one.status);
-    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events'], digest: false });
+    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'reminders'], digest: false });
   }
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
   const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
@@ -321,8 +321,49 @@ try {
   const askShare = await A.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   const askLine = askShare ? shareLine(askShare) : '';
   check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
-  const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && !/verplaatst/.test(m.subject), 5000);
-  G(ask && mailLinks(ask, BASE).filter(u => !/\/m\/u\/|\/ik\//.test(u)).length >= 2, 'a date ask reaches the member by mail with the ask and two answer links', 'E13', ask?.subject ?? 'no mail');
+  // E13: Anna asks who has not answered yet (Herinner); the quiet member answers from the mail.
+  check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).status === 200, 'Anna asks the band for the date (Herinner)');
+  const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text), 15000);
+  const answerLinks = ask ? mailLinks(ask, BASE).filter(u => /\/m\/a\//.test(u)) : [];
+  check(answerLinks.length === 2 && /Kan: http\S+\/m\/a\//.test(ask.text) && /Kan niet: http\S+\/m\/a\//.test(ask.text), 'a date ask reaches the member by mail with the ask and two answer links, Kan and Kan niet', ask?.text);
+  if (ask) {
+    check(!mailHeaderProblems(ask, BASE).length, 'the ask mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(ask, BASE));
+    check(!brandProblems(ask, BASE).length && answerLinks.every(u => ask.html.includes(u)), 'the HTML part carries both answer buttons, inline images only', brandProblems(ask, BASE));
+    check(/Wolvenband/.test(ask.subject) && !leaks(ask.text + ask.html, [...LYRIC, 'Geheimpje', 'Oefenhok']).length, 'the ask mail names the band and the day, never the place, notes or lyrics', ask.subject);
+    check(mailLinks(ask, BASE).some(u => new URL(u).pathname.startsWith(`/b/${slug}/planner/`) && u.includes(`event=${askEv?.id}`)), 'Misschien or anything else: the mail links to the day in the app', mailLinks(ask, BASE));
+  }
+  const asked = () => sql(`SELECT coalesce((SELECT answer FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day='${ASK}' AND a.part='avond'),'')`);
+  const [kanURL, nietURL] = answerLinks;
+  if (kanURL && nietURL) {
+    // A link scanner and the chat crawlers fetch every link: nothing is answered.
+    for (const ua of ['Mozilla/5.0 (compatible; MSOffice-SafeLinks)', CRAWLERS.whatsapp]) for (const u of answerLinks) await fetchAs(BASE, new URL(u).pathname, ua);
+    check(asked() === '', 'fetching the answer links (a mail scanner, a chat preview) answers nothing', asked());
+    // Lars, signed out on his phone, taps Kan in the mail: the question, one button, the answer.
+    const M = await newPage(BASE);
+    await M.size(390, 844);
+    await plain(M, kanURL);
+    check(await M.until(`const p=document.getElementById('askPage');return p?.dataset.state==='ask'&&/Kun je/.test(p.innerText)&&/Repetitie om 19:30/.test(p.innerText)&&!/Oefenhok/.test(document.body.innerText)`), 'the link opens the question: the band, the day, Kun je?, the time; never the place', await M.ev(`return document.body.innerText.slice(0,300)`));
+    check(await M.ev(`const b=document.getElementById('askGo');const r=b?.getBoundingClientRect();return !!r&&r.height>=44&&r.bottom<=innerHeight&&b.textContent==='Kan'&&document.documentElement.scrollWidth<=innerWidth+1`), 'one Kan button in reach on the phone, no sideways scroll');
+    await M.ev(`document.getElementById('askGo').click()`);
+    check(await M.until(`return document.getElementById('askPage')?.dataset.state==='saved'&&/Genoteerd: Kan/.test(document.body.innerText)`, 8000) && asked() === 'kan', 'one tap: Genoteerd, Lars can (his own answer)', asked());
+    check((await M.ev(`return (await fetch('/api/me')).status`)) === 401, 'the answer link signed nobody in');
+    // Toch anders: the other answer once more, or the day in the app for Misschien.
+    await M.ev(`document.querySelector('#askOther summary').click()`);
+    check(await M.until(`const f=document.getElementById('askFlip');return f?.offsetWidth>0&&f.textContent==='Kan niet'&&document.getElementById('askMore')?.getAttribute('href')?.includes('event=${askEv?.id}')`), 'Toch anders offers Kan niet and the day in the app');
+    await M.ev(`document.getElementById('askFlip').click()`);
+    check(await M.until(`return /Genoteerd: Kan niet/.test(document.body.innerText)`, 8000) && asked() === 'niet', 'Toch anders: now Kan niet', asked());
+    // Once: the used link says so; the mail's Kan niet still works once.
+    await plain(M, kanURL);
+    check(await M.until(`return document.getElementById('askPage')?.dataset.state==='expired'`), 'a used link says it no longer works and points to the agenda');
+    const n1 = await fetch(nietURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'antwoord=niet' });
+    const n2 = await fetch(nietURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'antwoord=niet' });
+    check(n1.status === 200 && n2.status === 404, 'each answer link works once', [n1.status, n2.status]);
+    const cross = await fetch(kanURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'cross-site' }, body: 'antwoord=kan' });
+    check(cross.status === 404 && asked() === 'niet', 'another site cannot post an answer link', cross.status);
+    // Lars sees it in the app as his own answer.
+    await L.go(`/afspraak/${askEv?.id}`);
+    check(await L.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=niet][aria-pressed=true],#vAfspraak .plkom [data-ans=niet].on,#vAfspraak .plkom [data-ans=niet][aria-checked=true]')`), 'in the app, Kom je? shows Kan niet as his own answer');
+  }
 
   // ---------- 5. brief and lesson links: the set without lyrics ----------
   const brief = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { contact: true, setlist: true })).j;

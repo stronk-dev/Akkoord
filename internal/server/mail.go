@@ -455,8 +455,18 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		subject = "Akkoord: " + p.Heading
 	}
 	for _, al := range alerts {
-		b.WriteString(al.Title + ": " + al.Body + "\n" + m.origin(st) + al.Path + "\n\n")
-		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path})
+		// A date ask answers from the mail (E13): Kan and Kan niet, each a
+		// single-use link for this person; the day in the app for the rest.
+		answers := m.askLinks(ctx, st, a.Account, al, l)
+		b.WriteString(al.Title + ": " + al.Body + "\n")
+		for _, x := range answers {
+			b.WriteString(x.Label + ": " + x.URL + "\n")
+		}
+		if len(answers) > 0 {
+			b.WriteString(l.line("ans.more") + ": ")
+		}
+		b.WriteString(m.origin(st) + al.Path + "\n\n")
+		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path, Answers: answers})
 		if !has(kinds, al.Kind) {
 			kinds = append(kinds, al.Kind)
 		}

@@ -290,6 +290,7 @@ func (s *Store) SweepMail(ctx context.Context) {
 	s.DB.ExecContext(ctx, `DELETE FROM mail_addresses WHERE verified_at IS NULL AND added_at < ?`, t-86400)
 	s.DB.ExecContext(ctx, `DELETE FROM mail_tokens WHERE expires_at < ?`, t-86400)
 	s.DB.ExecContext(ctx, `DELETE FROM mail_sent WHERE at < ?`, t-30*86400)
+	s.sweepAnswerLinks(ctx)
 }
 
 // WeekEvents: the band's optie and bevestigd events from day from to to (inclusive).

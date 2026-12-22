@@ -37,7 +37,9 @@ const visible = (ks: string[]) => ks.filter(k => k !== 'beheer' || !!app.me?.adm
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
 
 interface Pref { on: boolean; kinds: string[]; ann?: boolean }
-interface Alert { lang?: string; kind: string; title: string; body: string; path: string; tag: string }
+/** answer: a date ask's own Kan and Kan niet (E13); the service worker (sw.js) gives the answer. */
+interface AlertAnswer { api: string; day: string; part: string; actions: Array<{ action: string; title: string }>; done: Record<string, string>; other: string }
+interface Alert { lang?: string; kind: string; title: string; body: string; path: string; tag: string; answer?: AlertAnswer }
 interface PushInfo { push: boolean; paused?: boolean; key: string; subscribed: boolean; kinds: string[] }
 
 const KEY = 'akkoord.notify';
@@ -175,7 +177,10 @@ export function openPath(path: string) {
 async function show(a: Alert) {
   const opts = { body: a.body, tag: a.tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', data: { path: a.path }, lang: a.lang || 'nl' } as NotificationOptions;
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/').catch(() => undefined) : undefined;
-  if (reg) { try { await reg.showNotification(a.title, opts); return } catch { /* fall back */ } }
+  // A date ask answers from the notification itself, as the pushed one does (sw.js answerFromNotice).
+  const ans = a.answer;
+  const asked = ans ? { ...opts, data: { path: a.path, answer: { api: ans.api, day: ans.day, part: ans.part, done: ans.done, other: ans.other } }, actions: ans.actions } as NotificationOptions : opts;
+  if (reg) { try { await reg.showNotification(a.title, asked); return } catch { /* fall back */ } }
   try {
     const n = new Notification(a.title, opts);
     n.onclick = () => { focus(); openPath(a.path); n.close() };
