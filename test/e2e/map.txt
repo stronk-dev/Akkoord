@@ -2358,3 +2358,10 @@ web/src/app/spoor.ts               contrast
 web/src/app/practice.ts            contrast
 web/src/app/judge.ts               contrast
 internal/server/publicagenda.go    contrast
+# E91: a Leerlijst from one gig (the gig page's set block, the slot on Oefenen's rows)
+web/src/app/learngig.ts         invallerend afspraak reach
+web/src/app/learngigpure.ts     invallerend
+internal/store/learngig.go      invallerend leren lineup practice
+internal/server/lineup.go       invallerend
+web/src/app/practice.ts         invallerend
+web/src/app/afspraak.ts         invallerend

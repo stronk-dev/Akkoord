@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `POST /api/leerlijsten` takes `event`: a Leerlijst from that one event's set, in set order over every set (E91). `GET /api/leerlijst` items carry the slot (`in_set`, `set_no`, `slot_key`, `capo`, `version`, `version_name`; the version's reference first) and the list its event's `setlist`; `GET /api/leerlijsten` marks a list `changed` when its set moved on. No migration. The gig page's set block gets *Leerlijst uit deze set* for lids; browser test `invallerend` covers it, reach journey `invaller-40`.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

@@ -104,8 +104,11 @@ const now = () => Math.floor(Date.now() / 1000);
 // ---------- data ----------
 type Gig = PGig & { setlist?: number };
 /** The Leerlijst header (who gave it, for which gig, shared or not); its songs are the learn items in work. */
-interface LearnHead { id: number; made_by?: string; event_day?: string; event_place?: string; share: boolean; total: number;
-  items?: { item: number; song: number; title: string; done: boolean; reference?: number; part?: number; part_label?: string }[] }
+interface LearnHead { id: number; made_by?: string; event_day?: string; event_place?: string; share: boolean; total: number; setlist?: number;
+  items?: LearnRow[] }
+/** One song of the band's list with its slot in the set (E91): which set, the key the set plays it in, capo, version. */
+interface LearnRow { item: number; song: number; title: string; done: boolean; reference?: number; part?: number; part_label?: string;
+  in_set?: boolean; set_no?: number; slot_key?: string; capo?: number; version?: number; version_name?: string }
 interface Data { work: WorkItem[]; drills: Drill[]; gig: Gig | null; gigs?: Gig[]; learn?: LearnHead | null }
 let data: Data = { work: [], drills: [], gig: null };
 
@@ -190,7 +193,9 @@ function songHref(id: number, section: string, w?: WorkItem, gig?: Gig) {
     practicePart(...current.mine);
   const event = gig ?? (w?.learn ? learnGig() : undefined) ??
     data.gigs?.find(g => g.songs.includes(id)) ?? data.gig;
-  const set = w?.learn && learnSet ? learnSet : event?.setlist;
+  // The band's list reads the set it was made from (E91), so the song opens in the set's key, capo and version.
+  const listSet = w?.learn ? learnSet ?? data.learn?.setlist : undefined;
+  const set = listSet ?? event?.setlist;
   const item = setlists.find(s => s.id === set)?.items.find(i => i.song === id);
   return lessonHref(id, section, target, item);
 }
@@ -560,11 +565,19 @@ async function tickReady(b: HTMLButtonElement) {
   if (row && !data.work.some(w => w.learn && !w.done)) toast(msg('learn.allDone'), 4000, 'nod');
 }
 const day = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+/** The slot under a song of the band's list (E91): "Set 2 · A · capo 2 · Akoestisch",
+ *  or that it left the set, so a stale list never reads as the gig's. */
+function slotLine(li: LearnRow): string {
+  if (data.learn?.setlist && li.in_set === false) return ` <span class="prslot gone" data-slot>${esc(msg('learn.leftSet'))}</span>`;
+  const bits = [li.set_no ? msg('learn.setNo', { n: li.set_no }) : '', li.slot_key ?? '', li.capo ? msg('learn.capo', { n: li.capo }) : '', li.version_name ?? ''].filter(Boolean);
+  return bits.length ? ` <span class="prslot" data-slot>${esc(bits.join(' · '))}</span>` : '';
+}
 function itemHtml(w: WorkItem, i: number, n: number): string {
   const title = workTitle(w), days = data.gig?.songs.includes(w.song) ? daysBetween(dayKey(now()), data.gig.day) : -1;
   const cue = days < 0 ? '' : msg('learn.cue', {when:whenGig(days)});
   // A song from the band: its reference take and the predecessor's part next to it; ticked, never removed.
   const li = w.learn ? data.learn?.items?.find(x => x.song === w.song) : undefined;
+  const slot = li ? slotLine(li) : '';
   const extra = w.learn ? `${li?.part ? `<a class="btn sm" href="/liedjes/${w.song}" data-tip="${esc(msg('learn.layer'))}">${icon('layers')} ${esc(li.part_label ?? '')}</a>` : ''}
       <span class="small">${msg('learn.assignedHint')}</span>`
     : `<button class="sm" data-move="-1"${i === 0 ? ' disabled' : ''}>${icon('up')} ${msg('setlist.up')}</button>
@@ -572,7 +585,7 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
       <button class="sm" data-del="${w.id}">${msg('setlist.remove')}</button>`;
   return `<li data-id="${w.id}"${w.learn ? ' data-learn' : ''}><button class="sm prtick" data-done="${w.id}" aria-label="${msg('context.done')}: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="${esc(msg('learn.tick'))}">${icon('check')}</button>
     <a ${linked(w)?`href="${esc(workHref(w))}"`:""} class="prq-a"${w.song && !w.change ? ` data-lesson data-tip="${esc(msg('lesson.open'))}"` : ''}><span class="t">${w.song && !w.change ? icon('play') : ''}<b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
-      ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}
+      ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}${slot}
       <span class="small prnote">${esc(w.note)}</span></span></a>
     <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
       ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="${msg('songs.train')}: ${esc(title)}" data-tip="${esc(msg(w.section ? 'learn.partDrill' : 'learn.songDrill'))}">${icon('repeat')}</button>`:''}
@@ -1399,6 +1412,7 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
 .prcue{font-size:12px;color:var(--accent-text);display:inline-flex;align-items:center;gap:3px}.prcue .ic{width:13px;height:13px}
 #prDone summary{cursor:pointer;font-weight:600;margin-bottom:6px}.prlog .sp{flex:1}
 .prsec{font-size:12px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px}
+.prslot{display:block;font-size:12px;font-weight:600;color:var(--mut);overflow-wrap:anywhere}.prslot.gone{color:var(--accent-text)}
 .prlog{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px;font-size:14px}.prlog li{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
 .prlog a{color:inherit;font-weight:600}
 .prch{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}

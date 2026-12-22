@@ -1300,6 +1300,11 @@ export const JOURNEYS = c => {
     J('leider-leerlijst', 'leider', 'monthly', 'desk', 'Give the invaller songs to learn', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Leerlijst', act: true,
       // Leerlijst maken on Leden starts on the invaller without a list (U70).
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#learnMake button.pri' }),
+    // E91: learn these 40 by Friday. From the gig itself, its set (in set order, with the set's key, capo and
+    // version) onto the invaller's werklijst: the gig page's set block, the invaller picked, one button.
+    J('invaller-40', 'leider', 'monthly', 'desk', "Give the stand-in exactly this gig's songs to learn", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Agenda → the gig → its set block: Leerlijst uit deze set (invaller picked) → Leerlijst maken', act: true,
+      steps: [...upcoming, tap(`#agList [data-gig="${c.demo.jam}"] .agwhen`)], goal: '#afLearn:not([hidden]) #afLearnGo' }),
     // U99b: readiness has one home, the tile first under Band's head (on a phone above the section rows); Vandaag → Straks only points there for a gig this week.
     J('leider-ready', 'leider', 'weekly', 'desk', 'Is the band ready for the gig? (U45)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Band → Overzicht → Klaar voor …? (first tile; Straks links there)',
       steps: [nav('band')], goal: { t: 'Klaar voor', in: '#bReady', sel: '.tq' } }),

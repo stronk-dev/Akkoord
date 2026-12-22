@@ -1999,6 +1999,17 @@ Rules in DESIGN §10.2b. In the app:
   *Referentie* and *Reeks*. A count reads "2 van 14 afgevinkt". *De band
   laten zien hoe ver ik ben* shares only "2 van 14 afgevinkt" in
   Leden. There are no scores.
+  **From the gig (E91).** On the gig page (Vóór, the set block) a lid finds
+  *Leerlijst uit deze set*: *Voor* (invallers first, the invaller without a
+  list for this date picked) and *Leerlijst maken*: exactly this set, in set
+  order over every set. The lists made for this date show as "Vera · 12 van
+  40 afgevinkt" (or "40 liedjes · deelt de voortgang niet"); when the set
+  changed since, "De set is veranderd" with *Bijwerken* (ticks kept). A
+  person whose list is for another date gets it replaced only after the
+  button asks once ("Vervangt de lijst van …"). In Oefenen each song of the
+  band's group carries its slot under the title: "Set 2 · A · capo 2 ·
+  Akoestisch", or "Niet meer in de set". A set longer than 30 songs on the
+  gig page says how many more the setlist holds.
 - **Afspraken.** The version that applies, an open version with the votes
   and *Ja* / *Nee* for lids, and a form (pre-filled with prompts for naam,
   opnames, geld, vertrekken and repeteren) to propose a new version. A
