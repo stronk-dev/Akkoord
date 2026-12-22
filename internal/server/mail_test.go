@@ -691,7 +691,7 @@ func TestMailSettleNotice(t *testing.T) {
 	e.m.round(ctx)
 	m := e.box.wait(t, base+1)[base]
 	all := m.msg.Subject + m.msg.Body + htmlOf(t, m)
-	if !strings.Contains(m.msg.Body, "De Wolven is settling up: a transfer with you is ready") || !strings.Contains(m.msg.Body, "https://akkoord.example/b/de-wolven/band/pot") {
+	if !strings.Contains(m.msg.Body, "De Wolven is settling up: a transfer with you is ready") || !strings.Contains(m.msg.Body, "https://akkoord.example/b/de-wolven/band/geld") {
 		t.Fatalf("settle mail: %s", m.msg.Body)
 	}
 	for _, marker := range []string{"€", "61,72", "61.72", "GIRAF", "Anna"} {

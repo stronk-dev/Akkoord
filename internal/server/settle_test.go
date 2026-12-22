@@ -216,7 +216,7 @@ func settleAlert(t *testing.T, c *client, what, body string) {
 		if n.Kind != "scene-wbw" || n.What != what {
 			continue
 		}
-		if n.HomeSlug != "de-wolven" || n.Alert == nil || n.Alert.Kind != "wbw" || n.Alert.Body != body || n.Alert.Path != "/b/de-wolven/band/pot" || strings.Contains(n.Alert.Body+n.Alert.Title, "€") {
+		if n.HomeSlug != "de-wolven" || n.Alert == nil || n.Alert.Kind != "wbw" || n.Alert.Body != body || n.Alert.Path != "/b/de-wolven/band/geld" || strings.Contains(n.Alert.Body+n.Alert.Title, "€") {
 			t.Fatalf("%s notice = %+v alert %+v", what, n.BandNotice, n.Alert)
 		}
 		return

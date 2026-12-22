@@ -59,7 +59,7 @@ const BUDGET = { daily: 2, weekly: 3, monthly: 4, rare: 6, once: 3 };
 // hands-free journey that needs any tap or key press in the moment, whatever its budget.
 export const MOMENTS = ['hands-free', 'one-hand', 'glance', 'desk'];
 // Ik is the avatar on a phone (U85): its name row opens Ik.
-const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'wie betaalde wat, muzikantkaart', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
+const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'geld, muzikantkaart', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
 // Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
 const grepen = [nav('oefenen'), tap('#prGrips')];
 // Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
