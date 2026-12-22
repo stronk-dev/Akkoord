@@ -144,6 +144,11 @@ func (s *Store) planChanges(ctx context.Context, ws int64, plan string, created 
 	out := []PlanChange{}
 	since, known := created, true
 	prev, prevLabel, prevSnap := "", "", ""
+	type held struct {
+		at   int64
+		plan string
+	}
+	var spans []held // the band's plan from each revision on
 	for rows.Next() {
 		var c PlanChange
 		var snap string
@@ -151,6 +156,7 @@ func (s *Store) planChanges(ctx context.Context, ws int64, plan string, created 
 			return nil, 0, false, err
 		}
 		c.Exceptions = json.RawMessage(snap)
+		spans = append(spans, held{c.At, c.Plan})
 		switch {
 		case prev == "":
 			// A band gets its first revision only when an admin first sets
@@ -174,25 +180,43 @@ func (s *Store) planChanges(ctx context.Context, ws int64, plan string, created 
 		return nil, 0, false, err
 	}
 	rows.Close()
-	// An admin who changes a plan the band had in the month changes what
-	// the band got: those edits are in the band's history too.
-	held := map[string]bool{plan: true}
-	for _, c := range out {
-		held[c.Plan], held[c.From] = true, c.From != ""
+	// holds: whether the band was on plan at t. Without any revision it has
+	// had its plan since it started; before its first revision it is not
+	// known, so nothing is claimed.
+	holds := func(key string, t int64) bool {
+		if len(spans) == 0 {
+			return key == plan && t >= created
+		}
+		on := ""
+		for _, h := range spans {
+			if h.at <= t {
+				on = h.plan
+			}
+		}
+		return on == key
 	}
-	edits, err := s.DB.QueryContext(ctx, `SELECT r.created_at, r.plan_key, coalesce(p.label, r.plan_key)
+	// An admin who changes a plan while the band is on it changes what the
+	// band gets: those edits are in the band's history too. Only what a
+	// band gets counts: not the plan's order, whether bands may ask for it
+	// or its revision number.
+	edits, err := s.DB.QueryContext(ctx, `SELECT r.created_at, r.plan_key, coalesce(p.label, r.plan_key), r.snapshot
  FROM capability_revisions r LEFT JOIN plans p ON p.key = r.plan_key
- WHERE r.workspace_id IS NULL AND r.created_at >= ? AND r.created_at < ? ORDER BY r.id`, m.From, m.To)
+ WHERE r.workspace_id IS NULL AND r.created_at < ? ORDER BY r.id`, m.To)
 	if err != nil {
 		return nil, 0, false, err
 	}
 	defer edits.Close()
+	last := map[string]string{}
 	for edits.Next() {
 		c := PlanChange{Kind: "plan_edit", Exceptions: json.RawMessage("null")}
-		if err := edits.Scan(&c.At, &c.Plan, &c.PlanLabel); err != nil {
+		var snap string
+		if err := edits.Scan(&c.At, &c.Plan, &c.PlanLabel, &snap); err != nil {
 			return nil, 0, false, err
 		}
-		if held[c.Plan] {
+		was, seen := last[c.Plan]
+		now := planTerms(snap)
+		last[c.Plan] = now
+		if seen && was != now && c.At >= m.From && holds(c.Plan, c.At) {
 			out = append(out, c)
 		}
 	}
@@ -201,6 +225,19 @@ func (s *Store) planChanges(ctx context.Context, ws int64, plan string, created 
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	return out, since, known, nil
+}
+
+// planTerms: what a plan snapshot gives a band, comparable as text.
+func planTerms(snapshot string) string {
+	var v map[string]any
+	if json.Unmarshal([]byte(snapshot), &v) != nil {
+		return snapshot
+	}
+	for _, k := range []string{"rank", "rev", "bands", "offered"} {
+		delete(v, k)
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 // BandNameOf is a band's name (ErrNotFound for an unknown band).

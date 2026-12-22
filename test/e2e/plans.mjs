@@ -194,7 +194,11 @@ try {
   check(await A.until(`return !!${card1}`), 'hosting: Plannen lists each band with its usage');
   const use = await A.ev(`const c=${card1};return Object.fromEntries([...c.querySelectorAll('[data-use]')].map(x=>[x.dataset.use,x.textContent.replace(/\\s+/g,' ').trim()]))`);
   check(use.plan.startsWith('Basis · sinds') && use.members === `${lids} van 10 · +${lids} erbij` && use.storage === '2,1 MB van 1 MB' && use.live === '1,5 uur', 'hosting: plan since, members, storage against the plan, live hours this month', use);
-  check(['plan vastgelegd op Plus (geen uitzonderingen)', 'plan Plus → Basis', 'plan Basis zelf aangepast'].every(s => use.changes.includes(s)), 'hosting: this month\'s plan history from capability_revisions', use.changes);
+  const history = await A.ev(`return [...${card1}.querySelectorAll('[data-use=changes] li')].map(li=>li.textContent.replace(/^[^:]+: /,''))`);
+  // Basis's description was edited before the band's first revision (which
+  // plan it had then is not recorded) and Studio's order moved Plus without
+  // changing what a band gets: neither is in Wolven's history.
+  check(history.join('|') === 'plan vastgelegd op Plus (geen uitzonderingen)|plan Plus → Basis', 'hosting: this month\'s plan history from capability_revisions', history);
   await A.ev(grab);
   await A.ev(`${hosting}.querySelector('[data-usage-all]').click()`);
   const all = await A.until(`return window.__files.length===1&&window.__files[0]`);

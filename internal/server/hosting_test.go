@@ -94,9 +94,23 @@ func TestHostedUsage(t *testing.T) {
 	if err := st.SetBandFeatures(ctx, store.CLI, wolven, nil, &store.Overrides{Video: &off}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SavePlan(ctx, store.CLI, store.Plan{Key: "plus", Label: "Plus", MaxMembers: 15, StorageMB: 2048, LiveHours: 10, Parts: "auto", Video: true, Alignment: true, Description: "Meer opslag."}); err != nil {
-		t.Fatal(err)
+	// Plus edited three times in the month: on day 5, before Wolven was on
+	// it (not Wolven's business); on day 20 (more members and live hours);
+	// on day 21 only its order (nothing a band gets).
+	planRev := func(p store.Plan, at int64) {
+		t.Helper()
+		if err := st.SavePlan(ctx, store.CLI, p); err != nil {
+			t.Fatal(err)
+		}
+		exec(`UPDATE capability_revisions SET created_at = ? WHERE id = (SELECT max(id) FROM capability_revisions WHERE workspace_id IS NULL AND plan_key = ?)`, at, p.Key)
 	}
+	exec(`UPDATE capability_revisions SET created_at = ? WHERE workspace_id IS NULL AND plan_key = 'plus'`, prev.AddDate(0, -2, 0).Unix())
+	plus := store.Plan{Key: "plus", Label: "Plus", MaxMembers: 12, StorageMB: 2048, Parts: "auto", Video: true, Alignment: true, Description: "Meer opslag!"}
+	planRev(plus, at(5, 9))
+	plus.MaxMembers, plus.LiveHours, plus.Description = 15, 10, "Meer opslag."
+	planRev(plus, at(20, 9))
+	plus.Rank = 500
+	planRev(plus, at(21, 9))
 	var revs []int64
 	rows, _ := st.DB.Query(`SELECT id FROM capability_revisions WHERE workspace_id = ? ORDER BY id`, wolven)
 	for rows.Next() {
@@ -112,8 +126,6 @@ func TestHostedUsage(t *testing.T) {
 	exec(`UPDATE capability_revisions SET created_at = ? WHERE id = ?`, at(10, 12), revs[1])
 	exec(`UPDATE capability_revisions SET created_at = ? WHERE id = ?`, at(12, 9), revs[2])
 	exec(`UPDATE capability_revisions SET created_at = ? WHERE id = ?`, at(13, 9), revs[3])
-	exec(`UPDATE capability_revisions SET created_at = ? WHERE workspace_id IS NULL AND plan_key = 'plus'`, prev.AddDate(0, -2, 0).Unix())
-	exec(`UPDATE capability_revisions SET created_at = ? WHERE id = (SELECT max(id) FROM capability_revisions WHERE workspace_id IS NULL AND plan_key = 'plus')`, at(20, 9))
 	// Cor joined in the month, Bas left in it; Anna joined before it.
 	exec(`UPDATE members SET created_at = ? WHERE workspace_id = ?`, prev.AddDate(0, -3, 0).Unix(), wolven)
 	exec(`UPDATE members SET created_at = ? WHERE display_name = 'Cor'`, at(5, 20))
