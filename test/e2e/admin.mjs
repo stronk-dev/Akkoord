@@ -503,6 +503,60 @@ try {
   check(await B.until(`return (await (await fetch('/api/me')).json()).admin===true`), 'Beheerders: Bas is admin now');
   const alerts = (await call(B, 'GET', '/api/account/alerts')).j;
   check(alerts?.[0]?.kind === 'admin_granted', 'Beheerders: Bas gets a notice', alerts);
+  // ---- E49: the second admin's card (Beheer → Inrichten → Server overdragen of stoppen) ----
+  {
+    const card = '#admCard';
+    const fill = {
+      host: 'VPS bij een hoster in Amsterdam', host_payer: 'Anna, maandelijks van de bandrekening', domain_payer: 'Bas, jaarlijks in maart',
+      config: '/srv/akkoord/compose.yml en /srv/akkoord/.env', keys: 'In de gegevensmap; het herstelblad ligt thuis bij Anna', backups: 'Nog geen: zie de kaart Back-up',
+    };
+    await A.size(1440, 900);
+    await A.go('/beheer?tab=inrichten&view=overdragen');
+    check(await A.until(`const c=document.querySelector('${card}');return c?.dataset.state==='new'&&c.querySelector('[data-card-status]')?.textContent.includes('Nog nooit gecontroleerd')`, 15000),
+      'card: never checked, and it says so', await A.ev(`return document.querySelector('${card}')?.textContent.slice(0,300)`));
+    const facts = await A.ev(`return Object.fromEntries([...document.querySelectorAll('${card} [data-card-fact]')].map(f=>[f.dataset.cardFact,f.textContent.trim()]))`);
+    check(facts.admins?.includes('Anna') && facts.admins.includes('Bas') && /niet ingesteld/i.test(facts.backup || '') && /nog nooit/i.test(facts.restore_test || '') && /uit/i.test(facts.listen || '') && !!facts.data_dir && !!facts.public_url,
+      'card: the server\'s own facts (admins, no backup, never a Hersteltest, machine listener off, data folder, address)', facts);
+    check(await A.ev(`const c=document.querySelector('[data-check=card]');return c?.dataset.ok==='false'&&!!c.querySelector('a[href*="#admCard"],[data-card-jump]')`), 'hand-over checks: the card is not checked yet, with a way to it');
+    // A secret is refused with words, and nothing is kept.
+    await A.type(`${card} [name=keys]`, 'wachtwoord: kerstboom2026');
+    await A.click('#admCardSave');
+    check(await A.until(`const e=document.querySelector('${card} [data-card-error]');return e&&!e.hidden&&e.textContent.includes('wachtwoord of sleutel')`, 5000), 'card: a password is refused, only where it is');
+    check((await call(A, 'GET', '/api/admin/card')).j?.fields?.find(f => f.key === 'keys')?.value === '', 'card: the refused value was not kept');
+    for (const [k, v] of Object.entries(fill)) await A.type(`${card} [name=${k}]`, v);
+    await A.click('#admCardSave');
+    check(await A.until(`return document.querySelector('${card} [data-card-meta=host]')?.textContent.includes('Anna')&&document.querySelector('#toast')?.textContent.includes('Kaart bewaard')`, 8000), 'card: saved, each value with who wrote it');
+    await A.click('#admCardCheck');
+    check(await A.until(`const c=document.querySelector('${card}'),s=c?.querySelector('[data-card-status]')?.textContent||'';return c.dataset.state==='checked'&&s.includes('Gecontroleerd')&&s.includes('Anna')&&!/\\d{4}-\\d{2}-\\d{2}/.test(s)`, 8000),
+      'card: checked by Anna, the date in words', await A.ev(`return document.querySelector('${card} [data-card-status]')?.textContent`));
+    // Bas, the second admin, on his phone: three taps from the header.
+    await B.size(390, 844);
+    await B.go('/');
+    await B.until(`return document.getElementById('admBtn')&&!document.getElementById('admBtn').hidden`, 10000);
+    await B.click('#admBtn');
+    await B.until(`return !!document.querySelector('select[aria-label=Beheeronderdeel]')`, 10000);
+    await B.ev(`const s=document.querySelector('select[aria-label=Beheeronderdeel]');s.value='inrichten';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await B.until(`return !!document.querySelector('.admsubs [data-view=overdragen]')`, 10000);
+    await B.click('.admsubs [data-view=overdragen]');
+    check(await B.until(`const c=document.querySelector('${card}');return c?.dataset.state==='checked'&&c.querySelector('[name=host]')?.value===${JSON.stringify(fill.host)}&&c.querySelector('[data-card-status]').textContent.includes('Anna')`, 10000),
+      'Bas at 390: the card Anna checked, in three taps');
+    check(await B.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('${card} input,${card} textarea,${card} button')].every(e=>!e.offsetWidth||e.getBoundingClientRect().right<=innerWidth+1)`), 'card fits 390');
+    if (process.env.E2E_SHOTS) { await B.ev(`document.querySelector('${card}').scrollIntoView()`); await B.shot(process.env.E2E_SHOTS + '/admin-card-390.png') }
+    // The export: readable, every fact and field, no secret.
+    await B.ev(`window.__blob=null;const o=URL.createObjectURL;URL.createObjectURL=b=>{window.__blob=b;return o.call(URL,b)}`);
+    await B.click('#admCardExport');
+    const text = await B.until(`return window.__blob&&await window.__blob.text()`, 8000);
+    check(typeof text === 'string' && text.startsWith('Beheerderskaart') && Object.values(fill).every(v => text.includes(v)) && text.includes('Gecontroleerd') && text.includes('Anna') && text.includes('Bas') && !text.includes('kerstboom') && !/\d{4}-\d{2}-\d{2}/.test(text),
+      'Kaart downloaden: the card as text, without a secret or ISO date', String(text).slice(0, 500));
+    // Nobody looked for half a year: the values stay, but no longer as facts.
+    sql(`UPDATE admin_card_checks SET checked_at = checked_at - 181*86400`);
+    await B.go('/beheer?tab=inrichten&view=overdragen');
+    check(await B.until(`const c=document.querySelector('${card}');return c?.dataset.state==='stale'&&c.querySelector('[data-card-status]').textContent.includes('Niet gecontroleerd sinds')&&document.querySelector('[data-check=card]')?.dataset.ok==='false'`, 10000),
+      'after 181 days: not checked since, and the hand-over check says so', await B.ev(`return document.querySelector('${card} [data-card-status]')?.textContent`));
+    await B.click('#admCardCheck');
+    check(await B.until(`const c=document.querySelector('${card}');return c?.dataset.state==='checked'&&c.querySelector('[data-card-status]').textContent.includes('Bas')`, 8000), 'Bas checks it again');
+    if (process.env.E2E_SHOTS) { await A.go('/beheer?tab=inrichten&view=overdragen'); await A.until(`return !!document.querySelector('${card}')`, 10000); await A.shot(process.env.E2E_SHOTS + '/admin-card-1440.png') }
+  }
   const log = (await call(A, 'GET', '/api/admin/log')).j ?? [];
   check(log.some(e => e.action === 'admin_grant' && e.actor === 'CLI') && log.some(e => e.action === 'admin_grant' && e.actor === 'Anna') && log.some(e => e.action === 'request_approve'), 'audit log: CLI grant, Anna\'s grant, the approval', log.slice(0, 6));
 

@@ -350,6 +350,36 @@ try {
   await p.click(`${card} [data-backup-setting]`);
   check(await p.until(`const r=document.querySelector('${box} [data-row="class:backups"]');if(!r)return false;const b=r.getBoundingClientRect();return location.search.includes('tab=machines')&&b.top>=0&&b.bottom<=innerHeight&&!!r.querySelector('[data-duty="class:backups"]')`, 15000),
     'Instellen bij kluis opens kluis\'s Back-ups row in view');
+
+  // ---- E49: the admin card names where the backups are, the last Hersteltest, the sheet and kluis ----
+  {
+    const ac = '#admCard';
+    await p.go('/beheer?tab=inrichten&view=overdragen');
+    check(await p.until(`return !!document.querySelector('${ac} [data-card-fact=restore_test]')&&!!document.querySelector('${ac} [data-card-machine="${kid}"]')`, 15000), 'the admin card opens with kluis');
+    const f = await p.ev(`return Object.fromEntries([...document.querySelectorAll('${ac} [data-card-fact]')].map(x=>[x.dataset.cardFact,x.textContent.trim()]))`);
+    check((f.backup || '').includes('kluis') && /gelukt/i.test(f.restore_test || '') && (f.sheet || '').includes('Anna') && (f.listen || '').includes('127.0.0.1:') && !/\d{4}-\d{2}-\d{2}/.test(Object.values(f).join(' ')),
+      'card facts: backups on kluis, the last Hersteltest passed, the sheet kept by Anna, the machine listener address', f);
+    check(await p.ev(`const m=document.querySelector('${ac} [data-card-machine="${kid}"]');return m.textContent.includes('kluis')&&m.querySelector('[name="machine:${kid}:owner"]')?.value===''`), 'kluis is listed, its owner still to fill in');
+    await p.type(`${ac} [name="machine:${kid}:owner"]`, 'Anna');
+    await p.type(`${ac} [name="machine:${kid}:access"]`, 'Anna, via SSH met haar eigen sleutel');
+    await p.click('#admCardSave');
+    check(await p.until(`return document.querySelector('${ac} [data-card-meta="machine:${kid}:owner"]')?.textContent.includes('Anna')`, 8000), 'kluis\'s owner and host access saved with who wrote them');
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await p.size(w, h);
+      await sleep(250);
+      check(await p.ev(`const c=document.querySelector('${ac}');const r=c.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&[...c.querySelectorAll('input,textarea,button,dd')].every(e=>!e.offsetWidth||e.getBoundingClientRect().right<=r.right+1)`), `the admin card fits at ${w}px`);
+      if (process.env.E2E_SHOTS) { await p.ev(`document.querySelector('${ac} [data-card-machine]').scrollIntoView({block:'center'})`); await p.shot(`${process.env.E2E_SHOTS}/backups-admin-card-${w}.png`) }
+    }
+    await p.size(1440, 900);
+    await p.ev(`window.__blob=null;const o=URL.createObjectURL;URL.createObjectURL=b=>{window.__blob=b;return o.call(URL,b)}`);
+    await p.click('#admCardExport');
+    const text = await p.until(`return window.__blob&&await window.__blob.text()`, 8000);
+    const keyText = readFileSync(join(data, 'backup.key'), 'utf8').trim();
+    check(typeof text === 'string' && text.includes('kluis') && text.includes('via SSH') && !text.includes(keyText) && !text.includes(recCode) && !text.includes(recCode.replace(/-/g, '')) && !text.includes(check6),
+      'the card export names kluis and its access, never backup.key, the recovery code or the check code', String(text).slice(0, 600));
+    const raw = await p.ev(`return await (await fetch('/api/admin/card')).text()`);
+    check(!raw.includes(keyText) && !raw.includes(recCode) && !raw.includes(check6), 'the card API holds no secret either');
+  }
   // ---- the CLI restore drill, through the running server ----
   const listed = admin('backup', 'list', '-data', db);
   check(/akb-\d{8}T\d{6}Z-/.test(listed), 'admin backup list shows the snapshots', listed);

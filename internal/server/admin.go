@@ -52,6 +52,7 @@ import (
 //	PUT    /api/admin/public-house   {name, intro}  the place's name and intro on the public pages (publichouse.go)
 //	GET    /api/admin/lifecycle, PUT/DELETE /api/admin/shutdown, GET /api/admin/settings-export,
 //	POST   /api/admin/handover {to}            stopping the server and handing it over (shutdown.go)
+//	GET/PUT /api/admin/card, POST /api/admin/card/check   the second admin's card (admincard.go)
 //
 // Becoming admin (signed in, any band):
 //
@@ -92,6 +93,7 @@ var adminRoutes = []string{
 	"PUT /api/admin/public-house",    // publichouse.go
 	// shutdown.go
 	"GET /api/admin/lifecycle", "PUT /api/admin/shutdown", "DELETE /api/admin/shutdown", "GET /api/admin/settings-export", "POST /api/admin/handover",
+	"GET /api/admin/card", "PUT /api/admin/card", "POST /api/admin/card/check", // admincard.go
 	// machines.go
 	"GET /api/admin/machines", "GET /api/admin/machines/overview", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
 	"GET /api/admin/machines/reach", "GET /api/admin/machine-checks/{check}", // machinereach.go
@@ -181,6 +183,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
 	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
 	s.lifecycleRoutes(h) // stopping and handing over (shutdown.go)
+	s.adminCardRoutes(h) // the second admin's card (admincard.go)
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}

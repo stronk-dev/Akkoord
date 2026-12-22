@@ -444,14 +444,17 @@ type HandoverCheck struct {
 }
 
 // HandoverChecks are the checks the database can answer: a second admin,
-// who runs the server, and the privacy text. The server adds the backup and
-// the public address (server/shutdown.go).
+// who runs the server, the privacy text and the admin card (checked,
+// recent and complete, admincard.go). The server adds the backup and the
+// public address (server/shutdown.go).
 func (s *Store) HandoverChecks(ctx context.Context) []HandoverCheck {
 	a := s.About(ctx)
 	privacy, _ := s.PolicyText(ctx, "privacy")
+	card, err := s.AdminCard(ctx)
 	return []HandoverCheck{
 		{Key: "second_admin", OK: len(s.Admins(ctx)) >= 2},
 		{Key: "operator", OK: strings.TrimSpace(a.OperatorName) != "" && strings.TrimSpace(a.OperatorContact) != ""},
 		{Key: "privacy", OK: strings.TrimSpace(privacy) != ""},
+		{Key: "card", OK: err == nil && card.CardOK()},
 	}
 }
