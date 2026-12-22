@@ -128,7 +128,7 @@ try {
     // Opnames is per song (K27, 20 Dec); the evenings are in Agenda → Geweest.
     recordings: ['/opnames', P => ready(P, `!!document.querySelector('#rList .rs-row')`)],
     geweest: ['/agenda/geweest', P => ready(P, `document.querySelectorAll('#snPast a.snLine').length>=1`)],
-    session: [`/opnames/sessie/${night}`, async P => {
+    session: [`/opnames/sessie/${night}?deel=opnames`, async P => {
       await ready(P, `!!document.querySelector('#rnHead [data-judge-night]')`);
       await P.ev(`document.querySelector('#rnRec .rn-tog[aria-expanded=false]')?.click()`);
     }],

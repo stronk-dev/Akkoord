@@ -10,7 +10,7 @@ import { t as uiText } from './i18n.ts';
 // stored: a part whose player said "kan niet" is open, unless someone else
 // of the band who plays it said "kan" (they take it over) or a substitute
 // was found for it (Invaller zoeken). Compleet: every part is played.
-import { effective, isStale, type Answer, type Coverage, type QMember } from './quorum.ts';
+import { effective, isStale, withSoleLid, type Answer, type Coverage, type QMember } from './quorum.ts';
 import { meets as instMeets, partWord, familyOf } from '../music/instruments.ts';
 
 export interface Slot { role: string; member?: number; lead?: boolean; own_part?: boolean }
@@ -100,7 +100,8 @@ export function expectedIds(players: LMember[], slots: Slot[], asked: Iterable<n
 /** The planner's Coverage, read from a line-up: the counts over who the
  *  date waits for (and anyone else who answered), Compleet and Mist from
  *  the parts. */
-export function lineupCoverage(members: LMember[], answerOf: (id: number) => Answer | undefined, slots: Slot[], subs: string[] = [], asked: Iterable<number> = []): Coverage & { slots: SlotState[] } {
+export function lineupCoverage(members: LMember[], answerOf0: (id: number) => Answer | undefined, slots: Slot[], subs: string[] = [], asked: Iterable<number> = []): Coverage & { slots: SlotState[] } {
+  const answerOf = withSoleLid(members, answerOf0); // a band of one (E95)
   const r = resolveLineup(slots, members, answerOf, subs), want = expectedIds(members, slots, asked);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };
   for (const m of members) {

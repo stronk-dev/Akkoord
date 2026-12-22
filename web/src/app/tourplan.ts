@@ -86,9 +86,19 @@ export function union(rects: readonly Box[]): Box | null {
 
 /** The shade with holes (one per ring) as an even-odd SVG path. */
 export function shadePath(w: number, h: number, holes: readonly Box[], pad = 6) {
+  // Padded holes that touch become one: under even-odd an overlap would be shaded again.
+  let open = holes.map(b => ({ left: b.left - pad, top: b.top - pad, width: b.width + 2 * pad, height: b.height + 2 * pad }));
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < open.length && !merged; i++) for (let j = i + 1; j < open.length && !merged; j++) {
+      if (!overlaps(open[i], open[j])) continue;
+      open = [...open.filter((_, k) => k !== i && k !== j), union([open[i], open[j]])!];
+      merged = true;
+    }
+  }
   let d = `M0 0H${w}V${h}H0Z`;
-  for (const b of holes) {
-    const x = Math.round(b.left - pad), y = Math.round(b.top - pad), bw = Math.round(b.width + 2 * pad), bh = Math.round(b.height + 2 * pad);
+  for (const b of open) {
+    const x = Math.round(b.left), y = Math.round(b.top), bw = Math.round(b.width), bh = Math.round(b.height);
     d += ` M${x} ${y}h${bw}v${bh}h${-bw}Z`;
   }
   return d;

@@ -26,10 +26,26 @@ import (
 //   - bandagenda: the band's calendar feed (band ics). The invaller's own
 //     feed is Ik → Agenda (/api/me/agenda/feed), an account route.
 //   - beheer: everything else that manages the band.
+//
+// A coach (band leader's decision C25, 22 Dec 2026; DESIGN §10.2 "Coach")
+// is an invaller with a label: a coach across bands, adults only, who reads
+// the band's songs, sets and shared recordings and comments, but never
+// votes, sees no money and changes no line-up. Three rules are split out of
+// the invaller's musical access for that, each an invaller's and not a
+// coach's:
+//   - stemmen: voting on proposals, Kiezen and decisions;
+//   - geld: the band's pot (the invaller's own lines and Betaald) and the
+//     gage proposals; Wie betaalde wat stays the person's at an evening
+//     they went to, and a coach is never a candidate on the band's side;
+//   - bezetting: usual roles, a song's Bezetting and a date's line-up.
+//
+// oefenruimte is not a coach's either. coachGate holds the routes of every
+// rule a coach lacks; memberMay answers for a member with the label.
 type tierRule struct {
 	Key      string   // stable key, sent in /api/me "may"
 	Dutch    string   // what it is, as the app says it
 	Invaller bool     // an invaller has this rule (a lid has every rule)
+	Coach    bool     // a coach (an invaller with the label) has this rule too
 	Routes   []string // ServeMux patterns; for a lid-only rule, lidGate
 }
 
@@ -39,12 +55,24 @@ const (
 	ruleBandnaam    = "bandnaam"
 	ruleBandagenda  = "bandagenda"
 	ruleBeheer      = "beheer"
+	ruleStemmen     = "stemmen"
+	ruleGeld        = "geld"
+	ruleBezetting   = "bezetting"
 )
 
 var tierRules = []tierRule{
-	{Key: ruleMuziek, Invaller: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
+	{Key: ruleMuziek, Invaller: true, Coach: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
 		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
-			"PUT /api/planner/availability", "PUT /api/planner/roles", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
+			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
+	{Key: ruleStemmen, Invaller: true, Dutch: "Stemmen over voorstellen en besluiten",
+		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote"}},
+	// Wie betaalde wat (wbw.go) is the person's at an evening they went to,
+	// like aanhang's; a coach is never a candidate for the band's own side
+	// (store: coach = 0).
+	{Key: ruleGeld, Invaller: true, Dutch: "De pot van de band: je eigen regels, Betaald en gages",
+		Routes: []string{"GET /api/pot", "POST /api/pot/settlements/{id}/paid", "GET /api/pot/gage"}},
+	{Key: ruleBezetting, Invaller: true, Dutch: "Wie wat speelt: je vaste rollen, de bezetting van een liedje en van een datum",
+		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take"}},
 	{Key: ruleOefenruimte, Invaller: true, Dutch: "Een slot in de gedeelde oefenruimte boeken",
 		Routes: []string{"GET /api/rooms", "GET /api/rooms/{id}", "POST /api/rooms/{id}/bookings", "DELETE /api/rooms/{id}/bookings/{booking}"}},
 	{Key: ruleBandnaam, Dutch: "De bandnaam en het logo wijzigen",
@@ -145,8 +173,43 @@ var lidOnly = func() []string {
 	return out
 }()
 
+// coachOnly: the routes of every rule a coach lacks (coachGate, tiers.go).
+var coachOnly = func() []string {
+	var out []string
+	for _, r := range tierRules {
+		if !r.Coach {
+			out = append(out, r.Routes...)
+		}
+	}
+	return out
+}()
+
+// isCoach: m is an invaller with the coach label.
+func isCoach(m store.Member) bool { return m.Coach && m.Tier == store.TierInvaller }
+
+// memberMay: tierMay for member m, with the coach label.
+func memberMay(m store.Member, key string) bool {
+	if !isCoach(m) {
+		return tierMay(m.Tier, key)
+	}
+	i := slices.IndexFunc(tierRules, func(r tierRule) bool { return r.Key == key })
+	return i >= 0 && tierRules[i].Coach
+}
+
+// memberMayList: the rule keys member m has, for /api/me "may".
+func memberMayList(m store.Member) []string {
+	out := []string{}
+	for _, r := range tierRules {
+		if memberMay(m, r.Key) {
+			out = append(out, r.Key)
+		}
+	}
+	return out
+}
+
 // tierMay: does this tier have rule key? A lid has every rule, an invaller
-// those marked Invaller, any other tier none.
+// those marked Invaller, any other tier none. For a member who may carry
+// the coach label, ask memberMay.
 func tierMay(tier, key string) bool {
 	switch tier {
 	case store.TierLid:

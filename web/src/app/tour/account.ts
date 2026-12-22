@@ -22,7 +22,8 @@ hooks.begin.push(async c => {
 // The account's tuner: Herstelcode and Tweede manier.
 anchors['account-tweede'] = () => all('#vIk.active #accountTuner .tuneString[data-string=recovery], #vIk.active #accountTuner .tuneString[data-string=signin]');
 // Wat komt waar: the kinds per place (this device, e-mail); the bell is always on (its line under the grid).
-anchors['account-meldingen'] = () => all('#vIk.active #ntGrid');
+// The grid's head: what comes where (this device, e-mail); the rows below are long on a phone.
+anchors['account-meldingen'] = () => all('#vIk.active #ntGrid thead');
 // Akkoord installeren (only where the browser offers it) and Wat er komt offline.
 anchors['account-app'] = () => all('#vIk.active .srow[data-row=install], #vIk.active .srow[data-row=offline]');
 anchors['account-zoeken'] = () => all('#srchBtn');

@@ -55,7 +55,7 @@ let myIban: MyIban | null = null, savingIban = false;
 
 const roles = () => app.me?.roles ?? [];
 type MeT = NonNullable<typeof app.me>;
-const plays = () => may('beheer') || tier() === 'invaller';
+const plays = () => may('beheer') || tier() === 'invaller' && may('bezetting'); // a coach plays no part (DESIGN §10.2 "Coach")
 
 /** "Vast: bas · Soms: zang": the roles row's value. */
 function rolesValue(me: MeT): string {
@@ -78,10 +78,11 @@ function draw() {
     + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, words: 'foto avatar camera', editor: head(me) })
     + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: uiText('uiIk.rollenInstrumentenVastSomsZang'), attrs: 'id="jijRoles"',
         editor: `<p class="small">${uiText('uiBeheer.alleen')} <b>${uiText('uiIk.vast2')}</b> ${uiText('uiIk.teltAutomatischMeeInBezetting')} <b>${uiText('uiIk.soms2')}</b> ${uiText('uiIk.kunJePerLiedjeSet')}</p>
-        <div id="prRoles"></div>
+        <div id="prRoles" data-tour="rollen"></div>
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="${uiAttribute('uiIk.andereRol')}" aria-label="${uiAttribute('uiIk.andereRolToevoegen')}" required><button class="sm" type="submit" value="usual">${uiText('uiIk.vast')}</button><button class="sm" type="submit" value="sometimes">${uiText('uiIk.soms')}</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
     + row({ id: 'jij-iban', label: t('iban.row'), valueId: 'prIbanVal', value: ibanValue(), words: t('iban.rowWords'), editor: ibanEditor() })
+    + (tier() === 'invaller' && !may('bezetting') ? `<p class="small" id="prRolesCoach">${uiText('coach.noRoles')}</p>` : '')
     + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
   if (plays()) fillRoles(me);
 }

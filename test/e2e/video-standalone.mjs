@@ -61,8 +61,9 @@ export async function standalone() {
     await a.size(w,h); await b.size(w,h);
     const song=await a.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:${JSON.stringify(headers)},
       body:JSON.stringify({body:'Title: Grijze wolken ${w}\\n\\n[Intro]\\nC G\\n'})})).json()).id`);
-    await a.go('/band');
-    await click(a,(w===390?'#bSecs':'#bTabs')+' [data-tab=videos]');
+    // I09: the band's videos are a view of Opnames (Band → Video's folded).
+    await a.go('/opnames');
+    await click(a,'#rlVideo');
     const id=await clip(a,'#bVideos','Uitleg'+w,w===390?'blue':'red');
     const row=`#bVideos [data-video-id="${id}"]`, path=`/api/media/${id}/file?v=s`;
     check(await a.ev(`const b=document.querySelector('${row}');return b.scrollWidth<=b.clientWidth+1&&b.textContent.includes('alleen jij')`),w+' private tray and actions fit');

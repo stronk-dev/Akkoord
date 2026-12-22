@@ -274,12 +274,14 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
 }
 
 export async function songRoles(target:Target, fallback?:SongRoles, proposing=false, action?:{key:string;volunteers:number[]}|{revisit:SongPart}){
+  const alone=app.me?.band_lids===1; // a band of one (E95): nobody to object, so no proposal
+  if(alone)proposing=false;
   if(!app.me||!full())return;
   const assign=action&&'key' in action?action:undefined;
   const revisit=action&&'revisit' in action?action.revisit:undefined;
   const ticket=++opening;
   const me=app.me.id, identity=owner();
-  const canEdit=may('beheer'), volunteer=canEdit||!!(target.event||target.set);
+  const canEdit=may('beheer'), volunteer=may('bezetting')&&(canEdit||!!(target.event||target.set)); // a coach plays no part (DESIGN §10.2 "Coach")
   const url=songRolesPath(target);
   const draft='akkoord.role.draft.'+app.me.workspace.slug+'.'+identity+'.'+url;
   const same=()=>owner()===identity&&full()&&ticket===opening;
@@ -408,7 +410,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       }).join('')}</div>
       <label class="dlgf" data-empty>${uiText('uiLiedjes.geenSpelers')}<select name="empty"><option value="open">${uiText('firstday.open')}</option><option value="skip" ${p.state==='skip'?'selected':''}>${uiText('uiLiedjes.nietNodig')}</option></select></label>
       ${reset?`<button type="button" class="sm" data-role="reset">${uiText('uiLiedjes.dezeWijzigingWeghalen')}</button>`:''}
-      ${pending?'':r.decision_id?`<p class="small">${uiText('uiLiedjes.erLooptEenVoorstelAls')}</p>`:`<div class="srDecide" role="radiogroup" aria-label="${uiAttribute('uiLiedjes.hoeWilJeDitAfspreken')}">
+      ${pending?'':r.decision_id?`<p class="small">${uiText('uiLiedjes.erLooptEenVoorstelAls')}</p>`:alone?`<p class="small" id="srAlone">${uiText('small.decideAlone')}</p>`:`<div class="srDecide" role="radiogroup" aria-label="${uiAttribute('uiLiedjes.hoeWilJeDitAfspreken')}">
         <label><input type="radio" name="mode" value="now" ${!proposing?'checked':''}>${uiText('uiLiedjes.directOpslaan')}</label>
         <label><input type="radio" name="mode" value="later" ${proposing?'checked':''}>${uiText('search.proposeHead')}</label>
       </div>

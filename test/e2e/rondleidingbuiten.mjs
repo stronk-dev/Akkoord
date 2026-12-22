@@ -25,19 +25,24 @@ const click = async (p, sel) => {
 };
 const rect = sel => `(()=>{const r=document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)})()`;
 const tourState = p => p.ev(`return (await fetch('/api/me/tour')).json()`);
+// A chapter has ended: clearing its examples may load the page anew (F11), and the
+// app marks the page while it ends (html[data-tour-ending]) and after that load until it is done.
+const ended = p => p.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'&&!document.querySelector('#appTour')&&!document.documentElement.dataset.tourEnding&&!sessionStorage.getItem('akkoord.tourAfter')`, 15000);
 // What only an example carries (tourmockdata.ts), and the lyrics of the example songs.
 const EXAMPLE = ['(voorbeeld)', '(example)', nl['tourmock.msg1'], nl['tourmock.notice'], nl['tourmock.topic'], nl['tourmock.bio'], 'vbchip', '9007199254740'];
 const LYRICS = ['De stoep is warm', 'De chauffeur knikt'];
 
-// The network: during a chapter only the tour's own progress may write (PUT /api/me/tour).
-let muts = [], watching = new Set();
+// The network: during a chapter only the tour's own progress may write (PUT /api/me/tour);
+// not even where the page is (presence), since the chapter moves the page and not the person.
+let muts = [], watching = new Set(), errs = [];
+listeners.add(m => { if (m.method === 'Runtime.exceptionThrown') errs.push((m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').slice(0, 160)) });
 async function watch(p) {
   await p.send('Network.enable');
   watching.add(p.sessionId);
   listeners.add(m => {
     if (!watching.has(m.sessionId) || m.method !== 'Network.requestWillBeSent') return;
     const r = m.params.request, u = new URL(r.url);
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method) && u.pathname !== '/api/me/tour') muts.push(r.method + ' ' + u.pathname);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method) && !u.pathname.endsWith('/me/tour')) muts.push(r.method + ' ' + u.pathname);
   });
 }
 
@@ -117,9 +122,10 @@ try {
   const end12 = await a.ev(`const d=document.querySelector('#appTour');return [d.querySelector('[data-next]').textContent,d.querySelector('[data-real]:not([hidden])')?.textContent]`);
   check(end12[0] === nl['tour.cardDone'] && end12[1] === fill(nl['tour.cardReal'], { action: nl['tour.overlegReal'] }), 'the last step offers Klaar and Nu echt: zeg iets in Algemeen', end12);
   check(muts.length === 0, '12: no writing request reached the network during the chapter', muts);
+  await a.ev(`window.f14mark=1`);
   await click(a, '#appTour [data-real]');
   check(await a.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/overleg/${algemeen}')&&document.activeElement?.matches('#vTalk .cvf textarea')`, 10000),
-    'Nu echt: the real Algemeen opens with the text box ready', await a.ev(`return [location.pathname, document.activeElement?.tagName]`));
+    'Nu echt: the real Algemeen opens with the text box ready', await a.until(`return [location.pathname, document.activeElement?.tagName, window.f14mark?'same page':'loaded anew', sessionStorage.getItem('akkoord.tourAfter'), history.length, performance.getEntriesByType('navigation')[0]?.type]`).then(v => [v, errs.slice(-4)]));
   check(await a.until(`return ${JSON.stringify(EXAMPLE)}.every(x=>!document.body.innerHTML.includes(x))`, 8000), 'and no example is left on the page', await leftovers(a));
   check(await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.chapters.some(c=>c.chapter==='overleg'&&c.done_at)`), 'Overleg is done in the account');
 
@@ -147,6 +153,7 @@ try {
     'live is off on this server: 13.5 is skipped, 4 van 4 is the last step, with Klaar and Nu echt: maak de bandpagina af', end13);
   check(muts.length === 0, '13: no writing request reached the network during the chapter', muts);
   await click(a, '#appTour [data-next]');
+  await ended(a);
   check(await a.until(`return !document.querySelector('#appTour')`, 8000) && await a.until(`return ${JSON.stringify(EXAMPLE)}.every(x=>!document.body.innerHTML.includes(x))`, 8000),
     'Klaar: the chapter ends and no example is left', await leftovers(a));
   check(await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.chapters.some(c=>c.chapter==='buiten'&&c.done_at)`), 'Naar buiten is done in the account');
@@ -161,7 +168,7 @@ try {
   check(!(await textHas(a, [nl['tune.signin'], nl['ov.recovery']])).length, '14.1 names Tweede manier and Herstelcode as the tuner does');
   await next(a);
   await step(a, 'account', 1, 2, 4, nl, 390);
-  check(await ringAround(a, '#ntGrid'), '390 14.2: the ring around Wat komt waar');
+  check(await ringAround(a, '#ntGrid thead'), '390 14.2: the ring around the head of the notification grid (this device, e-mail)', await a.ev(`return [location.pathname+location.hash, ${rect('#ntGrid')}, ${rect('#appTour .tourRing')}, ${rect('#appTour .tourCard')}, !!document.querySelector('#ntGrid')?.closest('details:not([open])')]`));
   await next(a);
   await step(a, 'account', 2, 3, 4, nl, 390);
   check(await ringAround(a, '.srow[data-row=offline]'), '390 14.3: the ring around Wat er komt offline (Installeren only where the browser offers it)');
@@ -171,6 +178,7 @@ try {
   check(await ringAround(a, '.sgroup[data-group=weergave] .sgh'), '14.4: then around Weergave');
   check(muts.length === 0, '14: no writing request reached the network during the chapter', muts);
   await later(a);
+  await ended(a);
   check(await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.chapter==='account'&&s.resume.step===3`), 'Later verder keeps Jij en je account at its last step');
 
   // ================= The band fills with real data =================
@@ -207,6 +215,7 @@ try {
   await step(b, 'overleg', 3, 4, 4, en, 1440);
   check(await ringAround(b, '#noticeBtn'), '1440 12.4: the ring around the bell');
   await click(b, '#appTour [data-next]');
+  await ended(b);
   check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')`, 8000), '1440 Klaar returns to Ik');
 
   await begin(b, 'buiten');
@@ -224,6 +233,7 @@ try {
   await step(b, 'buiten', 3, 4, 4, en, 1440);
   check(await b.ev(`return document.querySelector('#tourText').textContent.includes(${JSON.stringify(en['gigsub.fan'])})`), '1440 13.4 names the tier by its English name');
   await later(b);
+  await ended(b);
   check(muts.length === 0, '1440: no writing request reached the network during the chapters', muts);
 
   await begin(b, 'account');
@@ -233,6 +243,7 @@ try {
   await next(b); await step(b, 'account', 3, 4, 4, en, 1440);
   check(await ringAround(b, '#srchBtn'), '1440 14.4: the ring around Search');
   await later(b);
+  await ended(b);
 
   // ---- Sam leaves the band: Jij en je account without a band ----
   const sid = (await b.ev(`return (await fetch('/api/me')).json()`)).id;
@@ -243,7 +254,7 @@ try {
   check(await b.until(`return (await (await fetch('/api/me')).json()).tier==='geen'`), 'Sam follows no band');
   await click(b, '#ikTour');
   check(await b.until(`const l=document.querySelector('#tourBook [data-list=voor-jou]');return !!l?.querySelector('[data-chapter=account]')&&!document.querySelector('#tourBook [data-chapter=overleg],#tourBook [data-chapter=buiten]')`),
-    'without a band: Jij en je account is Voor jou, and no band chapter is offered');
+    'without a band: Jij en je account is Voor jou, and no band chapter is offered', await b.ev(`return [location.pathname, [...document.querySelectorAll('#tourBook [data-list]')].map(l=>l.dataset.list+':'+[...l.querySelectorAll('[data-chapter]')].map(c=>c.dataset.chapter)).join(' '), [...document.querySelectorAll('#tourBook [data-chapter]')].map(c=>c.dataset.chapter).join(','), (await (await fetch('/api/me/tour')).json()).for_you, (await (await fetch('/api/me')).json()).tier]`));
   // Without a band he had paused nowhere in this chapter's numbering that still applies: start it from the list.
   await click(b, '#tourBook [data-list=voor-jou] [data-chapter=account]');
   const first = await b.until(`const d=document.querySelector('#appTour[data-ready]');return d&&[d.dataset.step,document.querySelector('#tourCount').textContent]`, 15000);

@@ -394,6 +394,7 @@ func TestOpenAgendaAcrossBands(t *testing.T) {
 	b, _ := st.CreateWorkspace(ctx, "Koperkapel")
 	wa, wb := slugOf(t, st, a), slugOf(t, st, b)
 	alice := joined(t, ts, st, a, "Anna")
+	joined(t, ts, st, a, "Cas") // two lids: a band's only lid is not asked (E95)
 	ben := joined(t, ts, st, b, "Ben")
 	if code := joinWith(t, alice, st, b, "Anna"); code != 200 {
 		t.Fatalf("join: %d", code)
@@ -461,5 +462,5 @@ func TestOpenAgendaAcrossBands(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(alice, afternoon)
-	expect(ben, other, edge)
+	expect(ben) // Ben is now his band's only lid: he is the band, nobody asks him (E95)
 }

@@ -18,10 +18,5 @@ CREATE TABLE tour_progress (
   PRIMARY KEY (account_id, chapter)
 ) WITHOUT ROWID;
 
--- help_seen: the place whose Hoe werkt dit? opened by itself once (§7.2).
-CREATE TABLE help_seen (
-  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  place      TEXT    NOT NULL,
-  seen_at    INTEGER NOT NULL, -- unix ms
-  PRIMARY KEY (account_id, place)
-) WITHOUT ROWID;
+-- help_seen (the places whose Hoe werkt dit? opened by itself) comes with
+-- 0244_help_seen.

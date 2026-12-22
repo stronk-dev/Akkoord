@@ -5,7 +5,7 @@ import type { Tier } from './core.ts';
 export function switchPath(path: string, search: string, tier: Tier = 'lid', musician = false): string {
   const p = path.replace(/\/$/, '');
   const full = tier === 'lid' || tier === 'invaller';
-  if (/^\/ik(?:\/(?:profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|opnames))?$/.test(p)) return p;
+  if (/^\/ik(?:\/(?:profiel|instellingen|account|agenda|privacy|muzikantkaart|uitnodigen|wiebetaaldwat|opnames|invalwerk|aantekeningen))?$/.test(p)) return p;
   if (tier === 'wacht' || tier === 'geen') return '/vandaag';
   if (/^\/(?:vandaag|overleg|scene(?:\/(?:luisteren|spelen))?)$/.test(p)) return p;
   if ((full || musician) && p === '/scene/pleinen') return p;
