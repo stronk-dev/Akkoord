@@ -568,6 +568,10 @@ footer a{font-weight:600}
 .chips{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px;padding:0 14px 4px;scrollbar-width:none}
 .chips a{white-space:nowrap}
 }
+@media(max-width:700px){
+.top .login,.chips a,.btn,.acts .ics{display:inline-flex;align-items:center;min-height:44px;padding-block:0}
+.ev h3 a{display:inline-block;padding-block:11px;margin-block:-11px}
+}
 </style></head>
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>

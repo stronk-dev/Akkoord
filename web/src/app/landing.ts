@@ -449,6 +449,11 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .pr b{font-size:14px}.lnd .pr span{font-size:12.5px}
   .lnd .self{grid-template-columns:minmax(0,1fr);gap:18px}
   .lnd .close h2{font-size:24px}
+  /* Every link a 44 px target on a phone (O22): the logo, the section chips, the doors and the
+     footer grow; a how-it-works link keeps its dashed line and grows a transparent hit area. */
+  .lnd .logo,.lnd .chipsM a,.lnd .role .door,.lndFoot a{display:inline-flex;align-items:center;min-height:44px}
+  .lnd .chipsM a{padding-block:0}
+  .lnd .how{position:relative}.lnd .how::after{content:"";position:absolute;inset:-12px -4px}
 }
 `;
 let styled = false;

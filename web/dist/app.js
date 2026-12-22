@@ -8293,6 +8293,11 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .pr b{font-size:14px}.lnd .pr span{font-size:12.5px}
   .lnd .self{grid-template-columns:minmax(0,1fr);gap:18px}
   .lnd .close h2{font-size:24px}
+  /* Every link a 44 px target on a phone (O22): the logo, the section chips, the doors and the
+     footer grow; a how-it-works link keeps its dashed line and grows a transparent hit area. */
+  .lnd .logo,.lnd .chipsM a,.lnd .role .door,.lndFoot a{display:inline-flex;align-items:center;min-height:44px}
+  .lnd .chipsM a{padding-block:0}
+  .lnd .how{position:relative}.lnd .how::after{content:"";position:absolute;inset:-12px -4px}
 }
 `,__e=!1;function fht(){if(__e)return;__e=!0;let e=document.createElement("style");e.textContent=ght,document.head.append(e)}var hht={Noor:"#2f6f8f",Sanne:"#a0522d",Bram:"#5b7d2a",Tom:"#7b4bb5",Vera:"#b0306a",Femke:"#c76a00"},yf=e=>`<span class="face" style="background:${hht[e]}" title="${e}" aria-hidden="true">${e[0]}</span>`,ape=(e,t=3)=>Array.from({length:e},(a,i)=>`<u style="height:${6+i*t*7%19}px"></u>`).join("");function U_e(){return[["lnd-band",n("landing.navBand")],["lnd-week",n("landing.navWeek")],["lnd-doet",n("landing.navDoet")],["lnd-rollen",n("landing.navRollen")],["lnd-scene",n("landing.navScene")],["lnd-erbij",n("landing.navErbij")],["lnd-afspraken",n("landing.navAfspraken")],["lnd-zelf",n("landing.navZelf")],["lnd-vragen",n("landing.navVragen")]]}var bht=()=>`<div class="lndSheet" role="img" aria-label="${m(n("landing.sheetLabel"))}" translate="no">
   <b>${n("landing.sheetTitle")}</b><small>${n("landing.sheetKey",{key:"G",bpm:96})} · De Wolven</small>

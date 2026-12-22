@@ -6,6 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Every control on a phone (up to 700 px) owns a 44 × 44 px tap: buttons,
+  fields and labelled check boxes and radios grow to 44 px, and the policy,
+  report and public musician pages give their header and footer links a 44 px
+  row; from 701 px up the controls keep their size. The audit crawler's tap
+  probe now samples the square around a small control (a transparent
+  `::before`/`::after`, padding or a wrapping label counts, a neighbour on top
+  does not), and `targets` walks Ik → Instellingen, the planner, the inbox,
+  Nieuw kanaal, Agenda → Geweest, /avond and the signed-out pages too.
+
 - Text contrast meets WCAG AA in both themes: theme tokens `--ok-fill`,
   `--sup-fill`, `--maybe` (app.html) and `--action` on the public agenda; white
   text moves from `--acc` to `--action`, accent text to `--accent-text`, and
