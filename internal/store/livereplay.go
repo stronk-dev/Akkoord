@@ -107,11 +107,17 @@ func (s *Store) TellReplay(ctx context.Context, b LiveStream, accounts []int64) 
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM scene_notices WHERE stream_id=? AND account_id=? AND what='replay')`, b.ID, acct).Scan(&done); err != nil || done {
 				return ErrStale
 			}
+			// Without AUTOINCREMENT a freed top id would come back: take the
+			// next id before the old row goes, so it is always a higher one.
+			var next int64
+			if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(id),0)+1 FROM scene_notices`).Scan(&next); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM scene_notices WHERE stream_id=? AND account_id=?`, b.ID, acct); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id,kind,band_name,what,count,created_at,stream_id,workspace_id)
- VALUES(?,'live','','replay',1,?,?,?)`, acct, nowMS(), b.ID, b.Workspace)
+			_, err := tx.ExecContext(ctx, `INSERT INTO scene_notices(id,account_id,kind,band_name,what,count,created_at,stream_id,workspace_id)
+ VALUES(?,?,'live','','replay',1,?,?,?)`, next, acct, nowMS(), b.ID, b.Workspace)
 			return err
 		})
 		if err == nil {

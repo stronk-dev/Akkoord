@@ -167,6 +167,8 @@ func TestArchiveReplayNotice(t *testing.T) {
 	if len(replayBell(f.member)) != 0 {
 		t.Fatal("told before the video was ready")
 	}
+	// His live notice is the newest row, so a freed id would come back.
+	f.exec("DELETE FROM scene_notices WHERE id>?", seen)
 	f.exec("UPDATE media SET warn='',source_part=0,state='ready',kind='video' WHERE id=?", items[0].ID)
 	f.s.runArchive(ctx, placing)
 
