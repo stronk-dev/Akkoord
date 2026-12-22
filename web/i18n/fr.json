@@ -696,7 +696,7 @@
   "after.clipping": "Préparation des extraits…",
   "after.parts": "La vidéo est en {n} parties. Vous pouvez lire et télécharger chaque partie.",
   "after.hidden": "Masquée sur votre fiche jusqu’à ce que vous la montriez.",
-  "after.ready": "Dans votre espace de la soirée. La vidéo reste privée tant que vous ne la partagez pas.",
+  "after.ready": "Dans votre espace de la soirée. Dans l'album seulement si vous la partagez.",
   "live.endedRecorded": "Terminé. Enregistrement en cours de traitement.",
   "firstscene.welcome": "Bienvenue",
   "firstscene.via": "Tu as rejoint la communauté grâce à {name}.",
@@ -12791,5 +12791,17 @@
   "live.cohostNone": "Personne",
   "live.cohostEmpty": "Personne n’est encore inscrit",
   "live.cohostNote": "Ton co-organisateur peut aussi lancer la diffusion de cette soirée. Tu choisis parmi les inscrits ; s’il se désinscrit, cela tombe.",
-  "live.cohostYou": "Tu es co-organisateur : tu peux mettre cette soirée en direct."
+  "live.cohostYou": "Tu es co-organisateur : tu peux mettre cette soirée en direct.",
+  "live.replayReady": "Disponible pour revoir",
+  "live.replayPending": "L'enregistrement est en cours de traitement. Vous pourrez ensuite le revoir ici.",
+  "live.replayOff": "Terminé. La personne qui diffusait a désactivé le revisionnage.",
+  "live.replayTitle": "Revoir pour le groupe",
+  "live.replayBand": "Le groupe peut revoir ceci dès que la vidéo est prête. La vidéo elle-même reste dans votre espace.",
+  "live.replayAanhang": "Le groupe et son entourage peuvent revoir ceci dès que la vidéo est prête. La vidéo elle-même reste dans votre espace.",
+  "live.replayWithdrawn": "Retiré. Vous seul voyez la vidéo.",
+  "live.replayWithdraw": "Retirer",
+  "live.replayRestore": "Réactiver",
+  "live.replaySwitchFailed": "Cela n'a pas fonctionné. Réessayez.",
+  "live.replayRestored": "Le groupe peut de nouveau le revoir.",
+  "live.replayWithdrawnToast": "Revisionnage retiré."
 }

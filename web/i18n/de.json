@@ -696,7 +696,7 @@
   "after.clipping": "Ausschnitte werden erstellt…",
   "after.parts": "Das Video besteht aus {n} Teilen. Du kannst jeden Teil einzeln abspielen und herunterladen.",
   "after.hidden": "Auf deiner Karte verborgen, bis du es zeigst.",
-  "after.ready": "In deiner Ablage zum Abend. Privat, bis du es teilst.",
+  "after.ready": "In deiner Ablage zum Abend. Im Album erst, wenn du es teilst.",
   "live.endedRecorded": "Beendet. Aufnahme wird verarbeitet.",
   "firstscene.welcome": "Willkommen",
   "firstscene.via": "Du bist über {name} dabei.",
@@ -12721,5 +12721,17 @@
   "live.cohostNone": "Niemand",
   "live.cohostEmpty": "Noch niemand angemeldet",
   "live.cohostNote": "Dein Mitveranstalter kann die Übertragung dieses Abends auch starten. Du wählst aus den Angemeldeten; meldet sich die Person ab, entfällt es.",
-  "live.cohostYou": "Du bist Mitveranstalter: Du kannst diesen Abend live schalten."
+  "live.cohostYou": "Du bist Mitveranstalter: Du kannst diesen Abend live schalten.",
+  "live.replayReady": "Bereit zum Nochmal-Ansehen",
+  "live.replayPending": "Die Aufnahme wird verarbeitet. Danach kannst du sie hier noch mal ansehen.",
+  "live.replayOff": "Beendet. Wer gestreamt hat, hat das Nochmal-Ansehen ausgeschaltet.",
+  "live.replayTitle": "Noch mal ansehen für die Band",
+  "live.replayBand": "Die Band kann das noch mal ansehen, sobald das Video fertig ist. Das Video selbst bleibt in deiner Ablage.",
+  "live.replayAanhang": "Die Band und ihr Umfeld können das noch mal ansehen, sobald das Video fertig ist. Das Video selbst bleibt in deiner Ablage.",
+  "live.replayWithdrawn": "Zurückgezogen. Nur du siehst das Video.",
+  "live.replayWithdraw": "Zurückziehen",
+  "live.replayRestore": "Wieder einschalten",
+  "live.replaySwitchFailed": "Das hat nicht geklappt. Versuch es noch einmal.",
+  "live.replayRestored": "Die Band kann es wieder ansehen.",
+  "live.replayWithdrawnToast": "Nochmal-Ansehen zurückgezogen."
 }

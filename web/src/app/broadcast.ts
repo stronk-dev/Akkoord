@@ -1,11 +1,11 @@
 import {api,app,band,esc,nav,owner,toast} from './core.ts';
-import {locale} from './i18n.ts';
+import {locale,fmtTime} from './i18n.ts';
 import {nightKey} from './mediapure.ts';
 import {eventName} from './firstday.ts';
 import {meterHtml,watchMeter} from './miccheck.ts';
 import {recordBroadcast} from './recrecord.ts';
 import {icon} from './icons.ts';
-import {txt,base,path,sheet,audience,shareButton,wireShare,type Status} from './broadcastcontrols.ts';
+import {txt,base,path,sheet,audience,shareButton,wireShare,type Status,type Archive} from './broadcastcontrols.ts';
 import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
@@ -28,10 +28,20 @@ const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
 const stopTracks=(s?:MediaStream)=>s?.getTracks().forEach(t=>t.stop());
 const recPath=(e:Target)=>'/opnames?dag='+e.day+'&event='+e.id+'&microfoon=1';
 
+// Terugkijken on the night (P0-34): each recorded stream the viewer could
+// watch, as soon as its video is ready; while it is on its way, a line.
+const replayLinks=(list:Archive[])=>{
+  const ready=list.filter(a=>a.state==='ready'),more=ready.length>1;
+  return ready.map(a=>`<a class="btn pri" data-replay-night href="/live/${a.stream}">${icon('play')} ${txt('livefeed.replay')}${more?' · '+fmtTime(a.started):''}</a>`).join('')+
+    (list.some(a=>a.state==='pending')?`<span class="small" data-replay-pending>${txt('live.replayPending')}</span>`:'');
+};
+
 export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true){
   if(e.state!=='bevestigd')return;
-  const [all,opt]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined]);
+  const [all,opt,past]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined,
+    api<Archive[]>('GET','/api/live/events/'+e.id+'/replays',undefined,true)]);
   if(!el.isConnected)return;
+  const replays=past.ok?replayLinks(past.j):'';
   const active=all.ok&&all.j.find(s=>s.event===e.id);
   if(active){
     el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}`;
@@ -39,12 +49,15 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
     el.hidden=false;
     return;
   }
-  if(!opt?.ok||!opt.j.budget.live)return;
+  if(!opt?.ok||!opt.j.budget.live){
+    if(replays){el.innerHTML=replays;el.hidden=false}
+    return;
+  }
   const o=opt.j,enabled=o.settings.enabled;
   el.hidden=false;
   // A co-host starts the stream the host set up; only the host changes it.
   if(o.is_cohost&&!enabled){el.hidden=true;return}
-  el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
+  el.innerHTML=`${replays}${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
     ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}
     ${enabled?shareButton(o.watch):''}`;
   wireShare(el,eventName(e.kind));

@@ -281,7 +281,8 @@ failure category, never download links or provider errors.
 The app host uses ffmpeg to join the chapters without re-encoding and
 strips metadata. The resulting original enters the usual video jobs,
 quotas and storage policy. Band events deliver to the publisher's private
-tray on that date. Personal broadcasts deliver to their own recordings
+tray on that date, and the stream's audience in the band can watch it
+back (below). Personal broadcasts deliver to their own recordings
 with display on the musician card off. Sharing the broadcast does not
 publish this video. Without ffmpeg and ffprobe, the original chapters
 remain separate, local, private downloads. They cannot be shared.
@@ -299,6 +300,36 @@ confirmed placement and all pending cuts that need those chapters. With
 replay, the requested DVR retention is 30 days or indefinite, subject to
 the tenant limit. Replay permission never grants access to the private
 tray. Disconnecting is blocked while a recording awaits placement.
+
+### Watching back within the band
+
+A recorded band night's stream can be watched back at once by whoever
+could watch it within the band: lids and invallers for every audience,
+aanhang when the audience was the band and its aanhang or wider. The whole
+archived video stays the streamer's private tray item; this is the one
+exception to the tray rule (DESIGN §9b, *Visibility*). The afspraak's Live
+row shows *Terugkijken* for each recorded stream once its video is ready,
+and a line while it is on its way. The ended `/live/{id}` loads the video
+into the same player and tries to start it.
+
+- `GET /api/live/events/{id}/replays` lists the night's finished recorded
+  streams the caller may know about: `{stream, started, stopped, state}`.
+- `GET /api/live/streams/{id}/archive` returns `state`: `ready`, `pending`
+  (still archiving or processing), `off` (withdrawn) or `none` (no video,
+  deleted or moved). The streamer also gets `members` and `audience`.
+  `GET /api/live/streams/{id}` carries the same object as `archive`.
+- `GET /api/live/streams/{id}/archive/file?v=s|z|p` plays the listening
+  copy, the 480p copy or the poster, inline and `private, no-store`. The
+  original, its id and its clips stay with the tray.
+- `PUT /api/live/streams/{id}/archive {members}` is the streamer's switch
+  (*Intrekken*, *Weer aanzetten*) on the stop screen and the ended player;
+  migration 0203 keeps it in `live_streams.members_replay`, on by default.
+
+Every request repeats the stream's audience check, blocks, removal from
+the night and the band's video capability; nothing is kept up to date by
+hand. Hub, public and signed-out viewers get only a public replay. A
+personal home stream is not part of this. `go test ./internal/server -run
+TestArchiveMembersReplay` covers who gets what.
 
 ### Make a clip later
 

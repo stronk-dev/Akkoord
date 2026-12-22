@@ -1016,6 +1016,13 @@ export const JOURNEYS = c => {
       home:'Vandaag → tonight → Live → Link delen',
       steps:[tap('#tStraks a.tmain')],goal:'#vAfspraak .bc-event [data-watch-share]',
       trigger:{ kind:'the night open', path:`/afspraak/${c.bandNightId}`, steps:[] } }),
+    // E27 (P0-34): a lid who missed tonight's stream watches it back at once,
+    // from the night, while the video stays in the streamer's tray.
+    J('lid-terugkijken', 'lid', 'monthly', 'phone', 'Watch back the band stream I missed', {
+      liveNow:true,afterLive:true,moment:'glance',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
+      home:'Vandaag → tonight → Terugkijken',
+      steps:[tap('#tStraks a.tmain'),tap('#vAfspraak .bc-event [data-replay-night]')],goal:'#vLive video[src*="/archive/file"]',
+      trigger:{ kind:'the night open', path:`/afspraak/${c.bandNightId}`, steps:[tap('#vAfspraak .bc-event [data-replay-night]')] } }),
     J('fan-kijklink-vooraf', 'bezoeker', 'rare', 'phone', 'Open the stream link from WhatsApp before the gig', {
       liveNow:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:1,
       home:'/kijken/{key} → Komend with the countdown and Herinner me',

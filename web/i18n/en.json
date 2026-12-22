@@ -696,7 +696,7 @@
   "after.clipping": "Preparing clips…",
   "after.parts": "The video has {n} parts. Play and download each one separately.",
   "after.hidden": "Hidden on your card until you show it.",
-  "after.ready": "In your session tray. Private until you share it.",
+  "after.ready": "In your session tray. In the album only once you share it.",
   "live.endedRecorded": "Ended. Recording is being processed.",
   "firstscene.welcome": "Welcome",
   "firstscene.via": "You joined through {name}.",
@@ -12721,5 +12721,17 @@
   "live.cohostNone": "Nobody",
   "live.cohostEmpty": "Nobody signed up yet",
   "live.cohostNote": "Your co-host can also start this night’s broadcast. Pick from the people who signed up; if they sign off, it lapses.",
-  "live.cohostYou": "You are co-host: you can take this night live."
+  "live.cohostYou": "You are co-host: you can take this night live.",
+  "live.replayReady": "Ready to watch again",
+  "live.replayPending": "The recording is being processed. Then you can watch it again here.",
+  "live.replayOff": "Ended. The streamer turned watching again off.",
+  "live.replayTitle": "Watch again for the band",
+  "live.replayBand": "The band can watch this again as soon as the video is ready. The video itself stays in your tray.",
+  "live.replayAanhang": "The band and their entourage can watch this again as soon as the video is ready. The video itself stays in your tray.",
+  "live.replayWithdrawn": "Withdrawn. Only you see the video.",
+  "live.replayWithdraw": "Withdraw",
+  "live.replayRestore": "Turn back on",
+  "live.replaySwitchFailed": "That didn't work. Try again.",
+  "live.replayRestored": "The band can watch it again.",
+  "live.replayWithdrawnToast": "Watching again withdrawn."
 }

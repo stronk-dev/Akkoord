@@ -696,7 +696,7 @@
   "after.clipping": "Fragmenten worden geknipt…",
   "after.parts": "De video staat in {n} delen. Je kunt elk deel afspelen en downloaden.",
   "after.hidden": "Verborgen op je kaart tot je hem toont.",
-  "after.ready": "In je bak bij de avond. Privé tot je deelt.",
+  "after.ready": "In je bak bij de avond. In het album pas als je deelt.",
   "live.endedRecorded": "Afgelopen. De opname wordt verwerkt.",
   "firstscene.welcome": "Welkom",
   "firstscene.via": "Je bent binnen via {name}.",
@@ -12721,5 +12721,17 @@
   "live.cohostNone": "Niemand",
   "live.cohostEmpty": "Nog niemand aangemeld",
   "live.cohostNote": "Je mede-host kan de uitzending van deze avond ook starten. Je kiest uit wie zich heeft aangemeld; meldt die zich af, dan vervalt het.",
-  "live.cohostYou": "Je bent mede-host: je kunt deze avond live zetten."
+  "live.cohostYou": "Je bent mede-host: je kunt deze avond live zetten.",
+  "live.replayReady": "Terug te kijken",
+  "live.replayPending": "De opname wordt verwerkt. Daarna kun je hier terugkijken.",
+  "live.replayOff": "Afgelopen. Wie streamde heeft terugkijken uitgezet.",
+  "live.replayTitle": "Terugkijken voor de band",
+  "live.replayBand": "De band kan dit terugkijken zodra de video klaar is. De video zelf blijft in je bak.",
+  "live.replayAanhang": "De band en aanhang kunnen dit terugkijken zodra de video klaar is. De video zelf blijft in je bak.",
+  "live.replayWithdrawn": "Ingetrokken. Alleen jij ziet de video.",
+  "live.replayWithdraw": "Intrekken",
+  "live.replayRestore": "Weer aanzetten",
+  "live.replaySwitchFailed": "Dat lukte niet. Probeer het opnieuw.",
+  "live.replayRestored": "De band kan weer terugkijken.",
+  "live.replayWithdrawnToast": "Terugkijken ingetrokken."
 }

@@ -6,6 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A recorded band night's stream can be watched back at once by its
+  audience within the band (lids, invallers; aanhang when the audience
+  included them) while the video stays in the streamer's tray: `GET
+  /api/live/events/{id}/replays`, `GET /api/live/streams/{id}/archive`,
+  `GET /api/live/streams/{id}/archive/file?v=s|z|p` and the streamer's
+  `PUT /api/live/streams/{id}/archive {members}`; `GET
+  /api/live/streams/{id}` adds `archive`. Migration 0203
+  (`live_streams.members_replay`, default on).
+
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the

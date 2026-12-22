@@ -15,6 +15,7 @@ import (
 func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	s.publicLiveRoutes(mux, limits)
 	s.liveChatRoutes(mux)
+	s.liveReplayRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
 	mux.Handle("POST /api/live/streams", s.auth(s.createBroadcast))
@@ -878,6 +879,9 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	v := broadcastView(b)
 	s.viewerStatus(ctx, b, acct, v)
+	if a := s.archiveView(ctx, b, acct); a != nil {
+		v["archive"] = a
+	}
 	v["now"] = time.Now().UnixMilli()
 	v["event"], v["audience"] = b.Event, b.Audience
 	if b.Event > 0 {

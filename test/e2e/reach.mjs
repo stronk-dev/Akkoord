@@ -1159,7 +1159,8 @@ try {
     const leader=people.Sanne;
     const night=await must(leader,'POST','/api/planner/events',{day:sql("SELECT date('now','localtime')"),part:'avond',kind:'repetitie',state:'bevestigd'});
     await must(leader,'PUT','/api/live/events/'+night.id,{enabled:true});
-    const band=(await must(leader,'POST','/api/live/streams',{event:night.id})).id;
+    // Recorded, so E27's lids can watch it back once it ends.
+    const band=(await must(leader,'POST','/api/live/streams',{event:night.id,record:true})).id;
     // E24: tomorrow's public gig with Live on: its one watch link, opened by a
     // fan from WhatsApp before the night (Komend).
     let watchLink='/kijken/none';
@@ -1173,11 +1174,27 @@ try {
     try {
       if(!await host.until(`return (await (await fetch('/api/live/streams/${id}')).json()).state==='live'`,23000))throw Error('Live fixture did not receive a signal');
       if(!await leader.until(`return (await (await fetch('/api/live/streams/${band}')).json()).state==='live'`,23000))throw Error('Band live fixture did not receive a signal');
-      const current=JOURNEYS({...ctx,liveId:id,bandLiveId:band,bandNightId:night.id,watchLink}).filter(j=>liveNow.some(x=>x.id===j.id));
+      const current=JOURNEYS({...ctx,liveId:id,bandLiveId:band,bandNightId:night.id,watchLink}).filter(j=>!j.afterLive&&liveNow.some(x=>x.id===j.id));
       for(const lane of Map.groupBy(current,j=>j.persona))await work(lane);
     } finally {
       await must(host,'POST',`/api/live/streams/${id}/stop`,{});
       await must(leader,'POST',`/api/live/streams/${band}/stop`,{});
+      // E27: after the band's stream, its lids watch it back from the night.
+      // Reach runs without ffmpeg, so the archive arrives as raw chapters; mark
+      // the first one as the whole video (livearchive proves real playback).
+      const after=JOURNEYS({...ctx,bandLiveId:band,bandNightId:night.id,watchLink}).filter(j=>j.afterLive&&liveNow.some(x=>x.id===j.id));
+      if(after.length){
+        stalled.refresh();
+        let arrived=false;
+        for(let i=0;i<80&&!arrived;i++){
+          arrived=sql(`SELECT count(*) FROM media WHERE source_stream=${band} AND source_moment IS NULL AND state='ready'`)!=='0';
+          if(!arrived)await new Promise(r=>setTimeout(r,1000));
+        }
+        stalled.refresh();
+        sql(`UPDATE media SET warn='',source_part=0 WHERE id=(SELECT min(id) FROM media WHERE source_stream=${band} AND source_moment IS NULL)`);
+        check(!!arrived&&await leader.until(`return (await (await fetch('/api/live/events/${night.id}/replays')).json()).some(a=>a.state==='ready')`,10000),'E27 replay fixture: the band stream’s archive arrived');
+        for(const lane of Map.groupBy(after,j=>j.persona))await work(lane);
+      }
       await park('Marit','Sanne');
     }
   }
