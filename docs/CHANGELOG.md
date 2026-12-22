@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Context menus: a row's menu stays open when a panel above it finishes loading and the browser keeps
+  the row in place by scrolling; a scroll by the person still closes it (Band → Leden, every `onCtx` list).
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed

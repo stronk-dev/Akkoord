@@ -802,7 +802,7 @@ function menuEl(items: CtxItem[], label: string) {
 
 /** Phone menus always use a sheet. The old sheet flag remains accepted.
  *  focus is the initial row index. statuses provides song status radio values. */
-export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement };
+export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement; origin?: HTMLElement };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.actions'), opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
@@ -830,14 +830,18 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   };
   const onBlur = () => close();
   const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
-  const openedAt = anchor?.getBoundingClientRect();
+  // The trigger, or the row a context menu was opened on.
+  const origin = anchor ?? opts.origin ?? null;
+  const openedAt = origin?.getBoundingClientRect();
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
     // A late scroll can arrive after a tap, or scroll messages under a sticky
-    // header. Keep the menu while the trigger stays at the same spot.
-    if (openedAt && anchor?.isConnected && target instanceof Node && target.contains(anchor)) {
-      const now = anchor.getBoundingClientRect();
+    // header. A panel that grows above a row makes the browser scroll to keep
+    // the row in place (scroll anchoring). Keep the menu while its trigger or
+    // row stays at the same spot: the person did not scroll.
+    if (openedAt && origin?.isConnected && target instanceof Node && target.contains(origin)) {
+      const now = origin.getBoundingClientRect();
       if (now.top === openedAt.top && now.left === openedAt.left) return;
     }
     // A neighbouring panel can finish laying out while the menu is open.
@@ -1005,7 +1009,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     if (items !== true && !items?.length) return false;
     if (press) { fired = t; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10) }
     // The shell binds these handlers before the language catalogue loads.
-    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
+    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined, origin: t });
     return true;
   };
   root.addEventListener('keydown', e => {
