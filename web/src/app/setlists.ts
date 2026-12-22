@@ -131,7 +131,7 @@ function listenLine(it: Item) {
     ${buttons || `<a href="${path}">${msg('songs.sources')}</a>`}</div>`;
 }
 let fillMin = 45, fillSugg: Candidate[] | null = null; // target duration
-const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
+const hintHtml = (hs: string[], inMedley = false) => hs.length ? `<li class="lhint${inMedley ? ' med' : ''}">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
 let songIndex = new Map<number, SongInfo>();
 const songOf = (id?: number) => id ? songIndex.get(id) : undefined;
@@ -410,7 +410,7 @@ function drawMain() {
       ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     <div id="lRoles"></div>
-    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; return hintHtml(hs[i]) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
+    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; return hintHtml(hs[i], p.pos > 0) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
     <div class="ladd">
       <div class="lsearch"><input id="lAdd" placeholder="${esc(msg('setlist.find'))}" autocomplete="off" aria-label="${esc(msg('songs.addLabel'))}"><div id="lAddRes" class="lres" hidden></div></div>
       <button data-a="brk" data-tip="${esc(msg('setlist.breakHelp'))}">${icon('plus')} ${msg('context.pause')}</button>
@@ -995,6 +995,8 @@ const PHONE_CSS = `
 .litems>li.lmed .mt{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .litems>li.lmed .mt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .litems>li.lmed .medact{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.litems>li.lmed .lmeta{justify-content:flex-end}
+.litems>li.lhint.med{border-left:4px solid var(--acc);margin-top:-3px;padding-left:10px}
 .litems>li.med{border-left:4px solid var(--acc);border-top-left-radius:0;border-bottom-left-radius:0;margin-top:-3px}
 .litems>li.med.med-end{border-bottom-left-radius:10px}
 .litems .ljoin[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
