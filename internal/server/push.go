@@ -65,6 +65,8 @@ type Alert struct {
 	// Answer: a date ask carries Kan and Kan niet (askanswer.go); the
 	// service worker answers with this device's own session.
 	Answer *AlertAnswer `json:"answer,omitempty"`
+	asks   *askRun      // a bundle of date asks (askbundle.go): each date, with its own answer
+	newest int64        // a bundle: when its newest ask was made (ms)
 	notice int64        // the band notice, for the mail's answer links
 }
 
@@ -189,6 +191,21 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
 	case "aanvraag":
+		if n.What == "geweigerd" {
+			return nil // refused already: the notice list says by whom
+		}
+		if n.What == "binnen" { // a personal invite let someone in (store/personal.go)
+			tier := l.line("member")
+			switch n.Tier {
+			case store.TierInvaller:
+				tier = l.line("sub")
+			case store.TierAanhang:
+				tier = l.line("entourage")
+			}
+			a.Body = l.line("personal", n.Subject, tier, n.For)
+			a.Kind, a.Path = "requests", "/band/leden#wacht"
+			break
+		}
 		// A join request that waited a day (store/invites.go): who, since when.
 		a.Body = l.line("waits", n.Subject)
 		if n.Day != "" {
@@ -423,8 +440,9 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 // withAlerts adds each notice's notification (the bell list, notify.ts).
 func (l noticeLanguage) withAlerts(ns []store.BandNotice) []alertNotice {
 	out := make([]alertNotice, len(ns))
+	as := l.alertsOf(ns)
 	for i, n := range ns {
-		out[i] = alertNotice{BandNotice: n, Alert: l.alertOf(n)}
+		out[i] = alertNotice{BandNotice: n, Alert: as[i]}
 	}
 	return out
 }
@@ -583,7 +601,8 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	var alerts []*Alert
 	l := p.s.noticeLanguage(ctx, acct)
 	fresh := time.Now().Add(-pushFresh).UnixMilli()
-	for _, n := range ns {
+	all := l.alertsOf(ns)
+	for i, n := range ns {
 		isNew := n.ID > 0 && n.ID > bandMark || n.ID < 0 && -n.ID > sceneMark
 		if n.ID > nb {
 			nb = n.ID
@@ -594,10 +613,11 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 		if !isNew || n.Read || n.At < fresh {
 			continue
 		}
-		if a := l.alertOf(n); a != nil {
+		if a := all[i]; a != nil {
 			alerts = append(alerts, a)
 		}
 	}
+	alerts = uniqueAlerts(alerts)
 	p.s.st.SetPushMarks(ctx, acct, nb, nsc)
 	if len(alerts) > 0 && p.quiet(ctx, acct) {
 		p.mu.Lock()
@@ -656,8 +676,8 @@ func (p *pusher) releaseHeld() {
 		}
 		var send []*Alert
 		l := p.s.noticeLanguage(ctx, acct)
-		for _, n := range ns {
-			if a := l.alertOf(n); a != nil && !n.Read && held[a.Tag] {
+		for i, a := range l.alertsOf(ns) {
+			if n := ns[i]; a != nil && !n.Read && held[a.Tag] {
 				send = append(send, a)
 				delete(held, a.Tag)
 			}
@@ -724,8 +744,8 @@ func (p *pusher) reminderCurrent(sub store.PushSub, a *Alert) bool {
 			return false
 		}
 		l := p.s.noticeLanguage(ctx, sub.Account)
-		for _, n := range ns {
-			if b := l.alertOf(n); n.Kind == "reminder" && !n.Read && b.Tag == a.Tag && b.Body == a.Body && b.Path == a.Path && b.Title == a.Title {
+		for i, b := range l.alertsOf(ns) {
+			if n := ns[i]; n.Kind == "reminder" && !n.Read && b.Tag == a.Tag && b.Body == a.Body && b.Path == a.Path && b.Title == a.Title {
 				return true
 			}
 		}

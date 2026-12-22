@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-22-persoonlijk",
+    "date": "2026-12-22",
+    "title": "Een persoonlijke uitnodiging: meteen binnen",
+    "items": [
+      "Typ bij Band → Leden → Uitnodigen de naam van wie je uitnodigt. Die link werkt één keer en de persoon is meteen binnen, zonder op een lid te wachten.",
+      "Alle leden krijgen een melding en kunnen 24 uur lang toch weigeren onder Net binnen.",
+      "Een link zonder naam werkt zoals altijd: voor meerdere mensen, en een lid vergelijkt het nummer."
+    ]
+  },
+  {
     "id": "2026-12-22-crewlink",
     "date": "2026-12-22",
     "title": "Hulp bij een optreden zonder account",
@@ -23,7 +33,7 @@
     "date": "2026-12-22",
     "title": "Kan of Kan niet, meteen vanuit de melding",
     "items": [
-      "Zet iemand een nieuwe datum in de agenda, dan krijg je meteen de vraag of je kunt. Dat staat standaard aan, ook per mail. Uitzetten kan bij Meldingen.",
+      "Zet iemand een nieuwe datum in de agenda, dan krijg je meteen de vraag of je kunt. Dat staat standaard aan, ook per mail. Uitzetten kan bij Meldingen. Komen er meer datums tegelijk bij, dan krijg je één melding en één mail met alle datums.",
       "Vraagt je band of je op een datum kunt? In de melding op je telefoon of computer staan nu de knoppen Kan en Kan niet. Eén tik en je antwoord staat erin, zonder de app te openen. Voor Misschien tik je op de melding zelf.",
       "Krijg je de vraag per mail? Ook daar staan Kan en Kan niet. De link is alleen voor jou en werkt één keer. Je hoeft er niet voor in te loggen. Bedenk je je, dan tik je op ‘Toch anders’."
     ]

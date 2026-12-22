@@ -116,7 +116,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
-  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `drummer-click`,
+  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`
@@ -181,7 +181,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
-  `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`
+  `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
@@ -267,7 +267,7 @@ visitor and audience (2.18).
   `lid-cijfers`, `lid-delen-insta`, `leider-post`
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`
-- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
+- **4.4 Volgen** · `lid-nu-live`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
 - **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
@@ -344,7 +344,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 
 **Measured by.**
 
-- **6.1 Aanvragen** · `org-request`, `org-status`, `org-next`, `org-transfer`, `org-delete`
+- **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
   `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`
 - **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`
@@ -1541,7 +1541,9 @@ holds *Statistiek*, the gallery and the Kroniek.
   (omitted when empty): departures, In memoriam asks, pending requests (compare the four digits, then
   *Toelaten*; the request names the tier and says *Gevraagd …* · *wacht tot iemand beslist*: a join
   request has no end, J38; after a day each lid gets one reminder in the bell,
-  "Bo wacht sinds vrijdag 18 december op een antwoord om erbij te komen"), *Wacht op goedkeuring* (a tier that
+  "Bo wacht sinds vrijdag 18 december op een antwoord om erbij te komen"), *Net binnen* (who a personal
+  invite let in, DESIGN §6.1: "Vera V is binnen als invaller", the link's name and maker, *Toch weigeren kan
+  tot …* and *Toch weigeren*, which removes them; for 24 hours, then the row goes by itself), *Wacht op goedkeuring* (a tier that
   needs a second lid: *Goedkeuren* / *Afwijzen*, or *Intrekken* for who asked),
   the member list (U81): each row is one tap target with the face, name,
   roles, online state and the tier as a word ("→ invaller?" while a raise
@@ -1660,8 +1662,12 @@ The model and its server rules are in DESIGN §10.2. In the app:
   in the gallery, the member card and Leden; a lid has none.
 - **Inviting.** Band → Leden → the first row *Uitnodigen* (U66; open while
   the band has one member) → *Uitnodigen als*: Lid, Invaller or Aanhang
-  with a one-line explanation each; the link's message says what it grants
-  and whether a second lid must approve. Only lids see this.
+  with a one-line explanation each, then *Voor wie?* (a name, optional) and
+  *Link maken*. With a name the link is personal (DESIGN §6.1): single use,
+  the person is in at once and the lids may refuse for 24 hours; without one
+  it is a link for several people with the number check. The link's message
+  says what it grants, for whom, and whether a second lid must approve. Only
+  lids see this.
 - **Approvals.** The other lids get a bell notice ("Vera wil erbij als
   invaller: keur je het goed?") and a count on Band; the notice opens Leden.
   Whoever waits sees a *Wacht op goedkeuring* page (with only Ik in the rail)
@@ -4398,18 +4404,19 @@ Vandaag.
 - *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
   It opens Band → Instellingen → Plan en gebruik.
 
-**J3a. A lid checks activity on a release (U29, reach `lid-cijfers`).**
-Jules (lid) put a take out on Friday. On Tuesday he checks its numbers.
+**J3a. A lid checks who a release reached (U29, E17, reach `lid-cijfers`).**
+Jules (lid) put a take out on Friday. On Tuesday he checks how far it went.
 - At 1440 he opens Band in the rail, then the *Releases* tile. On a
   phone he opens Band (via Meer if needed), the *Bandpagina* row and
-  its *Releases* shortcut. The tile and row say "nieuw" for activity
-  this week. They show no play count.
-- Band → Bandpagina → *Releases* shows the follower total and weekly total.
-  Each release's row adds a line, "30 keer afgespeeld of gedownload · 5 deze week",
-  and a strip of twelve bars, one per week, with the counts in its label for a
-  screen reader. A start of the file can be an automatic podcast download.
-  A client counts at most once per release per clock hour. The band's own
-  activity is excluded. Followers and listeners stay anonymous.
+  its *Releases* shortcut. The tile and row say how many releases are
+  out and public; no play count and no "nieuw" for plays.
+- Band → Bandpagina → *Releases* shows the follower total and one line:
+  Akkoord does not count listens yet, because a file that starts or
+  downloads by itself is not a listen. Each release's row says since when
+  it is out and how many notices went out ("23 meldingen"). Followers stay
+  anonymous.
+- No listen count anywhere until the rule in DESIGN §7.0.5 (*Listens are
+  hidden until they count honestly*) is built.
 - Invallers and the aanhang see none of it: no figures, no tile line, and
   the endpoint refuses them (DESIGN §7.0.5, *The owner's numbers*).
 - Nothing else changes: no notice when the count moves, no counts on the
@@ -4899,10 +4906,9 @@ group of Instellingen only the group's own back shows.
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
   - *Dit jaar*: it opens Statistiek.
-  - *Releases* (lid): live releases, how many are public and, in a week
-    with plays, how often they were played this week (a count, never who;
-    U29). It opens Bandpagina → Releases, where the follower total and the
-    plays per week stand.
+  - *Releases* (lid): live releases and how many are public; no play
+    count (E17). It opens Bandpagina → Releases, where the follower total
+    stands.
   - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
 - **Kroniek.** The newest six entries of the band's timeline. The full
   timeline is at `/band#kroniek` (*Hele kroniek*). This is the band's
@@ -5285,7 +5291,7 @@ may see. All three are `no-store` and mark nothing read.
   - `members`: counts per tier, the first eight faces, who is new, and,
     for lids, `waiting`;
   - `year`: gigs, distinct songs, the most played;
-  - for lids only, `releases {live, public, week_plays}` and `plan`.
+  - for lids only, `releases {live, public}` and `plan`.
   The Kroniek keeps `GET /api/kroniek` (the client keeps six, as
   `kroniekPane` does). Presence stays client-side.
 - **Reused as they are:**
@@ -7566,7 +7572,8 @@ date Sanne, who also plays bass, sees Bram's part open and simply takes it.
     0137); the server sets `invaller_until` to the day after the date, never the
     browser.
   - *Uitnodigen als invaller* after a pick in *Invaller zoeken* makes the same
-    invite for that request's date and instrument.
+    invite for that request's date and instrument, personal for the picked
+    musician (DESIGN §6.1: in at once, *Toch weigeren* for 24 hours).
   - **Ik neem over** for a lid or invaller who plays that role and plays no
     other part that date: one tap puts them on the part (the date gets its own
     line-up) and makes their answer *Kan*.
@@ -7814,6 +7821,8 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 **Where.** The ask itself carries the two answers; the day sheet stays the one home for *Kom je?* (I09) and for Misschien and the rest.
 - **The notification** (a new date that asks, or a Herinner from a bandmate; *Kun je op een datum?* is on by default, band leader's decision 22 Dec 2026, and each person can switch it off in Wat komt waar): *Kan* and *Kan niet* under the line. One tap answers with that device's session, no page opens; the notification then reads "Genoteerd: je kan op 24 december (avond)." with *Toch anders*, which opens the day sheet. A tap on the notification itself opens the day sheet on *Kom je?*. Safari shows no buttons: the tap opens the day.
 - **The mail** (*Datumvragen*, on by default for a confirmed address): *Kan* and *Kan niet* as buttons, and "Misschien, of iets anders? Open de dag in Akkoord". A button opens a small page with the band, *Kun je 24 december (avond)?*, the kind and the time, and one button; its tap answers. Signed out is fine: the link is only for that member, works once and signs nobody in. The confirmation *Genoteerd: Kan* has *Toch anders* (Kan niet once more, or the day in the app).
+
+**Several dates at once.** A leader who enters ten dates in a row sends one notice, not ten: *10 nieuwe datums: kun je?*. The phone shows one notification that updates as dates are added and opens the earliest date's Kom je? (Volgende › walks the rest); the mail lists every date with its own Kan and Kan niet. One date alone keeps its buttons.
 
 **When nobody maintains it.** Nothing to keep up: the date asks by itself when it is made, once; a Herinner the same day adds nothing, a later Herinner asks again. The buttons follow the ask. Once the date moves, is cancelled or has started, or the member left, the button opens the day and the mail link says it no longer works; an answer is never written for a date that changed.
 

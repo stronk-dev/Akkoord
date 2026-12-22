@@ -241,6 +241,8 @@ const JOBS = {
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
   screenshots:    { est: 45, server: ['-ffmpeg', 'none', '-ffprobe', 'none', '-presence-grace', '2h'], env: () => ({ TZ: 'Europe/Amsterdam' }), setup: c => [c.newBand('De Demoband'), '--check', c.bin, c.db] },
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
+  // The platform audit's crawler (audit-crawl.mjs): long by design, so it runs only when named (--only auditcrawl) and passes at once otherwise.
+  auditcrawl:     { est: 2, timeout: 5000, env: () => ({ AUDIT_SELECTED: process.argv.some((a, i) => process.argv[i - 1] === '--only' && a.split(',').includes('auditcrawl')) ? '1' : '' }), server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-fake-frameworks', '-fake-spotify', '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband'), c.newBand('Leegband'), c.newBand('Wegwerpband')] },
   reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
@@ -453,7 +455,8 @@ async function main() {
       writeFileSync(join(dest, 'reach.json'), JSON.stringify(report, null, 1));
       for (const s of report.shards) console.log(`${s.name}: ${s.journeys} journeys, peak RSS ${s.peakMiB} MiB`);
       for (const j of report.journeys) if (j.noPath) console.log(`noPath ${j.id} (${j.persona}, ${j.moment}): ${j.noPath}`);
-      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions`);
+      for (const l of report.gaps) console.log(l);
+      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions, ${report.gaps.length} known gaps`);
     } catch (e) {
       if (!failed.some(s => shards.includes(s))) throw e;
       console.error(e.message);

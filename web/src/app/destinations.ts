@@ -84,7 +84,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'roles') return '/band/leden#bezetting';
   if (n.kind === 'invaller') return '/band/leden';
-  if (n.kind === 'aanvraag') return '/band/leden';
+  if (n.kind === 'aanvraag') return n.what === 'binnen' ? '/band/leden#wacht' : '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/(?:bands|muzikanten)\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   // A plein lives in the Scene (Pleinen tab): a mention or reply there opens it at the message.
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');

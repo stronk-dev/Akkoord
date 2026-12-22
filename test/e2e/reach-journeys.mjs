@@ -17,7 +17,9 @@
 // persona does it, from its persona and trigger), who (the PERSONAS.md number,
 // when the journey stands for a persona the fixture has no person for), noPath
 // (no path on master: the reason, reported as noPath so the gap stays visible;
-// K22 gives every persona and workflow-map step without a journey one).
+// K22 gives every persona and workflow-map step without a journey one), gap
+// (a measured route whose goal is not built yet: '<item>: what is missing';
+// reach prints GAP with that item while it breaks and FAILs once it passes, O09).
 // 'one-hand' means an instrument in hand: one coarse tap or a pedal, never a drag.
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
@@ -139,6 +141,11 @@ export function checkPath(id, o) {
   }
   if (!Array.isArray(o.steps) || !(typeof o.goal === 'string' ? o.goal.trim() : o.goal?.t || o.goal?.sel))
     throw Error(`journey ${id}: provide steps and a goal or a written noPath`);
+  // A known gap (O09): the route is measured and its goal is the outcome the closing item builds.
+  // While it breaks it prints GAP with that item and keeps the run green; once it passes it FAILs,
+  // so the build that closes it drops the field. Never on a journey that passes today.
+  if ('gap' in o && (typeof o.gap !== 'string' || !/^[A-Z]\d{2,3}\b/.test(o.gap) || /[\r\n]/.test(o.gap)))
+    throw Error(`journey ${id}: gap names the item that closes it, e.g. 'E59: …'`);
   if (o.trigger && (!o.trigger.path || (o.trigger.steps !== undefined && !Array.isArray(o.trigger.steps))))
     throw Error(`journey ${id}: incomplete trigger route`);
 }
@@ -459,7 +466,7 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Vandaag → Wat heb ik gemist? → onderwerp',
-      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
+      prep:c.missedTopic, steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
       goal:{ in:'#inspB', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
     J('lid-missed-take', 'lid', 'weekly', 'phone', 'Open the new take at the exact place in its evening', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
@@ -981,7 +988,7 @@ export const JOURNEYS = c => {
       steps: [nav('band')], goal: '#bKron ol.kroniek li' }),
     J('lid-delen-insta', 'lid', 'monthly', 'phone', 'Share the public release link in a story', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Luisteren → Net uit → Delen → Link kopiëren',
       steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap('[data-fresh-release] [data-ls-share]'),tap({sel:'#relShare[open] [data-copy*="/p/"]',trusted:true})], goal:{sel:'#relShare[open] [data-copy*="/p/"]',t:'Gekopieerd'} }),
-    J('lid-cijfers', 'lid', 'monthly', 'desk', 'Did anyone listen to our new release? (U29)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Releases tile (phone: the Bandpagina row) → Bandpagina → Releases: plays per week and the follower total, never who',
+    J('lid-cijfers', 'lid', 'monthly', 'desk', 'Who did our new release reach? (U29, E17)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Releases tile (phone: the Bandpagina row) → Bandpagina → Releases: the follower total and notices sent, never who; no play count until one real listen counts once per person',
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
@@ -1242,7 +1249,7 @@ export const JOURNEYS = c => {
     J('leider-release','leider','rare','desk','Release the take reviewed in Recordings',{
       ...releaseRoute,home:'Opnames → take → Uitbrengen',steps:[...songTakes(),takePage,tap('#rMain [data-release-take]'),confirmRelease]}),
     J('lid-release-live-take','lid','monthly','phone','Release an open performance take',{
-      ...releaseRoute,momentBudget:4,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
+      ...releaseRoute,momentBudget:2,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
     J('leider-release-concept','leider','rare','desk','Finish scheduling a shared draft',{
       ...releaseRoute,prep:c.draftRelease,home:'Scene → Iets uitbrengen → Verder met → Inplannen',steps:[...startRelease,tap('#releaseStart [data-resume]'),confirmRelease]}),
     J('leider-release-bewerken','leider','rare','desk','Correct the title from the release itself',{
@@ -1484,6 +1491,12 @@ export const JOURNEYS = c => {
     J('visitor-second-band', 'bezoeker', 'once', 'phone', 'Sign in before accepting another band’s invitation on a new device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → Log in → device code', act: true,
       start: c.bandInvite || '/', steps: [tap('#inbLogin')], goal: '#loginCard[open] #loginCode',
       trigger: { kind: 'a band invitation', path: c.bandInvite || '/', steps: [tap('#inbLogin')] } }),
+    // E16 (DESIGN §6.1): Jules typed Lotte's name when he made the link and sent it in a private chat. She opens it
+    // on her phone: her name is filled in, she ticks 16+ and Meedoen lets her in at once (no check number, no lid
+    // online). The lids get a notice and may refuse for 24 hours (tiers.mjs walks the whole join and Toch weigeren).
+    J('nieuw-lid-persoonlijk', 'bezoeker', 'once', 'phone', 'Join a band with the personal link a lid made for me, without waiting', { moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2, who: '2.3', home: '/i/{code} (persoonlijk) → 16+ → Meedoen → in the band', act: true,
+      start: c.personalInvite || '/', steps: [tap('#inbAgeBox')], goal: { t: '^Meedoen$', in: '#inbA', sel: 'button' },
+      trigger: { kind: 'a personal link in a private chat', path: c.personalInvite || '/', steps: [tap('#inbAgeBox')] } }),
     // Femke gets the link in WhatsApp from Jules, opens it on her phone (signed out) and signs up; she lands on Vandaag with no band.
     J('nob-join-via-invite', 'bezoeker', 'once', 'phone', 'Sign up with a musician invite from WhatsApp (no band)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → name, 16+ → Account maken → Vandaag, the second-way sheet', act: true,
       start: c.musician || '/', steps: [type('#mjName', 'Femke'), tap('#inbAgeBox')], goal: { t: '^Account maken', in: '#inbA', sel: 'button' },
@@ -1772,6 +1785,31 @@ export const JOURNEYS = c => {
     J('les-when', 'leerling', 'weekly', 'phone', 'When and where is the lesson?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/lesbrief/{token}',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('Dinsdag 15:00', { sel: 'dd,p,li,td,span,div' }) }),
 
+    // ---------------- the outer ring, from the outsider's first tap (O09) ----------------
+    // Each starts at the link as it arrives in WhatsApp or a mail and ends at the outcome; buiten.mjs
+    // checks the artefact itself (the preview card, the page signed out, the calendar entry). A route
+    // that is not built yet is measured as a gap naming the item that closes it, never left out.
+    J('crew-link', 'bezoeker', 'rare', 'phone', 'A friend asked to help at the door opens the task link from WhatsApp and takes it by name, no account (E15)', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, who: '2.10', act: true,
+      home: 'the gig link /optreden/{token} → name → Ik doe dit',
+      start: c.crewLink || '/optreden/none', steps: [type('#claim #name', 'Ruben')], goal: '#claim button' }),
+    J('org-geen-bemiddelaar', 'bezoeker', 'rare', 'desk', 'Ask for a band for an evening on a server without a mediator: the door reaches a band (E59)', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.12', noMediator: true,
+      home: '/avond → Vraag het de band (no Bemiddelaar on this server: a band to ask, or the direct agreement card)',
+      gap: 'E59: /avond takes the request with nobody to read it; no Vraag het de band without a mediator',
+      start: '/uitagenda', steps: [tap('#avond')], trigger: { kind: 'the /avond link from a chat', path: '/avond', steps: [] },
+      goal: '[data-ask-band], #vraag textarea' }),
+    J('fam-kijken', 'bezoeker', 'rare', 'phone', "Family without an account watches the musician's non-public stream from the link in WhatsApp (I12)", {
+      liveNow: true, moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 1, who: '2.18',
+      home: 'the kijklink → the stream plays (one tap at most)',
+      gap: 'I12: no kijklink; a stream for followers opens the sign-in for someone without an account',
+      start: `/live/${c.liveId || 0}`, steps: [], goal: { sel: 'video, #watch' } }),
+    J('docent-binnen', 'leerling', 'weekly', 'phone', "The teacher's link from WhatsApp: what to practise for the next lesson, with the take to play along (H21)", {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, who: '2.9',
+      home: '/lesbrief/{token} → Oefenen voor de volgende les (the teacher\'s practice list and play-along takes)',
+      gap: 'H21: the lesbrief link has the set and times, no practice list for the next lesson',
+      start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('^Oefenen voor', { sel: 'h2,h3,h4,summary,b,strong,dt' }) }),
+
     // ---------------- while playing: hands-free (K20) ----------------
     // On stage the hands are on the instrument and the voice is busy. Podium is opened before the
     // first song (pre: not counted for the moment); everything after must need no hand at all.
@@ -1807,6 +1845,7 @@ export const JOURNEYS = c => {
 
     // ---------------- waiting member (Bo, 2.5) ----------------
     // J36: Bo reopens Akkoord while his request waits: "Je aanvraag bij De Demoband wacht", with Verzoek intrekken.
+    // Since E16 only a link for several people (or four eyes) makes someone wait; a personal link admits at once.
     J('wacht-status', 'wacht', 'once', 'phone', 'I asked to join: is my request still waiting, and can I withdraw it?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: '2.5', home: 'reopening Akkoord: the request banner (band, check number, Verzoek intrekken)',
       steps: [], goal: { t: 'De Demoband', in: '#inbox', sel: '#inbPending' } }),
     J('wacht-remind', 'wacht', 'weekly', 'phone', 'Still waiting after days: is anyone looking at it?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: '2.5', home: 'the waiting screen; the lids get a reminder, then a neutral expiry',

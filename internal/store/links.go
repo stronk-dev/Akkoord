@@ -16,8 +16,8 @@ type Link struct {
 
 func (s *Store) Links(ctx context.Context, m Member) ([]Link, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.ref,
- CASE WHEN i.member_id IS NOT NULL THEN 'device' WHEN i.approval=1 THEN 'invite' ELSE 'direct' END,
- '',coalesce(c.display_name,''),i.created_at,coalesce(i.expires_at,0),i.uses,i.held
+ CASE WHEN i.member_id IS NOT NULL THEN 'device' WHEN i.personal_for<>'' THEN 'personal' WHEN i.approval=1 THEN 'invite' ELSE 'direct' END,
+ i.personal_for,coalesce(c.display_name,''),i.created_at,coalesce(i.expires_at,0),i.uses,i.held
  FROM invites i LEFT JOIN members c ON i.created_by=c.id
  WHERE i.workspace_id=? AND (i.member_id IS NULL OR i.member_id=?) AND `+inviteAlive+`
  UNION ALL

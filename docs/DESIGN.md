@@ -219,13 +219,16 @@ The vocabulary in `internal/invite/words_nl.txt` is public. Each word is picked 
 
 | Example path | Lifetime | Access |
 | --- | --- | --- |
-| `/i/de-band/kroket-42-disco-87` | 14 days by default | A current member approves each applicant |
+| `/i/de-band/kroket-42-disco-87` | 14 days by default | A current member approves each applicant after comparing the check number |
+| `/i/de-band/kroket-42-disco-87`, made for one named person (*Persoonlijke uitnodiging*) | 7 days, single use | Admits on use, no approval step; the band's lids get a notice and may refuse (*Toch weigeren*) for 24 hours |
 | `/d/K7QM3XPA` (typed as `K7QM-3XPA`) | 5 minutes, single use | The owner signs in a new device (all their bands); no approval step |
 | `/koppel/K7QM3XPA` (shown on the new device) | 10 minutes, single use | A signed-in device of the person approves it |
 | `/s/kaas-38-funk-91-sok` | Until revoked or deleted | Read the current collection and import a copy |
 | `/s/vos-12-jazz-77-pan` (song) | Until revoked, expiry or song deleted | Read the song's current scat version (no lyrics) |
 
 Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Instellingen (`/band/instellingen`) (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden (`/band/leden`); a member approves a device that shows a pairing code under Ik → Instellingen → Apparaten (`/ik/instellingen#apparaten`). Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's browser retains a separate 256-bit ticket in local storage, never in a URL; a signed-in request is also bound to the account that asked, so the ticket is useless on any other device or account. **A join request made with a band invite stays until a lid approves or declines it or the requester withdraws it** (band leader's decision, 20 Dec 2026; migration `0135_join_waits`: `join_requests.expires_at` 0, `asked_at`, `reminded_at`): it outlives a day and the link's own end date (the request paths check the invite without its expiry: not held, uses left), and revoking the link (*Intrekken*) still ends its requests. Reopening Akkoord shows *Je aanvraag bij {band} wacht* with the check number, *Gevraagd op …* and *Verzoek intrekken* (signed in to another band: a strip above the page). After a day the band's lids get one notice of kind `aanvraag` (bell, push and mail kind `requests`, path Band → Leden (`/band/leden`); `store.RemindJoinWaits` in the minute sweep), re-checked against the request when listed. A device pairing request still expires after 15 minutes. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
+
+**A personal invite admits at once** (band leader's decision, 22 Dec 2026; migration `0206_personal_invites`: `invites.personal_for`, `members.personal_for`, `refuse_until`, `refused_by`, `refused_at`). In Band → Leden (`/band/leden`) a lid may type the name of the one person a link is for (*Voor wie?*, at most 40 characters); the invaller invite for a named musician from Invaller zoeken does the same. Such a link is single use and works for 7 days (band leader's decision, 22 Dec 2026; the message shows *geldig tot …*); otherwise it keeps everything of a band invite: the tier, an invaller's end date or date, invite review (`held`), *Intrekken*, and it dies when its maker leaves the band. Band → Leden → Links lists it as *Persoonlijke uitnodiging · {name}*. Opening it shows *Persoonlijke uitnodiging voor {name}* with the name prefilled and editable; using it admits the person at once, without a request or check number (signed out: a new account after *Ik ben 16 jaar of ouder*; signed in: the band is added to that account). The admin's *Aansluiten met een uitnodiging* pause, a paused or full band and the allowlist hold it as they hold an approval invite. The band's four-eyes setting still applies (§10.2 *Who decides*): with *Een tweede lid keurt goed* on, an invaller or lid from a personal invite is `wacht` until a lid other than its maker approves, and there is no refusal window. Otherwise every lid except the newcomer gets one notice (kind `aanvraag`, bell, push and mail kind `requests`, path Band → Leden → Wacht op jullie): who came in, as what, the name on the link and who made it. For 24 hours any lid may tap *Toch weigeren* under *Net binnen* (`POST /api/personal-joins/{id}/refuse`): it removes the member as a lid's removal does (their sessions end when it was their only band) and keeps the member row with who refused and when; the notice then says who refused. After 24 hours the window closes by itself, nothing needs doing, the notice stays and says so, and the member leaves only by the ordinary removal. A forwarded personal invite works once, for whoever uses it first within its life; the notice and *Toch weigeren* are the safeguard. Links for several people keep the request and the number comparison above.
 
 Opening a band invitation while signed out offers sign-in before creating a
 new account. Sign-in reloads the same invitation for explicit confirmation.
@@ -285,7 +288,7 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 | Threat | What the attacker gets at most | Mitigations |
 | --- | --- | --- |
 | A malicious lid | Nothing alone in a band with two or more other lids. In a band where they are the only other lid: that one member's place in this band, after 72 h, unless stopped. | Second lid required when there is one; 72-hour wait; notices to the old account's devices and its other bands' lids, any of whom stops it; scope is one member in one band (a lid can already remove members; nothing else of the account moves); one open reclaim per member, three per band a week; audit trail in Leden. |
-| A malicious or hijacked lid letting someone in | With *Wie uitnodigt, beslist* (the default): an invaller or lid of their choosing, at once (lyrics, setlists, recordings; not the account of anyone). With *Een tweede lid keurt goed*: nothing alone in a band with another lid. | The band chooses four eyes in Band → Instellingen (`/band/instellingen`); switching it on is immediate, switching it off needs a second lid; every member is visible in Leden and a lid removes them (two clicks); the number check binds the join to the person who asked. |
+| A malicious or hijacked lid letting someone in | With *Wie uitnodigt, beslist* (the default): an invaller or lid of their choosing, at once (lyrics, setlists, recordings; not the account of anyone). With *Een tweede lid keurt goed*: nothing alone in a band with another lid. | The band chooses four eyes in Band → Instellingen (`/band/instellingen`); switching it on is immediate, switching it off needs a second lid; every member is visible in Leden and a lid removes them (two clicks); the number check binds the join to the person who asked; a personal invite (§6.1) is single use, tells every other lid at once, and any of them removes the newcomer with *Toch weigeren* for 24 hours (later with the ordinary removal). |
 | Two colluding lids | The member's place in this band (to impersonate the member to the band), after 72 h, unless stopped. | Same wait and notices (the victim's other bands and devices are outside the colluders' reach); never the wider account, other bands, personal collecties, credentials or settings; the audit trail names them. |
 | A stolen phone (unlocked) | The account while the session lasts; it could add a passkey or password. | Notices on every other device for each credential change; *Ingelogd op* signs it out; the recovery phrase signs out every device **and removes all passkeys and the password**; changes after the first credential need a fresh sign-in or a passkey/password/phrase re-auth, and device codes or pairing from the stolen session do not count as fresh. Accepted: an account with no credential at all lets the stolen session add the first one (the other devices are told). |
 | A phished password | The account (all bands), and with that fresh sign-in the power to add a passkey or change the password. | Passkeys are phishing-resistant (origin-bound) and offered first; every credential change notifies the person's other devices at once; the device list signs the attacker out; the phrase removes every session, passkey and password. |
@@ -594,7 +597,7 @@ optional `state`. The rules (docs/BANDS.md §13):
   The list carries the destination and label only. Each answer goes through
   the target band's regular availability check. `/api/planner/open` stays
   band-specific.
-- **An answer for a bandmate** (E12, migration `0203_availability_via`,
+- **An answer for a bandmate** (E12, migration `0201_availability_via`,
   `store.SetAvailabilityFor`, UX §4ay). `PUT /api/planner/availability`
   with `for: <member id>`: a lid records the answer another lid or invaller
   of the same band gave elsewhere, one day part with an appointment that goes
@@ -692,7 +695,7 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   id or round number in this tab, never names, and changes no sign-ups or votes. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
-- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*, built U29), nobody else any count.
+- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*), nobody else any count.
   The hub agenda (`GET /api/scene/agenda`) lists aanhang/hub events from today, followed bands
   first, with the going count and my status, never the address.
 - **App routes** (the Scene rail item, UX §4n; `web/src/app/sceneview.ts`): `/scene` (agenda),
@@ -831,8 +834,7 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 (`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
 `post`, migration 0122; a public post, and one for everyone signed in, may hold no line of any of the band's songs; a band that
 beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
-`0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
-total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) and a line on Band's *Releases* tile, for lids only. A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+`0128_release_plays`, `internal/server/numbers.go`): the follower total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`), for lids only; plays are hidden until they count honestly (E17, *The owner's own numbers*). A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -868,16 +870,13 @@ person's answer under a post. A *follower* follows explicitly or through a curre
 - **`release_covers`**: one image per release (JPEG, PNG or WebP, sniffed from the bytes, at most
   2 MB, re-encoded to a 1200 px square JPEG without metadata by the image path the band logo
   uses; `none` shows initials, `logo` the band's approved logo).
-- **`release_plays`** (built, U29, migration `0128_release_plays`): `(release_id, week)` →
-  `plays`, `week` an ISO week (`2026-W51`), nothing else. A play is counted on both audio routes
-  (`/api/releases/{id}/audio`, `/p/{slug}/r/{rid}/audio`) when a GET is served with 200 or 206
-  from the start of the file (no `Range`, or one starting at byte 0), the listener is not one of
-  the band's own lids or invallers, the User-Agent is not a known crawler, link previewer or
-  fetch tool, and the same client has not been counted for that release in this clock hour.
-  The client key lives in memory only (an HMAC of the account id when signed in, else the
-  address, with the release id, under a random key replaced every hour together with the set; at
-  most 100 000 entries an hour, past that nothing more counts until the hour turns) and is never
-  written. Rows older than 53 weeks are deleted when the hour turns. No row names a listener.
+- **`release_plays`** (migration `0128_release_plays`): `(release_id, week)` → `plays`, nothing
+  else. Unwritten and unread since E17 (22 Dec 2026). U29 counted a GET from the first byte of the
+  file, once per client per clock hour, and that number was not a listen: a podcast app or an
+  offline save downloads the file without anyone hearing it, a page or player that fetches the
+  start counts on open, a person who comes back an hour later counts again, and a signed-out
+  household behind one address counts once. The rows from that time stay unread; the build that
+  brings counts back drops them.
 - **`card_recordings`** (narrow slice built, U71, migration `0125_card_recordings`: upload, listening copy, placement, Zo klinkt het; §6.6 *Mijn opnames*): a musician's own uploads, outside every band: `id`, `account_id`,
   `name`, `day`, the file fields of `recordings` (`ext`, `mime`, `size`, `received`, `state`
   `uploading | ready`, `duration`, `peaks_json`), `own_work`, `created_at`. Stored under
@@ -984,11 +983,11 @@ Signed in (`auth`; tiers in `tiers.go`: the band writes are `lidOnly`, the music
 
 ```
 GET    /api/{band|me}/releases/public-page     proposed address, page state and any reason public is unavailable
-GET    /api/band/releases                       the band's releases, with plays per week (lids)
+GET    /api/band/releases                       the band's releases (lids)
 POST   /api/band/releases                       {recording, title, note, day, audience, download, replies, post?}
 PUT    /api/band/releases/{id}                  the same fields; {state: withdrawn} = Intrekken
 PUT    /api/band/releases/{id}/cover            image body, or {cover: none|logo}
-GET    /api/band/numbers                        {followers, week, releases: [{id, total, weeks: [{week, plays}]}]} (lids; built)
+GET    /api/band/numbers                        {followers} (lids; plays hidden, E17)
 POST   /api/band/posts                          {body, audience, replies, release?, as_band}
 PUT    /api/band/posts/{id}                     {body?, replies?}; DELETE removes the post and its replies
 GET    /api/me/opnames, POST /api/me/opnames    a musician's own recordings (chunked upload as /api/recordings; built, U71)
@@ -1096,9 +1095,9 @@ withdrawn, hidden and refused items all give the same 404.
   current followers subject to the server's cover policy. Older releases
   retain their previous audience.
 - Publication records `releases.told_count` and the first `told_at` (0198).
-  A wider audience adds the new recipients. The band sees a total and
-  weekly plays on the release, in *Van jou* and under Releases on
-  Band → Bandpagina (`/band/bandpagina`).
+  A wider audience adds the new recipients. The band sees that total
+  on the release, in *Van jou* and under Releases on
+  Band → Bandpagina (`/band/bandpagina`); no play count (E17).
   *Net uit* offers *Delen* in Luisteren for seven days.
 - **Bell.** A new release or post an account may see, from an owner it follows: one
   `scene-release` or `scene-post` notice per owner per day ("De Wolven bracht *Nachtbus* uit",
@@ -1186,16 +1185,33 @@ grant no room access. Playback, scheduling and moderation require no provider.
 
 #### The owner's own numbers
 
-`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): the follower total and,
-per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else: no listener,
-place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
-not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
-export of another account. Built for bands (U29): the endpoint refuses everyone but a lid (403);
-Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) shows the follower total,
-this week's plays or downloads and per release the total, this week and a strip of the last
-12 weeks. A file start may be an automatic podcast download. Neither the chart nor its label
-claims that someone listened. Band's *Releases* tile and the phone's Bandpagina row use
-`week_plays` (`GET /api/band/overzicht`, lids) only to show "nieuw" in a week with activity.
+`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): `{followers}`, the
+follower total. Nothing else: no listener, place, device, referrer, follower name or comparison
+with other owners. Invallers and aanhang do not get the numbers (403). Numbers never appear on any
+page someone else can see, in a feed or in an export of another account. Band → Bandpagina →
+Releases (`/band/bandpagina#uitgaven`) shows the follower total with one line saying that
+Akkoord does not count listens yet; Ik → Muzikantkaart shows the musician's own total.
+
+**Listens are hidden until they count honestly** (band leader's decision, 22 Dec 2026, E17).
+No play, listen or download count appears anywhere: not on the release page, Luisteren (*Van
+jou*), the done card, Ik → Mijn opnames, Ik → Muzikantkaart, Bandpagina → Releases, Band's
+*Releases* tile or the phone's Bandpagina row (no "nieuw" for activity either), and no API
+response carries one. The audio routes count nothing. A count comes back only when this rule
+is built and its tests pass: **one real listen, once per person** (the 30 seconds and the
+signed-out case below are the proposal the leader confirms when that build is scheduled).
+- *A listen* is playback in Akkoord's own player (the release page, Luisteren, the public
+  release page, the embed) that has played at least 30 seconds, or the whole release when it
+  is shorter, reported by the page while it plays. A file request on its own never counts: no
+  feed enclosure, podcast app, download button, offline save, preload, link preview, crawler
+  or seek.
+- *Once per person*: signed in, once per account per release, ever. Signed out, once per
+  browser per release, remembered only in that browser (no cookie or id sent; the page sends
+  the listen once and notes locally that it did). The band's own lids and invallers, and the
+  musician on their own channel, never count.
+- *Shown as*: people who listened, per release since its release, never who; the label says
+  what it counts.
+Until then the band reads its reach from the told count on the done card and the release
+("{n} meldingen") and from the follower total, which are both exact.
 No notice, push or digest line when a count moves.
 
 #### The public musician page
@@ -2012,7 +2028,8 @@ and walks the invaller through the room booking and the refusals.
 approves joins, changes tiers, removes members or changes band settings.
 
 - *Aanhang* is immediate: an aanhang invite admits after the usual
-  number check; lowering a tier is immediate.
+  number check, a personal invite (§6.1) without it; lowering a tier is
+  immediate.
 - *Invaller or lid* depends on the band setting **Nieuwe leden en
   invallers** (Band → Instellingen (`/band/instellingen`), `workspaces.second_lid`, migration 0051):
   - *Wie uitnodigt, beslist* (one lid is enough; the **default for every
@@ -2727,7 +2744,7 @@ tap only. The device offers the following kinds.
 
 A new device starts with *reminders* and *volgen* off. Devices and mail
 addresses still at the old default got *datum* once (migration
-`0205_date_ask_default.sql` for the server's copies, `notify.ts` for the
+`0203_date_ask_default.sql` for the server's copies, `notify.ts` for the
 device's own); a choice made by hand stays as it was. The remaining
 available kinds start on when the user enables notifications.
 Never moment cards, the weekly digests, shares, takes or anything
@@ -2769,7 +2786,15 @@ the lids and invallers it waits for (`askDate`, `store.Remind`): never the
 creator, never who already answered, an invaller nobody asked, a band whose
 reminders the person muted, or across a block; it counts as that day's
 ask, so a Herinner the same day sends nothing twice. Quiet hours and the
-mail's batching apply as to any notice. When nobody maintains it: the answer is derived from the
+mail's batching apply as to any notice. **A run of dates is one notice**
+(`askbundle.go`): pending date asks from one sender in one band, each made
+within 10 minutes of the next, share one alert, "N nieuwe datums: kun
+je?", without buttons. It carries the oldest ask's tag, so it silently
+replaces that notification as the run grows, and opens the earliest date's
+Kom je? on its day sheet, whose Volgende › walks the rest. The mail waits
+until the run's newest ask is past the mail wait and sends one mail that
+lists every date with its own Kan and Kan niet links. The bell keeps each
+date as its own row. A single date keeps its own Kan and Kan niet. When nobody maintains it: the answer is derived from the
 ask itself; a moved or cancelled date makes the request fail and opens the
 day, so a stale button never writes a stale answer.
 
@@ -3515,7 +3540,7 @@ mails and overviews per person per day (default 12). `akkoord admin set mail
 off` (or the switch in the box) stops everything and keeps addresses and
 choices. *Server inrichten* has an *E-mail* journey.
 
-**Addresses.** One per person: Ik → Instellingen → Account (`/ik/instellingen#account`) → *E-mailadres*. A link
+**Addresses.** One per person, in every tier (lid, invaller, aanhang, oud-lid, wacht and in no band; `personalRoutes` and `bandlessRoutes` in `tiers.go`): the routes act only on the signed-in account. Ik → Instellingen → Account (`/ik/instellingen#account`) → *E-mailadres*. A link
 (24 hours, single use) confirms it; the link's page shows a button and only
 the POST confirms (mail scanners fetch GETs). Adding an address that is
 confirmed on another account answers the same in the app; that mailbox gets
@@ -3545,7 +3570,7 @@ refused deliveries in a row mark the address as not working.
 
 **Answering a date ask from the mail** (band leader's decision, 22 Dec
 2026, P0-03; `askanswer.go`, `store/answerlinks.go`, migration
-`0204_answer_links.sql`). A date ask in a notice mail carries two buttons,
+`0202_answer_links.sql`). A date ask in a notice mail carries two buttons,
 *Kan* and *Kan niet*, and the day's link for Misschien and the rest. Each
 is a link `/m/a/{token}` bound to that member, that appointment's day part
 and that one answer; only its SHA-256 is stored; it works once, expires at
@@ -3915,7 +3940,7 @@ UX in docs/UX.md §4k.
   when ticked (each off by default). Never song text, the event note,
   draaiboek notes or member lists. Shared stage plots include first-name labels and roles. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
-  **Personal briefs** (migration 0201, one link per outsider): a link with a
+  **Personal briefs** (migration 0204, one link per outsider): a link with a
   person (`member_id` of a band member, or only a `person` name for someone
   outside the band, the `role` tapped in the line-up and a typed `fee` in
   cents) is that person's own gig brief, made from a row of the gig's
@@ -3950,7 +3975,7 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
-  **One gig link for crew and the room** (migration 0202): `/optreden/{token}`
+  **One gig link for crew and the room** (migration 0205): `/optreden/{token}`
   is the one address an outsider gets for a gig. It resolves a brief link,
   then a crew task's link (`crew_jobs.invite_hash`), then a stage plot link
   (above). *Gast uitnodigen* on a task (*Taken*) makes the task's link, sent

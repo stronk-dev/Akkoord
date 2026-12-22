@@ -43,7 +43,7 @@ export function combine(expected, parts) {
         paths.some(path => typeof row.results[path]?.ok !== 'boolean'))
       throw Error(`${j.id}: missing or unexpected reach measurements`);
   }
-  return { ...parts[0], exclusions: expected.filter(j=>j.noPath).length, journeys: expected.map(j => rows.get(j.id)), pageErrors: parts.flatMap(p => p.pageErrors),
+  return { ...parts[0], exclusions: expected.filter(j=>j.noPath).length, gaps: parts.flatMap(p => p.gaps || []), journeys: expected.map(j => rows.get(j.id)), pageErrors: parts.flatMap(p => p.pageErrors),
     shards: parts.map(p => ({ name: p.shard, peakMiB: p.peakMiB, journeys: p.journeys.length })) };
 }
 
