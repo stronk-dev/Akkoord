@@ -38,6 +38,10 @@ type Settlement struct {
 	// CanPay: the viewer receives it (or it is for the pot and the viewer
 	// is a lid) and may mark it Betaald.
 	CanPay bool `json:"can_pay,omitempty"`
+	// PayTo: the receiver's own account number, only for the viewer who
+	// pays it (PotPayTo, the read handler); NoIBAN when they have none.
+	PayTo  *PayTo `json:"pay_to,omitempty"`
+	NoIBAN bool   `json:"no_iban,omitempty"`
 }
 
 // BandMoney is the Verrekenen part of the Pot view.
@@ -51,6 +55,9 @@ type BandMoney struct {
 	// Stale: open transfers exist but would no longer bring everyone to
 	// zero (something was added since): a lid verrekent again.
 	Stale bool `json:"stale,omitempty"`
+	// AskIBAN: someone owes the viewer an open transfer and the viewer has
+	// no account number yet (PotPayTo).
+	AskIBAN bool `json:"ask_iban,omitempty"`
 }
 
 // bandPeople: the members whose money is the band's: everyone but aanhang

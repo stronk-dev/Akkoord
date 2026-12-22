@@ -80,6 +80,8 @@ func (s *server) wbwOverview(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// The account number of whoever the viewer owes (E53): only here.
+	s.st.WbwPayTo(r.Context(), m.Account, &v)
 	// Only link into a private session for a member in its own workspace.
 	for i := range v.Expenses {
 		x := &v.Expenses[i]

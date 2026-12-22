@@ -87,6 +87,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 		"spotify": first(x.Docs["spotify"]), "spotify_playlists": x.Docs["spotify_playlists"],
 		// The personal agenda feed: when the link was made; never the link.
 		"agenda_feed": first(x.Docs["agenda_feed"]),
+		// The own account number (E53), when the person added one; only here, never in a band export.
+		"rekeningnummer": first(x.Docs["bank_account"]),
 	})
 	o.json("bands.json", x.Docs["memberships"])
 	o.json("liedjes.json", songs)

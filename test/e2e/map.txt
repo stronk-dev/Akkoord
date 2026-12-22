@@ -220,7 +220,7 @@ web/src/app/beheer.ts           wideforms
 web/src/app/adminmachines.ts    wideforms
 web/src/app/account.ts          wideforms
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
-web/src/app/profile.ts          band bands social review
+web/src/app/profile.ts          band bands social review pot
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
 web/src/app/offline.ts          offline offlinenext bands
@@ -772,6 +772,12 @@ internal/pot/running*.go        pot wbw
 internal/store/settle.go        pot wbw notify
 web/src/app/potsettle.ts        pot
 web/src/app/potsettle.test.ts   NONE
+internal/pot/iban*.go           pot profile
+internal/store/iban.go          pot wbw profile datarights
+internal/server/iban.go         pot profile datarights
+web/src/app/ibanpure.ts         pot wbw profile
+web/src/app/ibanpure.test.ts    NONE
+web/src/app/paycopy.ts          pot wbw
 internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
@@ -2053,3 +2059,4 @@ web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagi
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
 internal/db/migrations/0201_settlements.sql pot wbw
+internal/db/migrations/0202_account_iban.sql pot profile datarights

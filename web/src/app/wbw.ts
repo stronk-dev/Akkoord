@@ -11,6 +11,8 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // A ledger only: Akkoord moves no money and links no payment service. The
 // server decides who may see and tick whom (internal/store/wbw.go).
 
+import { payBoxHtml, noIbanHtml, askIbanHtml, PAY_CSS, type PayTo } from './ibanpure.ts';
+import { payCopyClick, decimalMark } from './paycopy.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { onLive } from './live.ts';
 import { esc, api, toast, arm, owner, tier } from './core.ts';
@@ -31,10 +33,10 @@ import { t as venueText } from './i18n.ts';
 interface EventPage extends EventCosts { venue?:{rev:number;room:string;amount:number}; event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
 interface Evening { id: number; label: string; day: string }
 interface Payment { id: number; from: Person; to: Person; amount: number; note?: string; state: 'open' | 'klopt' | 'klopt_niet'; created_by: string; from_me: boolean; mine?: boolean; can_confirm?: boolean }
-interface Balance extends Person { balance: number; red?: boolean }
+interface Balance extends Person { balance: number; red?: boolean; pay_to?: PayTo; no_iban?: boolean }
 interface Suggestion { other: Person; from_me: boolean; amount: number }
 interface BandStand { name: string; slug: string; balance: number }
-interface Overview { total: number; bands?: BandStand[]; threshold: number; red?: boolean; people: Balance[]; suggestions: Suggestion[]; payments: Payment[]; expenses: Expense[] }
+interface Overview { total: number; bands?: BandStand[]; threshold: number; red?: boolean; people: Balance[]; suggestions: Suggestion[]; payments: Payment[]; expenses: Expense[]; ask_iban?: boolean }
 
 const who = (p: Person) => p.band ? `${esc(p.name)} <span class="small">· ${esc(p.band)}</span>` : esc(p.name);
 const whoTxt = (p: Person) => [p.name,p.band].filter(Boolean).join(" · ");
@@ -373,7 +375,8 @@ function balRow(b: Balance, max: number) {
     <span class="wbwbar" aria-hidden="true"><span class="wbwbarl">${b.balance < 0 ? `<i style="width:${pct}%"></i>` : ''}</span><span class="wbwbarr">${b.balance > 0 ? `<i style="width:${pct}%"></i>` : ''}</span></span>
     <span class="wbwsay">${balText(b.balance)}</span>
     ${b.red ? `<span class="wbwflag">${icon('flag')} ${uiText('uiBand.verInHetRoodBij')}</span>` : ''}
-    <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">${uiText('uiBand.betalingInvullen')}</button></li>`;
+    <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">${uiText('uiBand.betalingInvullen')}</button>
+    ${b.balance < 0 && b.pay_to ? payBoxHtml(b.pay_to, b.name, -b.balance, uiText('iban.descWbw'), decimalMark()) : b.balance < 0 && b.no_iban ? noIbanHtml(b.name) : ''}</li>`;
 }
 
 /** Draw Ik → Wie betaalde wat into el. */
@@ -414,6 +417,7 @@ function drawIk() {
         <p class="small">${uiText('settle.perBandHint')}</p></div>` : ''}
       ${o.people.length ? `<div class="wbwaxis small" aria-hidden="true"><span>${uiText('uiBand.jijGeeft')}</span><span>${uiText('uiBand.jijKrijgt')}</span></div><ul class="wbwbal" id="wbwPeople">${o.people.map(b => balRow(b, max)).join('')}</ul>` : ''}
       ${theirSug.length ? `<p class="small">${uiText('uiBand.wieBijJouVerIn')}</p>` : ''}
+      ${o.ask_iban ? askIbanHtml() : ''}
     </section>`}
     ${freeSlot()}
     ${pending.length ? `<section class="wbwcard" id="wbwConfirm"><h3>${icon('bell')} ${uiText('uiBand.kloptDit')}</h3><ul class="wbwpays">${pending.map(payHtml).join('')}</ul></section>` : ''}
@@ -451,6 +455,7 @@ function payHtml(p: Payment) {
 }
 
 function bindIk(el: HTMLElement) {
+  el.addEventListener('click', e => { void payCopyClick(e) });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w]');
     if (!b) return;
@@ -496,6 +501,8 @@ function bindIk(el: HTMLElement) {
 }
 
 const CSS = `
+${PAY_CSS}
+.wbwbal li .paybox,.wbwbal li .paynone{grid-column:1/-1}.wbwbal .paybox span,.wbwbal .paynone{white-space:normal}
 #wbwBands h4{margin:8px 0 4px}.wbwbands{list-style:none;margin:0;padding:0;display:grid;gap:8px}.wbwbands li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
 .wbwcosts{display:grid;gap:8px;align-content:start}
 .wbwcosts>h3,.wbwcosts>h4{margin:0;display:flex;gap:6px;align-items:center}.wbwcosts>h4{font-size:14px}

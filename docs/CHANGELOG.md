@@ -6,6 +6,18 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- An optional own account number (IBAN, mod-97 checked) under Ik →
+  Instellingen → Jij, shown only to whoever owes that person: the payer of an
+  open Verrekenen transfer (every lid when the pot pays) and a person who
+  owes them in Wie betaalde wat, with Kopieer for the number, the amount and
+  a description. Migration `0202_account_iban` (provisional number; after
+  E52's settlements at integration); routes `GET`/`PUT /api/me/rekening`;
+  `GET /api/pot` adds `pay_to`/`no_iban` to open transfers and
+  `money.ask_iban`, `GET /api/wbw` adds them to people and the overview. In
+  the person's own export (`bank_account`), never in a band export; cleared
+  on account deletion; kept when accounts are linked. One line on the
+  privacy page template.
+
 - Verrekenen in Band → Pot: one running balance per person per band (the
   pot's ledger, the band's own Wie betaalde wat and transfers marked
   Betaald), the fewest transfers, and Betaald by the receiver. Migration

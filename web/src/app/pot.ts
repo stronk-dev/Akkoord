@@ -20,6 +20,7 @@ import { nightKey } from './mediapure.ts';
 import { mixLayout, faderSvg, vuSvg } from './potmix.ts';
 import { installStaffCss, motion } from './staff.ts';
 import { settleHtml, SETTLE_CSS, type Money } from './potsettle.ts';
+import { payCopyClick, decimalMark } from './paycopy.ts';
 
 interface Share { member: number; weight?: number; fee?: number; amount: number }
 interface Entry {
@@ -227,7 +228,7 @@ function balHtml(p: Pot) {
 function settleCard(p: Pot) {
   const m = p.money;
   if (!m) return '';
-  const inner = settleHtml(m, { lid: lid(), me: app.me?.id ?? -1, name, showing: settling, fmtDate: ms => fmtDay(new Date(ms).toISOString().slice(0, 10)) });
+  const inner = settleHtml(m, { lid: lid(), me: app.me?.id ?? -1, name, showing: settling, fmtDate: ms => fmtDay(new Date(ms).toISOString().slice(0, 10)), band: app.me?.workspace.name, decimal: decimalMark() });
   return inner ? `<section class="potcard" id="potSettle"><h4>${uiText('settle.title')}</h4>${inner}</section>` : '';
 }
 
@@ -570,6 +571,7 @@ function bind(el: HTMLElement) {
       await load();
     }
   });
+  el.addEventListener('click', e => { void payCopyClick(e) });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]');
     if (!b) return;
