@@ -51,6 +51,8 @@ const songTakes = t => [nav('opnames'), takeSong(t)];
 const takePage = tap({ sel: '.sRecs .sr-t[data-take] .sr-o', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
+// E87: the repertoire filters are kept on the device; a journey that sets them clears them again.
+const clearSongFilters = p => p.ev(`if (location.protocol.startsWith('http')) for (const k of Object.keys(localStorage)) if (k.startsWith('akkoord.songs.filters.')) localStorage.removeItem(k)`);
 const BUDGET = { daily: 2, weekly: 3, monthly: 4, rare: 6, once: 3 };
 // The real-world moment (K20): hands-free while playing or singing, one-hand standing with an
 // instrument, glance on stage or on the bus, desk at home with both hands. reach.mjs fails a
@@ -317,6 +319,13 @@ export const JOURNEYS = c => {
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
+    // E87 (C20): in the rehearsal room, "have we got something slow in G?": Filters, the key, the tempo; the
+    // list answers. The filters stay on the device, so the journey clears them before and after.
+    J('cover-filter', 'lid', 'weekly', 'phone', 'Find a slow song in G in the repertoire with the filters (E87)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 3, home: 'Liedjes → Filters → key and tempo',
+      prep: clearSongFilters, cleanup: clearSongFilters,
+      steps: [...songs, tap('#sFilter [data-ff]'), tap('#sfPanel [data-fk="G"]'), tap('#sfPanel [data-ft="slow"]')],
+      trigger: { kind: 'Liedjes (already open)', path: '/liedjes', steps: [tap('#sFilter [data-ff]'), tap('#sfPanel [data-fk="G"]'), tap('#sfPanel [data-ft="slow"]')] },
+      goal: { t: 'Amazing Grace', sel: '#sList button[data-k]' } }),
     J('lid-j10-pin', 'lid', 'weekly', 'phone', 'Open the short arrangement from the second occurrence in a shared set', {
       prep: c.sheetShown, moment: 'one-hand', hands: 'one', eyes: 'chart', noise: 'rehearsal', momentBudget: 1,
       home: 'Shared set → pinned song title', start: `/setlijsten/${c.pinnedSet}`,

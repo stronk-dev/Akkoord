@@ -540,6 +540,9 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 	if strings.HasSuffix(name, "_accounts.sql") {
 		return backfillSlugs(ctx, tx)
 	}
+	if strings.HasSuffix(name, "_song_tags.sql") {
+		return backfillSongFacts(ctx, tx)
+	}
 	return nil
 }
 

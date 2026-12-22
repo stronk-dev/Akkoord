@@ -1182,6 +1182,24 @@ and also browsable on its own.
   run the hidden `#sLookup`/`#sNew`/`#sImport`/`#sBulk` buttons, whose
   `hidden` state still says what is available; dropping files on the list
   routes as before. The separate filter below searches the existing repertoire.
+- **Filters and labels** (E87, for a repertoire of 200-300 songs; DESIGN §4e).
+  One *Filters* button in the filter row (sliders, the number of filters on)
+  opens a panel inside the list column: *Toonsoort* (the keys the songs have,
+  in pitch order, with counts), *Tempo* (Langzaam, Gemiddeld, Snel, or *van …
+  tot … bpm*), *Duur* (Kort, Gemiddeld, Lang), *Labels* (with counts and
+  *Labels beheren*) and, on a phone, *Lang niet gespeeld* and *Zonder bronnen*
+  (on the desk they stay chips in the row). Each tap filters at once; on the
+  desk the list updates beside the open panel, on a phone *Toon N liedjes*
+  folds it away. A filter on tempo, length or key says how many songs lack that
+  fact. While filters are on, one line above the list names each with × and
+  *Wis filters*; an empty result says *Geen liedjes met deze filters* with
+  *Wis filters*. Filters are the person's own, on this device, per band. Rows
+  show the tempo next to the key and the labels as small chips; search also
+  finds a label. *Labels* in the row menu (⋯) and Liedacties toggles the band's
+  labels on one song or adds a new one, saved for the band at once (no
+  revision). *Labels beheren* lists every label with its count; a label opens a
+  searchable checklist of all songs, *Hernoemen* and *Van alle liedjes halen*
+  (two taps).
 - **An empty band** (16 Dec 2026): under the mascot's "Nog geen liedjes", a
   lid sees *Voorbeeldliedjes toevoegen*. It adds a few public-domain songs
   (DESIGN §4c), each with a small *Voorbeeld* pill in the list and a generated

@@ -249,13 +249,14 @@ try {
     // U93: Liedjes on a phone: search and + on one row, Filter holds the two extra filters,
     // and a row's status word opens the status sheet.
     const head = await A.ev(`const f=document.getElementById('sFind').getBoundingClientRect(),a=document.getElementById('sAdd').getBoundingClientRect();
-      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter .sfmore')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
+      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter [data-ff]')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
     check(head.sameRow && head.add === '44x44' && head.right <= w, `${w}: Liedjes: search and + share one row`, head);
-    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filter`, head);
-    await A.click('#sFilter .sfmore');
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Lang niet gespeeld/.test(m.textContent)&&/Zonder bronnen/.test(m.textContent)`), `${w}: Liedjes: Filter opens a sheet with the two filters`);
-    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    await A.until(`return !document.querySelector('.pop.sheet')`);
+    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filters`, head);
+    // E87: Filters opens the repertoire filter panel in the list; on a phone it holds the two filters too.
+    await A.click('#sFilter [data-ff]');
+    check(await A.until(`const m=document.getElementById('sfPanel');return !!m&&!m.hidden&&/Lang niet gespeeld/.test(m.querySelector('.sfPlayed')?.innerText||'')&&/Zonder bronnen/.test(m.querySelector('.sfPlayed')?.innerText||'')`), `${w}: Liedjes: Filters opens the panel with the two filters`);
+    await A.click('#sfPanel [data-fa=close]');
+    await A.until(`return document.getElementById('sfPanel').hidden`);
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').scrollIntoView({block:'center'})`);
     // The status word's hit area reaches 44 px: a point 7 px below it still lands on it.
     const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),r=s.getBoundingClientRect();

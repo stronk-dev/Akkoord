@@ -79,6 +79,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'chordpro', label: 'ChordPro', icon: 'file', where: ['page'] },
   ] },
   { id: 'manage', label: uiText('firstday.manage'), acts: [
+    { id: 'tags', label: uiText('songtags.menu'), hint: uiText('songtags.menuHint'), icon: 'tag', where: ['row', 'page'] },
     { id: 'merge', label: uiText('uiLiedjes.samenvoegenMet'), hint: uiText('uiLiedjes.tweeKeerHetzelfdeLiedjeIn'), icon: 'merge', where: ['row'] },
     { id: 'versions', label: uiText('uiLiedjes.versies'), icon: 'layers', where: ['row'] },
     { id: 'del', label: uiText('uiLiedjes.liedjeVerwijderen'), icon: 'x', danger: true, where: ['page'] },

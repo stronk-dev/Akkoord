@@ -2438,3 +2438,17 @@ internal/store/planner.go       avondsamen
 internal/store/publicagenda.go  avondsamen
 internal/server/crewlink.go     avondsamen buiten
 internal/db/migrations/0234_double_bills.sql avondsamen
+# ---- E87: repertoire filters and band labels -----------------------------------
+test/e2e/repfilter.mjs             SELF
+web/src/app/songfilter.ts          repfilter songs kiezen reach
+web/src/app/songfilter.test.ts     NONE
+web/src/app/songfilterui.ts        repfilter songs kiezen reach
+web/src/app/songtags.ts            repfilter songs
+internal/store/songtags.go         repfilter songs
+internal/store/songtags_test.go    NONE
+internal/server/songtags.go        repfilter songs
+internal/server/songtags_test.go   NONE
+internal/songfacts/**              repfilter songs
+web/src/app/songs.ts               repfilter
+internal/store/songs.go            repfilter
+internal/server/songs.go           repfilter
