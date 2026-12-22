@@ -22,6 +22,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -52,14 +53,29 @@ const (
 type versionChecker struct {
 	mu   sync.Mutex // one request at a time
 	http *http.Client
+	// running stands in for the running version in the check only (test
+	// instances run a development build, which is never behind).
+	running string
+}
+
+func (s *server) checkRunning() string {
+	if s.versionCheck.running != "" {
+		return s.versionCheck.running
+	}
+	return appVersion()
 }
 
 // WithFakeVersionCheck answers the check in memory with newest among the
 // release tags, or fails as a blocked host when newest is "fail" (test
-// instances; no network).
-func WithFakeVersionCheck(newest string) Option {
+// instances; no network). "NEWEST,RUNNING" also has the check compare with
+// RUNNING instead of this development build.
+func WithFakeVersionCheck(fake string) Option {
+	newest, running, _ := strings.Cut(fake, ",")
 	return func(s *server) {
 		s.versionCheck.http = &http.Client{Transport: fakeTags(newest)}
+		if version.IsRelease(running) {
+			s.versionCheck.running = running
+		}
 	}
 }
 
@@ -173,7 +189,7 @@ func versionNewer(running, newest string) bool {
 func (s *server) versionView(ctx context.Context) map[string]any {
 	st := s.st.VersionCheckState(ctx)
 	now := s.now().Unix()
-	running := appVersion()
+	running := s.checkRunning()
 	out := map[string]any{"on": st.On, "host": versionCheckHost, "running": running, "now": now,
 		"every_hours": int(versionCheckEvery / time.Hour)}
 	if !st.On {
@@ -191,7 +207,7 @@ func (s *server) versionView(ctx context.Context) map[string]any {
 // versionCondition: a newer release, as an operator condition, once per tag.
 func (s *server) versionCondition(ctx context.Context) (store.OpsCondition, bool) {
 	st := s.st.VersionCheckState(ctx)
-	if !st.On || st.Newest == "" || !versionNewer(appVersion(), st.Newest) {
+	if !st.On || st.Newest == "" || !versionNewer(s.checkRunning(), st.Newest) {
 		return store.OpsCondition{}, false
 	}
 	return store.OpsCondition{Key: "version:" + st.Newest, What: "version", Label: st.Newest}, true

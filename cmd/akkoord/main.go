@@ -71,7 +71,7 @@ func main() {
 			return nil
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
-		fakeVersion := flag.String("fake-version-check", "", "TEST INSTANCES ONLY: answer the optional version check in memory with this newest release tag (fail: as a blocked host)")
+		fakeVersion := flag.String("fake-version-check", "", "TEST INSTANCES ONLY: answer the optional version check in memory with this newest release tag (fail: as a blocked host; NEWEST,RUNNING also compares with RUNNING)")
 		fakeSpotify := flag.Bool("fake-spotify", false, "TEST INSTANCES ONLY: a stand-in for Spotify's consent page, token endpoint and Web API on this origin")
 		fakeCatalogue := flag.Bool("fake-catalogue-worker", false, "TEST INSTANCES ONLY: an in-process storage worker that offers the catalogue, with synthetic dataset downloads")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)

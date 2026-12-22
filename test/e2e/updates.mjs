@@ -93,11 +93,13 @@ try {
     'the version check is off by default and names its one host', vcOff);
   check(!(await vcApi()).tried, 'nothing was asked while it is off');
   await p.click('#admVersionCheck [name=versioncheck]');
-  const vcOn = await p.until(`const b=document.getElementById('admVersionCheck');if(!b||b.dataset.state==='off')return;${vcBox}`, 25000);
+  const vcOn = await p.until(`if(document.getElementById('admVersionCheck')?.dataset.state==='off')return;${vcBox}`, 25000);
   const vc = await vcApi();
   check(vc.on && vc.newest==='v2099.01.01' && vc.tried>0 && !vc.cause, 'switched on, the server looked at once and kept the newest tag', vc);
-  check(vc.newer ? vcOn?.state==='newer' && vcOn.text.includes('Versie v2099.01.01 is uit') && vcOn.link.includes('/blob/v2099.01.01/')
-    : vcOn?.state==='build' && vcOn.text.includes('v2099.01.01'), 'Bewaken says what the check found', {vcOn, vc});
+  // This instance runs a development build; -fake-version-check has the
+  // check compare with v2031.01.01, a release behind the newest.
+  check(vc.newer && vc.running==='v2031.01.01' && vcOn?.state==='newer' && vcOn.text.includes('Versie v2099.01.01 is uit. Deze server draait v2031.01.01.')
+    && vcOn.link.includes('/blob/v2099.01.01/'), 'Bewaken says what the check found', {vcOn, vc});
   check(vcOn?.checked && vcOn.focus==='versioncheck', 'the switch stays on and keeps the focus', vcOn);
   for (const w of [390,1440]) {
     await p.size(w, w===390?844:920);
@@ -109,7 +111,7 @@ try {
     if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/version-check-${w}.png`);
   }
   await p.size(390,844);
-  if (vc.newer) {
+  {
     const told = await p.until(`const ns=await (await fetch('/api/notices')).json();const n=ns.filter(x=>x.kind==='scene-server'&&x.what==='version');return n.length&&n`, 15000);
     check(told?.length===1 && told[0].band==='v2099.01.01', 'the admins hear of the new release once', told);
     await p.go('/beheer');

@@ -15,7 +15,8 @@ What bands see in the app is not listed here.
   attention adds `new_version`. A newer release is an operator notice
   (`what: version`) once per tag. `api.github.com` joins the connection
   test (group `updates`). Test instances answer it in memory with
-  `-fake-version-check TAG` (`fail`: a blocked host).
+  `-fake-version-check TAG[,RUNNING]` (`fail`: a blocked host; RUNNING:
+  the release the check compares with).
 
 - Admin notes: one short note per release for operators, in
   `internal/version/adminnotes.md` (Dutch required; English, German, French

@@ -187,6 +187,13 @@ func TestFakeVersionCheck(t *testing.T) {
 	if err != nil || got != "v2099.01.01" {
 		t.Fatal(got, err)
 	}
+	if srv.checkRunning() == "v2000.01.01" {
+		t.Fatal("running set without a release")
+	}
+	WithFakeVersionCheck("v2099.01.01,v2000.01.01")(srv)
+	if srv.checkRunning() != "v2000.01.01" || !versionNewer(srv.checkRunning(), "v2099.01.01") {
+		t.Fatal(srv.checkRunning())
+	}
 	WithFakeVersionCheck("fail")(srv)
 	if _, err := srv.newestTag(t.Context()); err == nil {
 		t.Fatal("fail answered")
