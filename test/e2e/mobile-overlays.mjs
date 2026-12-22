@@ -46,6 +46,10 @@ export async function checkOverlays(a, song) {
       // The tour's card (I20 F10): inside the safe area, Later verder by touch.
       await a.go('/ik');
       await a.until(`return !!document.querySelector('#ikTour:not([hidden])')`);
+      // A new page: the same notch and corners again.
+      await a.ev(`for(const [k,v] of Object.entries({t:${t},r:${r},b:${b},l:${l}}))
+        document.documentElement.style.setProperty('--safe-'+k,v+'px');
+        dispatchEvent(new Event('resize'))`);
       await a.click('#ikTour');
       await a.until(`return !!document.querySelector('#tourBook [data-chapter=akkoord]')`);
       await a.click('#tourBook [data-chapter=akkoord]');
