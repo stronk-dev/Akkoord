@@ -60,6 +60,7 @@ var watchLabels = sync.OnceValue(func() map[string]map[string]string {
 
 type watchView struct {
 	Follow                    *viewerFollow
+	Photos                    *watchPhotos // photos of the night under a replay (publicphotos.go)
 	Login, Player, Releases   string
 	State                     string // the watch link's state (watchlink.go), or "" for an item's own key
 	Key, Link                 string // the stream's key for the player; the watch link's key
@@ -213,6 +214,9 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		v.Login = "/live/k-" + key
 	}
 	key = v.Key
+	if row.Replay {
+		v.Photos = s.replayPhotos(r.Context(), row)
+	}
 	policy := "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
 	status := http.StatusOK
 	if res.State == kijkGone {
@@ -311,6 +315,8 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 [role=log]{flex:1;overflow:auto;min-height:64px;overflow-wrap:anywhere;white-space:pre-wrap;padding:4px 0 10px}
 [role=log] p+p{margin-top:10px}[role=log] b{color:#ffb48e;margin-right:8px}
 @media(min-width:920px){.viewer:has(aside:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(300px,27vw,380px)}aside{max-height:min(68dvh,54vw)}}
+.photos{margin-top:22px}.photos h2{font:700 20px/1.3 Archivo,system-ui,sans-serif;margin:0 0 10px}
+.photos .strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0}.photos .strip img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
 @media(max-width:600px){header{gap:8px}header img{width:32px;height:32px}h1{flex-basis:100%}video{height:55vw}.screen{border-radius:8px}}
 </style><script defer src="/assets/{{.Script}}"></script></head>
 <body><main data-key="{{.Key}}" data-link="{{.Link}}" data-state="{{.State}}" data-url="{{.URL}}" data-text="{{.Text}}" data-protocol="{{.Protocol}}" data-began="{{.Row.Started}}" data-ended="{{.Row.Stopped}}" data-expiry="{{.Row.Until}}" data-now="{{.Row.ServerNow}}" data-record="{{.Row.Recording}}" {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
@@ -354,6 +360,7 @@ aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside texta
 {{if .ChatLogin}}<p class="next"><a href="{{.ChatLogin}}" data-chat-signin>{{.Labels.login}}</a></p>{{end}}
 {{if .ChatWrite}}<form data-chat-form hidden><textarea name="body" rows="2" maxlength="500" aria-label="{{.Labels.write}}" placeholder="{{.Labels.write}}"></textarea><button type="submit">{{.Labels.send}}</button></form>{{end}}</aside>{{end}}
 </div>
+{{with .Photos}}<section class="photos" id="replayPhotos"><h2>{{$.Labels.photos}}</h2><a class="strip" href="{{.Href}}">{{range .Thumbs}}<img src="{{.}}" alt="" loading="lazy">{{end}}</a><a href="{{.Href}}">{{$.Labels.photosAll}}</a></section>{{end}}
 <noscript>{{.Labels.javascript}}</noscript>
 <footer><span>Akkoord</span><a href="/uitagenda">{{.Labels.agenda}}</a><a href="/privacy">{{.Labels.privacy}}</a></footer>
 </main></body></html>`))

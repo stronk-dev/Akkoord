@@ -96,6 +96,8 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'leerlijst') return '/oefenen';
   // A bandmate filled in your answer (E12): your Kom je? on that day sheet.
   if (n.kind === 'invullen' && n.day) return eventPath(n.day, n.event);
+  // Photos of the night on the band page: the night's album, where the badges and Weghalen are.
+  if (n.kind === 'fotos' && n.night && /^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$/.test(n.night)) return '/opnames/album/' + n.night;
   if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein + (n.what === 'report' ? '#meldingen' : '') : '/scene/pleinen';
   if (n.kind === 'approval') return n.one_lid ? '/band/instellingen' + request + '#toegang' : '/band/leden' + request;
   if (n.kind === 'connect') return '/scene/bands';

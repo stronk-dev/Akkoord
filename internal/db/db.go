@@ -453,6 +453,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_public_photos.sql") {
+		// Photos of the night on the band page: bell-only notices (store/publicphotos.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'roles', 'invullen')`, `'roles', 'invullen', 'fotos')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},

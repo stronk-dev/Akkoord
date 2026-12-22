@@ -209,6 +209,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
 	q("release_credits", `SELECT r.release_id,r.role,r.consent_at,r.public_at,r.declined_at FROM release_credits r LEFT JOIN musician_cards c ON c.id=r.card_id LEFT JOIN members m ON m.id=r.member_id WHERE coalesce(c.account_id,m.account_id)=?`, acct)
 	q("release_saves", `SELECT release_id,saved_at,offline FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
+	q("public_photos", `SELECT w.name AS band, p.media_id, p.night, p.basis, p.state, p.at, p.off_at FROM media_public p JOIN members m ON m.id IN (p.by_member, p.off_by_member) AND m.account_id=?
+		JOIN workspaces w ON w.id=p.workspace_id ORDER BY p.at`, acct)
 	q("card_follows", `SELECT c.name,f.created_at FROM card_follows f JOIN musician_cards c ON c.account_id=f.card_account_id AND c.shown WHERE f.account_id=?`, acct)
 	q("musician_page", `SELECT public_on, public_slug, public_photo, indexable FROM musician_cards WHERE account_id=?`, acct)
 	q("card_releases", `SELECT id,card_recording_id,media_id,title,note,day,kind,audience,download,own_work,replies,state,created_at,updated_at FROM releases WHERE account_id=? ORDER BY id`, acct)
@@ -413,6 +415,11 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
  WHERE f.workspace_id=? AND (f.media_id IS NULL OR m.shared_at IS NOT NULL) AND f.state<>'gone' ORDER BY f.id`)
 	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
 		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
+	// Photos of the night on the band page: per photo whether, since when and on
+	// what basis; never a link code, an address or a visitor's contact.
+	q("media_public", `SELECT p.media_id, p.night, p.basis, p.state, coalesce(b.display_name,'') AS put_by, p.at, coalesce(o.display_name,'') AS taken_down_by, p.off_at
+		FROM media_public p LEFT JOIN members b ON b.id=p.by_member LEFT JOIN members o ON o.id=p.off_by_member WHERE p.workspace_id=? ORDER BY p.night, p.pos`)
+	q("public_nights", `SELECT night, caption, since FROM public_nights WHERE workspace_id=? ORDER BY night`)
 	if err != nil {
 		return x, err
 	}
