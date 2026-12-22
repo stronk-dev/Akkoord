@@ -6995,6 +6995,11 @@ setlists and rehearsals.
 - One way back, the list it belongs to: Liedjes, Setlijsten, the planner
   (appointments and rehearsals), Sessies, Opnames, Overleg; Vandaag for an
   unknown page. No tab lights up for an unknown page.
+- An unknown address outside a band (`/bestaat-niet`) gets the same page:
+  the server answers a browser's request for it with status 404 and the app,
+  which draws the page. Signed out it shows too, without the Inloggen
+  dialog over it, since there is nothing to sign in to; *Naar Vandaag* then
+  asks to sign in.
 - When the object is in another band of yours, the page asks the server
   (`GET /api/bands/resolve`, which answers only with a band where you may
   see it) and offers *Openen in {band}* above the list. Someone outside that
