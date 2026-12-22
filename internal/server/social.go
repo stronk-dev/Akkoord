@@ -676,7 +676,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Instruments = clean
 	}
-	if in.MonthlyCount != 0 && (in.MonthlyCount < 2 || in.MonthlyCount > 12 || in.Kind != "jam" || v.e.State == "geschrapt" || req.Rev == nil || req.SceneRev == nil) {
+	if in.MonthlyCount != 0 && (in.MonthlyCount < 2 || in.MonthlyCount > 12 || in.Kind != "jam" || v.e.State == "geschrapt" || in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil)) {
 		writeErr(w, 400, "invalid series")
 		return
 	}
@@ -724,7 +724,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Venue = cleanName(in.Venue, 100)
 		in.City = cleanName(in.City, 80)
-		if (in.Kind != "jam" && in.Kind != "open") || in.ShareLyrics || in.MonthlyCount != 0 || in.Visibility != store.VisHub || in.Venue == "" || in.City == "" || in.Region == "" || day < s.now().Format(time.DateOnly) && !in.Cancel || create && in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil) {
+		if (in.Kind != "jam" && in.Kind != "open") || in.ShareLyrics || in.Visibility != store.VisHub || in.Venue == "" || in.City == "" || in.Region == "" || day < s.now().Format(time.DateOnly) && !in.Cancel || create && in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil) {
 			writeErr(w, 400, "invalid evening")
 			return
 		}

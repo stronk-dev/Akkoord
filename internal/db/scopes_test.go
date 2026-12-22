@@ -41,7 +41,7 @@ webauthn_challenges
 const bandTables = `
 venue_pilot
 agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
-band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs crew_seats departures event_needs event_series
+band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs crew_seats departures event_needs
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
@@ -52,9 +52,10 @@ workspace_photos band_questions
 
 // A row of these lives in the cell of its band when workspace_id is set,
 // and is its owner's (global, owner_account) when it is NULL: a recording
-// or photo without a band (route C, ownership step 5). Their children
+// or photo without a band (route C, ownership step 5), or the schedule of
+// a vaste avond without a band. Their children
 // follow the row.
-const ownedTables = `events media recordings`
+const ownedTables = `event_series events media recordings`
 
 // A band child inherits its owner's cell through a required foreign key.
 // The parent must itself have a direct workspace key.
