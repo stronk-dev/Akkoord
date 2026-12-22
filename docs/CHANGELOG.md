@@ -134,6 +134,9 @@ What bands see in the app is not listed here.
   song page's talk button) follow the account's language. The evening
   request form and Boekbaar label the server's kinds of evening and
   "what is there" keys from the catalogue (`uiAgenda.kind*`).
+- Signed out with a join request waiting, any band link now opens the waiting
+  strip above a non-modal Inloggen dialog (before only `/` and `/band` showed
+  it). Client only: no route, flag or migration.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
