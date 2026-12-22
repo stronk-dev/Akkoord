@@ -124,8 +124,8 @@ try {
     await p.send('Emulation.setEmulatedMedia', { media: 'print' });
     await sleep(200);
     const m = await p.ev(`const s=document.querySelector('#print [data-recovery-sheet]'),r=s.getBoundingClientRect();
-      const mm=document.createElement('div');mm.style.cssText='position:absolute;height:297mm;width:210mm';document.body.append(mm);const a4=mm.getBoundingClientRect();mm.remove();
-      return {h:s.scrollHeight,w:Math.round(r.width),a4h:a4.height,a4w:a4.width,lang:s.lang,title:s.querySelector('h1').textContent,groups:s.querySelector('[data-recovery-code]').textContent.trim().split(/\\s+/).length,
+      const a4={height:297*96/25.4,width:210*96/25.4}; // CSS px per mm
+      return {h:s.scrollHeight,w:Math.round(r.width),a4h:a4.height,a4w:a4.width,lang:s.lang,title:s.querySelector('h1').textContent,groups:[...s.querySelector('[data-recovery-code]').childNodes].map(n=>n.textContent).join(' ').trim().split(/\\s+/).length,
         check:s.querySelector('[data-recovery-check]').textContent,code:[...s.querySelector('[data-recovery-code]').childNodes].map(n=>n.textContent).join(' ').trim(),shown:getComputedStyle(document.getElementById('print')).display,
         others:[...document.body.children].filter(e=>e.id!=='print'&&getComputedStyle(e).display!=='none').length,raw:/recsheet\\./.test(s.textContent)}`);
     check(m.lang === want && m.title === cats[want]['recsheet.title'] && m.groups === 14 && /^[0-9A-Z]{3}-[0-9A-Z]{3}$/.test(m.check) && !m.raw, `${want}: the sheet in its language, the code in 14 groups and the check code`, m);
