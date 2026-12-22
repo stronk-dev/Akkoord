@@ -157,7 +157,7 @@ func holdsData(ds []string) bool {
 func (l *machineLink) objects(w http.ResponseWriter, r *http.Request, m store.Machine) {
 	ds := l.s.duties()[m.ID]
 	holds := slices.Contains(ds, "class:recordings")
-	if !holdsData(ds) {
+	if !holdsData(ds) && l.s.moveTarget() != m.ID {
 		l.dropHub(m.ID)
 		writeErr(w, http.StatusForbidden, "no storage duty")
 		return
@@ -225,6 +225,11 @@ func (s *server) controlDuties(id string) ([]string, string, string) {
 	ds := slices.Clone(s.duties()[id])
 	if ds == nil {
 		ds = []string{}
+	}
+	// The machine an open move copies to opens its store for this app's
+	// objects; it holds nothing for the app until the switch.
+	if id != "" && id == s.moveTarget() && !slices.Contains(ds, "class:recordings") {
+		ds = append(ds, "class:recordings")
 	}
 	vault := ""
 	if slices.Contains(ds, "class:recordings") && s.vault != nil && s.vault.storage != nil {
@@ -313,6 +318,10 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if in.On && !OffersDuty(m.Offers, in.Subject) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this machine does not offer that", "reason": "offer"})
+		return
+	}
+	if in.Subject == "class:recordings" && s.moveTarget() != "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a replacement is open", "reason": "replacing"})
 		return
 	}
 	if in.On && in.Subject == "class:recordings" && (s.vault == nil || s.vault.storage == nil) {

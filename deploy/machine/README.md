@@ -222,6 +222,27 @@ until you remove them.
   survives restarts. **Hervatten** (or `akkoord admin machine resume
   kelder`) is one step; nothing needs re-ticking. Use it for maintenance or
   a host that is needed for something else for a while.
+- **Vervangen door…** (Opnames on the card of the machine that holds
+  recordings, also offered in the Uitfaseren plan) hands everything it keeps
+  for the app to another machine with a recordings folder, without this
+  server needing room for it. The preview lists the files and bytes, the new
+  machine's free space and the old machine's other duties, which stay. Each
+  object streams from the old machine to the new one through this server in
+  blocks; the new machine commits it only when its bytes match the old
+  machine's checksum, and this server reads it back and compares the
+  original's checksum before it counts. Playing, uploading and deleting go on
+  meanwhile; new objects follow before the switch, and for that moment new
+  copies wait on this server. Then the new machine holds recordings in one
+  step and the old one can be retired with nothing to bring back. An
+  interruption (either machine away, a restart) resumes where the new
+  machine's partial object ends; objects it already has are checked, not
+  sent again. An object that does not match on the old machine is written
+  from this server's own original when there is one; otherwise the card says
+  how many, the old machine keeps serving everything, and you choose
+  *Opnieuw proberen* or *Stoppen*. After *Stoppen* the copies on the new
+  machine stay in its folder (encrypted when the store is) and a later
+  replacement reuses them. The old machine keeps its own files until you
+  remove its folder (`ACTION=uninstall PURGE=yes`).
 - **Uitfaseren** in Beheer checks that nothing is left on the machine and
   then closes its link.
 - **Toegang intrekken** is for emergencies: the link closes at once, the

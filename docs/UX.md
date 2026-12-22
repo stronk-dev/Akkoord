@@ -3808,6 +3808,14 @@ card of the machine that does the work:
   is ready, *Alleen hier* asks the operator to confirm an independent restore.
   *Niet hier* brings everything back and drops the duty once nothing is left
   on the machine. Another machine shows a sentence naming the holder.
+  *Vervangen door…* beside *Per band anders…* (E68) hands everything to
+  another machine: pick it, see the files, bytes, its free space, that this
+  server stores nothing and what happens to the old machine, then
+  *Vervangen*. The row shows "12 van 40 gekopieerd en gecontroleerd" with
+  *Stoppen*; the choice is hidden meanwhile and the new machine's row says
+  it takes over. A mismatch says how many files, that nothing changed for the
+  band, and offers *Opnieuw proberen* and *Stoppen*. Done, the old machine's
+  row says "Vervangen door nas" with *kelder uitfaseren*.
 - **Catalogus**: ticking previews the space required by the enabled datasets.
   Confirmation assigns the machine and starts the build together. Unticking
   offers a verified return or online lookup only. The row also shows
@@ -3967,7 +3975,9 @@ kelder uitfaseren
 its own move with progress in the same plan. When every line says *klaar*,
 the button becomes *Loskoppelen*, which revokes it. *Toegang intrekken*
 stays in the ⋯ menu as the emergency path, with its warning. The old toasts
-that sent the admin to Opslag and Catalogus are gone.
+that sent the admin to Opslag and Catalogus are gone. A holder of recordings
+offers *Vervangen door…* in its plan line next to the step back, so the
+recordings go to another machine instead of back to Deze server.
 
 **J7. A machine is offline.** After 20 s without contact the pill turns
 *Niet bereikbaar sinds 14:02*. The summary line at the top says it, and

@@ -1,4 +1,4 @@
-import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Beheer → Machines (UX §4ac): one page, one model. A summary line says
 // what runs where and what is stored where; the overview lists each subject
 // against each machine; below it, every machine has the same card, Deze
@@ -47,6 +47,21 @@ export const linkedCSS=`${videoCSS}
 #admStoragePlan details p{margin-block:6px}
 [data-storage-warning]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;border-left:3px solid var(--accent-text);padding-left:10px}
 #admStoragePlan [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+#admReplace form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#admReplace fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;display:grid;gap:2px}
+#admReplace fieldset label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+#admReplace fieldset input{flex:none;width:20px;height:20px;margin:0}
+#admReplace [data-replace-plan]{display:grid;gap:6px;border-block:1px solid var(--line);padding-block:10px}
+#admReplace [data-replace-plan]:empty{display:none}
+#admReplace p{margin:0}
+#admReplace [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+#admReplace button{min-height:44px}
+#admReplace .dlga{flex-wrap:wrap}
+[data-replace]{grid-column:1/-1;min-width:0;display:grid;gap:6px;overflow-wrap:anywhere}
+[data-replace] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
+[data-replace] p{margin:0}
+[data-replace][data-state=failed] [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+[data-replace] .admacts{display:flex;gap:8px;flex-wrap:wrap}
 
 #admMachines{display:grid;gap:14px;min-width:0}
 #admMachines h3,#admMachines h4{margin:0}
@@ -307,6 +322,36 @@ function holderOf(o:Overview, subject:string) {
   return o.machines.find(x=>!x.builtin&&x.state!=='revoked'&&x.duties?.includes(subject));
 }
 
+// Vervangen door (E68): the open or latest move of recordings from one
+// machine to another, as GET /api/admin/machines/overview gives it.
+interface ReplaceView { id:number; from:string; to:string; from_name:string; to_name:string; state:'copying'|'failed'|'done'|'stopped'; reason?:string;
+  total:number; done:number; failed:number; missing:number; bytes:number; bytes_done:number; waiting?:'from'|'to' }
+const replaceOf=(o:Overview)=>(o as Overview&{replace?:ReplaceView|null}).replace||null;
+const replaceOpen=(o:Overview)=>{const r=replaceOf(o);return !!r&&(r.state==='copying'||r.state==='failed')};
+
+// The move's state on the old machine's Opnames row: before, during,
+// failing, stopped by the server, and done.
+function replaceBlock(x:ReplaceView) {
+  const from=esc(x.from_name), to=esc(x.to_name);
+  const files=(n:number)=>tn('replace.files',n);
+  if(x.state==='copying'){
+    const wait=x.waiting?`<p>${uiText('replace.wait',{name:x.waiting==='from'?from:to})}</p>`:'';
+    return `<div class="small" data-replace data-state="copying" aria-live="polite">
+      <p><b>${uiText('replace.toTitle',{to})}</b></p>
+      <progress max="${Math.max(1,x.total)}" value="${x.done}" aria-label="${uiAttribute('replace.progress')}"></progress>
+      <p>${uiText('replace.copying',{done:x.done,total:x.total,bytes:bytes(x.bytes_done),all:bytes(x.bytes)})}</p>${wait}
+      <div class="admacts"><button type="button" class="sm" data-replace-stop="${esc(x.from)}">${uiText('replace.stop')}</button></div></div>`;
+  }
+  if(x.state==='failed')return `<div class="small" data-replace data-state="failed">
+      <p><b>${uiText('replace.toTitle',{to})}</b></p>
+      <p role="alert">${tn('replace.failed',x.failed,{from})} ${uiText('replace.nothingChanged',{from})}</p>
+      <div class="admacts"><button type="button" class="sm pri" data-replace-retry="${esc(x.from)}">${uiText('replace.retry')}</button><button type="button" class="sm" data-replace-stop="${esc(x.from)}">${uiText('replace.stop')}</button></div></div>`;
+  if(x.state==='done')return `<div class="small" data-replace data-state="done">
+      <p>${uiText('replace.done',{to,files:files(x.done),from})}${x.missing?` ${uiText('replace.lost',{n:x.missing,from})}`:''}</p>
+      <div class="admacts"><button type="button" class="sm" data-replace-retire="${esc(x.from)}">${uiText('replace.retire',{name:from})}</button></div></div>`;
+  return `<div class="small" data-replace data-state="stopped"><p role="alert">${uiText(x.reason==='to_gone'?'replace.stoppedTo':'replace.stoppedHolder',{from,to})}</p></div>`;
+}
+
 const recModes:[string,string][]=uiTable(() => ([['none',uiText('uiBeheer.nietHier')],['copy',uiText('uiBeheer.kopieHier')],['only',uiText('uiBeheer.alleenHier')]]));
 const recHint:Record<string,string>=uiTable(() => ({
   none:uiText('uiBeheer.originelenStaanAlleenOpDeze'),
@@ -324,8 +369,12 @@ function storageWarning(o:Overview) {
 
 // Opnames on a machine with a store: one choice for the whole server.
 function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
-  const other=holderOf(o,'class:recordings');
-  if(other&&other.id!==m.id)return textRow(m,r,uiText('rail.opnames'),'',`${other.name} ${uiText('uiBeheer.bewaartDeOpnamesAlEr')}`,{id:other.id,name:other.name,row:'class:recordings'});
+  const other=holderOf(o,'class:recordings'), move=replaceOf(o);
+  if(move&&replaceOpen(o)&&move.to===m.id)return textRow(m,r,uiText('rail.opnames'),'',uiText('replace.incoming',{from:esc(move.from_name)}),{id:move.from,name:move.from_name,row:'class:recordings'});
+  if(other&&other.id!==m.id){
+    const row=textRow(m,r,uiText('rail.opnames'),'',`${other.name} ${uiText('uiBeheer.bewaartDeOpnamesAlEr')}`,{id:other.id,name:other.name,row:'class:recordings'});
+    return move&&move.from===m.id&&move.state==='done'?row.replace(/<\/div>$/,`${replaceBlock(move)}</div>`):row;
+  }
   if(!r.can&&!r.held)return textRow(m,r,uiText('rail.opnames'),'',whyText(r.why,r.subject,m.name));
   const mode=r.held?r.mode||'none':'none', pick=mode==='returning'?'none':mode;
   const files=(n:number)=>`${n} ${n===1?'bestand':'bestanden'}`;
@@ -333,11 +382,12 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     :mode==='none'&&r.held&&r.cleanup?`${uiText('uiBeheer.allesStaatWeerOpDeze')} ${m.name}${uiText('uiBeheer.nog')} ${files(r.cleanup)}${uiText('uiBeheer.sporenWachtenDaar7Uur')}`:recHint[mode];
   return `<div class="admduty admrec" data-row="class:recordings" data-mode="${esc(mode)}">
     <span class="admdutyname"><span>${uiText('rail.opnames')}</span></span>
-    <div class="admseg" role="radiogroup" aria-label="${uiAttribute('uiBeheer.opnamesOp')} ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
+    <div class="admseg" role="radiogroup"${replaceOpen(o)?' hidden':''} aria-label="${uiAttribute('uiBeheer.opnamesOp')} ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
     ${storageWarning(o)}
     <div class="admrecnote"><p class="small" data-rec-note>${uiText('uiBeheer.inclusiefSporenEnFotoS')}${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
-      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">${uiText('uiBeheer.perBandAnders')}</button></div>
+      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">${uiText('uiBeheer.perBandAnders')}</button>${r.held&&(mode==='copy'||mode==='only')&&!replaceOpen(o)?`<button type="button" class="sm" data-rec-replace="${esc(m.id)}">${uiText('replace.button')}</button>`:''}</div>
+    ${move&&move.from===m.id&&(replaceOpen(o)||move.state==='stopped')?replaceBlock(move):''}
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
 }
 
@@ -467,7 +517,7 @@ const dutyErr:Record<string,string>=uiTable(() => ({
   offline:uiText('uiBeheer.deMachineIsGepauzeerdOf'),
   stale:uiText('uiBeheer.deKeuzeIsIntussenGewijzigd'),  offer:uiText('uiBeheer.dieMachineBiedtDatNu'), storage:uiText('uiBeheer.opnamesOpEenMachineStaan'),
   held:uiText('uiBeheer.eenAndereMachineBewaartDit'), in_use:uiText('uiBeheer.erStaanNogOpnamesOp'), session:uiText('uiBeheer.deOpslagVeranderdeIntussenHerlaad'),
-  last:uiText('uiBeheer.niemandAndersDoetDitVink'), fixed:uiText('uiBeheer.ditBlijftAltijdOpDeze'), builtin:uiText('uiBeheer.dezeServerKanNietWeg') }));
+  last:uiText('uiBeheer.niemandAndersDoetDitVink'), fixed:uiText('uiBeheer.ditBlijftAltijdOpDeze'), builtin:uiText('uiBeheer.dezeServerKanNietWeg'), replacing:uiText('replace.busy') }));
 
 // The open state of details and the scroll position survive a redraw.
 function keepOpen(root:HTMLElement) {
@@ -565,6 +615,22 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     await redraw();
   };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-bands]'))b.onclick=()=>void perBand(adm,o,find(b.dataset.recBands!),redraw);
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-replace]'))b.onclick=async()=>{if(await replaceMachine(adm,o,find(b.dataset.recReplace!)))await redraw()};
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-stop]'))b.onclick=async()=>{
+    const x=replaceOf(o);if(!x)return;
+    if(!await modal({title:uiText('replace.stopTitle',{to:x.to_name}),note:esc(uiText('replace.stopNote',{from:x.from_name,to:x.to_name})),ok:uiText('replace.stop')}))return;
+    const res=await adm('DELETE',`/api/admin/machines/${encodeURIComponent(x.from)}/replace`);
+    toast(res.ok?uiText('replace.stopped',{from:x.from_name}):uiText('firstday.failedSave'),res.ok?3000:6000,res.ok?undefined:'shake');
+    await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-retry]'))b.onclick=async()=>{
+    const x=replaceOf(o);if(!x)return;
+    b.disabled=true;
+    const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(x.from)}/replace/retry`);
+    toast(res.ok?uiText('replace.retrying',{from:x.from_name}):uiText('firstday.failedSave'),res.ok?3000:6000,res.ok?undefined:'shake');
+    await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-retire]'))b.onclick=()=>root.querySelector<HTMLButtonElement>(`[data-machine-retire="${CSS.escape(b.dataset.replaceRetire!)}"]`)?.click();
   for(const box of root.querySelectorAll<HTMLElement>('[data-duties]'))for(const c of box.querySelectorAll<HTMLInputElement>('[data-duty]'))c.onchange=async()=>{
     const m=find(box.dataset.duties!), on=c.checked, subject=c.dataset.duty!;
     c.disabled=true;
@@ -614,10 +680,12 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
         subject==='class:catalogue'?blocked?uiText('uiBeheer.kiesTerugNaarDezeServer'):uiText('uiBeheer.zoektHierNietMeer'):
         subject==='class:backups'?uiText('uiBeheer.nieuweBackUpsStoppenControleer'):
         subject==='job:parts'?uiText('uiBeheer.zonderAndereMachineWachtenDe'):uiText('uiBeheer.nieuweTakenGaanNaarEen');
-      return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${blocked?` <button class="sm" value="${esc(subject)}">${uiText('uiBeheer.bekijkStap')}</button>`:''}</li>`;
+      const swap=subject==='class:recordings'&&blocked&&!replaceOpen(o);
+      return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${swap?` ${uiText('replace.orRetire')}`:''}${blocked?` <button class="sm" value="${esc(subject)}">${uiText('uiBeheer.bekijkStap')}</button>`:''}${swap?` <button class="sm" value="replace">${uiText('replace.button')}</button>`:''}</li>`;
     });
     const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}<p>${left.length?uiText('uiBeheer.rondDeStappenEerstAf'):uiText('uiBeheer.erStaatNietsMeerOp')}</p>`,left.length?'':'Loskoppelen');
     if(action.startsWith('class:')){showCard(root,m.id,action);return}
+    if(action==='replace'){if(await replaceMachine(adm,o,m))await redraw();return}
     if(action!=='approve'||left.length)return;
     const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/retire`,{rev:m.rev});
     if(res.ok)toast(`${m.name} is uitgefaseerd.`);
@@ -754,6 +822,64 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
   };
   show({opener:back,dirty:()=>false});
 }
+
+interface ReplacePlan { objects:number; bytes:number; stored:number; audio:number; parts:number; media:number; cards:number;
+  from_name:string; to_name:string; free:number; stays:string[]; blocked?:string; plan?:string }
+const replaceBlocked:Record<string,string>=uiTable(() => ({
+  holder:'replace.bHolder', same:'replace.bSame', open:'replace.bOpen', returning:'replace.bReturning', from_offline:'replace.bFromOffline',
+  to_offline:'replace.bToOffline', to_paused:'replace.bToPaused', to_offer:'replace.bToOffer', to_space:'replace.bToSpace', storage:'replace.bStorage', stale:'replace.bStale' }));
+
+/** Vervangen door…: pick the machine that takes over, see what goes, how
+ *  much, its room and that this server stores nothing, then start. */
+async function replaceMachine(adm:Admin,o:Overview,m:OvMachine):Promise<boolean>{
+  const back=document.activeElement as HTMLElement|null;
+  const others=o.machines.filter(x=>!x.builtin&&x.state!=='revoked'&&x.id!==m.id);
+  const can=others.filter(OffersRec);
+  const cannot=others.filter(x=>!can.includes(x));
+  const {dialog:d,show}=formDialog('ask');
+  d.className='dlg';d.id='admReplace';d.setAttribute('aria-labelledby','admReplaceTitle');
+  const from=esc(m.name);
+  d.innerHTML=`<form method="dialog"><h2 id="admReplaceTitle">${icon('archive')}<span>${uiText('replace.title',{name:from})}</span></h2>
+    <p class="small">${uiText('replace.intro',{name:from})}</p>
+    ${can.length?`<fieldset><legend class="small">${uiText('replace.pick')}</legend>${can.map(x=>`<label><input type="radio" name="to" value="${esc(x.id)}"><span>${esc(x.name)}</span></label>`).join('')}</fieldset>`
+      :`<p data-replace-none>${uiText('replace.none')}</p>`}
+    ${cannot.length?`<details><summary class="small">${tn('replace.cannot',cannot.length)}</summary>${cannot.map(x=>{const r=x.rows.find(r=>r.subject==='class:recordings');return `<p class="small">${esc(x.name)} · ${whyText(r?.why,'class:recordings',x.name)}</p>`}).join('')}</details>`:''}
+    <div data-replace-plan aria-live="polite"></div>
+    <div class="dlga"><button type="button" data-cancel>${uiText('firstsub.cancel')}</button></div></form>`;
+  document.body.append(d);
+  const plan=d.querySelector<HTMLElement>('[data-replace-plan]')!, acts=d.querySelector<HTMLElement>('.dlga')!;
+  let token='', to='';
+  const review=async(id:string)=>{
+    to=id;token='';acts.querySelector('.pri')?.remove();plan.innerHTML=`<p class="small">${uiText('adminMsg.waitCheck')}</p>`;
+    const r=await adm<ReplacePlan>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to:id,rev:m.rev,preview:true});
+    if(to!==id)return;
+    if(!r.ok){plan.innerHTML=`<p role="alert">${uiText('firstday.failedSave')}</p>`;return}
+    const p=r.j, name=esc(p.to_name);
+    const files=tn('replace.files',p.objects);
+    const stays=p.stays.length?` ${uiText('replace.stays',{from,list:esc(p.stays.map(s=>rowTitle({subject:s},false).toLowerCase()).join(', '))})}`:'';
+    plan.innerHTML=`${p.blocked?`<p role="alert">${uiText(replaceBlocked[p.blocked]||'replace.bStale',{from,to:name})}</p>`:''}
+      <p data-replace-sizes><b>${files} · ${bytes(p.bytes)}</b><br><span class="small">${uiText('replace.kinds',{a:p.audio,p:p.parts,m:p.media,c:p.cards})}</span></p>
+      <p class="small" data-replace-space>${uiText('replace.space',{name,free:bytes(p.free),need:bytes(p.stored)})}</p>
+      <p class="small" data-replace-here>${uiText('replace.here',{from,to:name})}</p>
+      <p class="small" data-replace-then>${uiText('replace.then',{from,to:name})}${stays} ${uiText('replace.meanwhile')}</p>`;
+    if(p.plan){token=p.plan;acts.insertAdjacentHTML('beforeend',`<button class="pri" value="approve">${uiText('replace.go')}</button>`)}
+  };
+  for(const i of d.querySelectorAll<HTMLInputElement>('input[name=to]'))i.onchange=()=>void review(i.value);
+  return new Promise(resolve=>{
+    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>{void surface.dismiss()};
+    d.onclose=async()=>{
+      d.remove();back?.focus?.({preventScroll:true});
+      if(d.returnValue!=='approve'||!token){resolve(false);return}
+      const res=await adm<{reason?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to,rev:m.rev,plan:token});
+      if(!res.ok){toast(uiText(replaceBlocked[res.j?.reason||'']||'replace.bStale',{from:m.name,to:o.machines.find(x=>x.id===to)?.name||''}),8000,'shake');resolve(false);return}
+      toast(uiText('replace.started',{to:o.machines.find(x=>x.id===to)?.name||'',from:m.name}),4000,'nod');
+      resolve(true);
+    };
+    const surface=show({opener:back});
+  });
+}
+// A machine whose last report offers a folder for recordings.
+function OffersRec(x:OvMachine){return (x.offers?.pools||[]).some((p:Pool)=>p.ok&&p.classes.includes('recordings'))}
 
 function machinePlan(title:string,html:string,ok:string,alt=''):Promise<string>{
   const {dialog:d,show}=formDialog('ask');
