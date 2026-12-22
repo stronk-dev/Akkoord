@@ -4,14 +4,17 @@
 //   - at 390 the Overleg tab always lands on the Inbox (U99c), the unread
 //     conversation on top, the back button shows the channel list
 //     (/overleg/kanalen), and with nothing unread the tab lands there too;
-//   - the bottom bar by the loop (U85, SC16) at 360 and 390: lid Vandaag,
-//     Liedjes, Scene, Agenda, Overleg + Meer (Oefenen; Terugluisteren:
-//     Opnames; Band; "Oefenen in de balk zetten"), invaller the same
-//     with Oefenen in the third slot (the leerlijst count on it) and the Scene
-//     under Meer; aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
-//     Meer. The third slot is per account: one tap under Meer or Ik →
-//     Instellingen swaps it, it holds after a reload, and with Oefenen under
-//     Meer the leerlijst count becomes a dot on Meer;
+//   - the bottom bar by the loop (U85, SC16, E51) at 360 and 390: lid and
+//     invaller Vandaag, Liedjes, Oefenen, Agenda, Overleg + Meer
+//     (Terugluisteren: Opnames; Scene; Band; "Scene in de balk zetten"), the
+//     invaller's leerlijst count on Oefenen; aanhang Vandaag, Agenda, Opnames,
+//     Overleg, Scene and no Meer. The third slot follows the person
+//     (Automatisch): someone who opened the Scene on most days of the last
+//     four weeks gets the Scene there, today's opens never move it, and
+//     someone who used the Scene before is told once where it went. A choice
+//     wins: one tap under Meer or Ik → Instellingen swaps it, it holds after
+//     a reload, Automatisch hands it back, and with Oefenen under Meer the
+//     leerlijst count becomes a dot on Meer;
 //   - the top bar on a phone (SC16): mascot, band, faces, icons and avatar all
 //     stay; the icons right of Samen stand edge to edge at 44 px each, the band
 //     name takes the room, the logo is a link the keyboard reaches and the
@@ -97,7 +100,7 @@ try {
   for (const w of [360, 390]) {
     await B.size(w, 844); await sleep(300);
     const lid = await bar(B);
-    check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'scene', 'agenda', 'overleg', 'meer']), `lid ${w}: Vandaag, Liedjes, Scene, Agenda, Overleg, Meer (the Scene holds the third slot)`, lid);
+    check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), `lid ${w}: Vandaag, Liedjes, Oefenen, Agenda, Overleg, Meer (Oefenen holds the third slot, E51)`, lid);
     check(await B.ev(slotsFit), `lid ${w}: six slots fit, each at least 56×44, labels not cut`);
     check(await B.until(`return !document.getElementById('here').hidden`), `lid ${w}: bandmates online, their faces in the top bar`);
     const h = await head(B);
@@ -110,7 +113,7 @@ try {
   await B.ev(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await B.until(`return !document.querySelector('[role=menu]')`);
   const lidMenu = await menuItems(B);
-  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Oefenen', 'Opnames', 'Band', 'Oefenen']) && lidMenu[3].startsWith('Oefenen in de balk zetten'), 'lid 390: Meer has Oefenen, Opnames, Band and "Oefenen in de balk zetten" (Sessies lives in Agenda → Geweest; no Scene, Setlijsten, Grepen, Planner or Ik)', lidMenu);
+  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Scene', 'Band', 'Scene']) && lidMenu[3].startsWith('Scene in de balk zetten'), 'lid 390: Meer has Opnames, the Scene, Band and "Scene in de balk zetten" (Sessies lives in Agenda → Geweest; no Oefenen, Setlijsten, Grepen, Planner or Ik)', lidMenu);
   await B.click('#railMore');
   check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'lid 390: Meer heads Opnames with Terugluisteren');
   await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames')).click()`);
@@ -152,20 +155,65 @@ try {
   await B.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
   await B.ev(`document.querySelector('[role=menu] [role=menuitem]').click()`);
   check(await B.until(`return location.pathname.endsWith('/ik')&&document.getElementById('vIk').classList.contains('active')`), 'lid 390: the avatar’s name row opens Ik', await B.ev(path));
-  // One tap under Meer puts Oefenen in the bar (SC16); the choice is the account's.
-  await B.click('#railMore');
-  await B.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.includes('in de balk zetten'))`);
-  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.includes('Oefenen in de balk zetten')).click()`);
-  check(await B.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,oefenen,agenda,overleg,meer'`), 'lid 390: Meer → "Oefenen in de balk zetten" swaps the third slot in one tap', await bar(B));
-  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3==='oefenen'`, 6000), 'lid: the choice is saved to the account (every device)', await settings(B));
-  const swapped = await menuItems(B);
-  check(swapped.some(m => m.startsWith('Scene in de balk zetten')) && swapped[0].startsWith('Opnames') && swapped.some(m => m.startsWith('Scene')), 'lid 390: now the Scene sits under Meer, with "Scene in de balk zetten"', swapped);
-  await B.go('/liedjes'); await B.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(300);
-  check(JSON.stringify(await bar(B)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'lid 390: after a reload Oefenen is still in the bar', await bar(B));
+  // Oefenen in the bar, Grepen on it.
   await B.click('nav.rail a[data-nav=oefenen]');
   await B.until(`return !!document.getElementById('prGrips')`);
   await B.click('#prGrips');
   check(await B.until(`return location.pathname.endsWith('/grepen')&&document.getElementById('vGrepen').classList.contains('active')`), 'lid 390: Oefenen → Grepen', await B.ev(path));
+  // One tap under Meer puts the Scene in the bar (SC16); the choice is the account's.
+  await B.click('#railMore');
+  await B.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.includes('in de balk zetten'))`);
+  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.includes('Scene in de balk zetten')).click()`);
+  check(await B.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,scene,agenda,overleg,meer'`), 'lid 390: Meer → "Scene in de balk zetten" swaps the third slot in one tap', await bar(B));
+  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3==='scene'`, 6000), 'lid: the choice is saved to the account (every device)', await settings(B));
+  const swapped = await menuItems(B);
+  check(swapped.some(m => m.startsWith('Oefenen in de balk zetten')) && swapped[0].startsWith('Oefenen') && !swapped.some(m => /^Scene\b(?! in de balk)/.test(m)), 'lid 390: now Oefenen sits under Meer, with "Oefenen in de balk zetten"', swapped);
+  await B.go('/liedjes'); await B.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(300);
+  check(JSON.stringify(await bar(B)) === JSON.stringify(['vandaag', 'liedjes', 'scene', 'agenda', 'overleg', 'meer']), 'lid 390: after a reload the Scene is still in the bar', await bar(B));
+  await B.click('#railMore');
+  await B.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.includes('Oefenen in de balk zetten'))`);
+  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.includes('Oefenen in de balk zetten')).click()`);
+  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3==='oefenen'`, 6000) && JSON.stringify(await bar(B)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'lid 390: and back in one tap', await bar(B));
+
+  // ---- Automatisch (E51): the third slot follows what Anna opens ----
+  // The account's settings on the server, as another device would save them (a live event makes this page pull).
+  const putSettings = async (p, change) => { for (let i = 0; i < 4; i++) { const cur = (await call(p, 'GET', '/api/me/settings')).j; const r = await call(p, 'PUT', '/api/me/settings', { rev: cur.rev, settings: { ...cur.settings, ...change(cur.settings) } }); if (r.status === 200 || r.status === 204) return true; await sleep(300) } return false };
+  const toastText = p => p.ev(`const t=document.getElementById('toast');return t&&!t.hidden&&getComputedStyle(t).display!=='none'?t.textContent:''`);
+  await A.size(390, 844);
+  await A.go('/liedjes'); await A.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(1500);
+  check(JSON.stringify(await bar(A)) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']) && !(await toastText(A)).includes('in je balk'), 'Anna 390: a lid who never opened the Scene gets Oefenen, and nothing to read about it', [await bar(A), await toastText(A)]);
+  // Anna used the Scene before this change (its welcome is done): she is told once where it went.
+  check(await putSettings(A, () => ({ sceneWelcome: 'done', bar3Shown: undefined })), 'setup: Anna had used the Scene before');
+  const told = await A.until(`const t=document.getElementById('toast');return t&&t.textContent.includes('Oefenen staat nu in je balk, Scene onder Meer')&&t.textContent`, 9000);
+  check(told, 'Anna 390: told once that Oefenen is in her bar and the Scene under Meer, and that the bar follows what she opens most', told || await toastText(A));
+  await shot(A, 'auto-told-390');
+  await A.go('/liedjes'); await A.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(1500);
+  check(!(await toastText(A)).includes('in je balk'), 'Anna 390: only once (the next load says nothing)', await toastText(A));
+  // Four weeks in which she opened the Scene on five days and Oefenen on one: the Scene takes the slot.
+  const days = await A.ev(`const k=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};return {scene:[1,3,6,9,12].map(k),oefenen:[2].map(k)}`);
+  check(await putSettings(A, () => ({ bar3Days: days })), 'setup: Anna opened the Scene on five of the last days, Oefenen on one');
+  check(await A.until(`return document.body.dataset.bar3==='scene'`, 9000), 'Anna 390: the bar follows her (another device saved the days)', await bar(A));
+  const toScene = await A.until(`const t=document.getElementById('toast');return t&&t.textContent.includes('Scene staat nu in je balk, Oefenen onder Meer')&&t.textContent`, 9000);
+  check(toScene, 'Anna 390: told that the Scene is in her bar now, Oefenen under Meer', toScene || await toastText(A));
+  await A.go('/liedjes'); await A.until(`return document.getElementById('vSongs').classList.contains('active')`); await sleep(500);
+  check(JSON.stringify(await bar(A)) === JSON.stringify(['vandaag', 'liedjes', 'scene', 'agenda', 'overleg', 'meer']), 'Anna 390: after a reload the Scene is in the third slot', await bar(A));
+  await shot(A, 'auto-scene-390');
+  // Opening Oefenen today counts for tomorrow, never moves the bar while she uses it.
+  await A.click('#railMore');
+  await A.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(b=>b.textContent.trim().startsWith('Oefenen'))`);
+  await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>(b.querySelector('.mi-l')??b).textContent.trim().startsWith('Oefenen')&&!b.textContent.includes('balk')).click()`);
+  check(await A.until(`return document.getElementById('vPrac').classList.contains('active')`), 'Anna 390: Meer → Oefenen');
+  const today = await A.ev(`const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
+  check(await A.until(`const s=(await (await fetch('/api/me/settings')).json()).settings;return (s.bar3Days?.oefenen??[]).includes('${today}')&&s.bar3===undefined`, 6000) && await A.ev(`return document.body.dataset.bar3==='scene'`), 'Anna: today is noted on the account for Oefenen, and the bar stays as it is today', await A.ev(`return (await (await fetch('/api/me/settings')).json()).settings`));
+  // Ik → Instellingen says Automatisch and what it is now.
+  await A.go('/ik/instellingen#weergave');
+  check(await A.until(`return document.querySelector('[data-row="f-bar3"] .srv')?.textContent==='Automatisch (Scene)'`), 'Anna: Instellingen → In de balk op je telefoon reads "Automatisch (Scene)"', await A.ev(`return document.querySelector('[data-row="f-bar3"] .srv')?.textContent`));
+  await A.click('[data-unfold="f-bar3"]');
+  check(await A.until(`return document.querySelector('[data-set=bar3][data-v=""]')?.classList.contains('on')`), 'Anna: Automatisch is on');
+  await A.click('[data-set=bar3][data-v=oefenen]');
+  check(await A.until(`return document.body.dataset.bar3==='oefenen'`) && await A.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3==='oefenen'`, 6000), 'Anna: her own choice wins over Automatisch');
+  await A.click('[data-set=bar3][data-v=""]');
+  check(await A.until(`return document.body.dataset.bar3==='scene'`) && await A.until(`return (await (await fetch('/api/me/settings')).json()).settings?.bar3===''`, 6000), 'Anna: Automatisch hands it back (the Scene again)');
 
   // ---- Overleg at 390: always the Inbox, unread on top, the list one tap back ----
   check((await call(A, 'POST', `/api/convs/${kroeg}/messages`, { text: 'Wie gaat er mee na afloop?' })).status === 201, 'setup: Anna writes in Kroeg');
@@ -214,7 +262,7 @@ try {
   await V.go('/ik/instellingen#weergave');
   check(await V.until(`return !!document.querySelector('[data-unfold="f-bar3"]')`), 'invaller: Ik → Instellingen → Weergave has "In de balk op je telefoon"');
   await V.click('[data-unfold="f-bar3"]');
-  check(await V.until(`return document.querySelector('[data-set=bar3][data-v=oefenen]')?.classList.contains('on')`), 'invaller: Oefenen is chosen by default');
+  check(await V.until(`return document.querySelector('[data-set=bar3][data-v=""]')?.classList.contains('on')&&document.querySelector('[data-row="f-bar3"] .srv')?.textContent==='Automatisch (Oefenen)'`), 'invaller: Automatisch by default, which is Oefenen');
   await V.click('[data-set=bar3][data-v=scene]');
   check(await V.until(`const a=[...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer');return a.join()==='vandaag,liedjes,scene,agenda,overleg,meer'`), 'invaller 390: Instellingen puts the Scene in the bar', await bar(V));
   check(await V.until(`return document.getElementById('railMore').classList.contains('unread')`), 'invaller 390: with Oefenen under Meer, the leerlijst count is a dot on Meer');

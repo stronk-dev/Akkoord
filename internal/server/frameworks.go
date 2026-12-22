@@ -451,6 +451,7 @@ func (s *server) startFrameworks() {
 		for i := 0; ; i++ {
 			if i%60 == 0 {
 				s.st.PurgeFW(ctx)
+				_ = s.st.ReleaseKijkHolds(ctx)
 			}
 			s.fwTick(ctx)
 			select {

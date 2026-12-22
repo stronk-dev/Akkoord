@@ -20,6 +20,9 @@ import (
 //	PUT    /api/pot/entries/{id}           lid, {…, rev}; 409 on a stale rev
 //	DELETE /api/pot/entries/{id}           lid
 //	GET    /api/pot/export?year=YYYY       lid: CSV
+//	POST   /api/pot/verrekenen             lid: {transfers:[{from,to,amount}]} as shown; 409 when the balances moved
+//	POST   /api/pot/settlements/{id}/paid  the receiver (a lid for the pot): Betaald
+//	DELETE /api/pot/settlements/{id}       lid: withdraw an open transfer
 //	GET    /api/shared-costs               lid: the band's shared costs
 //	GET    /api/shared-costs/candidates    lid: bands to share with
 //	POST   /api/shared-costs               lid: {event, description, amount, split, bands:[{band, players}]}
@@ -38,6 +41,9 @@ func (s *server) potRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/pot/entries/{id}", s.auth(s.putPotEntry))
 	mux.Handle("DELETE /api/pot/entries/{id}", s.auth(s.deletePotEntry))
 	mux.Handle("GET /api/pot/export", s.auth(s.exportPot))
+	mux.Handle("POST /api/pot/verrekenen", s.auth(s.verrekenen))
+	mux.Handle("POST /api/pot/settlements/{id}/paid", s.auth(s.paySettlement))
+	mux.Handle("DELETE /api/pot/settlements/{id}", s.auth(s.deleteSettlement))
 	mux.Handle("GET /api/shared-costs", s.auth(s.listSharedCosts))
 	mux.Handle("GET /api/shared-costs/candidates", s.auth(s.sharedCandidates))
 	mux.Handle("POST /api/shared-costs", s.auth(s.createSharedCost))
@@ -270,6 +276,60 @@ func (s *server) deletePotEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	if err := s.st.DeletePotEntry(r.Context(), m.Workspace.ID, id); err != nil {
+		potErr(w, err)
+		return
+	}
+	s.potChanged(r, m.Workspace.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// verrekenen: a lid sends the suggested transfers (Verrekenen). The body is
+// the suggestion as the lid saw it; when the balances moved since, nothing
+// is sent and the answer is 409 with the current Pot view.
+func (s *server) verrekenen(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Transfers []pot.Transfer `json:"transfers"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	m := member(r)
+	out, err := s.st.Verrekenen(r.Context(), m, q.Transfers)
+	if errors.Is(err, store.ErrSettleChanged) {
+		cur, _ := s.st.PotView(r.Context(), m, time.Now().Format("2006"))
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "balances changed", "current": cur.Money})
+		return
+	}
+	if err != nil {
+		potErr(w, err)
+		return
+	}
+	s.potChanged(r, m.Workspace.ID)
+	writeJSON(w, http.StatusCreated, out)
+}
+
+func (s *server) paySettlement(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	out, err := s.st.PaySettlement(r.Context(), m, id)
+	if err != nil {
+		potErr(w, err)
+		return
+	}
+	s.potChanged(r, m.Workspace.ID)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) deleteSettlement(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if err := s.st.DeleteSettlement(r.Context(), m.Workspace.ID, id); err != nil {
 		potErr(w, err)
 		return
 	}

@@ -17,7 +17,7 @@ package server
 //	DELETE /api/spotify/link               unlink: the row and playlist ids go at once
 //	GET    /api/oauth/spotify/callback     Spotify sends the member back here
 //	GET    /api/admin/spotify              admin: switch, seats, who is linked (names, dates)
-//	PUT    /api/admin/spotify {rev,on,seats}  off deletes every link
+//	PUT    /api/admin/spotify {rev,on,seats,tier}  off deletes every link; tier "business" lifts the seat cap
 //	POST   /api/admin/spotify/unlink-all   admin: every link goes
 
 import (
@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/sealed"
@@ -93,6 +94,9 @@ type spotifyLink struct {
 	// the stand-in on this origin (-fake-spotify, test instances only).
 	authorize string
 	fake      *fakeSpotify
+	// ownerLapsed spares a settings read on every successful call: set
+	// while an owner lapse is recorded, so a working call can clear it.
+	ownerLapsed atomic.Int32
 }
 
 func (s *server) initSpotify() {
@@ -109,6 +113,7 @@ func (s *server) initSpotify() {
 		l.authorize = spotifyAccounts + "/authorize"
 	}
 	s.sealLookupSecret(context.Background())
+	s.loadSpotifyOwnerFlag(context.Background())
 }
 
 // ---------- the administrator's switch ----------
@@ -117,7 +122,22 @@ type spotifyConfig struct {
 	Rev   int64 `json:"rev"`
 	On    bool  `json:"on"`
 	Seats int   `json:"seats"`
+	// Tier is the Spotify app's access level, as the administrator says
+	// Spotify approved it: "" (Persoonlijk, development mode: the owner
+	// plus the accounts on the app's user list, Seats of them) or
+	// "business" (any Spotify user may link: no seat cap, no requests).
+	Tier string `json:"tier,omitempty"`
+	// TierAt: when the tier last changed. A user-list refusal after it
+	// says the Business choice is not (or no longer) true at Spotify.
+	TierAt int64 `json:"tier_at,omitempty"`
 }
+
+const spotifyBusiness = "business"
+
+func (c spotifyConfig) business() bool { return c.Tier == spotifyBusiness }
+
+// full: no seat left for a new link. Business has no cap.
+func (c spotifyConfig) full(used int) bool { return !c.business() && used >= c.Seats }
 
 func (s *server) spotifyConfig(ctx context.Context) (spotifyConfig, string) {
 	c := spotifyConfig{Seats: spotifySeats}
@@ -127,6 +147,9 @@ func (s *server) spotifyConfig(ctx context.Context) (spotifyConfig, string) {
 	}
 	if c.Seats < 1 || c.Seats > 100 {
 		c.Seats = spotifySeats
+	}
+	if c.Tier != spotifyBusiness {
+		c.Tier = ""
 	}
 	return c, raw
 }
@@ -161,6 +184,9 @@ func (s *server) spotifyForget(ctx context.Context, acct int64) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return err
+	}
+	if acct == 0 {
+		s.spotifyForgetRefusals(ctx)
 	}
 	s.spotify.mu.Lock()
 	if acct == 0 {
@@ -237,6 +263,8 @@ func (s *server) spotifyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/oauth/spotify/callback", s.spotifyCallback)
 	mux.Handle("GET /api/spotify/playlist", s.auth(s.spotifyPlaylistPreview))
 	mux.Handle("POST /api/spotify/playlist", s.auth(s.spotifyPlaylistSave))
+	mux.Handle("POST /api/spotify/playlist/share", s.auth(s.spotifyPlaylistShare))
+	mux.Handle("GET /api/spotify/playlist/shared", s.auth(s.spotifyPlaylistShared))
 	s.spotifyPlayRoutes(mux)
 	mux.Handle("GET /api/admin/spotify", s.adminOnly(s.adminSpotify))
 	mux.Handle("PUT /api/admin/spotify", s.adminOnly(s.adminSpotify))
@@ -257,10 +285,15 @@ func (s *server) spotifyStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	_, ready := s.spotifyApp(ctx)
 	row := s.spotifyRow(ctx, member(r).Account)
-	out := map[string]any{"enabled": true, "ready": ready, "state": "none",
-		"seats": map[string]int{"used": s.spotifySeatsUsed(ctx), "total": c.Seats}}
-	if slot := s.st.SpotifySlotID(ctx, member(r).Account); slot != 0 {
-		out["slot"] = slot
+	out := map[string]any{"enabled": true, "ready": ready, "state": "none"}
+	if c.business() {
+		// Any Spotify user may link: no seats to count, nothing to ask for.
+		out["tier"] = spotifyBusiness
+	} else {
+		out["seats"] = map[string]int{"used": s.spotifySeatsUsed(ctx), "total": c.Seats}
+		if slot := s.st.SpotifySlotID(ctx, member(r).Account); slot != 0 {
+			out["slot"] = slot
+		}
 	}
 	if row.exists {
 		out["state"] = "expired"
@@ -334,7 +367,7 @@ func (s *server) spotifyStart(w http.ResponseWriter, r *http.Request) {
 	}
 	acct := member(r).Account
 	row := s.spotifyRow(ctx, acct)
-	if !row.linked && s.spotifySeatsUsed(ctx) >= c.Seats {
+	if !row.linked && c.full(s.spotifySeatsUsed(ctx)) {
 		writeJSON(w, 409, map[string]any{"error": "no free seat", "seats_full": true})
 		return
 	}
@@ -514,27 +547,52 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		back("fout")
 		return
 	}
-	// Prove the account is on the app's user list with one cheap call that
-	// needs no scope and says nothing about the person: a single catalogue
-	// track (Spotify's own example id, never a band's song). An app in
-	// development mode answers 403 for anyone the operator did not add.
-	// GET /v1/markets did this until Spotify removed it in February 2026;
-	// single-item catalogue reads stayed for development-mode apps.
+	// Prove the account may use this server's app with one cheap call
+	// that needs no scope and says nothing about the person: a single
+	// catalogue track (Spotify's own example id, never a band's song). An
+	// app in development mode answers 403 for anyone the operator did not
+	// add. GET /v1/markets did this until Spotify removed it in February
+	// 2026; single-item catalogue reads stayed for development-mode apps.
+	// Only a 200 links: a refusal never says "gekoppeld" (the member gets
+	// the reason instead), and a refused account holds no seat.
 	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/tracks/"+spotifyProbeTrack, nil)
 	req.Header.Set("Authorization", "Bearer "+t.Access)
 	code, body, err := l.http.send(req)
-	if code == 403 && strings.Contains(strings.ToLower(spotifyErrorText(body)), "regist") {
-		slog.Info("spotify link refused", "account", p.account, "reason", "not registered", "spotify", spotifyErrorText(body))
-		back("plek")
+	switch {
+	case code == 403:
+		why := spotifyRefusal(body)
+		slog.Info("spotify link refused", "account", p.account, "reason", string(why), "spotify", spotifyErrorText(body))
+		// A link Spotify refuses this account is no use: an earlier one
+		// goes too and frees its seat. Missing scope or Premium leaves an
+		// earlier link (and what it was granted) as it was.
+		if why == spPlek || why == spRefused {
+			s.spotifyForget(ctx, p.account)
+		}
+		s.spotifyRefusedNote(ctx, p.account, why)
+		back(spotifyLinkResult(cfg.memberWhy(why)))
+		return
+	case code == 404:
+		// The probe itself is gone (Spotify removed the call, as it did
+		// /v1/markets): that says nothing about the account. Link, and
+		// let the first real action report what Spotify says then.
+		slog.Info("spotify link probe unavailable, linking", "account", p.account)
+	case err != nil || code != 200:
+		slog.Info("spotify link probe failed", "account", p.account, "status", code)
+		back("fout")
 		return
 	}
-	if err != nil || code != 200 {
-		// Spotify answers some development-mode apps a bare 403 here. Only
-		// its own "not registered" stops the link; anything else is logged
-		// and the first real action reports what Spotify says then.
-		slog.Info("spotify link probe refused, linking anyway", "account", p.account, "status", code, "spotify", spotifyErrorText(body))
+	// Everything asked for must have been granted; Spotify's consent is
+	// all or nothing, so anything less is a changed app or a stale grant.
+	if t.Scope != "" {
+		for _, want := range strings.Fields(p.scopes) {
+			if !hasScope(t.Scope, want) {
+				slog.Info("spotify link refused", "account", p.account, "reason", "scope")
+				back(spotifyLinkResult(spConsent))
+				return
+			}
+		}
 	}
-	if !s.spotifyRow(ctx, p.account).linked && s.spotifySeatsUsed(ctx) >= cfg.Seats {
+	if !s.spotifyRow(ctx, p.account).linked && cfg.full(s.spotifySeatsUsed(ctx)) {
 		back("vol")
 		return
 	}
@@ -559,6 +617,7 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	l.access[p.account] = spotifyAccess{token: t.Access, until: now.Add(time.Duration(max(60, t.Expires)) * time.Second)}
 	l.mu.Unlock()
+	s.spotifyAccepted(ctx, p.account)
 	slog.Info("spotify linked", "account", p.account, "scopes", scopes)
 	back("gekoppeld")
 }
@@ -583,7 +642,48 @@ const (
 	spPlek    errSpotify = "plek"    // the account is not on the app's user list
 	spDevice  errSpotify = "device"  // whole songs: no active Spotify device
 	spPremium errSpotify = "premium" // whole songs: Spotify asks for Premium
+	spOwner   errSpotify = "owner"   // the app's owner has no Premium: the whole app stops
+	spRefused errSpotify = "refused" // a bare 403: Spotify refuses this account for this app
 )
+
+// spotifyRefusal says why Spotify answered 403. Its user-list refusal is
+// plain text ("Check settings on developer.spotify.com/dashboard, the user
+// may not be registered.", older apps: "User not registered in the
+// Developer Dashboard"); other refusals are JSON with a message and maybe a
+// reason. A 403 that names nothing is still a refusal of this account by
+// this app, never "Spotify does not answer": the administrator can act.
+func spotifyRefusal(body []byte) errSpotify {
+	text := strings.ToLower(string(body))
+	if m := spotifyErrorText(body); m != "" {
+		text += " " + strings.ToLower(m)
+	}
+	switch {
+	case strings.Contains(text, "regist"):
+		return spPlek
+	case strings.Contains(text, "premium") && strings.Contains(text, "owner"):
+		return spOwner
+	case strings.Contains(text, "premium"):
+		return spPremium
+	case strings.Contains(text, "scope"):
+		return spConsent
+	}
+	return spRefused
+}
+
+// spotifyLinkResult is the callback's ?spotify= value for a refusal.
+func spotifyLinkResult(e errSpotify) string {
+	switch e {
+	case spPlek:
+		return "plek"
+	case spPremium:
+		return "premium"
+	case spOwner:
+		return "eigenaar"
+	case spConsent:
+		return "scope"
+	}
+	return "weigert"
+}
 
 // spotifyToken returns a fresh access token, refreshing with the sealed
 // refresh token when needed. invalid_grant ends the link.
@@ -684,21 +784,28 @@ func (s *server) spotifyCall(ctx context.Context, acct int64, method, path strin
 			}
 			tries++
 			continue
-		case code == 403 && strings.Contains(string(data), "PREMIUM_REQUIRED"):
-			return code, spPremium
-		case code == 404 && strings.Contains(string(data), "NO_ACTIVE_DEVICE"):
+		case code == 404 && (strings.Contains(string(data), "NO_ACTIVE_DEVICE") || strings.Contains(string(data), "Device not found")):
+			// No active device, or the one the member picked went away
+			// (Spotify closed): the page offers the device list again.
 			return code, spDevice
 		case code == 403:
-			if strings.Contains(strings.ToLower(string(data)), "scope") {
-				return code, spConsent
+			why := spotifyRefusal(data)
+			if why == spPlek {
+				// Off the app's user list (removed in Spotify's dashboard,
+				// or linked before Akkoord checked): the link cannot work,
+				// so it no longer says "gekoppeld" or holds a seat.
+				slog.Info("spotify link removed: not on the app's user list", "account", acct)
+				s.spotifyForget(ctx, acct)
 			}
-			if strings.Contains(strings.ToLower(string(data)), "registered") {
-				return code, spPlek
+			if why != spConsent {
+				s.spotifyRefusedNote(ctx, acct, why)
 			}
-			return code, spDown
+			c, _ := s.spotifyConfig(ctx)
+			return code, c.memberWhy(why)
 		case code == 404:
 			return code, spGone
 		case code >= 200 && code < 300:
+			s.spotifyWorks(ctx)
 			if out != nil && len(data) > 0 && json.Unmarshal(data, out) != nil {
 				return code, spDown
 			}
@@ -715,14 +822,16 @@ func (s *server) adminSpotify(w http.ResponseWriter, r *http.Request) {
 	c, raw := s.spotifyConfig(ctx)
 	if r.Method == http.MethodPut {
 		var p struct {
-			Rev   *int64 `json:"rev"`
-			On    *bool  `json:"on"`
-			Seats *int   `json:"seats"`
+			Rev   *int64  `json:"rev"`
+			On    *bool   `json:"on"`
+			Seats *int    `json:"seats"`
+			Tier  *string `json:"tier"`
 		}
 		if !decodeLookup(w, r, &p) {
 			return
 		}
-		if p.Rev == nil || (p.On == nil && p.Seats == nil) || p.Seats != nil && (*p.Seats < 1 || *p.Seats > 100) {
+		if p.Rev == nil || (p.On == nil && p.Seats == nil && p.Tier == nil) || p.Seats != nil && (*p.Seats < 1 || *p.Seats > 100) ||
+			p.Tier != nil && *p.Tier != "" && *p.Tier != spotifyBusiness {
 			writeErr(w, 400, "invalid settings")
 			return
 		}
@@ -736,6 +845,10 @@ func (s *server) adminSpotify(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.Seats != nil {
 			c.Seats = *p.Seats
+		}
+		toBusiness := p.Tier != nil && *p.Tier == spotifyBusiness && !c.business()
+		if p.Tier != nil && *p.Tier != c.Tier {
+			c.Tier, c.TierAt = *p.Tier, time.Now().Unix()
 		}
 		c.Rev++
 		next, _ := json.Marshal(c)
@@ -752,9 +865,24 @@ func (s *server) adminSpotify(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// Business: nobody needs a place on the user list any more. Every
+		// open request is done at once (the address erased) and its asker
+		// told they can link.
+		if toBusiness && c.On {
+			accts, err := s.st.FinishAllSpotifySlots(ctx)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			for _, acct := range accts {
+				s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "notices"})
+			}
+		}
 		a := s.actor(r)
 		target := "uit"
-		if c.On {
+		if c.On && c.business() {
+			target = "aan · Business"
+		} else if c.On {
 			target = "aan · " + strconv.Itoa(c.Seats) + " plekken"
 		}
 		s.st.DB.ExecContext(ctx, `INSERT INTO admin_log(at,actor,actor_name,action,target) VALUES(?,?,?,'spotify_link',?)`, time.Now().Unix(), a.Account, a.Name, target)
@@ -785,8 +913,20 @@ func (s *server) adminSpotify(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, ready := s.spotifyApp(ctx)
-	writeJSON(w, 200, map[string]any{"rev": c.Rev, "on": c.On, "seats": c.Seats, "ready": ready, "used": s.spotifySeatsUsed(ctx),
-		"redirect": s.spotifyRedirect(r), "linked": list})
+	refused, owner := s.spotifyRefusedList(ctx)
+	tier := c.Tier
+	if tier == "" {
+		tier = "personal"
+	}
+	out := map[string]any{"rev": c.Rev, "on": c.On, "seats": c.Seats, "tier": tier, "ready": ready, "used": s.spotifySeatsUsed(ctx),
+		"redirect": s.spotifyRedirect(r), "linked": list, "refused": refused}
+	if c.TierAt != 0 {
+		out["tier_at"] = c.TierAt
+	}
+	if owner != 0 {
+		out["owner_lapsed_at"] = owner
+	}
+	writeJSON(w, 200, out)
 }
 
 func (s *server) adminSpotifyUnlinkAll(w http.ResponseWriter, r *http.Request) {

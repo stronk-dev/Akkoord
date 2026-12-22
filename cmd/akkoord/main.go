@@ -4,6 +4,8 @@
 //	akkoord preview-band [-sha256 HEX] bundle.zip   check a local preview package without opening an installation
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
+//	akkoord -admin-note                   print this version's admin notes as JSON (updater.go)
+//	akkoord updater -project NAME …       the Compose update helper on one box (updater.go)
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
@@ -48,12 +50,15 @@ func main() {
 		err = admin(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		err = healthcheck(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "updater" {
+		err = updaterMode(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "machine" {
 		err = machineMode(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		protocols := flag.Bool("worker-protocols", false, "print supported worker contracts and exit")
 		showVersion := flag.Bool("version", false, "print the version and exit")
+		adminNote := flag.Bool("admin-note", false, "print this version's admin notes as JSON and exit (read by the update helper and the release bundle)")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
@@ -64,6 +69,7 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
+		machinesAdvertise := flag.String("machines-advertise", os.Getenv("AKKOORD_MACHINES_ADVERTISE"), "optional address machines dial when it is not the listener's own (an app in Docker behind a published port): comma-separated ip[:port], private like the listener; fixes Beheer's setting")
 		// Retired: Partijen follow each band's plan and the machines' duties.
 		// An old unit file that still passes it starts anyway.
 		flag.Func("stems-workspace", "retired and ignored (Partijen follow each band's plan)", func(string) error {
@@ -101,6 +107,14 @@ func main() {
 		}
 		if *showVersion {
 			fmt.Println(version.Version)
+			return
+		}
+		if *adminNote {
+			err = printAdminNotes(os.Stdout)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
 			return
 		}
 		urlGiven := false
@@ -143,6 +157,14 @@ func main() {
 			if e != nil {
 				slog.Error("invalid machine listener", "err", e)
 				os.Exit(1)
+			}
+			machineAdv, e := machine.ParseAdvertise(*machinesAdvertise, 0)
+			if e != nil {
+				slog.Error("invalid machine address", "err", e)
+				os.Exit(1)
+			}
+			if len(machineAdv) > 0 && len(machineAddrs) == 0 {
+				slog.Warn("-machines-advertise without -machines-listen: the machine listener stays off")
 			}
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
@@ -193,7 +215,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, fwOpt, spotifyStandIn, versionStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn, versionStandIn)
 		}
 	}
 	if err != nil {

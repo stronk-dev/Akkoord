@@ -69,6 +69,13 @@ export function clockAt(start: string, seconds: number): string {
   return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`;
 }
 
+/** A wall-clock "HH:MM" of the gig in the reader's locale ("18:00", "6:00 pm"); '' when it is no clock time. */
+export function localClock(hhmm: string, loc: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  if (!m || +m[1] > 23 || +m[2] > 59) return '';
+  return new Date(2000, 0, 1, +m[1], +m[2]).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
+}
+
 /** Whole minutes, rounded: 2880 s → "48 min". */
 export const mins = (s: number) => `${Math.round(s / 60)} min`;
 

@@ -37,6 +37,16 @@ try {
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Live aan de kade', items: songs.map(song => ({ song })) })).j;
   check((await call(A, 'POST', '/api/planner/events', { day: DAY(6), part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'De Kade', setlist: sl.id })).status === 201, 'setup: the gig with its setlist');
   check(!(await learnNotices(V)).length, 'before: nothing about a leerlijst in her bell');
+  // No list yet is an answer, not an error: the pages that ask for it (the
+  // phone badge, Liedjes' rows, the planner) get 200 with null, never a 404.
+  const leerAsks = p => p.until(`const s=performance.getEntriesByType('resource').filter(e=>/\\/api\\/(b\\/[a-z0-9-]+\\/)?leerlijst$/.test(new URL(e.name).pathname)).map(e=>e.responseStatus);return s.length&&s`, 6000);
+  for (const [p, who] of [[A, 'lid'], [V, 'invaller']]) {
+    const seen = [];
+    for (const u of ['/vandaag', '/liedjes', '/planner']) { await p.go(u); seen.push(...(await leerAsks(p) || [])) }
+    check(seen.length > 0 && seen.every(s => s === 200), `${who} without a list: every leerlijst ask answers 200`, seen);
+  }
+  check((await call(V, 'GET', '/api/leerlijst')).j === null, 'without a list the answer is null');
+  check(await V.ev(`return document.getElementById('learnBadge').hidden`), 'invaller without a list: no learn badge');
 
   // ---- Anna: Op leerlijst van… from the setlist row (right click / long press) ----
   await A.go(`/setlijsten/${sl.id}`);

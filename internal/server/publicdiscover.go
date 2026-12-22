@@ -60,6 +60,7 @@ type discoverPage struct {
 	Items                     []discoverItem
 	Regions                   []map[string]string
 	Region, Genre, Kind, Next string
+	Door                      publicDoor // the place's name, intro and the agenda (publichouse.go)
 }
 
 // Public discovery is independent of the signed-in feed. The same source
@@ -91,7 +92,7 @@ func (s *server) pubDiscover(w http.ResponseWriter, r *http.Request) {
 			notFoundPage(w)
 			return
 		}
-		page = discoverPage{Regions: regionList(), Region: f.region, Genre: f.genre, Kind: f.kind}
+		page = discoverPage{Regions: regionList(), Region: f.region, Genre: f.genre, Kind: f.kind, Door: s.publicDoor(r, "listen")}
 	}
 	profiles := map[[2]int64]discoverProfile{}
 	var last string
@@ -185,7 +186,7 @@ scan:
 
 var discoverTmpl = template.Must(template.New("discover").Parse(`<!doctype html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Luisteren · Akkoord</title>
+<title>Luisteren · {{if .Door.House}}{{.Door.House}}{{else}}Akkoord{{end}}</title>
 <link rel="alternate" type="application/rss+xml" href="/luisteren/feed.rss" title="Luisteren · Akkoord">
 <style>` + pubReleaseStyle + `
 main{max-width:1320px;margin:auto;padding:clamp(16px,4vw,48px)}
@@ -203,14 +204,17 @@ h2{font-size:1.25rem;line-height:1.2}
 article a{display:flex;align-items:center;min-height:44px}
 article p,audio{grid-column:1/-1}
 article p{font-size:.875rem}
+.tops{display:flex;flex-wrap:wrap;gap:10px}
+.foot{display:flex;flex-wrap:wrap;gap:8px 18px;border-top:1px solid var(--line);padding-top:16px;margin-top:28px}
+.foot .house{font-weight:700}
 @media(min-width:850px){
 article:only-child{grid-template-columns:120px minmax(0,1fr) minmax(310px,40%);grid-template-rows:auto 1fr;align-items:center}
 article:only-child .cov{grid-row:1/3;font-size:30px}
 article:only-child p{grid-column:2}
 article:only-child audio{grid-column:3;grid-row:1/3}}
 </style></head>
-<body><main><header><div><h1>Luisteren</h1><p>Nieuw eigen werk van bands en muzikanten op Akkoord</p></div>
-<a class="btn" href="/luisteren/feed.rss">Volgen via RSS</a></header>
+<body><main><header><div><h1>Luisteren</h1><p>Nieuw eigen werk van bands en muzikanten op {{if .Door.House}}<b id="house">{{.Door.House}}</b>{{else}}Akkoord{{end}}</p>{{if .Door.Intro}}<p id="houseIntro">{{.Door.Intro}}</p>{{end}}</div>
+<div class="tops">{{if .Door.Agenda}}<a class="btn" href="/uitagenda" id="toAgenda">Uitagenda: live, jams en open repetities</a>{{end}}<a class="btn" href="/luisteren/feed.rss">Volgen via RSS</a></div></header>
 <form action="/luisteren" method="get">
 <label>Regio<select name="regio"><option value="">Alle regio’s</option>{{range .Regions}}<option value="{{.id}}" {{if eq .id $.Region}}selected{{end}}>{{.name}}</option>{{end}}</select></label>
 <label>Genre<input type="search" name="genre" value="{{.Genre}}" maxlength="120" placeholder="Bijv. jazz"></label>
@@ -226,4 +230,5 @@ article:only-child audio{grid-column:3;grid-row:1/3}}
 </article>{{else}}<p>{{if or .Genre .Region .Kind}}Geen releases met deze filters.{{else}}Er zijn nog geen openbare releases.{{end}}</p>{{end}}
 </section>
 {{if .Next}}<a class="btn" href="{{.Next}}">Oudere releases</a>{{end}}
-</main></body></html>`))
+<footer class="foot">{{template "door" .Door}}<a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+</main></body></html>` + doorTmpl))

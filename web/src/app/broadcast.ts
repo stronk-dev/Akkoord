@@ -1,14 +1,16 @@
 import {api,app,band,esc,nav,owner,toast} from './core.ts';
-import {locale} from './i18n.ts';
+import {locale,fmtTime} from './i18n.ts';
 import {nightKey} from './mediapure.ts';
 import {eventName} from './firstday.ts';
 import {meterHtml,watchMeter} from './miccheck.ts';
 import {recordBroadcast} from './recrecord.ts';
 import {icon} from './icons.ts';
-import {txt,base,path,sheet,audience,type Status} from './broadcastcontrols.ts';
+import {txt,base,path,sheet,audience,shareButton,wireShare,type Status,type Archive} from './broadcastcontrols.ts';
 import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
+import {mountCameras} from './broadcastcamera.ts';
+import {kijkButton,kijkLine,wireKijk} from './kijklinks.ts';
 
 type Target={id:number;kind:string;day:string;part:string;place:string;band?:string;slug?:string;setlist?:number};
 type Destination={events:Target[];choose:(id:number)=>void};
@@ -18,28 +20,70 @@ type Options={
   budget:{live:boolean;video:boolean;hours:number;seconds:number};
   audiences:Record<string,string>; probation_until?:number; window:boolean;
   dvr_days:number;always:boolean;notice_required:boolean;
+  // A night hosted by a person: the host names a co-host among who is going
+  // (by answer id); the co-host only starts the stream.
+  cohosts?:{id:number;name:string}[];cohost?:number;is_cohost?:boolean;
+  watch?:string;
+  kijk?:number; // kijklinks of the night that work now (E79), when this person may make them
+  moderators?:Candidate[];
 };
+type Candidate={member:number;name:string;band?:string;role:string;sees:string;picked?:boolean;self?:boolean};
+const rank=(a:string)=>({band:1,aanhang:2,hub:3,public:4} as Record<string,number>)[a]||3;
+const roles:Record<string,string>={lid:'live.roleLid',invaller:'live.roleInvaller',aanhang:'live.roleAanhang',komt:'live.roleKomt'};
 const tick=(key:string,checked=false)=>`<label class="bc-tick"><input type="checkbox" name="${key}"${checked?' checked':''}>${txt(key)}</label>`;
 const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
 const stopTracks=(s?:MediaStream)=>s?.getTracks().forEach(t=>t.stop());
 const recPath=(e:Target)=>'/opnames?dag='+e.day+'&event='+e.id+'&microfoon=1';
 
+// Terugkijken on the night (P0-34): each recorded stream the viewer could
+// watch, as soon as its video is ready; while it is on its way, a line.
+const replayLinks=(list:Archive[])=>{
+  const ready=list.filter(a=>a.state==='ready'),more=ready.length>1;
+  return ready.map(a=>`<a class="btn pri" data-replay-night href="/live/${a.stream}">${icon('play')} ${txt('livefeed.replay')}${more?' · '+fmtTime(a.started):''}</a>`).join('')+
+    (list.some(a=>a.state==='pending')?`<span class="small" data-replay-pending>${txt('live.replayPending')}</span>`:'');
+};
+
 export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true){
   if(e.state!=='bevestigd')return;
-  const [all,opt]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined]);
+  const [all,opt,past]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined,
+    api<Archive[]>('GET','/api/live/events/'+e.id+'/replays',undefined,true)]);
   if(!el.isConnected)return;
+  const replays=past.ok?replayLinks(past.j):'';
+  // The night's camera lines (camera link) sit under the block, for whoever may go live.
+  const cams=()=>{
+    if(!host||!opt?.ok||!opt.j.budget.live)return;
+    let slot=el.nextElementSibling as HTMLElement|null;
+    if(!slot?.classList.contains('bc-camblock')){slot=Object.assign(document.createElement('div'),{className:'bc-camblock',hidden:true});el.after(slot)}
+    void mountCameras(slot,e);
+  };
   const active=all.ok&&all.j.find(s=>s.event===e.id);
+  // Kijklinks (E79): who watches besides the audience, and where to make one.
+  const kijk=(o?:Options)=>o?.kijk===undefined?'':`<p class="small" data-kijk-line>${esc(kijkLine(txt(o.settings.audience),o.kijk))}</p>${kijkButton()}`;
+  const scope={scope:'events' as const,id:e.id,day:e.day,title:eventName(e.kind)};
   if(active){
-    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>`;
+    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}${kijk(opt?.ok?opt.j:undefined)}`;
+    wireShare(el,eventName(e.kind));
+    wireKijk(el,scope,()=>void mountLive(el,e,host));
     el.hidden=false;
+    cams();
     return;
   }
-  if(!opt?.ok||!opt.j.budget.live)return;
+  if(!opt?.ok||!opt.j.budget.live){
+    if(replays){el.innerHTML=replays;el.hidden=false}
+    return;
+  }
+  cams();
   const o=opt.j,enabled=o.settings.enabled;
   el.hidden=false;
-  el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
-    <button class="sm" data-bc="settings">${txt('live.settings')}</button>`;
-  el.querySelector<HTMLButtonElement>('[data-bc=settings]')!.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
+  // A co-host starts the stream the host set up; only the host changes it.
+  if(o.is_cohost&&!enabled){el.hidden=true;return}
+  el.innerHTML=`${replays}${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
+    ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}
+    ${enabled?shareButton(o.watch):''}${enabled?kijk(o):''}`;
+  wireShare(el,eventName(e.kind));
+  wireKijk(el,scope,()=>void mountLive(el,e,host));
+  const settings=el.querySelector<HTMLButtonElement>('[data-bc=settings]');
+  if(settings)settings.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
   const open=el.querySelector<HTMLButtonElement>('[data-bc=open]');
   if(open)open.onclick=()=>setup(e,o,false,()=>void mountLive(el,e));
 }
@@ -86,8 +130,15 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
         ${bandEvent?tick('session',s.session):''}
         <label>${txt('live.replay')}<select name="replay">${option('none')}${o.dvr_days===0||o.dvr_days>=30?option('30d'):''}${o.always?option('always'):''}</select></label>
         ${tick('chat',s.chat)}<p class="small">${txt('live.chatNote')}</p>
+        ${edit&&o.cohosts?`<label>${txt('live.cohost')}<select name="cohost"${o.cohosts.length?'':' disabled'}><option value="0">${txt(o.cohosts.length?'live.cohostNone':'live.cohostEmpty')}</option>
+          ${o.cohosts.map(c=>`<option value="${c.id}"${c.id===o.cohost?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label><p class="small">${txt('live.cohostNote')}</p>`:''}
         ${!edit&&o.notice_required?tick('notice'):''}
       </fieldset>
+      ${home&&!edit?`<div class="bc-kijk-home" data-kijk-home-slot>${kijkButton()}</div>`:''}
+      ${o.moderators?`<fieldset data-mods><legend>${txt('live.mods')}</legend>
+        <p class="small">${txt('live.modsNote')}</p><div data-mod-list></div>
+        <p class="small">${txt(bandEvent?'live.modsBand':'live.modsNight')}</p><p class="small" data-mod-status role="status"></p>
+      </fieldset>`:''}
       ${edit?'':`<button data-mode>${txt('live.encoder')}</button><p class="small">${txt('live.stay')}</p>`}
     </div>
   </div>
@@ -125,6 +176,9 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     if(bandEvent)field('session').parentElement!.hidden=!rec;
     field('rights').parentElement!.hidden=!pub||edit;
     field('replay').parentElement!.hidden=!rec||!pub;
+    // Kijklinks for the home stream to come (E79): not for Openbaar.
+    const kijkSlot=d.querySelector<HTMLElement>('[data-kijk-home-slot]');
+    if(kijkSlot)kijkSlot.hidden=pub;
     el('[data-off]').hidden=rec;
     el('[data-summary]').textContent=[el<HTMLSelectElement>(specific?'[name=band]':'[name=audience]').selectedOptions[0]?.textContent,txt(rec?'live.recording':'live.offShort'),txt(field('chat').checked?'live.chatOn':'live.chatOff')].join(' · ');
     start.textContent=txt(edit?'live.save':encoder&&!prepared?'live.prepare':'live.start');
@@ -179,7 +233,43 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     trial.onclick=()=>void send(true);
   }
   start.onclick=()=>void send(false);
+  const kijkSlot=d.querySelector<HTMLElement>('[data-kijk-home-slot]');
+  if(kijkSlot)wireKijk(kijkSlot,{scope:'home',id:0,title:txt('live.myCard')});
+  moderators();
   update();
+
+  // Picked moderators are saved at once, apart from the settings: a change
+  // never stops a running stream and holds from the stream's first second.
+  function moderators(){
+    const box=d.querySelector<HTMLFieldSetElement>('[data-mods]');
+    if(!box||!o.moderators)return;
+    let list=o.moderators,saving=false;
+    const out=el('[data-mod-status]');
+    const draw=()=>{
+      const aud=field('audience').value||s.audience,picked=list.filter(c=>c.picked).length;
+      el('[data-mod-list]').innerHTML=list.length?list.map(c=>{
+        const blind=rank(aud)<rank(c.sees);
+        const note=[c.band,txt(roles[c.role]||c.role),c.self?txt('live.modsYou'):'',blind?txt('live.modsCant',{audience:audience(aud)}):''].filter(Boolean).join(' · ');
+        return `<label class="bc-tick" data-mod="${c.member}"><input type="checkbox" value="${c.member}"${c.picked?' checked':''}${saving||!c.picked&&(picked>=3||blind)?' disabled':''}>
+          <span>${esc(c.name)} <small class="small">${esc(note)}</small></span></label>`;
+      }).join(''):`<p class="small">${txt('live.modsEmpty')}</p>`;
+      if(!saving)out.textContent=picked>=3?txt('live.modsFull'):picked?txt('live.modsList',{names:list.filter(c=>c.picked).map(c=>c.name).join(', ')}):txt('live.modsNone');
+    };
+    box.addEventListener('change',async ev=>{
+      ev.stopPropagation();
+      const input=ev.target as HTMLInputElement;
+      if(saving||!input.value)return;
+      const want=list.filter(c=>c.picked&&c.member!==+input.value).map(c=>c.member);
+      if(input.checked)want.push(+input.value);
+      saving=true;out.textContent=txt('live.connecting');draw();
+      const res=await api<{moderators:Candidate[]}>('PUT','/api/live/events/'+e.id+'/moderators',{members:want},true);
+      saving=false;
+      if(res.ok){list=o.moderators=res.j.moderators;draw()}
+      else{draw();out.textContent=txt(res.status===409?'live.modsFull':'live.down')}
+    });
+    field('audience').addEventListener('change',draw,{signal:session.signal});
+    draw();
+  }
 
   async function pollSignal(){
     if(!prepared||!d.open)return;
@@ -226,7 +316,8 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     busy=true;update();
     try{
       if(edit){
-        const res=await api('PUT','/api/live/events/'+e.id,settings,true);
+        const cohost=d.querySelector<HTMLSelectElement>('[name=cohost]');
+        const res=await api('PUT','/api/live/events/'+e.id,cohost?{...settings,cohost:Number(cohost.value)}:settings,true);
         if(res.ok){if(dest&&settings.enabled)next=e.id;d.close()}else msg(txt(res.status===409?'live.changed':'live.down'));
         return;
       }

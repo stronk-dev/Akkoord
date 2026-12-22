@@ -119,6 +119,9 @@ func (s *Store) pleinNotice(ctx context.Context, m Member, tier string, n *Notic
 		return p.offeredTo == m.Account && p.State == PleinOpen
 	case "assigned":
 		return p.State == PleinOpen && s.IsPleinModerator(ctx, m.Account, p.ID)
+	case "report": // pleinreports.go: while an open report waits for this moderator
+		n.Count = s.OpenPleinReports(ctx, p.ID, m.Account)
+		return n.Count > 0 && s.IsPleinModerator(ctx, m.Account, p.ID)
 	}
 	return false
 }

@@ -26,10 +26,10 @@ import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { tempoKey } from '../song/tempo.ts';
-import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
+import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, barLen, type Meter } from '../music/beat.ts';
 import { audio, outputDelay, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
-import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
+import { plan, next, fallbackNote, stopsWhole, previewOffer, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
 import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
 import { aliases, runTake, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
@@ -61,11 +61,17 @@ export interface FollowHooks {
   addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
   stageFollow(seq: number): void;
+  /** The stage's source played to its end by itself (Bladeren carries the set on). */
+  stageEnded?(): void;
 }
 
 let hooks: FollowHooks;
 let setSource: Shown | null = null;
 let stageOccurrence = '', stagePreloaded = false;
+// The set's audio runs (E34): a stage source played in this Podium run (alone,
+// or leading Samen) and was not paused by hand. Derived from playback, never
+// stored: a pause, leaving Podium or following in Samen ends it, so a stale state never starts music unasked.
+let carry = false, carryWas = false, carryMedia: Source | null = null, carryGrace = 0;
 let runSlot: P.QItem | undefined;
 let exercise: { song: number; bpm?: number } | undefined;
 const shownSource = () => {
@@ -468,7 +474,7 @@ function sync(s = shownSource()): boolean {
       if (s.song===refFor && media?.setRate) {
         const video=media.videoRates;
         media.setRate(video ? choice.rate(context,video.rates()) : rate);
-        if (dock) { drawSpeed($<HTMLSelectElement>('dkRate'),media,rate); redrawMixSheet() }
+        if (dock) { drawSpeed($<HTMLSelectElement>('dkRate'),media,rate,speedAlt(media)); redrawMixSheet() }
       }
     }
   }
@@ -587,7 +593,14 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 // When another member changes the chart, the sound desk stays with the
 // local musician. The remote sheet cannot start, seek or replace a source.
 let sessionRole='watch';
-export function sessionPlayback(role:string){sessionRole=role}
+/** This device runs its own stage: alone, or leading Samen. A follower's stage only shows the leader's turns. */
+const runsStage = () => sessionRole === 'watch' || sessionRole === 'lead';
+export function sessionPlayback(role:string){
+  const was=sessionRole; sessionRole=role;
+  if(role==='follow')carryReset();
+  // Leading with Spotify already loaded: say where the music plays, unless a note already stands.
+  if(role==='lead' && was!=='lead' && dock && media?.kind==='spotify' && $('dkNote').hidden)leadOutputNote($('dkMedia'));
+}
 
 // Joining never sends a remote player command. Only the local listener
 // can confirm a pause, and only for the source offered in the dialog.
@@ -637,6 +650,7 @@ function tick() {
   if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel(uiText('uiLiedjes.pauze')); P.tickFollow(); return }
   const waiting=transferPending();
   const t = now(), i = waiting ? -1 : mode === 'none' ? -1 : spanAt(tl, t);
+  carryTick(t);
   if (i !== cur) { cur = i; paint() }
   if(!waiting)review?.tick(t);
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
@@ -696,7 +710,7 @@ const takeDay = (t: PracticeTake) => takeDate.format(new Date(t.day + 'T12:00'))
 const takeLabel = (id: string, t: PracticeTake) => aliases[id as keyof typeof aliases] || 'Take · ' + takeDay(t);
 function takeDescription(t: PracticeTake) {
   const kind = t.kind === 'take' ? uiText('socialMsg.published') : t.kind === 'home' ? uiText('socialMsg.home') : uiText('socialMsg.chapter');
-  return [t.helping ? uiText('premfilm.join') : t.private ? 'Eigen ronde' : kind, takeDay(t), t.title || t.name,
+  return [t.helping ? uiText('premfilm.join') : t.private ? uiText('uiOpnames.eigenRonde') : kind, takeDay(t), t.title || t.name,
     fmtClock(t.start) + '–' + fmtClock(t.end)].filter(Boolean).join(' · ');
 }
 function takePicker() {
@@ -806,6 +820,7 @@ function practicePitch(shown?: PlayKey | null) {
     context: stage != null ? 'podium' : transpose != null ? 'setlist' : 'song',
     source: media.kind !== 'audio' ? media.kind : track?.kind === 'stems' ? 'stems' : recording ? 'audio' : 'local',
     setKey: canEdit ? value => { undoMatch = undefined; hooks.playerKey(value); practicePitch(shownSource()) } : undefined,
+    alt: external ? altSource() : undefined,
     matching: !!undoMatch,
     match: canEdit && external ? () => {
       if (undoMatch) leaveMatchedKey();
@@ -824,6 +839,18 @@ function practicePitch(shown?: PlayKey | null) {
     }),
   });
 }
+/** Where an embed's dead end leads (E42): the band's take of this song, else
+ *  its own uploaded track (Origineel first), else a file from this device. */
+function altSource(): { id: string; label: string; run(): void } {
+  for (const id of Object.keys(aliases)) {
+    const t = takeFor(takes, id);
+    if (t) return { id, label: takeLabel(id, t), run: () => void choose(id, true) };
+  }
+  const tr = tracks.find(x => x.kind !== 'stems') ?? tracks[0];
+  if (tr) return { id: tr.id, label: tr.label, run: () => void choose(tr.id, true) };
+  return { id: 'file', label: '', run: () => void choose('file', true) };
+}
+const speedAlt = (src: typeof media) => src?.kind === 'spotify' ? altSource() : undefined;
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
@@ -835,7 +862,7 @@ function drawPractice() {
   $('dkTakeInfo').textContent = activeTake ? takeDescription(activeTake) : '';
   $('dkPartLabel').hidden = !(activeTake?.parts_ready || readyTrack());
   $<HTMLSelectElement>('dkTakePart').value = takePart;
-  drawSpeed($<HTMLSelectElement>('dkRate'), media, rate);
+  drawSpeed($<HTMLSelectElement>('dkRate'), media, rate, speedAlt(media));
   drawRepeat(live);
   const orig = tracks.find(t => t.kind === 'original'), ob = $('dkOrig');
   ob.hidden = !orig || mediaId === orig.id;
@@ -1113,7 +1140,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
-    if(sessionRole==='lead' && src.kind==='spotify')note(esc(uiText('roomPlay.output')));
+    if(sessionRole==='lead' && src.kind==='spotify')leadOutputNote(box);
     src.videoRates?.listen(() => {
       if (!dock || media!==src) return;
       // A video can refuse a rate request. Persist only its confirmation.
@@ -1122,7 +1149,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
         if (practiceContext==='song') rate=prefs().rate('song',audioRates);
         requestedRate=undefined;
       }
-      drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport(); redrawMixSheet();
+      drawSpeed($<HTMLSelectElement>('dkRate'), src, rate, speedAlt(src)); updateTransport(); redrawMixSheet();
     });
     if (src.videoRates) {
       const initial=prefs().rate(practiceContext,src.videoRates.rates());
@@ -1159,10 +1186,10 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
     const stop = (r: Reason) => {
       if (g !== gen || !dock) return;
       if(sessionRole==='lead'){
-        unavailable(uiText(r==='premium'||r==='consent'||r==='plek'||r==='relink' ? 'roomPlay.whole' : 'roomPlay.lost'),false);
+        unavailable(uiText(stopsWhole(r) ? 'roomPlay.whole' : 'roomPlay.lost'),false);
         return;
       }
-      if (r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek') spotifyOff = r;
+      if (stopsWhole(r)) spotifyOff = r;
       spotifyLeft.set(m.url, { ways: next(ways, way, r), why: r });
       const at = now(), was = playing();
       stopAll(); wantPlay = was;
@@ -1179,10 +1206,25 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
     } catch (e) {
       why = typeof e === 'string' ? e as Reason : 'sdk';
       if(sessionRole==='lead')throw e;
-      if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') spotifyOff = why;
+      if (stopsWhole(why)) spotifyOff = why;
       ways = next(ways, way, why);
     }
   }
+}
+/**
+ * The leader's note on where the band hears the music. Via Spotify Connect it
+ * names Apparaat kiezen and its button opens that list in the dock; via the
+ * Web Playback SDK the music plays in this browser, so there is no list.
+ */
+function leadOutputNote(box: HTMLElement) {
+  const devs = () => box.querySelector<HTMLButtonElement>('[data-a=sp-devs]');
+  if (!devs()) { note(esc(uiText('roomPlay.outputHere'))); return }
+  note(`${esc(uiText('roomPlay.output'))} <button type="button" class="sm" data-a="sp-pick" aria-controls="spDevs">${icon('device')} ${uiText('spDevices.pick')}</button>`);
+  $('dkNote').querySelector('[data-a=sp-pick]')?.addEventListener('click', () => {
+    const b = devs(); // the dock redraws its line: find the button at the tap
+    if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+    expand(); draw();
+  });
 }
 /** A note in the dock with its own buttons (Spotify openen, Opnieuw, Zet Hele nummers aan). */
 function spotifyNote(html: string) {
@@ -1501,7 +1543,7 @@ function prepareEntry(s: Shown, slot?: P.QItem, start = false, first = false) {
   pendingStart = () => {
     pendingStart = undefined;
     if (s.occurrence !== shownSource()?.occurrence) return;
-    if (!slot && (!stageOpen() || sessionRole !== 'watch')) return;
+    if (!slot && (!stageOpen() || !runsStage())) return;
     const take = runTake(takes, slot);
     const chosen = picked(key);
     const source = slot ? take && specific(take)
@@ -1739,8 +1781,9 @@ function drawStage() {
 export const stageSource = () => {
   const s = hooks.shown();
   // Samen may move a screen independently of its musician's local audio.
-  // Never claim playback or load a source in response to a remote turn.
-  if (sessionRole === 'watch' && stageOpen() && full()) {
+  // Never claim playback or load a source in response to a remote turn: a
+  // follower's stage loads nothing; the leader's turns are its own (E34).
+  if (runsStage() && stageOpen() && full()) {
     if (s?.occurrence && s.stage != null && stageOccurrence !== s.occurrence) {
       stageOccurrence = s.occurrence;
       setSource = null;
@@ -1761,11 +1804,64 @@ export const stageSource = () => {
  * player may continue on the setlist, without the temporary stage shift. */
 export function leaveStageRun() {
   const entry = stageOccurrence && hooks.shown();
-  stageOccurrence = '';
-  if (sessionRole !== 'watch') return;
+  stageOccurrence = ''; carryReset();
+  if (!runsStage()) return;
   if (stagePreloaded && !playing()) closeDock();
   else if (entry && dock && !$('vSongs').matches('.active.has-song')) {
     setSource = { ...entry, stage:undefined };
   }
   stagePreloaded = false;
 }
+
+// ---------- the set's audio with Bladeren (E34) ----------
+function carryReset() { carry = false; carryWas = false; carryMedia = null; clearTimeout(carryGrace); carryGrace = 0 }
+/** Watch the stage source: playing marks the set's audio as running; its own end hands over to the stage; a pause by hand ends the run. */
+function carryTick(t: number) {
+  if (!stageOccurrence || !runsStage() || !stageOpen()) { carryWas = false; carryMedia = null; return }
+  const on = mode === 'media' && !!media && media.playing();
+  if (on) { carry = true; clearTimeout(carryGrace); carryGrace = 0 }
+  else if (carryWas && carryMedia === media && media) {
+    const d = media.duration() || 0;
+    if (d > 0 && t >= d - 0.75) { carryWas = false; carryMedia = null; setTimeout(() => hooks.stageEnded?.()); return }
+    if (!busy && !wantPlay) carry = false;
+  }
+  carryWas = on; carryMedia = media;
+}
+/** Bladeren asks before it starts the clock of the next song in its set. */
+export const stageCarrying = () => carry && runsStage() && stageOpen();
+/**
+ * The next song starts by Bladeren while the set's audio runs: start its ready
+ * source with the chosen count-in. Returns the seconds until the music starts
+ * (the sheet's clock starts then), or -1 when nothing starts now. A missing
+ * source, or one still loading after a short grace, is said once; the sheet
+ * never waits for it.
+ */
+export function stageCarry(say: (why: 'missing' | 'late') => void): number {
+  if (!stageCarrying() || !hooks.shown()) return -1;
+  clearTimeout(carryGrace); carryGrace = 0;
+  if (playing() || busy) return -1;
+  if (carryReady()) { void play(); return countOn ? barLen(bpm, meter) : 0 }
+  // A manual clock or the click alone plays nothing here; no source at all says so too.
+  if (mode === 'metro' || (mode === 'media' && media && !media.synced) || (!pendingStart && !mediaId)) { say('missing'); return -1 }
+  // Still loading: it may join within the grace (its count-in, then it leads
+  // the sheet); after that it waits for a tap, never starting mid-song.
+  const occurrence = stageOccurrence, until = performance.now() + CARRY_GRACE * 1000;
+  const poll = () => {
+    carryGrace = 0;
+    if (occurrence !== stageOccurrence || !carry || playing() || busy) return;
+    if (carryReady()) { void play(); return }
+    if (performance.now() < until) { carryGrace = window.setTimeout(poll, 100); return }
+    say(!pendingStart && !mediaId ? 'missing' : 'late');
+  };
+  carryGrace = window.setTimeout(poll, 100);
+  return -1;
+}
+/** The prepared source can start at once: chosen, on a real clock, and for a recording its first data loaded. */
+function carryReady() {
+  if (mode !== 'media' || !media?.synced) return false;
+  if (media.kind !== 'audio') return true;
+  const el = document.getElementById('plAudio') as HTMLAudioElement | null;
+  return !!el && el.readyState >= 2;
+}
+/** How long a loading source may still join the song it belongs to. */
+const CARRY_GRACE = 3;

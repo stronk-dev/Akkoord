@@ -220,7 +220,7 @@ func (s *server) destPass(ctx context.Context, kind, dest string) {
 	if snaps, err := s.st.DBBackups(ctx, dest); err == nil && len(snaps) > 0 {
 		last = snaps[0].At
 	}
-	if now-last >= int64(p.IntervalMin)*60 && (!failed || now-attempt >= 120) {
+	if now-last >= int64(p.IntervalMin)*60 && (!failed || now-attempt >= backupRetry) {
 		s.destKick(kind)
 		return
 	}

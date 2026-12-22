@@ -21,7 +21,7 @@
 // At 1440 and 390 (E2E_SHOTS for screenshots); on phones Vandaag is the first bottom tab.
 // usage: node test/e2e/vandaag.mjs <baseURL> <newWolven> <newKoperkapel> <directW1> <directW2> <directK1> <directK2> <bin> <db>
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 const [BASE, NEW_W, NEW_K, DW1, DW2, DK1, DK2, BIN, DB] = process.argv.slice(2);
@@ -350,8 +350,21 @@ try {
   check(await J.ev(`return !document.getElementById('vToday').textContent.includes('zon zakt')&&!document.querySelector('[data-switch=de-wolven][data-vote],#jdDecide [data-switch=de-wolven]')`), 'mixed: nothing of De Wolven an aanhang may not see');
   await both(J, 'mixed', '#tStraks');
 
-  // ---- role lines: admin and bemiddelaar, only when something waits ----
+  // ---- role lines: admin always (E57), bemiddelaar only when something waits ----
   cli('grant', '-account', acct('Kees'));
+  writeFileSync(DB + '.stamp', ''); // a fresh backup (runner: -backup-stamp), so nothing waits for the admin
+  await K.go('/b/koperkapel/'); await ready(K);
+  check(await K.until(`const r=document.querySelector('#wBeheer .troles [data-role=admin]');return !!r&&r.dataset.calm==='1'&&r.textContent.includes('Niets wacht op je')&&r.getAttribute('href').endsWith('/beheer')`, 9000),
+    'admin: the Beheer tile stays on a quiet day and says nothing waits', await K.ev(`return document.getElementById('wBeheer')?.textContent||'no tile'`));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await K.size(w, h); await sleep(250);
+    const fit = await K.ev(`const t=document.getElementById('wBeheer');if(!t)return null;const r=t.getBoundingClientRect(),a=t.querySelector('[data-role=admin]').getBoundingClientRect();return {w:r.width,right:r.right,vw:innerWidth,rowH:a.height,rowRight:a.right}`);
+    check(!!fit && fit.w > 0 && fit.right <= fit.vw + 1 && fit.rowRight <= fit.vw + 1 && fit.rowH >= 44, `admin: the quiet Beheer tile fits at ${w}, its row a 44 px target`, fit);
+    if (SHOTS) await K.shot(`${SHOTS}/vandaag-admin-calm-${w}.png`);
+  }
+  await K.size(1440, 900);
+  await K.click('#wBeheer [data-role=admin]');
+  check(await K.until(`return document.getElementById('vAdmin')?.classList.contains('active')||!!document.querySelector('#reauth,dialog[open]')`, 9000), 'admin: the tile opens Beheer in one tap');
   check((await call(V, 'POST', '/api/b/de-wolven/problems', { note: 'De speler stopt' })).status === 200, 'setup: a problem report');
   await K.go('/');
   await K.go('/b/koperkapel/'); await ready(K);

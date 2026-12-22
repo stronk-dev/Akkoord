@@ -79,3 +79,55 @@ export function staleWorkKeys(keys:string[], area:'work'|'practise', owners?:Set
   const scope=prefix+(slug?slug+'.':'');
   return keys.filter(k=>k.startsWith(scope)&&!owners?.has(k.slice(prefix.length)));
 }
+
+export type SyncReply = { ok:boolean; status:number; j?:any };
+/** How a replay ended: done (queue empty), retry (offline or a server error),
+ * conflict (the first edit needs the member), forget (no longer a member here:
+ * drop the whole queue), full (local storage refused the shorter queue), abort
+ * (the member or band changed meanwhile). */
+export interface Replay { stop:'done'|'retry'|'conflict'|'forget'|'full'|'abort'; last:WorkItem|true|null; gone:{token:string;kind:'song'|'sheet'}[] }
+
+/** Drop the first edit and every later edit that only makes sense after it:
+ * edits on the item an offline add would have created, and its place in an order. */
+export function dropFirst(queue:PendingWork[]) {
+  const [first]=queue.splice(0,1);
+  if(first?.edit.action!=='add')return first;
+  const local=first.local;
+  for(let i=queue.length-1;i>=0;i--) {
+    const e=queue[i].edit;
+    if(e.id===local)queue.splice(i,1);
+    else {
+      if(e.ids)e.ids=e.ids.filter(n=>n!==local);
+      if(e.before_ids)e.before_ids=e.before_ids.filter(n=>n!==local);
+    }
+  }
+  return first;
+}
+
+/** Replay the queue in order. A plain 404 means the song or sheet is no longer
+ * in the band (deleted, or the edit came from another band's page): that edit can
+ * never succeed, so it is dropped with its dependants and the rest goes on. */
+export async function replayWork(queue:PendingWork[], send:(e:WorkEdit)=>Promise<SyncReply>,
+  alive:()=>boolean, persist:(q:PendingWork[])=>boolean):Promise<Replay> {
+  const out:Replay={stop:'done',last:null,gone:[]};
+  while(queue.length){
+    if(!alive())return {...out,stop:'abort'};
+    const op=queue[0];
+    const r=await send(op.edit);
+    if(!alive())return {...out,stop:'abort'};
+    if(r.ok){
+      queue.shift();
+      out.last=r.j?.item??true;
+      if(op.edit.action==='add'&&r.j?.item)replaceLocal(queue,op.local,r.j.item.id);
+    } else if(r.status===404&&r.j?.band!==false){
+      dropFirst(queue);
+      out.gone.push({token:op.edit.token,kind:op.edit.source?.sheet?'sheet':'song'});
+    } else {
+      if(r.status===0||r.status>=500)return {...out,stop:'retry'};
+      if(r.status===401||r.status===403||r.status===404)return {...out,stop:'forget'};
+      return {...out,stop:'conflict'};
+    }
+    if(!persist(queue))return {...out,stop:'full'};
+  }
+  return out;
+}

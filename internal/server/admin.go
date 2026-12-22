@@ -38,6 +38,8 @@ import (
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
 //	PUT    /api/admin/pleinen/{id}/owner {band}      another band runs it (a plein without a moderator)
+//	POST   /api/admin/pleinen/starter {moderator, pleinen} the first day's set of instrument and topic pleinen
+//	PUT    /api/admin/pleinen/{id}/moderators {members}  the roster; the Café's only here, zero to five (pleinreports.go)
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
@@ -47,6 +49,7 @@ import (
 //	GET/PUT/POST /api/admin/version-check {on}  the optional version check, off by default (versioncheck.go)
 //	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
 //	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
+//	PUT    /api/admin/public-house   {name, intro}  the place's name and intro on the public pages (publichouse.go)
 //	GET    /api/admin/lifecycle, PUT/DELETE /api/admin/shutdown, GET /api/admin/settings-export,
 //	POST   /api/admin/handover {to}            stopping the server and handing it over (shutdown.go)
 //
@@ -64,7 +67,7 @@ var adminRoutes = []string{
 	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", "POST /api/admin/catalogue/retry", // cataloguework.go
 	"GET /api/admin/song-lookup", "PUT /api/admin/song-lookup", "POST /api/admin/network-check", // netcheck.go
 	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
-	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
+	"GET /api/admin", "GET /api/admin/badge", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
@@ -77,7 +80,8 @@ var adminRoutes = []string{
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
-	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner",
+	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner", "PUT /api/admin/pleinen/{id}/moderators",
+	"POST /api/admin/pleinen/starter", // pleinstarter.go
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
@@ -85,11 +89,16 @@ var adminRoutes = []string{
 	"PUT /api/admin/push",            // push.go
 	"PUT /api/admin/public-discover", // publicdiscover.go
 	"PUT /api/admin/public-agenda",   // publicagenda.go
+	"PUT /api/admin/public-house",    // publichouse.go
 	// shutdown.go
 	"GET /api/admin/lifecycle", "PUT /api/admin/shutdown", "DELETE /api/admin/shutdown", "GET /api/admin/settings-export", "POST /api/admin/handover",
 	// machines.go
 	"GET /api/admin/machines", "GET /api/admin/machines/overview", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
+	"GET /api/admin/machines/reach", "GET /api/admin/machine-checks/{check}", // machinereach.go
+	"PUT /api/admin/machines/advertise", // machineadvertise.go
 	"GET /api/admin/video-placement", "PUT /api/admin/video-placement", "PUT /api/admin/machines/{id}/status-account", "PUT /api/admin/machines/{id}/folders", "PUT /api/admin/machines/{id}/duties", "PUT /api/admin/machines/{id}/recordings", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
+	// machinereplace.go
+	"PUT /api/admin/machines/{id}/replace", "DELETE /api/admin/machines/{id}/replace", "POST /api/admin/machines/{id}/replace/retry", "POST /api/admin/machines/{id}/replace/cleanup",
 	// versioncheck.go
 	"GET /api/admin/version-check", "PUT /api/admin/version-check", "POST /api/admin/version-check",
 	// backup.go
@@ -135,18 +144,24 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
 		"POST /api/admin/pleinen/{id}/archive": s.archiveRegion, "PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
+		"POST /api/admin/pleinen/starter": s.adminStarterPleinen, // the first day's set (pleinstarter.go)
+		"PUT /api/admin/pleinen/{id}/moderators": s.adminPleinModerators,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
 		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
 		"PUT /api/admin/public-discover": s.adminPublicDiscover,
 		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/public-house":    s.adminPublicHouse,   // the place's name and intro (publichouse.go)
 		"PUT /api/admin/release-covers":  s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		"PUT /api/admin/secret-links":    s.adminSecretCaps,
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
+		"GET /api/admin/machines/reach": s.adminMachinesReach, "GET /api/admin/machine-checks/{check}": s.adminMachineCodeCheck, "PUT /api/admin/machines/advertise": s.adminMachineAdvertise,
 		"GET /api/admin/video-placement": s.adminVideoPlacement, "PUT /api/admin/video-placement": s.adminVideoPlacement,
 		"PUT /api/admin/machines/{id}/status-account": s.adminMachineReader, "PUT /api/admin/machines/{id}/folders": s.adminMachineFolder, "PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "PUT /api/admin/machines/{id}/recordings": s.adminMachineRecordings, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
+		// Vervangen door (machinereplace.go).
+		"PUT /api/admin/machines/{id}/replace": s.adminReplaceMachine, "DELETE /api/admin/machines/{id}/replace": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/retry": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/cleanup": s.adminReplaceMachine,
 	}
 	// The optional version check, off by default (versioncheck.go).
 	for _, m := range []string{"GET", "PUT", "POST"} {
@@ -169,6 +184,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}
+	mux.Handle("GET /api/admin/badge", s.adminGate(s.adminBadge, false)) // on every page: no fresh sign-in
 	mux.Handle("POST /api/account/admin-claim", s.auth(limits.limit(s.adminClaim)))
 	mux.Handle("POST /api/account/admin-offer", s.auth(s.adminOffer))
 }
@@ -203,13 +219,18 @@ func (s *server) adminPage(w http.ResponseWriter, r *http.Request) {
 // An admin in no band skips the band gate (auth refuses an account in no
 // band everything but Ik): the request runs as the account, with no member
 // and no band, and still needs the fresh sign-in. Band routes keep refusing it.
-func (s *server) adminOnly(h http.HandlerFunc) http.Handler {
+func (s *server) adminOnly(h http.HandlerFunc) http.Handler { return s.adminGate(h, true) }
+
+// adminGate is adminOnly; fresh=false skips the fresh sign-in, only for the
+// header badge's count (adminBadge), which says no more than the admin's
+// own notices.
+func (s *server) adminGate(h http.HandlerFunc, fresh bool) http.Handler {
 	gate := func(w http.ResponseWriter, r *http.Request) {
 		if !s.st.IsAdmin(r.Context(), member(r).Account) { // revoked meanwhile
 			http.NotFound(w, r)
 			return
 		}
-		if !s.st.FreshStrict(r.Context(), member(r).Account, sessionToken(r)) {
+		if fresh && !s.st.FreshStrict(r.Context(), member(r).Account, sessionToken(r)) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "confirm it is you first", "reauth": true})
 			return
 		}
@@ -297,7 +318,28 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
 		"shutdown": s.st.ShutdownPlan(r.Context()), // the nudge and a planned stop on Overzicht (shutdown.go)
-		"advanced": s.advanced(r)})
+		"advanced": s.advanced(r), "public": s.publicFacts(r)})
+}
+
+// publicFacts: what anyone can see on this server and who moderates, for
+// the one line under Basis (admindashboard.ts). Each surface as the server
+// serves it now (the same switches as the privacy page's modules); the
+// Café's moderators by name (none: beheer).
+func (s *server) publicFacts(r *http.Request) map[string]any {
+	ctx := r.Context()
+	cafe := []string{}
+	if p, err := s.st.Cafe(ctx); err == nil {
+		for _, m := range p.Moderators {
+			cafe = append(cafe, m.Name)
+		}
+	}
+	return map[string]any{
+		"pages":    !s.publicOff,
+		"agenda":   !s.publicOff && !s.st.PublicAgendaOff(ctx),
+		"discover": !s.publicOff && s.st.PublicDiscoverOn(ctx),
+		"musician": !s.publicOff && s.st.MusicianPagesOn(ctx),
+		"cafe":     cafe,
+	}
 }
 
 // advanced says which infrastructure beyond one box the operator set up:
@@ -315,6 +357,26 @@ func (s *server) advanced(r *http.Request) map[string]bool {
 		"machines": len(s.machineAddrs) > 0 || linked || s.remote != nil || s.catRemote != nil,
 		"video":    s.fw.endpoint != "" || fc.Endpoint != "",
 	}
+}
+
+// adminBadge: the number on the header's Beheer button, the sum of what
+// Overzicht's "Vraagt de server iets van mij?" lists (admindashboard.ts
+// tasks): queues by their count, each condition as one. Only the count; the
+// overview behind it needs a fresh sign-in.
+func (s *server) adminBadge(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	c, err := s.st.AdminCounts(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	n := c.Requests + c.Reports + c.Held + c.Problems + c.Failed + s.st.OpenPlanRequests(ctx)
+	b := s.backupTruth(ctx).need()
+	if b == "stale" || b == "none" {
+		n++
+	}
+	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx))
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {

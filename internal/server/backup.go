@@ -61,6 +61,32 @@ var (
 	errBackupRestored = errors.New("restored")
 )
 
+// backupRetry: seconds before a failed backup is tried again;
+// backupLinkRetry: when the machine's link dropped during the attempt.
+const (
+	backupRetry     = 120
+	backupLinkRetry = 10
+)
+
+// backupDutiesChanged: the duties changed, so the machine's lanes restart.
+// A failure before the change says nothing about the new placement: the
+// next pass tries again at once instead of after backupRetry.
+func (s *server) backupDutiesChanged() {
+	b := s.backups
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	if r := b.run(kindMachine); !r.running && r.lastErr != "" {
+		r.lastAttempt = 0
+	}
+	b.mu.Unlock()
+	select {
+	case b.kick <- struct{}{}:
+	default:
+	}
+}
+
 // backupTick: how often the loop looks whether a backup is due.
 // It also picks up CLI requests, so keep it short (one small query).
 var backupTick = 5 * time.Second
@@ -197,7 +223,13 @@ func (s *server) backupPass(ctx context.Context) {
 		var detail string
 		switch req.Kind {
 		case "run":
-			detail, err = s.destNow(ctx, kindMachine)
+			// A run request without a snapshot is `akkoord admin backup run`
+			// (the machine); "before-update" is the Compose helper's.
+			if req.Snapshot == BeforeUpdate {
+				detail, err = s.backupBeforeUpdate(ctx)
+			} else {
+				detail, err = s.destNow(ctx, kindMachine)
+			}
 		case "fetch":
 			detail, err = s.backupFetch(ctx, req.Snapshot)
 		}
@@ -231,7 +263,9 @@ func (s *server) backupPass(ctx context.Context) {
 	}
 	b := s.backups
 	b.mu.Lock()
-	if r := b.run(kindMachine); r.lastErr == errBackupOffline.Error() || r.lastErr == errBackupNoMachine.Error() {
+	// Reachable again: an attempt the link cut off is tried again after a
+	// few seconds, not after a failure's backupRetry.
+	if r := b.run(kindMachine); (r.lastErr == errBackupOffline.Error() || r.lastErr == errBackupNoMachine.Error()) && s.now().Unix()-r.lastAttempt >= backupLinkRetry {
 		r.lastErr = ""
 	}
 	b.mu.Unlock()
@@ -378,6 +412,9 @@ type backupStatus struct {
 	Recovery recoveryStatus `json:"recovery"`
 	// Own: the operator's own backup job (-backup-stamp) is set.
 	Own bool `json:"own,omitempty"`
+	// LeftBehind: what Vervangen door could not take along to this machine
+	// (machinereplace.go), named until the next move.
+	LeftBehind *leftBehind `json:"left_behind,omitempty"`
 }
 
 // backupClasses: the live folders this server backs up.
@@ -405,7 +442,11 @@ func (s *server) backupState(ctx context.Context) backupStatus {
 	if id == "" || s.backups == nil {
 		return out
 	}
-	out.Configured, out.Machine, out.Name = true, id, s.machineNames(ctx)[id]
+	names := s.machineNames(ctx)
+	out.Configured, out.Machine, out.Name = true, id, names[id]
+	if lb, err := s.st.BackupsLeftBehind(ctx, id); err == nil && lb != nil {
+		out.LeftBehind = &leftBehind{LeftBehind: *lb, FromName: names[lb.From]}
+	}
 	if h := s.machines.hub(id); h != nil && h.HasBackups() {
 		out.Connected = true
 		out.Free = h.Status().BackupFree
@@ -443,6 +484,12 @@ func (s *server) backupState(ctx context.Context) backupStatus {
 	}
 	out.Stale = s.now().Unix()-out.Good > out.StaleAfter
 	return out
+}
+
+// leftBehind names the machine the backups came from.
+type leftBehind struct {
+	store.LeftBehind
+	FromName string `json:"from_name"`
 }
 
 func (s *server) adminBackups(w http.ResponseWriter, r *http.Request) {
@@ -521,4 +568,21 @@ func (s *server) adminBackupPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminChanged()
 	writeJSON(w, http.StatusOK, s.backupState(r.Context()))
+}
+
+// BeforeUpdate marks the run request of `akkoord admin backup before-update`.
+const BeforeUpdate = "before-update"
+
+// backupBeforeUpdate takes the backup the Compose helper asks for right
+// before it switches the app to another release: to the folder on this
+// server when one is set, else to the machine with the backups duty. Without
+// either there is no backup, and the helper does not update.
+func (s *server) backupBeforeUpdate(ctx context.Context) (string, error) {
+	if s.st.BackupFolder(ctx).Path != "" {
+		return s.destNow(ctx, kindFolder)
+	}
+	if s.classHolder("backups") != "" {
+		return s.destNow(ctx, kindMachine)
+	}
+	return "", errors.New("no_backup")
 }

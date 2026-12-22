@@ -18,6 +18,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/recovery"
 	"github.com/stronk-dev/akkoord/internal/restore"
+	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -54,6 +55,9 @@ const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder o
                                 restored by your own means); a file already there with other contents
                                 stops it
 
+  before-update -data PATH [-wait 10m]
+                                take a backup now, to the folder or else the machine (the running server
+                                makes it); the Compose update helper runs this before it switches
   list -data PATH               the snapshots on that machine, newest first
   run -data PATH [-wait 10m]    take a backup now (the running server ships it)
   restore -data PATH -to DIR [-snapshot KEY] [-key PATH] [-wait 10m]
@@ -164,6 +168,13 @@ func adminBackup(args []string) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\n", r.Key, time.Unix(r.At, 0).Format("2006-01-02 15:04:05"), mib(r.Bytes), mib(r.DBBytes), r.Schema)
 		}
 		return tw.Flush()
+	case "before-update":
+		r, err := request(ctx, st, "run", server.BeforeUpdate, *wait)
+		if err != nil {
+			return err
+		}
+		fmt.Println("backup made:", r.Detail)
+		return nil
 	case "run":
 		if holder == "" {
 			return errors.New("no machine has the duty class:backups (Beheer → Machines)")
@@ -247,7 +258,7 @@ func request(ctx context.Context, st *store.Store, kind, snapshot string, wait t
 			return r, fmt.Errorf("the server could not do it: %s", r.Detail)
 		}
 	}
-	return store.BackupRequest{}, errors.New("no answer: is the server running with -machines-listen?")
+	return store.BackupRequest{}, errors.New("no answer: is the server running?")
 }
 
 // restoreBackup opens a sealed file into dir and verifies it.

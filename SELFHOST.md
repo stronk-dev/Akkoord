@@ -325,7 +325,7 @@ Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdow
 
 ## Upgrades and migrations
 
-For operator-managed installations see [verified upgrades](deploy/UPDATES.md) ([Uitgebreid](#verified-upgrades)). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
+On one box with Docker Compose, update from Beheer with the [update helper](#updating-from-beheer-on-one-box). For operator-managed installations see [verified upgrades](deploy/UPDATES.md) ([Uitgebreid](#verified-upgrades)). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
 
 ```sh
 git pull
@@ -341,11 +341,46 @@ bin/akkoord -check-migrations -data /var/lib/akkoord/akkoord.db   # rehearses on
 
 ### Admin notes
 
-Every release carries a short note for the people who run a server, written for someone who is not a developer: what changes for the server and what you have to do, if anything. It is built into the binary, so every server shows it without asking anyone: Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the running version (the release tag, as `/healthz`), its note and the notes of earlier versions, in your language (English, then Dutch, when it was not written in yours). Two markers stand out: **Actie nodig** (do something before or after updating) and **Beveiliging** (the version fixes a security problem); Overzicht in Beheer links to a marked note. If you skip versions when you update, read the notes in between too: the list counts the marked ones.
+Every release carries a short note for the people who run a server, written for someone who is not a developer: what changes for the server and what you have to do, if anything. It is built into the binary, so every server shows it without asking anyone: Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the running version (the release tag, as `/healthz`), its note and the notes of earlier versions, in your language (English, then Dutch, when it was not written in yours). Two markers stand out: **Actie nodig** (do something before or after updating) and **Beveiliging** (the version fixes a security problem); Beheer → Overzicht (`/beheer?tab=overzicht`) links to a marked note. If you skip versions when you update, read the notes in between too: the list counts the marked ones.
 
 - Versions from before the notes existed say that no note was written for them.
 - A build that is not a release (from a branch, or between tags) shows the note collecting for the next release, or says none is ready.
 - The notes live in [internal/version/adminnotes.md](internal/version/adminnotes.md); `make release` refuses a version without a Dutch note.
+
+### Updating from Beheer on one box
+
+On one box with Docker Compose an optional helper service updates Akkoord when you say so in Beheer, without a second computer. It never looks for a new version by itself: it fetches only the version the designated admin types in Beheer, or the one you pin on the server. Uncomment the `updater` service in [compose.yaml](compose.yaml):
+
+```yaml
+  updater:
+    image: ghcr.io/stronk-dev/akkoord:latest   # the same image as akkoord
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/akkoord", "updater"]
+    user: "0:0"                                # the Docker socket belongs to root
+    environment:
+      AKKOORD_UPDATE_PIN: ${AKKOORD_UPDATE_PIN:-}   # optional: offer this version, e.g. v2027.01.15
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - akkoord-data:/data
+    healthcheck:
+      disable: true
+    depends_on:
+      - akkoord
+```
+
+The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides. When the server has one admin, that admin taps *Ik beslis over updates* in Beheer once the helper runs (after confirming it is them; the audit log records it). With more than one admin, choose on the server (find the number with `akkoord admin list -admins`):
+
+```sh
+docker compose up -d
+echo '{"account":1}' | docker compose exec -T akkoord akkoord admin update designate -data /data/akkoord.db
+```
+
+1. Set up a backup first: the backup folder on this server (Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) or a backups machine. Without one the helper does not update.
+2. In Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), the designated admin types the version (as on the releases page, `vYYYY.MM.DD`) and taps *Ophalen*. The helper fetches that tag from the image repository your compose file uses, in the same flavour (full or slim), checks the image really is that version, and offers it with the admin notes of every version since the running one. Nothing is installed yet. An older version is refused: the database cannot go back.
+3. *Deze versie goedkeuren* (or automatic approval, opt-in in the same card) lets the helper switch in the maintenance window when nobody is rehearsing, recording or uploading and no gig is near: it makes a backup, stops the app, keeps a copy of the stopped database next to it (`update-rollback/` in the data volume), starts the new version with the same settings, volumes, ports and networks, and waits up to three minutes for its health check.
+4. If the new version does not come up healthy, the helper puts the previous container and the database copy back; Beheer says so and offers *Opnieuw proberen*. If the helper itself was stopped halfway, it puts the previous version back when it starts again.
+
+When your compose file uses `:latest` or `:slim`, the helper points that tag at the new image, so a later `docker compose up -d` keeps it. When it names a fixed version, Beheer shows the image to put in the file. Pinning (`AKKOORD_UPDATE_PIN`) offers that version as soon as it is newer than the running one; together with automatic approval the box updates itself in the window to exactly the version you pinned, and to nothing else. `docker compose logs updater` shows what it did. Do not combine the helper with the [verified upgrades](deploy/UPDATES.md) of a management host on the same installation.
 
 ### The optional version check
 
@@ -368,7 +403,8 @@ Everything below is optional. Akkoord works fully without it. In Beheer the modu
 
 | Flag | Default | What it does |
 |---|---|---|
-| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
+| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`; a machine on another network over a LAN, WireGuard or Tailscale: [On another network](deploy/machine/README.md#on-another-network)). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
+| `-machines-advertise` | `$AKKOORD_MACHINES_ADVERTISE`, off | The address machines dial when it is not the listener's own: an app in Docker behind a port published on a private host address (comma-separated ip[:port]; a bare ip takes the listener's port; the same limits as `-machines-listen`). Join codes and the listener certificate carry it. Fixes Beheer → Machines (`/beheer?tab=machines`), *Adres voor machines*. [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host). |
 | `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
 | `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-s3-endpoint`, `-s3-bucket`, `-s3-region` | `$AKKOORD_S3_ENDPOINT`, `$AKKOORD_S3_BUCKET`, `$AKKOORD_S3_REGION`, off | A private S3-compatible bucket for recording originals ([S3](#s3-compatible-storage)). |
@@ -409,7 +445,7 @@ S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machi
 
 ## Optional recordings on a machine
 
-An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
+An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. Machine toevoegen in Beheer → Machines (`/beheer?tab=machines`) shows a `docker run` line for the machine image (`ghcr.io/stronk-dev/akkoord-machine`, `:cuda` for an NVIDIA host) or a download of the static binary; no checkout is needed. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
 
 The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The machine has no visibility into playback permissions. Giving the duty leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
 
@@ -467,6 +503,10 @@ Stop if the replica is missing or the restore fails. Verify the restored databas
 `litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
 
 Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
+
+#### Linking machines to an app in Docker
+
+The [machine listener](deploy/machine/README.md) binds the container's own address. For a machine container on the same host, give the app a fixed address on the compose network and listen there. For a machine on another host, publish the listener's port on a private address of the Docker host (LAN, WireGuard or tailnet IPv6; never `0.0.0.0` or a public address) and set that address as the **address for machines**, in Beheer → Machines (`/beheer?tab=machines`) or with `AKKOORD_MACHINES_ADVERTISE`; join codes and the listener certificate then carry it. `network_mode: host` is not needed. The commented `AKKOORD_MACHINES_*` lines in compose.yaml and [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host) show both.
 
 ## Optional Frameworks connection
 

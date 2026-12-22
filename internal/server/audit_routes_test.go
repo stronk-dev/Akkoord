@@ -29,6 +29,15 @@ type auditRoute struct {
 
 func (r auditRoute) key() string { return r.Method + " " + r.Pattern }
 
+// auditRelationRoutes: routes whose {id} names another band or account, a
+// relation the caller owns (a block), not an object of a band. Unblocking an
+// absent block is idempotent, so 204 for any id is by design (batch 68 notes),
+// not a cross-band answer.
+var auditRelationRoutes = map[string]bool{
+	"DELETE /api/blocks/{id}":         true,
+	"DELETE /api/me/live-blocks/{id}": true,
+}
+
 var auditPatternRE = regexp.MustCompile(`^(GET|POST|PUT|DELETE|PATCH|HEAD) (/\S*)$`)
 
 // auditCandidates parses the non-test Go files of this package.

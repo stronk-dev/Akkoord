@@ -824,7 +824,7 @@ const CSS = `
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .vc .vc-b{border:0;background:none;color:var(--mut)}#recMini .vc .vc-b:hover{color:var(--ink)}
-#recMini a.rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+#recMini a.rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--accent-text);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
 #recMini .rmp{display:block;white-space:nowrap;overflow:hidden}#recMini .rmp .tpills{flex-wrap:nowrap;margin-top:1px}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
 
 @media (max-width:700px){#recMini{right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}

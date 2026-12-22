@@ -110,7 +110,7 @@ func TestEventStateMachine(t *testing.T) {
 	a.do("POST", "/api/planner/events", map[string]any{"day": "2027-03-20", "part": "avond", "kind": "optreden", "state": "optie"}, &o)
 	var vs store.Event
 	a.do("POST", "/api/planner/events", map[string]any{"day": "2027-03-21", "part": "avond", "kind": "optreden", "state": "voorstel"}, &vs)
-	cal := ics("De Wolven", "h", mustEvents(t, st, ws), time.Now())
+	cal := ics("De Wolven", "h", mustEvents(t, st, ws), nil)
 	if strings.Contains(cal, "event-"+itoa(vs.ID)+"@") || !strings.Contains(cal, "STATUS:TENTATIVE") || !strings.Contains(cal, "STATUS:CANCELLED") || !strings.Contains(cal, "Optreden (avond) (optie)") {
 		t.Fatalf("ics:\n%s", cal)
 	}

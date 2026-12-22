@@ -27,7 +27,7 @@ import (
 //
 // Admins (/beheer, admin.go's rules):
 //
-//	GET /api/admin/about                the settings plus the defaults
+//	GET /api/admin/about                the settings plus the defaults, and the place's name and intro (house)
 //	PUT /api/admin/about  {operator_name, operator_contact, support_mode, support_links, shutdown_terms}
 //	PUT /api/admin/notice {message, until}   until: unix seconds, 0 = until taken away
 
@@ -115,6 +115,8 @@ func (s *server) getAbout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": version.Version, "source": version.Source, "operator": op, "landing_scat": landingScat,
 		"support": a.Support(), "support_custom": a.SupportMode == store.SupportCustom, "shutdown": a.Shutdown(), "catalog": idx != nil, "contributors": contributors(),
+		"mediator": s.st.HasMediator(r.Context()), // /avond takes requests; otherwise it leads to the bands (E59)
+		"public":   s.publicAbout(r),              // the place's name and which public pages are on (publichouse.go)
 	})
 }
 
@@ -167,7 +169,7 @@ func (s *server) adminAbout(w http.ResponseWriter, r *http.Request) {
 		a.ShutdownTerms = store.DefaultShutdown
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"about": a, "default_support": store.DefaultSupport,
-		"default_shutdown": store.DefaultShutdown, "notice": s.st.Broadcast(r.Context())})
+		"default_shutdown": store.DefaultShutdown, "notice": s.st.Broadcast(r.Context()), "house": s.st.PublicHouse(r.Context())})
 }
 
 func (s *server) adminPutAbout(w http.ResponseWriter, r *http.Request) {

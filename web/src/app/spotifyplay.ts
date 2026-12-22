@@ -11,7 +11,16 @@ import { t as uiText } from './i18n.ts';
 export type Way = 'sdk' | 'connect' | 'embed';
 export type DevicePref = 'auto' | 'browser' | 'app';
 /** Why a way stopped: the server's error keys, the SDK's error events, or a load failure. */
-export type Reason = 'premium' | 'consent' | 'relink' | 'plek' | 'device' | 'quota' | 'down' | 'sdk' | 'unknown';
+export type Reason = 'premium' | 'consent' | 'relink' | 'plek' | 'refused' | 'owner' | 'device' | 'quota' | 'down' | 'sdk' | 'unknown';
+
+/**
+ * Reasons that stop every whole-song way at once: no Premium, no consent, no
+ * link, or Spotify refusing this account (off the app's user list, a bare
+ * refusal, the app owner without Premium). Only the administrator or the
+ * member can change those; trying the next way would fail the same.
+ */
+export const stopsWhole = (r: Reason | null | undefined): boolean =>
+  r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek' || r === 'refused' || r === 'owner';
 
 export interface PlayCtx {
   /** The member's Spotify is linked (app.me.spotify === 'linked'). */
@@ -43,7 +52,7 @@ export function plan(c: PlayCtx): Way[] {
 export function next(ways: Way[], way: Way, reason: Reason): Way[] {
   if (reason === 'device' && way === 'connect') return ways;
   const rest = ways.slice(ways.indexOf(way) + 1);
-  if (reason === 'premium' || reason === 'consent' || reason === 'relink' || reason === 'plek') return rest.filter(w => w === 'embed');
+  if (stopsWhole(reason)) return rest.filter(w => w === 'embed');
   return rest.length ? rest : ['embed'];
 }
 
@@ -54,6 +63,8 @@ export function fallbackNote(reason: Reason): string {
     case 'consent': return uiText('uiOpnames.akkoordMagJeSpotifySpeler');
     case 'relink': return uiText('uiOpnames.jeSpotifyKoppelingIsVerlopen2');
     case 'plek': return uiText('uiOpnames.jeSpotifyAccountStaatNog');
+    case 'refused': return uiText('spotifyWhy.refusedNow') + ' ' + uiText('spotifyWhy.fragment');
+    case 'owner': return uiText('spotifyWhy.ownerNow') + ' ' + uiText('spotifyWhy.fragment');
     case 'quota': return uiText('uiOpnames.spotifyRemtDezeServerEven2');
     default: return uiText('uiOpnames.spotifySpeeltHierNuGeen');
   }
@@ -69,7 +80,7 @@ export function viaLine(way: Way, device = ''): string {
 /** A server answer's error key, as a Reason. */
 export function reasonOf(j: unknown, status: number): Reason {
   const o = (j ?? {}) as Record<string, unknown>;
-  for (const k of ['premium', 'consent', 'relink', 'plek', 'device', 'quota'] as const) if (o[k]) return k;
+  for (const k of ['premium', 'consent', 'relink', 'plek', 'refused', 'owner', 'device', 'quota'] as const) if (o[k]) return k;
   return status === 0 ? 'down' : 'unknown';
 }
 
@@ -109,4 +120,32 @@ export class Interp {
  * A matching name cannot prove which physical speaker is audible. */
 export function lostOutput(track:string, device:string, poll:{active:boolean;track?:string;device?:string}){
   return !poll.active || !!poll.track && poll.track!==track || !!device && device!==poll.device;
+}
+
+/** One of the member's open Spotify apps, as GET /api/spotify/player/devices lists it (live, never stored). */
+export interface SpDevice { id: string; name: string; type: string; active: boolean; restricted: boolean }
+export type DeviceKind = 'computer' | 'smartphone' | 'tablet' | 'speaker' | 'tv' | 'other';
+
+/** Spotify's device type, as the few kinds the picker names. */
+export function deviceKind(type: string): DeviceKind {
+  const t = type.toLowerCase();
+  if (t === 'computer' || t === 'smartphone' || t === 'tablet' || t === 'speaker') return t;
+  if (t === 'tv' || t === 'stb' || t === 'castvideo' || t === 'gameconsole') return 'tv';
+  if (t === 'avr' || t === 'audiodongle' || t === 'castaudio') return 'speaker';
+  return 'other';
+}
+
+/** The picker's order: what plays now first, then the ones Akkoord can control, in Spotify's order. */
+export function orderDevices(list: SpDevice[]): SpDevice[] {
+  const rank = (d: SpDevice) => d.active ? 0 : d.restricted ? 2 : 1;
+  return list.map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map(x => x.d);
+}
+
+/**
+ * The member's pick, checked against a poll: kept while that device plays
+ * (or nothing is known yet), dropped once Spotify plays somewhere else, so a
+ * stale pick is never shown or sent as if it were still true.
+ */
+export function keepPick(pick: { id: string; name: string } | null, poll: { active: boolean; device?: string }): boolean {
+  return !!pick && (!poll.active || !poll.device || poll.device === pick.name);
 }

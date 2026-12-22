@@ -349,6 +349,12 @@ func backupErrCode(kind string, err error) string {
 	if kind == kindFolder {
 		return folderCode(err)
 	}
+	if errors.Is(err, recstore.ErrUnavailable) {
+		// The machine's link dropped (a duty change restarts its lanes):
+		// not a failed backup; tried again once it is back
+		// (backupLinkRetry).
+		return errBackupOffline.Error()
+	}
 	return backupCode(err)
 }
 

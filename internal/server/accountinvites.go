@@ -45,35 +45,40 @@ func (s *server) myAccountInvites(w http.ResponseWriter, r *http.Request) {
 // inviteRefused answers why acct may not make a musician invite now (true:
 // it wrote the answer). The order is the one a person can act on last.
 func (s *server) inviteRefused(w http.ResponseWriter, r *http.Request, acct int64) bool {
+	status, body := s.inviteRefusal(r, acct)
+	if status == 0 {
+		return false
+	}
+	writeJSON(w, status, body)
+	return true
+}
+
+// inviteRefusal: the status and answer of inviteRefused without writing it
+// (0: acct may invite).
+func (s *server) inviteRefusal(r *http.Request, acct int64) (int, map[string]any) {
 	ctx := r.Context()
 	if on, msg := s.st.Paused(ctx, store.PauseInvites); on {
-		writeJSON(w, http.StatusLocked, map[string]any{"error": "paused by the server admin", "paused": store.PauseInvites, "message": msg})
-		return true
+		return http.StatusLocked, map[string]any{"error": "paused by the server admin", "paused": store.PauseInvites, "message": msg}
 	}
 	if !s.st.HasHome(ctx, acct) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "not let in", "no_home": true})
-		return true
+		return http.StatusForbidden, map[string]any{"error": "not let in", "no_home": true}
 	}
 	if until := s.st.ProbationUntil(ctx, acct); until != 0 {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "on probation", "reach": "probation", "until": until,
-			"message": "Uitnodigen kan vanaf " + prikDate(until) + ". Je proeftijd duurt 14 dagen."})
-		return true
+		return http.StatusForbidden, map[string]any{"error": "on probation", "reach": "probation", "until": until,
+			"message": "Uitnodigen kan vanaf " + prikDate(until) + ". Je proeftijd duurt 14 dagen."}
 	}
 	if s.st.FrozenUntil(ctx, acct) != 0 {
-		reachErr(w, errFrozen)
-		return true
+		return http.StatusForbidden, map[string]any{"error": "not allowed", "reach": errFrozen.Error(), "message": reachMessage(errFrozen)}
 	}
 	if s.st.InvitesPaused(ctx, acct) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "invites paused", "invites_paused": true,
-			"message": "Je uitnodigingen staan stil tot de beheerder ze hervat."})
-		return true
+		return http.StatusForbidden, map[string]any{"error": "invites paused", "invites_paused": true,
+			"message": "Je uitnodigingen staan stil tot de beheerder ze hervat."}
 	}
 	if s.st.Access(ctx) == store.AccessAllowlist && !s.st.InAllowedBand(ctx, acct) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "allowlist", "refused": "allowlist",
-			"message": "Op deze server kunnen alleen leden van toegelaten bands mensen uitnodigen."})
-		return true
+		return http.StatusForbidden, map[string]any{"error": "allowlist", "refused": "allowlist",
+			"message": "Op deze server kunnen alleen leden van toegelaten bands mensen uitnodigen."}
 	}
-	return false
+	return 0, nil
 }
 
 func (s *server) createAccountInvite(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +154,20 @@ func (s *server) joinMusician(w http.ResponseWriter, r *http.Request, token, nam
 	}
 	if by := s.inviterOf(r, acct); by != 0 {
 		s.hub.publishAccount(by, liveEvent{Type: "changed", Topic: "invites"})
+	}
+	// An invite from a night's list (walkins.go): the account opens on the
+	// night's series, where it signs up for the next date.
+	if land := s.st.InviteLanding(r.Context(), acct); land != "" {
+		setSession(w, r, tok)
+		m, _, err := s.st.SessionMemberRefresh(r.Context(), tok, deviceLabel(r.UserAgent()))
+		if err != nil && !errors.Is(err, store.ErrNoMembership) {
+			serverErr(w, err)
+			return
+		}
+		out := s.bandlessMe(r, m)
+		out["land"] = land
+		writeJSON(w, http.StatusOK, out)
+		return
 	}
 	s.signedIn(w, r, tok)
 }

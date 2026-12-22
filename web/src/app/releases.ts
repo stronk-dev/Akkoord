@@ -178,7 +178,7 @@ ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 #relPage .relPins button{border-radius:50%;background:var(--ink);color:var(--bg);font-weight:750}
 #relPage [data-release-actions]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #relPage [data-release-actions] button{white-space:normal;height:auto}
-#relPage [data-listen]{background:var(--acc);color:var(--on-acc,#fff)}#relPage .pv-track{display:none}
+#relPage [data-listen]{background:var(--action);color:var(--on-acc,#fff)}#relPage .pv-track{display:none}
 #relPage:has(ak-premiere[data-live]) ak-preview:not([data-current]){display:none}
 #relPage [data-release-status]{padding:10px 12px;border-radius:10px;background:var(--accent-soft)}
 #relPage #releaseComments{border-top:none;margin:0;min-width:0}

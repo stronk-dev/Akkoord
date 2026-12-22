@@ -103,14 +103,14 @@ try {
   check(await a.ev(`const b=document.querySelector('#pTabPaper'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=4&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Oefenen in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Setlijsten)/.test(t))"),'Meer holds Oefenen, Terugluisteren and Band (U85, SC16): Band, then the one tap that puts Oefenen in the bar; no Ik, Grepen or Setlijsten');
+  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=4&&b.at(-2).startsWith('Band')&&b.at(-1).startsWith('Scene in de balk zetten')&&!b.some(t=>/^(Ik|Grepen|Setlijsten|Oefenen)/.test(t))"),'Meer holds Terugluisteren, the Scene and Band (U85, E51): Band, then the one tap that puts the Scene in the bar; no Ik, Grepen, Setlijsten or Oefenen (in the bar)');
 
   await a.size(320,640);
   await a.go('/band/leden');
   check(await a.until(`const n=document.querySelector('.members .mname b');
     return n && n.offsetHeight<=parseFloat(getComputedStyle(n).fontSize)*2 && n.offsetWidth>=30`),'phone: member name stays on one line beside role controls');
   await a.go('/ik/account');
-  check(await a.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&!document.getElementById('ikTabs').offsetWidth&&document.getElementById('ikSet')?.dataset.at==='account'&&document.querySelector('.sgroup.sgat .sgback')?.offsetWidth>0&&document.scrollingElement.scrollWidth<=innerWidth+1`),'phone: no personal tab strip (U92); /ik/account opens the Account group with its own back');
+  check(await a.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&!document.getElementById('ikTabs').offsetWidth&&document.getElementById('ikSet')?.dataset.at==='account'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.getElementById('ikAccount')?.offsetWidth>0&&document.scrollingElement.scrollWidth<=innerWidth+1`),'phone: no personal tab strip (U92); /ik/account opens the Account group with its own back');
   await a.go(song);
   check(await a.until(`const buttons=[...songButtons.querySelectorAll('button')].filter(e=>e.offsetWidth);
     const rects=buttons.map(b=>b.getBoundingClientRect());

@@ -12,8 +12,12 @@
 // for the play scopes and back on the song. The Web Playback SDK (a stand-in
 // for sdk.scdn.co that follows the fake's player) plays the whole track in
 // this browser; Op mijn Spotify-app without an open Spotify says so with
-// Spotify openen, then plays on the woken device; no Premium falls back to the
-// embed with one line why.
+// Spotify openen, then plays on the woken device; Apparaat kiezen lists the
+// open Spotify apps live and plays on, or moves playback to, the one picked
+// (also by itself when nothing is active); no Premium falls back to the
+// embed with one line why. Beheer then names whom Spotify refused and when
+// the owner's Premium lapsed; Business (E39) lifts the seat cap, hides Plek
+// vragen and rewrites the texts, and says so when Spotify disagrees.
 // usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db> <direct invite>   (see runner.mjs)
 import { sources } from './song-actions.mjs';
 import { execFileSync } from 'node:child_process';
@@ -166,6 +170,44 @@ try {
       `${w}: the requester arrives at the link control`);
     if (shots) await B.shot(`${shots}/spotify-ready-${w}.png`);
   }
+  // ---- a link Spotify refuses: never "gekoppeld", the reason in the card ----
+  // Spotify's bodies as it sends them (fakeRefusals): its user-list refusal
+  // is plain text, which Akkoord used to link anyway.
+  await B.send('Page.bringToFront');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await B.size(w, h);
+    for (const [as, why, words, scope] of [['plain', 'plek', 'gebruikerslijst'], ['bare', 'weigert', 'Vraag de beheerder'],
+      ['owner', 'eigenaar', 'geen Spotify Premium meer'], ['', 'scope', 'niet alle toestemming', 'drop']]) {
+      await fake(B, `?cmd=refuse&as=${as}${scope ? '&scope=' + scope : ''}`);
+      await B.go('/ik/instellingen#diensten');
+      check(!!await reachable('link'), `${w} ${why}: Spotify koppelen is reachable`);
+      await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
+      check(await B.until(`const n=document.querySelector('[data-sp-why=${why}]');return location.pathname.endsWith('/ik/instellingen')&&!location.search.includes('spotify=')&&n?.offsetWidth>0&&!!document.querySelector('[data-sp-state=none]')&&n.textContent.includes(${JSON.stringify(words)})`, 12000),
+        `${w} ${why}: back in Instellingen, not linked, the card says why`, await text(B, '#ikSettings [data-field=spotify]'));
+      check(!(await text(B, '#toast')).includes('Spotify gekoppeld') && (await text(B, '#toast')).includes('Spotify weigerde de koppeling'), `${w} ${why}: no "gekoppeld", the toast says refused`, await text(B, '#toast'));
+      const st = await call(B, 'GET', '/api/spotify');
+      check(st.j?.state === 'none' && st.j?.seats?.used === 0, `${w} ${why}: nothing stored, no seat taken`, st.j);
+      if (why === 'plek') check(!!await reachable('ask'), `${w} plek: Plek vragen sits right under the reason`);
+      check(await fits(B, '#ikSettings [data-field=spotify]'), `${w} ${why}: the card fits`);
+      if (shots) { await into(B, '[data-sp-why]'); await sleep(150); await B.shot(`${shots}/spotify-refused-${why}-${w}.png`) }
+    }
+  }
+  await fake(B, '?cmd=refuse&as=');
+
+  // ---- Beheer names whom Spotify refused, and the owner's lapsed Premium ----
+  // Bert's last refusal named nothing; the owner refusal stops the whole app.
+  await A.send('Page.bringToFront');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/beheer?tab=inrichten&view=spotify');
+    check(await A.until(`const l=document.querySelector('#admSpotify [data-spa-refused] [data-reason=refused]');return l?.offsetWidth>0&&l.textContent.includes('Bert')&&l.textContent.includes('geweigerd zonder reden')&&/sinds \\d/.test(l.textContent)`, 10000),
+      `${w}: Beheer lists Bert as refused by Spotify, why and since when`, await text(A, '#admSpotify'));
+    check(await A.ev(`const o=document.querySelector('#admSpotify [data-spa-owner]');return o?.offsetWidth>0&&o.textContent.includes('geen Premium meer')&&!/\\d{4}-\\d{2}-\\d{2}/.test(o.textContent)`),
+      `${w}: Beheer says when Spotify reported the owner's Premium gone, as a date in words`, await text(A, '#admSpotify [data-spa-owner]'));
+    check(await fits(A, '#admSpotify'), `${w}: the Spotify card with refusals fits`);
+    if (shots) { await into(A, '#admSpotify [data-spa-refused]'); await sleep(150); await A.shot(`${shots}/spotify-beheer-refused-${w}.png`) }
+  }
+
   await A.send('Page.bringToFront');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
@@ -206,6 +248,22 @@ try {
       check(['Niet op je profiel', 'te openen met de link', 'Spotify', '⋯ → Privé maken'].every(part => visibility.includes(part)),
         `${w} ${step}: the result distinguishes profile visibility, link access and the privacy action in Spotify`, visibility);
       const href = await A.ev(`return document.querySelector('dialog.spdlg [data-sp-open]').href`);
+      if (step === 'made') {
+        // Deel met de band (E42): right after saving, on the set for every
+        // member, and Delen for the group app with the playlist's own link.
+        check(await A.until(`return document.querySelector('dialog.spdlg [data-sp-band]')?.offsetWidth>0&&!!document.querySelector('dialog.spdlg [data-sp-delen]')`), `${w} made: the saved playlist offers Deel met de band and Delen`, await text(A, 'dialog.spdlg'));
+        check(await A.ev(`const t=document.querySelector('dialog.spdlg [data-sp-sharebox]')?.textContent||'';return t.includes('Ontkoppel je Spotify')&&t.includes('verdwijnt')`), `${w} made: before sharing, the sheet says the playlist leaves the set when you unlink Spotify`, await text(A, 'dialog.spdlg [data-sp-sharebox]'));
+        await A.click('dialog.spdlg [data-sp-band]');
+        check(await A.until(`const t=document.querySelector('dialog.spdlg [data-sp-shared]')?.textContent||'';return t.includes('Op de setlijst voor de band')&&!!document.querySelector('dialog.spdlg [data-sp-unshare]')`, 8000), `${w} made: shared on the set, with Niet meer delen`, await text(A, 'dialog.spdlg'));
+        // The share lives on the sharer's own playlist record (rule 5): say so.
+        check(await A.ev(`const t=document.querySelector('dialog.spdlg [data-sp-sharebox]')?.textContent||'';return t.includes('Ontkoppel je Spotify')&&t.includes('verdwijnt')`), `${w} made: the shared sheet says the playlist leaves the set when you unlink Spotify`, await text(A, 'dialog.spdlg [data-sp-sharebox]'));
+        check(await fits(A, 'dialog.spdlg'), `${w} made: the shared sheet fits`);
+        // Delen: the OS share sheet gets the playlist's name and its own link.
+        await A.ev(`window.__shared=[];Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared.push(d)}})`);
+        await A.click('dialog.spdlg [data-sp-delen]');
+        const sent = await A.until(`return window.__shared[0]`);
+        check(sent?.url === href && sent.title.includes('Optreden De Kroon') && !/la la/.test(JSON.stringify(sent)), `${w} made: Delen hands the playlist name and link to the share sheet`, sent);
+      }
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');
       check(await A.until(`return !document.querySelector('dialog.spdlg')`), `${w} ${step}: the sheet closes`);
@@ -217,6 +275,22 @@ try {
     if (shots) await A.shot(`${shots}/spotify-sheet-${w}.png`);
     check((await text(A, 'dialog.spdlg [data-sp-vis]')).includes('Komt niet op je profiel'), `${w}: the sheet says it stays off the profile, link-only`, await text(A, 'dialog.spdlg'));
     const made = await save('opgeslagen', 'made');
+    // Bert never linked Spotify: the set shows Anna's playlist, one tap opens it.
+    const bandRow = async () => {
+      await B.send('Page.bringToFront');
+      await B.size(w, h);
+      await B.go('/setlijsten/' + set.id);
+      await B.until(`return !!document.querySelector('.lhead [data-a=options]')`, 8000);
+      await sleep(400);
+      return B.ev(`const r=document.querySelector('#lMain [data-sp-band-row]'),a=r?.querySelector('a[data-sp-playlist]');return r&&{text:r.textContent,href:a?.href,target:a?.target,rel:a?.rel,shown:a?.offsetWidth>0,stale:!!r.querySelector('[data-sp-stale]')}`);
+    };
+    let row = await bandRow();
+    check(row?.shown && row.href === made && row.target === '_blank' && /noreferrer/.test(row.rel) && row.text.includes('Anna') && !row.stale,
+      `${w}: Bert (not linked) sees Anna's playlist on the set, one tap opens it in Spotify`, row);
+    check((await call(B, 'GET', '/api/spotify')).j?.state !== 'linked', `${w}: Bert has no Spotify link`);
+    check(await fits(B, '#lMain [data-sp-band-row]'), `${w}: the playlist row fits on the set`);
+    if (shots) { await into(B, '#lMain [data-sp-band-row]'); await sleep(150); await B.shot(`${shots}/spotify-band-${w}.png`) }
+    await A.send('Page.bringToFront');
     await sheet();
     check(await A.ev(`const d=document.querySelector('dialog.spdlg');return d.querySelector('[data-sp-save]').textContent.includes('Bijwerken in Spotify')&&d.querySelector('[data-sp-diff]').textContent.includes('geen wijzigingen')&&!d.querySelector('input[name=name]')`), `${w}: a second time it offers Bijwerken in Spotify`, await text(A, 'dialog.spdlg'));
     // Spotify lists the playlist on the profile and keeps it there: the
@@ -231,6 +305,27 @@ try {
     await sheet();
     const updated = await save('bijgewerkt', 'updated');
     check(updated === made, `${w}: the same playlist was updated`);
+    // The set changes after sharing: the band reads that the playlist lags
+    // (derived from the set and the tracks last sent, never a stored flag).
+    const cur = (await call(A, 'GET', '/api/setlists/' + set.id)).j;
+    const moved = await call(A, 'PUT', '/api/setlists/' + set.id, { name: cur.name, date: cur.date, place: cur.place, items: [...cur.items].reverse(), rev: cur.rev });
+    check(moved.status === 200, `${w}: the set is reordered`, moved.status);
+    row = await bandRow();
+    check(row?.shown && row.stale && row.text.includes('sindsdien'), `${w}: Bert reads that the set changed since the playlist was saved`, row);
+    if (shots) { await into(B, '#lMain [data-sp-band-row]'); await sleep(150); await B.shot(`${shots}/spotify-band-stale-${w}.png`) }
+    await A.send('Page.bringToFront');
+
+    // Spotify refuses a later call without a reason: the sheet says to ask
+    // the administrator, not that Spotify does not answer; the link stays.
+    await sheet();
+    await fake(A, '?cmd=refuse&as=bare');
+    await A.click('dialog.spdlg [data-sp-save]');
+    check(await A.until(`const t=document.querySelector('dialog.spdlg [data-sp-result]')?.textContent||'';return t.includes('Vraag de beheerder')&&!t.includes('Geen verbinding')`, 10000), `${w}: a refused save says ask the administrator`, await text(A, 'dialog.spdlg [data-sp-result]'));
+    if (shots) await A.shot(`${shots}/spotify-refused-save-${w}.png`);
+    await fake(A, '?cmd=refuse&as=');
+    await A.click('dialog.spdlg [data-sp-close]');
+    await A.until(`return !document.querySelector('dialog.spdlg')`);
+    check((await call(A, 'GET', '/api/spotify')).j?.state === 'linked', `${w}: a bare refusal keeps the link`);
 
     // ---- unlink with a confirm: the link and playlist ids go at once ----
     await A.go('/ik/instellingen');
@@ -241,6 +336,9 @@ try {
     check(await A.until(`return !!document.querySelector('[data-sp-state=none]')`, 6000), `${w}: unlinked, the card says Niet gekoppeld`);
     const after = await call(A, 'GET', '/api/spotify/playlist?kind=setlist&id=' + set.id);
     check(after.j.state === 'none' && after.j.playlist === null, `${w}: the playlist id is forgotten`, after.j);
+    row = await bandRow();
+    check(row === null, `${w}: after Anna unlinks, the set shows no playlist any more`, row);
+    await A.send('Page.bringToFront');
   }
 
   // ---- whole songs (U68) ----
@@ -324,6 +422,75 @@ try {
   for (let i = 0; i < 20 && (fp = await fake(A)).playing; i++) await sleep(150);
   check(!fp.playing && fp.position_ms > 0, 'Connect: pause on the phone', fp);
 
+  // Pick the Connect device in Akkoord (E40): the member's open Spotify apps
+  // listed live, one tap plays there or moves playback there.
+  const picker = `const p=document.getElementById('spDevs');return p&&!p.hidden?[...p.querySelectorAll('[data-sp-dev]')].map(b=>b.dataset.spDev+(b.getAttribute('aria-pressed')==='true'?'*':'')+(b.disabled?'!':'')).join(','):''`;
+  const pick = async name => { await A.ev(`[...document.querySelectorAll('#spDevs [data-sp-dev]')].find(b=>b.dataset.name===${JSON.stringify(name)}).click()`) };
+  const via = () => text(A, '#dkMedia [data-sp-via=connect]');
+  await fake(A, '?devices=spk01:Woonkamer:Speaker,lap01:Werklaptop:Computer');
+  check(await A.ev(`return !!document.querySelector('#dkMedia [data-a=sp-devs]')`), 'Connect: the dock offers Apparaat kiezen', await text(A, '#dkMedia'));
+  await A.click('#dkMedia [data-a=sp-devs]');
+  check(await A.until(`return (()=>{${picker}})()==='phone1*,spk01,lap01'`, 8000), 'the picker lists the open Spotify apps, the playing one first and marked', await A.ev(picker));
+  check(await A.ev(`return document.querySelector('#spDevs [data-sp-dev=spk01]').textContent.includes('Speaker')&&document.querySelector('#spDevs [data-sp-dev=phone1]').textContent.includes('speelt nu')`), 'each device says its kind, the active one says it plays', await text(A, '#spDevs'));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await sleep(300);
+    check(await fits(A, '#spDevs'), `${w}: the device list fits, buttons reachable`);
+    if (shots) await A.shot(`${shots}/spotify-devices-${w}.png`);
+  }
+  await A.size(390, 844);
+  await pick('Woonkamer');
+  check(await A.until(`return document.getElementById('spDevs').hidden&&(await (await fetch('/fake-spotify/player')).json()).device==='spk01'`, 8000), 'paused, picking Woonkamer moves the player there without playing', await fake(A));
+  check((await fake(A)).playing === false && await via() === 'Speelt via Spotify op Woonkamer', 'still paused, the dock names Woonkamer', await via());
+  await A.click('#dkPlay');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='spk01'&&f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 8000), 'play goes to the picked speaker', await fake(A));
+  await A.click('#dkMedia [data-a=sp-devs]');
+  await A.until(`return (()=>{${picker}})().includes('spk01*')`, 8000);
+  const before = (await fake(A)).position_ms;
+  await pick('Werklaptop');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='lap01'&&f.playing&&f.position_ms>=${before}`, 8000), 'while playing, picking Werklaptop moves the song there and it plays on', await fake(A));
+  check(await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')?.textContent==='Speelt via Spotify op Werklaptop'&&dkPlay.dataset.on==='true'`, 8000), 'the dock follows the move', await via());
+  await A.click('#dkPlay');
+  await A.until(`return dkPlay.dataset.on==='false'&&!(await (await fetch('/fake-spotify/player')).json()).playing`, 6000);
+  await sleep(300); // the pause's own position check
+
+  // Nothing active, but Spotify open on the speaker: play opens the list
+  // itself, one tap plays there (two taps, no trip to the Spotify app).
+  await A.click('#recNow.np-along [data-a=close]');
+  await fake(A, '?cmd=reset');
+  await fake(A, '?devices=spk01:Woonkamer:Speaker,lap01:Werklaptop:Computer');
+  await A.go('/liedjes/' + zon);
+  await sources(A);
+  await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
+  await A.click('#sourceLinks a.srcchip');
+  await A.until(`return !!document.querySelector('#dkMedia [data-sp-via=connect]')`, 8000);
+  await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+  await A.click('#dkPlay');
+  check(await A.until(`return (()=>{${picker}})()==='spk01,lap01'&&!!document.querySelector('#spDevs [data-sp-devs-state=choose]')`, 8000), 'no active device: play opens the device list with one line why', await text(A, '#dkMedia'));
+  if (shots) await A.shot(`${shots}/spotify-devices-choose-390.png`);
+  await pick('Woonkamer');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='spk01'&&f.playing&&f.track==='1111111111AAAAAAAAAAAA'&&dkPlay.dataset.on==='true'`, 8000), 'one tap on Woonkamer plays the song there', await fake(A));
+  await A.click('#dkPlay');
+  await A.until(`return dkPlay.dataset.on==='false'&&!(await (await fetch('/fake-spotify/player')).json()).playing`, 6000);
+  await sleep(300); // the pause's own position check
+
+  // Empty and failing: Apparaat kiezen with nothing open, then Spotify down.
+  await fake(A, '?cmd=reset');
+  await A.click('#dkMedia [data-a=sp-devs]');
+  check(await A.until(`const p=document.getElementById('spDevs');return !!p.querySelector('[data-sp-devs-state=empty]')&&!!p.querySelector('a[data-a=sp-open]')&&!!p.querySelector('[data-a=sp-devs-refresh]')`, 8000), 'nothing open: the list says to open Spotify, with Spotify openen and Vernieuwen', await text(A, '#spDevs'));
+  if (shots) await A.shot(`${shots}/spotify-devices-empty-390.png`);
+  await fake(A, '?cmd=broken&n=50');
+  await A.click('#spDevs [data-a=sp-devs-refresh]');
+  check(await A.until(`return !!document.querySelector('#spDevs [data-sp-devs-state=failed]')&&!!document.querySelector('#spDevs [data-a=sp-devs-refresh]')`, 8000), 'Spotify not answering: said in the list, with Opnieuw', await text(A, '#spDevs'));
+  if (shots) await A.shot(`${shots}/spotify-devices-failed-390.png`);
+  await fake(A, '?cmd=broken&n=0');
+  await fake(A, '?wake=Testtelefoon');
+  await A.click('#spDevs [data-a=sp-devs-refresh]');
+  check(await A.until(`return (()=>{${picker}})()==='phone1*'`, 8000), 'after opening Spotify, Opnieuw lists it', await A.ev(picker));
+  await pick('Testtelefoon');
+  await A.until(`return document.getElementById('spDevs').hidden`, 6000);
+  check(!/Woonkamer|Werklaptop|spk01|lap01/.test(await A.ev(`return JSON.stringify(localStorage)+JSON.stringify(sessionStorage)+document.cookie`)), 'the device list and pick are kept nowhere in the browser');
+  await A.size(1440, 900);
+
   // One person controls their own output. A second member opts into
   // a chart only, with no route to Spotify or to the speaker controls.
   const together=async(p,label)=>{
@@ -347,6 +514,12 @@ try {
   await A.send('Page.bringToFront');
   await A.click('#dkPlay');
   check(await A.until("return (await (await fetch('/fake-spotify/player')).json()).playing"),'one local Connect output while leading');
+  // The leader's hint names Apparaat kiezen and its button opens that list in the dock.
+  check(await A.until(`const b=dkNote.querySelector('[data-a=sp-pick]');return !dkNote.hidden&&!!b&&dkNote.textContent.includes(${JSON.stringify('Apparaat kiezen')})&&!dkNote.textContent.includes('Controleer je speaker')`),'leading: the speaker hint points to Apparaat kiezen with a button', await text(A,'#dkNote'));
+  await A.click('#dkNote [data-a=sp-pick]');
+  check(await A.until("return document.querySelector('#dkMedia [data-a=sp-devs]')?.getAttribute('aria-expanded')==='true'&&!!document.querySelector('#spDevs [data-sp-devs-state=list] [data-sp-dev]')",8000),'leading: the hint button opens the live device list', await text(A,'#dkMedia'));
+  await A.click('#spDevs [data-a=sp-devs-close]');
+  check(await A.until("return document.getElementById('spDevs')?.hidden===true&&document.querySelector('#dkMedia [data-a=sp-devs]')?.getAttribute('aria-expanded')==='false'"),'leading: Sluiten folds the list again');
   const wire=await call(A,'GET','/api/live/sessions');
   check(wire.status===200&&!/Testtelefoon|1111111111AAAAAAAAAAAA|position_ms|access_token|spotify/i.test(JSON.stringify(wire.j)),'no device, playback position, track or account escapes via Samen');
   check(await B.ev("return !playbackRequests.length&&!document.querySelector('#dkMedia iframe,#plAudio')&&![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'follower has neither a player nor a control request');
@@ -376,6 +549,146 @@ try {
   check(await A.until(`const n=document.getElementById('dkNote');return !!document.querySelector('#dkMedia iframe.sp-stub')&&!n.hidden&&n.textContent.includes('Premium')`, 10000), 'no Premium: the embed plays, the dock says why', await text(A, '#dkNote'));
   await A.click('#recNow.np-along [data-a=close]');
   await fake(A, '?cmd=reset');
+
+  // ---- Spotify Business: the administrator lifts the seat cap (E39) ----
+  // One seat, Anna holds it: Bert finds it full and asks for a place.
+  let adm = (await call(A, 'GET', '/api/admin/spotify')).j;
+  check((await call(A, 'PUT', '/api/admin/spotify', { rev: adm.rev, seats: 1 })).status === 200, 'Persoonlijk with one seat');
+  await B.send('Page.bringToFront');
+  await B.size(390, 844);
+  await B.go('/ik/instellingen#diensten');
+  check(await B.until(`const l=document.querySelector('#sre-spotify [data-sp=link]');return !!l&&l.disabled&&!!document.querySelector('#sre-spotify [data-sp=ask]')`, 8000),
+    'Persoonlijk, full: Spotify koppelen is off and Plek vragen offered', await text(B, '#ikSettings [data-field=spotify]'));
+  check((await call(B, 'POST', '/api/spotify/slot', { email: 'bert-biz@example.test' })).status === 201, 'Bert asks for a place');
+  await A.send('Page.bringToFront');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/beheer?tab=inrichten&view=spotify');
+    check(await A.until(`const f=document.querySelector('#admSpotify [data-spa-tiers]');return f?.offsetWidth>0&&f.querySelector('[value=personal]').checked&&!!document.querySelector('#admSpotify [data-spa-seats]')&&document.querySelector('#admSpotify [data-spa-features]').textContent.includes('niet-commercieel')`, 10000),
+      `${w}: Beheer offers Toegang bij Spotify, Persoonlijk chosen, with seats`, await text(A, '#admSpotify'));
+    check(await fits(A, '#admSpotify'), `${w}: the tier choice fits`);
+    if (shots) { await into(A, '#admSpotify [data-spa-tiers]'); await sleep(150); await A.shot(`${shots}/spotify-tier-personal-${w}.png`) }
+  }
+  await A.click('#admSpotify [data-spa-tier][value=business]');
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return !!d&&d.textContent.includes('Spotify Business instellen?')&&d.textContent.includes('Openstaande aanvragen')`), 'Business asks first and says open requests are completed');
+  await A.click('dialog.dlg[open] button[value=ok]');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await sleep(200);
+    check(await A.until(`const c=document.querySelector('#admSpotify');return !!c&&c.querySelector('[data-spa-tier][value=business]')?.checked&&!c.querySelector('[data-spa-seats]')&&!c.querySelector('[data-spa-request]')
+      &&c.querySelector('[data-spa-limit]').textContent.includes('zonder gebruikerslijst en zonder maximum')&&!c.querySelector('[data-spa-features]').textContent.includes('niet-commercieel')&&c.querySelector('[data-spa-used]').textContent.trim()==='Gekoppeld: 1'`, 8000),
+      `${w}: Business: no seat field, no requests, texts rewritten, Gekoppeld: 1`, await text(A, '#admSpotify'));
+    check(await fits(A, '#admSpotify'), `${w}: the Business card fits`);
+    if (shots) { await into(A, '#admSpotify [data-spa-tiers]'); await sleep(150); await A.shot(`${shots}/spotify-tier-business-${w}.png`) }
+  }
+  check((await call(A, 'GET', '/api/admin/spotify/slots')).j?.length === 0, 'Business completed the open request, its address erased');
+  // Bert is told he can link, and links past the old cap without a place.
+  await B.send('Page.bringToFront');
+  await B.go('/liedjes');
+  await bell(B, 'Je kunt je Spotify-account nu koppelen');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await B.size(w, h);
+    await B.go('/ik/instellingen#diensten');
+    check(!!await reachable('link') && await B.ev(`const c=document.getElementById('sre-spotify');return !c.querySelector('[data-sp=ask]')&&!c.querySelector('[data-sp-pending]')&&!c.textContent.includes('Plekken')`),
+      `${w}: Business: Spotify koppelen open, no Plek vragen, no seat count`, await text(B, '#ikSettings [data-field=spotify]'));
+    check(await fits(B, '#ikSettings [data-field=spotify]'), `${w}: the member card fits under Business`);
+    if (shots) { await into(B, '#ikSettings [data-field=spotify]'); await sleep(150); await B.shot(`${shots}/spotify-tier-member-${w}.png`) }
+  }
+  // Spotify still says "not on the user list": ask the administrator, no place.
+  await fake(B, '?cmd=refuse&as=plain');
+  await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
+  check(await B.until(`const n=document.querySelector('[data-sp-why=weigert]');return n?.offsetWidth>0&&n.textContent.includes('Vraag de beheerder')&&!document.querySelector('#sre-spotify [data-sp=ask]')`, 12000),
+    'Business, refused for the user list: the card says ask the administrator, no Plek vragen', await text(B, '#ikSettings [data-field=spotify]'));
+  await fake(B, '?cmd=refuse&as=');
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=inrichten&view=spotify');
+  check(await A.until(`const s=document.querySelector('#admSpotify [data-spa-stale]');return s?.offsetWidth>0&&s.textContent.includes('Business')&&s.textContent.includes('Persoonlijk')&&!!document.querySelector('#admSpotify [data-spa-refused] [data-reason=plek]')`, 10000),
+    'Beheer: Business is not shown as fact while Spotify refuses for the user list', await text(A, '#admSpotify'));
+  if (shots) { await into(A, '#admSpotify [data-spa-stale]'); await sleep(150); await A.shot(`${shots}/spotify-tier-stale-1440.png`) }
+  await B.send('Page.bringToFront');
+  await B.go('/ik/instellingen#diensten');
+  await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
+  check(await B.until(`return !!document.querySelector('[data-sp-state=linked]')`, 12000), 'Business: Bert links beyond the one seat');
+  check((await call(B, 'GET', '/api/spotify')).j?.tier === 'business' && (await call(A, 'GET', '/api/admin/spotify')).j?.used === 2, 'two links on one seat under Business');
+  // Back to Persoonlijk: no confirm, the seat field returns and says it is over.
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=inrichten&view=spotify');
+  await A.until(`return !!document.querySelector('#admSpotify [data-spa-tier][value=personal]')`, 8000);
+  await A.click('#admSpotify [data-spa-tier][value=personal]');
+  check(await A.until(`const c=document.querySelector('#admSpotify');return !!c.querySelector('[data-spa-seats]')&&c.querySelector('[data-spa-used]').textContent.includes('2 van 1')&&c.querySelector('[data-spa-over]')?.offsetWidth>0&&!c.querySelector('[data-spa-stale]')`, 8000),
+    'Persoonlijk again: seats back, 2 of 1 and why that is over', await text(A, '#admSpotify'));
+  check((await call(B, 'DELETE', '/api/spotify/link')).status === 204, 'Bert unlinks');
+  adm = (await call(A, 'GET', '/api/admin/spotify')).j;
+  check((await call(A, 'PUT', '/api/admin/spotify', { rev: adm.rev, seats: 5 })).status === 200, 'five seats again');
+  // ---- Toon en mix (E42): Spotify cannot slow down or transpose; one tap
+  // to the band's own recording of this song when there is one ----
+  // A real pointer tap at the control's centre, as a musician taps it: the
+  // control must be the topmost element there (no overlay, toast or panel).
+  const tap = async (sel, what) => {
+    const at = await A.until(`const b=document.querySelector(${JSON.stringify(sel)});if(!b?.offsetWidth)return false;
+      b.scrollIntoView({block:'nearest',behavior:'instant'});
+      const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y);
+      return {x,y,hit:b.contains(top),top:top?(top.id?'#'+top.id:'')+' '+top.tagName+'.'+top.className+' '+(top.textContent||'').trim().slice(0,60):'none'}`, 6000);
+    check(at?.hit, `${what}: nothing covers it at its centre`, at);
+    if (!at) return;
+    for (const type of ['mousePressed','mouseReleased']) await A.send('Input.dispatchMouseEvent',{ type, x:at.x, y:at.y, button:'left', clickCount:1 });
+  };
+  // The hint and its button read as one line of text: no stretched gap above
+  // the line that holds the button (the button sits on the text's centre line).
+  const tidy = sel => A.ev(`const p=document.querySelector(${JSON.stringify(sel)}),b=p?.querySelector('button');if(!p||!b)return 'missing';
+    const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),rects=[];let n;
+    while((n=w.nextNode())){if(b.contains(n)||!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);rects.push(...[...r.getClientRects()].filter(x=>x.width>1))}
+    const tops=[...new Set(rects.map(r=>Math.round(r.top)))].sort((a,c)=>a-c),lh=parseFloat(getComputedStyle(p).fontSize)*1.7;
+    const gaps=tops.slice(1).map((t,i)=>t-tops[i]),br=b.getBoundingClientRect(),last=rects.filter(r=>Math.round(r.top)===tops.at(-1));
+    const lastMid=last.length?(last[0].top+last[0].bottom)/2:0,beside=last.some(r=>Math.abs(r.top-br.top)<br.height&&r.right<=br.left+1);
+    return gaps.every(g=>g<=lh)&&(!beside||Math.abs(lastMid-(br.top+br.bottom)/2)<=3)?true:JSON.stringify({tops,gaps,lh,lastMid,btn:[br.top,br.bottom]})`);
+  const mixSheet = async () => {
+    await A.go('/liedjes/' + zon);
+    await sources(A);
+    await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
+    await A.click('#sourceLinks a.srcchip');
+    const dock = `return JSON.stringify({src:document.getElementById('dkSrc')?.innerHTML.slice(0,300),prac:document.getElementById('dkPrac')?.outerHTML.slice(0,400),media:document.getElementById('dkMedia')?.innerHTML.slice(0,200),now:document.getElementById('recNow')?.className})`;
+    check(await A.until(`return document.querySelector('#recNow.np-along [data-src=m0]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#dkPrac:not([hidden]) [data-pitch]:not([hidden])')`, 8000),
+      'Meespelen plays Zonnebloem from Spotify, with Toon en mix', await A.ev(dock));
+    await tap('#dkPrac [data-pitch]', 'Toon en mix in the dock');
+    if (!await A.until(`return !!document.querySelector('#pitchDialog[open]')`, 6000)) {
+      check(false, 'Toon en mix opens', await A.ev(dock));
+      if (shots) await A.shot(`${shots}/spotify-mix-fail.png`);
+    }
+  };
+  await mixSheet();
+  check(await A.until(`const b=pitchDialog.querySelector('[data-tm-alt]');return pitchDialog.textContent.includes('Spotify laat het tempo niet aanpassen')&&b?.dataset.tmAlt==='file'&&b.textContent.includes('Bestand')`),
+    'no recording of the song yet: the note offers a file from this device', await text(A, '#pitchDialog'));
+  await A.click('#pitchDialog [data-close-pitch]');
+  await A.click('#recNow.np-along [data-a=close]');
+  const orig = await A.ev(`const rate=8000,n=rate*3,data=new Int16Array(n);for(let i=0;i<n;i++)data[i]=Math.round(8000*Math.sin(2*Math.PI*440*i/rate));
+    const b=new Uint8Array(44+data.byteLength),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);b.set(new Uint8Array(data.buffer),44);
+    const h={'Content-Type':'application/json','X-Akkoord':'1'};
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Zonnebloem origineel',kind:'original',song:${zon},day:'2026-12-20',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});return r.id`);
+  check(orig > 0, 'setup: an Origineel of Zonnebloem', orig);
+  await A.until(`const r=await (await fetch('/api/recordings/${orig}')).json();return r.state&&r.state!=='uploading'`, 20000);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await mixSheet();
+    check(await A.until(`const b=pitchDialog.querySelector('[data-tm-alt]');return b?.dataset.tmAlt==='t${orig}'&&b.textContent.includes('Origineel')`, 8000),
+      `${w}: the Spotify note offers the band's Origineel of this song`, await text(A, '#pitchDialog'));
+    check(await A.ev(`const b=document.querySelector('#dkRateNote [data-rate-alt]');return !!b&&b.dataset.rateAlt==='t${orig}'`), `${w}: the dock's speed note offers the same Origineel`, await text(A, '#dkRateNote'));
+    check(await fits(A, '#pitchDialog'), `${w}: Toon en mix fits`);
+    const even = await tidy('#pitchDialog .tmAlt');
+    check(even === true, `${w}: the Origineel hint and its Speel button sit on even lines`, even);
+    if (shots) await A.shot(`${shots}/spotify-mix-alt-${w}.png`);
+    await A.click('#pitchDialog [data-tm-alt]');
+    check(await A.until(`return !document.querySelector('#pitchDialog[open]')&&document.querySelector('#recNow.np-along [data-src=t${orig}]')?.getAttribute('aria-pressed')==='true'&&!!document.getElementById('plAudio')`, 8000),
+      `${w}: one tap plays the Origineel in the dock`, await A.ev(`return document.getElementById('dkSrc')?.innerHTML.slice(0,400)`));
+    await tap('#dkPrac [data-pitch]', `${w}: Toon en mix after the Origineel`);
+    check(await A.until(`return !!document.querySelector('#pitchDialog[open]')&&!!pitchDialog.querySelector('[data-tm-rate="0.75"]')&&!!pitchDialog.querySelector('[data-key-step="1"]')&&!pitchDialog.querySelector('[data-tm-alt]')`, 6000),
+      `${w}: the Origineel can go slower and change key`, await text(A, '#pitchDialog'));
+    await A.click('#pitchDialog [data-close-pitch]');
+    await A.click('#recNow.np-along [data-a=close]');
+  }
 
   // Unlinked: no token any more.
   check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');

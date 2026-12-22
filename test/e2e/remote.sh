@@ -8,8 +8,10 @@ run_job() {
   test "$(stat -f -c %T /work)" = tmpfs
   umask 077
   export HOME=/work/home TMPDIR=/work/tmp GOMAXPROCS=2 GOFLAGS=-p=2
-  # The full-suite slot is wide: give the Go phase its cores too.
-  if (($4 > 2)); then export GOMAXPROCS=16 GOFLAGS=-p=8; fi
+  # The full-suite slot is wide: give the Go phase its cores too, and run
+  # ./internal/server (one package, 15 minutes serially) as parallel test
+  # processes next to the other packages (make test-go GO_SHARDS).
+  if (($4 > 2)); then export GOMAXPROCS=16 GOFLAGS=-p=8 GO_SHARDS=20; fi
   mkdir "$HOME" "$TMPDIR"
   for tool in go node make curl unzip sqlite3 ffmpeg ffprobe ip unshare; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
@@ -59,9 +61,13 @@ run_job() {
     fi
     if [[ "$2" == verify ]]; then
       export CGO_ENABLED=0
+      # vet runs beside the TypeScript and Go tests; its output follows them.
+      make vet VERSION=dev >/work/vet.log 2>&1 & vet=$!
       make test-web VERSION=dev
-      make vet VERSION=dev
       make test-go VERSION=dev
+      wait $vet && vetok=1 || vetok=0
+      cat /work/vet.log
+      ((vetok))
     elif [[ -n "$3" ]]; then
       # Repair a failed Go check before a pending browser phase. Reuse
       # this same disposable workspace, dependency fetch and build cache.
@@ -234,23 +240,36 @@ fi
 # slot's lock, so parallel runs never pick the same slot.
 defslots=${REMOTE_SLOTS:-3}
 [[ "$defslots" =~ ^[1-9]$ ]] || { echo 'REMOTE_SLOTS must be 1 to 9' >&2; exit 2; }
-host='' slots='' lanes=2
+host='' slots=''
 wide=0
 # The load test takes a small slot with two lanes, never the wide one.
 # Reproduce timing-sensitive journeys under the full slot's CPU limits.
 [[ -n "$full" && ( -z "$only" || "${REMOTE_WIDE:-0}" == 1 ) && "$mode" != gallery && "$mode" != load ]] && wide=1
 [[ "$mode" != load || -n "$pool" ]] || { echo 'make load-remote needs a small slot: set REMOTE or E2E_REMOTE' >&2; exit 2; }
+# INTEGRATOR=1: an integrator's selection (ONLY, or e2e-remote) takes the
+# wide slot when it is free and otherwise the first free small slot, so
+# reruns between full runs do not queue behind builders. Builders leave it
+# unset and keep to the small slots.
+integrator=0
+if [[ "${INTEGRATOR:-0}" == 1 ]]; then
+  [[ "$mode" == browser || "$mode" == verify ]] || { echo 'INTEGRATOR=1 applies to e2e-remote and verify-remote' >&2; exit 2; }
+  [[ -n "$full" ]] || { echo 'INTEGRATOR=1 needs a wide slot: set REMOTE_FULL or E2E_REMOTE_FULL' >&2; exit 2; }
+  ((wide)) || integrator=1
+fi
 
-limits=(MemoryMax=6G CPUQuota=300% TasksMax=1400) tmpfs=4G
-((wide)) && { limits=(MemoryMax=32G CPUQuota=3200% TasksMax=8000) tmpfs=16G lanes=16; }
-unit=(--quiet --collect --wait --pipe
-  -p DynamicUser=yes -p "TemporaryFileSystem=/work:size=$tmpfs,mode=1777"
-  -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs
-  -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0
-  -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private'
-  -p "${limits[0]}" -p "${limits[1]}" -p "${limits[2]}" -p MemorySwapMax=0 -p Nice=12
-  -p RuntimeMaxSec=5400 -p KillMode=control-group
-  /bin/bash -ec "umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $audit $checks")
+# The unit for a wide (1) or small (0) slot: its caps and the job's lanes.
+set_unit() {
+  local limits=(MemoryMax=6G CPUQuota=300% TasksMax=1400) tmpfs=4G lanes=2
+  (($1)) && { limits=(MemoryMax=32G CPUQuota=3200% TasksMax=8000) tmpfs=16G lanes=16; }
+  unit=(--quiet --collect --wait --pipe
+    -p DynamicUser=yes -p "TemporaryFileSystem=/work:size=$tmpfs,mode=1777"
+    -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs
+    -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0
+    -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private'
+    -p "${limits[0]}" -p "${limits[1]}" -p "${limits[2]}" -p MemorySwapMax=0 -p Nice=12
+    -p RuntimeMaxSec=5400 -p KillMode=control-group
+    /bin/bash -ec "umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $audit $checks")
+}
 # The claim script travels base64-encoded so any login shell passes it intact.
 claim64=$(printf '%s' "$claim_src" | base64 | tr -d '\n')
 remote() {
@@ -292,19 +311,21 @@ attempt() {
 result=
 for t in $(seq 80); do
   targets=()
-  if ((wide)); then
-    targets=("$full|full")
-  else
+  if ((wide || integrator)); then
+    targets=("$full|full|1")
+  fi
+  if ((!wide)) && [[ -n "$pool" ]]; then
     IFS=, read -ra hosts <<<"$pool"
     for entry in "${hosts[@]}"; do
       n=$defslots
       [[ "$entry" == *:* ]] && n=${entry##*:}
-      targets+=("${entry%%:*}|$(seq -s ' ' 1 "$n")")
+      targets+=("${entry%%:*}|$(seq -s ' ' 1 "$n")|0")
     done
   fi
   answered=0
   for target in "${targets[@]}"; do
-    host=${target%%|*} slots=${target#*|}
+    host=${target%%|*} slots=${target#*|} slots=${slots%|*}
+    set_unit "${target##*|}"
     if attempt; then result=0; break 2; else st=$?; fi
     # Claimed and ran: report its failure. Busy or unreachable: try the next.
     [[ -s "$state/slot" ]] && { result=$st; break 2; }
@@ -319,6 +340,7 @@ for t in $(seq 80); do
   fi
   if [[ $t == 1 ]]; then
     if ((wide)); then echo "The full-suite slot on $full is busy; waiting for it." >&2
+    elif ((integrator)); then echo "The wide slot on $full and all test slots in ${pool:-(none)} are busy; waiting for one." >&2
     else echo "All test slots in $pool are busy; waiting for one." >&2; fi
   fi
   sleep 30

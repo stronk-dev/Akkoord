@@ -286,7 +286,7 @@ func (s *Store) AdminCounts(ctx context.Context) (AdminCounts, error) {
 	err := s.DB.QueryRowContext(ctx, `SELECT
  (SELECT count(*) FROM band_requests WHERE state='open' AND expires_at>?1),
  (SELECT count(*) FROM band_requests WHERE state='open' AND expires_at>?1 AND region<>''),
- (SELECT count(*) FROM reports WHERE state='open'),
+ (SELECT count(*) FROM reports r WHERE r.state='open' AND NOT `+pleinHandledSQL+`),
  (SELECT count(*) FROM invites i WHERE i.held=1 AND `+inviteAlive+`),
  (SELECT count(*) FROM problem_reports WHERE done_at IS NULL),
  (SELECT count(*) FROM jobs j WHERE state='failed' AND `+jobPermitted("j")+`)`, s.clock()).Scan(&c.Requests, &c.Musicians, &c.Reports, &c.Held, &c.Problems, &c.Failed)

@@ -83,14 +83,32 @@ export function uiAttribute(key: string): string {
 }
 
 
+/** The dictionaries for lang, in lookup order: its catalogue, English, Dutch. */
+const chainOf = (lang: Lang, cat: Dict | null, english: Dict | null): Dict[] =>
+  [...(cat && lang !== 'nl' && lang !== 'xx' ? [cat] : []), ...(english && lang !== 'en' && lang !== 'nl' && lang !== 'xx' ? [english] : []), nl];
 /** Use lang with its catalogue (cat: null for Dutch or the pseudo-locale). Missing keys fall back to English, then Dutch. */
 export function useLanguage(lang: Lang, cat: Dict | null, english: Dict | null = null) {
   active = lang;
-  chain = [...(cat && lang !== 'nl' && lang !== 'xx' ? [cat] : []), ...(english && lang !== 'en' && lang !== 'nl' && lang !== 'xx' ? [english] : []), nl];
+  chain = chainOf(lang, cat, english);
   for (const refresh of refreshLabels) refresh();
   if (typeof document !== 'undefined') document.documentElement.lang = lang === 'xx' ? 'nl' : lang;
 }
 export const lang = (): Lang => active;
+
+/** Another person's language (a print for a bandmate, E33): their catalogue chain beside mine. */
+export interface Speech { lang: Lang; chain: Dict[] }
+export const speech = (lang: Lang, cat: Dict | null, english: Dict | null = null): Speech => ({ lang, chain: chainOf(lang, cat, english) });
+/**
+ * Render fn in sp's language (messages and locale), then mine again. Only for
+ * what is made for that person, such as a printed cover: labels and
+ * formatters of my own screen keep my language. fn must not wait.
+ */
+export function inSpeech<T>(sp: Speech | null, fn: () => T): T {
+  if (!sp) return fn();
+  const was = { active, chain };
+  active = sp.lang; chain = sp.chain;
+  try { return fn() } finally { active = was.active; chain = was.chain }
+}
 export const locale = (): string => LOCALE[active];
 
 /** A formatter declared before sign-in must follow later account language changes. */

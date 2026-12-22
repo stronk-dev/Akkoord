@@ -1,11 +1,21 @@
 // The management host supplies the exact offer and owns the installation.
 // This screen can only request a decision about the revision it displayed.
+// On one box the Compose helper is that host (internal/updater): the
+// designated admin asks it for a release here, reads the admin notes of the
+// versions in between, and approves the switch.
 import { esc, modal, toast, type ApiRes } from './core.ts';
 import { t } from './i18n.ts';
+import { noteItem, type AdminNote } from './adminversion.ts';
 
 interface Policy { auto:boolean; hold:boolean; from:string; until:string; timezone:string }
+interface Helper { connected:boolean; ago:number; step:string; running?:string; problem?:string; tag?:string; compose?:string }
 interface Update extends Policy {
   rev:number; designated:boolean; plan?:string; tag?:string; notes?:string; expires?:number;
+  admin_notes?:AdminNote[]; request?:string; helper?:Helper;
+  /** self: the only admin may designate themselves; cli: only the server command chooses. */
+  claim?:'self'|'cli';
+  /** The server's backup state, read with every status. */
+  backup?:'ok'|'stale'|'none';
   newer:boolean; approved:boolean; reason?:string;
   targets:{target:string;state:'pending'|'done'|'failed'|'offline'|'disabled'}[];
 }
@@ -18,9 +28,19 @@ const reasons:Record<string,string>={
   partial:'update.reasonPartial', unknown:'update.reasonUnknown',
 };
 const states={pending:'update.statePending', done:'update.stateDone', failed:'update.stateFailed', offline:'update.stateOffline', disabled:'update.stateDisabled'};
-const labels={approve:'update.approve', withdraw:'update.withdraw', retry:'update.retry', refresh:'update.refresh', policy:'update.policy'};
+const labels={approve:'update.approve', withdraw:'update.withdraw', retry:'update.retry', refresh:'update.refresh', policy:'update.policy', request:'update.request', cancel:'update.cancel', claim:'update.claim'};
 const prompts={approve:'update.askApprove', withdraw:'update.askWithdraw', retry:'update.askRetry'};
 type Action=keyof typeof labels;
+const steps:Record<string,string>={pulling:'update.stepPulling', backup:'update.stepBackup', switching:'update.stepSwitching', checking:'update.stepChecking', rollback:'update.stepRollback'};
+const problems:Record<string,string>={pull:'update.problemPull', older:'update.problemOlder', version:'update.problemVersion', backup:'update.problemBackup',
+  space:'update.problemSpace', health:'update.problemHealth', rollback:'update.problemRollback', docker:'update.problemDocker', running:'update.problemRunning', installation:'update.problemInstallation'};
+const release=/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
+/** While the helper has something to do (fetch, or an approved switch that
+ * waits for its moment), the card follows it without a tap. */
+const following=(u:Update)=>!!u.helper?.connected&&(!!u.request||u.helper.step!=='idle'||
+  u.approved&&u.targets.some(x=>x.state==='pending'));
+/** How long ago, in words, from seconds the server counted. */
+const ago=(s:number)=>s<120?t('update.agoMinute'):s<7200?t('update.agoMinutes',{n:String(Math.round(s/60))}):t('update.agoHours',{n:String(Math.round(s/3600))});
 const text=(key:string,args?:Record<string,string>)=>esc(t(key,args));
 
 export const updateCSS=`
@@ -39,18 +59,42 @@ export const updateCSS=`
 .upCols li b{flex:1;min-width:84px}
 .upCols .upTime{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .upCols label:not(.admswitch){display:grid;gap:4px;min-width:0}
+.upCols .upAdmin{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.upCols .upAdmin li{display:grid;gap:4px;border-bottom:1px solid var(--line);padding:0 0 8px}
+#admUpdates .upDev summary{min-height:44px;padding:12px 0;font-weight:400}
+.upCols .upHelper{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.upCols .upHelper p{margin:0}
+.upCols .upAsk{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.upCols .upAsk label{flex:1 1 160px}
+.upCols .upAsk input{font-size:16px;box-sizing:border-box;width:100%}
 .upCols .upTime input,.upCols [name=timezone]{font-size:16px;box-sizing:border-box}
 `;
 
-export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
-  let pending=false;
+/** Draw the update card into box. refresh() reads the status again while
+ * Beheer keeps the panel (an open offer), unless a version is being typed. */
+export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string):{refresh():void} {
+  let pending=false, again=0, last:Update|undefined;
   async function load(open=false) {
+    clearTimeout(again);
     if(pending)return;
     pending=true;
     const r=await adm<Update>('GET',path);
     pending=false;
     if(!box.isConnected)return;
-    if(r.ok)render(r.j,open,open?'refresh':'');
+    if(r.ok){
+      last=r.j;
+      render(r.j,open,open?'refresh':'');
+      // While the helper fetches or switches, follow it without a tap.
+      const h=r.j.helper;
+      if(following(r.j))again=setTimeout(()=>{if(box.isConnected)void load(!!box.querySelector('details[open]'))},4000);
+    }
+    else if(last?.helper?.connected&&(last.approved||last.helper.step!=='idle')){
+      // The helper restarts Akkoord: no answer for a moment is expected.
+      box.dataset.state='restarting';
+      box.hidden=false;
+      box.innerHTML=`<p role="status">${text('update.restarting',{tag:last.tag??''})}</p>`;
+      again=setTimeout(()=>{if(box.isConnected)void load(true)},3000);
+    }
     else {
       box.dataset.state='error';
       box.hidden=false;
@@ -59,37 +103,63 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
     }
   }
   function render(u:Update,open:boolean,focus='') {
-    const visible=!!u.plan || u.designated;
+    const h=u.helper;
+    const visible=!!u.plan || u.designated || !!h?.connected;
     box.hidden=!visible;
     box.dataset.state=visible?'ready':'empty';
     if(!visible){box.replaceChildren();return}
     const reason=u.reason || (u.plan?'ready':'');
     const expires=u.expires && u.expires*1000<=Date.now();
     const canAct=u.designated && u.plan && !expires && reason!=='expired' && reason!=='complete';
-    const backup=document.getElementById('admBackup');
-    const checkBackup=canAct && backup && (backup.dataset.configured!=='true'||backup.dataset.stale==='true');
+    // The server's backup state with this status, so the hint goes once a
+    // backup is made (folder or machine) while the card is open.
+    const checkBackup=canAct && !!u.backup && u.backup!=='ok';
     const action=(a:Exclude<Action,'policy'>,target?:string)=>`<button type="button" class="${a==='approve'?'pri':'sm'}" data-update="${a}"${target?` data-target="${esc(target)}" aria-label="${text(labels[a])} · ${esc(target)}"`:''}>${text(labels[a])}</button>`;
     const window=(w:Policy)=>esc(w.from+'–'+w.until+' · '+w.timezone);
     const time=(field:'from'|'until')=>`<label>${text(field==='from'?'update.from':'update.until')}<input type="time" required name="${field}" value="${esc(u[field])}"></label>`;
     const toggle=(field:'auto'|'hold')=>`<label class="admswitch"><input type="checkbox" name="${field}"${u[field]?' checked':''}>${text(field==='auto'?'update.auto':'update.hold')}</label>`;
+    const notes=u.admin_notes||[];
+    const adminNotes=`<b>${text('adminNote.title')}</b>${notes.length?`<ul class="upAdmin">${notes.map(noteItem).join('')}</ul>`
+      :`<p class="small" data-admin-notes="none">${text('update.noAdminNote',{tag:u.tag??''})}</p>`}
+      ${notes.length>1?`<p class="small">${text('update.notesBetween',{n:String(notes.length)})}</p>`:''}`;
+    const dev=u.notes?`<details class="upDev"><summary>${text('update.devNotes')}</summary><p class="upNotes">${esc(u.notes)}</p></details>`
+      :`<p class="upNotes small">${text('update.noNotes')}</p>`;
+    const step=h?.connected&&h.step!=='idle'?h.step:'';
+    // The only admin can designate themselves here: the observer line would contradict the button.
+    const selfClaim=!u.designated&&!!h?.connected&&u.claim==='self';
+    const helper=h?`<div class="upHelper" data-helper="${h.connected?'on':'off'}"${step?` data-step="${esc(step)}"`:''}>
+      <b>${text('update.helper')}</b>
+      <p>${h.connected?text('update.helperOn',{version:h.running||''}):text('update.helperOff',{ago:ago(h.ago)})}</p>
+      ${step?`<p role="status">${text(steps[step]??'update.stepPulling',{tag:u.request||u.tag||h.tag||''})}</p>`:''}
+      ${h.problem?`<p role="alert" data-problem="${esc(h.problem)}">${text(problems[h.problem]??'update.problemDocker',{tag:h.tag||u.tag||'',running:h.running||''})}</p>`:''}
+      ${h.compose?`<p class="small" data-compose>${text('update.compose',{image:h.compose})}</p>`:''}
+      ${u.designated&&h.connected?(u.request?`<p role="status" data-request="${esc(u.request)}">${text('update.requested',{tag:u.request})}</p>
+        <div class="upActions">${`<button type="button" class="sm" data-update="cancel">${text('update.cancel')}</button>`}</div>`
+        :`<form class="upAsk" data-request><label>${text('update.askVersion')}<input name="version" required autocomplete="off" inputmode="text" spellcheck="false" placeholder="v2027.01.15" pattern="v\\d{4}\\.\\d{2}\\.\\d{2}(\\.\\d+)?"></label>
+          <button type="submit" class="sm" data-update="request">${text('update.request')}</button></form>
+          <p class="small">${text('update.requestHelp')}</p>`)
+        :h.connected&&u.claim==='self'?`<p class="small">${text('update.claimHelp')}</p><div class="upActions"><button type="button" class="sm" data-update="claim">${text('update.claim')}</button></div>`
+        :h.connected&&u.claim==='cli'?`<p class="small" data-claim="cli">${text('update.claimCli')}</p>`:''}
+    </div>`:'';
     box.innerHTML=`<details${open?' open':''}>
       <summary>${u.tag?text('update.version',{tag:u.tag}):text('update.settings')}${reason?`<span class="small" role="status">${text(reasons[reason]??reasons.unknown)}</span>`:''}</summary>
       <div class="upCols">
-        <div>${u.tag?`<b>${text('update.changes')}</b>
-          <p class="upNotes">${esc(u.notes||t('update.noNotes'))}</p>
+        <div>${u.tag?`${adminNotes}
+          ${dev}
           <p class="small">${text('update.expires',{date:day(u.expires)})}</p>
-          ${u.approved&&reason!=='complete'?`<b>${text('update.approved',{tag:u.tag})}</b>`:''}`:`<p>${text('update.empty')}</p>`}
+          ${u.approved&&reason!=='complete'&&reason!=='partial'?`<b>${text('update.approved',{tag:u.tag})}</b>`:''}`:`<p>${text('update.empty')}</p>`}
           ${checkBackup?`<button type="button" class="sm" data-backup-status>${text('update.checkBackup')}</button>`:''}
           <div class="upActions">${canAct?action(u.approved?'withdraw':'approve'):''}${action('refresh')}</div>
+          ${helper}
         </div>
         ${u.plan?`<div><b>${text('update.targets')}</b><ul>${u.targets.map(row=>`<li><b>${esc(row.target)}</b><span>${text(states[row.state])}</span>
           ${canAct&&(row.state==='failed'||row.state==='offline')?action('retry',row.target):''}</li>`).join('')}</ul></div>`:''}
-        ${u.designated?`<form><b>${text('update.settings')}</b>
+        ${u.designated?`<form data-policy><b>${text('update.settings')}</b>
           ${toggle('auto')}<p class="small">${text('update.autoHelp')}</p>
           ${toggle('hold')}<div class="upTime">${time('from')}${time('until')}</div>
           <label>${text('update.zone')}<input name="timezone" required maxlength="64" autocomplete="off" value="${esc(u.timezone)}"></label>
           <button type="submit" data-update="policy">${text('update.policy')}</button>
-        </form>`:`<div><b>${text('update.settings')}</b><p>${window(u)}</p><p class="small">${text('update.observer')}</p></div>`}
+        </form>`:`<div><b>${text('update.settings')}</b><p>${window(u)}</p>${selfClaim?'':`<p class="small">${text('update.observer')}</p>`}</div>`}
       </div></details>`;
     const summary=box.querySelector('summary')!;
     if(focus){
@@ -97,40 +167,54 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
       next.focus({preventScroll:true});
       if(next.getBoundingClientRect().bottom<0||next.getBoundingClientRect().top>innerHeight)next.scrollIntoView({block:'nearest'});
     }
+    let asked='';
     async function decide(a:Exclude<Action,'refresh'>,target?:string,policy?:Policy) {
-      if(pending || !u.designated)return;
-      const title=a==='policy'?t('update.policyTitle'):t(prompts[a],{tag:u.tag??'',target:target??''});
+      if(pending || !u.designated&&a!=='claim')return;
+      const title=a==='policy'?t('update.policyTitle'):a==='request'||a==='cancel'||a==='claim'?'':t(prompts[a],{tag:u.tag??'',target:target??''});
       const note=policy?`${text(policy.auto?'update.automatic':'update.manual')} · ${text(policy.hold?'update.paused':'update.active')}<br>${window(policy)}<br>${text('update.policyHelp')}`:
-        a==='withdraw'?text('update.withdrawHelp'):`${text('update.switch')}<br>${window(u)}`;
-      if(!await modal({title,note,ok:t(labels[a])}) || !box.isConnected || !summary.isConnected)return;
+        a==='withdraw'?text('update.withdrawHelp'):`${text(h?.connected?'update.switchHelper':'update.switch')}<br>${window(u)}`;
+      if(a!=='request'&&a!=='cancel'&&a!=='claim'&&(!await modal({title,note,ok:t(labels[a])}) || !box.isConnected || !summary.isConnected))return;
       pending=true;
       box.setAttribute('aria-busy','true');
       box.querySelectorAll('button,input').forEach(e=>e.setAttribute('disabled',''));
-      const r=await adm<Update>('POST',path,{action:a,rev:u.rev,...(policy??{plan:u.plan,target})});
+      const body=a==='claim'?{action:'claim',rev:u.rev}:a==='request'||a==='cancel'?{action:'request',rev:u.rev,version:a==='cancel'?'':asked}:{action:a,rev:u.rev,...(policy??{plan:u.plan,target})};
+      const r=await adm<Update>('POST',path,body);
       pending=false;
       box.removeAttribute('aria-busy');
       if(!box.isConnected)return;
       if(r.ok){
-        render(r.j,true,a==='approve'?'withdraw':a==='withdraw'?'approve':a==='retry'?'refresh':a);
-        toast(t('update.saved'));
+        render(r.j,true,a==='approve'?'withdraw':a==='withdraw'?'approve':a==='retry'?'refresh':a==='request'?'cancel':a==='cancel'||a==='claim'?'request':a);
+        toast(t(a==='request'?'update.requestSaved':a==='claim'?'update.claimed':'update.saved'));
+        if(following(r.j))again=setTimeout(()=>{if(box.isConnected)void load(true)},4000);
+      }else if(a==='claim'&&r.status===403){
+        // The admin did not confirm it was them: nothing changed.
+        box.querySelectorAll('button,input').forEach(e=>e.removeAttribute('disabled'));
       }else if(r.status===409||r.status===404){
         await load(true);
         toast(t('update.stale'));
       }else {
         box.querySelectorAll('button,input').forEach(e=>e.removeAttribute('disabled'));
-        toast(t(a==='policy'&&r.status===400?'update.invalid':'update.failed'));
+        toast(t(a==='policy'&&r.status===400?'update.invalid':a==='request'&&r.status===400?'update.requestInvalid':'update.failed'));
       }
     }
     for(const button of box.querySelectorAll<HTMLButtonElement>('button[type=button]')){
       const {update,target}=button.dataset;
-      if(button.hasAttribute('data-backup-status')&&backup)button.onclick=()=>{
-        backup.focus({preventScroll:true});
-        backup.scrollIntoView({block:'center'});
+      if(button.hasAttribute('data-backup-status'))button.onclick=()=>{
+        const backup=document.getElementById('admBackup');
+        backup?.focus({preventScroll:true});
+        backup?.scrollIntoView({block:'center'});
       };
       else if(update==='refresh')button.onclick=()=>void load(true);
-      else if(update==='approve'||update==='withdraw'||update==='retry')button.onclick=()=>void decide(update,target);
+      else if(update==='approve'||update==='withdraw'||update==='retry'||update==='cancel'||update==='claim')button.onclick=()=>void decide(update,target);
     }
-    const form=box.querySelector('form');
+    const ask=box.querySelector<HTMLFormElement>('form[data-request]');
+    if(ask)ask.onsubmit=e=>{
+      e.preventDefault();
+      asked=String(new FormData(ask).get('version')||'').trim();
+      if(!release.test(asked)){toast(t('update.requestInvalid'));return}
+      void decide('request');
+    };
+    const form=box.querySelector<HTMLFormElement>('form[data-policy]');
     if(form)form.onsubmit=e=>{
       e.preventDefault();
       const f=new FormData(form);
@@ -140,4 +224,8 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
     };
   }
   void load();
+  return {refresh(){
+    if(!box.isConnected||pending||box.getAttribute('aria-busy')||[...box.querySelectorAll('input')].some(i=>i===document.activeElement||(i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==i.defaultValue)))return;
+    void load(!!box.querySelector('details[open]'));
+  }};
 }

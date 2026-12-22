@@ -201,7 +201,7 @@ func (s *server) seenSetlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.MarkSetlistSeen(r.Context(), member(r), id); err != nil {
-		serverErr(w, err)
+		storeErr(w, err) // not this band's setlist: 404
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -269,7 +269,7 @@ func (s *server) deleteSetlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.DeleteSetlist(r.Context(), member(r).Workspace.ID, id); err != nil {
-		serverErr(w, err)
+		storeErr(w, err) // not this band's, or gone: 404
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

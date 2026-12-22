@@ -63,6 +63,9 @@ type LiveSettings struct {
 	Chat     bool   `json:"chat"`
 	Session  bool   `json:"session"`
 	Replay   string `json:"replay"`
+	// CoHost: on a night hosted by a person, the account the host named to
+	// start the stream too (0: none). Never sent to a client as an id.
+	CoHost int64 `json:"-"`
 }
 
 func (s *Store) LiveSettings(ctx context.Context, event int64) (v LiveSettings, err error) {
@@ -73,7 +76,7 @@ func (s *Store) LiveSettings(ctx context.Context, event int64) (v LiveSettings, 
 		v.Audience = "hub"
 		return
 	}
-	err = s.DB.QueryRowContext(ctx, "SELECT rev,enabled,audience,record,chat,session,replay FROM live_settings WHERE event_id=?", event).Scan(&v.Rev, &v.Enabled, &v.Audience, &v.Record, &v.Chat, &v.Session, &v.Replay)
+	err = s.DB.QueryRowContext(ctx, "SELECT rev,enabled,audience,record,chat,session,replay,coalesce(cohost,0) FROM live_settings WHERE event_id=?", event).Scan(&v.Rev, &v.Enabled, &v.Audience, &v.Record, &v.Chat, &v.Session, &v.Replay, &v.CoHost)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -82,10 +85,10 @@ func (s *Store) LiveSettings(ctx context.Context, event int64) (v LiveSettings, 
 
 func (s *Store) SaveLiveSettings(ctx context.Context, event int64, v LiveSettings) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO live_settings(event_id,rev,enabled,audience,record,chat,session,replay)
- SELECT ?1,?2+1,?3,?4,?5,?6,?7,?8 WHERE ?2=0 OR EXISTS(SELECT 1 FROM live_settings WHERE event_id=?1)
+		res, err := tx.ExecContext(ctx, `INSERT INTO live_settings(event_id,rev,enabled,audience,record,chat,session,replay,cohost)
+ SELECT ?1,?2+1,?3,?4,?5,?6,?7,?8,?9 WHERE ?2=0 OR EXISTS(SELECT 1 FROM live_settings WHERE event_id=?1)
  ON CONFLICT(event_id) DO UPDATE SET rev=excluded.rev,enabled=excluded.enabled,audience=excluded.audience,
- record=excluded.record,chat=excluded.chat,session=excluded.session,replay=excluded.replay WHERE rev=?2`, event, v.Rev, v.Enabled, v.Audience, v.Record, v.Chat, v.Session, v.Replay)
+ record=excluded.record,chat=excluded.chat,session=excluded.session,replay=excluded.replay,cohost=excluded.cohost WHERE rev=?2`, event, v.Rev, v.Enabled, v.Audience, v.Record, v.Chat, v.Session, v.Replay, nullable(v.CoHost))
 		if err != nil {
 			return err
 		}
@@ -101,6 +104,7 @@ func (s *Store) SaveLiveSettings(ctx context.Context, event int64, v LiveSetting
 type LiveStream struct {
 	LiveSettings
 	ID, Streamer, Workspace, Event, Band         int64
+	Camera                                       int64 // the camera link it runs on (0: the streamer's own device)
 	Rights, Notice, Trial, Encoder, ExpectDevice bool
 	Object                                       FWObject
 	State, Playback                              string
@@ -110,8 +114,8 @@ type LiveStream struct {
 func (s *Store) ReserveBroadcast(ctx context.Context, b *LiveStream) error {
 	b.Created = s.clock()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO live_streams(streamer,workspace_id,event_id,audience_band,audience,record,chat,session,replay,rights,notice,trial,encoder,expect_device,state,created_at,due)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'preparing',?,?) ON CONFLICT DO NOTHING`, b.Streamer, nullable(b.Workspace), nullable(b.Event), nullable(b.Band), b.Audience, b.Record, b.Chat, b.Session, b.Replay, b.Rights, b.Notice, b.Trial, b.Encoder, b.ExpectDevice, b.Created, b.Created+60)
+		res, err := tx.ExecContext(ctx, `INSERT INTO live_streams(streamer,workspace_id,event_id,audience_band,audience,record,chat,session,replay,rights,notice,trial,encoder,expect_device,camera_id,state,created_at,due)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'preparing',?,?) ON CONFLICT DO NOTHING`, b.Streamer, nullable(b.Workspace), nullable(b.Event), nullable(b.Band), b.Audience, b.Record, b.Chat, b.Session, b.Replay, b.Rights, b.Notice, b.Trial, b.Encoder, b.ExpectDevice, b.Camera, b.Created, b.Created+60)
 		if err != nil {
 			return err
 		}
@@ -124,9 +128,9 @@ func (s *Store) ReserveBroadcast(ctx context.Context, b *LiveStream) error {
 }
 
 func (s *Store) LiveStream(ctx context.Context, id int64) (b LiveStream, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT l.id,l.streamer,coalesce(l.workspace_id,0),coalesce(l.event_id,0),coalesce(l.audience_band,0),l.audience,l.record,l.chat,l.session,l.replay,l.rights,l.notice,l.trial,l.encoder,l.state,l.created_at,l.started_at,l.seen_at,l.stopped_at,l.replay_until,l.playback,
+	err = s.DB.QueryRowContext(ctx, `SELECT l.id,l.streamer,coalesce(l.workspace_id,0),coalesce(l.event_id,0),coalesce(l.audience_band,0),l.audience,l.record,l.chat,l.session,l.replay,l.rights,l.notice,l.trial,l.encoder,l.state,l.created_at,l.started_at,l.seen_at,l.stopped_at,l.replay_until,l.playback,l.camera_id,
  coalesce(f.id,0),coalesce(f.remote_id,''),coalesce(f.remote_name,''),coalesce(f.state,'')
- FROM live_streams l LEFT JOIN fw_objects f ON l.object_id=f.id WHERE l.id=?`, id).Scan(&b.ID, &b.Streamer, &b.Workspace, &b.Event, &b.Band, &b.Audience, &b.Record, &b.Chat, &b.Session, &b.Replay, &b.Rights, &b.Notice, &b.Trial, &b.Encoder, &b.State, &b.Created, &b.Started, &b.Seen, &b.Stopped, &b.ReplayUntil, &b.Playback,
+ FROM live_streams l LEFT JOIN fw_objects f ON l.object_id=f.id WHERE l.id=?`, id).Scan(&b.ID, &b.Streamer, &b.Workspace, &b.Event, &b.Band, &b.Audience, &b.Record, &b.Chat, &b.Session, &b.Replay, &b.Rights, &b.Notice, &b.Trial, &b.Encoder, &b.State, &b.Created, &b.Started, &b.Seen, &b.Stopped, &b.ReplayUntil, &b.Playback, &b.Camera,
 		&b.Object.ID, &b.Object.Remote, &b.Object.Name, &b.Object.State)
 	b.Object.Kind = "stream"
 	if errors.Is(err, sql.ErrNoRows) {
@@ -202,6 +206,11 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrStale
 		}
+		if firstSignal {
+			if err = takeHomeKijk(ctx, tx, b, now); err != nil {
+				return err
+			}
+		}
 		if b.Object.ID == 0 {
 			return nil
 		}
@@ -239,6 +248,10 @@ func (s *Store) PromoteBroadcast(ctx context.Context, b LiveStream) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrStale
 		}
+		b.Trial = false
+		if err = takeHomeKijk(ctx, tx, b, s.clock()); err != nil {
+			return err
+		}
 		recipients, err = changeLiveNotices(ctx, tx, b.ID, true)
 		return err
 	})
@@ -267,7 +280,7 @@ func coalesceEnd(stop, now int64) int64 {
 }
 
 func (s *Store) PublicLiveEvent(ctx context.Context, event int64) bool {
-	evs, err := s.publicEvents(ctx, `e.id=? AND e.state='bevestigd' AND `+openbaar, event)
+	evs, err := s.publicEvents(ctx, `e.id=? AND e.state='bevestigd' AND `+s.openbaar(), event)
 	return err == nil && len(evs) == 1
 }
 

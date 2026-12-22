@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,8 +38,13 @@ type Config struct {
 	StoreBudgetMiB, CatalogueBudgetMiB int64
 	folders                            []FolderStatus
 	pools                              []Pool
-	Probe                              Probe
-	Version                            string
+	// Ready measures a GPU host's readiness (ready.go), at enrollment and
+	// every ReadyEvery while linked; nil reports none.
+	Ready   func(context.Context) *Ready
+	ready   *Ready
+	readyAt time.Time
+	Probe   Probe
+	Version string
 
 	// Lanes runs the duties the app assigns; Run restarts it when they
 	// change and stops it when the app refuses the machine. nil: the
@@ -157,6 +163,7 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		if code != "" {
 			cfg.folders, cfg.pools = nil, nil
+			cfg.measure(ctx)
 			next, err := cfg.enroll(ctx, code, cfg.offers(*proc))
 			if err == nil {
 				st, refused, waiting = next, false, false
@@ -171,7 +178,12 @@ func Run(ctx context.Context, cfg Config) error {
 					return nil
 				}
 			} else {
-				cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				var ne net.Error
+				if errors.As(err, &ne) {
+					cfg.log().Warn("machine enrollment failed: the app's machine listener is not reachable from here; `akkoord machine -check` tells per address why (deploy/machine/README.md, On another network)", "err", err)
+				} else {
+					cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				}
 				if st == nil || refused {
 					sleep(ctx, 15*time.Second)
 					continue
@@ -252,8 +264,17 @@ func (c *Config) offers(p Processing) Offers {
 		o.Pools = append(o.Pools, pool("catalogue", []string{"catalogue"}, c.Catalogue))
 	}
 	o.Spaces, o.Folders = c.spaces(), c.folders
+	o.Ready = c.ready
 	o.Pools = append(o.Pools, c.pools...)
 	return o
+}
+
+// measure refreshes the readiness report when it is older than ReadyEvery.
+func (c *Config) measure(ctx context.Context) {
+	if c.Ready == nil || !c.readyAt.IsZero() && c.now().Sub(c.readyAt) < ReadyEvery {
+		return
+	}
+	c.ready, c.readyAt = c.Ready(ctx), c.now()
 }
 
 // client is an HTTPS client that pins the CA and dials the listener.
@@ -387,6 +408,7 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 			// A re-point code was put in the join file: Run applies it.
 			return errRelink
 		}
+		c.measure(ctx)
 		var rep ControlReply
 		if err := st.post(ctx, hc, PathControl, c.offers(*proc), &rep); err != nil {
 			return err
@@ -395,6 +417,7 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 			c.log().Info("machine linked", "name", rep.Name, "id", rep.ID)
 			announced = true
 		}
+		c.follow(st, rep.Addrs)
 		st.mu.Lock()
 		base := "https://" + st.live.String()
 		st.mu.Unlock()
@@ -420,6 +443,59 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 		case <-t.C:
 		}
 	}
+}
+
+// follow keeps the addresses the app now gives out (a changed address for
+// machines) in front of the state's list, the one that answered last
+// behind them as a fallback, and saves them; the CA pin stays the same, so
+// a new address must still present the pinned listener. Anything outside
+// the listener's limits makes the machine keep what it has.
+func (c *Config) follow(st *state, raw []string) {
+	next, ok := followAddrs(raw, st.addrs, st.live)
+	if !ok {
+		return
+	}
+	prev, prevS := st.addrs, st.Addrs
+	st.mu.Lock()
+	st.addrs, st.Addrs = next, nil
+	for _, a := range next {
+		st.Addrs = append(st.Addrs, a.String())
+	}
+	st.mu.Unlock()
+	b, _ := json.MarshalIndent(st, "", "  ")
+	if err := writeFile(c.StateDir, "link.json", b); err != nil {
+		st.mu.Lock()
+		st.addrs, st.Addrs = prev, prevS
+		st.mu.Unlock()
+		c.log().Warn("machine: saving the app's new address failed", "err", err)
+		return
+	}
+	c.log().Info("machine: the app's address changed", "addrs", strings.Join(st.Addrs, ","))
+}
+
+// followAddrs: the new list, or false when nothing changes or the reply is
+// unusable (none, more than a join code holds, or not private).
+func followAddrs(raw []string, cur []netip.AddrPort, live netip.AddrPort) ([]netip.AddrPort, bool) {
+	if len(raw) == 0 || len(raw) > 8 {
+		return nil, false
+	}
+	var next []netip.AddrPort
+	for _, r := range raw {
+		a, err := netip.ParseAddrPort(r)
+		if err != nil || !Private(a) {
+			return nil, false
+		}
+		if !slices.Contains(next, a) {
+			next = append(next, a)
+		}
+	}
+	if live.IsValid() && !slices.Contains(next, live) && len(next) < 8 {
+		next = append(next, live)
+	}
+	if slices.Equal(next, cur) {
+		return nil, false
+	}
+	return next, true
 }
 
 // laneClient is an HTTPS client with the machine's certificate for a lane;

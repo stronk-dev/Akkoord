@@ -68,6 +68,11 @@ type BandRequest struct {
 	Contact string `json:"contact"`
 	Age16   bool   `json:"age16"` // "Ik ben 16 of ouder" (required)
 	Client  string `json:"-"`
+	// "Ik wil meespelen" on a public night page: the night, the instrument
+	// chosen for it and whether its house rules were ticked (migration 0219).
+	Night           int64  `json:"-"`
+	NightInstrument string `json:"-"`
+	NightRules      bool   `json:"-"`
 }
 
 // ErrQueueFull: too many requests server-wide (a flood).
@@ -89,8 +94,12 @@ func (s *Store) AddBandRequest(ctx context.Context, q BandRequest) (string, erro
 			return ErrQueueFull
 		}
 		inst, _ := json.Marshal(q.Instruments)
-		_, err := tx.ExecContext(ctx, `INSERT INTO band_requests(status_hash, name, band_name, note, contact, client, created_at, expires_at, age16_at, region, instruments_json, known) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-			HashToken("status:"+code), q.Name, q.Band, q.Note, q.Contact, q.Client, s.clock(), s.clock()+RequestTTL, s.clock(), q.Region, string(inst), q.Known)
+		var rules any
+		if q.NightRules {
+			rules = s.clock()
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_requests(status_hash, name, band_name, note, contact, client, created_at, expires_at, age16_at, region, instruments_json, known, event_id, event_instrument, event_rules_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			HashToken("status:"+code), q.Name, q.Band, q.Note, q.Contact, q.Client, s.clock(), s.clock()+RequestTTL, s.clock(), q.Region, string(inst), q.Known, nullable(q.Night), q.NightInstrument, rules)
 		return err
 	})
 	return code, err
@@ -110,8 +119,9 @@ type RequestStatus struct {
 	Start   string `json:"start,omitempty"`
 	Expires int64  `json:"expires"`
 	Created int64  `json:"created"`
-	Slug    string `json:"slug,omitempty"` // used: the band
-	Age16   bool   `json:"age16"`          // the request carries the "16 of ouder" declaration
+	Slug    string `json:"slug,omitempty"`  // used: the band
+	Age16   bool   `json:"age16"`           // the request carries the "16 of ouder" declaration
+	Night   int64  `json:"night,omitempty"` // "Ik wil meespelen": the night it was sent from (0 once deleted)
 }
 
 // BandRequestStatus looks a request up by its status code. Approved: a new
@@ -127,8 +137,8 @@ func (s *Store) BandRequestStatus(ctx context.Context, typed string) (RequestSta
 		var id int64
 		var ws sql.NullInt64
 		var inst string
-		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL, region, instruments_json FROM band_requests WHERE status_hash = ?`,
-			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16, &st.Region, &inst)
+		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL, region, instruments_json, coalesce(event_id, 0) FROM band_requests WHERE status_hash = ?`,
+			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16, &st.Region, &inst, &st.Night)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -237,30 +247,43 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 // QueuedRequest is a request as admins see it.
 type QueuedRequest struct {
 	MusicianDetails
-	Known       string `json:"known,omitempty"`
-	ID          int64  `json:"id"`
-	State       string `json:"state"`
-	Name        string `json:"name"`
-	Band        string `json:"band"`
-	Note        string `json:"note"`
-	Contact     string `json:"contact,omitempty"`
-	Created     int64  `json:"created"`
-	Expires     int64  `json:"expires"`
-	DecidedBy   string `json:"decided_by,omitempty"`
-	DecidedAt   int64  `json:"decided_at,omitempty"`
-	Decision    string `json:"decision_note,omitempty"`
-	SameClient  int    `json:"same_client"` // requests from the same network in 30 days (rate info)
-	BandID      int64  `json:"band_id,omitempty"`
-	OpenTotal   int    `json:"-"`
-	LastHourAll int    `json:"-"`
+	Known       string        `json:"known,omitempty"`
+	ID          int64         `json:"id"`
+	State       string        `json:"state"`
+	Name        string        `json:"name"`
+	Band        string        `json:"band"`
+	Note        string        `json:"note"`
+	Contact     string        `json:"contact,omitempty"`
+	Created     int64         `json:"created"`
+	Expires     int64         `json:"expires"`
+	DecidedBy   string        `json:"decided_by,omitempty"`
+	DecidedAt   int64         `json:"decided_at,omitempty"`
+	Decision    string        `json:"decision_note,omitempty"`
+	SameClient  int           `json:"same_client"` // requests from the same network in 30 days (rate info)
+	BandID      int64         `json:"band_id,omitempty"`
+	Night       *RequestNight `json:"night,omitempty"` // "Ik wil meespelen": the night it came from
+	OpenTotal   int           `json:"-"`
+	LastHourAll int           `json:"-"`
+}
+
+// RequestNight is the night a musician's request came from, as the admin
+// sees it beside the request: kind, host and day, and the instrument chosen.
+type RequestNight struct {
+	ID         int64  `json:"id"`
+	Kind       string `json:"kind"` // gig | jam | open
+	Host       string `json:"host"`
+	Day        string `json:"day"`
+	Instrument string `json:"instrument,omitempty"`
 }
 
 // RequestQueue: open requests first, then the last 50 decided ones.
 func (s *Store) RequestQueue(ctx context.Context) ([]QueuedRequest, error) {
 	s.expireRequests(ctx, s.DB)
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.state, r.name, r.band_name, r.note, r.contact, r.created_at, r.expires_at, r.decided_name, coalesce(r.decided_at, 0), r.decision_note,
-			(SELECT count(*) FROM band_requests x WHERE x.client = r.client AND r.client <> '' AND x.created_at > ? ), coalesce(r.workspace_id, 0), r.region,r.instruments_json,r.known
-		FROM band_requests r ORDER BY r.state <> 'open', r.id DESC LIMIT 250`, s.clock()-RequestTTL)
+			(SELECT count(*) FROM band_requests x WHERE x.client = r.client AND r.client <> '' AND x.created_at > ? ), coalesce(r.workspace_id, 0), r.region,r.instruments_json,r.known,
+			coalesce(r.event_id, 0), coalesce(se.hub_kind, ''), coalesce(w.name, e.host_name, ''), coalesce(e.day, ''), r.event_instrument
+		FROM band_requests r LEFT JOIN events e ON e.id = r.event_id LEFT JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
+		ORDER BY r.state <> 'open', r.id DESC LIMIT 250`, s.clock()-RequestTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -269,8 +292,13 @@ func (s *Store) RequestQueue(ctx context.Context) ([]QueuedRequest, error) {
 	for rows.Next() {
 		var q QueuedRequest
 		var inst string
-		if err := rows.Scan(&q.ID, &q.State, &q.Name, &q.Band, &q.Note, &q.Contact, &q.Created, &q.Expires, &q.DecidedBy, &q.DecidedAt, &q.Decision, &q.SameClient, &q.BandID, &q.Region, &inst, &q.Known); err != nil {
+		var night RequestNight
+		if err := rows.Scan(&q.ID, &q.State, &q.Name, &q.Band, &q.Note, &q.Contact, &q.Created, &q.Expires, &q.DecidedBy, &q.DecidedAt, &q.Decision, &q.SameClient, &q.BandID, &q.Region, &inst, &q.Known,
+			&night.ID, &night.Kind, &night.Host, &night.Day, &night.Instrument); err != nil {
 			return nil, err
+		}
+		if night.ID != 0 {
+			q.Night = &night
 		}
 		if q.Region != "" {
 			if err := json.Unmarshal([]byte(inst), &q.Instruments); err != nil {
@@ -313,31 +341,35 @@ func (s *Store) DecideRequest(ctx context.Context, a Actor, id int64, approve bo
 
 // StartRequestedMusician consumes only an approved musician request. The
 // approving admin is the inviter. A failed signup leaves the code usable.
-func (s *Store) StartRequestedMusician(ctx context.Context, typed string, in MusicianSignup) (string, error) {
+// The night the request came from (NightAsk.Event 0: none) comes back
+// with the new account, for the caller to sign it up there.
+func (s *Store) StartRequestedMusician(ctx context.Context, typed string, in MusicianSignup) (string, NightAsk, error) {
+	var ask NightAsk
 	code, ok := CanonRequestCode(typed)
 	if !ok {
-		return "", ErrNotFound
+		return "", ask, ErrNotFound
 	}
 	if in.Name == "" || len(in.Instruments) == 0 || in.Region == "" {
-		return "", ErrBadChoice
+		return "", ask, ErrBadChoice
 	}
 	var token string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		s.expireRequests(ctx, tx)
 		var by int64
 		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state='used',start_hash=NULL
- WHERE start_hash=? AND state='approved' AND region<>'' AND age16_at IS NOT NULL AND decided_by IS NOT NULL RETURNING decided_by`, HashToken("start:"+code)).Scan(&by)
+ WHERE start_hash=? AND state='approved' AND region<>'' AND age16_at IS NOT NULL AND decided_by IS NOT NULL
+ RETURNING decided_by, coalesce(event_id, 0), event_instrument, event_rules_at IS NOT NULL`, HashToken("start:"+code)).Scan(&by, &ask.Event, &ask.Instrument, &ask.Rules)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		token, _, err = s.createMusician(ctx, tx, by, in)
+		token, ask.Account, err = s.createMusician(ctx, tx, by, in)
 		return err
 	})
 	if err != nil {
-		return "", err
+		return "", NightAsk{}, err
 	}
-	return token, nil
+	return token, ask, nil
 }

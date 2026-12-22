@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -131,5 +132,106 @@ func TestSpotifyPlaylistOffProfile(t *testing.T) {
 	st.DB.QueryRow(`SELECT count(*) FROM pragma_table_info('provider_playlists') WHERE name LIKE '%public%'`).Scan(&cols)
 	if cols != 0 {
 		t.Fatal("public flag stored")
+	}
+}
+
+// Deel met de band (E42): the member's set playlist on the set for every
+// member, linked or not; stale derived from the set as it is now; gone with
+// the sharer's link, membership or the feature; never on another band's set.
+func TestSpotifyPlaylistShare(t *testing.T) {
+	f := newFakeSpotify()
+	ts, st := setupWith(t, withFake(f, &lookupClient{transport: f}))
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bert")
+	other, _ := st.CreateWorkspace(ctx, "Ander")
+	x := joined(t, ts, st, other, "Xander")
+	makeAdmin(t, st, a)
+	want(t, a.do("PUT", "/api/admin/song-lookup", map[string]any{"rev": 0, "spotify_id": "testclient01234", "spotify_secret": "testsecret01234"}, nil), 200)
+	want(t, a.do("PUT", "/api/admin/spotify", map[string]any{"rev": 0, "on": true}, nil), 200)
+	if _, to := consent(t, a, linkURL(t, a)); to != "/ik/instellingen?spotify=gekoppeld#diensten" {
+		t.Fatal(to)
+	}
+	var s1, s2 struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]any{"body": "Title: Zon\nLink: https://open.spotify.com/track/1111111111AAAAAAAAAAAA\n\n[Couplet]\nC\nla"}, &s1), 201)
+	want(t, a.do("POST", "/api/songs", map[string]any{"body": "Title: Maan\nhttps://open.spotify.com/track/2222222222BBBBBBBBBBBB\n\n[Couplet]\nAm\nla"}, &s2), 201)
+	var set struct {
+		ID  int64
+		Rev int64
+	}
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Kroon", "items": []SetItem{{Song: s1.ID}, {Song: s2.ID}}}, &set), 201)
+	path := "/api/spotify/playlist/shared?id=" + strconv.FormatInt(set.ID, 10)
+	shared := func(c *client) []sharedPlaylist {
+		t.Helper()
+		var out []sharedPlaylist
+		want(t, c.do("GET", path, nil, &out), 200)
+		return out
+	}
+
+	// Nothing to share before a playlist exists; nothing shown.
+	want(t, a.do("POST", "/api/spotify/playlist/share", map[string]any{"id": set.ID, "shared": true}, nil), 409)
+	if got := shared(b); len(got) != 0 {
+		t.Fatal(got)
+	}
+	var made map[string]any
+	want(t, a.do("POST", "/api/spotify/playlist", map[string]any{"kind": "setlist", "id": set.ID}, &made), 200)
+	calls := len(f.calls())
+	want(t, a.do("POST", "/api/spotify/playlist/share", map[string]any{"id": set.ID, "shared": true}, nil), 200)
+	if len(f.calls()) != calls {
+		t.Fatal("sharing called Spotify")
+	}
+	// Bert never linked: he sees Anna's playlist, not stale.
+	got := shared(b)
+	if len(got) != 1 || got[0].URL != made["url"] || got[0].By != "Anna" || got[0].Mine || got[0].Stale {
+		t.Fatal(got)
+	}
+	if own := shared(a); len(own) != 1 || !own[0].Mine {
+		t.Fatal(own)
+	}
+	var pre struct{ Playlist madePlaylist }
+	want(t, a.do("GET", "/api/spotify/playlist?kind=setlist&id="+strconv.FormatInt(set.ID, 10), nil, &pre), 200)
+	if !pre.Playlist.Shared {
+		t.Fatal("preview does not say shared")
+	}
+	// Another band cannot read or share this set.
+	want(t, x.do("GET", path, nil, nil), 404)
+	want(t, x.do("POST", "/api/spotify/playlist/share", map[string]any{"id": set.ID, "shared": true}, nil), 404)
+	// A werklijst is personal: no band share.
+	want(t, a.do("POST", "/api/spotify/playlist/share", map[string]any{"id": 0, "shared": true}, nil), 400)
+
+	// The set changes: stale, derived; an update makes it current again.
+	want(t, a.do("PUT", "/api/setlists/"+strconv.FormatInt(set.ID, 10), map[string]any{"name": "Kroon", "items": []SetItem{{Song: s2.ID}, {Song: s1.ID}}, "rev": set.Rev}, nil), 200)
+	if got := shared(b); len(got) != 1 || !got[0].Stale {
+		t.Fatal("not stale after a reorder", got)
+	}
+	want(t, a.do("POST", "/api/spotify/playlist", map[string]any{"kind": "setlist", "id": set.ID}, nil), 200)
+	if got := shared(b); len(got) != 1 || got[0].Stale {
+		t.Fatal("still stale after the update", got)
+	}
+
+	// Taken off the set; shared again; gone when Anna leaves the band.
+	want(t, a.do("POST", "/api/spotify/playlist/share", map[string]any{"id": set.ID, "shared": false}, nil), 200)
+	if got := shared(b); len(got) != 0 {
+		t.Fatal(got)
+	}
+	want(t, a.do("POST", "/api/spotify/playlist/share", map[string]any{"id": set.ID, "shared": true}, nil), 200)
+	st.DB.Exec(`UPDATE members SET removed_at=unixepoch() WHERE workspace_id=? AND display_name='Anna'`, ws)
+	if got := shared(b); len(got) != 0 {
+		t.Fatal("a former member's playlist still shown", got)
+	}
+	st.DB.Exec(`UPDATE members SET removed_at=NULL WHERE workspace_id=? AND display_name='Anna'`, ws)
+	if got := shared(b); len(got) != 1 {
+		t.Fatal(got)
+	}
+	// Unlinking removes the playlist row and with it the share.
+	want(t, a.do("DELETE", "/api/spotify/link", nil, nil), 204)
+	if got := shared(b); len(got) != 0 {
+		t.Fatal("still shared after unlinking", got)
+	}
+	// Feature off: an empty list, never an error on the set page.
+	want(t, a.do("PUT", "/api/admin/spotify", map[string]any{"rev": 1, "on": false}, nil), 200)
+	if got := shared(b); len(got) != 0 {
+		t.Fatal(got)
 	}
 }

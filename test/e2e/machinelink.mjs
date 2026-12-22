@@ -17,10 +17,22 @@
 // original is copied and verified, reads by Range, comes back after its
 // local file is lost, and goes back to this server only. Uitfaseren checks
 // nothing is left first; Toegang intrekken disconnects at once, the machine
-// notices and its duty goes back to this server. 1440 and 390 px.
+// notices and its duty goes back to this server. Without a checkout (E65):
+// the dialog's docker run line carries the code, a state volume, the
+// folder (owned by the image's user, granted with -spaces) and the CUDA
+// image for a GPU host; a machine enrolls from that line, run as the
+// machine image's own ENTRYPOINT (Dockerfile) with its env, volumes and
+// arguments, and offers the folder in Beheer. The dialog's reachability
+// test (E66) runs from the same image with the code and the dialog hears
+// it before the machine enrolls. An app in Docker (E66 follow-up): the
+// address for machines in Beheer (a published port on a private host
+// address) is what new codes carry; a Tailscale IPv4 or public address is
+// refused; a machine checks and enrolls through it. A GPU machine reports
+// its readiness over the same heartbeat (E67). 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -36,6 +48,45 @@ function machine(code, grant = false) {
   const proc = spawn(bin, ['machine', '-state', join(dir, 'state'), '-join', join(dir, 'join'), '-store', join(dir, 'pool'), ...(grant ? ['-spaces',dir] : [])],
     { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'pipe', 'pipe'] });
   const m = { proc, dir, log: '' };
+  proc.stdout.on('data', d => { m.log += d });
+  proc.stderr.on('data', d => { m.log += d });
+  machines.push(m);
+  return m;
+}
+// A machine from the image: the Dockerfile machine stage's ENTRYPOINT,
+// run as the dialog's docker run line asks (env, volumes as folders here,
+// the arguments after the image). The install prefix makes the folder
+// 0750 like `install -d -m 0750` does on the host.
+function fromImage(line) {
+  const df = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+  const stage = df.slice(df.indexOf(' AS machine\n'));
+  const entry = JSON.parse(stage.match(/^ENTRYPOINT (\[.*\])$/m)[1]);
+  const dir = mkdtempSync(join(tmpdir(), 'akkoord-image-'));
+  const [prep, run] = line.includes(' && docker run ') ? line.split(' && ') : ['', line];
+  const t = run.split(' ');
+  if (t[0] !== 'docker' || t[1] !== 'run') throw Error('not a docker run line: ' + line);
+  const env = {}, vols = [];
+  let i = 2, image = '';
+  for (; i < t.length; i++) {
+    const a = t[i];
+    if (a === '-d' || a === '--rm') continue;
+    if (['--name', '--restart', '--network', '--gpus'].includes(a)) { i++; continue }
+    if (a === '-e') { const [k, ...v] = t[++i].split('='); env[k] = v.join('='); continue }
+    if (a === '-v') { const [h, c] = t[++i].split(':'); vols.push({ h, c }); continue }
+    if (a.startsWith('-')) throw Error('unknown docker flag ' + a);
+    image = a; i++; break;
+  }
+  const map = {};
+  for (const { h, c } of vols) {
+    const local = h.startsWith('/') ? join(dir, 'host', h) : join(dir, 'volumes', h);
+    mkdirSync(local, { recursive: true, mode: 0o700 });
+    if (h.startsWith('/')) { if (!prep.includes(`-m 0750 ${h}`)) throw Error('folder not prepared: ' + prep); chmodSync(local, 0o750) }
+    map[c] = local;
+  }
+  const at = a => { for (const [c, l] of Object.entries(map)) if (a === c || a.startsWith(c + '/')) return l + a.slice(c.length); return a };
+  const args = [...entry.slice(1), ...t.slice(i)].map(at);
+  const proc = spawn(bin, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const m = { proc, dir, log: '', image, args, map };
   proc.stdout.on('data', d => { m.log += d });
   proc.stderr.on('data', d => { m.log += d });
   machines.push(m);
@@ -384,5 +435,181 @@ try {
   const audit = sql(`SELECT group_concat(action, '|') FROM admin_log WHERE action LIKE 'machine%'`).split('|');
   check(audit.includes('machine revoked') && audit.includes('machine duty') && audit.includes('machine paused') && audit.includes('machine resumed'), 'the audit log has the duty, the pause and resume and the revocation', audit);
   await fits(p, 'after revoking');
+
+  // ---- Without a checkout (E65): a NAS from the machine image ----
+  await p.click(`${linked} [data-machine-add]`);
+  await p.until(`return !!document.querySelector('#admMachineDlg[open] [name=name]')`);
+  await p.type('#admMachineDlg [name=name]', 'NAS van Kim');
+  await p.click('#admMachineDlg [data-make]');
+  const nasCode = await p.until(`return document.querySelector('#admMachineDlg [data-copy-text=code]')?.textContent`);
+  const dockerText = () => p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=docker]')?.textContent`);
+  const plain = await dockerText();
+  check(/^docker run -d --name akkoord-machine-nas-van-kim --restart unless-stopped --network host /.test(plain || '') && plain.includes(` -e AKKOORD_MACHINE_CODE=${nasCode} `) &&
+    plain.includes(' -v akkoord-machine-nas-van-kim:/state ') && / ghcr\.io\/stronk-dev\/akkoord-machine:(latest|v[0-9.]+)$/.test(plain),
+    'Docker comes first: the code, a state volume and the machine image; the host network for a loopback listener', plain);
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return d.querySelector('[data-loopback]')?.textContent.includes('AKKOORD_MACHINES_LISTEN')&&!d.querySelector('[data-other-routes]').open&&
+    d.querySelector('[data-copy-text=binary]').textContent.includes('/akkoord-linux-amd64')&&d.querySelector('[data-copy-text=make]').textContent.includes('make machine')`),
+    'the loopback listener is explained; the download, checkout and join-file routes wait under Zonder Docker');
+  await p.type('#admMachineDlg [name=folder]', 'srv/akkoord');
+  check(await p.until(`return !document.querySelector('#admMachineDlg [data-folder-error]').hidden`) && !(await dockerText()).includes('-spaces') &&
+    true, 'a relative folder is explained and left out of the line');
+  await p.type('#admMachineDlg [name=folder]', '/srv/akkoord');
+  await p.ev(`document.querySelector('#admMachineDlg [name=folder]').focus()`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await sleep(200);
+  check(await p.ev(`return !!document.getElementById('admMachineDlg')?.open`), 'Enter in the folder field does not close the dialog');
+  const withFolder = await dockerText();
+  check(withFolder.startsWith('sudo install -d -o 65532 -g 65532 -m 0750 /srv/akkoord && docker run ') && withFolder.includes(' -v /srv/akkoord:/srv/akkoord ') && withFolder.endsWith(' -spaces /srv/akkoord') &&
+    await p.ev(`return document.querySelector('#admMachineDlg [data-folder-error]').hidden&&document.querySelector('#admMachineDlg [data-copy-text=binary]').textContent.endsWith('-spaces /srv/akkoord')`),
+    'a folder: owned by the image user, mounted at the same path and granted', withFolder);
+  // E67: Ook Sporen maken shows from the start; it needs the NVIDIA image, so
+  // ticking it ticks NVIDIA too (one tap for a GPU host that makes Sporen).
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&!d.querySelector('[name=gpu]').checked&&!d.querySelector('[name=parts]').checked&&d.querySelector('[data-models-route]').hidden`),
+    'Ook Sporen maken is offered before NVIDIA is ticked, without a models line');
+  await p.click('#admMachineDlg [name=gpu]');
+  const gpu = await dockerText();
+  check(gpu.includes(' --gpus all ') && /akkoord-machine:(cuda|v[0-9.]+-cuda) -spaces/.test(gpu), 'NVIDIA: the CUDA image with the GPUs', gpu);
+  // E67: a GPU host may also make Sporen: the Sporen image with the models
+  // volume read-only, and first the one-time line that fetches the models.
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&d.querySelector('[data-models-route]').hidden`),
+    'with the NVIDIA box: Ook Sporen maken stays, no models line yet');
+  await p.click('#admMachineDlg [name=gpu]');
+  await p.click('#admMachineDlg [name=parts]');
+  check(await p.ev(`return document.querySelector('#admMachineDlg [name=gpu]').checked`), 'ticking Ook Sporen maken alone ticks NVIDIA too');
+  const partsLine = await dockerText();
+  check(partsLine.includes(' --gpus all ') && partsLine.includes(' -v akkoord-models:/opt/akkoord-stems/models:ro ') && /akkoord-machine:(parts|v[0-9.]+-parts) -spaces/.test(partsLine),
+    'Ook Sporen maken: the Sporen image, the GPUs and the models read-only', partsLine);
+  check(await p.ev(`const d=document.getElementById('admMachineDlg'),b=d.querySelector('[data-models-route]');return !b.hidden&&b.textContent.includes('licenties')&&!!(b.compareDocumentPosition(d.querySelector('[data-copy-text=docker]'))&4)&&!!
+    d.querySelector('[data-copy-text=models]').textContent`) && /^docker run --rm -v akkoord-models:\/opt\/akkoord-stems\/models --entrypoint python \S+akkoord-machine:(parts|v[0-9.]+-parts) \/opt\/akkoord-stems\/weights\.py \/opt\/akkoord-stems\/models --download$/.test(await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=models]').textContent`)),
+    'the one-time models line comes first, after the licences', await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=models]')?.textContent`));
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-parts-${w}.png`) }
+  await p.size(1440, 900);
+  await p.click('#admMachineDlg [name=gpu]');
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[name=parts]').checked&&d.querySelector('[data-models-route]').hidden&&!d.querySelector('[data-copy-text=docker]').textContent.includes('--gpus')`),
+    'unticking NVIDIA also unticks Sporen: no models line, no GPUs');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h);
+    await sleep(200);
+    check(await p.ev(`const d=document.getElementById('admMachineDlg');const r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1&&
+      [...d.querySelectorAll('input,button,summary')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=r.right+1})`), `the install choices fit at ${w}px`);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/machinelink-docker-${w}.png`);
+  }
+  await p.size(1440, 900);
+  // The reachability test (E66) from the same image, before the code is used.
+  const probe = fromImage(await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=check]')?.textContent`));
+  const probed = await new Promise(res => probe.proc.on('exit', c => res(c)));
+  check(probed === 0 && probe.args.includes('-check') && probe.log.includes('reached the app; the code is for "NAS van Kim"') && !probe.log.includes(nasCode),
+    'the image runs the reachability test with the code and exits', probe.log);
+  check(await p.until(`return document.querySelector('#admMachineDlg [data-heard]')?.dataset.heardFrom==='127.0.0.1'`, 10000), 'and the dialog hears it');
+  const nas = fromImage(await dockerText());
+  check(nas.args[0] === 'machine' && nas.args.includes('-spaces') && nas.args[nas.args.indexOf('-state') + 1] === nas.map['/state'], 'the image entrypoint runs machine mode with the state volume', nas.args);
+  check(await p.until(`return document.querySelector('#admMachineDlg [data-wait]')?.hasAttribute('data-linked')`, 25000), 'the NAS enrolls from the image line and the dialog says so', nas.log);
+  check(!nas.log.includes(nasCode) && !nas.log.includes(nasCode.replaceAll('-', '').slice(4)), 'the image machine never logs the code');
+  const nasRow = async () => { for (let i = 0; i < 60; i++) { const r = JSON.parse(cli('list', '-json')).find(m => m.name === 'NAS van Kim' && m.fresh); if (r) return r; await sleep(250) } return null };
+  const nr = await nasRow();
+  check(!!nr && JSON.stringify(nr).includes(nas.map['/srv/akkoord']) && nr.duties.length === 0, 'it offers the granted folder and does nothing yet', nr);
+  await p.click('#admMachineDlg [data-close]');
+  check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('NAS van Kim')&&c.dataset.status==='connected')`, 10000), 'the NAS card is connected');
+  await fits(p, 'with the NAS');
+  // ---- The address for machines (E66 follow-up): an app in Docker ----
+  // The listener binds inside the container; the operator publishes its
+  // port on a private host address (a forwarder stands in for Docker's
+  // published port, on another loopback address where the host has one)
+  // and enters that address in Beheer. New codes and the listener's
+  // certificate carry it; a machine checks and enrolls through it.
+  const listenAt = sql(`SELECT value FROM server_settings WHERE key='machines_listen'`).split(',')[0];
+  const [lhost, lport] = [listenAt.slice(0, listenAt.lastIndexOf(':')), +listenAt.slice(listenAt.lastIndexOf(':') + 1)];
+  const published = await new Promise(res => {
+    const srv = net.createServer(c => { const up = net.connect(lport, lhost); c.pipe(up); up.pipe(c); c.on('error', () => up.destroy()); up.on('error', () => c.destroy()) });
+    fakes.push({ stop: () => srv.close() });
+    const at = h => srv.listen(0, h, () => res(`${h}:${srv.address().port}`));
+    srv.once('error', () => { srv.removeAllListeners('error'); at('127.0.0.1') });
+    at('127.0.0.2');
+  });
+  const adv = `${linked} [data-advertise]`;
+  // A linked machine's saved link (state/link.json): addresses and CA pin.
+  const saved = dir => { try { return JSON.parse(readFileSync(join(dir, 'link.json'), 'utf8')) } catch { return null } };
+  const savedUntil = async (dir, ok) => { for (let i = 0; i < 80; i++) { const s = saved(dir); if (s && ok(s)) return s; await sleep(250) } return saved(dir) };
+  const nasState = nas.map['/state'];
+  const nasBefore = saved(nasState);
+  check(nasBefore?.addrs?.[0] === listenAt, 'the NAS enrolled with the listener address', JSON.stringify(nasBefore));
+  check(await p.until(`return !!document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')`), 'Machines shows the address for machines, none set', await p.ev(`return document.querySelector('${linked} [data-listener]')?.innerHTML`));
+  await p.ev(`document.querySelector('${adv}').open=true`);
+  check(await p.ev(`const d=document.querySelector('${adv}');return d.textContent.includes('${listenAt}')&&d.textContent.includes('compose.yaml')&&d.textContent.includes('Tailscale-IPv4')&&d.textContent.includes('nieuwe code')`),
+    'it says where the listener binds, how to publish the port, the limits and that linked machines follow a change');
+  const saveAdv = async v => { await p.type(`${adv} [name=advertise]`, v); await p.click(`${adv} [data-advertise-save]`) };
+  await saveAdv('100.101.102.103:42090');
+  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('fd7a:115c:a1e0')&&document.querySelector('${adv} [name=advertise]').getAttribute('aria-invalid')==='true'`),
+    'a Tailscale IPv4 address is refused with the tailnet IPv6 pointer');
+  await saveAdv('203.0.113.5');
+  check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('openbaar adres')`), 'a public address is refused');
+  check(sql(`SELECT count(*) FROM server_settings WHERE key='machines_advertise' AND value<>''`) === '0', 'nothing refused is kept');
+  await saveAdv(published);
+  check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('${published}')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${published}')`, 10000),
+    'saved: the summary and the listener line name the published address');
+  check(await p.ev(`return document.querySelector('${adv}').open`), 'the section stays open after saving');
+  // The NAS, linked before, follows in its next heartbeat: the published
+  // address first in its saved link, the same CA pin, no new code.
+  const nasAfter = await savedUntil(nasState, s => s.addrs?.[0] === published);
+  check(nasAfter?.addrs?.[0] === published && nasAfter.ca_sha256 === nasBefore.ca_sha256 && nasAfter.id === nasBefore.id,
+    'the linked NAS takes the published address over under the same CA pin', JSON.stringify(nasAfter));
+  check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('NAS van Kim')&&c.dataset.status==='connected')`, 10000), 'the NAS stays connected');
+  await fits(p, 'with the address for machines');
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${adv}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-advertise-${w}.png`) }
+  await p.size(1440, 900);
+
+  await p.click(`${linked} [data-machine-add]`);
+  await p.until(`return !!document.querySelector('#admMachineDlg[open] [name=name]')`);
+  await p.type('#admMachineDlg [name=name]', 'Kast op zolder');
+  await p.click('#admMachineDlg [data-make]');
+  const kastCode = await p.until(`return document.querySelector('#admMachineDlg [data-copy-text=code]')?.textContent`);
+  check(await p.until(`const li=document.querySelector('#admMachineDlg [data-reach-addrs] li[data-addr="${published}"]');return !!li&&li.dataset.ok==='1'&&li.textContent.includes('adres voor machines')&&
+      document.querySelectorAll('#admMachineDlg [data-reach-addrs] li').length===1`, 10000),
+    'the reachability block lists only the published address, which answers', await p.ev(`return document.querySelector('#admMachineDlg [data-reach]')?.textContent`));
+  const kastProbe = fromImage(await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=check]')?.textContent`));
+  const kastProbed = await new Promise(res => kastProbe.proc.on('exit', c => res(c)));
+  check(kastProbed === 0 && kastProbe.log.includes(`ok   ${published}: reached the app`) && !kastProbe.log.includes('ok   ' + listenAt) && !kastProbe.log.includes(kastCode),
+    'the check dials the published address only and passes the listener certificate there', kastProbe.log);
+  check(await p.until(`const h=document.querySelector('#admMachineDlg [data-heard]');return h?.dataset.heardFrom&&h.textContent.includes('${listenAt}')`, 10000), 'the dialog hears it, via the address inside');
+  const kast = machine(kastCode);
+  check(await p.until(`return document.querySelector('#admMachineDlg [data-wait]')?.hasAttribute('data-linked')`, 25000), 'the machine enrolls through the published port', kast.log);
+  await p.click('#admMachineDlg [data-close]');
+  check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('Kast op zolder')&&c.dataset.status==='connected')`, 10000), 'its card is connected');
+
+  // Wissen: new codes carry the listener's own address again; it is audited.
+  await p.ev(`document.querySelector('${adv}').open=true`);
+  await p.click(`${adv} [data-advertise-clear]`);
+  check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${listenAt}')`, 10000), 'Wissen goes back to the listener address');
+  check(sql(`SELECT count(*) FROM admin_log WHERE action='machines_advertise'`) === '2', 'saving and clearing are in the audit log');
+  const kastAfter = await savedUntil(join(kast.dir, 'state'), s => s.addrs?.[0] === listenAt);
+  check(kastAfter?.addrs?.[0] === listenAt, 'the machine linked via the published port follows back to the listener address', JSON.stringify(kastAfter));
+  check(!kast.log.includes(kastCode), 'the machine never logs the code');
+  // E67: the real binary on a NAS reports no GPU readiness. The same binary
+  // as the CUDA images start it (AKKOORD_MACHINE_GPU=1) on this runner, which
+  // has no usable NVIDIA GPU, is a container started without --gpus all: its
+  // Details say so and what to do. A runner with nvidia-smi installed but no
+  // device reachable (a sandbox) reports that the driver does not answer,
+  // also for the NAS: NVIDIA tools are there, so it is worth showing.
+  const smi = spawnSync('sh', ['-c', 'command -v nvidia-smi']).status === 0;
+  const nasReady = JSON.parse(cli('list', '-json')).find(m => m.name === 'NAS van Kim')?.offers?.ready;
+  check(smi ? nasReady?.nvidia === 'failed' : !nasReady && await p.ev(`return ![...document.querySelectorAll('${others}')].find(c=>c.textContent.includes('NAS van Kim'))?.querySelector('[data-ready]')`),
+    smi ? 'nvidia-smi without a device: even the NAS says the driver does not answer' : 'the NAS reports no GPU readiness and its card shows none', nasReady);
+  const gpuCode = JSON.parse(cli('code', '-name', 'gpu-doos', '-ttl', '10m', '-json')).code;
+  const gdir = mkdtempSync(join(tmpdir(), 'akkoord-machine-'));
+  const gproc = spawn(bin, ['machine', '-state', join(gdir, 'state'), '-join', join(gdir, 'join')],
+    { env: { ...process.env, AKKOORD_MACHINE_CODE: gpuCode, AKKOORD_MACHINE_GPU: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const gm = { proc: gproc, dir: gdir, log: '' };
+  gproc.stdout.on('data', d => { gm.log += d }); gproc.stderr.on('data', d => { gm.log += d });
+  machines.push(gm);
+  await p.ev(`document.activeElement?.blur?.()`);
+  const gpuCard = `[...document.querySelectorAll('${others}')].find(c=>c.querySelector('h4')?.textContent.includes('gpu-doos'))`;
+  check(await p.until(`const c=${gpuCard};if(!c?.querySelector('[data-ready]'))return false;c.querySelector('details[data-details]').open=true;return true`, 30000),
+    'a GPU machine reports its readiness over the real heartbeat', gm.log);
+  const gt = await p.ev(`return ${gpuCard}.querySelector('[data-ready]').textContent.replace(/\\s+/g,' ')`);
+  check(gt.includes(smi ? 'Het NVIDIA-stuurprogramma antwoordt niet' : 'Geen NVIDIA-stuurprogramma zichtbaar') && gt.includes('--gpus all') && /Gemeten/.test(gt),
+    'without a usable driver: said, with what to do and when it was measured', gt);
+  check(JSON.parse(cli('list', '-json')).find(m => m.name === 'gpu-doos')?.offers?.ready?.nvidia === (smi ? 'failed' : 'missing'), 'the app keeps the report as sent', smi);
+  await fits(p, 'with a GPU machine');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }

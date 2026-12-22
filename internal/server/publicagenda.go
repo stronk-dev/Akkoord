@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,14 +29,17 @@ import (
 // /agenda is taken (aanhang's view in the app), hence /uitagenda. Off (404)
 // when the admin switched it off (akkoord admin set public_agenda off, Beheer)
 // or the server runs with -public-pages=false. Under the public pages' rate
-// limiter. Aanmelden goes to the app's event page /scene/{id}, which
-// asks to sign in first.
+// limiter. Each night has its own page /uitagenda/{id} (publicnight.go),
+// which the cards, the iCal URL and the RSS link point to; Aanmelden for a
+// gig goes to the app's event page /scene/{id}, which asks to sign in first.
 
 func (s *server) publicAgendaRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /uitagenda", lim.wrap(s.agendaPage))
 	mux.HandleFunc("GET /uitagenda.ics", lim.wrap(s.agendaICS))
 	mux.HandleFunc("GET /uitagenda.rss", lim.wrap(s.agendaRSS))
+	mux.HandleFunc("GET /uitagenda/og.jpg", lim.wrap(s.agendaPreview)) // the link preview card (bandcard.go)
 	mux.HandleFunc("GET /api/uitagenda", lim.wrap(s.agendaNext))
+	s.publicNightRoutes(mux, lim) // one page per night (publicnight.go)
 }
 
 // landingGigs: how many upcoming public events the landing page shows.
@@ -172,6 +176,9 @@ type uitView struct {
 	Months                                    []uitMonth
 	Chips                                     []uitChip
 	Fonts                                     template.CSS // the self-hosted fonts, content-hashed (as the app)
+	Mediator                                  bool         // a Bemiddelaar takes requests; otherwise /avond leads to the bands (E59)
+	Site                                      string       // og:site_name: the place's name, else Akkoord
+	Door                                      publicDoor   // the place's name, intro and the other public pages (publichouse.go)
 }
 
 func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +195,7 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 	// The chips: "Overal", then the regions that have something on (by name),
 	// and the chosen one even when it has nothing.
 	seen := map[string]bool{}
-	v := uitView{RegionID: k, Region: regionName(k), Fonts: s.fontFaces()}
+	v := uitView{RegionID: k, Region: regionName(k), Fonts: s.fontFaces(), Mediator: s.st.HasMediator(r.Context())}
 	v.Chips = append(v.Chips, uitChip{Name: "Overal", On: k == ""})
 	var chips []uitChip
 	for _, e := range all {
@@ -205,7 +212,10 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 
 	streams := make(map[int64][]publicLiveRow)
 	for _, row := range append(s.publicLiveRows(r.Context(), 0, 0), s.watchPlans(r.Context(), store.SceneLiveScope{}, 0)...) {
-		streams[row.Event] = append(streams[row.Event], row)
+		// One button per night: its watch link shows live before a replay.
+		if !slices.ContainsFunc(streams[row.Event], func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+			streams[row.Event] = append(streams[row.Event], row)
+		}
 	}
 	n := 0
 	for _, e := range all {
@@ -235,11 +245,19 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 	v.ICS, v.ICSHost = base+"/uitagenda.ics"+q, base
 	v.Webcal = "webcal://" + strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://") + "/uitagenda.ics" + q
 	v.RSS = base + "/uitagenda.rss" + q
-	v.Image = base + "/brand/akkoord-logo-512.png"
-	v.Title = "Uitagenda"
+	v.Image = base + "/uitagenda/og.jpg"
+	v.Door = s.publicDoor(r, "agenda")
+	v.Title, v.Site = "Uitagenda", "Akkoord"
 	where := "van bands op deze Akkoord-server"
+	if v.Door.House != "" {
+		v.Title, v.Site = "Uitagenda van "+v.Door.House, v.Door.House
+		where = "van bands op " + v.Door.House
+	}
 	if v.Region != "" {
-		v.Title = "Uitagenda " + v.Region
+		if v.Door.House != "" {
+			v.Title += " ·"
+		}
+		v.Title += " " + v.Region
 		where = "in " + v.Region
 	}
 	switch n {
@@ -327,8 +345,8 @@ func (s *server) agendaICS(w http.ResponseWriter, r *http.Request) {
 // agendaICal renders public events. UID agenda-<id>@host stays the same for
 // an event (a different UID than the band's own feed, so both may sit in one
 // calendar app); SEQUENCE is the planner revision, so a move or a cancel
-// supersedes what a calendar holds. Floating local time, as the band feed.
-// LOCATION is the region, never an address.
+// supersedes what a calendar holds. Times in the band's zone, as the band
+// feed (icsZone). LOCATION is the region, never an address.
 func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 	var b strings.Builder
 	add := func(l string) { b.WriteString(fold(l)) }
@@ -338,8 +356,12 @@ func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 	add("CALSCALE:GREGORIAN")
 	add("METHOD:PUBLISH")
 	add("X-WR-CALNAME:" + icsText(name))
+	add("X-WR-TIMEZONE:" + icsZone)
 	add("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
 	add("X-PUBLISHED-TTL:PT1H")
+	for _, l := range icsVTimezone {
+		add(l)
+	}
 	if host == "" {
 		host = "akkoord"
 	}
@@ -352,11 +374,7 @@ func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 		add(fmt.Sprintf("UID:agenda-%d@%s", e.ID, icsText(host)))
 		add("DTSTAMP:" + time.Unix(e.Updated, 0).UTC().Format("20060102T150405Z"))
 		add(fmt.Sprintf("SEQUENCE:%d", max(e.Rev-1, 0)))
-		if e.Start != "" {
-			start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
-			add("DTSTART:" + start.Format("20060102T150405"))
-			add("DURATION:PT3H")
-		} else {
+		if e.Start == "" || !icsTimed(add, e.Day, e.Start, "") {
 			add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
 			add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
 			add("TRANSP:TRANSPARENT")
@@ -373,7 +391,7 @@ func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 			add("LOCATION:" + icsText("Regio "+rn))
 		}
 		desc := e.Blurb
-		link := base + "/uitagenda#e" + strconv.FormatInt(e.ID, 10)
+		link := base + "/uitagenda/" + strconv.FormatInt(e.ID, 10)
 		desc = strings.TrimSpace(desc + "\n\n" + link)
 		add("DESCRIPTION:" + icsText(desc))
 		add("URL:" + link)
@@ -461,7 +479,7 @@ func (s *server) agendaRSS(w http.ResponseWriter, r *http.Request) {
 			desc += "\n\n" + e.Blurb
 		}
 		doc.Channel.Items = append(doc.Channel.Items, rssItem{
-			Title: t, Link: base + "/uitagenda" + q + "#e" + strconv.FormatInt(e.ID, 10), Description: desc,
+			Title: t, Link: base + "/uitagenda/" + strconv.FormatInt(e.ID, 10), Description: desc,
 			GUID:     rssGUID{Value: fmt.Sprintf("agenda-%d@%s", e.ID, host)},
 			PubDate:  time.Unix(e.Updated, 0).UTC().Format(time.RFC1123Z),
 			Category: kindNL[e.Kind],
@@ -485,19 +503,20 @@ var agendaTmpl = template.Must(template.New("a").Parse(`<!DOCTYPE html>
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="{{.Desc}}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Akkoord">
+<meta property="og:site_name" content="{{.Site}}">
 <meta property="og:locale" content="nl_NL">
 <meta property="og:title" content="{{.Title}}">
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="text/calendar" title="{{.Title}} (iCal)" href="/uitagenda.ics{{.Query}}">
 <link rel="alternate" type="application/rss+xml" title="{{.Title}} (RSS)" href="/uitagenda.rss{{.Query}}">
 <style>
 {{.Fonts}}
-:root{color-scheme:light dark;--bg:light-dark(#fff7ec,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#eadfd2,#2e2b28);--card:light-dark(#ffffff,#1c1a18);--tile:light-dark(#fff1e0,#26221f);--acc:#e2462c;--acct:light-dark(#c2361e,#ff7a5c);--wood:#2a1d16;--gig:light-dark(#c2361e,#ff7a5c);--jam:light-dark(#2b8a3e,#69db7c);--open:light-dark(#1864ab,#74c0fc)}
+:root{color-scheme:light dark;--bg:light-dark(#fff7ec,#121110);--ink:light-dark(#141210,#f1ede8);--mut:light-dark(#6b645c,#a29a90);--line:light-dark(#eadfd2,#2e2b28);--card:light-dark(#ffffff,#1c1a18);--tile:light-dark(#fff1e0,#26221f);--acc:#e2462c;--action:#c33620;--acct:light-dark(#c2361e,#ff7a5c);--wood:#2a1d16;--gig:light-dark(#c2361e,#ff7a5c);--jam:light-dark(#2b8a3e,#69db7c);--open:light-dark(#1864ab,#74c0fc)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2,h3{font-family:Archivo,Inter,system-ui,sans-serif;margin:0;line-height:1.15}
@@ -516,7 +535,7 @@ main.wrap{display:grid;gap:22px;padding-top:22px;padding-bottom:40px}
 .chips .lbl{color:var(--mut);font-size:14px;margin-right:2px}
 .chips a{display:inline-block;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px;font-weight:600}
 .chips a:hover{border-color:var(--acc)}
-.chips a[aria-current]{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips a[aria-current]{background:var(--action);border-color:var(--action);color:#fff}
 .month{display:grid;gap:10px}
 .month h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:700}
 .ev{display:grid;grid-template-columns:64px minmax(0,1fr);gap:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;scroll-margin-top:12px}
@@ -538,7 +557,7 @@ main.wrap{display:grid;gap:22px;padding-top:22px;padding-bottom:40px}
 .ev.cancelled h3,.ev.cancelled .meta{text-decoration:line-through;text-decoration-color:var(--mut)}
 .ev.cancelled .date{opacity:.6}
 .acts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:6px}
-.btn{display:inline-block;background:var(--acc);color:#fff;text-decoration:none;font-weight:700;font-size:15px;border-radius:10px;padding:8px 16px}
+.btn{display:inline-block;background:var(--action);color:#fff;text-decoration:none;font-weight:700;font-size:15px;border-radius:10px;padding:8px 16px}
 .btn:hover{background:#c2361e}
 .acts .ics{font-size:14px;font-weight:600}
 .empty,.sub{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
@@ -554,6 +573,8 @@ main.wrap{display:grid;gap:22px;padding-top:22px;padding-bottom:40px}
 footer.wrap{display:flex;gap:12px;align-items:center;color:var(--mut);font-size:14px;padding-bottom:36px}
 footer img{width:40px;height:40px;flex:none}
 footer a{font-weight:600}
+footer .door{display:inline-flex;flex-wrap:wrap;gap:4px 14px}
+footer .house{font-weight:700;color:var(--ink)}
 @media(max-width:600px){
 .wrap{padding:0 14px}
 .top .wrap{grid-template-columns:40px minmax(0,1fr) auto;grid-template-areas:"logo title login" "text text text";column-gap:12px;row-gap:10px;padding-top:18px;padding-bottom:20px}
@@ -572,32 +593,37 @@ footer a{font-weight:600}
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">Muzikant? Log in</a>
-<p>Optredens, open jams en open repetities van bands op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
+<p>{{if .Door.Intro}}<span id="houseIntro">{{.Door.Intro}}</span>{{else}}Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen.{{end}} <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? {{if .Mediator}}Vraag een avond aan{{else}}Vraag een band of muzikant{{end}}</a></p></div></header>
 <main class="wrap">
 {{if gt (len .Chips) 1}}<nav class="chips" id="regions" aria-label="Regio"><span class="lbl">Regio</span>{{range .Chips}}<a href="/uitagenda{{if .ID}}?regio={{.ID}}{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{range .Months}}<section class="month"><h2>{{.Label}}</h2>
 {{range .Items}}<article class="ev{{if .Cancelled}} cancelled{{end}}" id="e{{.ID}}" data-kind="{{.KindKey}}">
 <div class="date" aria-hidden="true"><span>{{.Weekday}}</span><b>{{.DayNum}}</b><span>{{.Month}}</span></div>
 <div class="body"><div class="tags"><span class="kind {{.KindKey}}">{{.Kind}}</span>{{if .Cancelled}}<span class="off">Afgelast</span>{{end}}</div>
-<h3>{{if .Slug}}<a href="/p/{{.Slug}}">{{.Band}}</a>{{else}}{{.Band}}{{end}}</h3>
+<h3><a href="/uitagenda/{{.ID}}">{{.Band}}</a></h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · Regio: {{.Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
-{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
+{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if and .Scene (ne .KindKey "gig")}}<a class="btn" href="/uitagenda/{{.ID}}#meespelen">Ik wil meespelen</a>{{else if .Scene}}<a class="btn" href="/scene/{{.ID}}">Aanmelden</a>{{end}}<a class="btn ghost" href="/uitagenda/{{.ID}}">Over deze avond</a>{{if .Slug}}<a class="ics" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
 </div></article>
 {{end}}</section>
 {{else}}<section class="empty" id="empty"><img src="/brand/akkoord-logo.svg" alt=""><div><b>Er staat {{if .Region}}in {{.Region}} {{end}}nog niets op de uitagenda.</b>
-<p class="small">Bands zetten hier hun optredens, open jams en open repetities. Kijk later nog eens, of abonneer je hieronder: dan komt het vanzelf in je agenda.</p></div></section>
+<p class="small">Bands zetten hier hun optredens, open jams en open repetities. Kijk later nog eens, of abonneer je hieronder: dan komt het vanzelf in je agenda.</p>
+<p class="small" id="host"><b>Organiseer je zelf een avond?</b> Een band zet een optreden, jam of open repetitie in de agenda, kiest bij Zichtbaarheid Scene en vinkt Openbaar aan. Als muzikant organiseer je een jam of open podium in Scene → Uitagenda.</p>
+<div class="acts"><a class="btn" href="/scene/spelen?organiseren=1" id="hostNight">Een avond organiseren</a></div></div></section>
 {{end}}
 <section class="sub" id="subscribe"><h2>Abonneer in je agenda-app</h2>
 <p class="small">Voeg deze link toe als agenda-abonnement{{if .Region}} (alleen {{.Region}}){{end}}. Nieuwe, verschoven en afgelaste evenementen komen dan vanzelf binnen. Google Agenda: <i>Andere agenda's → Via URL</i>. Apple Agenda: <i>Archief → Nieuw agenda-abonnement</i>.</p>
 <code class="feed" id="feedUrl">{{.ICSHost}}<wbr>/uitagenda.ics{{.Query}}</code>
 <div class="acts"><a class="btn" href="{{.Webcal}}" id="webcal">Abonneren</a><a class="btn ghost" href="/uitagenda.ics{{.Query}}" id="icsFeed">iCal-feed</a><a class="btn ghost" href="/uitagenda.rss{{.Query}}" id="rssFeed">RSS-feed</a></div></section>
+{{if .Door.Listen}}<section class="sub" id="listen"><h2>Luisteren</h2>
+<p class="small">Nieuw eigen werk van bands en muzikanten {{if .Door.House}}op {{.Door.House}}{{else}}op deze server{{end}}: demo's, live-opnames en releases, zonder account.</p>
+<div class="acts"><a class="btn ghost" href="/luisteren" id="toListen">Naar Luisteren</a></div></section>{{end}}
 <section class="sub"><h2>Meedoen op Akkoord</h2>
 <div class="acts"><a class="btn" href="/aanvragen?muzikant=1">Ik ben muzikant · Erbij vragen</a><a class="btn ghost" href="/aanvragen">Ik heb een band · Band aanvragen</a></div></section>
 </main>
-<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>Een uitagenda op Akkoord. Het adres zie je pas als je bent aangemeld. <a href="/privacy">Privacy</a></span></footer>
+<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>Een uitagenda op Akkoord. Het adres zie je pas als je bent aangemeld. <span class="door">{{template "door" .Door}}<a href="/privacy">Privacy</a></span></span></footer>
 </body></html>
-`))
+` + doorTmpl))
 
 // adminPublicAgenda {on}: the public agenda for the whole server (Beheer → Mededeling en server).
 func (s *server) adminPublicAgenda(w http.ResponseWriter, r *http.Request) {
