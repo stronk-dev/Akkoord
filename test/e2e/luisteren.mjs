@@ -158,6 +158,8 @@ try {
   check(await X.until(`return document.querySelectorAll('[data-listen=nieuw] li').length===1&&!!document.querySelector('${row}')`),'kind filters discovery');
   await A.go('/scene/luisteren');
   check(await find(A,`[data-listen=eigen] [data-release="${hidden.id}"]`),'band owner manages their releases');
+  // E17: Van jou shows since when and how many were told, never a play count.
+  check(await A.ev(`const e=document.querySelector('[data-listen=eigen]');return !!e.querySelector('[data-release-status]')&&!/afgespeeld|gedownload|beluisterd|luisterbeurt|deze week/i.test(e.innerText)`), 'Van jou has a release status without a play count', await A.ev(`return [...document.querySelectorAll('[data-listen=eigen] [data-release-status]')].map(x=>x.textContent)`));
   await target(A,'#scListenOwn a[href$="/band/bandpagina#uitgaven"]','owner');
   check(await find(A, '#scListenOwn a[href$="/ik/opnames#releases"]'), 'my releases opens personal recordings');
   await A.click(`[data-listen=eigen] [data-release="${hidden.id}"] [data-manage-release]`);

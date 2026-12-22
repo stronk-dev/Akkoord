@@ -399,10 +399,10 @@ try {
   await K.go(pathTrial);
   check(await K.until(`return document.querySelector('#inbT')?.textContent.includes('als invaller')&&document.querySelector('#inbName')?.value==='Kees'`),'musician sees role and joins as himself');
   await K.age16(); await K.click('#inbA .pri');
-  const number=await K.until(`return document.querySelector('#inbT .plate')?.textContent`);
-  await A.go('/band/leden');
-  check(await A.until(`const req=document.querySelector('#requests .grant');return req?.textContent.includes('Kees')&&req.textContent.includes('invaller')&&req.querySelector('.plate')?.textContent===${JSON.stringify(number)}`),'host compares the trial number');
-  await A.click('#requests [data-allow]');
+  // The trial link is personal for Kees (DESIGN §6.1, E16): he is in at once, no number check;
+  // the band's lids may still refuse for 24 hours.
+  check(await A.until(`const j=await (await fetch('/api/b/wolven/personal-joins')).json();return (j??[]).some(x=>x.name==='Kees'&&x.tier==='invaller')`),'host sees Kees joined at once with the trial link');
+  check(await A.ev(`return !((await (await fetch('/api/b/wolven/requests')).json())??[]).length`),'nothing waits for a number check');
   await K.send('Page.bringToFront');
   check(await K.until(`return location.pathname.startsWith('/b/wolven/')&&document.body.dataset.tier==='invaller'`,12000),'the matched player starts as invaller');
   const trial=await K.ev(`return await (await fetch('/api/b/wolven/me')).json()`);

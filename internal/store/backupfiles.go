@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 )
 
-// Backups to a folder on this server (migration 0201, DESIGN §9): the
+// Backups to a folder on this server (migration 0207, DESIGN §9): the
 // folder setting and the manifest of the recordings and media files it
 // holds. dest is "folder" for the folder (a machine id may follow, E22).
 
@@ -53,18 +53,27 @@ func (s *Store) SetBackupFolder(ctx context.Context, a Actor, path string) error
 	})
 }
 
-// BackupCheck is the newest check of a folder's backup (stored as JSON).
-func (s *Store) BackupCheck(ctx context.Context) string {
-	return s.Setting(ctx, "backup_folder_check")
+// BackupCheck is the last Hersteltest of the backups in a folder on this
+// server (kind "folder") or on the machine with the duty Backups (kind
+// "machine"), as JSON ("" when none ran).
+func (s *Store) BackupCheck(ctx context.Context, kind string) string {
+	return s.Setting(ctx, backupCheckKey(kind))
 }
 
 // SetBackupCheck stores it.
-func (s *Store) SetBackupCheck(ctx context.Context, v any) error {
+func (s *Store) SetBackupCheck(ctx context.Context, kind string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	return s.setSetting(ctx, nil, "backup_folder_check", string(b))
+	return s.setSetting(ctx, nil, backupCheckKey(kind), string(b))
+}
+
+func backupCheckKey(kind string) string {
+	if kind == "machine" {
+		return "backup_machine_check"
+	}
+	return "backup_folder_check"
 }
 
 // BackupFile is one live file as last copied.
@@ -194,4 +203,12 @@ func (s *Store) BackupOrphansBefore(ctx context.Context, dest string, t int64) (
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// RecordMediaDigest keeps the SHA-256 of a ready media original, recorded
+// before a backup's snapshot (media_digests); later calls change nothing.
+func (s *Store) RecordMediaDigest(ctx context.Context, id int64, name string, size int64, digest string, at int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO media_digests(media_id,name,size,digest,recorded_at)
+ SELECT id,?,?,?,? FROM media WHERE id=? AND state='ready'`, name, size, digest, at, id)
+	return err
 }

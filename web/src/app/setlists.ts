@@ -15,6 +15,8 @@ import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem, may } from './core.ts';
 import { openBulkSources } from './bulkbronnen.ts';
 import { openLesbrief } from './lesbrief.ts';
+import { delen, shareButton } from './delen.ts';
+import { setLine } from './delenpure.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
@@ -355,6 +357,7 @@ function drawMain() {
         </div>
       </div>
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
+        ${app.me && full() && c.id ? shareButton('data-a="delen"', '') : ''}
         ${app.me ? `<button data-a="discuss">${icon('chat')} ${msg('rail.overleg')}</button>${canPropose()&&c.id?`<button data-a="proposal">${icon('calendar')} ${msg('setlist.proposal')}</button>`:''}<button data-a="space">${icon('space')} ${msg('setlist.shareBand')}…</button>` : ''}
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="${esc(msg('setlist.sourcesHint'))}">${icon('link')} ${msg('setlist.sources')}</button>` : ''}
@@ -424,7 +427,7 @@ function sheetItems(): CtxItem[] {
     { label: msg('setlist.addBreak'), icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
     { label: msg('setlist.fields'), icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
   ]);
-  group(msg('setlist.share'), [px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
+  group(msg('setlist.share'), [px('delen', 'share', msg('delen.toGroup')), px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
   group(msg('setlist.together'), [px('discuss', 'chat', msg('rail.overleg'))]);
   if (app.me) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
   return out;
@@ -784,6 +787,11 @@ function bind() {
         break;
       }
       case 'lesbrief': void openLesbrief(c); break;
+      case 'delen': if (c.id) {
+        // Naar de groepsapp (E11): the set's name, date, place and size, and a link to it.
+        const total = c.items.reduce((a, it) => a + duration(it.song), 0);
+        void delen(setLine({ name: c.name, date: c.date, place: c.place, songs: c.items.filter(i => i.song).length, minutes: total ? Math.round(total / 60) : 0 }), `/setlijsten/${c.id}`, `${c.name || msg('agenda.setlist')} · Akkoord`);
+      } break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries(), c.id ?? undefined); break;
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;

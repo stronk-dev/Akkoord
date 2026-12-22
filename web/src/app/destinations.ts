@@ -50,6 +50,7 @@ export function opsPath(what?: string, label?: string): string {
     case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
     case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
+    case 'backup_sheet': return '/beheer?tab=bewaken&focus=admBackup&row=recovery';
     case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
   }
@@ -84,13 +85,15 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'roles') return '/band/leden#bezetting';
   if (n.kind === 'invaller') return '/band/leden';
-  if (n.kind === 'aanvraag') return '/band/leden';
+  if (n.kind === 'aanvraag') return n.what === 'binnen' ? '/band/leden#wacht' : '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/(?:bands|muzikanten)\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   // A plein lives in the Scene (Pleinen tab): a mention or reply there opens it at the message.
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
   if (n.kind === 'leerlijst') return '/oefenen';
+  // A bandmate filled in your answer (E12): your Kom je? on that day sheet.
+  if (n.kind === 'invullen' && n.day) return eventPath(n.day, n.event);
   if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein : '/scene/pleinen';
   if (n.kind === 'approval') return n.one_lid ? '/band/instellingen' + request + '#toegang' : '/band/leden' + request;
   if (n.kind === 'connect') return '/scene/bands';

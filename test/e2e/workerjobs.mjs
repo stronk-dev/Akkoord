@@ -27,7 +27,10 @@ try {
   const { code } = JSON.parse(cli('code', '-name', 'verwerker', '-json'));
   worker = spawn(bin, ['machine', '-state', join(state, 'state'), '-join', join(state, 'join'), '-devices', 'cpu',
     '-kinds', 'peaks,proxy,rlow,short,chapter,publish,mprep,mstream,align', '-models', 'none', '-ffmpeg', ff],
-    { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'inherit', 'inherit'] });
+    // The runner's CPU is loaded by the other lanes of a full run, not by
+    // this machine's band work: let its jobs run at any host load (a real
+    // machine waits from 50 %, pinned in internal/stemload).
+    { env: { ...process.env, AKKOORD_MACHINE_CODE: code, AKKOORD_TEST_CPU_BUSY: '101' }, stdio: ['ignore', 'inherit', 'inherit'] });
   let fresh = false;
   for (let i = 0; i < 80 && !fresh; i++) { fresh = JSON.parse(cli('list', '-json')).some(m => m.name === 'verwerker' && m.fresh); if (!fresh) await sleep(250) }
   check(fresh, 'the processing machine enrolled and reports in');
