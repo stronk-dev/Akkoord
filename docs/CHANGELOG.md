@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
+  current configuration when the machine has not received it yet, so a retry
+  right after choosing the machine starts the dataset instead of answering 503.
+
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and
