@@ -1229,13 +1229,22 @@ try {
     await resume('Marit');
     const host=people.Marit;
     const {id}=await must(host,'POST','/api/live/streams',{audience:'followers'});
+    // E23: the band's own stream too, from a rehearsal of Sanne's band tonight,
+    // so a lid who is not there finds it on Vandaag and in the bell.
+    await resume('Sanne');
+    const leader=people.Sanne;
+    const night=await must(leader,'POST','/api/planner/events',{day:sql("SELECT date('now','localtime')"),part:'avond',kind:'repetitie',state:'bevestigd'});
+    await must(leader,'PUT','/api/live/events/'+night.id,{enabled:true});
+    const band=(await must(leader,'POST','/api/live/streams',{event:night.id})).id;
     try {
       if(!await host.until(`return (await (await fetch('/api/live/streams/${id}')).json()).state==='live'`,23000))throw Error('Live fixture did not receive a signal');
-      const current=JOURNEYS({...ctx,liveId:id}).filter(j=>liveNow.some(x=>x.id===j.id));
+      if(!await leader.until(`return (await (await fetch('/api/live/streams/${band}')).json()).state==='live'`,23000))throw Error('Band live fixture did not receive a signal');
+      const current=JOURNEYS({...ctx,liveId:id,bandLiveId:band}).filter(j=>liveNow.some(x=>x.id===j.id));
       for(const lane of Map.groupBy(current,j=>j.persona))await work(lane);
     } finally {
       await must(host,'POST',`/api/live/streams/${id}/stop`,{});
-      await park('Marit');
+      await must(leader,'POST',`/api/live/streams/${band}/stop`,{});
+      await park('Marit','Sanne');
     }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));

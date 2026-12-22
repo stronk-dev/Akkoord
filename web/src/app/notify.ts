@@ -24,7 +24,7 @@ export const NOTIFY_KINDS: [string, string, string][] = uiTable(() => ([
   ['talk', uiText('uiIk.berichtenAanJou'), uiText('uiIk.eenBerichtInEenGesprek')],
   ['mededeling', uiText('uiIk.mededelingenVanJeBand'), uiText('uiIk.eenBandlidWilDatIedereen')],
   ['requests', uiText('uiIk.invalverzoekenEnBeschikbaarheidsvragen'), uiText('uiIk.ookLiedjesOpJeLeerlijst')],
-  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), ''],
+  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), uiText('uiIk.ookAlsJeBandLiveGaat')],
   // A date ask, Kun je? (E13, band leader 22 Dec 2026: on by default), with Kan and Kan niet in the notice.
   ['datum', uiText('uiIk.kunJeOpEenDatum'), uiText('uiIk.eenNieuweRepetitieOfAfspraak')],
   ['reminders', uiText('uiIk.herinneringenVanJeBand'), uiText('uiIk.alsJeNogNietHebt')],
