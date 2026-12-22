@@ -23,8 +23,9 @@
 // (the results come back in the screenshot archive, under audit/). In a full
 // or changed-file run it passes at once.
 //
-// Environment (the remote runner forwards none: change the DEFAULTS below on a
-// throwaway commit to run another selection there):
+// Environment (make e2e-remote forwards these, except AUDIT_RESUME and
+// AUDIT_OUT; an empty value keeps the default), for example
+// make e2e-remote ONLY=auditcrawl AUDIT_SURFACES='^(afscheid|overleg/.*)$':
 //   AUDIT_ROWS      rotate:K (default rotate:3: each role×surface gets its two
 //                   base configurations plus K pairwise rows, rotating so all
 //                   16 rows are used across pairs) | all (all 16 rows per
@@ -33,7 +34,7 @@
 //   AUDIT_SURFACES  regexp on surface ids
 //   AUDIT_SHARD     i/n: this shard's share of the role×surface pairs
 //   AUDIT_LIMIT     stop after this many states (smoke runs)
-//   AUDIT_ACTIONS   safe actions per surface and base configuration (default 6)
+//   AUDIT_ACTIONS   safe actions per surface and base configuration (default 15)
 //   AUDIT_DISCOVER  extra discovered paths per role (default 25)
 //   AUDIT_CONC      roles crawled at once (default 3)
 //   AUDIT_DEADLINE  minutes after start to stop and write (default 72)
@@ -63,7 +64,8 @@ if (process.env.AKKOORD_E2E_RUNNER && process.env.AUDIT_SELECTED !== '1') {
   await new Promise(() => {});
 }
 const DEFAULTS = { rows: 'rotate:3', actions: 15, discover: 25, conc: 3, deadline: 72, limit: 0, shots: 1, destructive: 0 };
-const env = (k, d) => process.env[k] ?? d;
+// An empty value (an unset make or remote variable) keeps the default.
+const env = (k, d) => process.env[k] || d;
 const OPT = {
   rows: env('AUDIT_ROWS', DEFAULTS.rows),
   roles: env('AUDIT_ROLES', '').split(',').filter(Boolean),
