@@ -359,7 +359,7 @@ into the same player and tries to start it.
   original, its id and its clips stay with the tray.
 - `PUT /api/live/streams/{id}/archive {members}` is the streamer's switch
   (*Intrekken*, *Weer aanzetten*) on the stop screen and the ended player;
-  migration 0203 keeps it in `live_streams.members_replay`, on by default.
+  migration 0223 keeps it in `live_streams.members_replay`, on by default.
 
 *Terugkijken klaar*: as soon as the whole video is ready (the archive
 queue's placing pass), each person who may watch it back gets one notice:
@@ -499,7 +499,7 @@ synthetic media boundary in `live-rtc.mjs` with the playback journey.
 
 Every night gets one watch link, `/kijken/{key}`, the moment Live is
 switched on for it, and every shown musician card has one for its home
-streams (table `watch_links`, migration 0202). The key only locates the
+streams (table `watch_links`, migration 0220). The key only locates the
 night or card and never changes, so a link posted in a group app before
 the night still works during and after it. Each request derives what the
 link shows from the streams themselves, with the stream's own audience
@@ -548,7 +548,7 @@ poster address `/kijken/agenda/{event}` redirects to the night's link.
 
 ### Kijklinks
 
-A kijklink (I12, migration 0204, table `kijklinks`) is an unlisted audience
+A kijklink (I12, migration 0225, table `kijklinks`) is an unlisted audience
 for one night, or for one home stream, besides the stream's own audience.
 Whoever may stream the night (a lid of the band, the host or co-host of a
 personal night) makes one while Live is on and the audience is not Openbaar;

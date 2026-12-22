@@ -6,7 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- Batches 61 and 63 migrations are 0210 `playlist_shared` and 0211 `settlements`.
+- This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `pad_lines`, 0216 `personal_series`, 0217 `plein_reports`, 0218 `public_photos`, 0219 `night_requests`, 0220 `watch_links`, 0221 `live_cameras`, 0222 `live_event_moderators`, 0223 `live_members_replay`, 0224 `night_walkins`, 0225 `kijklinks`, 0226 `musician_questions` and 0227 `machine_moves`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a
   fixed line, no amount, description or name; the link opens the Pot). Its server runs with `-fake-spotify`.
@@ -25,7 +25,7 @@ What bands see in the app is not listed here.
   opruimen*. Routes `PUT`/`DELETE /api/admin/machines/{id}/replace`, `POST
   …/replace/retry`, `POST …/replace/cleanup`; the overview gains `replace`.
   CLI `akkoord admin machine replace FROM TO [-yes]` and `replace
-  status|retry|stop|cleanup`. Migration 0210 (`machine_moves`,
+  status|retry|stop|cleanup`. Migration 0227 (`machine_moves`,
   `machine_move_objects`).
 - Vervangen door also moves the sealed recording and media copies a machine
   keeps for backups (`ako-` objects), unsealing each on this server to check
@@ -111,7 +111,7 @@ What bands see in the app is not listed here.
   *Vraag deze muzikant* on `/muzikant/{slug}`: `POST /muzikant/{slug}/vraag`,
   `GET /api/me/muzikantkaart/vragen`, `DELETE /api/me/muzikantkaart/vragen/{id}`,
   `ask` in `PUT /api/me/muzikantkaart/public`. Migration
-  `0207_musician_questions` (`musician_questions`, `musician_cards.show_ask`,
+  `0226_musician_questions` (`musician_questions`, `musician_cards.show_ask`,
   `scene_notices.question_id`, notice kind `vraag`).
 - The offline werklijst queue drops an edit that `POST /api/practice/work/sync`
   answers with a plain 404 (the song or sheet left the band) together with the
@@ -202,7 +202,7 @@ What bands see in the app is not listed here.
   works, then the connector tick deletes it. The privacy page's Frameworks
   line names kijklinks.
 - One watch link per night and per musician card (`/kijken/{key}`), made
-  when Live is switched on or the card is shown (migration 0202,
+  when Live is switched on or the card is shown (migration 0220,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the
   current streams and audience, with OpenGraph and Twitter tags and a card
   image at `/kijken/kaart/{key}`; `GET /api/kijken/{key}/status` returns
@@ -217,7 +217,7 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
-- Camera link (E78, DESIGN §13, docs/LIVE.md): migration 0203
+- Camera link (E78, DESIGN §13, docs/LIVE.md): migration 0221
   (`live_cameras`, `live_streams.camera_id`; number provisional until the
   batch integrates). A lid hands one night's camera to a named helper
   without an account: `GET|POST /api/live/events/{id}/cameras`,
@@ -342,7 +342,7 @@ What bands see in the app is not listed here.
   and media, without a running server). The backup loop now runs on every
   server, not only with `-machines-listen`.
 - Reports about a message in a plein (the Café included) record the plein
-  (migration `0201_plein_reports`, provisional number: `reports.plein_id`)
+  (migration `0217_plein_reports`: `reports.plein_id`)
   and reach its moderators: `GET /api/pleinen/{id}/reports`,
   `POST /api/pleinen/{id}/reports/{report}` (`hide` with a reason, or
   `dismiss`), a bell notice (`plein`/`report`, no push or mail). Beheer's
@@ -389,7 +389,7 @@ What bands see in the app is not listed here.
   address). The uitagenda cards, the iCal `URL` and the RSS `link` point to it.
   *Ik wil meespelen* without an account opens Erbij vragen with the night:
   `POST /api/band-requests` takes `night`, `night_instrument` and `night_rules`
-  (409 `night`, 400 `rules` / `night_instrument`); migration 0202 adds
+  (409 `night`, 400 `rules` / `night_instrument`); migration 0219 adds
   `band_requests.event_id`, `event_instrument` and `event_rules_at`; the status
   answer carries `night`, the admin queue `night`. When the account is made it
   signs up to play there (pending) and the host gets a `scene-request` notice.
@@ -408,9 +408,7 @@ What bands see in the app is not listed here.
   moderators, outside their cap of three; no moderator can mute or block a lid.
   AGENTS.md rule 5 records this, the camera link for a helper and the
   *kijklink* audience (built later).
-
-- Migration 0204 (provisional) adds `live_event_moderators`: up to three chat moderators
-- Migration 0203 (provisional) adds `live_event_moderators`: up to three chat moderators
+- Migration 0222 adds `live_event_moderators`: up to three chat moderators
   picked before the show in a night's Live settings, by membership. New route
   `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart
   from the settings, so a running stream keeps going; `GET /api/live/options?event=`
@@ -420,7 +418,7 @@ What bands see in the app is not listed here.
   the `-live` flag of `akkoord admin` no longer calls the setting reserved.
 
 - Voor wie in the print dialogs (E33): `GET /api/members/{id}/print` gives a lid or invaller a bandmate's name, band instrument, usual parts, own key and capo per song and only the print keys of their settings (`store.PrintSettingKeys`); `asPerson` (`core.ts`) renders Opmaak → Papier, Afdrukken and the set print as them, and `ink.ts` `layerFor` prints the band layer and that bandmate's own layer, never the printing person's. A set print's running order carries its gig's times (draaiboek: load-in, soundcheck, doors, each set and break, end, curfew); the cover and the sheet's labels speak the reader's interface language (`lang` in the print profile: the account's explicit choice, else `nl`; `inSpeech`/`speechOf` in `i18n.ts`/`language.ts`, `headInfo` words in `render.ts`), the music never translates; the gig is the event the set page was opened from, else a gig on the set's date linked to it. No migration. Tests: Go `TestPrintForBandmate`, e2e `printfor`.
-- Own margin notes and a private pen layer (E85, P61): migration `0201_own_notes` (provisional number; `margin_notes`, `ink_private`, `own_notes_left`), routes `GET/POST /api/margin/{song}`, `PUT/DELETE /api/margin/{song}/{id}` and `PUT /api/ink/{song}/private`; `GET /api/ink/{song}` adds the caller's own private layer (`layer: -1, private: true`); the offline index adds `p:`/`m:` stamps to the caller's own index; the personal export adds `eigen-aantekeningen.json` (with `na_vertrek`); a departure's takeaway adds `eigen_inkt` and `kanttekeningen`; a membership that ends hands them to the person first, then removes them from the band (`SweepOwnNotes` in the invaller sweep). With Meeprinten on, own kanttekeningen print on one's own paper (`ownPrint`), never on a print for someone else. A new kanttekening and the pen start as Alleen ik. Tests: `TestOwnNotesStayPrivate`, `TestOwnNotesGoWithThePerson`, `TestPrivateInkAloneOnItsLayer`, `song/ownmargin.test.ts`, e2e `kant`, `pen`, `tiers`, `songs`, `printfor`, `lineup`.
+- Own margin notes and a private pen layer (E85, P61): migration `0214_own_notes` ( `margin_notes`, `ink_private`, `own_notes_left`), routes `GET/POST /api/margin/{song}`, `PUT/DELETE /api/margin/{song}/{id}` and `PUT /api/ink/{song}/private`; `GET /api/ink/{song}` adds the caller's own private layer (`layer: -1, private: true`); the offline index adds `p:`/`m:` stamps to the caller's own index; the personal export adds `eigen-aantekeningen.json` (with `na_vertrek`); a departure's takeaway adds `eigen_inkt` and `kanttekeningen`; a membership that ends hands them to the person first, then removes them from the band (`SweepOwnNotes` in the invaller sweep). With Meeprinten on, own kanttekeningen print on one's own paper (`ownPrint`), never on a print for someone else. A new kanttekening and the pen start as Alleen ik. Tests: `TestOwnNotesStayPrivate`, `TestOwnNotesGoWithThePerson`, `TestPrivateInkAloneOnItsLayer`, `song/ownmargin.test.ts`, e2e `kant`, `pen`, `tiers`, `songs`, `printfor`, `lineup`.
 - Voor wie in the print dialogs (E33): `GET /api/members/{id}/print` gives a lid or invaller a bandmate's name, band instrument, usual parts, own key and capo per song and only the print keys of their settings (`store.PrintSettingKeys`); `asPerson` (`core.ts`) renders Opmaak → Papier, Afdrukken and the set print as them, and `ink.ts` `layerFor` prints the band layer and that bandmate's own layer, never the printing person's. A set print's running order carries its gig's times (draaiboek: load-in, soundcheck, doors, each set and break, end, curfew) in the interface locale; the gig is the event the set page was opened from, else a gig on the set's date linked to it. No migration. Tests: Go `TestPrintForBandmate`, e2e `printfor`.
 - Set print carries ink (E32): `printSet` tags each song's pages and `inkPrintSongs` (`ink.ts`) loads the ink of songs not yet loaded and draws it in the paper frame, honouring hidden layers. *Pen* (Aan/Uit) in Opmaak → Papier and the set print dialog is the device's Meeprinten choice (`akkoord.ink`). No migration, no API change. Tests: `pen`, `tabsheet`.
 - Pen bar and palette on a dark stage: under `body[data-stagelight]` dark, amber or red, `#inkBar`, its Lagen panel and `#penPal` take the stage's black with text and icons in the light's hue (`web/app.html`). Test: `pen` (Podium at 390 and 1440 in the three lights).
@@ -540,7 +538,7 @@ What bands see in the app is not listed here.
   `/m/volg-stop/{token}`; `GET /api/band/page` carries `mail_follow` and
   `mail_followers`; the band's switch `public.follow` in Band → Bandpagina
   ("Fans kunnen ons volgen per e-mail", on by default); privacy template token `{{follow}}`. Migration
-  `0201_mail_follows.sql` (number provisional until integration).
+  `0213_mail_follows.sql`.
 - Link preview cards: new routes `GET /p/{slug}/og.jpg` and
   `GET /uitagenda/og.jpg` (1200×630 JPEG, made on the server from the band's
   public photo or logo, or a drawn card) replace the 512×512 app icon as

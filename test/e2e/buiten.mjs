@@ -19,7 +19,8 @@
 // A known gap prints GAP with the item that closes it (buiten-lib.mjs gap());
 // later builds that name something outside the app add their case here
 // (E26: a night's own page; E61: the place's name on the public agenda's card;
-// E58: the walk-in's invite for the next time, sent from the night list).
+// E58: the walk-in's invite for the next time, sent from the night list;
+// O20: the organiser's stop link, tapped twice or cut short).
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -854,6 +855,57 @@ try {
       await N.size(390, 844);
       await plain(N, BASE + walkPath);
       check(await N.until(`return document.getElementById('mjName')?.value==='Noortje' && document.getElementById('mjInst')?.value==='drums'`, 10000), 'opened in the chat\'s own browser, the link fills in her name and instrument, signed out', await N.ev(`return document.body.innerText.slice(0,200)`));
+    }
+  }
+
+  // org-stop (O20): an organiser asked for an evening with mail on. The news mail carries
+  // "Geen mail meer over deze avond"; tapped in the phone's mail app it asks first, then wipes
+  // the address. The same link tapped again from that old mail, or cut short when pasted on,
+  // gets the expired page (404), never "Afgemeld" for nothing; crawlers learn nothing from it.
+  {
+    const linkIn = (m, part) => m ? mailLinks(m, BASE).find(u => u.includes(part)) ?? null : null;
+    const acct = (await call(A, 'GET', '/api/me')).j?.account;
+    check((await call(A, 'PUT', `/api/admin/accounts/${acct}/mediator`, { on: true })).status === 204, 'org-stop: a Bemiddelaar on the server');
+    const mc = (await call(A, 'GET', '/api/admin/mail')).j;
+    check((await call(A, 'PUT', '/api/admin/mail', { rev: mc?.rev, organisers: true })).j?.organisers === true, 'org-stop: mail to organisers is on');
+    const O = await newPage(BASE);
+    await O.send('Emulation.setUserAgentOverride', { userAgent: IN_APP['android-webview'], acceptLanguage: 'nl' });
+    await O.size(390, 844);
+    await plain(O, BASE + '/avond');
+    await O.until(`return !!document.querySelector('#avConsent')`, 10000);
+    await O.click('#avConsent');
+    await O.ev(`const f=document.querySelector('#avForm');f.elements.day.value=new Date(Date.now()+40*86400000).toISOString().slice(0,10);f.elements.town.value='Houten';f.elements.region.value='utrecht';f.elements.name.value='Olga';f.elements.phone.value='06 3333 4444';f.elements.wishes.value='Verborgen wens';f.elements.email.value='olga@voorbeeld.nl';f.elements.adult.checked=true;f.requestSubmit()`);
+    check(!!await O.until(`return document.querySelector('#avCode')?.innerText`, 25000), 'org-stop: the organiser sent the request');
+    const optIn = await mailTo('olga@voorbeeld.nl', m => !!linkIn(m, '/m/avond/'), 20000);
+    const vlink = optIn && linkIn(optIn, '/m/avond/');
+    check(!!vlink, 'org-stop: the confirm mail arrives');
+    if (vlink) {
+      await plain(O, vlink);
+      await O.until(`return !!document.querySelector('#mailPage button')`, 8000);
+      await O.ev(`document.querySelector('#mailPage button').click()`);
+      check(await O.until(`return document.getElementById('mailPage')?.dataset.state==='done'`, 8000), 'org-stop: the address is confirmed');
+    }
+    const req = ((await call(A, 'GET', '/api/bemiddeling')).j?.requests ?? []).find(q => q.name === 'Olga');
+    check(!!req && (await call(A, 'POST', `/api/bemiddeling/${req?.id}/gebeld`, { note: 'Gesproken' })).status < 300, 'org-stop: the mediator ticks Gebeld');
+    const news = await mailTo('olga@voorbeeld.nl', m => !!linkIn(m, '/m/avond-stop/'), 20000);
+    const stop = news && linkIn(news, '/m/avond-stop/');
+    check(!!stop && stop.startsWith(BASE) && (news.hdr('List-Unsubscribe') || '').includes('/m/avond-stop/'), 'org-stop: the news mail carries the stop link, also as List-Unsubscribe', news?.subject);
+    if (stop) {
+      for (const [app, ua] of Object.entries(CRAWLERS)) {
+        const r = await fetchAs(BASE, new URL(stop).pathname, ua);
+        check(!leaks(previewText(r.text), [...PRIVATE, 'Olga', 'Houten', 'olga@']).length, `org-stop: the ${app} crawler learns nothing from the stop link`, leaks(previewText(r.text), ['Olga', 'Houten', 'olga@']));
+      }
+      await plain(O, stop);
+      check(await O.until(`return document.getElementById('mailPage')?.dataset.state==='ask'&&!!document.querySelector('#mailPage button')`, 8000), 'org-stop: the stop link asks first (mail scanners only GET)');
+      await O.ev(`document.querySelector('#mailPage button').click()`);
+      check(await O.until(`return document.getElementById('mailPage')?.dataset.state==='done'`, 8000), 'org-stop: the tap wipes the address: Afgemeld');
+      const again = await fetch(stop, { method: 'POST' });
+      check(again.status === 404 && !/Afgemeld/.test(await again.text()), 'org-stop: the same link from the old mail answers the expired page, not Afgemeld', again.status);
+      const cut = stop.slice(0, -6);
+      const get = await fetch(cut);
+      check(get.status === 404 && !/Afmelden en adres wissen/.test(await get.text()), 'org-stop: a link cut short when pasted on gets the expired page, no button', get.status);
+      await plain(O, cut);
+      check(await O.until(`return document.getElementById('mailPage')?.dataset.state==='expired'&&!document.querySelector('#mailPage button')`, 8000), 'org-stop: in the phone\'s own browser the cut link shows the expired page');
     }
   }
 

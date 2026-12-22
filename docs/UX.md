@@ -124,7 +124,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
-  `lid-stage-alto`, `leider-deel-nummer`
+  `lid-stage-alto`, `leider-deel-nummer`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
   `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
@@ -189,7 +189,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`
-- **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
+- **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`, `lid-pad-read`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
   `leider-handover`, `leider-end`, `leider-wake`, `nabestaand-first`
@@ -265,7 +265,7 @@ visitor and audience (2.18).
 **Measured by.**
 
 - **4.1 Laten zien** · `leider-bandpage`, `leider-bandphoto`, `muzikant-waar-spelen`, `vis-post`,
-  `vis-gig`
+  `vis-gig`, `leider-photos-public`, `lid-photo-takedown`, `lid-photo-request`
 - **4.2 Uitbrengen** · `leider-audience`, `leider-release-choose`, `leider-release`, `leider-release-bestand`,
   `leider-release-plan`, `lid-release-live-take`, `leider-release-concept`, `leider-release-bewerken`, `lid-premiere`,
   `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `vis-instagram`, `lid-tijdreactie`, `leider-releases`,
