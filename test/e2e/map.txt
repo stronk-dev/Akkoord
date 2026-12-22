@@ -809,6 +809,12 @@ internal/server/walkins.go      jam samenspelen trust signin buiten
 internal/server/walkins_test.go NONE
 internal/store/walkins.go       jam samenspelen trust
 internal/db/migrations/0223_night_walkins.sql jam samenspelen trust
+web/src/app/jamboard.ts         jam nightpage
+web/src/app/jamboard.test.ts    NONE
+internal/server/nightplaces.go  jam
+internal/server/nightplaces_test.go NONE
+internal/store/nightplaces.go   jam
+internal/db/migrations/0228_night_places.sql jam
 test/e2e/samenspelen.mjs        SELF
 # ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
 web/src/app/invaller.ts         invaller repertoire
