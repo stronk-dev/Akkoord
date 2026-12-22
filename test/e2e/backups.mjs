@@ -391,10 +391,12 @@ try {
   check(otherApp.length > 0 && JSON.parse(readFileSync(join(mdir, 'state', 'link.json'), 'utf8')).addrs[0] !== `127.0.0.1:${mach2}`, 'a damaged or foreign code changes nothing', otherApp);
   const repointed = execFileSync(bin, ['machine', 'repoint', '-state', join(mdir, 'state'), '-code', code2], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   check(repointed.includes('re-pointed') && repointed.includes(`127.0.0.1:${mach2}`) && repointed.includes('knows this machine'), 'akkoord machine repoint: pointed at the new listener, and the app there knows it', repointed);
-  const moved = Math.floor(Date.now() / 1000);
+  const moved = Math.floor(Date.now() / 1000), logAt = log.length;
   const sql2 = qq => execFileSync('sqlite3', ['-cmd', '.timeout 5000', newDb, qq], { encoding: 'utf8' }).trim();
   check(await wait(() => +sql2(`SELECT seen_at FROM machines WHERE name='kluis'`) >= moved, 120), 'the running kluis reached the restored app as itself (same id, no new join code)', log.slice(-800));
-  check(log.includes('machine link re-pointed'), 'the machine log says it followed the re-point');
+  // Linked to the old app it says it follows the re-point; while it was
+  // already redialling the stopped one it simply links at the new address.
+  check(await wait(() => /machine link re-pointed|machine linked/.test(log.slice(logAt)), 40), 'the machine log says it linked again after the re-point', log.slice(logAt).slice(-600));
   await q.go('/beheer?tab=machines');
   check(await q.until(`return !document.querySelector('${strip}')&&!!document.querySelector('#admMachines [data-machine="${kid}"]')&&!(document.querySelector('#admMachines [data-machine="${kid}"]')?.textContent||'').includes('geen contact')`, 20000),
     'the re-point step is gone once kluis reached the new address; its card is there with its duties', await q.ev(`return (document.querySelector('#admMachines')?.textContent||'').slice(0,600)`));
