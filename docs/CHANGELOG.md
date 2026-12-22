@@ -11,6 +11,10 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
+- A band's live stream now also notifies the host band's lids and invallers
+  without a follow, once per person, under the `events` push and mail kind
+  (`own_band` on the notice); `GET /api/me/start` adds the `live` widget
+  (Nu live) with the streams the person may watch. No migration.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

@@ -84,6 +84,19 @@ try{
     check(part>0,w+' recording available for rewind');
     sql(`BEGIN; UPDATE live_streams SET started_at=started_at-180 WHERE id=${id};
       UPDATE live_recordings SET recorded_at=(SELECT started_at FROM live_streams WHERE id=${id}) WHERE object_id=${part}; COMMIT;`);
+    // E23: a lid who does not follow her own band hears it is live (bell, under
+    // "events") and finds Nu live on Vandaag: one tap Kijken opens the player.
+    const told=(await (await b.ev(`return fetch('/api/notices').then(r=>r.json())`))).filter(n=>n.kind==='scene-live'&&n.what==='broadcast');
+    check(told.length===1&&told[0].page==='/live/'+id&&told[0].alert?.kind==='events'&&told[0].alert?.body==='Avondband is nu live'&&!told[0].following,w+' own band notice for a lid without a follow, once, under events',told);
+    await b.go('/');
+    const watch=`#tLive #tLiveWatch[href="/live/${id}"]`;
+    check(await visible(b,watch),w+' Vandaag shows Nu live with Kijken');
+    check(await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
+      return t.textContent.includes('Nu live')&&t.textContent.includes('Avondband')&&t.textContent.includes('Begonnen')&&r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&
+        a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&document.documentElement.scrollWidth<=innerWidth+1`),w+' Nu live is in view, its Kijken a full target');
+    await shot(b,'vandaag',w);
+    await b.click(watch);
+    check(await b.until(`return location.pathname.endsWith('/live/${id}')&&!!document.querySelector('#vLive')`,9000),w+' one tap from Vandaag opens the player');
     await b.go(day);
     await b.ev(`document.documentElement.dataset.theme='${theme}'`);
     check(await visible(b,'.bc-event a'),w+' viewer finds the broadcast on the appointment');
@@ -172,6 +185,7 @@ try{
     }
     check(await b.until(`return document.querySelector('#vLive [data-controls]')?.hidden&&document.querySelector('#vLive [data-cover]')?.textContent.includes('Afgelopen')`,11000),w+' viewer sees end, not a stale picture');
     check((await post(b,'/api/live/streams/'+id+'/play',{})).status===404,w+' cannot renew after stop');
+    check(await b.until(`const s=await (await fetch('/api/me/start')).json();return !s.widgets.some(x=>x.id==='live')&&!(await (await fetch('/api/notices')).json()).some(n=>n.kind==='scene-live'&&n.what==='broadcast')`,8000),w+' Nu live and the notice go when the stream stops');
   }
   await a.go(day);
   await visible(a,'[data-bc=open]');

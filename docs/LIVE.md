@@ -81,6 +81,24 @@ The optional `volgen` device and email settings govern delivery, including
 quiet hours. The alert contains only the card name, a fixed line and
 `/live/{id}`. This link opens the ordinary player, which checks access again.
 
+### The band's own members
+
+A band's stream also reaches the host band's own lids and invallers,
+who need not follow their own band. They get the same notice at the
+same first signal, once even when they also follow, under the `events`
+setting (on by default for a device and for e-mail) instead of `volgen`,
+with the same fixed line and `/live/{id}`. Blocks, the player audience
+and membership are checked again for the bell and every delivery;
+leaving the band or the stream's end expires it, as for a follower.
+
+While the stream runs, Vandaag shows a *Nu live* tile for each band
+stream the person may watch from a band they belong to (lid, invaller
+or aanhang) or follow, with *Kijken* to `/live/{id}`. The streamer does
+not see their own. Nobody maintains it: the tile is derived from the
+stream's state only and goes when the stream stops or ends; the page
+refreshes on the same notice change. A stream that drops without a stop
+stays *Nu live* only while the server still counts it as interrupted.
+
 ### Finding a performance in Scene
 
 The signed-in live feed filters every item for the current listener.

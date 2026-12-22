@@ -24,7 +24,7 @@ export const NOTIFY_KINDS: [string, string, string][] = uiTable(() => ([
   ['talk', uiText('uiIk.berichtenAanJou'), uiText('uiIk.eenBerichtInEenGesprek')],
   ['mededeling', uiText('uiIk.mededelingenVanJeBand'), uiText('uiIk.eenBandlidWilDatIedereen')],
   ['requests', uiText('uiIk.invalverzoekenEnBeschikbaarheidsvragen'), uiText('uiIk.ookLiedjesOpJeLeerlijst')],
-  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), ''],
+  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), uiText('uiIk.ookAlsJeBandLiveGaat')],
   ['reminders', uiText('uiIk.herinneringenVanJeBand'), uiText('uiIk.alsJeNogNietHebt')],
   ['wbw', uiText('ik.tabWbw'), uiText('uiIk.eenUitgaveMetJouErin')],
   ['volgen', uiText('uiIk.nieuwVanWieJeVolgt'), uiText('uiIk.eenBandOfMuzikantDie')],

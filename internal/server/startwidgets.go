@@ -49,6 +49,7 @@ type startDecl struct {
 
 // startCatalogue: the widgets built so far, in catalogue order (the last tie-break).
 var startCatalogue = []startDecl{
+	{ID: "live", Base: 1, Sizes: []string{"lead", "wide", "card"}, Fill: "rows", Hideable: true, Empty: "hide"},
 	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
 	{ID: "mediation", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
 	{ID: "begin", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
@@ -226,6 +227,11 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		case "mediator":
 			mine(add("mediation", uWaits, 99, role))
 		}
+	}
+	// Nu live: the band's stream is running now (LIVE.md, The band's own
+	// members). Always Nu, so it comes back even when hidden.
+	if len(out.live) > 0 {
+		add("live", uNu, 0, map[string]any{"streams": out.live})
 	}
 	learn, straks := -1, -1
 	if l := out.Learn; l != nil {

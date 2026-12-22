@@ -338,6 +338,11 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Body = l.line("new", n.Band)
 		}
+		// The person's own band going live (LIVE.md, The band's own
+		// members): "events", on by default, not a follow.
+		if n.Kind == "scene-live" && n.What == "broadcast" && n.OwnBand {
+			a.Kind = "events"
+		}
 		switch {
 		case n.Page != "":
 			a.Path = n.Page

@@ -2072,3 +2072,9 @@ internal/server/noticephrases.go     buiten
 internal/mail/**                     buiten
 web/src/app/releaseinfo.ts           buiten
 web/src/app/afspraak.ts              buiten
+# E23: the band's own members hear it is live; Nu live on Vandaag
+internal/store/livefollowers.go live notify
+internal/server/start.go         live
+internal/server/startwidgets.go  live
+web/src/app/today.ts             live
+web/src/app/notify.ts            live

@@ -63,6 +63,8 @@ try {
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
   check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
+  // E23: the own band going live falls under the gig and rehearsal row, on by default.
+  check(await L.ev(`return document.querySelector('[data-ntrow=events] .ntk')?.textContent.includes('Ook als je band live gaat')`), 'the events row says it also tells when your band goes live');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
   check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
