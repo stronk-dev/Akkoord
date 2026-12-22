@@ -7,6 +7,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as tr } from './i18n.ts';
 import { esc, api, toast, bp } from './core.ts';
 import { icon } from './icons.ts';
+import { eventPath } from './destinations.ts';
 import { clock } from './convtext.ts';
 import { loadRec, seek, play, setUntil, playQueue, type PRec } from './recplayer.ts';
 import { showScat } from './scat.ts';
@@ -78,7 +79,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
         const d = new Date(c.day + 'T12:00');
         side = `<span class="cvdate" aria-hidden="true"><small>${d.toLocaleDateString(locale(), { month: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b></span>`;
       }
-      if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="${esc(tr('agenda.answerLink'))}">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>`;
+      if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="${esc(tr('agenda.answerLink'))}">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>${c.id ? `<a class="small cvwho" data-wiekomt="${c.id}" data-day="${esc(c.day ?? '')}" href="${esc(eventPath(c.day, c.id))}">${tr('onehome.whoComes')} ${icon('right')}</a>` : ''}`;
       break;
     case 'recording':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || uiText('firstcard.recording')} ${uiText('uiOverleg.afspelen')}`)}" data-tip="${uiAttribute('context.play')}">${icon('play')}</button>`;

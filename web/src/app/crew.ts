@@ -50,6 +50,12 @@ export function crewInbox() {
   openBoard(undefined,job,token,standing);
 }
 export function myCrew() { openBoard() }
+/** The gig page's Crew block (I09): per task who confirmed, in the band's own order. */
+export async function crewSummary(event:number): Promise<{ role:string; who:string[] }[]> {
+  const r = await api<Board>('GET','/api/crew?event='+event,undefined,true);
+  if (!r.ok) return [];
+  return (r.j.jobs ?? []).filter(j => !j.event || j.event === event).map(j => ({ role:j.role, who:(j.people ?? []).filter(p => p.state === 'confirmed').map(p => p.name) }));
+}
 export function openCrew(e:Gig, job:number) { openBoard({id:e.id,rev:e.rev,caption:when(e)},job) }
 
 interface GearLine {label:string;n:number;room:number;open:number}

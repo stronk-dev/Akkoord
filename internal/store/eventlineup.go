@@ -227,8 +227,9 @@ func (s *Store) StageLineup(ctx context.Context, ws, event int64, members []Memb
 		}
 		answer[a.Member] = a.Answer
 	}
+	one := SoleLid(members) // a band of one (E95): covered until she answers otherwise
 	states, _ := ResolveLineup(slots, lineupPlayers(members), func(id int64) string {
-		if assigned[id] && answer[id] != "niet" {
+		if assigned[id] && answer[id] != "niet" || id == one && answer[id] == "" {
 			return "kan"
 		}
 		return answer[id]
@@ -538,6 +539,23 @@ func ResolveLineup(slots []LineupSlot, players []SlotPlayer, answer func(int64) 
 		}
 	}
 	return out, complete
+}
+
+// SoleLid: the id of a band's only active lid, else 0 (E95, a band of one;
+// quorum.ts soleLid). She is the band: nobody asks her (askOpen) and her
+// date counts as covered until she answers otherwise herself.
+func SoleLid(ms []Member) int64 {
+	var one int64
+	for _, m := range ms {
+		if m.Tier != TierLid || m.Memoriam {
+			continue
+		}
+		if one != 0 {
+			return 0
+		}
+		one = m.ID
+	}
+	return one
 }
 
 // lineupPlayers: the band's leden and invallers as possible players.

@@ -172,7 +172,7 @@ try {
     await A.go('/b/de-wolven/liedjes');
     await A.click('#whoBtn');
     const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
-    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Agenda', 'Wie betaalde wat', 'Muzikantkaart', 'Uitnodigen', 'Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen`, rows);
+    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Kladblok', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen`, rows);
     check(await A.ev(`const h=document.querySelector('[role=menu] .ctxh');return h?.textContent==='Instellingen'&&h.nextElementSibling?.textContent.includes('Dit apparaat')`), `${w}: Instellingen heads its four tabs`);
     check(await A.ev(`const m=document.querySelector('[role=menu]').getBoundingClientRect();return m.top>=0&&m.bottom<=innerHeight`), `${w}: the menu fits the screen`);
     await shot(A, 'avatar-' + w);
@@ -180,8 +180,8 @@ try {
     check(await A.until(`return location.pathname==='/b/de-wolven/ik/instellingen'&&location.hash==='#veilig'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.getElementById('aExport')?.offsetWidth>0`), `${w}: Account en veiligheid from the avatar, Downloaden in view`);
     await A.click('#whoBtn');
     await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
-    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Wie betaalde wat')).click()`);
-    check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'`), `${w}: Wie betaalde wat in one tap from the avatar`);
+    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.trim()==='Geld'||x.textContent.includes('Geld')).click()`);
+    check(await A.until(`return location.pathname==='/b/de-wolven/ik/geld'`), `${w}: Geld (was Wie betaalde wat, I09) in one tap from the avatar`);
   }
   await A.size(390, 844);
 
@@ -265,7 +265,7 @@ try {
       agenda:sum('agenda'),wbw:sum('wiebetaaldwat'),inst:sum('instellingen'),instHref:n.querySelector('[data-tab=instellingen]').getAttribute('href'),
       h:Math.min(...[...n.querySelectorAll('a.secrow')].map(r=>r.offsetHeight)),after:n.compareDocumentPosition(document.querySelector('#ikOverview .tkop'))&Node.DOCUMENT_POSITION_PRECEDING,
       tiles:[...document.querySelectorAll('#ikOverview .tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
-  check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
+  check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,invalwerk,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
   check(l && /^(Volgende: |Niets gepland)/.test(l.agenda) && /^Je account: nog 3 dingen$/.test(l.inst) && l.instHref.endsWith('/ik/instellingen#personal'), '390: live lines: the next date, the account (it opens what is missing)', l);
   check(l && !/ovMoney|ovCard/.test(l.tiles) && /ovBands/.test(l.tiles) && /ovAccount/.test(l.tiles), '390: Mijn bands and the tuner stay below the list', l?.tiles);
   check(await A.ev(`const a=document.getElementById('ovAccount'), g=a.querySelector('.tuneGauge').getBoundingClientRect();
@@ -281,8 +281,10 @@ try {
   await A.go('/b/de-wolven/ik');
   await A.until(`return document.querySelector('#ikSecs [data-tab=wiebetaaldwat]')?.offsetWidth>0`);
   await A.ev(`document.querySelector('#ikSecs a[data-tab=wiebetaaldwat]').click()`);
-  check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
-  check(await fits(A), '390: Wie betaalde wat fits');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/geld'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
+  check(await fits(A), '390: Geld fits');
+  // Invalwerk (E92): Wie betaalde wat ends with the way there; as an invaller Bram has it in the list too.
+  check(await A.ev(`const p=document.getElementById('wbwDeps');return !!p&&p.querySelector('a').getAttribute('href').endsWith('/ik/invalwerk')`), '390: Wie betaalde wat points to Invalwerk');
   await A.click('#ikBack a');
   check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.getElementById('ikSecs')?.offsetWidth>0`), '390: ‹ Ik returns to the list');
   for (const [w, path] of [[360, '/b/de-wolven/ik/agenda'], [360, '/b/de-wolven/ik/muzikantkaart'], [360, '/b/de-wolven/ik/instellingen']]) {
@@ -295,5 +297,13 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#ikSetTabs a')].every(a=>a.offsetWidth>0&&a.getBoundingClientRect().right<=innerWidth)&&document.getElementById('ikBack').offsetWidth>0&&![...document.querySelectorAll('.sgback')].some(b=>b.offsetWidth)`), '360: the four tabs fit, one way back');
   await A.size(1440, 900); await A.go('/b/de-wolven/ik');
   check(await A.until(`return document.getElementById('ikTabs').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!document.getElementById('ikBack').offsetWidth`), '1440: the tabs stay, no list or back row');
+  // Invalwerk (E92) at 1440: Bram is an invaller in Koperkapel without jobs yet. A row beside Mijn taken
+  // (bands, card and account stay one row of tiles), which opens the empty page with Klus toevoegen.
+  check(await A.until(`const d=document.getElementById('ovDeps');return d?.offsetWidth>0&&d.closest('.ovActions')&&d.textContent.includes('Invalwerk')&&d.textContent.includes('je klussen als invaller, alleen van jou')`), '1440: the Invalwerk row beside Mijn taken',
+    await A.ev(`return document.getElementById('ovDeps')?.textContent`));
+  await A.click('#ovDeps');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/invalwerk'&&document.getElementById('dpEmpty')?.textContent.includes('komen ze hier vanzelf')&&!!document.querySelector('#ikDeps [data-dp=new]')&&!document.querySelector('#ikDeps [data-dp=csv]')`), '1440: empty Invalwerk says the jobs come by themselves; Klus toevoegen, no CSV yet');
+  check(await A.ev(`return document.title.startsWith('Invalwerk')`), 'the page title names Invalwerk');
+  await shot(A, 'invalwerk-empty-1440');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();

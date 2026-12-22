@@ -107,7 +107,7 @@ export async function openBook(opener?: HTMLElement | null) {
 interface Run {
   ch: Chapter; member: string; opener: HTMLElement | null;
   present: boolean[]; i: number; tried: boolean; busy: boolean;
-  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string;
+  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string; ended?: Promise<unknown>; keep?: () => void;
   root: HTMLElement; card: HTMLElement; ring: number; timers: number[]; poll: number;
   inerted: HTMLElement[]; described: HTMLElement | null;
 }
@@ -177,6 +177,11 @@ function inert(on: boolean) {
 
 function clearStep() {
   if (!run) return;
+  // What the person opened on a probeer step (a menu, a sound) does not stay behind on the next.
+  if (run.root.dataset.ready) {
+    try { run.ch.steps[run.i]?.after?.() } catch { /* the step's own cleanup must not stop the tour */ }
+    document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  }
   for (const n of run.timers) clearTimeout(n);
   run.timers = [];
   clearInterval(run.poll);
@@ -228,11 +233,20 @@ function place() {
     }
     if (bottom - top >= 16) ringBox = { left: box.left, top, width: box.width, height: bottom - top };
   }
-  shade([ringBox, tryBox].filter((b): b is Box => !!b));
+  // On a probeer step, what the try opens (a menu, Podium) is shown and tappable through the shade.
+  const opened = !looking && s.kind === 'probeer' ? openedBoxes() : [];
+  // Podium covers the page: the ring stays off the control hidden under it.
+  if (opened.length && [...document.querySelectorAll<HTMLElement>('#stage:not([hidden])')].some(visible)) ringBox = null;
+  shade([ringBox, tryBox, ...opened].filter((b): b is Box => !!b));
   ringAt(ringBox);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
     ? Math.max(18, Math.min(p.height - 18, box.top + box.height / 2 - p.top))
     : Math.max(18, Math.min(p.width - 18, box.left + box.width / 2 - p.left))) + 'px');
+}
+
+/** Menus and full screens a probeer step opened from the ringed control. */
+function openedBoxes(): Box[] {
+  return [...document.querySelectorAll<HTMLElement>('.pop, #stage:not([hidden])')].filter(visible).map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height } });
 }
 
 function text(s: Step, part: 'title' | 'lead' | 'text') {
@@ -310,12 +324,22 @@ async function show(i: number, d: 1 | -1 = 1) {
         r.root.classList.add('trying');
         const target = s.try ? resolve(s.try.anchor)[0] : els[0];
         if (target) { target.setAttribute('aria-describedby', 'tourText'); r.described = target; target.focus({ preventScroll: true }) }
+        let opened = '';
         r.poll = window.setInterval(() => {
-          if (run !== r || r.tried || !s.try?.until()) return;
+          if (run !== r) return;
+          // A menu or Podium opened or closed, or the control moved (the page drew again): the shade follows.
+          const now = [...openedBoxes(), boxOf(resolve(s.try?.anchor ?? s.anchor)), boxOf(resolve(s.anchor))].map(b => b ? [b.left, b.top, b.width, b.height].map(Math.round).join() : '-').join('|');
+          if (now !== opened) {
+            opened = now;
+            // While the person uses a menu the try opened, the card steps aside (it would cover the menu on a phone).
+            r.root.classList.toggle('aside', !!document.querySelector('.pop') && [...document.querySelectorAll<HTMLElement>('.pop')].some(visible));
+            place();
+          }
+          if (r.tried || !s.try?.until()) return;
           r.tried = true; draw(); place();
         }, 200);
       } else {
-        r.root.classList.remove('trying');
+        r.root.classList.remove('trying', 'aside');
         inert(true);
         r.card.querySelector<HTMLElement>('#tourTitle')!.focus({ preventScroll: true });
       }
@@ -416,7 +440,10 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  for (const f of hooks.end) f(r.ch);
+  // Storage writes go to the examples' shadow until they are cleared: the key is written when the page reloads.
+  if (how === 'real') { r.keep = () => { try { sessionStorage.setItem(REAL_KEY, r.ch.id) } catch { /* private mode */ } }; addEventListener('akkoord-tour-reload', r.keep, { once: true }) }
+  // Nu echt waits until the examples are gone, so the real action opens on the band's own screen.
+  r.ended = Promise.allSettled(hooks.end.map(f => f(r.ch)));
   if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
   // Pop our history entry: the app routes back to where the chapter began.
   history.back();
@@ -436,6 +463,10 @@ async function after(r: Run) {
   teardown(r);
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
+    // The page loads anew to clear an example: the action runs after the reload (realAfterReload).
+    const ended = await r.ended as PromiseSettledResult<unknown>[];
+    if (ended.some(x => x.status === 'fulfilled' && x.value === true)) return;
+    if (r.keep) removeEventListener('akkoord-tour-reload', r.keep);
     await routeFn();
     await r.ch.end.run();
     return;
@@ -456,12 +487,28 @@ function migrate() {
   if (seen) void save({ chapter: 'akkoord', done: true });
 }
 
+// Nu echt across the reload that clears a screen holding an example (tourmock.ts endExamples).
+const REAL_KEY = 'akkoord.tour.real';
+let realChecked = false;
+function realAfterReload() {
+  if (realChecked) return;
+  realChecked = true;
+  let id: string | null = null;
+  try { id = sessionStorage.getItem(REAL_KEY); sessionStorage.removeItem(REAL_KEY) } catch { return }
+  const end = id ? chapter(id)?.end : undefined;
+  // After the app drew its first screen, so the action is not drawn over.
+  if (end) void (async () => {
+    for (let k = 0; k < 100 && document.body.dataset.ready !== '1'; k++) await wait(100);
+    await frame(); await end.run();
+  })();
+}
+
 export function initTour(route: Route) {
   routeFn = route;
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   on('me', () => {
     if (replay) replay.hidden = !eligible();
-    if (app.me) migrate();
+    if (app.me) { migrate(); realAfterReload() }
     if (run && run.member !== owner()) { const r = run; r.leaving ||= 'pause'; void save(pauseAt(r)); teardown(r) }
   });
   document.addEventListener('click', e => {

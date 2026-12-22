@@ -39,6 +39,8 @@ const JOBS = {
   rondleiding:    { est: 40, setup: c => [c.newBand('Oever'), c.direct(1)] },
   // The tour's examples (F11): an empty band, a second member who adds songs, the database to search.
   rondleidingvoorbeeld: { est: 45, setup: c => [c.newBand('Leegband'), c.direct(1), c.db] },
+  // The tour's music chapters (F12): an empty band (examples) and a full band (real, the sample songs).
+  rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
   rondleidingband: { est: 60, setup: c => [c.newBand('Leegband'), c.newBand('Volband')] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
@@ -79,6 +81,8 @@ const JOBS = {
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   keyboard:       { est: 25, setup: c => [c.newBand('Toetsband'), c.direct(1), c.bin, c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
+  setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
@@ -91,6 +95,8 @@ const JOBS = {
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
+  // E87: a coverband's 300 songs, filtered by key, tempo and label at 390 and 1440.
+  repfilter:      { est: 40,  setup: c => [c.newBand('Kermisband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   sources:        { est: 10,  setup: c => [c.newBand('Bronnenband'), c.direct(1)] },
   bulksources:    { est: 8,   setup: c => [c.newBand('Aanvulband')] },
@@ -171,7 +177,7 @@ const JOBS = {
   // One public page per night with Ik wil meespelen (P0-40): Lars also admits musicians (CLI grant).
   avondpagina:    { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
   agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
-  mijnagenda:     { est: 12,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
+  mijnagenda:     { est: 12,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db, c.direct(1)] } },
   ik:             { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
   // Browser notifications: the CLI switches push off (admin).
   notify:         { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db] },
@@ -250,6 +256,8 @@ const JOBS = {
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
+  aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
   // A machine listener, so Beheer shows Machines (hidden on one box since E18) and its forms are measured too.
   wideforms:      { est: 125, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },

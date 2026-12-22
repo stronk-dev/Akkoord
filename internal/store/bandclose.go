@@ -385,6 +385,16 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 		if err := detachOwnTx(ctx, tx, ws, 0); err != nil {
 			return err
 		}
+		// Every member's own notes go to them before the songs go (E93).
+		for id := range w.Members {
+			if _, err := s.leaveOwnNotesTx(ctx, tx, id); err != nil {
+				return err
+			}
+			// The membership goes: nothing to put them back on (and its id may be reused).
+			if _, err := tx.ExecContext(ctx, `UPDATE own_notes_left SET member_id = 0 WHERE member_id = ?`, id); err != nil {
+				return err
+			}
+		}
 		if w.Media, err = deleteMediaTx(ctx, tx, `workspace_id=?`, ws); err != nil {
 			return err
 		}

@@ -127,7 +127,7 @@ function bandItems(): CtxItem[] {
   items.push('-',
     { label: uiText('uiBand.agendaVanAlJeBands'), icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
     { label: t('firstday.join'), icon: 'link', hint: t('terms.joinHint'), run: joinWithCode });
-  if (app.me?.band_start === 'direct') items.push({ label: t('bandStart.title'), icon: 'plus', hint: t('bandStart.direct'), run: newBand });
+  if (app.me?.band_start === 'direct') items.push({ label: t('bandStart.title'), icon: 'plus', hint: t('bandStart.direct'), run: () => newBand() });
   // Entourage members leave the band; someone waiting withdraws (lid and invaller leave through Vertrek).
   if (tier() === 'aanhang') items.push('-', { label: t('set.unfollow', { band: app.me!.workspace.name }), icon: 'leave', danger: true, run: leaveCurrent });
   if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
@@ -161,11 +161,14 @@ export async function joinWithCode() {
   location.assign(p);
 }
 
-export async function newBand() {
-  const name = await askDialog(t('bandStart.title'), t('bandStart.name'), { ic: 'plus', ok: t('bandStart.create'),
+/** Nieuwe band beginnen; kind 'solo' starts a solo act or duo (E95: the
+ *  invite then opens on Invaller; changeable in Band → Instellingen). */
+export async function newBand(kind: 'band' | 'solo' = 'band') {
+  const solo = kind === 'solo';
+  const name = await askDialog(solo ? uiText('small.startSolo') : t('bandStart.title'), solo ? uiText('small.nameSolo') : t('bandStart.name'), { ic: 'plus', ok: t('bandStart.create'),
     note: t('bandStart.note', { name: esc(app.me?.name ?? '') }) });
   if (!name) return;
-  const r = await api<{ slug: string }>('POST', '/api/bands', { name });
+  const r = await api<{ slug: string }>('POST', '/api/bands', { name, kind });
   if (!r.ok) { toast(refusedText(r.j) ?? uiText('uiBand.bandBeginnenLukteNiet'), 8000, 'shake'); return }
   sessionStorage.setItem('akkoord.hello', uiText('socialMsg.welcome', {band: name}));
   sessionStorage.setItem('akkoord.joined', '1');

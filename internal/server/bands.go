@@ -131,8 +131,13 @@ func bandStartRoute(bands []store.MyBand) string {
 func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
+		Kind string `json:"kind"` // "band" (or empty) or "solo": Solo of duo (E95)
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if !store.ValidBandKind(req.Kind) {
+		writeErr(w, http.StatusBadRequest, "unknown kind")
 		return
 	}
 	name := cleanName(req.Name, 60)
@@ -163,6 +168,10 @@ func (s *server) createBand(w http.ResponseWriter, r *http.Request) {
 	}
 	nm, err := s.st.CreateBand(r.Context(), m.Account, name, m.DisplayName, allowed)
 	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if err := s.st.SetBandKind(r.Context(), nm.Workspace.ID, req.Kind); err != nil {
 		serverErr(w, err)
 		return
 	}

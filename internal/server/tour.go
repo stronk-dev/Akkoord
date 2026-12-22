@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"slices"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/samples"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -20,10 +22,47 @@ import (
 //	                                    number shown on the card (one resume point)
 //	                   {chapter, done}   Klaar or Nu echt
 //	                   {help}            a place opened its explanation once
+//	GET /api/tour/audio/{song}   the generated backing of Kortjakje or Oh Susanna
+//	                   (internal/samples, public domain), which Meespelen and the take in
+//	                   the music chapters play softly after the person's tap (F12)
 
 func (s *server) tourRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/tour", s.auth(s.getTour))
 	mux.Handle("PUT /api/me/tour", s.auth(s.putTour))
+	mux.Handle("GET /api/tour/audio/{song}", s.auth(s.tourAudio))
+}
+
+// tourSounds: the tour's examples that may sound (design §10, question 2: only
+// the public-domain songs, only after a tap). Name in the URL → sample key.
+var tourSounds = map[string]string{"kortjakje": "2-kortjakje", "oh-susanna": "3-oh-susanna"}
+
+// tourAudio serves one fixed, embedded file; nothing about the person or the
+// band goes in or out, and the examples themselves never reach the server.
+func (s *server) tourAudio(w http.ResponseWriter, r *http.Request) {
+	key, ok := tourSounds[r.PathValue("song")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	list, err := samples.Songs()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	for _, song := range list {
+		if song.Key != key {
+			continue
+		}
+		b, err := song.Track.Data()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/webm")
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+		return
+	}
+	http.NotFound(w, r)
 }
 
 // tourFacts: what decides Voor jou. Essentials: the person chose Alleen het

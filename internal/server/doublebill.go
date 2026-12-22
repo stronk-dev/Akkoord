@@ -201,14 +201,15 @@ func (s *server) billVenue(w http.ResponseWriter, r *http.Request, key string) b
 		return false
 	}
 	briefHeaders(w)
+	t := s.publicText(w, r) // the visitor's language (E80): nl, en, de or fr, with the switch at the foot
 	c := v.Card
 	e := html.EscapeString
-	day := nlDate(c.Day)
+	day := t.Long(c.Day)
 	title := c.Listing + " · " + day
-	desc := "Volgorde van de avond, inputlijsten en podiumplannen van beide bands."
+	desc := t.T("pub.venue.desc")
 	base := s.baseURL(r)
 	var sb strings.Builder
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
 	sb.WriteString(`<meta property="og:type" content="website"><meta property="og:site_name" content="Akkoord"><meta property="og:title" content="` + e(title) + `"><meta property="og:description" content="` + e(desc) + `"><meta name="description" content="` + e(desc) + `">`)
 	sb.WriteString(`<meta property="og:image" content="` + e(base) + `/og/akkoord.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`)
 	sb.WriteString(`<title>` + e(title) + `</title><style>` + plotCSS + `
@@ -220,13 +221,13 @@ h2{font:700 20px Archivo,Inter,system-ui,sans-serif;margin:22px 0 6px}.cal{displ
 		sb.WriteString(` · ` + e(c.Place))
 	}
 	if v.Updated > 0 {
-		sb.WriteString(` · bijgewerkt ` + time.Unix(v.Updated, 0).Format("02-01-2006 15:04"))
+		sb.WriteString(` · ` + e(t.T("pub.venue.updated", "when", time.Unix(v.Updated, 0).Format("02-01-2006 15:04"))))
 	}
-	sb.WriteString(`</p><h2>Volgorde</h2><ol class="order" id="vnOrder">`)
-	for _, row := range billOrder(c) {
+	sb.WriteString(`</p><h2>` + e(t.T("pub.venue.order")) + `</h2><ol class="order" id="vnOrder">`)
+	for _, row := range billOrder(t, c) {
 		sb.WriteString(`<li><b>` + e(row[0]) + `</b><span>` + e(row[1]) + `</span></li>`)
 	}
-	sb.WriteString(`</ol><a class="cal" href="/optreden/` + e(key) + `/agenda.ics">In je agenda zetten (.ics)</a>`)
+	sb.WriteString(`</ol><a class="cal" href="/optreden/` + e(key) + `/agenda.ics">` + e(t.T("pub.venue.ics")) + `</a>`)
 	for _, side := range billSides(c) {
 		sb.WriteString(`<section class="band" data-band="` + strconv.FormatInt(side.Band, 10) + `"><h2>` + e(side.Name))
 		if side.SetStart != "" {
@@ -234,19 +235,19 @@ h2{font:700 20px Archivo,Inter,system-ui,sans-serif;margin:22px 0 6px}.cal{displ
 		}
 		sb.WriteString(`</h2>`)
 		if len(side.Line.Brings) > 0 {
-			sb.WriteString(`<p class="sub">Neemt mee: ` + e(strings.Join(bringNames(side.Line.Brings), ", ")) + `</p>`)
+			sb.WriteString(`<p class="sub">` + e(t.T("pub.venue.brings", "what", strings.Join(bringNames(t, side.Line.Brings), ", "))) + `</p>`)
 		}
 		p, err := s.st.StagePlot(ctx, side.Band)
 		if err == nil {
 			if b, _, err := s.stageBody(ctx, side.Band, 0, p); err == nil && (len(b.Items) > 0 || len(b.Inputs) > 0 || b.Note != "") {
-				sb.WriteString(plotSection(textFor("nl"), b)) // the venue page is Dutch for now, like its other lines
+				sb.WriteString(plotSection(t, b))
 			} else {
-				sb.WriteString(`<p class="sub">Nog geen podiumplan.</p>`)
+				sb.WriteString(`<p class="sub">` + e(t.T("pub.venue.noPlot")) + `</p>`)
 			}
 		}
 		sb.WriteString(`</section>`)
 	}
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. Elke band blijft eigenaar van haar plan; de bands kunnen deze link intrekken.</p></body></html>`)
+	sb.WriteString(`<p class="foot">` + e(t.T("pub.venue.foot")) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, sb.String())
 	return true
@@ -282,18 +283,24 @@ func billSides(c store.BillCard) []store.BillSide {
 	return []store.BillSide{c.Guest, c.Host}
 }
 
-var bringNL = map[string]string{"drumstel": "drumstel", "basversterker": "basversterker", "gitaarversterker": "gitaarversterker", "pa": "PA", "toetsen": "toetsen", "monitors": "monitors", "licht": "licht"}
+// bringKeys: what a band may bring, as the venue page's message keys.
+var bringKeys = map[string]string{"drumstel": "pub.venue.bring.drumstel", "basversterker": "pub.venue.bring.basversterker",
+	"gitaarversterker": "pub.venue.bring.gitaarversterker", "pa": "pub.venue.bring.pa", "toetsen": "pub.venue.bring.toetsen",
+	"monitors": "pub.venue.bring.monitors", "licht": "pub.venue.bring.licht"}
 
-func bringNames(keys []string) []string {
+// bringNames: what a band brings, in the page's language.
+func bringNames(t pubText, keys []string) []string {
 	out := make([]string, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, bringNL[k])
+		if key, ok := bringKeys[k]; ok {
+			out = append(out, t.T(key))
+		}
 	}
 	return out
 }
 
 // billOrder: the evening's running order as (time, what) rows, for the venue.
-func billOrder(c store.BillCard) [][2]string {
+func billOrder(t pubText, c store.BillCard) [][2]string {
 	var out [][2]string
 	add := func(at, what string) {
 		if at != "" {
@@ -301,15 +308,15 @@ func billOrder(c store.BillCard) [][2]string {
 		}
 	}
 	sides := billSides(c)
-	add(c.Times.LoadIn, "Laden")
-	add(c.Times.Soundcheck, "Soundcheck "+sides[1].Name+", dan "+sides[0].Name)
-	add(c.Times.Doors, "Deur open")
+	add(c.Times.LoadIn, t.T("pub.venue.loadIn"))
+	add(c.Times.Soundcheck, t.T("pub.venue.soundcheck", "first", sides[1].Name, "then", sides[0].Name))
+	add(c.Times.Doors, t.T("pub.venue.doors"))
 	add(sides[0].SetStart, sides[0].Name+" · "+strconv.Itoa(sides[0].Line.SetMin)+" min")
 	if c.Times.Changeover > 0 {
-		add(sides[0].SetEnd, "Ombouw · "+strconv.Itoa(c.Times.Changeover)+" min")
+		add(sides[0].SetEnd, t.T("pub.venue.changeover")+" · "+strconv.Itoa(c.Times.Changeover)+" min")
 	}
 	add(sides[1].SetStart, sides[1].Name+" · "+strconv.Itoa(sides[1].Line.SetMin)+" min")
-	add(c.Times.End, "Einde")
+	add(c.Times.End, t.T("pub.venue.end"))
 	return out
 }
 

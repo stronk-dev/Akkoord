@@ -47,6 +47,24 @@ async function step(p, idx, n, total, lang, width) {
 const ringAround = (p, sel) => p.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
   const els=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);
   return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})`, 6000);
+// A chapter ends: its examples go, and a view that still held one loads the page anew (F11).
+// Do what ends it, then wait for that reload (or 5 s without one) before reading the page.
+async function leaving(p, act) {
+  await p.ev('window.__e2eKeep=1');
+  await act();
+  for (const end = Date.now() + 5000; Date.now() < end;) {
+    let same = true;
+    try { same = await p.ev('return window.__e2eKeep===1') } catch { same = false }
+    if (!same) {
+      for (const stop = Date.now() + 15000; Date.now() < stop;) {
+        try { if (await p.ev(`return document.readyState==='complete'&&document.body.dataset.ready==='1'`)) return } catch { /* still loading */ }
+        await sleep(200);
+      }
+      return;
+    }
+    await sleep(250);
+  }
+}
 const rect = sel => `(()=>{const r=document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)})()`;
 
 try {
@@ -93,7 +111,7 @@ try {
     '390: the card never covers the ring when it moves');
   if (shots) await a.shot(`${shots}/rondleiding-nl-390-2-avatar.png`);
   // Esc is Later verder: back on Vandaag, the step kept in the account.
-  await key(a, 'Escape', 'Escape', 27);
+  await leaving(a, () => key(a, 'Escape', 'Escape', 27));
   check(await a.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/vandaag')&&!document.querySelector('main').inert`), 'Esc: Later verder, back where the chapter began, nothing inert');
   let st = await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.chapter==='akkoord'&&s.resume.step===2&&s`);
   check(!!st, 'Later verder keeps chapter and step in the account', await tourState(a));
@@ -138,10 +156,8 @@ try {
   await step(b, 1, 2, 3, 'de', 1440);
   await click(b, '#appTour [data-next]');
   await step(b, 2, 3, 3, 'de', 1440);
-  await click(b, '#appTour [data-next]');
   // The examples go: a view that still holds one is loaded anew (F11), and focus comes back to Rundgang.
-  await sleep(1500);
-  await b.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'`, 15000);
+  await leaving(b, () => click(b, '#appTour [data-next]'));
   check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')&&document.activeElement?.id==='ikTour'`), 'Klaar returns to Ik, focus back on Rundgang');
   st = await b.until(`const s=await (await fetch('/api/me/tour')).json();return !s.resume&&s.chapters.some(c=>c.chapter==='akkoord'&&c.done_at)&&s`);
   check(!!st, 'Klaar: the chapter is done in the account and the resume point is gone', await tourState(b));
@@ -154,7 +170,7 @@ try {
   await click(a, '#jdBegin [data-tour-start]');
   await click(a, '#tourBook [data-chapter=akkoord]');
   await step(a, 0, 1, 3, 'nl', 390);
-  await a.ev('history.back()');
+  await leaving(a, () => a.ev('history.back()'));
   check(await a.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/vandaag')`), 'the back button: Later verder, back on Vandaag');
   st = await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.step===0&&s.chapters.find(c=>c.chapter==='akkoord')?.done_at&&s`);
   check(!!st, 'the step is kept, and the chapter keeps its tick while done again', await tourState(a));

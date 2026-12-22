@@ -181,6 +181,15 @@ func TestDoubleBillJourney(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "Zoutwater") || !strings.Contains(body, "De Wolven") || !strings.Contains(body, "Ombouw") || strings.Contains(body, "Zaalhuur") || strings.Contains(body, "Noor") {
 		t.Fatalf("venue page %d: %s", code, body)
 	}
+	// The venue page in the venue's language (E80): English, German, French.
+	for lang, words := range map[string][]string{"en": {`lang="en"`, "Running order", "Changeover"}, "de": {`lang="de"`, "Ablauf", "Umbau"}, "fr": {`lang="fr"`, "Déroulé", "Changement de plateau"}} {
+		code, body := rawURL(t, made.Venue+"?lang="+lang)
+		for _, w := range words {
+			if code != 200 || !strings.Contains(body, w) || strings.Contains(body, "Ombouw") || strings.Contains(body, "Volgorde") {
+				t.Fatalf("venue page in %s lacks %q (%d): %s", lang, w, code, body)
+			}
+		}
+	}
 	if code, body := rawURL(t, made.Venue+"/agenda.ics"); code != 200 || !strings.Contains(body, "BEGIN:VEVENT") || strings.Count(body, "BEGIN:VEVENT") != 1 {
 		t.Fatalf("venue ics %d: %s", code, body)
 	}
