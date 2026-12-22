@@ -2098,3 +2098,4 @@ internal/server/noticephrases.go     buiten
 internal/mail/**                     buiten
 web/src/app/releaseinfo.ts           buiten
 web/src/app/afspraak.ts              buiten
+internal/server/publicnight.go buiten
