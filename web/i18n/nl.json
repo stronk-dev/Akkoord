@@ -13120,5 +13120,12 @@
   "brestored.how": "Zet de oude server uit, zodat hij niet terugkomt, en tik dan hier.",
   "brestored.confirm": "Dit is nu de server",
   "brestored.done": "Back-ups lopen weer",
-  "brestored.why": "Gepauzeerd na het terugzetten: bevestig eerst dat dit nu de server is."
+  "brestored.why": "Gepauzeerd na het terugzetten: bevestig eerst dat dit nu de server is.",
+  "uiScene.openbareAgenda": "openbare agenda",
+  "uiScene.vanDezeServerPersoon": "van deze server. Met soort, jouw naam, dag, regio en de tekst; nooit de zaal, het adres of wie er komen.",
+  "live.cohost": "Mede-host",
+  "live.cohostNone": "Niemand",
+  "live.cohostEmpty": "Nog niemand aangemeld",
+  "live.cohostNote": "Je mede-host kan de uitzending van deze avond ook starten. Je kiest uit wie zich heeft aangemeld; meldt die zich af, dan vervalt het.",
+  "live.cohostYou": "Je bent mede-host: je kunt deze avond live zetten."
 }

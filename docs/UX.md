@@ -1789,8 +1789,13 @@ keeps the author in the conversation when someone answers.
   Choose a jam or open rehearsal, level, region, venue and town. Everyone in the Scene can
   see the organizer and report the event. Only the organizer and accepted attendees receive
   the address. The organizer handles sign-ups, changes and cancellation, and may call the
-  stand-in list three times in a rolling week. Costs are shared between people. Gigs and
-  public listings stay with bands. *Ik* keeps the personal agenda and balances without a band.
+  stand-in list three times in a rolling week. Costs are shared between people. Gigs stay with
+  bands. The organizer may tick *Openbaar* in the same form (leader 22 Dec 2026, P0-37): the
+  night is then on `/uitagenda` under the organizer's name, never the venue or the address,
+  while the organizer is out of probation and not frozen. In the night's live settings
+  (*Live-instellingen*) the organizer may also pick a *Mede-host* among who signed up; that
+  person sees *Live gaan* on the night's page and may stream it, Openbaar too, but not change
+  the settings. *Ik* keeps the personal agenda and balances without a band.
 - **Gezocht voor een avond** and **Wil spelen** open from Spelen and from links on the
   Prikbord. A band can place a support or double bill request there or tick *Support gezocht*
   on *Laten weten*. *Wij willen wel* sends a note as the band. Acceptance opens a shared

@@ -216,7 +216,7 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 	ws, id := m.Workspace.ID, e.ID
 	personal := e.Band == 0
 	if personal {
-		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || in.MonthlyCount != 0 || in.Public != nil && *in.Public || announce != nil || in.Venue == "" || in.City == "" {
+		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || in.MonthlyCount != 0 || announce != nil || in.Venue == "" || in.City == "" {
 			return e, ErrForbidden
 		}
 		ws = 0

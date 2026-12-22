@@ -13120,5 +13120,12 @@
   "brestored.how": "Schalte den alten Server aus, damit er nicht zurückkommt, und tippe dann hier.",
   "brestored.confirm": "Das ist jetzt der Server",
   "brestored.done": "Backups laufen wieder",
-  "brestored.why": "Nach dem Wiederherstellen pausiert: bestätige zuerst, dass dies jetzt der Server ist."
+  "brestored.why": "Nach dem Wiederherstellen pausiert: bestätige zuerst, dass dies jetzt der Server ist.",
+  "uiScene.openbareAgenda": "öffentlichen Veranstaltungsseite",
+  "uiScene.vanDezeServerPersoon": "dieses Servers. Mit Art, deinem Namen, Tag, Region und Text; nie der Saal, die Adresse oder wer kommt.",
+  "live.cohost": "Mitveranstalter",
+  "live.cohostNone": "Niemand",
+  "live.cohostEmpty": "Noch niemand angemeldet",
+  "live.cohostNote": "Dein Mitveranstalter kann die Übertragung dieses Abends auch starten. Du wählst aus den Angemeldeten; meldet sich die Person ab, entfällt es.",
+  "live.cohostYou": "Du bist Mitveranstalter: Du kannst diesen Abend live schalten."
 }

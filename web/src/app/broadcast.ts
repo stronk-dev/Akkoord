@@ -18,6 +18,9 @@ type Options={
   budget:{live:boolean;video:boolean;hours:number;seconds:number};
   audiences:Record<string,string>; probation_until?:number; window:boolean;
   dvr_days:number;always:boolean;notice_required:boolean;
+  // A night hosted by a person: the host names a co-host among who is going
+  // (by answer id); the co-host only starts the stream.
+  cohosts?:{id:number;name:string}[];cohost?:number;is_cohost?:boolean;
 };
 const tick=(key:string,checked=false)=>`<label class="bc-tick"><input type="checkbox" name="${key}"${checked?' checked':''}>${txt(key)}</label>`;
 const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
@@ -37,9 +40,12 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   if(!opt?.ok||!opt.j.budget.live)return;
   const o=opt.j,enabled=o.settings.enabled;
   el.hidden=false;
+  // A co-host starts the stream the host set up; only the host changes it.
+  if(o.is_cohost&&!enabled){el.hidden=true;return}
   el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
-    <button class="sm" data-bc="settings">${txt('live.settings')}</button>`;
-  el.querySelector<HTMLButtonElement>('[data-bc=settings]')!.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
+    ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}`;
+  const settings=el.querySelector<HTMLButtonElement>('[data-bc=settings]');
+  if(settings)settings.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
   const open=el.querySelector<HTMLButtonElement>('[data-bc=open]');
   if(open)open.onclick=()=>setup(e,o,false,()=>void mountLive(el,e));
 }
@@ -86,6 +92,8 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
         ${bandEvent?tick('session',s.session):''}
         <label>${txt('live.replay')}<select name="replay">${option('none')}${o.dvr_days===0||o.dvr_days>=30?option('30d'):''}${o.always?option('always'):''}</select></label>
         ${tick('chat',s.chat)}<p class="small">${txt('live.chatNote')}</p>
+        ${edit&&o.cohosts?`<label>${txt('live.cohost')}<select name="cohost"${o.cohosts.length?'':' disabled'}><option value="0">${txt(o.cohosts.length?'live.cohostNone':'live.cohostEmpty')}</option>
+          ${o.cohosts.map(c=>`<option value="${c.id}"${c.id===o.cohost?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label><p class="small">${txt('live.cohostNote')}</p>`:''}
         ${!edit&&o.notice_required?tick('notice'):''}
       </fieldset>
       ${edit?'':`<button data-mode>${txt('live.encoder')}</button><p class="small">${txt('live.stay')}</p>`}
@@ -226,7 +234,8 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     busy=true;update();
     try{
       if(edit){
-        const res=await api('PUT','/api/live/events/'+e.id,settings,true);
+        const cohost=d.querySelector<HTMLSelectElement>('[name=cohost]');
+        const res=await api('PUT','/api/live/events/'+e.id,cohost?{...settings,cohost:Number(cohost.value)}:settings,true);
         if(res.ok){if(dest&&settings.enabled)next=e.id;d.close()}else msg(txt(res.status===409?'live.changed':'live.down'));
         return;
       }

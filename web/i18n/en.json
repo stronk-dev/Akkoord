@@ -13120,5 +13120,12 @@
   "brestored.how": "Switch the old server off so it does not come back, then tap here.",
   "brestored.confirm": "This is the server now",
   "brestored.done": "Backups are running again",
-  "brestored.why": "Paused after the restore: first confirm that this is the server now."
+  "brestored.why": "Paused after the restore: first confirm that this is the server now.",
+  "uiScene.openbareAgenda": "public agenda",
+  "uiScene.vanDezeServerPersoon": "with type, your name, day, region and text; never the venue, the address or who comes.",
+  "live.cohost": "Co-host",
+  "live.cohostNone": "Nobody",
+  "live.cohostEmpty": "Nobody signed up yet",
+  "live.cohostNote": "Your co-host can also start this night’s broadcast. Pick from the people who signed up; if they sign off, it lapses.",
+  "live.cohostYou": "You are co-host: you can take this night live."
 }
