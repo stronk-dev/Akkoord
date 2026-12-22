@@ -135,6 +135,7 @@ journeys per persona (§4), each ending with its exit.
    - Invaller tier (DESIGN §10.2): songs with lyrics, setlists, planner, practice, recordings, Overleg except *Alleen leden*. Built: `tiers.go`.
    - Leerlijst with the predecessor's part (DESIGN §10.2b). Built: `lineup.go:58`.
    - Invaller zoeken, the invallerlijst opt-in and the jam call (DESIGN §10.11). Built: `invaller.go:35-43`.
+   - Vrij voor invalwerk: days she marks free for dep work show on her Muzikantkaart for lids of other bands, drop off by themselves when one of her bands claims the day, and make her the first asked for such a day (DESIGN §10.11, E94). Built: `invallerfree.go`.
    - Trial invite as invaller from a match. Built: `web/src/app/trialinvite.ts`.
    - Pot lines filtered to her own share (`store.PotView`, DESIGN §10.6).
    - Across bands: one account and one agenda (BANDS §16, §17).

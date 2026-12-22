@@ -134,6 +134,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("invaller_optin", `SELECT o.last_minute, coalesce(m.display_name || ' · ' || w.name, '') AS as_profile,
 		coalesce((SELECT group_concat(instrument, ', ') FROM invaller_instruments i WHERE i.account_id = o.account_id), '') AS instruments, o.updated_at
 		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
+	q("invaller_free", `SELECT day_from AS "from", day_to AS "to", created_at FROM invaller_free WHERE account_id = ? ORDER BY day_from`, acct)
 	// Only the member's own inventory and borrowing data, never another borrower's dates.
 	q("gear", `SELECT w.name AS band,i.name,i.band_owned,i.archived FROM gear_items i
   JOIN members m ON m.id=i.keeper JOIN workspaces w ON w.id=i.workspace_id
@@ -659,6 +660,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			// The invallerlijst (invaller.go): my opt-in and every ask and answer of mine.
 			`DELETE FROM invaller_optin WHERE account_id = ?`,
 			`DELETE FROM invaller_instruments WHERE account_id = ?`,
+			`DELETE FROM invaller_free WHERE account_id = ?`,
 			`DELETE FROM invaller_asks WHERE account_id = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
 			// Nummers die ik ken (repertoire.go): my list and its snapshot.

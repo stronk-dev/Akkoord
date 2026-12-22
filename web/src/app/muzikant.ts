@@ -1,7 +1,7 @@
 import {mountChannelLive} from './scenelive.ts';
 import {mountCardLive} from './broadcast.ts';
 import { invalReason } from './invalreason.ts';
-import { t as tx, locale } from './i18n.ts';
+import { t as tx, tn, locale } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { guide, subLabel } from './guide.ts';
 import { bindDemo } from './demo.ts';
@@ -33,11 +33,14 @@ import { cardPrikbord, postItems, type Post } from './prikbord.ts';
 import { askFee, feeField, showOptIn, listOf } from './invaller.ts';
 import { tunebook } from './repertoire.ts';
 import { eventPath } from './destinations.ts';
+import { freeLine } from './freedays.ts';
 
 export interface Level { step: string; line?: string }
 export interface PublicCard {
   id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string;
   bands: { id: number; name: string }[]; mine?: boolean; photo?: string; played_with?: boolean; followed?: boolean; levels?: Record<string, Level>;
+  /** Vrij voor invalwerk (E94): marked days still free; only for a lid, or on your own card. */
+  free?: string[];
 }
 interface MyCard { id?: number; on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean; levels: Record<string, Level>; sample: number; sample_rec: number; sample_own: number }
 interface OwnRec { id: number; upload: boolean; name: string; day: string; audio: string; shareable: boolean }
@@ -149,8 +152,15 @@ export function musicianCard(c: PublicCard, preview = false, page = false) {
     ${chips ? `<span class="mkchips">${chips}</span>` : ''}
     ${levels.length ? `<ul class="mklevels" aria-label="${esc(tx('firstcard.levels'))}">${levels.map(x => `<li><span>${esc(storedInstrument(x))}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
     ${c.genres.length ? `<span class="small mkline">${esc(c.genres.join(', '))}</span>` : ''}
-    ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
+    ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${freeHtml(c.free)}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
     ${c.bands.length ? `<span class="small mkline">${tx('firstcard.plays')} ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${coffeeButton(c.name, { card: c.id })}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
+}
+
+/** Vrij voor invalwerk (E94): the marked days that are still free, as runs. */
+function freeHtml(days?: string[]) {
+  if (!days?.length) return '';
+  const l = freeLine(days, locale());
+  return `<span class="small mkline mkfree" data-free="${esc(days.join(','))}">${icon('calendar')} <b>${tx('firstcard.freeDep')}</b> ${esc(l.text)}${l.more ? ` ${esc(tn('firstcard.freeMore', l.more))}` : ''}</span>`;
 }
 
 /** The list for a social place: every card that is on. */
@@ -277,11 +287,12 @@ async function askInval(id: number, name: string, page?: Page) {
   const chips = [...new Set([...c.instruments.flatMap(x => listOf(x, iv.instruments))])];
   const { dialog: d, show: showForm } = formDialog('ask'), hid = 'mpi' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
-  const evs = iv.events;
+  const evs = iv.events, free = new Set(c.free ?? []);
+  const firstFree = evs.find(e => free.has(e.day));
   const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(invalReason(iv.can, tx('firstcard.notNow')))}</p>`
     : !evs.length ? `<p class="small" id="mpInvalNone">${tx('firstcard.noDate', { band: esc(iv.band) })}</p>`
     : `<div class="ivcard">
-      <label>${tx('firstcard.when')}<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(e.kind === 'optreden' ? tx('firstsub.gig') : e.kind === 'repetitie' ? tx('firstsub.rehearsal') : e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part === 'middag' ? tx('firstsub.afternoon') : e.part === 'avond' ? tx('firstsub.evening') : e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
+      <label>${tx('firstcard.when')}<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}"${e === firstFree ? ' selected' : ''}${free.has(e.day) ? ' data-free="1"' : ''}>${esc(e.kind === 'optreden' ? tx('firstsub.gig') : e.kind === 'repetitie' ? tx('firstsub.rehearsal') : e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part === 'middag' ? tx('firstsub.afternoon') : e.part === 'avond' ? tx('firstsub.evening') : e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}${free.has(e.day) ? ` · ${esc(tx('firstcard.freeDay'))}` : ''}</option>`).join('')}</select></label>
       <fieldset class="mklvedit"><legend>${tx('firstcard.which')}</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(storedInstrument(x))}</button>`).join('')}
         <select data-more aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
       <label>${tx('firstsub.region')}<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>

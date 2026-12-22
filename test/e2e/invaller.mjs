@@ -207,6 +207,57 @@ try {
   await L.ev(`document.querySelector('${post}').click()`);
   check(await L.until(`const p=document.querySelector('#pkPost');return location.pathname.includes('/scene/prikbord/')&&p?.textContent.includes('Invaller gezocht')&&!p.textContent.includes('Het Hok')`), 'one tap opens the Gezocht without the private venue');
 
+  // ---------- Vrij voor invalwerk (E94): Kees marks days, Lars finds him by date ----------
+  // Journey (Kees, 390): avatar → Ik → Muzikantkaart → Van/Tot → Toevoegen. Lars (1440): Scene → Muzikanten → Vrij op.
+  const F1 = date(4), F2 = date(5), F3 = date(6);
+  const cardOf = async p => (await call(p, 'GET', '/api/muzikanten')).j.find(c => c.id === kc);
+  check(!(await cardOf(L)).free, 'off by default: no free days on Kees\'s card');
+  await K.size(390, 844);
+  await K.go('/ik/muzikantkaart');
+  check(await K.until(`return !!document.getElementById('ivFreeForm')&&!document.getElementById('ivFreeAdd').disabled&&!!document.getElementById('ivFreeEmpty')`), 'Kees (390): Vrij voor invalwerk under the list, empty, ready');
+  await K.ev(`document.getElementById('ivFree').scrollIntoView({block:'center'})`);
+  await sleep(200);
+  check(await K.ev(`const f=document.getElementById('ivFreeForm');return [...f.querySelectorAll('input,button')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.height>=44})&&document.documentElement.scrollWidth<=innerWidth+1`), '390: the date fields and Toevoegen fit, 44 px high');
+  await K.ev(`const f=document.getElementById('ivFreeForm');f.elements.from.value='${F1}';f.elements.to.value='${F3}';f.requestSubmit()`);
+  check(await toast(K, /Bewaard/), 'Toevoegen: saved');
+  check(await K.until(`return document.querySelectorAll('#ivFreeList li').length===1`), 'one row: the range');
+  check((await call(K, 'POST', '/api/planner/events', { day: F2, part: 'avond', kind: 'repetitie', state: 'optie' })).status === 201, 'Koperkapel plans something on the middle day');
+  await K.go('/ik/muzikantkaart');
+  check(await K.until(`const r=document.querySelector('#ivFreeList li');return r&&r.textContent.includes('1 dag bezet')&&!r.textContent.includes('Koperkapel')`), 'Kees: "1 dag bezet: die zien bands niet", never the band',
+    await K.ev(`return document.getElementById('ivFree')?.textContent.replace(/\\s+/g,' ')`));
+  await shots(K, 'vrij', '#ivFree');
+  const seen = (await cardOf(L)).free ?? [];
+  check(seen.join() === [F1, F3].join(), 'Lars gets only the marked days still free', seen);
+  for (const w of [1440, 390]) {
+    await L.size(w, w === 390 ? 844 : 1000);
+    await L.go('/scene/muzikanten');
+    check(await L.until(`const c=document.querySelector('#mkList .mkcard[data-card="${kc}"] .mkfree');return c&&c.dataset.free==='${F1},${F3}'&&c.textContent.includes('Vrij voor invalwerk')`), `${w}: Kees\'s card says when he is free for dep work`);
+    check(!(await L.ev(`return /bezet|Koperkapel/.test(document.querySelector('#mkList .mkcard[data-card="${kc}"]').textContent)`)), `${w}: never bezet or his band`);
+    const pickDay = d => L.ev(`const i=document.querySelector('#mkViews [name=free]');i.value='${d}';i.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await L.until(`const i=document.querySelector('#mkViews [name=free]'),r=i?.getBoundingClientRect();return r&&r.right<=innerWidth+1&&r.height>=44&&document.documentElement.scrollWidth<=innerWidth+1`), `${w}: the Vrij op filter fits`);
+    await pickDay(F1);
+    check(await L.until(`return !!document.querySelector('#mkList .mkcard[data-card="${kc}"]')`), `${w}: Vrij op the first day: Kees is there`);
+    if (w === 1440) await shots(L, 'vrijop', '#mkViews');
+    await pickDay(F2);
+    check(await L.until(`return !document.querySelector('#mkList .mkcard[data-card="${kc}"]')`), `${w}: Vrij op the booked day: Kees is not`);
+  }
+  await L.go('/scene/muzikanten');
+  check(await L.until(`const i=document.querySelector('#mkViews [name=free]');return i&&i.value===''&&!!document.querySelector('#mkList .mkcard[data-card="${kc}"]')`), 'the date is not kept as a saved filter');
+  // Asking from his page: the gig on a free day is picked and marked.
+  const evF = (await call(L, 'POST', '/api/planner/events', { day: F3, part: 'avond', kind: 'optreden', start: '21:00', state: 'bevestigd' })).j;
+  await L.size(1440, 1000);
+  await L.go(`/scene/muzikanten/${kc}`);
+  check(await L.until(`return document.querySelector('#mpPage .mkfree')?.dataset.free==='${F1},${F3}'`), 'his page shows the same days');
+  await L.click('#mpInval');
+  check(await L.until(`const s=document.querySelector('#mpInvalForm [name=event]');return s&&s.value==='${evF.id}'&&s.selectedOptions[0].textContent.includes('vrij voor invalwerk')`), 'Vragen om in te vallen: the gig on his free day is picked and marked',
+    await L.ev(`return document.querySelector('#mpInvalForm [name=event]')?.textContent`));
+  await L.ev(`document.querySelector('#mpInvalForm [type=button]').click()`);
+  // Removable at once.
+  await K.ev(`document.querySelector('#ivFreeList [data-free-del]').click()`);
+  check(await toast(K, /Weggehaald/), 'Kees removes the range at once');
+  check(await K.until(`return !!document.getElementById('ivFreeEmpty')`), 'the list is empty again');
+  check(!(await cardOf(L)).free, 'Lars no longer sees any day');
+
   // Accept the first, paid offer: the personal date link admits Kees at once (DESIGN §6.1, E16),
   // no request and no number check; the band's lids may still refuse for 24 hours.
   const info = (await call(K, 'GET', '/api/invites/'+link.split('/i/')[1])).j;

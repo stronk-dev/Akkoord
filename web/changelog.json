@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-22-vrij-voor-invalwerk",
+    "date": "2026-12-22",
+    "title": "Vrij voor invalwerk",
+    "items": [
+      "Sta je op de invallerlijst? Zet dan in Ik → Muzikantkaart de dagen waarop je vrij bent om in te vallen. Standaard staat dit uit, en weghalen kan meteen.",
+      "Leden van andere bands zien die dagen op je Muzikantkaart en zoeken bij Muzikanten op ‘Vrij op’ een datum. Vragen ze voor zo’n dag, dan krijg jij de vraag eerst.",
+      "Krijgt een van je bands die dag iets in de agenda, dan valt de dag vanzelf weg. Niemand ziet waarom of welke band."
+    ]
+  },
+  {
     "id": "2026-12-22-beheer-versies",
     "date": "2026-12-22",
     "title": "Voor wie de server beheert: versies, bijwerken en de beheerkaart",

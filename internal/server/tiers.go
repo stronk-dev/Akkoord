@@ -190,6 +190,7 @@ var homeRoutes = []string{
 	"GET /api/prikbord-searches", "POST /api/prikbord-searches", "PUT /api/prikbord-searches/{id}", "DELETE /api/prikbord-searches/{id}",
 	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
 	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
+	"POST /api/me/invaller/vrij", "DELETE /api/me/invaller/vrij/{id}", "DELETE /api/me/invaller/vrij", // Vrij voor invalwerk (E94)
 	// Gesprekken (gesprekken.go): the list, and a conversation or message
 	// only of the account's own Gesprek (homeConv). The counts behind their
 	// dots, as the person: no band, so no band channel, topic or song counts.

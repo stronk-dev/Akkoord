@@ -1488,6 +1488,10 @@ export const JOURNEYS = c => {
     J('inv-chart', 'invaller', 'daily', 'phone', 'Open the chart of a song in the set', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Setlijst → song',
       steps: [...nextSet, T('Zomerregen', { sel: 'a' })], alts: [[straksSet, T('Zomerregen', { sel: 'a', in: '.view.active' })],
         [tap('#jdBegin a[data-kind=begin_set]'), T('Zomerregen', { sel: 'a', in: '.view.active' })]], goal: '#sStage' }),
+    // E94: a dep marks days free for dep work under the invallerlijst (Vera is on it for drums in the fixture).
+    J('dep-vrij', 'invaller', 'monthly', 'phone', 'Mark days I am free for dep work, for bands looking for a stand-in (E94)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
+      home: 'Ik → Muzikantkaart → Invallerlijst → Vrij voor invalwerk', act: true,
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#ivFree #ivFreeAdd:not([disabled])' }),
     J('inv-leave', 'invaller', 'rare', 'desk', 'Leave the band after the last gig', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend', act: true,
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
     J('inv-fee', 'invaller', 'rare', 'desk', 'My share of the fee', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Pot (own lines)',
