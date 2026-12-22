@@ -81,6 +81,11 @@ try {
   const pub = (await call(L, 'GET', '/api/band/page')).j?.public_url;
   await plain(V, pub);
   check(pub && await V.ev(`return !!document.querySelector('h1')&&!document.querySelector('a[href^="/avond"]')`), 'band page: no Avond aanvragen while the band is not Boekbaar', pub);
+  // The public pages link to each other (P0-45): the band page to the agenda, the agenda never to itself.
+  check(await V.ev(`return !!document.querySelector('footer a#doorAgenda[href="/uitagenda"]')`), 'band page: its footer links the Uitagenda');
+  await V.ev(`document.getElementById('doorAgenda').click()`);
+  check(await V.until(`return location.pathname==='/uitagenda'&&!!document.querySelector('${card}')`, 8000) && await V.ev(`return !document.getElementById('doorAgenda')&&!document.getElementById('doorHouse')&&document.querySelector('h1').textContent==='Uitagenda'`), 'band page → Uitagenda in one tap; no place name set: just Uitagenda');
+  await plain(V, pub);
   check((await call(L, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'amsterdam' })).status === 200, 'setup: the band turns Boekbaar on');
   await plain(V, pub);
   check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.textContent.includes('Deze band vragen voor een avond')&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');

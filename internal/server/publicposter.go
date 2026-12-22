@@ -178,7 +178,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <span>{{.Date}} · {{.Time}}</span></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>In je agenda zetten (.ics)</a></section>{{end}}
 </div>{{end}}
-{{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
+{{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{if .Page}}<a href="{{.Page}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
 {{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">Vraag het de band</h2>
 <p class="muted">Een optreden boeken, iets vragen? Je vraag gaat naar de band zelf, in hun eigen kanaal; ze nemen zelf contact met je op. Alleen de band ziet wat je invult, en na 90 dagen is het weg.</p>
 {{if .Sent}}<p class="askmsg ok" id="askSent" role="status">Verstuurd. De band leest je vraag en neemt zelf contact met je op.</p>{{else}}
@@ -197,7 +197,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>
 </main>
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
-{{if .Agenda}}<a href="/uitagenda">Uitagenda</a>{{end}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+{{template "door" .Door}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </body></html>
 {{define "linkicon"}}<svg aria-hidden="true" viewBox="0 0 24 24">{{if eq . "spotify"}}<circle cx="12" cy="12" r="9"/><path d="M7.5 9.6c3-1 6.6-.7 9.1.8M8 12.7c2.5-.7 5.3-.4 7.4.8M8.6 15.6c2-.5 4.1-.3 5.7.6"/>{{else if eq . "bandcamp"}}<path d="M3 17.5 8.5 6.5h12.5l-5.5 11Z"/>{{else if eq . "youtube"}}<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9 5 3-5 3Z"/>{{else if eq . "instagram"}}<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>{{else}}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z"/>{{end}}</svg>{{end}}
-`))
+` + doorTmpl))

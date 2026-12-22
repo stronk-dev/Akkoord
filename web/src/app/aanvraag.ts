@@ -14,7 +14,7 @@ import { solve } from './pow.ts';
 import { refusedText } from './badges.ts';
 import { askDialog, newBand } from './bands.ts';
 
-import { instSelect, instStyle, instValue, wireInst, instOptions } from './instpick.ts';
+import { instSelect, instStyle, instValue, wireInst, showInst } from './instpick.ts';
 import { nightLabel } from './nightlabel.ts';
 import { loadRegions, regionOptions } from './regions.ts';
 
@@ -35,7 +35,7 @@ function nightCard(n: Night) {
   const pool = n.open.length ? n.open : n.instruments;
   return `<div id="aqNight" class="aqnight" data-night="${n.id}"><span class="small">${uiText('night.askWith')}</span>
     <b><a href="/uitagenda/${n.id}">${esc(nightLabel(n))}</a></b>${n.city || n.region ? `<span class="small">${esc([n.city, n.region].filter(Boolean).join(' · '))}</span>` : ''}
-    ${n.kind === 'jam' && pool.length ? `<label for="aqNightInst">${uiText('night.askInstrument')}</label><select id="aqNightInst" required><option value="">${uiText('uiLanding.kiesEenInstrument')}</option>${instOptions(pool)}</select>` : ''}
+    ${n.kind === 'jam' && pool.length ? `<label for="aqNightInst">${uiText('night.askInstrument')}</label><select id="aqNightInst" required><option value="">${uiText('uiLanding.kiesEenInstrument')}</option>${pool.map(w => `<option value="${esc(w)}">${esc(showInst(w))}</option>`).join('')}</select>` : ''}
     ${n.rules ? `<span class="small">${uiText('night.rulesLine')}</span><p class="aqrules" id="aqRules">${esc(n.rules)}</p>
     <label class="aqage"><input type="checkbox" id="aqNightRules" required> ${uiText('night.askRules')}</label>` : ''}</div>`;
 }
@@ -64,7 +64,7 @@ const CSS = `
 #aqMsg{color:var(--accent-text)}#aqMsg:empty{display:none}
 .aqrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .aqnight{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--bg)}
-.aqnight select{margin-top:2px}.aqrules{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
+.aqnight select{margin-top:2px}.aqnight a{color:var(--accent-text)}.aqrules{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
 @media(max-width:700px){.aqwrap{padding:8px}.aqcode{font-size:20px}}
 `;
 let styled = false;

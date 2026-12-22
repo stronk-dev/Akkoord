@@ -36,6 +36,7 @@ type musicianPageView struct {
 	Releases                                []pubReleaseView
 	Posts                                   []musicianPost
 	Bands                                   []musicianLink
+	Door                                    publicDoor // the place's name and the public overviews (publichouse.go)
 }
 type musicianPost struct{ Path, Body, Day, Release, Title string }
 type musicianLink struct{ Path, Name string }
@@ -142,6 +143,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
 			if t == pubReleaseTmpl {
 				s.releasePlayer(w, r, c, &page, false)
+				page.Door = s.publicDoor(r, "")
 			}
 			if err := t.Execute(w, page); err != nil {
 				serverErr(w, err)
@@ -248,6 +250,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
+	page.Door = s.publicDoor(r, "")
 	if err := publicMusicianTmpl.Execute(w, page); err != nil {
 		serverErr(w, err)
 	}
@@ -311,5 +314,5 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
 {{if .Posts}}<section><h2>Berichten</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">Luister naar {{.Title}}</a></p>{{end}}
 <p><a href="{{.Path}}">{{.Day}}</a> · <a href="/melden?u={{.Path}}" rel="nofollow">Melden</a></p></article>{{end}}</section>{{end}}</div>
-<footer><a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/melden?u={{.Path}}" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
-</main></body></html>`))
+<footer>{{template "door" .Door}}<a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/melden?u={{.Path}}" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
+</main></body></html>` + doorTmpl))

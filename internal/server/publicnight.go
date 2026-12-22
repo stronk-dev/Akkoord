@@ -158,6 +158,7 @@ type publicNightView struct {
 	Streams                                      []nightStream
 	T                                            map[string]string
 	ID                                           int64
+	Door                                         publicDoor // the place's name and Luisteren (publichouse.go)
 }
 
 func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +187,8 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 		"signup", "ics", "more", "address", "privacy", "hostDecides", "rulesLine"} {
 		v.T[k] = t.get(k)
 	}
+	v.Door = s.publicDoor(r, "agenda") // the header links the agenda already
+	v.Door.AgendaLabel, v.Door.ListenLabel = t.get("agenda"), t.get("listen")
 	_, region := shownRegion(n.Region)
 	switch {
 	case n.City != "" && region != "":
@@ -477,6 +480,8 @@ h1 a:hover{text-decoration:underline;text-decoration-color:var(--acc)}
 .small{color:var(--mut);font-size:14px}
 footer.wrap{display:flex;gap:12px;align-items:center;color:var(--mut);font-size:14px;padding-bottom:36px}
 footer img{width:32px;height:32px;flex:none}
+footer .door{display:inline-flex;flex-wrap:wrap;gap:4px 14px}
+footer .house{font-weight:700;color:var(--ink)}
 @media(max-width:600px){
 .wrap{padding:0 14px}
 .night{grid-template-columns:56px minmax(0,1fr);gap:12px;padding:16px}
@@ -506,6 +511,6 @@ h1{font-size:24px}
 </section>{{end}}
 <p><a href="/uitagenda" id="more">{{.T.more}}</a></p>
 </main>
-<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>{{.T.address}} <a href="/privacy">{{.T.privacy}}</a></span></footer>
+<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>{{.T.address}} <span class="door">{{template "door" .Door}}<a href="/privacy">{{.T.privacy}}</a></span></span></footer>
 </body></html>
-`))
+` + doorTmpl))

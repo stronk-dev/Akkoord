@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The public pages link to each other and carry the place's name: `PUT
+  /api/admin/public-house {name, intro}` (admins; Beheer → Publiek → Server en
+  steun; `server_settings.public_name`, `public_intro`, audit log
+  `public_house`), `GET /api/admin/about` returns `house`, `GET /api/about`
+  returns `public {name, intro, agenda, listen}`. `/uitagenda`, `/luisteren`,
+  night, band, musician, release and post pages link `/uitagenda` and
+  `/luisteren` while on; band pages link members' own musician pages. The
+  landing page has a fan door; signed-out `/scene` and its tabs show a public
+  door instead of the sign-in dialog. New `night.listen` key; `copy.sceneLogin`
+  removed. Reach journeys `fan-van-link`, `fan-van-link-start`,
+  `fan-van-link-scene`. No migration.
 - A page per public night: `GET /uitagenda/{id}` (server-rendered, the
   visitor's language, 404 while not Openbaar), its preview card
   `/uitagenda/{id}/og.jpg` (1200×630) and `GET /api/uitagenda/{id}` (JSON, no
