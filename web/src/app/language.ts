@@ -31,7 +31,7 @@ export function chooseLanguage(v: string) {
   setTimeout(() => location.reload(), 900);
 }
 
-/** Ik → Instellingen → Weergave en muziek → Taal: the first row (settingsui.ts). */
+/** Ik → Instellingen → Dit apparaat → Weergave → Taal (settingsui.ts). */
 export function languageHtml(): string {
   const auto = negotiate('', browser());
   const opts: [string, string][] = [['', t('lang.auto', { name: LANG_NAME[auto] })], ...LANGS.map(l => [l, LANG_NAME[l]] as [string, string])];

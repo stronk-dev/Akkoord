@@ -264,14 +264,15 @@ export function notifyHtml(): string {
 // (this device: open tab and push share one choice; e-mail per account),
 // with "Zoals standaard" on top. The bell itself always lists everything.
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
-const short: Record<string, string> = uiTable(() => ({ talk: 'vermeldingen', mededeling: 'mededelingen', requests: 'verzoeken', events: 'verplaatst', datum: 'datumvragen', reminders: 'herinneringen', wbw: uiText('uiIk.wieBetaaldeWat'), volgen: 'volgen', beheer: 'serverpunten' }));
+// The two kinds the device column leaves out by default, in the reader's language.
+const short = { get reminders() { return uiText('set.ntReminders') }, get volgen() { return uiText('set.ntFollow') } };
 
 /** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
 export function gridSummary(): string {
   if (!app.me) return '';
   const p = pref(), m = mailColumn();
   const dev = !supported() ? uiText('uiIk.apparaatKanNiet') : p.on && permission() === 'granted' ? `${uiText('set.deviceTag')} ${visible(p.kinds).length}` : uiText('uiIk.ditApparaatUit');
-  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `e-mail ${visible(m.kinds).length}`;
+  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `${uiText('tune.mail')} ${visible(m.kinds).length}`;
   return [dev, mail].filter(Boolean).join(' · ');
 }
 
@@ -284,8 +285,8 @@ export function notifyGridHtml(): string {
     : devOn ? `<span class="small">${uiText('uiBeheer.aan')}</span>`
     : `<span class="small">${uiText('uiShell.uit')}</span> <button type="button" class="sm" data-ntgo>${uiText('uiIk.aanzetten')}</button>`;
   const mailHead = !m ? '' : m.verified ? `<span class="small ntaddr" title="${esc(m.address)}">${esc(m.address)}</span>` : `<a class="small" href="/ik/account#aMail">${uiText('uiIk.adresToevoegen')}</a>`;
-  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ja</span>`
-    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : 'per e-mail'}">${uiText('uiIk.herstel')}</button>`;
+  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ${uiText('common.yes').toLowerCase()}</span>`
+    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : uiText('set.mailRow').toLowerCase()}">${uiText('uiIk.herstel')}</button>`;
   const cell = (attr: string, k: string, l: string, on: boolean, can: boolean, where: string) =>
     `<td><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></td>`;
   return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
@@ -293,7 +294,7 @@ export function notifyGridHtml(): string {
     <tbody><tr class="ntdef"><th scope="row" class="ntk">${uiText('uiIk.zoalsStandaard')}<span class="small">${uiText('uiIk.apparaatAllesBehalve')} ${short.reminders} ${uiText('uiBeheer.en')} ${short.volgen}.${m ? ` ${uiText('uiIk.eMailVerplaatstEnVragen')}` : ''}</span></th>
       <td>${std('device', sameSet(visible(p.kinds), visible(DEVICE_DEFAULT)), supported())}</td>${m ? `<td>${std('mail', sameSet(visible(m.kinds), MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
     ${shownKinds().map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
-      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
+      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, uiText('set.mailRow').toLowerCase()) : ''}</tr>`).join('')}</tbody></table>
     <p class="small ntfoot">${icon('bell')} ${uiText('uiIk.deBelInAkkoordToont')} ${devOn ? '' : uiText('uiIk.ditApparaatStaatUitJe')}</p>`;
 }
 
