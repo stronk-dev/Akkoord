@@ -3,7 +3,8 @@
 // phone, the Bandpagina row) indicates new activity without a play count.
 // Only the owner's release list shows plays or downloads, the weekly bars
 // and anonymous follower total. A musician from another band plays twice
-// within the hour (one play), seeks (none) and follows (one follower); the
+// within the hour (one play), seeks (none) and follows (a second follower after the aanhang, who
+// follows automatically); the
 // lid's own listening does not count. An invaller and the aanhang see no
 // numbers and get 403 from the endpoint. Screenshots at 1440 and 390.
 // usage: node test/e2e/cijfers.mjs <baseURL> <invite (new band)> <invite2 (another band)>
@@ -105,8 +106,8 @@ try {
 
   // ----- before anyone listened -----
   await A.go('/band/bandpagina#uitgaven');
-  check(await A.until(`return /0 volgers/.test(document.getElementById('relFollowers')?.textContent||'')&&/nog niet afgespeeld of gedownload/i.test(document.getElementById('relWeek')?.textContent||'')&&/Nog niet afgespeeld of gedownload/.test(document.querySelector('#bRelList [data-release="${rel.id}"] .relplays')?.textContent||'')`, 8000),
-    'Releases before anyone listened: 0 volgers, nog niet afgespeeld of gedownload');
+  check(await A.until(`return /1 volger\\b/.test(document.getElementById('relFollowers')?.textContent||'')&&/nog niet afgespeeld of gedownload/i.test(document.getElementById('relWeek')?.textContent||'')&&/Nog niet afgespeeld of gedownload/.test(document.querySelector('#bRelList [data-release="${rel.id}"] .relplays')?.textContent||'')`, 8000),
+    'Releases before anyone listened: the aanhang already follows (1 volger), nog niet afgespeeld of gedownload');
 
   // ----- a musician of another band listens and follows -----
   await X.send('Page.bringToFront');
@@ -123,13 +124,13 @@ try {
   await A.ev(`await fetch(${JSON.stringify(url)},{headers:{Range:'bytes=0-15'}});return 1`);
   const nums = (await A.ev(req('GET', '/api/band/numbers'))).j;
   const mine = nums?.releases?.find(r => r.id === rel.id);
-  check(nums?.followers === 1 && mine?.total === 1 && mine.weeks.length === 1, 'counted: one play (twice within the hour is once; a seek and the lid are none), one follower', nums);
+  check(nums?.followers === 2 && mine?.total === 1 && mine.weeks.length === 1, 'counted: one play (twice within the hour is once; a seek and the lid are none), two followers (the aanhang and the listener)', nums);
   check(!/Xander|Buurband|account|name/i.test(JSON.stringify(nums)), 'the numbers never say who', nums);
 
   // ----- the journey from the start page, at 1440 and at 390 -----
   for (const w of [1440,390]) {
     await fromStart(A, w);
-    check(await A.ev(`return /1 volger\\b/.test(document.getElementById('relFollowers').textContent)&&document.getElementById('relWeek').textContent.trim()==='Deze week 1 keer afgespeeld of gedownload'`), `${w}: honest weekly total and one follower`);
+    check(await A.ev(`return /2 volgers/.test(document.getElementById('relFollowers').textContent)&&document.getElementById('relWeek').textContent.trim()==='Deze week 1 keer afgespeeld of gedownload'`), `${w}: honest weekly total and two followers`);
     check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${rel.id}"] .relplays');return r?.offsetWidth>0&&r.textContent.trim()==='1 keer afgespeeld of gedownload · 1 deze week'&&r.querySelectorAll('.relbars i').length===12&&r.querySelectorAll('.relbars i.on').length===1&&/Afgespeeld of gedownload.*laatste 12 weken/.test(r.querySelector('[role=img]').getAttribute('aria-label'))&&r.scrollWidth<=r.clientWidth+1`),
       `${w}: the release's row and accessible 12-week chart count downloads too`);
     check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${quiet.j.id}"] .relplays');return r?.offsetWidth>0&&r.textContent.trim()==='Nog niet afgespeeld of gedownload'&&!r.querySelector('.relbars .on')&&r.scrollWidth<=r.clientWidth+1`),

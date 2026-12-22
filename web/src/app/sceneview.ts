@@ -265,7 +265,8 @@ export async function showSceneView() {
   v.querySelector('#scGuide')?.remove();
   if (tab === 'gids' && allowed('bands')) {
     const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant' && !('card' in r && r.card);
-    bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="${esc(tx('firstguide.browse'))}" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">${tx('firstcard.people')}</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">${tx('firstguide.bands')}</a></nav>`);
+    // Its own row below the Scene tabs and the release action, right before #scMain.
+    (bar.closest('.rsSceneHead') ?? bar).insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="${esc(tx('firstguide.browse'))}" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">${tx('firstcard.people')}</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">${tx('firstguide.bands')}</a></nav>`);
   }
   // A fresh pane per page: no handlers of the previous page linger.
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;

@@ -1245,7 +1245,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
   .rl-sh .rl-sa .mchip:empty{display:none}
   .rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
   .rl-sbi{padding-left:6px}
-  .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf:empty{display:none}
+  .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf [data-release-take]{display:none}.rl-tf:not(:has(>:not([data-release-take]))){display:none}
   .rl-grid{grid-template-columns:1fr 1fr;gap:8px}.rl-cb{padding:6px 8px}
   .rlib .rl-filters{display:none;position:fixed;inset:auto var(--safe-r) var(--safe-end) var(--safe-l);z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:0 14px 14px;box-shadow:0 -8px 30px #0006;max-height:min(80dvh,var(--safe-h));overflow:auto;overscroll-behavior:contain}
   .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
