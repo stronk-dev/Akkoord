@@ -35,7 +35,7 @@ try {
   check(await A.ev(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth);return r[r.length-1]?.dataset.nav==='ik'&&r[r.length-1].getBoundingClientRect().top-r[r.length-2].getBoundingClientRect().bottom>40`), 'rail: Ik sits at the bottom, apart from the band\'s items');
   await A.click('nav.rail a[data-nav=ik]');
   check(await A.until(`return document.getElementById('vIk').classList.contains('active')&&document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')`), 'rail: Ik opens /ik and is lit', await A.ev(path));
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Overzicht', 'Agenda', 'Wie betaalde wat', 'Muzikantkaart', 'Uitnodigen', 'Instellingen']), 'Ik: the tabs in the decided order (Uitnodigen: SC08)', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Overzicht', 'Agenda', 'Geld', 'Muzikantkaart', 'Uitnodigen', 'Instellingen']), 'Ik: the tabs in the decided order (Uitnodigen: SC08)', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
   await A.go('/ik/agenda');
   check(await A.until(`return document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')&&document.querySelector('nav.rail a.on')?.dataset.nav==='ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='agenda'`), 'rail: Ik is lit on /ik/agenda');
   await A.ev(`document.getElementById('whoBtn').click()`);

@@ -59,7 +59,7 @@ const objects = {
 };
 async function navigate(p,path,target) {
   await p.ev(`history.pushState(null,'',${JSON.stringify(path)});dispatchEvent(new PopStateEvent('popstate'))`);
-  if(!await p.until(`return location.pathname.endsWith(${JSON.stringify(path)})&&!!document.querySelector(${JSON.stringify(target)})?.offsetWidth`)){
+  if(!await p.until(`return location.pathname.endsWith(${JSON.stringify(path.split('?')[0])})&&!!document.querySelector(${JSON.stringify(target)})?.offsetWidth`)){
     throw Error('Missing '+target+' at '+path);
   }
   await paint(p);
@@ -194,11 +194,11 @@ async function backToRow(p,key,from,selector,width) {
   const before=await p.ev(read+'return point()');
   if(!before?.hit)throw Error('Row unavailable '+key+' '+width+' '+JSON.stringify(before));
   for(const type of ['mousePressed','mouseReleased'])await p.send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,x:before.x,y:before.y});
-  if(!await p.until(`return !!document.querySelector(${JSON.stringify(objects[key].target)})?.offsetWidth&&!location.pathname.endsWith('${from}')`))
+  if(!await p.until(`return !!document.querySelector(${JSON.stringify(objects[key].target)})?.offsetWidth&&!location.pathname.endsWith('${from.split('?')[0]}')`))
     throw Error('Row did not open '+key+' at '+width+' '+await p.ev('return location.pathname'));
   const detail=await p.ev('return location.pathname');
   await p.ev('history.back()');
-  if(!await p.until(`return location.pathname.endsWith('${from}')&&!!document.querySelector('${selector}')?.offsetWidth`))
+  if(!await p.until(`return location.pathname.endsWith('${from.split('?')[0]}')&&!!document.querySelector('${selector}')?.offsetWidth`))
     throw Error('Back did not return '+key+' at '+width);
   await sleep(225);
   const after=await p.ev(read+'return point()');
@@ -224,14 +224,16 @@ try {
   }
   await p.go('/liedjes');
   const take=takes[0];
-  const night=`/opnames/sessie/n${take.day}_${take.part||''}_${take.event||0}`;
+  // The take's Sessie pill: its night page with its publisher's group (I09: a plain night link lands on the evening).
+  const night=`/opnames/sessie/n${take.day}_${take.part||''}_${take.event||0}`+(take.batch?`?groep=${take.batch}`:'');
+  const takeRows='#rnTakes .rl-t .rl-tn';
   for(const [w,h] of widths){
     await p.size(w,h);
     for(const [key,path,rows] of [
       ['song','/liedjes','#sList li button[data-k]'],
       ['set','/setlijsten','#lList li button[data-id]'],
       ['event','/agenda','#agList .agwhen'],
-      ['take',night,'#rnTakes .rl-t .rl-tn'],
+      ['take',night,takeRows],
     ]) {
       try { await backToRow(p,key,path,rows,w) }
       catch(e) { check(false,e.message) }

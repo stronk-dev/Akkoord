@@ -39,12 +39,12 @@ func TestBeginRows(t *testing.T) {
 		f    func(f *store.BeginFacts)
 		want string
 	}{
-		{"newcomer: planner, the set, the last rehearsal, in loop order", func(f *store.BeginFacts) {}, "newcomer:begin_planner,begin_set,begin_take"},
+		{"newcomer: the set, the last rehearsal, in loop order (Kom je? is Straks's question line, I09)", func(f *store.BeginFacts) {}, "newcomer:begin_set,begin_take"},
 		{"answered in the planner", func(f *store.BeginFacts) { f.Ask = nil }, "newcomer:begin_set,begin_take"},
-		{"opened the setlist", func(f *store.BeginFacts) { f.Gig.Seen = true }, "newcomer:begin_planner,begin_take"},
-		{"heard the recording", func(f *store.BeginFacts) { f.Take.Unread = false }, "newcomer:begin_planner,begin_set"},
+		{"opened the setlist", func(f *store.BeginFacts) { f.Gig.Seen = true }, "newcomer:begin_take"},
+		{"heard the recording", func(f *store.BeginFacts) { f.Take.Unread = false }, "newcomer:begin_set"},
 		{"all done: an empty newcomer group", func(f *store.BeginFacts) { f.Ask, f.Gig, f.Take = nil, nil, nil }, "newcomer:"},
-		{"invaller is a newcomer too", func(f *store.BeginFacts) { f.Tier = store.TierInvaller }, "newcomer:begin_planner,begin_set,begin_take"},
+		{"invaller is a newcomer too", func(f *store.BeginFacts) { f.Tier = store.TierInvaller }, "newcomer:begin_set,begin_take"},
 		{"after 14 days nothing", func(f *store.BeginFacts) { f.Joined = now.AddDate(0, 0, -15) }, "<nil>"},
 		{"aanhang never", func(f *store.BeginFacts) { f.Tier = store.TierAanhang }, "<nil>"},
 		{"a lid in a band with few songs: add one, propose one, after the dated rows", func(f *store.BeginFacts) { f.Songs = 3 }, "newcomer:begin_planner,begin_set,begin_take,begin_add,begin_propose"},
@@ -74,26 +74,24 @@ func TestBeginRows(t *testing.T) {
 		}
 	}
 
-	// The planner row points to the day sheet (Kom je? is answered there
-	// only): no answer in place.
+	// No planner row (I09): Vandaag asks Kom je? once, in Straks.
 	b, _ := beginRows(week1(), band, now)
-	p := b.Rows[0]
-	if d := p.Details; d == nil || d.Kind != "repetitie" || d.Day != "2026-12-23" || d.State != "voorstel" || d.Start != "19:30" {
-		t.Fatalf("missing event facts for localised newcomer row: %+v", d)
+	for _, r := range b.Rows {
+		if r.Kind == "begin_planner" {
+			t.Fatalf("Begin hier asks Kom je? a second time: %+v", r)
+		}
 	}
-	if p.Title != "Repetitie wo 23 dec" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
-		t.Fatalf("planner row = %+v", p)
-	}
-	if s := b.Rows[1]; s.Title != "De set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" {
+	if s := b.Rows[0]; s.Title != "De set voor vr 25 dec" || s.Hint != "Live aan de kade · 7 liedjes" || s.Href != "/setlijsten/3" {
 		t.Fatalf("set row = %+v", s)
 	}
-	if h := b.Rows[2]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" {
+	if h := b.Rows[1]; h.Title != "Luister de repetitie van do 17 dec terug" || h.Href != "/opnames/11" {
 		t.Fatalf("take row = %+v", h)
 	}
+	// A recording of an evening with an appointment opens that evening (I09).
 	f := week1()
-	f.Ask.State, f.Ask.Kind = "bevestigd", "optreden"
-	if b, _ := beginRows(f, band, now); b.Rows[0].Title != "Optreden wo 23 dec" || b.Rows[0].Hint != "Kom je? · 19:30" {
-		t.Fatalf("confirmed gig row = %+v", b.Rows[0])
+	f.Take.Event = 7
+	if b, _ := beginRows(f, band, now); b.Rows[1].Href != "/afspraak/7?fase=erna" {
+		t.Fatalf("take row of an evening = %+v", b.Rows[1])
 	}
 
 	// Zo staat de band ervoor: only without roles, one line per fact.
@@ -196,10 +194,10 @@ func TestStartBegin(t *testing.T) {
 	kees := newClient(t, ts.URL)
 	inviteAs(t, sanne, sanne, kees, "lid", "Kees")
 	v, raw = startOf(t, kees, slug)
-	if got := beginOf(t, v); got != "begin_planner,begin_set,begin_add,begin_propose,roles,recovery" {
+	if got := beginOf(t, v); got != "begin_set,begin_add,begin_propose,roles,recovery" {
 		t.Fatalf("newcomer rows = %s (%s)", got, raw)
 	}
-	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Zes dingen om mee te beginnen." {
+	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vijf dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
 	if !strings.Contains(raw, `"href":"/liedjes?voorstel=1"`) || !strings.Contains(raw, `"title":"Zet er een liedje in"`) {
@@ -207,7 +205,7 @@ func TestStartBegin(t *testing.T) {
 	}
 	// Kees proposes a song (Kiezen): both song rows go.
 	want(t, kees.do("POST", "/api/b/"+slug+"/threads", map[string]any{"kind": "add", "title": "Haven bij nacht"}, nil), 201)
-	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_planner,begin_set,roles,recovery" {
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_set,roles,recovery" {
 		t.Fatalf("after proposing a song: %s (%s)", beginOf(t, v), raw)
 	}
 	// Muziek maken is on Band → Overzicht (P0-24): Zo staat de band ervoor tells a newcomer without roles how the band stands.
@@ -221,8 +219,8 @@ func TestStartBegin(t *testing.T) {
 	// Each job done: the row goes.
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": rehDay, "part": "avond", "answer": "kan"}, nil), 204)
 	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(sl.ID)+"/seen", nil, nil), 204)
-	// The one rule: the gig needs an answer too, so the row moves on to it.
-	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_planner,roles,recovery" || !strings.Contains(raw, `"title":"Optreden `) {
+	// The gig still needs an answer: Straks asks it (I09), Begin hier does not.
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "roles,recovery" {
 		t.Fatalf("after the rehearsal: %s (%s)", beginOf(t, v), raw)
 	}
 	want(t, kees.do("PUT", "/api/b/"+slug+"/planner/availability", map[string]any{"day": gigDay, "part": "avond", "answer": "misschien"}, nil), 204)

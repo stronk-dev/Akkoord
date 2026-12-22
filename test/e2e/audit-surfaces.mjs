@@ -70,13 +70,15 @@ const S = [
   ['opnames/album', '/opnames/album/{night}', 'vRec', FULLA, { own: 'A' }],
   ['opnames/liedje', '/opnames/liedje/{song}', 'vRec', FULLA, { own: 'A' }],
   ['band', '/band', 'vBand', FULL],
-  ...['statistiek', 'podium', 'podiumplan', 'leden', 'leerlijst', 'afspraken', 'kroniek', 'bandpagina', 'videos', 'instellingen', 'pot', 'spullen']
-    .map(s => ['band/' + s, '/band/' + s, 'vBand', FULL, ['podium', 'leerlijst', 'afspraken', 'kroniek'].includes(s) ? { redirect: true } : {}]), // aliases into Podiumplan, Leden and Overzicht
+  ...['statistiek', 'podium', 'podiumplan', 'leden', 'leerlijst', 'afspraken', 'kroniek', 'bandpagina', 'instellingen', 'geld', 'pot', 'spullen']
+    .map(s => ['band/' + s, '/band/' + s, 'vBand', FULL, ['podium', 'leerlijst', 'afspraken', 'kroniek', 'pot'].includes(s) ? { redirect: true } : {}]), // aliases into Podiumplan, Leden, Overzicht and Geld
+  // Band → Video's folded into the library (I09): the old address lands on Opnames → Video's.
+  ['band/videos', '/band/videos', 'vRec', FULL, { redirect: true }],
   ['ik/overzicht', '/ik', 'vIk', SIGNED],
   // Instellingen (this device) and Account (Account herstellen) are open signed out too (login.ts OPEN).
   ...['instellingen', 'account'].map(s => ['ik/' + s, '/ik/' + s, 'vIk', [...SIGNED, ...OUT]]),
-  ...['profiel', 'agenda', 'privacy', 'muzikantkaart', 'uitnodigen', 'wiebetaaldwat', 'opnames']
-    .map(s => ['ik/' + s, '/ik/' + s, 'vIk', SIGNED]),
+  ...['profiel', 'agenda', 'privacy', 'muzikantkaart', 'uitnodigen', 'geld', 'wiebetaaldwat', 'opnames']
+    .map(s => ['ik/' + s, '/ik/' + s, 'vIk', SIGNED, s === 'wiebetaaldwat' ? { redirect: true } : {}]), // Wie betaalde wat became Ik → Geld (I09)
   ['overleg/home', '/overleg', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew'], { redirect: true }], // always lands on the Inbox
   ['overleg/inbox', '/overleg/inbox', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
   ['overleg/conv', '/overleg/{channel}', 'vTalk', FULLA, { own: 'A' }],

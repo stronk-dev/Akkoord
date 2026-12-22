@@ -163,7 +163,8 @@ try {
   const lines = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(l=>({when:l.querySelector('.rl-when')?.textContent.trim()||'',href:l.querySelector('.rl-when a')?.getAttribute('href')||'',ref:l.classList.contains('isref'),fav:l.querySelector('.rfav b')?.textContent==='1',dur:l.querySelector('.rtime')?.textContent.trim()||''}))`);
   check(lines.length === n && lines.every(l => /\d{1,2} [a-z]{3}\.? 2026/.test(l.when)), 'each line shows its date', lines);
   check(lines.every(l => /middag|avond/.test(l.when)), 'and the part of the day', lines.map(l => l.when));
-  check(lines.filter(l => l.href).every(l => l.href.startsWith('/opnames/sessie/')) && lines.filter(l => l.href).length >= n - 1, 'the date links to the sessie', lines.map(l => l.href));
+  // I09: a date of an evening with an appointment opens that evening ("do 18 dec ›"); a loose one its sessie.
+  check(lines.filter(l => l.href).every(l => l.href.startsWith('/opnames/sessie/') || /^\/afspraak\/\d+\?fase=erna$/.test(l.href)) && lines.filter(l => l.href).length >= n - 1, 'the date links to the evening or the sessie', lines.map(l => l.href));
   check(lines.every(l => /^\d+:\d\d$/.test(l.dur)), 'each line shows its length', lines.map(l => l.dur));
   if (ff) {
     check(lines[0].ref && lines[0].when.includes('3 okt'), 'the reference on top', lines);

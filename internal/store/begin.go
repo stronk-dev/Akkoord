@@ -51,6 +51,7 @@ type BeginGig struct {
 // BeginTake: the band's newest session recording the member may hear, the kind of event that day, and whether they opened it.
 type BeginTake struct {
 	ID     int64
+	Event  int64 // the evening's appointment (I09: Begin hier points to the evening), 0 without one
 	Day    string
 	Kind   string // repetitie | optreden | ""
 	Unread bool
@@ -105,12 +106,12 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 		return f, err
 	}
 	var t BeginTake
-	switch err := s.DB.QueryRowContext(ctx, `SELECT r.id, coalesce(r.day, ''),
+	switch err := s.DB.QueryRowContext(ctx, `SELECT r.id, coalesce(r.event_id, (SELECT e.id FROM events e WHERE e.workspace_id = r.workspace_id AND e.day = r.day AND e.state != 'geschrapt' ORDER BY e.kind = 'optreden' DESC, e.id LIMIT 1), 0), coalesce(r.day, ''),
 		coalesce((SELECT e.kind FROM events e WHERE e.workspace_id = r.workspace_id AND e.day = r.day AND e.state != 'geschrapt' ORDER BY e.kind = 'optreden' LIMIT 1), ''),
 		NOT EXISTS (SELECT 1 FROM recording_seen s WHERE s.recording_id = r.id AND s.member_id = ?1) AND r.uploaded_by IS NOT ?1
 		FROM recordings r WHERE r.workspace_id = ?2 AND r.parent_id IS NULL AND r.kind = 'session' AND r.state != 'uploading'
 		AND r.shared_at IS NOT NULL AND coalesce(r.day, '') != '' AND r.day <= ?3 AND `+visibleSQL("?1")+`
-		ORDER BY r.day DESC, r.id DESC LIMIT 1`, member, ws, today).Scan(&t.ID, &t.Day, &t.Kind, &t.Unread); {
+		ORDER BY r.day DESC, r.id DESC LIMIT 1`, member, ws, today).Scan(&t.ID, &t.Event, &t.Day, &t.Kind, &t.Unread); {
 	case err == nil:
 		f.Take = &t
 	case !errors.Is(err, sql.ErrNoRows):

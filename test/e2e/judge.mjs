@@ -121,7 +121,7 @@ try {
   await A.go('/opnames');
   const { song, set, old, whole, recent } = await A.ev(`return (${seed.toString()})()`);
   const [best, dropped, other] = recent.takes;
-  const night = '/opnames/sessie/' + recent.night;
+  const night = '/opnames/sessie/' + recent.night + '?deel=opnames'; // the evening's recordings side by side keep the judge button (I09)
   const ref = `(await (await fetch('/api/recordings/refs?song=${song}')).json())[0]`;
   const review = await B.ev(`return ${judge}`);
   check(review.takes.length === 4 && !review.takes.some(t => [whole.id, recent.id].includes(t.recording)) &&
@@ -173,7 +173,7 @@ try {
   const notice = `[...document.querySelectorAll('#inspB .ntl [data-n]')].find(n=>n.textContent.includes('Takes beoordelen (3)'))`;
   check(await B.until(`return !!${notice}`), 'the bell invites Bas to judge three takes');
   await B.ev(`${notice}.click()`);
-  check(await B.until(pressed(0)) && await B.ev(`return location.pathname.endsWith('${night}')&&
+  check(await B.until(pressed(0)) && await B.ev(`return location.pathname.endsWith('${night.split('?')[0]}')&&
     document.getElementById('judge').textContent.includes('Strak na de brug')`),
     'Bas starts independently at the first run with Anna’s note');
   await waitButton(B, '#judge [data-jrate="1"]');
@@ -252,8 +252,8 @@ try {
     document.querySelector('${line}.isref')&&document.querySelectorAll('#sRecs .sr-t.isref').length===1`),
     'only the chosen chapter of a shared whole is flagged');
   await listen(B, set, whole.id, chapter.start);
-  await B.go('/opnames/sessie/' + whole.night);
-  await waitButton(B, '#rnHead [data-judge-night]');
+  // The judging round's own address (the evening's page has no judge button; I09).
+  await B.go('/opnames/sessie/' + whole.night + '?beoordelen=1');
   check(await B.until(`return document.querySelectorAll('#judge[open] [data-jtake]').length===2`),
     'both shared chapters are eligible before publication');
   const oldKey = await B.ev("return document.querySelector('#judge [data-jtake]').dataset.jtake");

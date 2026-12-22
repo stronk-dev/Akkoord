@@ -513,15 +513,15 @@ async function firstDay(admin, p) {
   const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
   const event = (await call(admin, 'POST', '/api/planner/events', { day, kind:'repetitie', part:'avond', state:'bevestigd', place })).j;
   check(!!event?.id, 'fr: scheduled rehearsal');
-  const ask = '#jdBegin a[data-kind=begin_planner]', panel = '#inspB .plkom';
+  const ask = '#tStraks #tKom', panel = '#inspB .plkom'; // I09: Vandaag asks Kom je? once, in Straks
   const labels = ['can','maybe','cannot'].map(k => c['agenda.' + k]);
   for (const [w,h] of [[390,844],[1440,900]]) {
     await p.size(w,h);
     await p.go('/vandaag');
     check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
-      a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.href.includes('event=${event.id}') &&
+      a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.dataset.kom==='${event.id}' &&
       document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
-    check(await fits(p,'#jdBegin') === true, `fr: first steps fit at ${w}`, await fits(p,'#jdBegin'));
+    check(await fits(p,'#tStraks') === true, `fr: the question line fits at ${w}`, await fits(p,'#tStraks'));
     await shot(p, `fr-welcome-${w}`);
     await p.click(ask);
     check(await p.until(`const a=document.querySelector('${panel}'); return a?.dataset.ev==='${event.id}' &&
@@ -537,11 +537,11 @@ async function firstDay(admin, p) {
     }
     await p.click(`#inspB [data-afspraak="${event.id}"]`);
     check(await p.until(`return document.querySelector('#vAfspraak.active #afT-voor')?.textContent===${JSON.stringify(c['firstday.before'])} &&
-      document.querySelector('#vAfspraak .plkom')?.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])})`), `fr: open rehearsal and phases at ${w}`);
-    check(await p.until(`const root = document.querySelector('#vAfspraak.active');
-      const answers = [...root.querySelectorAll('.plkans button')];
-      return answers.length===3 && answers.every(b=> b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1 && b.offsetHeight>=44)`),
-      `fr: the full text of every rehearsal answer fits at ${w}`);
+      !!document.querySelector('#vAfspraak .afkomline')`), `fr: open rehearsal and phases at ${w}`);
+    // I09: the page shows Kom je? as one line that opens the day sheet (the answers live there, checked above).
+    check(await p.until(`const l=document.querySelector('#vAfspraak.active .afkomline');
+      return !!l && l.scrollWidth<=l.clientWidth+1 && l.offsetHeight>=44`),
+      `fr: the Kom je? line fits at ${w}`);
     check(await p.until(`const text=document.querySelector('#vAfspraak.active').innerText;
       return ${JSON.stringify(['daypanel.empty','daypanel.map','daypanel.gear','daypanel.counts','daypanel.summary'].map(k=>c[k]))}.every(s=>text.includes(s))`),
       `fr: agenda, room and gear panels use the stand-in's language at ${w}`);

@@ -36,11 +36,11 @@ try {
   const opt = (await A.ev(req('POST', '/api/planner/events', { day: OPT, part: 'avond', kind: 'optreden', place: 'Het Café', state: 'optie' }))).j;
   check(ev?.id && opt?.id, 'a confirmed gig and an optie', [ev, opt]);
 
-  // ---------- the lid makes the link on the day sheet ----------
-  await A.go('/planner/' + DAY.slice(0, 7));
-  await A.click(`.pday[data-day="${DAY}"] .dn`);
-  await A.until(`return document.querySelector('[data-a=sheet][data-id="${ev.id}"]')`);
-  await A.click(`[data-a=sheet][data-id="${ev.id}"]`);
+  // ---------- the lid makes the link from the gig's Draaiboek (I09) ----------
+  // I09: the Draaiboek and its Brief live on the gig's page; the day sheet no longer has them behind ⋯.
+  await A.go(`/afspraak/${ev.id}?fase=voor`);
+  await A.until(`return document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=brief]')`, 8000);
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=brief]');
   check(await A.until(`return document.querySelector('#gsBrief [data-b=make]')`, 8000), 'the day sheet of a confirmed gig offers Briefing zonder account', await A.ev(`return document.getElementById('gsBrief')?.innerText`));
   const notice = await A.text('#gsBrief');
   check(/Geen liedteksten of interne notities/.test(notice) && /Werkt tot en met/.test(notice), 'the brief excludes lyrics and internal notes and shows its expiry', notice);
@@ -81,10 +81,10 @@ try {
   check(/Catering/.test(view2) && /Zilverspoorsoep/.test(view2) && !/Joost|Kadelicht|Gage/.test(view2), 'ticked catering shows; the unticked contact and titles do not', view2);
 
   // ---------- revoke ----------
-  await A.go('/planner/' + DAY.slice(0, 7));
-  await A.click(`.pday[data-day="${DAY}"] .dn`);
-  await A.until(`return document.querySelector('[data-a=sheet][data-id="${ev.id}"]')`);
-  await A.click(`[data-a=sheet][data-id="${ev.id}"]`);
+  // I09: the Draaiboek and its Brief live on the gig's page; the day sheet no longer has them behind ⋯.
+  await A.go(`/afspraak/${ev.id}?fase=voor`);
+  await A.until(`return document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=brief]')`, 8000);
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=brief]');
   await A.until(`return document.querySelector('#gbLinks [data-b=revoke]')`, 8000);
   await A.click('#gbLinks [data-b=revoke]'); await sleep(100);
   await A.click('#gbLinks [data-b=revoke]');
@@ -94,10 +94,10 @@ try {
   await A.ev(`document.getElementById('gigSheet')?.close()`);
 
   // ---------- an optie: no link yet ----------
-  await A.go('/planner/' + OPT.slice(0, 7));
-  await A.click(`.pday[data-day="${OPT}"] .dn`);
-  await A.until(`return document.querySelector('[data-a=sheet][data-id="${opt.id}"]')`);
-  await A.click(`[data-a=sheet][data-id="${opt.id}"]`);
+  // I09: the Draaiboek and its Brief live on the gig's page; the day sheet no longer has them behind ⋯.
+  await A.go(`/afspraak/${opt.id}?fase=voor`);
+  await A.until(`return document.querySelector('#vAfspraak [data-b=draaiboek] [data-g=brief]')`, 8000);
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=brief]');
   check(await A.until(`return /pas als het optreden bevestigd is/.test(document.getElementById('gsBrief')?.textContent||'')`, 8000) && !(await A.ev(`return !!document.querySelector('#gsBrief [data-b=make]')`)), 'an optie offers no link yet');
   // The direct booking has exactly one organiser line. Neither the public
   // brief nor this independent, revocable code unlocks the private set.

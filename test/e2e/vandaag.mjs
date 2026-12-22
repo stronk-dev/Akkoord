@@ -120,6 +120,15 @@ try {
   await B.go('/b/de-wolven/');
   check(await ready(B) && await B.ev(path) === '/vandaag', 'lid: / opens Vandaag', await B.ev(path));
   check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')`), 'lid: Straks has the gig');
+  // I09: Kom je? has one home, the day sheet; Vandaag asks it once, as a line in Straks, and Begin hier not again.
+  const kom = await B.until(`const b=document.querySelector('#tStraks #tKom');return b?{slug:b.dataset.slug,ev:b.dataset.kom,text:b.textContent}:null`);
+  check(!!kom && /Kom je\?/.test(kom.text), 'lid: Straks has one Kom je? line', kom);
+  check(await B.ev(`return !document.querySelector('#vToday [data-kind=begin_planner]')`), 'lid: Begin hier does not ask Kom je? a second time');
+  if (kom?.slug === 'de-wolven') {
+    await B.click('#tStraks #tKom');
+    check(await B.until(`return !!document.querySelector('#inspB .plkom[data-ev="${kom.ev}"] [data-ans]')&&location.pathname.endsWith('/vandaag')`), 'lid: the Kom je? line opens the day sheet over Vandaag');
+    await B.click('#inspX'); await sleep(300);
+  }
   // One owner per event (U83): the ribbon has the coming week, Straks what is next with its actions.
   // The rehearsal in four days is on the ribbon only; the proposal in ten days is a Daarna row on a phone
   // (its ribbon stops at 7 days), marked as waiting for Bram, and not at 1440 (its ribbon has 14).

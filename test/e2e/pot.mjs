@@ -157,7 +157,7 @@ try {
   const months = await S.ev(`const m=document.getElementById('potMonths');return m&&{t:m.textContent.replace(/\\s+/g,' '),jan:!!m.querySelector('g[data-month="${YEAR}-01"] .in')&&!!m.querySelector('g[data-month="${YEAR}-01"] .out'),label:m.querySelector('svg').getAttribute('aria-label')}`);
   check(months && months.jan && months.t.includes('In € 300,00') && months.t.includes('Saldo') && months.label.startsWith('Per maand: jan in € 300,00'), 'Per maand: January in and out as bars, in words too', months);
   const link = await S.ev(`return [...document.querySelectorAll('#potList > li')].find(l=>l.textContent.includes('Gage'))?.querySelector('a[data-pot-event]')?.getAttribute('href')??''`);
-  check(link.startsWith(`/opnames/sessie/n${DAY}_avond_${ev.id}`), 'gage: linked to its gig', link);
+  check(link === `/afspraak/${ev.id}?fase=erna`, 'gage: linked to its gig, the evening (I09)', link);
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await S.size(w, h); await sleep(400); await S.ev(`document.querySelector('#potBal')?.scrollIntoView({block:'start'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/u66-pot-${w}.png`) }
   await S.size(1440, 900);
 
@@ -392,5 +392,28 @@ try {
   await openPot(S);
   check(await S.until(`return !!document.querySelector('#potRooms .roomRent')&&!document.querySelector('#potRooms .roomBook,#potRooms .potbook')`),'rent stays in the Pot without a second calendar');
   if (process.env.SHOTS) { await S.size(1280, 1600); await sleep(300); await S.shot(`${process.env.SHOTS}/pot.png`) }
+
+  // ---------- I09: one home for money ----------
+  // The old address lands on Band → Geld; the tab says Geld.
+  check(await S.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/band/geld'&&document.querySelector('#bTabs a[data-tab=pot].on')?.textContent.trim()==='Geld'`), 'Band → Pot became Band → Geld; /band/pot lands there');
+  // A gig yesterday, strings Jan paid for: Vandaag says Geld for a while, the gig page has Gage en kosten.
+  const yday = new Date(Date.now() - 864e5), YDAY = `${yday.getFullYear()}-${String(yday.getMonth()+1).padStart(2,'0')}-${String(yday.getDate()).padStart(2,'0')}`;
+  const late = (await call(S, 'POST', '/api/planner/events', { day: YDAY, part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'Café De Maan' })).j;
+  check((await call(S, 'POST', '/api/pot/entries', { kind: 'kosten', category: 'gear', day: YDAY, event: late.id, amount: 2000, holder: jan, description: 'Snaren', split: 'equal',
+    shares: [sanne, jan, eva, bas].map(m => ({ member: m, weight: 1 })) })).status === 201, 'the strings for last night');
+  const Jn = await page({ browserContextId: J.ctx }); // Jan's first tab closed above; his sign-in stays
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await Jn.size(w, h);
+    await Jn.go('/vandaag');
+    check(await Jn.until(`const a=document.querySelector('#tStraks #tMoney');return !!a&&/jij krijgt nog/.test(a.textContent)&&a.getAttribute('href').endsWith('/band/geld')`, 12000), `Vandaag: one Geld line after the gig, to Band → Geld (${w})`,
+      await Jn.ev(`return document.getElementById('tStraks')?.textContent`));
+    await Jn.go(`/afspraak/${late.id}?fase=erna`);
+    check(await Jn.until(`const g=document.querySelector('#vAfspraak [data-b=geld]');return !!g&&g.textContent.includes('Snaren')&&g.textContent.includes('20,00')&&!!g.querySelector('#afGeld[href*="/band/geld?gage=${late.id}"]')`, 12000), `the gig page: Gage en kosten with its lines (${w})`);
+    if (process.env.SHOTS) await Jn.shot(`${process.env.SHOTS}/geld-gig-${w}.png`);
+    // Ik → Geld: per band your stand, a tap opens that band's Geld.
+    await Jn.go('/ik/wiebetaaldwat');
+    check(await Jn.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/ik/geld'&&!!document.querySelector('#ikGeldBands li[data-band] a[href$="/band/geld"]')&&/jij krijgt nog/.test(document.getElementById('ikGeldBands').textContent)`, 12000), `Ik → Geld: your stand per band (${w})`);
+    if (process.env.SHOTS) await Jn.shot(`${process.env.SHOTS}/geld-ik-${w}.png`);
+  }
   finish();
 } catch (e) { finish(e) }

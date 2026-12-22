@@ -281,8 +281,8 @@ try {
   await A.go('/b/de-wolven/ik');
   await A.until(`return document.querySelector('#ikSecs [data-tab=wiebetaaldwat]')?.offsetWidth>0`);
   await A.ev(`document.querySelector('#ikSecs a[data-tab=wiebetaaldwat]').click()`);
-  check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
-  check(await fits(A), '390: Wie betaalde wat fits');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/geld'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
+  check(await fits(A), '390: Geld fits');
   // Invalwerk (E92): Wie betaalde wat ends with the way there; as an invaller Bram has it in the list too.
   check(await A.ev(`const p=document.getElementById('wbwDeps');return !!p&&p.querySelector('a').getAttribute('href').endsWith('/ik/invalwerk')`), '390: Wie betaalde wat points to Invalwerk');
   await A.click('#ikBack a');
