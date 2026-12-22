@@ -120,6 +120,15 @@ try {
   await B.go('/b/de-wolven/');
   check(await ready(B) && await B.ev(path) === '/vandaag', 'lid: / opens Vandaag', await B.ev(path));
   check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')`), 'lid: Straks has the gig');
+  // I09: Kom je? has one home, the day sheet; Vandaag asks it once, as a line in Straks, and Begin hier not again.
+  const kom = await B.until(`const b=document.querySelector('#tStraks #tKom');return b?{slug:b.dataset.slug,ev:b.dataset.kom,text:b.textContent}:null`);
+  check(!!kom && /Kom je\?/.test(kom.text), 'lid: Straks has one Kom je? line', kom);
+  check(await B.ev(`return !document.querySelector('#vToday [data-kind=begin_planner]')`), 'lid: Begin hier does not ask Kom je? a second time');
+  if (kom?.slug === 'de-wolven') {
+    await B.click('#tStraks #tKom');
+    check(await B.until(`return !!document.querySelector('#inspB .plkom[data-ev="${kom.ev}"] [data-ans]')&&location.pathname.endsWith('/vandaag')`), 'lid: the Kom je? line opens the day sheet over Vandaag');
+    await B.click('#inspX'); await sleep(300);
+  }
   // One owner per event (U83): the ribbon has the coming week, Straks what is next with its actions.
   // The rehearsal in four days is on the ribbon only; the proposal in ten days is a Daarna row on a phone
   // (its ribbon stops at 7 days), marked as waiting for Bram, and not at 1440 (its ribbon has 14).
@@ -161,10 +170,11 @@ try {
   // Muziek maken left Vandaag for Band → Overzicht (P0-24): the band's state, not a daily step.
   await B.go('/b/de-wolven/'); await ready(B);
   check(await B.ev(`return !document.querySelector('[id^=wLoop],[data-w=loop]')`), 'loop (lid): Muziek maken is not on Vandaag');
-  const bandReady = p => p.until(`return document.getElementById('vBand')?.classList.contains('active')&&!!document.getElementById('bReadyTop')`, 9000);
+  const bandReady = p => p.until(`return document.getElementById('vBand')?.classList.contains('active')&&!!document.getElementById('wLoop')`, 9000);
   await B.go('/b/de-wolven/band'); await bandReady(B);
   check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Band → Overzicht');
-  check(await B.ev(`const k=document.getElementById('bReadyTop').getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return l.top>=k.bottom-1`), 'loop (lid): under Klaar voor …?');
+  // I09: Klaar voor lives on the gig page; Band → Overzicht keeps one line pointing there (#bReady), above the loop.
+  check(await B.ev(`const k=document.getElementById('bReady')?.getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return !k||l.top>=k.bottom-1`), 'loop (lid): under the Klaar voor line');
   const L = await loopOf(B);
   check(L?.mode === 'full' && L.steps.join() === 'kiezen,uitzoeken,oefenen,klaar,spelen,terug', 'loop (lid): six stations in loop order', L);
   check(L.dots && /\/overleg\/onderwerpen$/.test(L.hrefs.kiezen) && /\/liedjes\?status=uitzoeken$/.test(L.hrefs.uitzoeken) && /\/oefenen$/.test(L.hrefs.oefenen)

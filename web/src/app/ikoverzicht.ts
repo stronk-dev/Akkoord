@@ -29,6 +29,8 @@ export interface Overzicht {
   money?: { total: number; owed_by: string[]; owe_to: string[]; check: number };
   storage?: { bytes: number; private: number };
   own?: { recordings: number; media: number; bytes: number };
+  deps?: { open: number; open_jobs: number; open_bands: string[]; coming: number; year: number; year_jobs: number };
+  notes_kept?: number;
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
   account: AccountState & { password: boolean; passkeys: number; missing: number };
   todo_count: number;
@@ -83,7 +85,7 @@ function bandsTile(o: Overzicht): Tile {
 function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
   const value = m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : euro(0);
   return {
-    id: 'ovMoney', title: t('ov.money'), value, href: '/ik/wiebetaaldwat',
+    id: 'ovMoney', title: t('ov.money'), value, href: '/ik/geld',
     lines: [
       m.total > 0 ? t('ov.from', { names: names(m.owed_by) }) : m.total < 0 ? t('ov.to', { names: names(m.owe_to) }) : t('ov.even'),
       m.check ? tn('ov.check', m.check) : '',
@@ -102,15 +104,23 @@ function accountTile(a: Overzicht['account']): Tile {
 }
 
 /** The phone's section list (U92): one line per Ik tab, from the same figures as the tiles. */
-export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: string; opnames?: string; instellingen: string } {
+export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: string; opnames?: string; invalwerk?: string; instellingen: string } {
   const m = o.money, { missing } = accountTuning(o.account);
   const acc = missing ? tn('ov.accMissing', missing) : t('ov.accOk');
   return {
     wiebetaaldwat: m ? (m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : t('ov.even')) + (m.check ? ' · ' + tn('ov.check', m.check) : '') : undefined,
     muzikantkaart: o.card ? [t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), o.card.instruments.join(', ')].filter(Boolean).join(' · ') : undefined,
     opnames: o.own ? (o.own.recordings + o.own.media ? `${bytes(o.own.bytes)} · ${t('ov.ownWhat')}` : t('ov.ownEmpty')) : undefined,
+    invalwerk: o.deps ? depLine(o.deps) : undefined,
     instellingen: `${t('ov.account')}: ${acc.charAt(0).toLowerCase()}${acc.slice(1)}`,
   };
+}
+
+/** Invalwerk in one line: what is still to come in, else the jobs to come, else the year. */
+function depLine(d: NonNullable<Overzicht['deps']>): string {
+  if (d.open_jobs) return tn('ov.depOpen', d.open_jobs, { amount: euro(d.open) });
+  if (d.coming) return tn('dep.sumComing', d.coming);
+  return d.year_jobs ? tn('ov.depYear', d.year_jobs, { amount: euro(d.year) }) : t('ov.depWhat');
 }
 
 export function tilesOf(o: Overzicht): Tile[] {
@@ -123,6 +133,8 @@ export function tilesOf(o: Overzicht): Tile[] {
   // Recordings and media of no band (ownership step 5): yours alone, /ik/opnames.
   // In no band it is there empty too (the server sends it then): where to add one.
   if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: o.own.recordings + o.own.media ? bytes(o.own.bytes) : t('ov.ownEmpty'), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
+  // Own notes a former membership handed over (E93, /ik/aantekeningen): only when there are any.
+  if (o.notes_kept) out.push({ id: 'ovNotes', title: t('keptNotes.title'), value: tn('keptNotes.count', o.notes_kept), href: '/ik/aantekeningen', lines: [t('keptNotes.what')] });
   if (o.card) out.push({
     id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
     lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),
@@ -152,10 +164,13 @@ const CSS = `
 #ikOverview .ovjoin svg{width:16px;height:16px}
 #ikCrew{display:flex;align-items:center;gap:10px;min-height:48px;white-space:normal;text-align:left;padding-block:6px}
 #ikCrew .ic{flex:none}#ikCrew span{margin-left:auto;text-align:right}
+#ovDeps{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;min-width:0}
+#ovDeps .ic{flex:none}#ovDeps span{margin-left:auto;text-align:right}#ovDeps:hover b{text-decoration:underline}
 @media(max-width:700px){
   /* Make room for a second band and the gig tasks row on a phone. Keep
      two lines per section and let the membership text wrap in its column. */
   #ikOverview{gap:8px}
+  #ikOverview #ovDeps{display:none} /* the section list has its row (like Wie betaalde wat, the card, Mijn opnames) */
   #ikOverview .secrow{min-height:48px;line-height:1.25;padding:4px 12px}
   #ikOverview .ovband{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);overflow-wrap:anywhere}
 }
@@ -167,7 +182,7 @@ const CSS = `
 #ikOverview #ovWeek>summary{cursor:pointer;line-height:48px}
 @container overview (min-width:880px){
   #ikOverview .ovActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-  #ikOverview .ovActions:has(#ikCrew){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #ikOverview .ovActions:has(#ikCrew),#ikOverview .ovActions:has(#ovDeps){grid-template-columns:repeat(3,minmax(0,1fr))}
   #ikOverview .ovActions:has(#ovWeek[open]){grid-template-columns:repeat(2,minmax(0,1fr))}
   #ikOverview #ovWeek[open],#ikOverview .ovActions:not(:has(#ikCrew)):has(#ovWeek[open]) .ovwait{grid-column:1/-1}
 }
@@ -199,7 +214,12 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
     <p class="small">${esc(tn('ov.assigned',m.duties))} · ${esc(t('ov.busy',{n:m.running}))} · ${esc(m.free==null?t('ov.noFree'):t('ov.free',{size:bytes(m.free)}))}</p>
     ${m.can_stop?'':'<p class="small">'+esc(t('ov.transfer'))+'</p>'}
   </section>`).join('');
-  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + '<div class="ovActions">' + crew + wait
+  // Invalwerk (E92): your jobs as an invaller, fee and paid; yours alone. A row beside Mijn taken
+  // (a personal list, like it), so bands, card and account stay one row of tiles on a laptop;
+  // on a phone the section list has its row.
+  const deps = o.deps ? `<a id="ovDeps" href="/ik/invalwerk">${icon('card')}<b>${esc(t('dep.title'))}</b>
+    <span class="small">${esc(depLine(o.deps))}</span>${icon('right')}</a>` : '';
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + '<div class="ovActions">' + crew + deps + wait
     + `<details id="ovWeek" class="tkpanel"><summary>${uiText('uiIk.mijnWeekoverzicht')}</summary><div id="ovWeekBody"></div></details></div>`;
   root.querySelector('#ikCrew')?.addEventListener('click', myCrew);
   if(o.card?.on){

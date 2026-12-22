@@ -9,7 +9,8 @@ export async function regularCrew({base,h,g,day,wait,press,capture}) {
   const read=p=>request(p,'GET','/api/me/crew');
   const next=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
   const gig=await post(h,'/api/planner/events',{day:next,part:'avond',state:'bevestigd',kind:'optreden',place:'De Zolder',start:'21:00'});
-  const planner='/planner/'+next.slice(0,7)+'?event='+gig.id;
+  // I09: Taken lives on the gig's own page (the Crew block).
+  const planner='/afspraak/'+gig.id;
   const enter=async()=>{
     await h.go(planner);
     const selector='[data-crew-event="'+gig.id+'"]';

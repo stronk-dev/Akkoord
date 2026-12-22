@@ -51,7 +51,7 @@ try {
   // The ribbon's rehearsal opens its afspraak page (K47): Kom je? and the agenda on one page.
   await see(`:is(#tStraks,#jdRibbon) a[href$="/afspraak/${ev.id}"]`);
   await p.click(`:is(#tStraks,#jdRibbon) a[href$="/afspraak/${ev.id}"]`);
-  await see(`#vAfspraak .plkom[data-ev="${ev.id}"]`);
+  await see(`#vAfspraak .afkomline[data-ev="${ev.id}"]`);
   await shot('planner-phone');
   await see('#vAfspraak #rAdd');
   await p.ev('document.getElementById("rAdd").focus()');

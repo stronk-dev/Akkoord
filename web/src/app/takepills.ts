@@ -16,11 +16,11 @@ import { locale, t as uiText, uiTable } from './i18n.ts';
 // themselves links or buttons. One capture-phase handler navigates them
 // (click, Enter or Space) before the row sees the click.
 
-import { esc, nav } from './core.ts';
+import { esc, nav, full } from './core.ts';
 import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { takeLine, type TakeName } from '../music/takename.ts';
-import { nightKey } from './mediapure.ts';
+import { nightKey, nightHref } from './mediapure.ts';
 
 /** What the server sends as a recording's context (store.TakeCtx; a Rec has the same fields). */
 export interface TakeCtx {
@@ -43,6 +43,9 @@ function pill(ic: string, label: string, href: string, tip: string, cls = '') {
 
 /** Where a take's sessie is: its night's page with its publisher's group highlighted (?groep=batch). */
 export function sessieHref(c: Pick<TakeCtx, 'day' | 'part' | 'event' | 'batch'>): string {
+  // I09: an evening with an appointment opens that appointment's page (Erna), where its takes are listed;
+  // a link to one publisher's group keeps the side-by-side view of the evening's recordings.
+  if (c.day && c.event && !c.batch && full()) return nightHref(nightKey(c.day, c.part, c.event));
   return c.day ? `/opnames/sessie/${nightKey(c.day, c.part, c.event)}${c.batch ? `?groep=${c.batch}` : ''}` : `/opnames/sessie/${c.batch}`;
 }
 

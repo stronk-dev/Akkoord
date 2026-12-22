@@ -17,7 +17,7 @@ test('the row menu starts with status, then Spelen, the loop steps, share and ma
     'prepare: edit sources fill roles',
     'practise: along practice learn train tune',
     'share: link',
-    'manage: merge versions',
+    'manage: tags merge versions',
   ]);
 });
 
@@ -61,7 +61,7 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
     'together: talk merge',
     'versions: versions',
     'share: link copyto scat space toband chordpro',
-    'manage: del',
+    'manage: tags del',
   ]);
 });
 

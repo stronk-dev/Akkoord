@@ -58,8 +58,9 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/scene/events/{id}/votes", s.auth(s.jamVote))
 	mux.Handle("PUT /api/scene/events/{id}/takes", s.auth(s.putEventTake))
 	mux.Handle("GET /api/scene/events/{id}/takes/{rid}/audio", s.auth(s.eventTakeAudio))
-	s.samenRoutes(mux)  // "Nog eens spelen?" (samen.go)
-	s.walkInRoutes(mux) // walk-ins on a jam's night list (walkins.go)
+	s.samenRoutes(mux)      // "Nog eens spelen?" (samen.go)
+	s.walkInRoutes(mux)     // walk-ins on a jam's night list (walkins.go)
+	s.nightPlaceRoutes(mux) // the jam board's places (nightplaces.go)
 }
 
 // sceneView: an event as one viewer sees it.
@@ -533,6 +534,13 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			}
 			out["walkins"] = walkins
 			out["walkin_invite"] = s.walkInInvite(r, m.Account)
+			// The board's places set by hand (nightplaces.go): the hosts only.
+			places, err := s.st.NightPlaces(ctx, e.ID)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			out["places"] = places
 		}
 	}
 	if e.Kind == "jam" {

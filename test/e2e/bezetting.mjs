@@ -89,14 +89,16 @@ try {
     await N.go(`/afspraak/${gig.id}`);
   }
   await answer(V,'kan');
-  check(await N.until(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent.includes('elke partij gespeeld')`,8000),'the date is complete after Vera answers');
+  // I09: the gig page's Klaar voor carries the line-up; Kom je? itself is answered on the day sheet.
+  await N.go(`/afspraak/${gig.id}`);
+  check(await N.until(`return /compleet/i.test(document.querySelector('#vAfspraak [data-b=klaar] .brlineup')?.textContent||'')`,8000),'the date is complete after Vera answers');
   await N.go('/band/leden#bezetting');
   check(await N.until(`return document.querySelector('${bandRow}')?.textContent.includes('bas')&&document.querySelector('#bLineup .lnbar')?.textContent.includes('Compleet')`),'Band still shows Bram and a complete date');
   await N.go(`/planner/${gig.day.slice(0,7)}`);
   await N.click(`.pday[data-day="${gig.day}"] .dn`);
   check(await N.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plok')?.textContent.includes('Compleet: elke partij wordt gespeeld')`),'Planner agrees');
-  await N.go('/band');
-  check(await N.until(`return document.querySelector('.brlineup')?.textContent.includes('compleet')`),'Klaar voor agrees');
+  await N.go(`/afspraak/${gig.id}`);
+  check(await N.until(`return document.querySelector('#vAfspraak [data-b=klaar] .brlineup')?.textContent.includes('compleet')`),'Klaar voor agrees');
   await answer(V,'niet');
   await N.go(`/afspraak/${gig.id}`);
   await N.until(`return !!document.querySelector('#vAfspraak [data-a=lineup]')`);
