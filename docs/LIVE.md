@@ -455,6 +455,19 @@ check; nobody keeps a state up to date by hand:
   public band or musician page and a public release made from the stream.
 - A card that is not live says *Nu niet live* and reloads when it goes live.
 
+The musician's public page `/muzikant/{slug}` lists their own public
+streams (P0-35): *Nu live kijken* under the card's watch link while an
+Openbaar home stream runs, *Komende stream* for a public night they host
+without a band, under the night's watch link, and *Eerder live* with one
+*Terugkijken* per public replay under its own key. A home stream is still
+never mixed into the agenda or a band page, and a band's night never shows
+on a member's page. While the card has a public page, its watch link and
+preview carry the card's name before, during and after a stream. Without
+one, an Openbaar stream and its public replay still carry the card's name
+(the musician chose Openbaar for that stream; the name only, nothing else
+from the card); the idle link shows a signed-out visitor and a crawler no
+name.
+
 A night that is not public asks a signed-out visitor to sign in, without
 the band's name; signed in, only its audience sees it. A public night
 taken off the agenda answers 404. `GET /api/kijken/{key}/status` returns

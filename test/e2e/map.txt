@@ -2183,3 +2183,9 @@ web/src/app/aanvraag.ts avondpagina
 web/src/app/beheer.ts avondpagina
 web/src/app/scene.ts avondpagina
 internal/server/publicnight.go buiten
+# E28: the musician's own public streams on /muzikant/{slug}, the card link's name
+internal/server/publicmusician.go livehome hostlive livepublic buiten
+internal/store/publiclive.go      buiten
+internal/store/scenelive.go       hostlive
+internal/server/watchlink.go      livehome
+internal/server/musicianlive_test.go NONE
