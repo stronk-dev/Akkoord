@@ -76,7 +76,7 @@ docker run -d --name akkoord-machine-kelder --restart unless-stopped \
   network reaches the app's private address.
 - GPU host: `:vX-cuda` with `--gpus all` needs the NVIDIA driver and the
   NVIDIA Container Toolkit; the self-check then tests NVENC for video work.
-  For Partijen tick **Ook Sporen maken**: the line runs `:vX-parts`, the
+  For Partijen tick **Ook Sporen maken** (it ticks the NVIDIA box too): the line runs `:vX-parts`, the
   CUDA machine with the Partijen runtime, and mounts the models volume
   read-only; the dialog first shows the one-time line that fetches the two
   models into it ([Partijen runtime](../stems/README.md#container)).

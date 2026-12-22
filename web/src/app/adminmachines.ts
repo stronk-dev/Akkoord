@@ -14,14 +14,14 @@ import { icon } from './icons.ts';
 import { videoRow, videoCSS, bindVideo } from './adminvideo.ts';
 import { bytes } from './units.ts';
 import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
-  type OvMachine, type OvRow, type Overview } from './machinesview.ts';
+  poolClasses, poolHolds, type OvMachine, type OvRow, type Overview } from './machinesview.ts';
 import type { PlacementReport } from './adminworkers.ts';
 import { typical } from './adminruns.ts';
 import { binaryLine, dockerLine, folderOK, modelsLine, type InstallFrom } from './machineinstall.ts';
 import { readyHTML, type Ready } from './machineready.ts';
 
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
-interface Pool { id:string; classes:string[]; path:string; free:number; total:number; ok:boolean; reason?:string }
+interface Pool { id:string; classes?:string[]|null; path:string; free:number; total:number; ok:boolean; reason?:string }
 interface Check { name:string; ok:boolean; reason?:string }
 interface Space { id:string; mount:string; fs:string; total:number; free:number; catalogue_limit_mib?:number; store_limit_mib?:number }
 interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] }; ready?:Ready }
@@ -153,7 +153,7 @@ const reserves=[30,60,120,300,600,1800];
 /** What a machine says it can do, in words (the add dialog). */
 export function offerText(o:Offers) {
   const kinds=(o.processing?.kinds||[]).map(k=>kindLabels[k]||k);
-  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?uiText('journeyAdmin.workerCatFolder'):uiText('journeyAdmin.workerFolder')} ${uiText('uiBeheer.voor')} ${p.classes.map(c=>classLabels[c]||c).join(', ')}`+
+  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?uiText('journeyAdmin.workerCatFolder'):uiText('journeyAdmin.workerFolder')} ${uiText('uiBeheer.voor')} ${poolClasses(p).map(c=>classLabels[c]||c).join(', ')}`+
     (p.ok?` · ${freeOnDisk(p.free)}`:` · ${reasons[p.reason||'']||uiText('uiBeheer.nietBruikbaar')}`));
   const checks=(o.processing?.checks||[]).map(c=>`${checkLabels[c.name]||c.name} ${c.ok?uiText('journeyAdmin.workerWorks'):reasons[c.reason||'']||uiText('journeyAdmin.workerFailed')}`);
   return { make:kinds.length?`${uiText('uiBeheer.kanMaken')} `+kinds.join(', ')+(o.processing?.restricted?` (${uiText('journeyAdmin.workerRestricted')})`:''):uiText('uiBeheer.maaktNietsGeenWerkendeFfmpeg'),
@@ -222,7 +222,7 @@ function folderReason(m:OvMachine,r:OvRow,why:string) {
   if(m.builtin||r.why!=='no_folder')return esc(why);
   const kind=r.subject.slice(6),f=m.folders?.find(f=>f.class===kind);
   if(f)return esc(folderState[f.state]||uiText('journeyAdmin.workerChecking'));
-  if(m.offers?.pools?.some((p:Pool)=>p.classes.includes(kind)))return uiText('uiBeheer.deIngesteldeMapIsNiet');
+  if(poolHolds(m.offers?.pools,kind))return uiText('uiBeheer.deIngesteldeMapIsNiet');
   const reason=kind==='catalogue'?uiText('uiBeheer.nogGeenCatalogusmap'):uiText('uiBeheer.nogGeenOpslagmap');
   return m.offers?.spaces?.length?`${reason} <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="${uiAttribute('uiBeheer.mapKiezenVoor')} ${esc(folderLabel[kind])}">${uiText('uiBeheer.mapKiezen')}</button>`:reason;
 }
@@ -230,7 +230,7 @@ function folderReason(m:OvMachine,r:OvRow,why:string) {
 let grantIntro: string;
 localizeLabel(() => { grantIntro = `${uiText('uiBeheer.wilJeStraksHierZelf')} <code>SPACES=/srv</code>.` });
 function grantHelp(m:OvMachine,o:Offers){
-  if(m.builtin||o.spaces?.length||Object.keys(folderLabel).every(k=>o.pools?.some(p=>p.classes.includes(k))))return '';
+  if(m.builtin||o.spaces?.length||Object.keys(folderLabel).every(k=>poolHolds(o.pools,k)))return '';
   const host=/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(m.name)?m.name:'machine';
   return `<details data-grant><summary>${uiText('uiBeheer.schijfruimteVrijgeven')}</summary>
     <p class="small">${uiText('uiBeheer.geefOp')} ${esc(m.name)} ${uiText('uiBeheer.eerstEenSchijfVrijPas')}</p>
@@ -876,7 +876,7 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
         <p class="small" data-folder-hint>${uiText('uiBeheer.machineMapHint')}</p>
         <p class="small warn" role="alert" data-folder-error hidden>${uiText('uiBeheer.machineMapFout')}</p>
         <label class="chk"><input type="checkbox" name="gpu"> <span>${uiText('uiBeheer.machineGpu')}</span></label>
-        ${from.image_parts?`<label class="chk" data-parts-choice hidden><input type="checkbox" name="parts"> <span>${uiText('uiBeheer.machineParts')}</span></label>`:''}
+        ${from.image_parts?`<label class="chk" data-parts-choice><input type="checkbox" name="parts"> <span>${uiText('uiBeheer.machineParts')}</span></label>`:''}
       </fieldset>
       ${from.image_parts?`<div data-models-route hidden>${route(uiText('uiBeheer.machineModels'),modelsLine(from.image_parts),'models')}</div>`:''}
       ${route(uiText('uiBeheer.machineMetDocker'),dockerLine(from,{folder:'',gpu:false}),'docker')}
@@ -893,11 +893,11 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     // The folder and GPU choice rewrite the Docker and download lines; a
     // folder that is not a clean absolute path is explained and left out.
     // A GPU host may also make Sporen: the Sporen image, with its models
-    // fetched once into a volume first.
+    // fetched once into a volume first. That image needs the GPU, so ticking
+    // Sporen ticks NVIDIA and unticking NVIDIA unticks Sporen.
     const folderIn=form.querySelector<HTMLInputElement>('[name=folder]')!, gpuIn=form.querySelector<HTMLInputElement>('[name=gpu]')!;
-    const partsIn=form.querySelector<HTMLInputElement>('[name=parts]'), partsBox=form.querySelector<HTMLElement>('[data-parts-choice]'), modelsBox=form.querySelector<HTMLElement>('[data-models-route]');
+    const partsIn=form.querySelector<HTMLInputElement>('[name=parts]'), modelsBox=form.querySelector<HTMLElement>('[data-models-route]');
     const lines=()=>{
-      if(partsBox)partsBox.hidden=!gpuIn.checked;
       const parts=!!partsIn?.checked&&gpuIn.checked;
       if(modelsBox)modelsBox.hidden=!parts;
       const folder=folderIn.value.trim(), ok=folderOK(folder), c={folder,gpu:gpuIn.checked,parts};
@@ -906,8 +906,9 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
       form.querySelector<HTMLElement>('[data-copy-text=docker]')!.textContent=dockerLine(from,c);
       form.querySelector<HTMLElement>('[data-copy-text=binary]')!.textContent=binaryLine(from,c);
     };
-    folderIn.oninput=lines; gpuIn.onchange=lines;
-    if(partsIn)partsIn.onchange=lines;
+    folderIn.oninput=lines;
+    gpuIn.onchange=()=>{ if(partsIn&&!gpuIn.checked)partsIn.checked=false; lines() };
+    if(partsIn)partsIn.onchange=()=>{ if(partsIn.checked)gpuIn.checked=true; lines() };
     folderIn.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
     for(const b of form.querySelectorAll<HTMLButtonElement>('[data-copy]'))b.onclick=async()=>{
       const text=form.querySelector<HTMLElement>(`[data-copy-text="${b.dataset.copy}"]`)!.textContent||'';

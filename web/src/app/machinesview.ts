@@ -78,6 +78,12 @@ export function whyText(why:string|undefined, subject:string, name:string) {
 }
 
 /** "45 s", "1 min", "10 min". */
+/** The storage classes a machine's folder offers; an offer without them (an
+ *  older or odd machine) holds nothing rather than breaking Beheer. */
+export function poolClasses(p:{classes?:string[]|null}|null|undefined):string[] { return Array.isArray(p?.classes)?p!.classes!:[] }
+/** Whether any offered folder holds this storage class. */
+export function poolHolds(pools:{classes?:string[]|null}[]|null|undefined, kind:string) { return (pools||[]).some(p=>poolClasses(p).includes(kind)) }
+
 export function delay(s:number) { return s<60?`${s} s`:`${Math.round(s/60)} min` }
 
 /** The short state next to a ticked row. */
