@@ -511,7 +511,8 @@ What bands see in the app is not listed here.
   with `GET /api/pad/today`, `GET/POST /api/pad/night/{key}`,
   `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
   Private lines are in the member's own export only; the band export has band
-  lines. Live topic `pad`.
+  lines. Live topic `pad`. The offline queue keeps a line until a 2xx and drops it only on a
+  definite refusal, told with the line's text to copy (`sendOutcome`); test `kladblok`.
 - Migration 0201 (provisional number) lets a host without a band repeat a
   personal evening: `event_series.owner_account`, set when
   `POST /api/scene/avonden` or `PUT /api/scene/avonden/{id}` carries
