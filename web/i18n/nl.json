@@ -12973,6 +12973,7 @@
   "repoint.gone": "Een machine die je niet meer gebruikt, verdwijnt hier met Toegang intrekken op zijn kaart.",
   "repoint.copy": "Opdracht kopiëren",
   "repoint.copied": "Opdracht gekopieerd",
+  "brestored.strip": "Gepauzeerd",
   "brestored.title": "Back-ups gepauzeerd na het terugzetten",
   "brestored.lead": "Deze server is teruggezet uit de back-up van {when}. Als de oude server nog draait, schrijven ze allebei naar dezelfde map of machine; daarom maakt deze server nog geen back-ups.",
   "brestored.how": "Zet de oude server uit, zodat hij niet terugkomt, en tik dan hier.",

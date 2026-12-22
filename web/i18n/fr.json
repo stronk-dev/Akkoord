@@ -13046,6 +13046,7 @@
   "repoint.gone": "Une machine que tu n’utilises plus quitte cette liste avec Révoquer l’accès sur sa carte.",
   "repoint.copy": "Copier la commande",
   "repoint.copied": "Commande copiée",
+  "brestored.strip": "En pause",
   "brestored.title": "Sauvegardes en pause après la restauration",
   "brestored.lead": "Ce serveur a été restauré depuis la sauvegarde du {when}. Si l’ancien serveur tourne encore, les deux écrivent dans le même dossier ou sur la même machine ; ce serveur ne fait donc pas encore de sauvegardes.",
   "brestored.how": "Éteins l’ancien serveur pour qu’il ne revienne pas, puis touche ici.",
