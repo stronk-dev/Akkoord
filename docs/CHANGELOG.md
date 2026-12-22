@@ -84,6 +84,19 @@ What bands see in the app is not listed here.
   Delen on a date, a set, a werklijst and a take hands the OS share sheet (or
   the clipboard) one line and a deep link; `?kom=1` on `/afspraak/{id}` puts
   Kom je? on top.
+- A recorded band night's stream can be watched back at once by its
+  audience within the band (lids, invallers; aanhang when the audience
+  included them) while the video stays in the streamer's tray: `GET
+  /api/live/events/{id}/replays`, `GET /api/live/streams/{id}/archive`,
+  `GET /api/live/streams/{id}/archive/file?v=s|z|p` and the streamer's
+  `PUT /api/live/streams/{id}/archive {members}`; `GET
+  /api/live/streams/{id}` adds `archive`. Migration 0203
+  (`live_streams.members_replay`, default on).
+- Terugkijken klaar: when a band stream's archived video is ready, the
+  people who may watch it back get one notice (bell, and push or e-mail
+  under `events`) with a fixed line and `/live/{id}`; the bell rechecks
+  access. No migration (it replaces the stream's live notice row).
+
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the

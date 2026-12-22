@@ -1122,7 +1122,7 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
         SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
-    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='broadcast' AND (EXISTS (
+    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='replay' AND n.workspace_id IS NOT NULL) OR (n.kind='live' AND n.what='broadcast' AND (EXISTS (
       SELECT 1 FROM live_followers v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.streamer=n.owner_account)
       OR EXISTS(SELECT 1 FROM (` + bandLiveFollowers + `) v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.workspace_id=n.workspace_id))))
     AND (n.kind <> 'live' OR n.release_id IS NULL OR EXISTS (SELECT 1 FROM releases x
@@ -1244,7 +1244,13 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	for i := range out {
 		n := &out[i].Notice
 		if n.Kind == "scene-live" && n.stream != 0 {
-			if s.BroadcastVisible != nil && !s.BroadcastVisible(ctx, n.stream, acct) {
+			if n.What == "replay" {
+				// Terugkijken klaar (livereplay.go): no follow, no unfollow.
+				n.Following, n.OwnBand = false, false
+				if s.ReplayVisible == nil || !s.ReplayVisible(ctx, n.stream, acct) {
+					continue
+				}
+			} else if s.BroadcastVisible != nil && !s.BroadcastVisible(ctx, n.stream, acct) {
 				continue
 			}
 			n.Page = "/live/" + strconv.FormatInt(n.stream, 10)
@@ -1378,7 +1384,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	var n int
 	var streams string
-	if err := s.DB.QueryRowContext(ctx, `SELECT count(*), json_group_array(n.stream_id) FILTER(WHERE n.stream_id IS NOT NULL)
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*), json_group_array(CASE WHEN n.what='replay' THEN -n.stream_id ELSE n.stream_id END) FILTER(WHERE n.stream_id IS NOT NULL)
     FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct, s.clock(), s.today()).Scan(&n, &streams); err != nil {
 		return 0
 	}
@@ -1388,7 +1394,8 @@ func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 			return 0
 		}
 		for _, id := range ids {
-			if !s.BroadcastVisible(ctx, id, acct) {
+			// A negative id is a Terugkijken klaar notice (livereplay.go).
+			if id < 0 && (s.ReplayVisible == nil || !s.ReplayVisible(ctx, -id, acct)) || id > 0 && !s.BroadcastVisible(ctx, id, acct) {
 				n--
 			}
 		}

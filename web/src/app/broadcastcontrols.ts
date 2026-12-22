@@ -29,6 +29,11 @@ const names:Record<string,string>={
 export const txt=(key:string,params?:Record<string,string|number>)=>t(names[key]??key,params);
 export const base='/api/live/streams';
 export const path=(id:number)=>base+'/'+id;
+// Terugkijken for the band (P0-34): derived on every request.
+export type Archive={
+  stream:number; state:'ready'|'pending'|'off'|'none'; started:number; stopped:number;
+  duration?:number; poster?:boolean; low?:boolean; members?:boolean; audience?:string;
+};
 export type Status={
   id:number; state:string; record:boolean; chat:boolean; started:number; event:number;
   title:string; card?:number; owner?:boolean; link?:string; can_stop?:boolean; now:number; audience:string; trial?:boolean; viewers?:number;
