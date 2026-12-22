@@ -267,7 +267,7 @@ func (s *server) renderNoticeForm(w http.ResponseWriter, r *http.Request, code i
 func (s *server) noticeForm(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if s.publicOff && (!strings.HasPrefix(q.Get("u"), "/geheim/melding/") || q.Get("lesbrief") != "") {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	s.renderNoticeForm(w, r, http.StatusOK, noticeFormView{U: q.Get("u"), Lesbrief: q.Get("lesbrief")})
@@ -281,7 +281,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	}
 	f := r.PostForm
 	if s.publicOff && (!strings.HasPrefix(f.Get("u"), "/geheim/melding/") || f.Get("lesbrief") != "") {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	trim := func(k string) string { return strings.TrimSpace(f.Get(k)) }
@@ -396,7 +396,7 @@ func (s *server) noticeStatus(w http.ResponseWriter, r *http.Request) {
 	if s.publicOff {
 		n, err := s.st.PublicNoticeByCode(r.Context(), code)
 		if err != nil || n.TargetKind != "secret_link" {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 	}

@@ -220,8 +220,12 @@ try {
     await B.click('[data-lang="de"]');
     check(await B.until(`return document.documentElement.lang==='de'&&document.getElementById('langH')?.textContent==='Sprache'&&document.querySelector('[data-lang="de"]')?.classList.contains('on')`, 12000), 'choosing Deutsch reloads in German');
     check(await B.until(`const s=await (await fetch('/api/me/settings')).json();return s.settings?.lang==='de'`, 9000), 'the choice is saved in the account');
+    // The public pages (P0-45) speak it too: the same browser, an English Accept-Language.
+    const pub = async () => B.ev(`const r=await fetch('/uitagenda');const h=await r.text();return {lang:r.headers.get('content-language'),cur:/aria-current="true">([^<]+)</.exec(h)?.[1]}`);
+    check((await pub()).lang === 'de' && /(?:^|; )ak_lang=de/.test(await B.ev('return document.cookie')), 'the public pages follow the choice (signed in and in this browser)', await pub());
     await B.click('[data-lang=""]');
     check(await B.until(`return document.documentElement.lang==='en'&&document.getElementById('langH')?.textContent==='Language'`, 12000), 'back to automatic: English from the browser');
+    check(!/ak_lang=/.test(await B.ev('return document.cookie')) && await B.until(`const r=await fetch('/uitagenda');return r.headers.get('content-language')==='en'`, 9000), 'automatic forgets the public pages\' choice too: English from the browser', await pub());
   }
 
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Ochtendzon', items: [{song:song.id, note:'Stilte na het refrein'}] })).j;

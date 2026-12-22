@@ -473,8 +473,8 @@ async function drawTab() {
       break;
     }
     case 'toelaten': {
-      const links=[['admAccess','Toegang en limieten'],['admPauses','Pauzes'],['admAdmissions','Aanvragen ('+ov.open_requests+')'],
-        ['admChecks','Uitnodigingen ('+ov.held_invites+')'],['admAllowed','Toegangslijst']];
+      const links=[['admAccess',uiText('adm.jumpAccess')],['admPauses',uiText('adm.jumpPauses')],['admAdmissions',uiText('adm.jumpRequests',{n:ov.open_requests})],
+        ['admChecks',uiText('adm.jumpInvites',{n:ov.held_invites})],['admAllowed',uiText('adm.jumpAllowed')]];
       panel.innerHTML=`<div class="admrow">${links.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
         <div class="admsettings"><div id="admAccess"></div><div id="admEmergency"></div></div>
         <section id="admAdmissions"></section><section id="admChecks"></section><section id="admAllowed"></section>`;
@@ -814,9 +814,9 @@ async function drawRequests(body: HTMLElement) {
     ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">${uiText('uiBeheer.kentHierAlIemand')} ${esc(x.known)}</p>` : ''}` : ''}
     ${x.night ? `<p class="small" data-req-night="${x.night.id}">${uiText('night.adminFrom', { night: esc(nightLabel(x.night) + (x.night.instrument ? ' · ' + showInst(x.night.instrument) : '')) })}</p>` : ''}
     <p>${esc(x.note)}</p>${x.contact ? `<p class="small">${uiText('uiLanding.contact')} ${esc(x.contact)}</p>` : ''}
-    <p class="small">${uiText('uiBeheer.verstuurd')} ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : uiText('uiBeheer.deEnigeVanafDitNetwerk')}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
+    <p class="small">${uiText('uiBeheer.verstuurd')} ${day(x.created)} · ${x.same_client > 1 ? `<b>${uiText('adm.sameNetwork', { n: x.same_client })}</b> ${uiText('adm.days30')}` : uiText('uiBeheer.deEnigeVanafDitNetwerk')}${x.state === 'open' ? ` · ${uiText('adm.expires', { day: day(x.expires) })}` : ''}</p>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}${x.decision_note ? ': “' + esc(x.decision_note) + '”' : ''}</p>` : ''}
-    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? 'Toelaten…' : 'Goedkeuren'}</button><button class="sm" data-reject="${x.id}">${uiText('uiBeheer.afwijzen2')}</button></div>` : ''}</div>`;
+    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? uiText('adm.admitDots') : uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-reject="${x.id}">${uiText('uiBeheer.afwijzen2')}</button></div>` : ''}</div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.deAanvragerZietJeBesluit')}</p>
     <div class="admgrid" id="admReqs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
@@ -1254,7 +1254,7 @@ function recoverDialog(a: Acct, done: () => void) {
     note.disabled = true; go.hidden = true; surface.clean();
     d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">${uiText('uiBeheer.geefDezeCodeZelfAan')} ${esc(a.name)} ${uiText('uiBeheer.nietViaEenKanaalWaar')} ${rcvWhen(r.j.code_until)}.</p>
       <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">${uiText('gigsub.copy')}</button>`;
-    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? uiText('adminMsg.copied') : 'Kopieer de code hierboven.');
+    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? uiText('copy.codeDone') : uiText('copy.codeAbove'));
   };
   const surface = show();
   note.focus();

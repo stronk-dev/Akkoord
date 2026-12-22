@@ -152,6 +152,48 @@ What bands see in the app is not listed here.
   opening the band starts the clock again) and the table `quiet_told`. The data export lists
   `last_opened` and `quiet_notices` (the days a quiet notice went out about the member, not to whom)
   per membership; the privacy template names both.
+- Public pages in the visitor's language (P0-45): `/p` (with releases, posts and
+  the question form's errors), `/uitagenda` (with its RSS and iCal), a night's
+  page, `/muzikant`, `/luisteren`, `/optreden` (brief, personal brief, task,
+  stage plot, the dead-link page), `/lesbrief` and `/kijken` choose nl/en/de/fr
+  from `?lang=`, the functional cookie `ak_lang`, the signed-in visitor's
+  `lang`, then Accept-Language (`internal/server/publiclang.go`), with a footer
+  switch, `Content-Language` and `Vary: Accept-Language, Cookie`. Words come
+  from the catalogues' new `pub.` keys. The app shell reads `ak_lang` while
+  signed out and writes it on a language choice; `/avond` has the switch too.
+  The default cookie page lists `ak_lang`. The release page's player script
+  takes its words from data attributes (new CSP hash).
+- The public pages link to each other and carry the place's name: `PUT
+  /api/admin/public-house {name, intro}` (admins; Beheer → Publiek → Server en
+  steun; `server_settings.public_name`, `public_intro`, audit log
+  `public_house`), `GET /api/admin/about` returns `house`, `GET /api/about`
+  returns `public {name, intro, agenda, listen}`. `/uitagenda`, `/luisteren`,
+  night, band, musician, release and post pages link `/uitagenda` and
+  `/luisteren` while on; band pages link members' own musician pages. The
+  landing page has a fan door; signed-out `/scene` and its tabs show a public
+  door instead of the sign-in dialog. New `night.listen` key; `copy.sceneLogin`
+  removed. Reach journeys `fan-van-link`, `fan-van-link-start`,
+  `fan-van-link-scene`. No migration.
+- A page per public night: `GET /uitagenda/{id}` (server-rendered, the
+  visitor's language, 404 while not Openbaar), its preview card
+  `/uitagenda/{id}/og.jpg` (1200×630) and `GET /api/uitagenda/{id}` (JSON, no
+  address). The uitagenda cards, the iCal `URL` and the RSS `link` point to it.
+  *Ik wil meespelen* without an account opens Erbij vragen with the night:
+  `POST /api/band-requests` takes `night`, `night_instrument` and `night_rules`
+  (409 `night`, 400 `rules` / `night_instrument`); migration 0202 adds
+  `band_requests.event_id`, `event_instrument` and `event_rules_at`; the status
+  answer carries `night`, the admin queue `night`. When the account is made it
+  signs up to play there (pending) and the host gets a `scene-request` notice.
+  New e2e script `avondpagina`; reach journey `muzikant-avond-meespelen`.
+- Nights hosted by a person without a band can be marked Openbaar: they reach
+  `/uitagenda`, its iCal and RSS under the host's name (never the venue or the
+  address) while the host is out of probation and not frozen and the basis plan
+  allows public pages; `GET /api/scene/agenda` and the event page say whether
+  the tick is offered (`public_agenda`). Such a night may stream Openbaar under
+  the same rights tick and probation. Migration 0201 adds `live_settings.cohost`:
+  `PUT /api/live/events/{id}` takes `cohost` (an answer id of someone going),
+  `GET /api/live/options?event=` lists `cohosts` for the host and `is_cohost`
+  for the co-host, who may start the stream but not change its settings.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

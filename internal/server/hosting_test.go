@@ -67,7 +67,9 @@ func TestHostedUsage(t *testing.T) {
 	this := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
 	prev := this.AddDate(0, -1, 0)
 	month := prev.Format("2006-01")
-	at := func(day, hour int) int64 { return prev.AddDate(0, 0, day-1).Add(time.Duration(hour) * time.Hour).Unix() }
+	at := func(day, hour int) int64 {
+		return prev.AddDate(0, 0, day-1).Add(time.Duration(hour) * time.Hour).Unix()
+	}
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := st.DB.Exec(q, args...); err != nil {

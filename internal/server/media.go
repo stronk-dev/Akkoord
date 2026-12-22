@@ -126,7 +126,7 @@ type viewer struct {
 	id, ws    int64
 	cardOwner int64
 	tier      string
-	mem       store.Member // who asks (attachments: the conversation's rule)
+	mem       store.Member               // who asks (attachments: the conversation's rule)
 	nights    map[string]store.NightInfo // lazily: the band's night settings
 }
 

@@ -81,19 +81,7 @@ type watchView struct {
 }
 
 func (s *server) watchLanguage(r *http.Request, viewer int64) string {
-	var pref struct{ Lang string }
-	if viewer > 0 {
-		if doc, err := s.st.MemberSettings(r.Context(), viewer); err == nil {
-			_ = json.Unmarshal(doc.Settings, &pref)
-		}
-	}
-	// A link preview crawler states no language, or any ("*"): the card in
-	// a group app reads like the band's own pages, in Dutch.
-	header := r.Header.Get("Accept-Language")
-	if header == "" || strings.TrimSpace(header) == "*" {
-		header = "nl"
-	}
-	return invite.Negotiate(pref.Lang, header)
+	return s.visitorLanguage(r, viewer)
 }
 
 func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {

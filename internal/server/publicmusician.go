@@ -20,7 +20,7 @@ func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /b/{band}/muzikant/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		if !validSlug(slug) {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 		http.Redirect(w, r, "/muzikant/"+slug, http.StatusFound)
@@ -73,7 +73,7 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 	ctx, slug := r.Context(), r.PathValue("slug")
 	owner, card, p, ok := s.publicMusician(ctx, slug)
 	if !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	h := w.Header()
@@ -88,12 +88,12 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 	}
 	if suffix == "/photo" {
 		if !p.Photo || !card.Photo {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 		acct, mime, b, _, err := s.st.CardPhoto(ctx, card.ID)
 		if err != nil || acct != owner {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 		h.Set("Content-Type", mime)
@@ -103,12 +103,12 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 	if rid := r.PathValue("rid"); rid != "" {
 		id, err := strconv.ParseInt(rid, 10, 64)
 		if err != nil {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 		c, ok := s.musicianRelease(ctx, owner, id)
 		if !ok {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 		switch strings.TrimPrefix(suffix, "/r/"+rid) {
@@ -118,7 +118,7 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 				route = "download"
 			}
 			if s.recDir == "" && c.video.ID == 0 || !s.signedRel(r, -card.ID, id, route) {
-				notFoundPage(w)
+				notFoundPage(w, r)
 				return
 			}
 			if route == "audio" {
@@ -126,7 +126,7 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 				return
 			}
 			if !c.x.Download {
-				notFoundPage(w)
+				notFoundPage(w, r)
 				return
 			}
 			if c.video.ID != 0 {
@@ -139,13 +139,14 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 		case "/cover":
 			mime, b, _, err := s.st.ReleaseCover(ctx, id)
 			if err != nil || c.x.Cover != "image" {
-				notFoundPage(w)
+				notFoundPage(w, r)
 				return
 			}
 			h.Set("Content-Type", mime)
 			w.Write(b)
 		case "", "/embed":
 			h.Set("Content-Type", "text/html; charset=utf-8")
+			lt := s.publicText(w, r)
 			t := pubReleaseTmpl
 			if strings.HasSuffix(suffix, "/embed") {
 				t = pubEmbedTmpl
@@ -155,15 +156,15 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 			}
 			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
 			page.ListenJS = template.JS(releaseListenJS) // a fixed embedded asset
-			if t == pubReleaseTmpl {
+			if !strings.HasSuffix(suffix, "/embed") {
 				s.releasePlayer(w, r, c, &page, false)
-				page.Door = s.publicDoor(r, "")
+				page.Door = s.publicDoor(r, "", lt)
 			}
-			if err := t.Execute(w, page); err != nil {
+			if err := t.Execute(w, lt, page); err != nil {
 				serverErr(w, err)
 			}
 		default:
-			notFoundPage(w)
+			notFoundPage(w, r)
 		}
 		return
 	}
@@ -189,12 +190,13 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 		var err error
 		postID, err = strconv.ParseInt(pid, 10, 64)
 		if err != nil || postID <= 0 {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 	}
 	base := s.baseURL(r)
-	doc := podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{Title: page.Name, Link: base + path, Language: "nl", Description: "Releases en berichten van " + card.Name + " op Akkoord.", Self: rssSelf{Href: base + path + "/feed.rss", Rel: "self", Type: "application/rss+xml"}}}
+	lt := s.publicText(w, r)
+	doc := podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{Title: page.Name, Link: base + path, Language: lt.Lang, Description: lt.T("pub.m.feedDesc", "name", card.Name), Self: rssSelf{Href: base + path + "/feed.rss", Rel: "self", Type: "application/rss+xml"}}}
 	type dated struct {
 		when time.Time
 		item podItem
@@ -236,7 +238,7 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 			continue
 		}
 		at := time.UnixMilli(post.At).UTC()
-		v := musicianPost{Path: path + "/bericht/" + key, Body: post.Body, Day: nlDate(at.Format(time.DateOnly))}
+		v := musicianPost{Path: path + "/bericht/" + key, Body: post.Body, Day: lt.Long(at.Format(time.DateOnly))}
 		if post.Release != 0 {
 			x, ok := visible[post.Release]
 			if !ok {
@@ -251,7 +253,7 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 		}
 	}
 	if pid != "" && len(page.Posts) == 0 {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	if feed {
@@ -275,11 +277,11 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 		h.Set("Content-Security-Policy", strings.Replace(publicCSP("'none'"), "form-action 'none'", "form-action 'self'", 1))
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	page.Door = s.publicDoor(r, "")
+	page.Door = s.publicDoor(r, "", lt)
 	if status != http.StatusOK {
 		w.WriteHeader(status)
 	}
-	if err := publicMusicianTmpl.Execute(w, page); err != nil {
+	if err := publicMusicianTmpl.Execute(w, lt, page); err != nil {
 		serverErr(w, err)
 	}
 }
@@ -371,11 +373,11 @@ func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTa
 	return noticeTarget{}, false
 }
 
-var publicMusicianTmpl = template.Must(template.New("musician").Parse(`<!doctype html>
-<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+var publicMusicianTmpl = newPubTemplate("musician", `<!doctype html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Name}} · Akkoord</title><meta name="referrer" content="no-referrer">
 <link rel="alternate" type="application/rss+xml" href="{{.Path}}/feed.rss"><link rel="icon" href="/brand/favicon.svg">
-<style>` + pubReleaseStyle + `
+<style>`+pubReleaseStyle+`
 main{margin:auto;max-width:1120px;padding:clamp(20px,5vw,56px);display:grid;grid-template-columns:1fr 2fr;gap:clamp(24px,4vw,48px)}
 main>*{min-width:0}header>*+*,article>*+*,section+section{margin-top:14px}
 h1{font-size:clamp(36px,5vw,56px);letter-spacing:-.05em;line-height:1.04}
@@ -393,29 +395,29 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 .askmsg{padding:12px 16px;border-radius:12px;font-weight:650}.askmsg.err{background:#fde2d8}.askmsg.ok{background:#d9ebd9}
 @media(max-width:680px){main{grid-template-columns:1fr}.live .ds{display:inline}.live .dl{display:none}}
 @media(max-width:700px){footer{row-gap:4px}footer a{display:inline-flex;align-items:center;min-height:44px}}
-</style></head>
+`+langCSS+`</style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
 {{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}
-{{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>Komende stream{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}Nu live kijken{{end}}</a>{{end}}</nav>{{end}}
-{{if .Ask}}<p><a class="btn pri" id="askJump" href="#vraag">Vraag deze muzikant</a></p>{{end}}</header>
-<div>{{if .Replays}}<section id="eerderlive"><h2>Eerder live</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">Terugkijken{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
+{{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>{{t "pub.m.streamUpcoming"}}{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}{{t "pub.m.watchLive"}}{{end}}</a>{{end}}</nav>{{end}}
+{{if .Ask}}<p><a class="btn pri" id="askJump" href="#vraag">{{t "pub.m.ask"}}</a></p>{{end}}</header>
+<div>{{if .Replays}}<section id="eerderlive"><h2>{{t "pub.m.earlierLive"}}</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">{{t "pub.m.replay"}}{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>{{t "pub.m.releases"}}</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
-{{if .Posts}}<section><h2>Berichten</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">Luister naar {{.Title}}</a></p>{{end}}
-<p><a href="{{.Path}}">{{.Day}}</a> · <a href="/melden?u={{.Path}}" rel="nofollow">Melden</a></p></article>{{end}}</section>{{end}}
-{{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">Vraag deze muzikant</h2>
-<p>Een optreden, een avond, een vraag? Je vraag gaat alleen naar {{$.Name}}, die zelf contact met je opneemt. Niemand anders ziet wat je invult, en na 90 dagen is het weg.</p>
-{{if .Sent}}<p class="askmsg ok" id="askSent" role="status">Verstuurd. {{$.Name}} leest je vraag en neemt zelf contact met je op.</p>{{else}}
-{{if .Error}}<p class="askmsg err" id="askErr" role="alert">{{.Error}}</p>{{end}}
+{{if .Posts}}<section><h2>{{t "pub.p.posts"}}</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">{{t "pub.listenTo" "name" .Title}}</a></p>{{end}}
+<p><a href="{{.Path}}">{{.Day}}</a> · <a href="/melden?u={{.Path}}" rel="nofollow">{{t "pub.report"}}</a></p></article>{{end}}</section>{{end}}
+{{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">{{t "pub.m.ask"}}</h2>
+<p>{{t "pub.m.askIntro" "name" $.Name}}</p>
+{{if .Sent}}<p class="askmsg ok" id="askSent" role="status">{{t "pub.m.askSent" "name" $.Name}}</p>{{else}}
+{{if .Error}}<p class="askmsg err" id="askErr" role="alert">{{t .Error}}</p>{{end}}
 <form class="askf" id="askForm" method="post" action="{{$.Path}}/vraag#vraag">
 <input type="hidden" name="t" value="{{.Token}}">
-<label>Je naam<input name="name" required maxlength="60" autocomplete="name" value="{{.Name}}"></label>
-<label>Hoe bereikt de muzikant je? <small>Een telefoonnummer of e-mailadres</small><input name="contact" required maxlength="120" autocomplete="email" value="{{.Contact}}"></label>
-<label>Wanneer? <small>Een datum of periode, als het om een optreden gaat</small><input name="period" maxlength="80" placeholder="bv. zaterdag 14 maart, of eind april" value="{{.Period}}"></label>
-<label>Je vraag<textarea name="body" required maxlength="1000" rows="4">{{.Body}}</textarea></label>
+<label>{{t "pub.m.askName"}}<input name="name" required maxlength="60" autocomplete="name" value="{{.Name}}"></label>
+<label>{{t "pub.m.askContact"}} <small>{{t "pub.m.askContactHint"}}</small><input name="contact" required maxlength="120" autocomplete="email" value="{{.Contact}}"></label>
+<label>{{t "pub.m.askWhen"}} <small>{{t "pub.m.askWhenHint"}}</small><input name="period" maxlength="80" placeholder="{{t "pub.m.askWhenPh"}}" value="{{.Period}}"></label>
+<label>{{t "pub.m.askBody"}}<textarea name="body" required maxlength="1000" rows="4">{{.Body}}</textarea></label>
 <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-<button class="btn pri" type="submit">Versturen</button>
+<button class="btn pri" type="submit">{{t "pub.m.askSend"}}</button>
 </form>{{end}}</section>{{end}}</div>
-<footer>{{template "door" .Door}}<a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/melden?u={{.Path}}" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
-</main></body></html>` + doorTmpl))
+<footer>{{template "door" .Door}}<a href="{{.Path}}/feed.rss">{{t "pub.m.rss"}}</a><a href="/melden?u={{.Path}}" rel="nofollow">{{t "pub.report"}}</a><a href="/privacy">{{t "pub.privacy"}}</a><a href="/">{{t "pub.m.login"}}</a></footer>
+</main></body></html>`+doorTmpl)

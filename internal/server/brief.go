@@ -155,7 +155,11 @@ func (s *server) revokeBriefLink(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-const briefGone = `<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Optreden</title><body style="font:16px system-ui;margin:2em"><h1>Deze link werkt niet meer</h1><p>De band heeft deze link ingetrokken, het optreden is voorbij of gaat niet door. Vraag de band om een nieuwe link.</p></body></html>`
+// goneHTML: the short page of a link that stopped working, in the visitor's language.
+func goneHTML(t pubText, title, head, line string) string {
+	e := html.EscapeString
+	return `<!doctype html><html lang="` + t.Lang + `"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>` + e(title) + `</title><body style="font:16px system-ui;margin:2em"><h1>` + e(head) + `</h1><p>` + e(line) + `</p></body></html>`
+}
 
 // publicBrief serves an event brief link as a self-contained page.
 func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
@@ -165,17 +169,18 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	h := w.Header()
+	t := s.publicText(w, r)
 	if show.Personal() {
-		v, err := s.personalBrief(r, ws, ev, show)
+		v, err := s.personalBrief(r, t, ws, ev, show)
 		if err != nil {
 			serverErr(w, err)
 			return
 		}
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, personalBriefPage(v, s.baseURL(r), "/optreden/"+url.PathEscape(r.PathValue("token"))))
+		io.WriteString(w, personalBriefPage(t, r, v, s.baseURL(r), "/optreden/"+url.PathEscape(r.PathValue("token"))))
 		return
 	}
-	v := briefView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start,
+	v := briefView{Band: ws.Name, Day: t.Long(ev.Day), Until: t.Long(briefUntil(ev)), Place: ev.Place, Start: ev.Start,
 		Origin: s.baseURL(r), Path: "/optreden/" + url.PathEscape(r.PathValue("token"))}
 	if ev.Details != nil {
 		v.Details = ev.Details.Public()
@@ -209,7 +214,7 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, briefPage(v))
+	io.WriteString(w, briefPage(t, r, v))
 }
 
 func briefHeaders(w http.ResponseWriter) {
@@ -220,10 +225,12 @@ func briefHeaders(w http.ResponseWriter) {
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'self'")
 }
 
-func briefGonePage(w http.ResponseWriter) {
+func briefGonePage(w http.ResponseWriter, r *http.Request) {
+	t := textFor(requestLang(r))
+	langHeaders(w, r, t.Lang)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
-	io.WriteString(w, briefGone)
+	io.WriteString(w, goneHTML(t, t.T("pub.p.gig"), t.T("pub.g.goneH"), t.T("pub.g.gone")))
 }
 
 // briefByToken resolves the path's token to an open link; false after
@@ -232,12 +239,12 @@ func (s *server) briefByToken(w http.ResponseWriter, r *http.Request) (store.Wor
 	briefHeaders(w)
 	tok := r.PathValue("token")
 	if tok == "" || len(tok) > 64 {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return store.Workspace{}, store.Event{}, store.Brief{}, false
 	}
 	ws, ev, b, err := s.st.BriefByToken(r.Context(), tok)
 	if errors.Is(err, store.ErrNotFound) || err == nil && !store.BriefOpen(ev, time.Now().Format("2006-01-02")) {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return ws, ev, b, false
 	}
 	if err != nil {
@@ -258,17 +265,17 @@ type briefView struct {
 	Origin, Path                   string           // for the chat preview and the calendar entry
 }
 
-func briefPage(v briefView) string {
+func briefPage(t pubText, r *http.Request, v briefView) string {
 	e := html.EscapeString
 	var sb strings.Builder
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
-	sb.WriteString(linkCardMeta(v.Origin, "Optreden · "+v.Band+" · "+v.Day, "Tijden, plaats en wat je nodig hebt voor dit optreden."))
-	sb.WriteString(`<title>Optreden · ` + e(v.Band) + `</title><style>` + plotCSS + `
+	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(linkCardMeta(v.Origin, t.T("pub.p.gig")+" · "+v.Band+" · "+v.Day, t.T("pub.g.desc")))
+	sb.WriteString(`<title>` + e(t.T("pub.p.gig")) + ` · ` + e(v.Band) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
 ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}
 .cal{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #d8d2ca;border-radius:8px;text-decoration:none;font-weight:650;margin:4px 0 8px}
-</style></head><body>`)
-	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
+` + langCSS + `</style></head><body>`)
+	sb.WriteString(`<h1>` + e(t.T("pub.p.gig")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
 		sb.WriteString(` · ` + e(v.Place))
 	}
@@ -278,16 +285,16 @@ ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,s
 		d.SetStart = v.Start
 	}
 	var times []string
-	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Uiterlijk klaar", d.Curfew}} {
+	for _, x := range [][2]string{{t.T("pub.g.load"), d.LoadIn}, {t.T("pub.g.soundcheck"), d.Soundcheck}, {t.T("pub.g.doors"), d.Doors}, {t.T("pub.g.setStart"), d.SetStart}, {t.T("pub.g.curfew"), d.Curfew}} {
 		if x[1] != "" {
 			times = append(times, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
 	}
 	if len(times) > 0 {
-		sb.WriteString(`<h2>Tijden</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
+		sb.WriteString(`<h2>` + t.T("pub.g.times") + `</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
 	}
 	var facts []string
-	for _, x := range [][2]string{{"Plaats", v.Place}, {"Adres", d.Address}, {"Parkeren", d.Parking}} {
+	for _, x := range [][2]string{{t.T("pub.g.place"), v.Place}, {t.T("pub.g.address"), d.Address}, {t.T("pub.g.parking"), d.Parking}} {
 		if x[1] != "" {
 			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
@@ -303,27 +310,27 @@ ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,s
 			}, v.Phone)
 			c = strings.TrimSpace(c + ` <a href="tel:` + e(tel) + `">` + e(v.Phone) + `</a>`)
 		}
-		facts = append(facts, `<dt>Contact</dt><dd class="contact">`+c+`</dd>`)
+		facts = append(facts, `<dt>`+t.T("pub.g.contact")+`</dt><dd class="contact">`+c+`</dd>`)
 	}
 	if v.Catering != "" {
-		facts = append(facts, `<dt>Catering</dt><dd class="catering">`+e(v.Catering)+`</dd>`)
+		facts = append(facts, `<dt>`+t.T("pub.g.catering")+`</dt><dd class="catering">`+e(v.Catering)+`</dd>`)
 	}
 	if len(facts) > 0 {
-		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+		sb.WriteString(`<h2>` + t.T("pub.g.where") + `</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
 	}
 	if v.Path != "" {
-		sb.WriteString(`<a class="cal" href="` + e(v.Path+"/agenda.ics") + `">In je agenda zetten</a>`)
+		sb.WriteString(`<a class="cal" href="` + e(v.Path+"/agenda.ics") + `">` + t.T("pub.g.ics") + `</a>`)
 	}
 	if len(v.Titles) > 0 {
-		sb.WriteString(`<h2>Setlijst</h2><ol class="set">`)
+		sb.WriteString(`<h2>` + t.T("pub.g.setlist") + `</h2><ol class="set">`)
 		for _, t := range v.Titles {
 			sb.WriteString(`<li>` + e(t) + `</li>`)
 		}
 		sb.WriteString(`</ol>`)
 	}
 	if v.Plot != nil {
-		sb.WriteString(`<h2>Podiumplan</h2>` + plotSection(*v.Plot))
+		sb.WriteString(`<h2>` + t.T("pub.g.plot") + `</h2>` + plotSection(t, *v.Plot))
 	}
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. Alleen lezen; deze link werkt tot en met ` + e(v.Until) + ` en de band kan hem eerder intrekken.</p></body></html>`)
+	sb.WriteString(`<p class="foot">` + e(t.T("pub.g.footBrief", "until", v.Until)) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
 	return sb.String()
 }

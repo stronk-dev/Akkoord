@@ -51,21 +51,23 @@ func (s *server) releasePlayer(w http.ResponseWriter, r *http.Request, c release
 	v.ListenJS = template.JS(releaseListenJS)
 	v.Ask = ask
 	v.Wave = s.releaseWavePath(c)
-	v.Date = nlDate(time.UnixMilli(c.x.CreatedAt).Format(time.DateOnly))
+	t := s.pageText(r)
+	v.Date = t.Long(time.UnixMilli(c.x.CreatedAt).Format(time.DateOnly))
 	v.Image = v.URL + "/og.jpg"
 	if i := bytes.IndexByte([]byte(v.Cover), '?'); i >= 0 {
 		v.Image += v.Cover[i:]
 	}
 	duration := int(max(c.rec.Duration, c.take.Duration))
-	kind := map[string]string{"studio": "Studio", "live": "Live", "demo": "Demo", "clip": "Clip", "video": "Video"}[c.x.Kind]
-	if kind == "" {
-		kind = "Single"
+	kind := t.T("pub.r.kind.single")
+	switch c.x.Kind {
+	case "studio", "live", "demo", "clip", "video":
+		kind = t.T("pub.r.kind." + c.x.Kind)
 	}
 	v.Desc = kind
 	if duration > 0 {
 		v.Desc += fmt.Sprintf(" · %d:%02d", duration/60, duration%60)
 	}
-	v.Desc += " · Luister op Akkoord"
+	v.Desc += " · " + t.T("pub.r.listenOn")
 	s.publicReleaseVideo(r, c, v)
 	viewer, ok := s.publicViewer(r)
 	if !ok || viewer == 0 {

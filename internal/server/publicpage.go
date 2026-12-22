@@ -93,7 +93,7 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 		l.mu.Unlock()
 		if over {
 			w.Header().Set("Retry-After", "60")
-			http.Error(w, "Even rustig aan: probeer het over een minuut opnieuw.", http.StatusTooManyRequests)
+			http.Error(w, textFor(requestLang(r)).T("pub.slowDown"), http.StatusTooManyRequests)
 			return
 		}
 		next(w, r)
@@ -104,7 +104,7 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 func (s *server) publicBand(w http.ResponseWriter, r *http.Request) (int64, store.BandPage, bool) {
 	ws, p, ok := s.visiblePublicBand(r.Context(), r.PathValue("slug"))
 	if !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 	}
 	return ws, p, ok
 }
@@ -124,12 +124,13 @@ func (s *server) visiblePublicBand(ctx context.Context, slug string) (int64, sto
 	return ws, p, true
 }
 
-func notFoundPage(w http.ResponseWriter) {
+func notFoundPage(w http.ResponseWriter, r *http.Request) {
+	t := textFor(requestLang(r))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	w.WriteHeader(http.StatusNotFound)
-	w.Write([]byte("Deze bandpagina bestaat niet (meer).\n"))
+	w.Write([]byte(t.T("pub.gone") + "\n"))
 }
 
 func (s *server) takeToken(ws, id, exp int64) string {
@@ -160,8 +161,8 @@ type publicView struct {
 	Upcoming                                            []publicRel
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
-	Door                                                publicDoor   // the place's name and the public overviews (publichouse.go)
-	Follow                                              *followBlock // Volgen per e-mail (mailfollow.go)
+	Door                                                publicDoor         // the place's name and the public overviews (publichouse.go)
+	Follow                                              *followBlock       // Volgen per e-mail (mailfollow.go)
 	Nights, Earlier                                     []publicNightBlock // photos of the night (publicphotos.go)
 }
 
@@ -263,11 +264,12 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		serverErr(w, err)
 		return
 	}
+	t := s.publicText(w, r)
 	v := publicView{Ask: ask, Name: b.Name, Slug: p.Public.Slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres, Indexable: p.Public.Indexable}
 	for _, row := range s.publicLiveRows(ctx, ws, 0) {
 		if row.Replay {
 			if row.Date != "" {
-				row.Date = nlDate(row.Date)
+				row.Date = t.Long(row.Date)
 			}
 			// One button per night: its watch link shows the newest replay.
 			if !slices.ContainsFunc(v.Replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
@@ -299,23 +301,23 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	if p.Public.Gigs {
 		gigs, _ := s.st.PageGigs(ctx, ws, true, true)
 		for _, g := range gigs {
-			t := g.Start
-			if t == "" {
-				t = g.Part
+			at := g.Start
+			if g.Start == "" && g.Part != "" {
+				at = t.T("pub.part." + g.Part)
 			}
-			pg := publicGig{Date: nlDate(g.Day), Time: t, Place: g.Place}
+			pg := publicGig{Date: t.Long(g.Day), Time: at, Place: g.Place}
 			if d, err := time.Parse("2006-01-02", g.Day); err == nil {
-				pg.Day, pg.Month, pg.Weekday = strconv.Itoa(d.Day()), nlMon[d.Month()-1], nlDays[d.Weekday()]
+				pg.Day, pg.Month, pg.Weekday = strconv.Itoa(d.Day()), t.MonthShort(g.Day), t.Weekday(g.Day)
 			}
 			v.Gigs = append(v.Gigs, pg)
 		}
 	}
 	if p.Public.Takes && s.recDir != "" {
 		takes, _ := s.st.PageTakes(ctx, ws, false)
-		for _, t := range takes {
-			if t.Public {
-				pt := publicTake{Name: t.Name, Date: nlDate(t.Day), Src: s.takeURL(p.Public.Slug, ws, t.ID), Length: clock(t.Duration)}
-				if _, rec, err := s.st.PageTake(ctx, ws, t.ID); err == nil {
+		for _, tk := range takes {
+			if tk.Public {
+				pt := publicTake{Name: tk.Name, Date: t.Long(tk.Day), Src: s.takeURL(p.Public.Slug, ws, tk.ID), Length: clock(tk.Duration)}
+				if _, rec, err := s.st.PageTake(ctx, ws, tk.ID); err == nil {
 					pt.Bars = takeWave(rec.Peaks)
 				}
 				v.Takes = append(v.Takes, pt)
@@ -326,7 +328,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	v.Upcoming = s.publicUpcoming(ctx, ws, p.Public.Slug)
 	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
 		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
-		rel := publicRel{Title: x.Title, Date: nlDate(x.Day), Href: href}
+		rel := publicRel{Title: x.Title, Date: t.Long(x.Day), Href: href}
 		if s.recDir != "" || c.video.ID != 0 {
 			rel.Audio = s.relURL(p.Public.Slug, ws, x.ID, "a")
 		}
@@ -339,7 +341,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	names, _ := s.st.PublicNames(ctx, ws)
 	for _, x := range s.publicPosts(ctx, ws, publicPostsOnPage, true) { // public posts (publicpost.go)
-		v.Posts = append(v.Posts, publicPostLine{Author: postAuthor(x, b.Name, names), Date: nlDate(msDay(x.At)), Text: clipRunes(x.Body, 280),
+		v.Posts = append(v.Posts, publicPostLine{Author: postAuthor(x, b.Name, names), Date: t.Long(msDay(x.At)), Text: clipRunes(x.Body, 280),
 			Href: "/p/" + p.Public.Slug + "/bericht/" + strconv.FormatInt(x.ID, 10)})
 	}
 	for _, n := range names {
@@ -365,11 +367,14 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	// A chat app's large card: made from the photo or logo (bandcard.go).
 	v.Image = v.URL + "/og.jpg?v=" + bandCardKey(p.Public.Logo, b.Photo, b.Logo)
 	v.Agenda = s.publicAgendaOn(r)
-	v.Door = s.publicDoor(r, "")
+	v.Door = s.publicDoor(r, "", t)
 	// An organiser can ask for an evening through a mediator (/avond) only
 	// while the server has one; otherwise Vraag het de band is the door (E59).
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
 	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
+	if v.Image == "" {
+		v.Image = base + "/brand/icon-512.png"
+	}
 	v.Desc = v.Bio
 	if v.Desc == "" {
 		parts := []string{v.Name}
@@ -397,7 +402,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	w.WriteHeader(status)
-	if err := publicTmpl.Execute(w, v); err != nil {
+	if err := publicTmpl.Execute(w, t, v); err != nil {
 		serverErr(w, err)
 	}
 }
@@ -448,12 +453,12 @@ func (s *server) publicLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !p.Public.Logo {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	mime, b, v, err := s.st.BandLogo(r.Context(), ws)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	serveImage(w, r, mime, b, v)
@@ -466,12 +471,12 @@ func (s *server) publicPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !p.Public.Logo {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	mime, b, v, err := s.st.BandPhoto(r.Context(), ws)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	serveImage(w, r, mime, b, v)
@@ -485,12 +490,12 @@ func (s *server) publicMemberPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	mime, b, v, err := s.st.PublicPhoto(r.Context(), ws, id)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")
@@ -507,12 +512,12 @@ func (s *server) publicTake(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("t")
 	if err != nil || err2 != nil || exp < time.Now().Unix() || !p.Public.Takes || s.recDir == "" ||
 		!hmac.Equal([]byte(tok), []byte(s.takeToken(ws, id, exp))) {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	t, rec, err := s.st.PageTake(r.Context(), ws, id)
 	if err != nil || !t.Public { // revoked, unpublished or not own work: gone at once
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")

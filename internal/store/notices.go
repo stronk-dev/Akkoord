@@ -59,15 +59,15 @@ type Notice struct {
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
 	// A moved event (kind event, what moved): where it is now, read from the
 	// event itself, so the bell, push and mail say the new day, time and place.
-	NewDay   string `json:"new_day,omitempty"`
-	NewPart  string `json:"new_part,omitempty"`
-	NewStart string `json:"new_start,omitempty"`
-	NewPlace string `json:"new_place,omitempty"`
-	Post       int64    `json:"post,omitempty"`       // scene notices of the prikbord: the post
-	PlanLabel  string   `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
-	Page       string   `json:"page,omitempty"`       // release: the release's page
-	Plein      int64    `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
-	PleinTitle string   `json:"plein_title,omitempty"`
+	NewDay     string `json:"new_day,omitempty"`
+	NewPart    string `json:"new_part,omitempty"`
+	NewStart   string `json:"new_start,omitempty"`
+	NewPlace   string `json:"new_place,omitempty"`
+	Post       int64  `json:"post,omitempty"`       // scene notices of the prikbord: the post
+	PlanLabel  string `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
+	Page       string `json:"page,omitempty"`       // release: the release's page
+	Plein      int64  `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
+	PleinTitle string `json:"plein_title,omitempty"`
 	// Follow notices (scene-release, scene-post; following.go): the owner
 	// to stop following (a band, or a Muzikantkaart's id) and whether the
 	// person still follows it. The digest: Nieuw van wie je volgt.
