@@ -273,8 +273,8 @@ export interface PrintPerson { id: number; name: string; instrument: string; usu
 export const PRINT_KEYS: (keyof Settings)[] = ['paper', 'margin', 'punch', 'duplex', 'printFoot', 'setIndex', 'maxPages', 'columns', 'textSize',
   'printAllParts', 'hideTabs', 'hideSolos', 'grips', 'capoView', 'sheetReading', 'sheetPart', 'accidentals', 'hNotation', 'lefty', 'lab', 'diaSize', 'instrument', 'chordColor', 'chordBold'];
 let stand: PrintPerson | null = null;
-/** The bandmate a print is rendering for, else null. Anything personal on a sheet
- *  (a member's own ink layer, a private note, E85) checks this and stays off. */
+/** The bandmate a print is rendering for, else null. Anything of the printing
+ *  person's own on a sheet (my ink layer, a private note, E85) checks this and stays off. */
 export const standIn = () => stand;
 /** Their value of a print setting: what they chose, else the default (never mine). */
 export function personSettings(p: PrintPerson): Partial<Settings> {

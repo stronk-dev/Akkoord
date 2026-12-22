@@ -2350,9 +2350,15 @@ together. Neither layout rewrites the song text.
   defaults). The line under it says so, and when they never chose paper, that
   this is the default. Papier previews their sheet and its summary says
   *Voor Henk*; the set's running order says it too. A change in the rows holds
-  for this print only: nobody's account changes. Only the band's pen layer
-  prints, never either person's own layer or notes (§4c *Print*). The set
-  dialog starts at *Mij* every time; Papier keeps the choice until it is
+  for this print only: nobody's account changes. The band's pen layer prints
+  with their own layer (*Mijn laag* is theirs, and the band reads it), never
+  the printing person's layer, another member's or any private note (§4c
+  *Print*). When the set belongs to a gig (the event the set page was opened
+  from, else a gig on the set's date linked to it), the running order carries
+  the gig's times, "charts plus times": load-in, soundcheck, doors, each set
+  and break computed from the set start as on the draaiboek, the end and the
+  curfew, in the reader's locale; without a gig or offline it prints without
+  them, for me and for a bandmate alike. The set dialog starts at *Mij* every time; Papier keeps the choice until it is
   changed or the page reloads. A failed load says so and prints for me.
   Nothing to keep up: everything is read from what the member already set,
   at the moment of printing. Taps from the set: 6 at 1440 (`leider-print-stil-lid`).
@@ -2527,8 +2533,9 @@ The first part (E1) as built. Each change says for whom it is.
   a song not opened on this device (its ink is fetched first; when that fails the
   song prints without). Derived from the saved layers, so nothing to keep up: a
   mark whose line is gone does not print, as on the sheet (E32). Printing for a
-  bandmate (§4b4 (d)) prints only the band layer: no member's own layer, the
-  printing person's or theirs, and no private layer or note (E33, `layerFor`).
+  bandmate (§4b4 (d)) prints the band layer and that bandmate's own layer:
+  never the printing person's layer, another member's, or a private layer or
+  note (E33, `layerFor`).
 - **Dark pages.** On Podium Donker, Amber and Rood, and on the screen sheet in
   the dark theme, each pen colour is drawn in a counterpart that reads at 4.5:1 or
   more on the dark page (in the light's own hues on Amber and Rood), and the

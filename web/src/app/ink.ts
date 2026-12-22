@@ -260,15 +260,16 @@ function overlay(page: HTMLElement): SVGSVGElement {
 }
 /**
  * Who a surface or a print is for (E33). 'me': the layers shown on this device.
- * 'other' (printing for a bandmate): only the band layer, never a member's own
- * layer, mine or theirs. A private layer (E85) plugs in here: it is a member's
- * own, so it never reaches 'other' either.
+ * A member id (printing for that bandmate): the band layer and their own layer
+ * (Mijn laag is theirs, and the band reads it), never the printing person's
+ * layer or anyone else's. A private layer (E85) plugs in here: it is for its
+ * owner's eyes only, so it never reaches a print for someone else.
  */
-export type InkAudience = 'me' | 'other';
+export type InkAudience = 'me' | number;
 const rootAudience = new WeakMap<HTMLElement, InkAudience>();
 /** Does layer l show on a surface for aud? */
 export function layerFor(l: Pick<Layer, 'layer'>, aud: InkAudience): boolean {
-  if (aud === 'other') return l.layer === 0;
+  if (aud !== 'me') return l.layer === 0 || l.layer === aud;
   return !prefs.hidden.includes(l.layer);
 }
 function audienceOf(page: HTMLElement): InkAudience {
@@ -284,7 +285,7 @@ function drawPage(page: HTMLElement, id = songOf(page), aud = audienceOf(page)) 
   }
   const now = performance.now();
   for (const [gid, g] of ghosts) {
-    if (g.song !== id || songOf(page) !== id || (g.layer != null && !layerFor({ layer: g.layer }, aud)) || (g.layer == null && aud === 'other')) continue;
+    if (g.song !== id || songOf(page) !== id || (g.layer != null && !layerFor({ layer: g.layer }, aud)) || (g.layer == null && aud !== 'me')) continue;
     const a = anchorOn(page, g.st);
     if (!a) continue;
     const op = g.layer == null ? Math.max(0, 1 - (now - g.at) / FADE) : 1;
@@ -305,7 +306,7 @@ function redrawAll() {
   drawBar();
 }
 
-/** Call after (re)rendering pages into root. id: the band song shown, or null. aud: who the surface is for (the paper preview for a bandmate: 'other'). */
+/** Call after (re)rendering pages into root. id: the band song shown, or null. aud: who the surface is for (the paper preview for a bandmate: their member id). */
 export function inkAttach(root: HTMLElement, id: number | null, aud: InkAudience = 'me') {
   roots.add(root); rootSong.set(root, id); rootAudience.set(root, aud);
   // A rerender of the other surface (the song page behind Podium) leaves the pen bar on the one in use.

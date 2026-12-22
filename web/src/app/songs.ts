@@ -5,6 +5,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { t as tr, tn, locale } from './i18n.ts';
+import { plan as setPlan, dayLines, localClock } from './settimes.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Section, type Song } from '../song/parse.ts';
 import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
 import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
@@ -664,7 +665,7 @@ function render() {
   }));
   if (fit === 'page' && n > 1) box.append(pageNav(n));
   box.scrollTop = fit === 'width' ? top : 0;
-  inkAttach(box, cur?.kind === 'band' ? cur.id : null, who ? 'other' : 'me');
+  inkAttach(box, cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
   layShown = { pages: f.pages, columns: f.columns, font: f.font, paper: true };
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (who) w.push(`<b>${esc(tr('chart.printForCover', { name: who.name }))}</b>`);
@@ -806,7 +807,7 @@ function drawLayPrefs() {
 // capo (their own view; in a set the gig's key with their capo) and their paper
 // (their account's print settings, else the defaults) apply. A change in the
 // rows holds for this print only: another person's settings are never written.
-// Only the band's ink prints (ink.ts layerFor 'other').
+// The band's ink and their own layer print, never mine (ink.ts layerFor).
 /** Who the Papier tab prints for, and who the set print dialog prints for (null: me). */
 let paperFor: PrintPerson | null = null, setFor: PrintPerson | null = null;
 const whoOf = (root: Element) => root.closest('dialog') ? setFor : paperFor;
@@ -866,9 +867,9 @@ function drawPaperRows(root: HTMLElement) {
   const who = whoOf(root);
   void fillWho(root);
   drawWhoHint(root, who);
-  asPerson(who, () => drawPaperRowsAs(root, !!who));
+  asPerson(who, () => drawPaperRowsAs(root, who));
 }
-function drawPaperRowsAs(root: HTMLElement, other: boolean) {
+function drawPaperRowsAs(root: HTMLElement, who: PrintPerson | null) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-ps]')) {
     const on = String(settings[b.dataset.ps as keyof typeof settings]) === b.dataset.v;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -876,8 +877,8 @@ function drawPaperRowsAs(root: HTMLElement, other: boolean) {
     if (b.dataset.ps === 'hideSolos') { (b as HTMLButtonElement).disabled = settings.hideTabs; b.title = settings.hideTabs ? uiText('uiLiedjes.alleTabsZijnAlVerborgen') : '' }
   }
   for (const b of root.querySelectorAll<HTMLElement>('[data-pink]')) { const on = String(inkPrintOn()) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }
-  // For a bandmate only the band's layer prints.
-  for (const l of root.querySelectorAll<HTMLElement>('[id$="inkPrint"] small')) l.textContent = uiText(other ? 'chart.inkPrintBand' : 'chart.inkPrint');
+  // For a bandmate the band's layer and theirs print.
+  for (const l of root.querySelectorAll<HTMLElement>('[id$="inkPrint"] small')) l.textContent = who ? tr('chart.inkPrintBand', { name: who.name }) : uiText('chart.inkPrint');
   for (const [k, steps] of Object.entries(STEPS)) {
     const v = settings[k as keyof typeof STEPS];
     const out = root.querySelector<HTMLElement>(`[data-pv=${k}]`);
@@ -2880,7 +2881,7 @@ function doPrint() {
     v.paper=true;
     $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, false)).html;
   });
-  inkPrint($('print'), cur?.kind === 'band' ? cur.id : null, who ? 'other' : 'me');
+  inkPrint($('print'), cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
   print();
 }
 /** The bandmate Opmaak → Papier prints the open band song for (shown in its preview), else null. */
@@ -3318,8 +3319,9 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
  * switched off), then every song with its own layout and its gig transpose and
  * capo. Double-sided, every song starts on a new sheet (a blank back fills in),
  * so songs can be moved in the binder, and the punched side follows the sheet.
+ * gig: the gig the set is for; its times (draaiboek) go on the running order.
  */
-export async function printSet(name: string, sub: string, entries: SetEntry[], set?: number) {
+export async function printSet(name: string, sub: string, entries: SetEntry[], set?: number, gig?: GigTimes | null) {
   // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
   // Voor wie starts at me every time (E33).
   setFor = null;
@@ -3334,14 +3336,29 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
   // The band's paper for me (the gig's key and capo); for a bandmate the gig's
   // key with their own capo, their part and their paper.
   const box = $('print'), inked = new Map<number, HTMLElement[]>();
-  asPerson(who, () => setPages(box, inked, name, sub, entries, songs, who));
+  asPerson(who, () => setPages(box, inked, name, sub, entries, songs, who, gig ?? null));
   render(); // back to this device's open song (tuning etc.)
   asPerson(who, usePaperRule); // their paper size
-  await inkPrintSongs(box, inked, who ? 'other' : 'me');
+  await inkPrintSongs(box, inked, who ? who.id : 'me');
   print();
 }
 /** The set's sheets into box (call inside asPerson for a bandmate); inked gets each song's pages. */
-function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: string, sub: string, entries: SetEntry[], songs: Extract<SetEntry, { kind: 'song' }>[], who: PrintPerson | null) {
+/** A gig's times for the set's running order (E33): the event's start and its draaiboek. */
+export interface GigTimes { start?: string; details?: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string } }
+/**
+ * The gig's day on the running order, "charts plus times": arrival, soundcheck,
+ * doors, each set and break from the set start (songs' Duur:, a break's
+ * minutes), the end and the curfew, as on the draaiboek, in the reader's locale.
+ * Empty without a gig or without any time.
+ */
+function coverTimes(gig: GigTimes | null, entries: SetEntry[]): string {
+  if (!gig) return '';
+  const p = setPlan(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration ?? 0 }));
+  const lines = dayLines({ ...gig.details, set_start: gig.details?.set_start || gig.start || undefined }, p.items.length ? p : null);
+  const rows = lines.map(l => [localClock(l.at, locale()), l.what, l.sub ?? ''] as const).filter(([at]) => at);
+  return rows.length ? `<dl class="times">${rows.map(([at, what, sub]) => `<dt>${esc(at)}</dt><dd>${esc(what)}${sub ? ` <span>${esc(sub)}</span>` : ''}</dd>`).join('')}</dl>` : '';
+}
+function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: string, sub: string, entries: SetEntry[], songs: Extract<SetEntry, { kind: 'song' }>[], who: PrintPerson | null, gig: GigTimes | null) {
   const pp = paperPrefs();
   // Their own capo, else the gig's (the cover row says what their pages show).
   const capoAt = (e: Extract<SetEntry, { kind: 'song' }>) => (who && e.id ? who.views.get(e.id)?.capo : undefined) ?? e.capo;
@@ -3360,7 +3377,7 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
       : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>capo ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     const forLine = who ? `<p class="for">${esc(tr('chart.printForCover', { name: who.name }))}</p>` : '';
-    html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}<ol>${rows}</ol></div>`;
+    html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${coverTimes(gig, entries)}<ol>${rows}</ol></div>`;
     if (blankAfter[k++]) html += blank;
   }
   // Each song with its own layout (Opmaak), so every song keeps its own fit.
