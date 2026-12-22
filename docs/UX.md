@@ -465,28 +465,47 @@ lid (R4), anyone in English, German or French (M1), next of kin (M4).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Eerste keer | Tour the workspace, choose roles, save the recovery code, add another way in and install. | Vandaag → *Begin hier* and *Voor jou*. Replay the tour in Ik. |
+| 1. Eerste keer | Take a chapter of the tour (*Rondleiding*), choose roles, save the recovery code, add another way in and install. | Vandaag → *Begin hier* and *Voor jou*; *Rondleiding* in Begin hier and in the footer of Ik, where a paused chapter continues on any device. |
 | 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
 | 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen instellen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
 | 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
 
-**Optional first visit.** A new member or the founder of a new band can
-start *Rondleiding* from the heading of *Begin hier*. The tour uses the
-active band's actual controls and follows the loop: search in Liedjes,
-Meespelen on a visible song, the Werklijst in Oefenen, the new-set button,
-today's date in the calendar and Toevoegen in Opnames (E57). The last
-step says where the tour is again.
-An empty library starts at Liedje toevoegen and skips the playback step.
-Nothing plays, no song or set is created and there is no permission prompt.
-Each step offers *Overslaan*. Finishing or skipping returns to the original
-page, retires the offer on this device for that band member and keeps
-*Rondleiding starten* available in Ik.
+**Optional first visit.** The tour (*Rondleiding*) is a book of short
+chapters of three to five steps (I20). *Rondleiding* in the heading of
+*Begin hier* and in the footer of Ik opens the chapter list: a sheet of full
+height on a phone, a panel of 420 px beside the page on a wide screen. It
+starts with *Verder waar je was* when a chapter is paused, then *Voor jou*,
+the chapters for the person's role and the band's state in a recommended
+order (a founder of an empty band starts with *Zo werkt Akkoord*, a member
+of a full band with *Plannen*), then *Alle hoofdstukken* by domain. Nothing
+is asked up front and nothing starts by itself.
+A chapter stands on the real screens. Each step puts a ring around the real
+control and a card beside it: at the bottom of a phone (at most 45 % of the
+screen, at the top when the ring is in the lower half, never over the ring),
+beside the ring on a wide screen with a strip on top (*Rondleiding ·
+chapter · stap n van m*, dots, *Later verder*). A *kijk* step explains; the
+page behind is inert. A *probeer* step lets the person tap the ringed
+control and offers *Sla over* until they did. A place behind *Meer* on a
+phone is first shown there (the ring on *Meer*, then on the item). A step
+whose control is not on the screen is skipped and not counted. The last
+step offers *Klaar*, *Nu echt: …* (the real action, where a chapter has
+one) and *Volgend hoofdstuk* in the person's order.
+*Later verder*, Esc, the back button or leaving the page keep the chapter
+and step in the account (`/api/me/tour`): the list offers *Verder waar je
+was* on any device. *Klaar* or *Nu echt* marks the chapter done; it keeps
+its tick when done again. Ending in any way returns to the page where the
+chapter began. Nothing plays, no song or set is created and there is no
+permission prompt; the only thing saved is the progress, which is in the
+export of the person's data. A device that finished the earlier six-step
+tour counts chapter 1 as done.
+When nobody maintains a chapter, a step whose control was renamed or
+removed is skipped, never pointed at the wrong control.
 
 **Measured by.**
 
-- **8.1 Eerste keer** · `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
+- **8.1 Eerste keer** · `new-first`, `nieuw-rondleiding`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
   `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
   `new-invite-set`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
@@ -498,7 +517,7 @@ page, retires the offer on this device for that band member and keeps
   `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
-- **8.6 Hulp** · `lid-news`, `lid-report`
+- **8.6 Hulp** · `lid-news`, `lid-report`, `lid-rondleiding`
 
 **Flows.** Every flow's exit by account deletion (*Actief lid* 5,
 *Muzikant in meerdere bands* 3, *Vertrekkend lid* 4), *Onder de 16* (16
