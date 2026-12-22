@@ -2718,12 +2718,18 @@ state and device choices. Security mail and server shutdown remain immediate.
 bell (`store.AccountNotices`, the same audience rules) into
 `{kind, title, body, path, tag}`: the band (or Akkoord) as the title, one
 line in the recipient’s selected language ("Anna noemde je in Algemeen" in Dutch), the in-app path with
-`/b/{band}`. Never lyrics, never message text, never an excerpt; an
-expense's description is the one user-written word in it. A moved date says
-where it is now, read from the event at send time, so a mail or a lock-screen
-line is enough without the planner: "De repetitie van 7 januari is verplaatst
-naar vr 8 januari, 19:30, Oefenhok Noord" (the weekday, the day, the start or
-the day part, and the place; never the note). `GET /api/notices`
+`/b/{band}`. Never lyrics, never message text, never an excerpt. User-written
+words appear in two places only: an expense's description, and the place of a
+moved date. A moved date says where it is now, read from the event at send
+time, so a mail or a lock-screen line is enough without the planner: "De
+repetitie van 7 januari is verplaatst naar vr 8 januari, 19:30, Oefenhok
+Noord" (the weekday, the day, the start or the day part, and the place; never
+the note). The place may appear because it is the one every recipient already
+sees on that date in the planner, and the alert goes only to them; it stays
+out of every other line, and the Weekoverzicht never names places (§10.15).
+The bell says the new day too ("… is verplaatst naar za 14 feb", the weekday,
+day and month in the reader's language), so its list matches the mail without
+opening the date. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
 
 **Direct messages, once per burst** (K50, `store.addDirectNotice`).
@@ -3490,7 +3496,9 @@ open tab and push come first), at most one mail per person per 15 minutes
 older than 12 hours. The
 content is the notice's `Alert` (§10.8: band, a short line, a link), read
 from the person's own notice list at send time, so the audience rules
-apply. Never lyrics or the text of a message. Every such mail carries
+apply. Never lyrics or the text of a message. A moved date's line (subject
+and body) may name the place where it is now, as push does (§10.8); no other
+notice mail names a place, and never a note. Every such mail carries
 `List-Unsubscribe` and `List-Unsubscribe-Post` (RFC 8058) and links to
 switch one kind or all of them off (`/m/u/…`, stateless, bound to the
 account and its current address; it can only switch mail off). Three

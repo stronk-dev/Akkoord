@@ -14,7 +14,8 @@ What bands see in the app is not listed here.
   `/p/{slug}/agenda.ics`, `/uitagenda.ics`) write `DTSTART`/`DTEND` with
   `TZID=Europe/Amsterdam` and a `VTIMEZONE` instead of floating times and
   `DURATION`, and a `URL` back to the date or page. A moved date's push,
-  bell alert and mail say the new day, time and place. No migration.
+  bell alert and mail say the new day, time and place; the bell list says the
+  new day (`socialMsg.movedTo`, from the notice's `new_day`). No migration.
 - Browser test `buiten` checks what a person receives outside the app: link
   previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
   lint), notice mails and their unsubscribe headers, brief and lesson links
