@@ -2372,3 +2372,7 @@ web/src/app/spoor.ts               contrast
 web/src/app/practice.ts            contrast
 web/src/app/judge.ts               contrast
 internal/server/publicagenda.go    contrast
+
+# ---- derived song status (P0-24, DESIGN §4e) ----------------------------------
+internal/store/songstatus.go    played band vandaag songs kiezen repertoire reach
+web/src/app/songstatus.ts       played songs reach

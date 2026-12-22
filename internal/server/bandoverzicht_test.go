@@ -72,7 +72,8 @@ func TestBandOverzicht(t *testing.T) {
 	if r == nil || r.Event.ID != gig.ID || r.Event.SetlistName != "Winter" {
 		t.Fatalf("the gig, not the rehearsal before it: %s", raw)
 	}
-	if s := r.Songs; s == nil || s.Total != 3 || s.Klaar != 1 || s.Oefenen != 1 || s.Uitzoeken != 1 || len(s.Open) != 2 || s.Open[0].Title != "Lantaarn" {
+	// Zomerregen was never set: on the set of a gig to come, it works itself out to Instuderen (oefenen).
+	if s := r.Songs; s == nil || s.Total != 3 || s.Klaar != 1 || s.Oefenen != 2 || s.Uitzoeken != 0 || len(s.Open) != 2 || s.Open[0].Title != "Lantaarn" {
 		t.Fatalf("songs: %s", raw)
 	}
 	if r.Avail != (store.ReadyAvail{Kan: 1, Misschien: 1}) {
