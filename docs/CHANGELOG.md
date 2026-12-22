@@ -12,7 +12,8 @@ What bands see in the app is not listed here.
   address; the band sees a count). Admin use `fans` in Beheer → E-mail (off
   by default). Routes `POST /p/{slug}/volgen`, `/m/volg/{token}`,
   `/m/volg-stop/{token}`; `GET /api/band/page` carries `mail_follow` and
-  `mail_followers`; privacy template token `{{follow}}`. Migration
+  `mail_followers`; the band's switch `public.follow` in Band → Bandpagina
+  ("Fans kunnen ons volgen per e-mail", on by default); privacy template token `{{follow}}`. Migration
   `0201_mail_follows.sql` (number provisional until integration).
 - Browser test `buiten` checks what a person receives outside the app: link
   previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545

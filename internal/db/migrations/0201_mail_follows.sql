@@ -36,3 +36,8 @@ CREATE TABLE mail_follow_items (
   seen_at      INTEGER NOT NULL,
   UNIQUE (workspace_id, item)
 );
+
+-- The band's own switch in Band → Bandpagina, "Fans kunnen ons volgen per
+-- e-mail": on unless a lid switches it off. Off hides the form and stops the
+-- mails; who already follows stays and hears again once it is on.
+ALTER TABLE band_pages ADD COLUMN show_follow INTEGER NOT NULL DEFAULT 1;

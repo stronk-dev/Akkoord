@@ -3535,7 +3535,13 @@ A page switched off or hidden sends nothing. Every follow mail carries
 address; a second POST answers the same. Three refused deliveries in a row stop
 the mails. **The band** sees only a count in Band → Bandpagina (`/band/bandpagina`) (*Volgen per
 e-mail*, `GET /api/band/page` → `mail_follow`, `mail_followers`), never an
-address; the rows are not in any export. Mail off, the use off or
+address; the rows are not in any export. The same block holds the band's own
+switch *Fans kunnen ons volgen per e-mail* (`public.follow`, column
+`band_pages.show_follow`, on by default while the use is on; a save without the
+field keeps the band's choice). Off: no form on the page or its releases, the
+route and the confirm link answer 404, and no follow mail goes; who already
+follows stays (still counted) and, once it is on again, gets what became public
+meanwhile in one mail, like a hidden page. Mail off, the use off or
 `-public-pages=false`: no form and the route is a 404; the addresses stay until
 their owners unsubscribe or the band is deleted. The privacy page carries one
 line while it is on (`{{follow}}`). Nothing needs upkeep: the news is derived

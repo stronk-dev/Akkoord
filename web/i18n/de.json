@@ -12699,5 +12699,7 @@
   "uiBand.volgenPerEMail": "Per E-Mail folgen",
   "uiBand.volgersPerEMail_one": "{n} Person folgt euch per E-Mail.",
   "uiBand.volgersPerEMail_other": "{n} Personen folgen euch per E-Mail.",
-  "uiBand.volgenPerEMailUitleg": "Besucher ohne Konto folgen euch von der öffentlichen Seite oder einer Veröffentlichung aus. Sie bekommen nur bei einer neuen Veröffentlichung oder einem neuen öffentlichen Auftritt eine E-Mail. Ihr seht, wie viele folgen, nie wer."
+  "uiBand.volgenPerEMailUitleg": "Besucher ohne Konto folgen euch von der öffentlichen Seite oder einer Veröffentlichung aus. Sie bekommen nur bei einer neuen Veröffentlichung oder einem neuen öffentlichen Auftritt eine E-Mail. Ihr seht, wie viele folgen, nie wer.",
+  "uiBand.fansKunnenOnsVolgen": "Fans können uns per E-Mail folgen",
+  "uiBand.volgenPerEMailUit": "Aus: Das Formular steht nicht auf eurer Seite und es geht keine E-Mail raus. Wer schon folgt, bleibt und erfährt wieder, was neu ist, sobald es an ist."
 }

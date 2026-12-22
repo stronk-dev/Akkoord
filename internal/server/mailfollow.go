@@ -21,7 +21,10 @@ import (
 // mail per batch of news (new public releases and new public gigs only),
 // RFC 8058 one-click unsubscribe that deletes the address. The band sees a
 // count, never an address. Absent unless the admin switched the use on
-// (Beheer → E-mail → Volgen per e-mail) and the band's public page shows.
+// (Beheer → E-mail → Volgen per e-mail), the band's public page shows and
+// the band keeps "Fans kunnen ons volgen per e-mail" on (Band → Bandpagina,
+// on by default). Switched off by the band: no form, no confirm, no mail;
+// who already follows stays and hears what is new once it is on again.
 //
 //	POST /p/{slug}/volgen[?r={release}]  {address, website (honeypot)}: a confirm mail; the same answer for every address
 //	GET|POST /m/volg/{token}             confirm (GET shows a button; POST acts)
@@ -64,6 +67,11 @@ func languageOf(code string) noticeLanguage {
 	return noticeNL
 }
 
+// bandFollows: does this band let fans follow it by mail now?
+func (s *server) bandFollows(ctx context.Context, p store.BandPage) bool {
+	return p.Public.Follow && s.followOn(ctx)
+}
+
 // followBlock: the form on a public page, in the visitor's language.
 type followBlock struct {
 	Action, Lang  string
@@ -71,8 +79,8 @@ type followBlock struct {
 	L             map[string]string
 }
 
-func (s *server) mailFollowBlock(r *http.Request, band, action string) *followBlock {
-	if !s.followOn(r.Context()) {
+func (s *server) mailFollowBlock(r *http.Request, p store.BandPage, band, action string) *followBlock {
+	if !s.bandFollows(r.Context(), p) {
 		return nil
 	}
 	l := visitorLanguage(r)
@@ -117,7 +125,7 @@ func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.followOn(ctx) {
+	if !s.bandFollows(ctx, p) {
 		notFoundPage(w)
 		return
 	}
@@ -188,7 +196,7 @@ func (s *server) followConfirmPage(w http.ResponseWriter, r *http.Request) {
 	l := visitorLanguage(r)
 	ws := s.st.MailFollowPending(r.Context(), r.PathValue("token"))
 	b, err := s.st.Band(r.Context(), ws)
-	if ws == 0 || err != nil || !s.followOn(r.Context()) {
+	if ws == 0 || err != nil || !s.bandFollowsByID(r.Context(), ws) {
 		renderMailPage(w, 404, followExpired(l))
 		return
 	}
@@ -210,7 +218,7 @@ func (s *server) followConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := r.PathValue("token")
 	ws := s.st.MailFollowPending(ctx, tok)
-	if ws == 0 {
+	if ws == 0 || !s.bandFollowsByID(ctx, ws) {
 		renderMailPage(w, 404, followExpired(l))
 		return
 	}
@@ -225,6 +233,11 @@ func (s *server) followConfirm(w http.ResponseWriter, r *http.Request) {
 		d.Link, d.LinkText = "/p/"+p.Public.Slug, b.Name
 	}
 	renderMailPage(w, 200, d)
+}
+
+func (s *server) bandFollowsByID(ctx context.Context, ws int64) bool {
+	p, err := s.st.BandPageOf(ctx, ws)
+	return err == nil && s.bandFollows(ctx, p)
 }
 
 // followStopLink: /m/volg-stop/{id36}.{mac}, bound to the follower and
@@ -348,6 +361,9 @@ func (m *mailer) follows(ctx context.Context, st mailSettings) {
 		return
 	}
 	for _, ws := range bands {
+		if !m.s.bandFollowsByID(ctx, ws) {
+			continue // the band switched it off: nothing goes, nothing is lost
+		}
 		news, p, ok := m.s.seeFollowItems(ctx, ws)
 		if !ok {
 			continue // the page is off or hidden: nothing goes, nothing is lost

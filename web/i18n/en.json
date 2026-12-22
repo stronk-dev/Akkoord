@@ -12699,5 +12699,7 @@
   "uiBand.volgenPerEMail": "Follow by email",
   "uiBand.volgersPerEMail_one": "{n} person follows you by email.",
   "uiBand.volgersPerEMail_other": "{n} people follow you by email.",
-  "uiBand.volgenPerEMailUitleg": "Visitors without an account follow you from the public page or a release. They only get email about a new release or a new public gig. You see how many people follow, never who."
+  "uiBand.volgenPerEMailUitleg": "Visitors without an account follow you from the public page or a release. They only get email about a new release or a new public gig. You see how many people follow, never who.",
+  "uiBand.fansKunnenOnsVolgen": "Fans can follow us by email",
+  "uiBand.volgenPerEMailUit": "Off: the form is not on your page and no email goes out. Whoever already follows stays and hears what is new once it is on again."
 }

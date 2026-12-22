@@ -180,6 +180,11 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 			req.Public.Ask = cur.Public.Ask
 		}
 	}
+	if _, ok := has.Public["follow"]; !ok { // nor does one from before Volgen per e-mail
+		if cur, err := s.st.BandPageOf(r.Context(), m.Workspace.ID); err == nil {
+			req.Public.Follow = cur.Public.Follow
+		}
+	}
 	if req.Region != "" && regionName(req.Region) == "" {
 		writeErr(w, http.StatusBadRequest, "unknown region")
 		return

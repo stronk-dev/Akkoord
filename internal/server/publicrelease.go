@@ -333,7 +333,7 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.releasePlayer(w, r, c, &v, p.Public.Ask)
 	if c.x.Account == 0 {
-		if v.Follow = s.mailFollowBlock(r, v.Band, "/p/"+v.Slug+"/volgen?r="+strconv.FormatInt(c.x.ID, 10)); v.Follow != nil {
+		if v.Follow = s.mailFollowBlock(r, p, v.Band, "/p/"+v.Slug+"/volgen?r="+strconv.FormatInt(c.x.ID, 10)); v.Follow != nil {
 			h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "form-action 'none'", "form-action 'self'", 1))
 		}
 	}

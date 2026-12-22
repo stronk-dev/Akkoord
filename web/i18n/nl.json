@@ -12699,5 +12699,7 @@
   "uiBand.volgenPerEMail": "Volgen per e-mail",
   "uiBand.volgersPerEMail_one": "{n} persoon volgt jullie per e-mail.",
   "uiBand.volgersPerEMail_other": "{n} mensen volgen jullie per e-mail.",
-  "uiBand.volgenPerEMailUitleg": "Bezoekers zonder account volgen jullie vanaf de openbare pagina of een release. Ze krijgen alleen mail bij een nieuwe release of een nieuw openbaar optreden. Jullie zien hoeveel mensen volgen, nooit wie."
+  "uiBand.volgenPerEMailUitleg": "Bezoekers zonder account volgen jullie vanaf de openbare pagina of een release. Ze krijgen alleen mail bij een nieuwe release of een nieuw openbaar optreden. Jullie zien hoeveel mensen volgen, nooit wie.",
+  "uiBand.fansKunnenOnsVolgen": "Fans kunnen ons volgen per e-mail",
+  "uiBand.volgenPerEMailUit": "Uit: het formulier staat niet op jullie pagina en er gaat geen mail. Wie al volgt, blijft staan en hoort weer wat nieuw is zodra het aan staat."
 }

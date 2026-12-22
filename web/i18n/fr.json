@@ -12770,5 +12770,7 @@
   "uiBand.volgersPerEMail_one": "{n} personne vous suit par e-mail.",
   "uiBand.volgersPerEMail_other": "{n} personnes vous suivent par e-mail.",
   "uiBand.volgersPerEMail_many": "{n} personnes vous suivent par e-mail.",
-  "uiBand.volgenPerEMailUitleg": "Les visiteurs sans compte vous suivent depuis la page publique ou une sortie. Ils ne reçoivent un e-mail que pour une nouvelle sortie ou un nouveau concert public. Vous voyez combien de personnes suivent, jamais qui."
+  "uiBand.volgenPerEMailUitleg": "Les visiteurs sans compte vous suivent depuis la page publique ou une sortie. Ils ne reçoivent un e-mail que pour une nouvelle sortie ou un nouveau concert public. Vous voyez combien de personnes suivent, jamais qui.",
+  "uiBand.fansKunnenOnsVolgen": "Les fans peuvent nous suivre par e-mail",
+  "uiBand.volgenPerEMailUit": "Désactivé : le formulaire n’est pas sur votre page et aucun e-mail ne part. Qui suit déjà reste et apprend à nouveau les nouveautés dès que c’est réactivé."
 }

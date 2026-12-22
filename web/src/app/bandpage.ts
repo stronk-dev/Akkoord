@@ -29,7 +29,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
-interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean }
+interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean; follow?: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { audience?: string; event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
 interface Take { studio?:boolean; master?:boolean; song?: number; live?: boolean; duration?: number; id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
@@ -351,13 +351,16 @@ function askBlock(d: Doc) {
     <p class="bpnote">${uiText('uiBand.eenFormulierOpDeOpenbare')} <a href="/overleg">${uiText('uiBand.algemeen')}</a>${uiText('uiBand.erStaatGeenEMailadres')}</p></section>`;
 }
 
-/** Volgen per e-mail: how many follow the band by mail, never who (the server sends only a count). */
+/** Volgen per e-mail: the band's own switch ("Fans kunnen ons volgen per
+ * e-mail", on by default) and how many follow, never who (the server sends
+ * only a count). Off: no form, no mail; who follows stays. */
 function followBlock(d: Doc) {
   if (!d.public_allowed || !d.page.public.on || !d.mail_follow) return '';
-  const n = d.mail_followers ?? 0;
-  return `<section class="bpblk wide" id="bpFollowBlk" aria-labelledby="bpFollowH">
-    <div class="bpbh"><h4 id="bpFollowH">${icon('bell')} ${uiText('uiBand.volgenPerEMail')}</h4></div>
-    <p class="bpnote"><b data-follow-count="${n}">${esc(tn('uiBand.volgersPerEMail', n, { n }))}</b> ${uiText('uiBand.volgenPerEMailUitleg')}</p></section>`;
+  const n = d.mail_followers ?? 0, on = d.page.public.follow !== false;
+  return `<section class="bpblk wide${offFor('follow') ? ' bpoff' : ''}" id="bpFollowBlk" aria-labelledby="bpFollowH">
+    <div class="bpbh"><h4 id="bpFollowH">${icon('bell')} ${uiText('uiBand.volgenPerEMail')}</h4>${vis('follow', uiText('uiBand.fansKunnenOnsVolgen'))}</div>
+    <p class="bpnote"><b data-follow-count="${n}">${esc(tn('uiBand.volgersPerEMail', n, { n }))}</b> ${uiText('uiBand.volgenPerEMailUitleg')}</p>
+    ${on ? '' : `<p class="bpnote" data-follow-off>${uiText('uiBand.volgenPerEMailUit')}</p>`}</section>`;
 }
 
 function publicPane(d: Doc) {

@@ -348,7 +348,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	v.Agenda = s.publicAgendaOn(r)
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
-	v.Follow = s.mailFollowBlock(r, b.Name, "/p/"+p.Public.Slug+"/volgen")
+	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
 	}
