@@ -120,7 +120,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.
 	q("spotify", `SELECT scopes, linked_at, expires_at, ended_at, refresh_ct IS NOT NULL AS linked FROM provider_links WHERE account_id = ? AND provider = 'spotify'`, acct)
-	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
+	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at, shared_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
 	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
 	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
 		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
