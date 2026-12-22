@@ -228,12 +228,17 @@ try {
     check(await p.until(`return stageQ.textContent.startsWith('2/4')&&!plAudio.paused&&plAudio.currentTime>.1&&plAudio.currentSrc.includes('/recordings/${recs[1]}')`,4000),
       'and then plays, without a tap at '+w);
     check(await p.until("return stage.querySelector('.ak-now')?.dataset.seq==='0'"),'the sheet marks the song\'s first section with the music at '+w);
-    // The third song's recording is still loading when its turn comes (held at the network).
-    await p.send('Fetch.enable',{patterns:[{urlPattern:`*/api/recordings/${recs[2]}/*`}]});
+    // The third song's recording is still loading when its turn comes: its
+    // element gets no source yet, as on a slow connection (readyState 0).
+    // (CDP Fetch cannot hold it: the service worker makes the request.)
+    await p.ev(`const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
+      Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable:true,get(){return d.get.call(this)},
+        set(v){if(!String(v).includes('/recordings/${recs[2]}/'))d.set.call(this,v)}});
+      window.__release=()=>Object.defineProperty(HTMLMediaElement.prototype,'src',d)`);
     const late=await p.until("return stageQ.textContent.startsWith('3/4')&&!stageBar.hidden&&!!stage.querySelector('.ak-now')&&toast.textContent.includes('nog niet klaar')&&toast.textContent",22000);
     check(!!late,'a recording that is not ready says so and the sheet runs on its own clock at '+w,await p.ev('return window.__door.slice().reverse().join(" ")'));
     check(await p.ev("const a=document.querySelector('#plAudio');return !a||a.paused"),'the late recording does not start in the middle of the song at '+w);
-    await p.send('Fetch.disable');
+    await p.ev('window.__release()');
     // The fourth song has no recording or link: it says so and goes on.
     const none=await p.until("return stageQ.textContent.startsWith('4/4')&&!stageBar.hidden&&!!stage.querySelector('.ak-now')&&toast.textContent.includes('Geen opname of link')&&toast.textContent",22000);
     check(!!none,'a song without music says so and the sheet goes on at '+w,await p.ev('return window.__door.slice().reverse().join(" ")'));
