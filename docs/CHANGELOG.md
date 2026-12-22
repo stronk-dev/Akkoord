@@ -44,6 +44,7 @@ What bands see in the app is not listed here.
   line with the code, a state volume, an optional granted folder and the CUDA
   image for a GPU host, and the download, checkout and join-file routes under
   *Zonder Docker* (deploy/machine/README.md).
+- While a Spotify track plays (embed, SDK or Connect) the sheet no longer follows it by itself: no lit section, no stage page turn, no Meezingen; the dock says so (`#dkNoFollow`). Own recordings and YouTube keep following (DESIGN §7.0b).
 - Faster full verify (test tooling): `make test-go GO_SHARDS=N` runs `./internal/server` as N parallel test processes beside the other packages (`test/goshard.sh`: every listed test exactly once, counts checked); the wide remote slot uses 20 and runs `go vet` alongside. `INTEGRATOR=1` lets an integrator's `make e2e-remote` selection take the wide slot when it is free, else a small slot.
 - Update from Beheer on one box: `akkoord updater`, an optional Compose
   service with the Docker socket and the data volume (commented out in
