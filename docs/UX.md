@@ -6572,7 +6572,8 @@ on **Alleen ik**.
   *Aanwijzen* stays a band gesture.
 - *Print.* With *Pen* on in Papier or the set print dialog, my own paper
   carries my private strokes and my own kanttekeningen, written out beside
-  their lines (the Pen row reads *de lagen die je toont en je eigen
+  their lines, or below a line that runs to the edge, never over its chords
+  or words (the Pen row reads *de lagen die je toont en je eigen
   kanttekeningen*). A print for someone else carries the band's ink and
   their own *Mijn laag* (E33), never anyone's private strokes or own
   kanttekeningen.

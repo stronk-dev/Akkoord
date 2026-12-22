@@ -206,7 +206,10 @@ readers.
 - **Paper (leader, 22 Dec 2026).** With Meeprinten (*Pen* in Papier and the
   set print dialog) on, my own paper carries my private strokes and my own
   kanttekeningen, written out beside their lines (in the band's margin when
-  it is free, else just past the line's text; `ownPrint` in
+  it is free, else past the words of the lines it covers; when the line runs
+  to the edge, right below it or in the nearest free space below, above only
+  when the page has none below; never over chords or words, and left off a
+  sheet with no room at all; `ownPrint` and `paperSpot` in
   `web/src/app/ownmargin.ts`), honouring *Eigen kanttekeningen tonen*. A
   print for someone else (Voor wie, E33) never carries either: `ink.ts`
   `layerFor(l, member)` passes only the band layer and that bandmate's own
