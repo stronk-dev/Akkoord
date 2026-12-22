@@ -42,7 +42,7 @@ type fakeSpotify struct {
 	limited   int  // the next n Web API calls answer 429 with Retry-After: 1
 	quota     bool // 429 QUOTA_EXCEEDED
 	noPremium bool // player commands answer 403 PREMIUM_REQUIRED
-	broken    int  // the next n Web API calls answer 503 (e2e: ?cmd=broken&n=)
+	broken    int  // the next n Web API calls answer 500 (e2e: ?cmd=broken&n=); a 503 would hold the host a minute
 	// The profile flag, as Spotify has been seen to handle it: a new
 	// playlist comes out `public: true` despite `public: false`
 	// (forcePublic), Change Playlist Details answers 200 but leaves it on
@@ -203,7 +203,7 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.broken > 0 {
 		f.broken--
-		fakeJSON(w, 503, map[string]any{"error": map[string]any{"status": 503, "message": "Service unavailable"}})
+		fakeJSON(w, 500, map[string]any{"error": map[string]any{"status": 500, "message": "Server error"}})
 		return
 	}
 	if f.quota {
