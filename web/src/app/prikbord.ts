@@ -19,7 +19,8 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician } from './core.ts';
+import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician, suggestedInstruments } from './core.ts';
+import { listOf } from './quorum.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
@@ -627,6 +628,11 @@ async function submit(e: SubmitEvent, main: HTMLElement) {
 
 // ---------- the form ----------
 
+/** The board's words for what someone plays ("bas" on a card is "basgitaar" on the board). */
+function boardWords(words: readonly string[], list: string[]): string[] {
+  return [...new Set(words.flatMap(w => listOf(w, list).slice(0, 1)))].slice(0, 6);
+}
+
 async function showForm(main: HTMLElement, id: number) {
   const [b, page] = await Promise.all([lastBoard ? Promise.resolve({ ok: true, status: 200, j: lastBoard }) : api<Board>('GET', '/api/prikbord'), id ? api<Page>('GET', `/api/prikbord/${id}`) : Promise.resolve(null), loadRegions()]);
   if (!b.ok) { main.innerHTML = `<p>${uiText('uiScene.hetPrikbordIsErVoor')}</p>`; return }
@@ -658,10 +664,16 @@ async function showForm(main: HTMLElement, id: number) {
       const me = await api<{card: {instruments: string[]; genres: string[]; region: string}}>('GET', '/api/me/muzikantkaart');
       if (!main.isConnected || section() !== area) return;
       if (me.ok && me.j.card) {
-        v.instruments = (me.j.card.instruments || []).filter(i => board.instruments.includes(i)).slice(0,6);
+        v.instruments = boardWords(me.j.card.instruments || [], board.instruments);
         v.genres = (me.j.card.genres || []).slice(0,6);
         v.region = me.j.card.region;
       }
+    }
+    // Beschikbaar asks "Wat speel je": start from the one answer (the card, else the usual
+    // roles), ticked in sight; nothing is placed until Plaatsen (P0-30).
+    if (kind === 'beschikbaar' && !v.instruments?.length) {
+      const card = app.me?.card_instruments ?? [];
+      v.instruments = boardWords(card.length ? card : suggestedInstruments(), board.instruments);
     }
   }
   const draw = () => {

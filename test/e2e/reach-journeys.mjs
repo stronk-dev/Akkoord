@@ -707,6 +707,9 @@ export const JOURNEYS = c => {
     // J57: a sax player sets the instrument once, from the one list grouped by family (per band; a new band starts from it).
     J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument', act: true,
       steps: inst('muziek', 'f-instrument'), goal: '.ikinst select[name=instrument]' }),
+    // P0-30, asked once: the grips follow the fixed role; the row says so, a choice for this band can be dropped again.
+    J('lid-instrument-follows', 'lid', 'rare', 'phone', 'Which instrument do my grips follow, and back to what I play', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument (volgt je vaste rol)',
+      steps: inst('muziek', 'f-instrument'), goal: '#ikInstLine' }),
     J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Dit apparaat → Weergave → Thema', act: true,
       steps: inst('weergave'), goal: '[data-row="f-theme"] [data-set=theme][data-v=dark]' }),
     J('lid-lefty', 'lid', 'rare', 'phone', 'Switch to left-handed grips', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Ik als muzikant → Grepen en akkoorden → Hand', act: true,
@@ -1620,8 +1623,8 @@ export const JOURNEYS = c => {
       // In no band Ik keeps its tab in the slim bar.
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '#mkOn' }),
     J('nob-channel', 'zonderband', 'monthly', 'phone', 'Write an update for my listeners and choose who can read it', {
-      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Muzikantkaart → Mijn kanaal → Bericht plaatsen', act: true,
-      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]],
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Muzikantkaart → Eigen werk → Mijn berichten → Bericht plaatsen (P0-30: the card by moment)', act: true,
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart'), tap('#mkTabs [data-mktab=eigenwerk]')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart'), tap('#mkTabs [data-mktab=eigenwerk]')]],
       goal: '#mkChannel #mkCompose:has(select[name=audience]) textarea[name=body]' }),
     J('nob-card-delete', 'zonderband', 'rare', 'desk', 'Tidy up: delete my Muzikantkaart but keep my own recordings (K14)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Muzikantkaart → Kaart verwijderen… (the dialog names what goes; the own recordings stay)', act: true,
       // In no band Ik keeps its tab in the slim bar.

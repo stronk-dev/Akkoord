@@ -40,6 +40,7 @@ try{
   check(await visible(host,'#mkOn:not(:checked)'),'card starts private');
   await host.ev(`const f=document.querySelector('#mkForm');f.name.value='Avondlicht';f.instruments.value='zang';f.dispatchEvent(new Event('input'))`);
   await host.click('#mkOn');await host.click('#mkForm .pri');
+  await host.click('#mkTabs [data-mktab=eigenwerk]');
   check(await visible(host,'#mkPublic')&&!await host.ev(`return !!document.querySelector('#mkLive button')?.offsetWidth`),'no start control without live service');
   const card=(await call(host,'GET','/api/me/muzikantkaart')).j.card;
   const band=(await call(host,'GET','/api/me')).j.workspace.id;
@@ -94,7 +95,7 @@ try{
   check(!(await call(fan,'GET','/api/muzikanten/'+card.id)).j.videos?.length,'archiving never publishes the video');
 
   await host.size(1440,960);await member.size(1440,960);
-  await host.go('/ik/muzikantkaart');
+  await host.go('/ik/muzikantkaart#eigenwerk');
   check(await visible(host,`#mkVideos [data-video-id="${video.id}"]`)&&await visible(host,'#mkLive button'),'1440: the card has the recording and a new start control');
   await host.click('#mkLive button');await visible(host,'.bc [data-start]:enabled');
   const restricted=await host.ev(`return document.querySelector('.bc [name=audience] option[value=public]').disabled`);
@@ -127,7 +128,7 @@ try{
   await fan.size(390,844);
   await plain(fan,mpage);
   check(await fan.ev(`return !document.querySelector('nav.live,#eerderlive')`),'nothing public live: no live block on the musician page');
-  await host.go('/ik/muzikantkaart');await visible(host,'#mkLive button');
+  await host.go('/ik/muzikantkaart#eigenwerk');await visible(host,'#mkLive button');
   await host.click('#mkLive button');await visible(host,'.bc [data-start]:enabled');
   await choose(host,'audience','public');
   check(await visible(host,'.bc [name=rights]')&&await visible(host,'.bc [data-start]:disabled'),'no public performance before the rights tick');

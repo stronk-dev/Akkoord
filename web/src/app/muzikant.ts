@@ -15,7 +15,7 @@ import { bindDemo } from './demo.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
+import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments, setBandInstrument } from './core.ts';
 import { icon } from './icons.ts';
 import { firstStep } from './firststep.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
@@ -57,6 +57,12 @@ const dots = (s: string) => {
 };
 
 const MK_CSS = `
+.mktabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:560px;overflow:visible;mask-image:none;-webkit-mask-image:none;margin-bottom:4px}
+.mktabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
+.mkmoment{display:grid;gap:14px;min-width:0}.mkmoment[hidden]{display:none}
+.mkasked{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.mkasked a,.mkownoff a{min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text);font-weight:600}
+@media (max-width:700px){.mktabs{gap:6px;border:0}.mktabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}.mktabs a.on{border-color:currentColor;background:var(--card)}}
 #mkSuggest button{min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere}
 .mkcard .mkname{color:inherit;text-decoration:none}.mkcard a.mkname:hover{text-decoration:underline}
 .mkchips span{display:inline-flex;align-items:center;gap:6px}
@@ -358,12 +364,28 @@ export async function showCardEditor() {
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
   const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
+  // By moment (P0-30, UX domain 5): Gevonden worden (the card, the invallerlijst, the songs I
+  // know, my Prikbord posts) and Eigen werk (live, releases, posts, videos). Gevraagd worden
+  // has its own place, Scene → Voor jou; this page only points there while a question waits.
+  const moment = momentOf(location.hash);
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
+    <p class="mkasked" id="mkAsked" hidden></p>
+    <nav class="tabs mktabs" id="mkTabs" aria-label="${esc(tx('firstcard.moments'))}">
+      ${MOMENTS.map(([id, key, ic]) => `<a href="/ik/muzikantkaart#${id}" data-mktab="${id}"${id === moment ? ' class="on" aria-current="page"' : ''}>${icon(ic)} ${tx(key)}</a>`).join('')}
+    </nav>
+    <div class="mkmoment" data-moment="eigenwerk"${moment === 'eigenwerk' ? '' : ' hidden'}>
+    <p class="small">${tx('firstcard.ownIntro')}</p>
     <div class="row">
       <button type="button" class="pri" data-demo>${icon('send')} ${tx('rs.start')}</button>
       <a class="btn" id="mkReleases" href="/ik/opnames#releases">${tx('publish.myReleases')}</a>
     </div>
-    <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
+    <p class="small mkownoff" id="mkOwnOff"${c.on ? ' hidden' : ''}>${tx('firstcard.ownOff')} <a href="/ik/muzikantkaart#gevonden" data-mktab="gevonden">${tx('firstcard.momentFound')} ›</a></p>
+    <span id="mkLive" hidden></span>
+    <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
+    <section id="mkVideos"></section>
+    </div>
+    <div class="mkmoment" data-moment="gevonden"${moment === 'gevonden' ? '' : ' hidden'}>
+    <p class="small">${tx('firstcard.intro')}</p>
     <div class="mplayout"><div>${!c.on && publish ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
@@ -393,13 +415,14 @@ export async function showCardEditor() {
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} ${tx('firstcard.removeCard')}</button> ${tx('firstcard.keep')}</p>` : ''}
     </div><div class="mkresult">
       <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
-      <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
     </div></div>
-    <section id="mkVideos"></section>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
-    <section id="mkPrikbord" class="mkprik" hidden></section>`;
+    <section id="mkPrikbord" class="mkprik" hidden></section>
+    </div>`;
   bindDemo(el);
+  wireMoments(el);
+  void askedLine($('mkAsked'));
   void publishPanel($('mkChannel'), c.on);
   mountCardLive($('mkLive'),true,undefined,c.on);
   mountVideos($('mkVideos'), 'card');
@@ -533,12 +556,46 @@ export async function showCardEditor() {
     if (account !== app.me?.account) return;
     toast(s.ok ? (body.on ? tx('firstcard.on') : tx('firstcard.off')) : tx('firstsub.saveFailed'), 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
+    if (s.ok && app.me) { app.me.card_instruments = insts; setBandInstrument(app.me.instrument ?? '') } // no band: the grips follow the card (P0-30)
     if (s.ok && body.on && publish && location.hash === publish[0] && !el.hidden) {
       nav('/ik/opnames' + (publish[2] ? '#' + (publish[1] || 'upload-') + publish[2] : '#releases'));
       return;
     }
+    if (s.ok) $('mkOwnOff').hidden = body.on;
     if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord'), body.on); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
+}
+
+// ---------- the card's moments (P0-30) ----------
+type Moment = 'gevonden' | 'eigenwerk';
+const MOMENTS: [Moment, string, string][] = [['gevonden', 'firstcard.momentFound', 'search'], ['eigenwerk', 'firstcard.momentOwn', 'upload']];
+/** The moment an address opens: Eigen werk for its own anchors (posts, the channel, videos), else Gevonden worden. */
+export function momentOf(hash: string): Moment {
+  return /^#(eigenwerk|mkPosts|mkChannel|mkVideos|mkLive)/.test(hash) ? 'eigenwerk' : 'gevonden';
+}
+function showMoment(el: HTMLElement, m: Moment) {
+  for (const p of el.querySelectorAll<HTMLElement>('.mkmoment')) p.hidden = p.dataset.moment !== m;
+  for (const a of el.querySelectorAll<HTMLElement>('#mkTabs a[data-mktab]')) {
+    const on = a.dataset.mktab === m; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+}
+function wireMoments(el: HTMLElement) {
+  el.onclick = e => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-mktab]');
+    if (!a || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    const m = a.dataset.mktab as Moment;
+    history.replaceState(history.state, '', '/ik/muzikantkaart#' + m);
+    showMoment(el, m);
+  };
+}
+/** Gevraagd worden lives in Scene → Voor jou: one line here while a band's question waits for an answer. */
+async function askedLine(p: HTMLElement) {
+  const r = await api<{ answer: string }[]>('GET', '/api/invaller/vragen', undefined, true);
+  const n = r.ok && Array.isArray(r.j) ? r.j.filter(q => !q.answer).length : 0;
+  if (!p.isConnected || !n) { p.hidden = true; return }
+  p.innerHTML = `${icon('bell')} <span>${n === 1 ? tx('firstcard.askedOne') : tx('firstcard.askedMore', { n })}</span> <a href="/scene" id="mkAskedGo">${tx('firstcard.askedAnswer')} ›</a>`;
+  p.hidden = false;
 }
 
 /** Whether this account is a musician everywhere (lid or invaller in any band, or the card on): the server says (store.Musician). */
