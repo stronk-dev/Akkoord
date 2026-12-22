@@ -1016,6 +1016,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
       steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
+    // I20 F10: the chapter list stays in Ik's footer (Hulp, F18, opens the same list).
+    J('lid-rondleiding', 'lid', 'rare', 'phone', 'Open the tour later: the chapters for me, Verder waar je was', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Rondleiding starten',
+      steps: [...ik, tap('#ikTour')], goal: '#tourBook [data-list=voor-jou] [data-chapter]' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
     // A musician without a band chooses the public space and its introduction topic before writing. Entering Scene alone must not put them straight into a public composer.

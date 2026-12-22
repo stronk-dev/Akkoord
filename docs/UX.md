@@ -502,7 +502,7 @@ removed is skipped, never pointed at the wrong control.
   `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
-- **8.6 Hulp** · `lid-news`, `lid-report`
+- **8.6 Hulp** · `lid-news`, `lid-report`, `lid-rondleiding`
 
 **Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
 musician* 3, *Ex-member* 4), *Minor* (16 or older at sign-up), *Fan
