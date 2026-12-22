@@ -276,6 +276,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
 	mux.HandleFunc("GET /podiumplan/{token}", limits.limit(s.publicPlot))
 	mux.HandleFunc("GET /optreden/{token}", limits.limit(s.publicBrief))
+	mux.HandleFunc("GET /optreden/{token}/agenda.ics", limits.limit(s.publicBriefICS))
+	mux.HandleFunc("GET /optreden/{token}/referentie/{song}", limits.limit(s.publicBriefRef))
 	mux.HandleFunc("GET /lesbrief/{token}", limits.limit(s.publicLesson))
 	mux.HandleFunc("GET /lesbrief/{token}/opname/{n}", limits.limit(s.publicLessonTake))
 

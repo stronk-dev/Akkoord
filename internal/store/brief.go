@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -26,7 +27,24 @@ type BriefLink struct {
 	By        string `json:"by"`
 	CreatedAt int64  `json:"created_at"`
 	BriefShow
+	BriefPerson
 }
+
+// BriefPerson: the one person a personal gig brief is for (migration 0201).
+// Member is 0 for someone outside the band, named by Name. Role is the part
+// as tapped in the line-up; Fee the offer in cents typed on the link.
+type BriefPerson struct {
+	Member int64  `json:"member,omitempty"`
+	Name   string `json:"person,omitempty"`
+	Role   string `json:"role,omitempty"`
+	Fee    int64  `json:"fee,omitempty"`
+}
+
+// Personal: the link is for one person (a name is always set on one).
+func (p BriefPerson) Personal() bool { return p.Name != "" }
+
+// BriefFeeMax: the highest fee a link may carry, in cents (as invaller requests).
+const BriefFeeMax = 10_000_000
 
 // ErrNotBriefable: the event is not a confirmed gig.
 var ErrNotBriefable = errors.New("not a confirmed gig")
@@ -47,8 +65,13 @@ func BriefOpen(e Event, today string) bool {
 // BriefUntil: the last day a brief link for a gig on day d works.
 func BriefUntil(d time.Time) string { return d.AddDate(0, 0, 1).Format("2006-01-02") }
 
+// ErrBriefPerson: a personal link for a member outside the band, or without a name.
+var ErrBriefPerson = errors.New("invalid brief person")
+
 // NewBriefLink makes a brief link for a confirmed gig of the member's band.
-func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show BriefShow) (token, ref string, err error) {
+// With a person it is that person's own link: one per person and gig, so a
+// new one replaces (revokes) the older one for the same member or name.
+func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show BriefShow, p BriefPerson) (token, ref string, err error) {
 	e, err := s.Event(ctx, m.Workspace.ID, event)
 	if err != nil {
 		return "", "", err
@@ -56,18 +79,50 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 	if e.Kind != "optreden" || e.State != "bevestigd" {
 		return "", "", ErrNotBriefable
 	}
+	if p.Member != 0 {
+		var name string
+		err := s.DB.QueryRowContext(ctx, `SELECT display_name FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, p.Member, m.Workspace.ID).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", "", ErrBriefPerson
+		}
+		if err != nil {
+			return "", "", err
+		}
+		if p.Name == "" {
+			p.Name = name
+		}
+	}
+	if p.Fee < 0 || p.Fee > BriefFeeMax || (p.Member != 0 || p.Fee != 0 || p.Role != "") && p.Name == "" {
+		return "", "", ErrBriefPerson
+	}
 	tok, h := NewToken()
 	b := make([]byte, 12)
 	rand.Read(b)
 	ref = hex.EncodeToString(b)
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, created_by)
-		VALUES (?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, m.ID)
-	return tok, ref, err
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback()
+	if p.Personal() {
+		show = BriefShow{Contact: true, Setlist: true, Catering: true}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM event_brief_links WHERE workspace_id = ? AND event_id = ? AND person != ''
+			AND (?3 != 0 AND member_id = ?3 OR ?3 = 0 AND member_id IS NULL AND lower(person) = lower(?4))`, m.Workspace.ID, event, p.Member, p.Name); err != nil {
+			return "", "", err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, created_by, member_id, person, role, fee)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, m.ID, nullable(p.Member), p.Name, p.Role, p.Fee)
+	if err != nil {
+		return "", "", err
+	}
+	return tok, ref, tx.Commit()
 }
 
 // BriefLinks lists the brief links of one event.
 func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist, l.show_catering
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist, l.show_catering,
+		coalesce(l.member_id, 0), l.person, l.role, l.fee
 		FROM event_brief_links l LEFT JOIN members c ON c.id = l.created_by
 		WHERE l.workspace_id = ? AND l.event_id = ? ORDER BY l.created_at, l.ref`, ws, event)
 	if err != nil {
@@ -77,7 +132,7 @@ func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, e
 	out := []BriefLink{}
 	for rows.Next() {
 		var l BriefLink
-		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering); err != nil {
+		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering, &l.Member, &l.Name, &l.Role, &l.Fee); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -97,21 +152,105 @@ func (s *Store) RevokeBriefLink(ctx context.Context, ws, event int64, ref string
 	return nil
 }
 
+// Brief is a brief link as its public page reads it.
+type Brief struct {
+	Ref string
+	BriefShow
+	BriefPerson
+	// MemberFee: the member's invaller fee for this gig (event_invaller_fees), 0 if none.
+	MemberFee int64
+}
+
 // BriefByToken resolves a brief link to its band, event and parts. It does
-// not check the event's state or day: BriefOpen does.
-func (s *Store) BriefByToken(ctx context.Context, token string) (Workspace, Event, BriefShow, error) {
+// not check the event's state or day: BriefOpen does. A personal link of a
+// member who left the band is not found.
+func (s *Store) BriefByToken(ctx context.Context, token string) (Workspace, Event, Brief, error) {
 	var w Workspace
 	var ev int64
-	var show BriefShow
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.show_contact, l.show_plot, l.show_setlist, l.show_catering
-		FROM event_brief_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &show.Contact, &show.Plot, &show.Setlist, &show.Catering)
-	if errors.Is(err, sql.ErrNoRows) {
-		return w, Event{}, show, ErrNotFound
+	var b Brief
+	var gone bool
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.ref, l.show_contact, l.show_plot, l.show_setlist, l.show_catering,
+		coalesce(l.member_id, 0), l.person, l.role, l.fee, coalesce(f.fee, 0),
+		l.member_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM members m WHERE m.id = l.member_id AND m.removed_at IS NULL)
+		FROM event_brief_links l JOIN workspaces w ON w.id = l.workspace_id
+		LEFT JOIN event_invaller_fees f ON f.event_id = l.event_id AND f.member_id = l.member_id
+		WHERE l.token_hash = ?`,
+		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &b.Ref, &b.Contact, &b.Plot, &b.Setlist, &b.Catering, &b.Member, &b.Name, &b.Role, &b.Fee, &b.MemberFee, &gone)
+	if errors.Is(err, sql.ErrNoRows) || gone {
+		return w, Event{}, b, ErrNotFound
 	}
 	if err != nil {
-		return w, Event{}, show, err
+		return w, Event{}, b, err
 	}
 	e, err := s.Event(ctx, w.ID, ev)
-	return w, e, show, err
+	return w, e, b, err
+}
+
+// BriefFees: the invaller fees of one gig per member (event_invaller_fees),
+// for prefilling a personal link's fee. A lid's view only.
+func (s *Store) BriefFees(ctx context.Context, ws, event int64) (map[int64]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT f.member_id, f.fee FROM event_invaller_fees f JOIN events e ON e.id = f.event_id
+		WHERE e.workspace_id = ? AND e.id = ?`, ws, event)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var m, fee int64
+		if err := rows.Scan(&m, &fee); err != nil {
+			return nil, err
+		}
+		out[m] = fee
+	}
+	return out, rows.Err()
+}
+
+// SweepBriefLinks deletes personal brief links once they stopped working
+// (after the day following their gig, or the gig is gone or cancelled):
+// the name and fee of someone outside the band are kept no longer than the link.
+func (s *Store) SweepBriefLinks(ctx context.Context, today string) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM event_brief_links WHERE person != '' AND event_id IN (
+		SELECT id FROM events WHERE date(day, '+1 day') < ? OR state = 'geschrapt')`, today)
+	return err
+}
+
+// BriefRef: the band's reference take of one song as a personal brief may
+// play it: a chapter of a recording the whole band sees.
+type BriefRef struct {
+	Recording int64
+	Chapter   string
+}
+
+// BriefRefs: the reference takes of songs that a personal brief may carry:
+// only what an invaller of the band would hear (a complete, band-wide
+// recording; never a private round, a helper's or a release master).
+func (s *Store) BriefRefs(ctx context.Context, ws int64, songs []int64) (map[int64]BriefRef, error) {
+	out := map[int64]BriefRef{}
+	if len(songs) == 0 {
+		return out, nil
+	}
+	args := []any{ws}
+	for _, id := range songs {
+		args = append(args, id)
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT x.song_id, x.recording_id, x.chapter
+		FROM song_refs x JOIN recordings r ON r.id = x.recording_id AND r.workspace_id = x.workspace_id
+		WHERE x.workspace_id = ? AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band' AND r.release_master = 0
+		AND EXISTS (SELECT 1 FROM json_each(r.chapters_json) j WHERE json_extract(j.value,'$.song') = x.song_id
+		  AND (x.chapter = '' OR json_extract(j.value,'$.id') = x.chapter))
+		AND x.song_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(songs)), ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var song int64
+		var x BriefRef
+		if err := rows.Scan(&song, &x.Recording, &x.Chapter); err != nil {
+			return nil, err
+		}
+		out[song] = x
+	}
+	return out, rows.Err()
 }

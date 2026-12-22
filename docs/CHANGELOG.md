@@ -6,6 +6,16 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Personal gig briefs (E14, DESIGN §13): `POST /api/planner/events/{id}/briefs`
+  takes an optional `person {member, name, role, fee}` and makes one
+  person's own `/optreden/{token}` page (their part from the line-up, times,
+  place, contact, the set with keys and tempos as scat, the band's reference
+  takes, their own fee only); a new link for the same person replaces the old.
+  `GET` adds `fees`, `songs`, `refs` and `cut`. New public routes
+  `GET /optreden/{token}/agenda.ics` and
+  `GET /optreden/{token}/referentie/{song}`. Personal links are swept once
+  they stop working. Migration 0201 adds `member_id`, `person`, `role` and
+  `fee` to `event_brief_links`.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

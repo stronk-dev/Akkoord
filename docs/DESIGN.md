@@ -3838,6 +3838,31 @@ UX in docs/UX.md §4k.
   when ticked (each off by default). Never song text, the event note,
   draaiboek notes or member lists. Shared stage plots include first-name labels and roles. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
+  **Personal briefs** (migration 0201, one link per outsider): a link with a
+  person (`member_id` of a band member, or only a `person` name for someone
+  outside the band, the `role` tapped in the line-up and a typed `fee` in
+  cents) is that person's own gig brief, made from a row of the gig's
+  line-up for an invaller found outside Akkoord or a quiet member who will
+  not open the app. Its page shows the person's part (a member's follows the
+  date's line-up live; off the line-up it says so instead), the times, place,
+  address, parking, contact and catering, a calendar entry
+  (`/optreden/{token}/agenda.ics`: the public draaiboek part only, no note,
+  contact or setlist name), the set in order with title, artist, key, capo
+  and tempo as the setlist sets them, each chart as the scat sheet
+  (`scat.Sheet`, seeded per link and song, rule 1), the band's reference take
+  per song (`/optreden/{token}/referentie/{song}`: only a chapter of a
+  recording the whole band sees and never a release master, served as the
+  chapter's cut, which the server asks for when the link is made, or the
+  original when the take is the whole recording; without ffmpeg only the
+  latter), and the fee: the member's invaller fee for this gig
+  (`event_invaller_fees`) when there is one, else the typed amount; never
+  anyone else's. Open Graph lines give a chat preview (band, day, the
+  person's name). One link per person and gig: a new one replaces the old.
+  It dies like every brief link and also when its member leaves the band;
+  the sweep then deletes the row, so an outsider's name and fee are kept no
+  longer than the link works. Nobody needs to maintain it: the part, fee and
+  set are read when the page opens, and the line-up row says which person
+  has a link (*Briefing: Ruben*).
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
   lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS

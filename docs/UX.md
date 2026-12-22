@@ -181,7 +181,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
-  `lid-gig-gear`
+  `leider-player-brief`, `lid-gig-gear`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
@@ -3550,6 +3550,16 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   parking, plus what is ticked (contact and phone, catering, Podiumplan,
   setlist titles). It works through the day after the gig; Intrekken stops it. An
   optie says a link comes once the gig is confirmed.
+  *One link per outsider.* The leader has found a guitarist for Saturday in a
+  DM; Ruben has no account and plays once. On the gig page, in the *Bezetting*, every row of a confirmed gig has **Briefing** for a lid: on the open
+  part it asks a name and an optional fee, on a member's row (the quiet member
+  who never opens the app) nothing. **Delen** makes Ruben's own link and opens
+  the phone's share sheet (two taps from the row). Ruben sees his part, the
+  times, place and contact, *In je agenda zetten*, his fee and the set with
+  keys and tempos, the chords as scat and the band's reference takes; never
+  lyrics, other members or other fees. The row then reads *Briefing: Ruben*;
+  the same sheet withdraws it, and a new one replaces it. Journeys
+  `inv-one-gig`, `leider-player-brief`.
 - **Lesbrief** (built 18 Dec 2026; DESIGN §13, PERSONAS §2.9). Akkoord
   stays 16+; pupils of a lesson band never get an account.
   *Journey.* Joost, a teacher with a normal account, runs the band
