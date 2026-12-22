@@ -157,6 +157,8 @@ Makefile                        band
 test/e2e/map.txt                band
 test/e2e/run-mobile.sh          NONE
 test/e2e/voice-fixture.mjs       bezetting songroles
+test/e2e/olddb/main.go           workupgrade
+test/e2e/workupgrade.sql         workupgrade
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
@@ -1494,7 +1496,7 @@ internal/server/releasedrafts.go release muzikantpagina
 internal/server/releasedrafts_test.go NONE
 internal/db/releasedrafts_test.go NONE
 internal/store/releases.go       release
-internal/db/migrations/0195_song_work.sql songs release publicrelease
+internal/db/migrations/0195_song_work.sql songs release publicrelease workupgrade
 internal/server/releasemaster_test.go NONE
 web/src/app/releasemaster.ts release
 web/src/music/releasetitle.ts release muzikantpagina vandaag
@@ -1503,7 +1505,7 @@ web/src/app/tracks.ts release
 web/src/app/reclib.ts release
 internal/store/recordings.go release
 internal/server/recprivacy.go release
-internal/db/songwork.go songs release
+internal/db/songwork.go songs release workupgrade
 internal/db/songwork_test.go NONE
 internal/wordfold/wordfold.go songs release repertoire
 web/src/app/songpanels.ts songs
@@ -1616,7 +1618,7 @@ internal/store/notices.go       bandclose notify
 internal/server/push.go         bandclose notify
 web/src/app/talkview.ts         bandclose
 web/src/app/destinations.ts     bandclose
-internal/db/db.go               bandclose
+internal/db/db.go               bandclose workupgrade
 # ---- Long-unused accounts in Beheer (U17) ----
 internal/store/inactive.go      inactive admin
 internal/server/inactive_test.go NONE
