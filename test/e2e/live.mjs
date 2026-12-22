@@ -72,6 +72,8 @@ try{
     await a.click('.bc-air [data-promote]');
     check(await a.until(`return window.edges.some(e=>e.host==='ingest.test'&&e.safe)&&document.querySelector('.bc-air [data-count]')?.textContent.includes('4')`,19000),w+' WHIP and private viewer count');
     check(await a.until(`return !!document.querySelector('.bc-air [data-share-slot] [data-watch-share]')?.offsetWidth`,8000),w+' Link delen on the streamer screen while live');
+    // E79: Kijklinks beside Link delen for a stream that is not Openbaar, inside the screen.
+    check(await a.ev(`const b=document.querySelector('.bc-air [data-share-slot] [data-kijk-open]')?.getBoundingClientRect();return !!b&&b.height>=44&&b.left>=0&&b.right<=innerWidth`),w+' Kijklinks on the streamer screen while live');
     check(await a.ev(`return document.querySelector('.bc-air video').srcObject===window.soundcheck&&window.edges.filter(e=>e.host==='ingest.test').length===1`)&&
       sql('SELECT trial||record||session||chat FROM live_streams WHERE id='+trial)==='0111',w+' same ingest and camera, original recording and chat choices');
     const stopBox=await a.ev(`const el=document.querySelector('.bc-air [data-stop]'),b=el.getBoundingClientRect();
