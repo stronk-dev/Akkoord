@@ -49,7 +49,7 @@ type startDecl struct {
 
 // startCatalogue: the widgets built so far, in catalogue order (the last tie-break).
 var startCatalogue = []startDecl{
-	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
+	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "admin: Niets wacht op je"},
 	{ID: "mediation", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
 	{ID: "begin", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "learn", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "checks", Hideable: true, Empty: "hide"},
@@ -221,6 +221,8 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 			u := uWaits
 			if out.attention {
 				u = uNu
+			} else if role.Calm {
+				u = uCalm
 			}
 			mine(add("beheer", u, 99, role))
 		case "mediator":

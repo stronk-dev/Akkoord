@@ -56,7 +56,7 @@ try {
   check(await status(B, '/beheer') === 404 && await status(B, '/api/admin') === 404 && await status(B, '/api/admin/bands') === 404, 'non-admin: /beheer and /api/admin are 404');
   await P.go('/');
   check(await status(P, '/beheer') === 404 && await status(P, '/api/admin') === 404, 'signed out: /beheer and /api/admin are 404');
-  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu (only the header lock, for admins)');
+  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu');
   check(await B.ev(`return document.getElementById('admBtn')?.hidden!==false`), 'non-admin: no Beheer button in the header');
 
   // ---- the CLI grants (ids from `admin list`) ----
@@ -65,7 +65,19 @@ try {
   check(!!id && list.includes('Wolven'), 'CLI: admin list shows names and bands', list);
   cli('grant', '-account', id);
   await A.go('/liedjes');
-  check(!(await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer is not in the Ik menu (the header lock is the way in)');
+  // Beheer by name (E57): a labelled row in the avatar menu beside the header lock, at both widths.
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    const items = await whoItems(A);
+    check(items.some(t => t.startsWith('Beheer')) && items.findIndex(t => t.startsWith('Beheer')) < items.findIndex(t => t.startsWith('Probleem melden')), `admin: a labelled Beheer row in the Ik menu at ${w}`, items);
+  }
+  await A.ev(`document.getElementById('whoBtn').click()`);
+  await A.until(`return !!document.querySelector('.pop.ctx [role=menuitem]')`);
+  check(await A.ev(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Beheer'));return !!b&&!!b.querySelector('svg')&&/Deze server|wacht/.test(b.textContent)`), 'admin: the Beheer row has the lock icon and says what is behind it', await A.ev(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(x=>x.textContent.trim()).join(' | ')`));
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Beheer')).click()`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/beheer'`), 'admin: the Beheer row opens Beheer', await A.ev(path));
+  await A.size(1440, 900);
+  await A.go('/liedjes');
   check(await A.until(`const b=document.getElementById('admBtn'),s=document.getElementById('srchBtn');return b&&!b.hidden&&b.getBoundingClientRect().width>0&&(!s||b.getBoundingClientRect().right<=s.getBoundingClientRect().left+1)`), 'admin: a Beheer button in the header, left of search');
   await A.go('/beheer');
   check(await A.until(`return document.getElementById('vAdmin').classList.contains('active')&&document.getElementById('admH')?.textContent.includes('Beheer')`), 'admin: /beheer opens', await A.ev(path));

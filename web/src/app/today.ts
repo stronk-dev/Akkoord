@@ -11,7 +11,7 @@ import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
-import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText } from './firstday.ts';
+import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText, roleText, type RoleLine } from './firstday.ts';
 import { addMonths, isoLocal } from './quorum.ts';
 import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -43,7 +43,7 @@ export interface Start {
   context: string;
   summary: { text: string; kind: Kind };
   bands: { slug: string; name: string; tier: string }[];
-  roles: { role: 'admin' | 'mediator'; text: string; href: string }[];
+  roles: RoleLine[];
   next: Commitment[];
   todo: Todo[];
   practice: { title: string; hint?: string; href: string }[];
@@ -223,7 +223,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
   switch (w.id) {
     case 'beheer': case 'mediation': {
       const r = d as Start['roles'][number];
-      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })}</div>` });
+      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: roleText(r), href: r.href, data: { role: r.role, ...(r.calm ? { calm: '1' } : {}) } })}</div>` });
     }
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {

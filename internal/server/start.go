@@ -104,6 +104,9 @@ type startRole struct {
 	Role string `json:"role"`
 	Text string `json:"text"`
 	Href string `json:"href"`
+	// Counts: what waits, per kind, for the client's own language (the admin line).
+	Counts map[string]int `json:"counts,omitempty"`
+	Calm   bool           `json:"calm,omitempty"` // nothing waits: the line says so
 }
 type startGig struct {
 	Slug  string `json:"slug"`
@@ -500,7 +503,35 @@ func (o *startOut) merge(p *startOut) {
 	o.attention = o.attention || p.attention
 }
 
-// startRoles: one line each for an admin and a bemiddelaar, only when something needs attention.
+// adminWait: one kind of thing that waits for an admin, and how many.
+type adminWait struct {
+	Key string
+	N   int
+}
+
+// adminWords: the Dutch line's words per kind (the client has its own per language).
+var adminWords = map[string][2]string{"requests": {"bandaanvraag", "bandaanvragen"}, "musicians": {"aanvraag van een muzikant", "aanvragen van muzikanten"},
+	"plans": {"planaanvraag", "planaanvragen"}, "held": {"uitnodiging", "uitnodigingen"}, "reports": {"melding", "meldingen"},
+	"problems": {"probleem", "problemen"}, "server": {"serverpunt", "serverpunten"}}
+
+// adminRole: Vandaag's Beheer line. It stays (E57): an admin always has one
+// labelled way into Beheer on Vandaag, quiet when nothing waits.
+func adminRole(waits []adminWait) startRole {
+	var parts []string
+	counts := map[string]int{}
+	for _, w := range waits {
+		if w.N > 0 {
+			parts = append(parts, plural(w.N, adminWords[w.Key][0], adminWords[w.Key][1]))
+			counts[w.Key] = w.N
+		}
+	}
+	if len(parts) == 0 {
+		return startRole{Role: "admin", Text: "Niets wacht op je · naar Beheer", Href: "/beheer", Calm: true}
+	}
+	return startRole{Role: "admin", Text: "Beheer · " + strings.Join(parts, " · "), Href: "/beheer", Counts: counts}
+}
+
+// startRoles: one line each for an admin (always, quiet when nothing waits) and a bemiddelaar (only when something needs attention).
 func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 	ctx := r.Context()
 	me := member(r)
@@ -521,26 +552,12 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			} `json:"attention"`
 		}
 		if s.sub(r, acct, "/api/admin", &a) == http.StatusOK {
-			var parts []string
-			add := func(n int, one, many string) {
-				if n > 0 {
-					parts = append(parts, plural(n, one, many))
-				}
-			}
-			add(a.Requests-a.Musicians, "bandaanvraag", "bandaanvragen")
-			add(a.Musicians, "aanvraag van een muzikant", "aanvragen van muzikanten")
-			add(a.Plans, "planaanvraag", "planaanvragen")
-			add(a.Held, "uitnodiging", "uitnodigingen")
-			add(a.Reports, "melding", "meldingen")
-			add(a.Problems, "probleem", "problemen")
 			server := a.Attention.Failed + len(a.Attention.Machines) + len(a.Attention.Disks)
 			if a.Attention.Backup || a.Attention.NoBackup {
 				server++
 			}
-			add(server, "serverpunt", "serverpunten")
-			if len(parts) > 0 {
-				out.Roles = append(out.Roles, startRole{"admin", "Beheer · " + strings.Join(parts, " · "), "/beheer"})
-			}
+			out.Roles = append(out.Roles, adminRole([]adminWait{{"requests", a.Requests - a.Musicians}, {"musicians", a.Musicians},
+				{"plans", a.Plans}, {"held", a.Held}, {"reports", a.Reports}, {"problems", a.Problems}, {"server", server}}))
 			// A stale backup, a full disk or an offline machine is urgent (Nu).
 			out.attention = a.Attention.Backup || len(a.Attention.Disks) > 0 || len(a.Attention.Machines) > 0
 		}
@@ -571,7 +588,7 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 				if answers > 0 {
 					parts = append(parts, plural(answers, "antwoord binnen", "antwoorden binnen"))
 				}
-				out.Roles = append(out.Roles, startRole{"mediator", "Bemiddeling · " + strings.Join(parts, " · "), "/bemiddeling"})
+				out.Roles = append(out.Roles, startRole{Role: "mediator", Text: "Bemiddeling · " + strings.Join(parts, " · "), Href: "/bemiddeling"})
 			}
 		}
 	}

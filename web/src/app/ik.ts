@@ -1,4 +1,4 @@
-import { locale, localizeLabel, t as uiText } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 // Ik: everything personal, a rail item of its own (at the bottom, apart from
 // the band's work; on a phone under Meer). One page with tabs and routes:
 //   /ik                 Overzicht      (ikoverzicht.ts: you as a person, no task list)
@@ -154,14 +154,20 @@ async function loadAgendaSum() {
 }
 
 // ---------- header: your picture opens a short menu of quick things ----------
-// The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is
-// at the bottom of the Ik page (and /over).
+// The rest of Ik is its rail item; Beheer is the header lock and, by name, a
+// row here for an admin; Over Akkoord is at the bottom of the Ik page (and /over).
+function adminItem(): CtxItem {
+  const n = Number(document.getElementById('admBtn')?.dataset.waiting) || 0;
+  return { label: t('firstday.admin'), icon: 'lock', hint: n ? tn('menu.adminWaiting', n) : t('menu.adminHint'), badge: n > 99 ? '99+' : n || undefined, on: here().startsWith('/beheer'), run: () => nav(sectionHome('/beheer')) };
+}
 export function whoItems(): CtxItem[] {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row reopens the chosen section.
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: here().startsWith('/ik'), run: () => nav(sectionHome('/ik')) },
     { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
+    // Beheer by name (E57), next to the header lock: what waits, from the lock's own count.
+    ...(me.admin ? [adminItem()] : []),
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
     '-',
