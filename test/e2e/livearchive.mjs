@@ -80,7 +80,7 @@ try {
       check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`const d=document.querySelector('#relDlg');
         return d.querySelector('[name=kind]').value==='live'&&d.querySelector('[name=title]').value==='Uitzending'&&!!d.querySelector('[data-source-preview]')`),w+' Uitbrengen opens the sheet with the stream as its source');
       await host.click('#relDlg [data-rel=no]');
-      await host.until(`return !document.querySelector('#relDlg[open]')`);
+      check(await host.until(`return !document.querySelector('#relDlg[open]')&&!document.querySelector('dialog[open]:not(.bc-after)')`,12000),w+' closing the sheet returns to the stop screen');
     }
   }
   await host.click('.bc-after [data-after=night]');
@@ -111,6 +111,7 @@ try {
     await host.click(rel);
     check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`return document.querySelector('#relDlg [name=kind]').value==='live'`),w+' open full stream as a live release');
     await host.click('#relDlg [data-rel=no]');
+    await host.until(`return !document.querySelector('#relDlg[open]')`,12000);
     await host.click(action);
     check(await visible(host,'#archiveClip[open] [data-marks] button')&&await fit(host,'#archiveClip'),w+' clip dialog and saved mark fit');
     await host.click('#archiveClip [data-marks] button');
