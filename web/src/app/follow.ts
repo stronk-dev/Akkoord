@@ -26,7 +26,7 @@ import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { tempoKey } from '../song/tempo.ts';
-import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
+import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, barLen, type Meter } from '../music/beat.ts';
 import { audio, outputDelay, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
 import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
@@ -61,11 +61,17 @@ export interface FollowHooks {
   addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
   stageFollow(seq: number): void;
+  /** The stage's source played to its end by itself (Bladeren carries the set on). */
+  stageEnded?(): void;
 }
 
 let hooks: FollowHooks;
 let setSource: Shown | null = null;
 let stageOccurrence = '', stagePreloaded = false;
+// The set's audio runs (E34): a stage source played in this Podium run and was
+// not paused by hand. Derived from playback, never stored: a pause, leaving
+// Podium or a Samen role ends it, so a stale state never starts music unasked.
+let carry = false, carryWas = false, carryMedia: Source | null = null, carryGrace = 0;
 let runSlot: P.QItem | undefined;
 let exercise: { song: number; bpm?: number } | undefined;
 const shownSource = () => {
@@ -637,6 +643,7 @@ function tick() {
   if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel(uiText('uiLiedjes.pauze')); P.tickFollow(); return }
   const waiting=transferPending();
   const t = now(), i = waiting ? -1 : mode === 'none' ? -1 : spanAt(tl, t);
+  carryTick(t);
   if (i !== cur) { cur = i; paint() }
   if(!waiting)review?.tick(t);
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
@@ -1761,7 +1768,7 @@ export const stageSource = () => {
  * player may continue on the setlist, without the temporary stage shift. */
 export function leaveStageRun() {
   const entry = stageOccurrence && hooks.shown();
-  stageOccurrence = '';
+  stageOccurrence = ''; carryReset();
   if (sessionRole !== 'watch') return;
   if (stagePreloaded && !playing()) closeDock();
   else if (entry && dock && !$('vSongs').matches('.active.has-song')) {
@@ -1769,3 +1776,56 @@ export function leaveStageRun() {
   }
   stagePreloaded = false;
 }
+
+// ---------- the set's audio with Bladeren (E34) ----------
+function carryReset() { carry = false; carryWas = false; carryMedia = null; clearTimeout(carryGrace); carryGrace = 0 }
+/** Watch the stage source: playing marks the set's audio as running; its own end hands over to the stage; a pause by hand ends the run. */
+function carryTick(t: number) {
+  if (!stageOccurrence || sessionRole !== 'watch' || !stageOpen()) { carryWas = false; carryMedia = null; return }
+  const on = mode === 'media' && !!media && media.playing();
+  if (on) { carry = true; clearTimeout(carryGrace); carryGrace = 0 }
+  else if (carryWas && carryMedia === media && media) {
+    const d = media.duration() || 0;
+    if (d > 0 && t >= d - 0.75) { carryWas = false; carryMedia = null; setTimeout(() => hooks.stageEnded?.()); return }
+    if (!busy && !wantPlay) carry = false;
+  }
+  carryWas = on; carryMedia = media;
+}
+/** Bladeren asks before it starts the clock of the next song in its set. */
+export const stageCarrying = () => carry && sessionRole === 'watch' && stageOpen();
+/**
+ * The next song starts by Bladeren while the set's audio runs: start its ready
+ * source with the chosen count-in. Returns the seconds until the music starts
+ * (the sheet's clock starts then), or -1 when nothing starts now. A missing
+ * source, or one still loading after a short grace, is said once; the sheet
+ * never waits for it.
+ */
+export function stageCarry(say: (why: 'missing' | 'late') => void): number {
+  if (!stageCarrying() || !hooks.shown()) return -1;
+  clearTimeout(carryGrace); carryGrace = 0;
+  if (playing() || busy) return -1;
+  if (carryReady()) { void play(); return countOn ? barLen(bpm, meter) : 0 }
+  // A manual clock or the click alone plays nothing here; no source at all says so too.
+  if (mode === 'metro' || (mode === 'media' && media && !media.synced) || (!pendingStart && !mediaId)) { say('missing'); return -1 }
+  // Still loading: it may join within the grace (its count-in, then it leads
+  // the sheet); after that it waits for a tap, never starting mid-song.
+  const occurrence = stageOccurrence, until = performance.now() + CARRY_GRACE * 1000;
+  const poll = () => {
+    carryGrace = 0;
+    if (occurrence !== stageOccurrence || !carry || playing() || busy) return;
+    if (carryReady()) { void play(); return }
+    if (performance.now() < until) { carryGrace = window.setTimeout(poll, 100); return }
+    say(!pendingStart && !mediaId ? 'missing' : 'late');
+  };
+  carryGrace = window.setTimeout(poll, 100);
+  return -1;
+}
+/** The prepared source can start at once: chosen, on a real clock, and for a recording its first data loaded. */
+function carryReady() {
+  if (mode !== 'media' || !media?.synced) return false;
+  if (media.kind !== 'audio') return true;
+  const el = document.getElementById('plAudio') as HTMLAudioElement | null;
+  return !!el && el.readyState >= 2;
+}
+/** How long a loading source may still join the song it belongs to. */
+const CARRY_GRACE = 3;
