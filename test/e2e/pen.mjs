@@ -625,7 +625,7 @@ try {
     const hl=paths.filter(x=>+getComputedStyle(x).opacity<1), pens=paths.filter(x=>!hl.includes(x));
     const shown=x=>{const cs=getComputedStyle(x),a=+cs.opacity,c=rgb(cs.stroke).map(v=>v/255),m=cs.mixBlendMode,p=paperOf(x),b=p.map(v=>v/255);
       const mixed=c.map((v,i)=>m==='multiply'?v*b[i]:m==='screen'?v+b[i]-v*b[i]:v);return ratio(lum(mixed.map((v,i)=>255*(b[i]+a*(v-b[i])))),lum(p))};
-    return {paper, pens:pens.length, hls:hl.length, stored:paths.map(x=>x.getAttribute('stroke')),
+    return {paper, pens:pens.length, hls:hl.length, stored:paths.map(x=>x.getAttribute('stroke')), drawn:[...new Set(pens.map(x=>getComputedStyle(x).stroke))],
       pen:+Math.min(...pens.map(x=>ratio(lum(rgb(getComputedStyle(x).stroke)),lum(paperOf(x))))).toFixed(2),
       hl:hl.length?+Math.min(...hl.map(shown)).toFixed(2):0, blend:hl.map(x=>getComputedStyle(x).mixBlendMode)}`;
   const liveInk = `const c=[...document.querySelectorAll('#stage canvas.ak-ink-live')].find(x=>!x.hidden&&x.getClientRects().length);if(!c)return null;
@@ -678,6 +678,9 @@ try {
         `E31 Podium ${vw} ${light}: pen ink reads at 4.5:1 or more and the highlighter shows`, m);
       check(m && colours.every(c => m.stored.includes(c)) && m.stored.includes('#f5c400'), `E31 Podium ${vw} ${light}: the marks keep the colours as picked`, m && m.stored);
       await p.ev(`document.querySelector('#inkBar [data-color="#c0392b"]').click()`);
+      // The pen bar shows the colours as they come out on this stage, each with a ring against the bar.
+      const sw = await p.ev(`return [...document.querySelectorAll('#inkBar .sw')].map(b=>({bg:getComputedStyle(b).backgroundColor, ring:getComputedStyle(b).boxShadow!=='none'}))`);
+      check(m && m.drawn && sw.length === 4 && sw.every(x => x.ring && m.drawn.includes(x.bg)), `E31 Podium ${vw} ${light}: the pen bar shows the colours as drawn, each visible on the bar`, { sw, drawn: m && m.drawn });
       await shot(`e31-${light}-${vw}`);
     }
     await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
