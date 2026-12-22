@@ -40,7 +40,7 @@ type musicianPageView struct {
 	Posts                                   []musicianPost
 	Bands                                   []musicianLink
 	Streams, Replays                        []publicLiveRow // Nu live and Komend; Eerder live
-	Door                                    publicDoor // the place's name and the public overviews (publichouse.go)
+	Door                                    publicDoor      // the place's name and the public overviews (publichouse.go)
 }
 type musicianPost struct{ Path, Body, Day, Release, Title string }
 type musicianLink struct{ Path, Name string }
