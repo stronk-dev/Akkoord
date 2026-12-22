@@ -7912,6 +7912,8 @@
   "uiLiedjes.opslagVolDeWijzigingIs": "Opslag vol. De wijziging is niet bewaard.",
   "uiLiedjes.controleerDeWijzigingOpJe": "Controleer de wijziging op je werklijst.",
   "uiLiedjes.bewaardOpDitApparaatJe": "Bewaard op dit apparaat. Je werklijst wordt straks bijgewerkt.",
+  "uiLiedjes.werklijstLiedjeWeg": "Een wijziging aan je werklijst is vervallen: dat liedje staat niet meer in de band.",
+  "uiLiedjes.werklijstGrepenWeg": "Een wijziging aan je werklijst is vervallen: die grepen staan niet meer in de band.",
   "uiLiedjes.eenOpnameIsNogIn": "Een opname is nog in bewerking",
   "uiLiedjes.mijnWerklijstBekeken": "Mijn werklijst bekeken",
   "uiLiedjes.mijnWerklijstBijwerken": "Mijn werklijst bijwerken",

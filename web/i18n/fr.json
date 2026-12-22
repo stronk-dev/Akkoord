@@ -7964,6 +7964,8 @@
   "uiLiedjes.opslagVolDeWijzigingIs": "Volume de stockage. Le changement n'a pas été enregistré.",
   "uiLiedjes.controleerDeWijzigingOpJe": "Vérifiez le changement sur votre liste de travail.",
   "uiLiedjes.bewaardOpDitApparaatJe": "Enregistré sur cet appareil. Votre liste de travail sera mise à jour sous peu.",
+  "uiLiedjes.werklijstLiedjeWeg": "Une modification de ta liste de travail a été abandonnée : ce morceau n’est plus dans le groupe.",
+  "uiLiedjes.werklijstGrepenWeg": "Une modification de ta liste de travail a été abandonnée : ces doigtés ne sont plus dans le groupe.",
   "uiLiedjes.eenOpnameIsNogIn": "Un enregistrement est toujours en cours",
   "uiLiedjes.mijnWerklijstBekeken": "Ma liste de travail consultée",
   "uiLiedjes.mijnWerklijstBijwerken": "Mettre à jour ma liste de travail",

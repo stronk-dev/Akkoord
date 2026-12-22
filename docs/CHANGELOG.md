@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The offline werklijst queue drops an edit that `POST /api/practice/work/sync`
+  answers with a plain 404 (the song or sheet left the band) together with the
+  edits on its temporary item, replays the rest and tells the member once,
+  instead of keeping it and retrying on every page.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

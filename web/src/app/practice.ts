@@ -159,8 +159,8 @@ async function flushPending() {
   } finally { flushing = false }
 }
 
-/** Work-list calls: the item back, or null (with a toast). */
-async function work(method: string, path: string, body?: unknown): Promise<WorkItem | true | null> {
+/** Work-list calls: the item back, or null or false (with a toast; false: the song or sheet left the band). */
+async function work(method: string, path: string, body?: unknown): Promise<WorkItem | true | false | null> {
   const sheet=(body as Partial<WorkItem>)?.sheet;
   return changeWork(data.work,method,path,body,sheet?collecties().find(c=>c.sid===sheet)?.name:undefined);
 }
