@@ -285,11 +285,27 @@ func TestBackupFrameworksAndRecordedDigests(t *testing.T) {
 	if err := s.st.SetBackupFolder(ctx, store.CLI, usb); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 { // the second snapshot carries the digests the first recorded
-		if _, err := s.destNow(ctx, kindFolder); err != nil {
-			t.Fatal(err)
-		}
+	good := nightExec(t, s.st, `INSERT INTO media(workspace_id,day,part,kind,name,size,state,ext,created_at,updated_at)
+ VALUES(?,'2026-12-01','avond','photo','Groep',?,'ready','jpg',1,1)`, other, len(photoBytes))
+	if err := os.WriteFile(s.media.Path(mOrig(good, "jpg")), photoBytes, 0o600); err != nil {
+		t.Fatal(err)
 	}
+	// The first photo's content changes on this server while the very first
+	// backup runs, after its snapshot was taken: Hersteltest of that first
+	// backup already names it against the digest the snapshot carries.
+	backupAfterSnapshot = func() {
+		changed := bytes.Repeat([]byte("PHOTO-original"), 100)
+		if err := os.WriteFile(photoFile, changed, 0o600); err != nil {
+			t.Error(err)
+		}
+		later := time.Now().Add(time.Minute)
+		os.Chtimes(photoFile, later, later)
+	}
+	t.Cleanup(func() { backupAfterSnapshot = nil })
+	if _, err := s.destNow(ctx, kindFolder); err != nil {
+		t.Fatal(err)
+	}
+	backupAfterSnapshot = nil
 	rows, _ := s.st.BackupFiles(ctx, folderDest)
 	files := map[string]store.BackupFile{}
 	for _, r := range rows {
@@ -304,27 +320,15 @@ func TestBackupFrameworksAndRecordedDigests(t *testing.T) {
 		t.Fatalf("the video in the backup differs: %v", err)
 	}
 	res := s.destCheckNow(ctx, kindFolder)
-	if !res.OK || res.Recordings == nil || res.Recordings.Originals < 2 || res.Recordings.Verified < 2 {
-		t.Fatalf("Hersteltest does not check the video and the photo: %+v %+v", res, res.Recordings)
-	}
-	// The photo's content changes on this server (same size): the backup
-	// copies it, and Hersteltest names it against the recorded digest.
-	changed := bytes.Repeat([]byte("PHOTO-original"), 100)
-	if err := os.WriteFile(photoFile, changed, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	later := time.Now().Add(time.Minute)
-	os.Chtimes(photoFile, later, later)
-	if _, err := s.destNow(ctx, kindFolder); err != nil {
-		t.Fatal(err)
-	}
-	res = s.destCheckNow(ctx, kindFolder)
 	idle(t, s)
+	if res.Recordings == nil || res.Recordings.Originals < 3 || res.Recordings.Verified < 2 {
+		t.Fatalf("the first backup's Hersteltest does not check the video and the photos: %+v %+v", res, res.Recordings)
+	}
 	named := false
 	for _, b := range res.Recordings.Bad {
 		named = named || b.Name == "media/"+mOrig(photo, "jpg") && b.Issue == "digest_mismatch" && b.Band == "Kraaien"
 	}
-	if res.OK || !named {
-		t.Fatalf("a changed photo original not named: %+v %+v", res, res.Recordings)
+	if res.OK || !named || len(res.Recordings.Bad) != 1 {
+		t.Fatalf("the changed photo not named by the first backup's Hersteltest: %+v %+v", res, res.Recordings)
 	}
 }

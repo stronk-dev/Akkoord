@@ -1,6 +1,6 @@
 -- The SHA-256 of a photo or video original that has no placed copy (DESIGN
--- §9, *One backup scope*): recorded once, by the first backup that copies
--- the original of a ready item, under the original's file name. Hersteltest
+-- §9, *One backup scope*): recorded once, by the first backup run after the
+-- item is ready, before it takes its snapshot, under the original's file name. Hersteltest
 -- checks the backup's copy against it, as it does a placed copy's digest.
 -- A placed copy (media_copies) takes precedence.
 CREATE TABLE media_digests (
