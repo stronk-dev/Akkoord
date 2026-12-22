@@ -318,6 +318,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
+	mux.Handle("PUT /api/ink/{song}/private", s.auth(s.putPrivateInk))
+	mux.Handle("GET /api/margin/{song}", s.auth(s.getMargin))
+	mux.Handle("POST /api/margin/{song}", s.auth(s.addMargin))
+	mux.Handle("PUT /api/margin/{song}/{id}", s.auth(s.putMargin))
+	mux.Handle("DELETE /api/margin/{song}/{id}", s.auth(s.deleteMargin))
 	mux.Handle("POST /api/live", s.auth(s.livePost))
 	mux.Handle("GET /api/live/sessions", s.auth(s.bandSession))
 	mux.Handle("POST /api/live/sessions", s.auth(s.bandSession))
@@ -733,8 +738,8 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 				s.jobs.signal()
 			}
 			allow := rec.audience
-			if t == "recordings" && !rec.audSet {
-				allow = func(id int64) bool { return id == m.ID } // default deny: a private round stays private
+			if (t == "recordings" || t == "margin") && !rec.audSet {
+				allow = func(id int64) bool { return id == m.ID } // default deny: a private round, an own note stays private
 			}
 			ev := liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)}
 			if t == "settings" { // the person's own settings: their pages in every band

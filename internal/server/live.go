@@ -536,6 +536,8 @@ func topicOf(path string) string {
 	switch t {
 	case "band", "songs", "songroles", "setlists", "sheets", "planner", "members", "ink", "played", "recordings", "agenda", "stageplot", "needs":
 		return t
+	case "margin":
+		return t // own kanttekeningen: only the author's pages (server.go)
 	case "approvals":
 		return "members" // a tier changed: member lists show it
 	}
