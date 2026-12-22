@@ -330,6 +330,11 @@ export const JOURNEYS = c => {
     J('lid-stage-donker', 'lid', 'weekly', 'phone', 'Read white on black immediately on a dark device', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0,
       home:'Podium follows the dark app theme', ...onStage([]), darkTheme:true, goal:'#stage[data-light=dark] .ak-page' }),
+    // E31: a cue written with the pen on the dark stage reads light on black (its stored colour stays for print).
+    J('lid-stage-ink-donker', 'lid', 'weekly', 'phone', 'Write a cue with the pen on Podium Donker and read it', {
+      moment:'one-hand', hands:'one', eyes:'chart', noise:'stage', momentBudget:1,
+      home:'Podium (dark) → draw on the sheet with the pen', ...onStage([stroke('#stage .ak-page:has(svg.ak-ink) .ak-ly:not(:empty)', { wait: 8000 })]), darkTheme:true,
+      goal:'#stage[data-light=dark] svg.ak-ink path[data-id][style*="--ak-ink-"]' }),
     J('lid-stage-slot', 'lid', 'monthly', 'phone', 'Escape leaves the locked stage open', { stageCheck:'lock',
       moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1,
       home:'Podium → Vergrendelen, then Escape while locked',

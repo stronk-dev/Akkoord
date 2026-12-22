@@ -144,3 +144,32 @@ export function validPreview(st: any): boolean {
     Number.isSafeInteger(st.o) && st.o >= 0 && Array.isArray(st.p) && st.p.length > 0 && st.p.length <= 512 &&
     st.p.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && Math.abs(n) < 10000));
 }
+
+// ---------- colours (E31) ----------
+// A stroke keeps the colour it was drawn in. A dark stage and the dark screen sheet draw it
+// in their own counterpart (app.html, --ak-ink-N), so the key says which one: the pen's index
+// in PEN_COLORS, 'hl' for the highlighter, or '' for a light colour that reads as it is.
+// A dark colour from outside the palette takes the counterpart of the nearest pen.
+export const PEN_COLORS = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
+export const HL_COLOR = '#f5c400';
+const rgbOf = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+function luminance(c: string) {
+  return rgbOf(c).reduce((sum, v, i) => { const x = v / 255; return sum + [0.2126, 0.7152, 0.0722][i] * (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4) }, 0);
+}
+export function inkKey(tool: 'pen' | 'hl', color?: string): string {
+  if (tool === 'hl') return 'hl';
+  const c = (color ?? PEN_COLORS[1]).toLowerCase();
+  const i = PEN_COLORS.indexOf(c);
+  if (i >= 0) return String(i);
+  if (!/^#[0-9a-f]{6}$/.test(c) || luminance(c) >= 0.18) return '';
+  const v = rgbOf(c), dist = (p: string) => rgbOf(p).reduce((s, x, j) => s + (x - v[j]) ** 2, 0);
+  let best = 0;
+  PEN_COLORS.forEach((p, j) => { if (dist(p) < dist(PEN_COLORS[best])) best = j });
+  return String(best);
+}
+/** The colour a stroke is drawn in: its counterpart where the page defines one, else as stored. */
+export function inkPaint(tool: 'pen' | 'hl', color?: string): string {
+  const stored = color ?? (tool === 'hl' ? HL_COLOR : PEN_COLORS[1]);
+  const k = inkKey(tool, color);
+  return k ? `var(--ak-ink-${k},${stored})` : stored;
+}
