@@ -2497,7 +2497,10 @@ day part in the planner, and a lid adjusts that.
   Up to 14 people with a balance it finds those groups exactly (subset
   search); beyond that the greedy `pot.Settle` (at most n − 1). Within a
   group the largest debt pays the largest credit, ties by key, so the
-  suggestion is deterministic. Sent to a lid as `money.suggestion`.
+  suggestion is deterministic. The pot pays out no more than it holds (the
+  kas after transfers): its debt beyond that is left out of the suggestion
+  and runs on, owed to the people it would have paid
+  (`pot.FewestFromPot`). Sent to a lid as `money.suggestion`.
 - **Sending or letting it run on.** A lid taps *Zo verrekenen*:
   `POST /api/pot/verrekenen {transfers}` with the suggestion it saw; the
   server recomputes and answers 409 with the current state when the
@@ -2514,7 +2517,8 @@ day part in the planner, and a lid adjusts that.
   and the debt stays in the balance: an unconfirmed transfer is never shown
   as paid. When the balances change after sending, the card says the open
   transfers no longer bring everyone to zero and offers *Opnieuw
-  verrekenen* (`money.stale`).
+  verrekenen* (`money.stale`: after the open transfers something could
+  still be settled).
 - **Privacy.** A lid sees every balance and transfer. An invaller sees only
   her own balance and the transfers she pays or receives, with the other
   side's name (she needs it to pay or to know who pays), no suggestion.

@@ -130,3 +130,38 @@ func TestFewestFallsBackBeyondTheLimit(t *testing.T) {
 		t.Errorf("at most n−1: %d", len(ts))
 	}
 }
+
+// The pot bore a € 28 cost Vera paid, but holds nothing: Sanne, who holds
+// the gage, pays the others; what the pot owes Vera runs on.
+func TestFewestFromPotPaysOnlyWhatItHolds(t *testing.T) {
+	net := map[int64]int64{PotKey: -2800, 1: -29200, 2: 8000, 3: 8000, 4: 8000, 5: 8000}
+	ts := FewestFromPot(net, 0)
+	var toVera int64
+	for _, x := range ts {
+		if x.From == PotKey {
+			t.Fatalf("the empty pot pays: %v", ts)
+		}
+		if x.To == 5 {
+			toVera += x.Amount
+		}
+	}
+	after := apply(net, ts)
+	if after[1] != 0 || after[2] != 0 || after[PotKey] != -2800 || after[5]+after[2]+after[3]+after[4] != 2800 || len(ts) != 4 {
+		t.Fatalf("after %v: %v", ts, after)
+	}
+	// With € 10 in kas the pot pays € 10 of it.
+	ts = FewestFromPot(net, 1000)
+	var fromPot int64
+	for _, x := range ts {
+		if x.From == PotKey {
+			fromPot += x.Amount
+		}
+	}
+	if fromPot != 1000 {
+		t.Fatalf("pot pays %d: %v", fromPot, ts)
+	}
+	// Enough in kas: as Fewest.
+	if a, b := FewestFromPot(net, 5000), Fewest(net); len(a) != len(b) {
+		t.Fatalf("%v vs %v", a, b)
+	}
+}

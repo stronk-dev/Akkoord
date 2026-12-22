@@ -184,6 +184,20 @@ func TestVerrekenenThePot(t *testing.T) {
 	if len(p.Balances) != 0 || p.Kas != 2500 {
 		t.Fatalf("after = %+v kas %d", p.Balances, p.Kas)
 	}
+	// Noor buys strings for € 40, borne by the pot: it pays her its € 25 and
+	// owes the rest until it has money. Nothing suggests the empty pot pays.
+	want(t, nc.do("POST", "/api/pot/entries", map[string]any{"kind": "kosten", "category": "gear", "day": year + "-01-03", "amount": 4000, "holder": noor,
+		"shares": potShares(0)}, nil), 201)
+	want(t, nc.do("GET", "/api/pot?year="+year, nil, freshPot(&p)), 200)
+	if len(p.Money.Suggestion) != 1 || p.Money.Suggestion[0] != (pot.Transfer{From: 0, To: noor, Amount: 2500}) {
+		t.Fatalf("the pot pays what it holds: %+v", p.Money.Suggestion)
+	}
+	want(t, nc.do("POST", "/api/pot/verrekenen", map[string]any{"transfers": p.Money.Suggestion}, &open), 201)
+	want(t, nc.do("POST", "/api/pot/settlements/"+itoa(open[0].ID)+"/paid", nil, nil), 200)
+	want(t, nc.do("GET", "/api/pot?year="+year, nil, freshPot(&p)), 200)
+	if b := balances(p); b[noor] != 1500 || b[0] != -1500 || p.Kas != 0 || len(p.Money.Suggestion) != 0 || p.Money.Stale {
+		t.Fatalf("the rest runs on: %v kas %d %+v", b, p.Kas, p.Money)
+	}
 }
 
 func freshPot(p *store.Pot) *store.Pot { *p = store.Pot{}; return p }

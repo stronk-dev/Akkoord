@@ -301,7 +301,7 @@ func (s *Store) PotView(ctx context.Context, m Member, year string) (Pot, error)
 		}
 		p.Balances = append(p.Balances, PotBalance{Member: k, Name: p.Names[k], Balance: run.Balance[k], Wbw: run.Wbw[k], Paid: run.Paid[k]})
 	}
-	if p.Money, err = s.bandMoney(ctx, m, lid, run.Balance, p.Names); err != nil {
+	if p.Money, err = s.bandMoney(ctx, m, lid, run, p.Names); err != nil {
 		return p, err
 	}
 	if !lid {

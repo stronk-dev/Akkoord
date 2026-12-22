@@ -14,7 +14,7 @@ import (
 // costs, verrekend), the band's own Wie betaalde wat (an expense or a
 // Betaling between the band's people only: an outing, strings, a taxi) and
 // the transfers marked Betaald. Verrekenen suggests the fewest transfers
-// (pot.Fewest); a lid sends them, or lets the balance run on. The receiver
+// (pot.Fewest; the pot pays out no more than it holds); a lid sends them, or lets the balance run on. The receiver
 // marks a transfer Betaald (a lid for the pot); only then does it move the
 // balance. Akkoord moves no money, links no payment service and stores no
 // bank details here.
@@ -196,7 +196,8 @@ func nameOr(names map[int64]string, id int64) string {
 
 // bandMoney fills the Verrekenen part of m's Pot view from the running
 // balances (lid: everything; invaller: only transfers they are in).
-func (s *Store) bandMoney(ctx context.Context, m Member, lid bool, run map[int64]int64, names map[int64]string) (BandMoney, error) {
+func (s *Store) bandMoney(ctx context.Context, m Member, lid bool, r running, names map[int64]string) (BandMoney, error) {
+	run := r.Balance
 	ws := m.Workspace.ID
 	bm := BandMoney{Suggestion: []pot.Transfer{}}
 	var err error
@@ -207,19 +208,23 @@ func (s *Store) bandMoney(ctx context.Context, m Member, lid bool, run map[int64
 		return bm, err
 	}
 	if len(bm.Open) > 0 {
-		after := map[int64]int64{}
+		// Stale: after the open transfers, something could still be settled
+		// (the pot's debt beyond its kas runs on and does not count).
+		after, kas := map[int64]int64{}, r.Kas
 		for k, v := range run {
 			after[k] = v
 		}
 		for _, o := range bm.Open {
 			after[o.From] += o.Amount
 			after[o.To] -= o.Amount
-		}
-		for _, v := range after {
-			if v != 0 {
-				bm.Stale = true
+			if o.To == pot.PotKey {
+				kas += o.Amount
+			}
+			if o.From == pot.PotKey {
+				kas -= o.Amount
 			}
 		}
+		bm.Stale = len(pot.FewestFromPot(after, kas)) > 0
 	}
 	mine := func(xs []Settlement) []Settlement {
 		out := []Settlement{}
@@ -233,7 +238,7 @@ func (s *Store) bandMoney(ctx context.Context, m Member, lid bool, run map[int64
 	}
 	bm.Open, bm.Paid = mine(bm.Open), mine(bm.Paid)
 	if lid {
-		bm.Suggestion = pot.Fewest(run)
+		bm.Suggestion = pot.FewestFromPot(run, r.Kas)
 	} else {
 		bm.Stale = false
 	}
@@ -258,7 +263,7 @@ func (s *Store) Verrekenen(ctx context.Context, m Member, shown []pot.Transfer) 
 	if err != nil {
 		return nil, err
 	}
-	want := pot.Fewest(run.Balance)
+	want := pot.FewestFromPot(run.Balance, run.Kas)
 	if len(want) == 0 || !sameTransfers(want, shown) {
 		return nil, ErrSettleChanged
 	}

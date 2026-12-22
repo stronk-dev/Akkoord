@@ -127,3 +127,33 @@ func Fewest(net map[int64]int64) []Transfer {
 	out = append(out, Settle(group)...)
 	return out
 }
+
+// FewestFromPot is Fewest when the pot (PotKey) can pay out no more than it
+// holds (kas): the pot's debt beyond its kas is not suggested and runs on,
+// owed by the pot to the people it would have paid. The rest settles in the
+// fewest transfers as before.
+func FewestFromPot(net map[int64]int64, kas int64) []Transfer {
+	owes := -net[PotKey]
+	if owes <= 0 || kas >= owes {
+		return Fewest(net)
+	}
+	if kas < 0 {
+		kas = 0
+	}
+	// A stand-in debtor for what the pot cannot pay: the transfers it would
+	// make are left out.
+	const shortfall int64 = -1 << 62
+	in := map[int64]int64{}
+	for k, v := range net {
+		in[k] = v
+	}
+	in[PotKey] = -kas
+	in[shortfall] = -(owes - kas)
+	out := []Transfer{}
+	for _, t := range Fewest(in) {
+		if t.From != shortfall {
+			out = append(out, t)
+		}
+	}
+	return out
+}
