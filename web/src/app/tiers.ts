@@ -108,7 +108,8 @@ export function withAgendaTabs(box: HTMLElement, tabs: string, rest: string) {
   // and tooltip helpers add attributes to the tabs after they are drawn.
   const fresh = document.createElement('template');
   fresh.innerHTML = tabs;
-  const sig = (n: Element | null) => n ? n.getAttribute('aria-label') + [...n.querySelectorAll('a')].map(a => `|${a.getAttribute('href')} ${a.getAttribute('aria-selected')} ${a.textContent}`).join('') : '';
+  // (The band prefix is also added to each href once it is in the page.)
+  const sig = (n: Element | null) => n ? n.getAttribute('aria-label') + [...n.querySelectorAll('a')].map(a => `|${a.getAttribute('data-agseg')} ${a.getAttribute('aria-selected')} ${a.textContent}`).join('') : '';
   if (kept && sig(kept) === sig(fresh.content.firstElementChild)) {
     // Never detach the strip, even for a moment: a press on a link that
     // leaves the document gets no click when the pointer comes up.
