@@ -175,6 +175,7 @@ try {
   await both(S, 'oudlid-gesprek-dot');
   await S.click(`#vTalk [data-direct="${gesprek}"]`);
   check(await S.until(`return /Hoe gaat het nu met je/.test(document.getElementById('vTalk').textContent)`, 9000), 'oud-lid: she reads it');
+  check(await S.until(`const r=await fetch('/api/convs/counts');return r.ok&&!(await r.json()).directs?.[${gesprek}]`, 9000), 'oud-lid: opening the Gesprek marks it read');
   await S.go('/scene');
   check(await S.until(`return !document.querySelector('[data-nav="overleg"]')?.classList.contains('tkunread')`, 9000), 'oud-lid: read, the dot goes');
   await S.go('/planner');

@@ -226,10 +226,12 @@ try {
   // Joris now follows the band as aanhang; his way back in by mail stays his.
   const jorisId = (await call(J, 'GET', '/api/me')).j.id;
   check((await call(A, 'PUT', `/api/members/${jorisId}/tier`, { tier: 'aanhang' })).status === 200, 'Joris becomes aanhang');
-  check((await call(J, 'GET', '/api/me')).j?.tier === 'aanhang', 'aanhang: Joris');
-  check((await call(J, 'GET', '/api/mail')).status === 200, 'aanhang: the e-mail settings answer');
+  // His open page reloads for the new tier; then he opens Ik → Account.
+  check(await J.until(`return (await (await fetch('/api/me')).json()).tier==='aanhang'`, 9000), 'aanhang: Joris');
+  await sleep(1500);
   await J.size(390, 844);
   await J.go('/ik/account');
+  check(await J.until(`return (await fetch('/api/mail')).status===200`), 'aanhang: the e-mail settings answer');
   check(await J.until(`return !!document.getElementById('mailAddr')`), 'aanhang: Ik → Account → E-mailadres offers a field');
   await J.ev(`document.getElementById('mailAddr').value='joris@voorbeeld.nl';document.getElementById('mailForm').requestSubmit()`);
   check(await J.until(`return /Wacht op bevestiging/.test(document.getElementById('aMail').textContent)`), 'aanhang: pending, Wacht op bevestiging');
