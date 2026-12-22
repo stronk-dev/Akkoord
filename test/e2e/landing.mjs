@@ -251,7 +251,7 @@ try {
   check((await call(A, 'PUT', '/api/admin/public-discover', { on: true })).status === 204, 'setup: Luisteren on');
   await landing(L); await settled(L);
   check(await L.until(`${shown('lndFanListen')}&&document.getElementById('lndHouse')?.textContent.includes('Poppodium De Kelder: Elke donderdag')`) && await L.ev(shown('lndListen')), 'fan door: Luisteren, and the place\'s name and intro');
-  if (SHOTS) for (const w of [1440, 390]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`document.getElementById('lnd-door-fan').scrollIntoView({block:'center'})`); await sleep(250); await L.shot(`${SHOTS}/landing-${w}-fandoor.png`) }
+  if (SHOTS) for (const w of [1440, 390]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`document.getElementById('lnd-door-fan').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(700); await L.ev(`document.getElementById('lnd-door-fan').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(300); await L.shot(`${SHOTS}/landing-${w}-fandoor.png`) }
   await L.size(1440, 900);
   await L.ev(`document.getElementById('lndFanAgenda').click()`);
   check(await L.until(`return location.pathname==='/uitagenda'&&document.querySelector('h1')?.textContent==='Uitagenda van Poppodium De Kelder'&&document.getElementById('houseIntro')?.textContent.includes('open jam')`, 8000), 'fan door → the Uitagenda, carrying the place\'s name and intro');
