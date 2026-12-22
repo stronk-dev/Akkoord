@@ -15,6 +15,7 @@ import { songAction } from './song-actions.mjs';
 // point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
 // on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
 import { page, check, finish, sleep } from './cdp.mjs';
+import { readFileSync } from 'node:fs';
 const [base, invite] = process.argv.slice(2);
 let p = await page(base); // let: a fresh tab after emulated multi-touch (see freshTab)
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/pen-' + name + '.png') };
@@ -54,6 +55,8 @@ const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x
 // The palette (P58) comes on every pen hover; the older steps tap elsewhere, so it is put away between them.
 const hidePal = () => p.ev(`const e=document.getElementById('penPal');if(e)e.hidden=true`);
 const palUp = `const e=document.getElementById('penPal');return !!e&&!e.hidden&&!e.classList.contains('fade')`;
+// Words on the palette's buttons that do not fit ("Mijn laag" cut to "Mijn laa"): their text, empty when all fit.
+const palClipped = () => p.ev(`return [...document.querySelectorAll('#penPal button')].filter(b=>b.getClientRects().length&&b.textContent.trim()&&b.scrollWidth>b.clientWidth+1).map(b=>({text:b.textContent.trim(),scroll:b.scrollWidth,client:b.clientWidth}))`);
 // Keep the initial aim. Re-measuring to choose the tap point after hover
 // would hide a sheet refit caused by the palette appearing.
 const sheetTap = async (target, dx) => {
@@ -330,6 +333,8 @@ try {
     check(await p.until(palUp, 1500), `${vp}: a hovering pen brings the palette`);
     const r1 = await p.ev(`const r=document.getElementById('penPal').getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}`);
     check(!(q.x >= r1.l && q.x <= r1.r && q.y >= r1.t && q.y <= r1.b), `${vp}: the palette sits beside the tip, not under it`, { q, r1 });
+    const cut1 = await palClipped();
+    check(!cut1.length, `${vp}: every word on the palette fits its button`, cut1);
     check(await p.ev(`const d=document.getElementById('penDot');return !!d&&!d.hidden`), `${vp}: the tool dot shows where the pen hovers`);
     check(await p.until(`const e=document.getElementById('penPal');return !e||e.hidden`, 6500), `${vp}: the palette is gone 4 s after the pen`);
 
@@ -681,6 +686,45 @@ try {
       // The pen bar shows the colours as they come out on this stage, each with a ring against the bar.
       const sw = await p.ev(`return [...document.querySelectorAll('#inkBar .sw')].map(b=>({bg:getComputedStyle(b).backgroundColor, ring:getComputedStyle(b).boxShadow!=='none'}))`);
       check(m && m.drawn && sw.length === 4 && sw.every(x => x.ring && m.drawn.includes(x.bg)), `E31 Podium ${vw} ${light}: the pen bar shows the colours as drawn, each visible on the bar`, { sw, drawn: m && m.drawn });
+      // E84: writing that cue at night puts no light panel in the singer's eyes. The pen bar, its
+      // Lagen panel and the palette at the pen's tip take the stage's dark surface; text and icons
+      // are in the light's hue at 4.5:1; the active tool stands out from the others at 3:1.
+      const surface = id => p.ev(`const rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+        const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+        const ratio=(a,b)=>+((Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05)).toFixed(2);
+        const bgOf=e=>{for(let x=e;x;x=x.parentElement){const c=getComputedStyle(x).backgroundColor;if(!/rgba\\(.*, 0\\)|transparent/.test(c))return rgb(c)}return [255,255,255]};
+        const hue=c=>{const [r,g,b]=c;return '${light}'==='red'?r>=2*g&&r>=2*b:'${light}'==='amber'?r>g&&g>b&&b<.7*g:Math.max(r,g,b)-Math.min(r,g,b)<40};
+        const bar=document.getElementById('${id}');if(!bar||bar.hidden||bar.classList.contains('fade'))return {id:'${id}',shown:false};
+        const bg=bgOf(bar), btns=[...bar.querySelectorAll('button:not(.sw):not(:disabled)')].filter(b=>b.getClientRects().length);
+        const off=btns.filter(b=>!b.classList.contains('on')), on=btns.filter(b=>b.classList.contains('on'));
+        const fg=b=>rgb(getComputedStyle(b).color), pop=bar.querySelector('details[open]>div');
+        return {id:'${id}', shown:true, bg, dark:lum(bg)<.03, offFg:off.slice(0,2).map(fg), onBg:on.map(bgOf),
+          text:Math.min(...off.map(b=>ratio(fg(b),bgOf(b)))), hue:off.every(b=>hue(fg(b))),
+          onText:Math.min(...on.map(b=>ratio(fg(b),bgOf(b)))), onVsOff:Math.min(...on.map(b=>ratio(bgOf(b),off.length?bgOf(off[0]):bg))), on:on.length,
+          pop:pop?{bg:bgOf(pop), dark:lum(bgOf(pop))<.03, text:Math.min(...[...pop.querySelectorAll('label,.small')].map(x=>ratio(fg(x),bgOf(pop)))), hue:[...pop.querySelectorAll('label')].every(x=>hue(fg(x)))}:null}`);
+      const judge = s => {
+        check(s.shown && s.dark && s.text >= 4.5 && s.hue, `E84 Podium ${vw} ${light}: #${s.id} is a dark surface with text and icons in the light's hue at 4.5:1`, s);
+        check(s.on >= 1 && s.onText >= 4.5 && s.onVsOff >= 3, `E84 Podium ${vw} ${light}: the active tool on #${s.id} stands out at 3:1`, s);
+      };
+      await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
+      const sb = await surface('inkBar');
+      judge(sb);
+      check(sb.pop && sb.pop.dark && sb.pop.text >= 4.5 && sb.pop.hue, `E84 Podium ${vw} ${light}: the Lagen panel of the pen bar is dark too`, sb.pop);
+      await shot(`e84-bar-${light}-${vw}`);
+      await p.ev(`document.querySelector('#inkBar details.layers')?.removeAttribute('open')`);
+      // Outside Tekenen the palette comes at the hovering pen's tip.
+      await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+      await sleep(150);
+      await pen('mouseMoved', ln.x + 20, ln.y, { hover: true });
+      const palShown = await p.until(palUp, 2000);
+      check(palShown, `E84 Podium ${vw} ${light}: the palette comes at the pen's tip`);
+      if (palShown) judge(await surface('penPal'));
+      const cut = palShown ? await palClipped() : null;
+      check(cut && !cut.length, `E84 Podium ${vw} ${light}: every word on the palette fits its button`, cut);
+      await shot(`e84-pal-${light}-${vw}`);
+      await hidePal();
+      await p.click('#stageInk');
+      await p.until(`return !document.getElementById('inkBar').hidden`, 2000);
       await shot(`e31-${light}-${vw}`);
     }
     await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
@@ -783,6 +827,44 @@ try {
     await openPrint();
     for (const [k, v] of [['punch', 'none'], ['duplex', 'false']]) await p.click(`dialog #setPaper [data-ps=${k}][data-v="${v}"]`);
     await p.click('dialog[open] .dlga button[type=button]');
+  }
+
+  // E84 follow-up: a cue whose line left the song stays on the member's own layer, drawn nowhere.
+  // Tekenen -> Lagen offers to clear it, counted with the language's plural, in Dutch and in English.
+  {
+    const cat = lang => JSON.parse(readFileSync(new URL(`../../web/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    const nl = cat('nl'), en = cat('en');
+    await freshTab(); await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    const me = await p.ev(`return (await (await fetch('/api/me')).json()).id`);
+    const seed = n => p.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});
+      const add=Array.from({length:${n}},(_,i)=>({id:'gone'+Date.now()+i,tool:'pen',color:'#1d1a17',w:0.09,s:'Coda 99',o:0,k:'',p:[[0,0],[2,0]]}));
+      const r=await fetch('/api/ink/${id}/${me}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:l?.rev??0,strokes:[...(l?.strokes??[]),...add]})});if(!r.ok)throw Error(await r.text())`);
+    const looseText = async () => {
+      await p.go('/liedjes/' + id);
+      await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000);
+      await songAction(p, 'ink'); await sleep(200);
+      await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
+      return p.until(`return document.querySelector('#inkBar [data-a=loose]')?.textContent`, 3000);
+    };
+    const lang = async v => { await p.go('/ik/instellingen'); await p.until(`return !!document.querySelector('[data-lang="${v}"]')`, 6000);
+      await p.click(`[data-lang="${v}"]`); await p.until(`return document.documentElement.lang==='${v}'`, 12000) };
+    await seed(1);
+    const one = await looseText();
+    check(one === nl['uiLiedjes.losseKrabbelsWissen_one'].replace('{n}', 1), 'Lagen: one loose scribble, in the singular', one);
+    await seed(1);
+    const two = await looseText();
+    check(two === nl['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2), 'Lagen: two loose scribbles, in the plural', two);
+    await lang('en');
+    const twoEn = await looseText();
+    check(twoEn === en['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2) && !/krabbel|wissen/.test(twoEn), 'Lagen: in English the button is English', twoEn);
+    // The highlighter's tip on the pen bar is English too.
+    const hl = await p.ev(`const b=document.querySelector('#inkBar [data-tool=hl]');return b&&[b.dataset.tip,b.getAttribute('aria-label')]`);
+    check(hl && hl[0] === en['uiLiedjes.markeerstift'] && hl[1] === en['uiLiedjes.markeerstift'], 'Pen bar: in English the highlighter tip is English', hl);
+    await p.click('#inkBar [data-a=loose]'); await sleep(300);
+    const left = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});return !(l?.strokes??[]).some(s=>s.s==='Coda 99')`, 6000);
+    check(left && !await p.ev(`return !!document.querySelector('#inkBar [data-a=loose]')`), 'Lagen: the button clears the loose scribbles and goes');
+    await lang('nl');
   }
   finish();
 } catch (e) { finish(e) }
