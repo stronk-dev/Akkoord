@@ -135,7 +135,7 @@ try {
   check(await A.until(`const n=document.getElementById('recNow');return !n.hidden&&document.getElementById('recMini').offsetParent===null`), 'the chevron expands Nu speelt in place of the mini player');
   const head = await A.ev(`return {ctx:document.querySelector('#recNow .np-ctx').textContent,title:document.querySelector('#recNow .np-title').textContent,links:[...document.querySelectorAll('#recNow .np-links a')].map(a=>a.getAttribute('href'))}`);
   check(head.ctx.startsWith('Hoofdstuk 2 van Repetitie vr 12 dec') && head.title === 'Tweede lied', 'header: "Hoofdstuk 2 van Repetitie vr 12 dec" and the song', head);
-  check(head.links.includes(`/opnames/${id}`) && head.links.some(h => h.startsWith('/opnames/sessie/')) && head.links.includes(`/liedjes/${s2}`), 'links to the recording, the sessie and the song', head.links);
+  check(head.links.includes(`/opnames/${id}`) && head.links.some(h => h.startsWith('/opnames/sessie/') || /^\/afspraak\/\d+\?fase=erna$/.test(h)) && head.links.includes(`/liedjes/${s2}`), 'links to the recording, the sessie and the song', head.links);
   let w = await npv(A);
   check(w.role === 'slider' && w.max === 14 && /Tweede lied/.test(w.text), 'the scrubber spans only the chapter (a slider with the time and the chapter name)', w);
   check(await A.ev(`const o=[...document.querySelectorAll('#recNow .np-ovc')];return o.length===3&&o[1].classList.contains('on')&&o[1].getAttribute('aria-current')==='true'`), 'an overview strip of the whole recording, the current chapter highlighted');

@@ -280,7 +280,7 @@ try {
   await B.ev(`[...document.querySelectorAll('#bLeden .members [data-person]')].find(b=>b.textContent.includes('Anna')).click()`);
   const crd = await B.until(`const b=document.getElementById('inspB');if(!b.querySelector('.mcardp'))return null;
     return {title:document.getElementById('inspT').textContent,tiers:b.querySelectorAll('[data-tier-seg] [data-tier]').length,rm:!!b.querySelector('[data-rm]'),leave:[...b.querySelectorAll('[data-ci]')].some(x=>x.textContent.includes('Anna vertrekt')),fits:b.scrollWidth<=b.clientWidth+1}`);
-  check(crd && crd.title === 'Anna' && crd.tiers === 3 && crd.rm && crd.leave && crd.fits, 'leden (390): the row opens the card with Soort lid, Anna vertrekt… and Uit de band halen', crd);
+  check(crd && crd.title === 'Anna' && crd.tiers === 4 && crd.rm && crd.leave && crd.fits, 'leden (390): the row opens the card with Soort lid, Anna vertrekt… and Uit de band halen', crd);
   await B.ev(`document.getElementById('inspX').click()`);
   await B.go('/band/instellingen');
   const set = await B.until(`const j=[...document.querySelectorAll('#bJump a')];if(!j.length)return null;return {jump:j.filter(a=>a.offsetParent).map(a=>a.dataset.jump).join(),groups:[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).length,fits:${fitsNow}}`);

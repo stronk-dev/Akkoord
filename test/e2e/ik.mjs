@@ -180,8 +180,8 @@ try {
     check(await A.until(`return location.pathname==='/b/de-wolven/ik/instellingen'&&location.hash==='#veilig'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.getElementById('aExport')?.offsetWidth>0`), `${w}: Account en veiligheid from the avatar, Downloaden in view`);
     await A.click('#whoBtn');
     await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
-    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Wie betaalde wat')).click()`);
-    check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'`), `${w}: Wie betaalde wat in one tap from the avatar`);
+    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.trim()==='Geld'||x.textContent.includes('Geld')).click()`);
+    check(await A.until(`return location.pathname==='/b/de-wolven/ik/geld'`), `${w}: Geld (was Wie betaalde wat, I09) in one tap from the avatar`);
   }
   await A.size(390, 844);
 
