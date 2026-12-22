@@ -570,6 +570,45 @@ try {
   await A.size(1440, 900);
   await fake(A, '?cmd=reset');
 
+  // Band takes first, the rest via Spotify: a take of Zonnebloem plays, ends,
+  // and Oude Haven follows whole through Spotify by itself.
+  const takeOf = await A.ev(`const headers={'Content-Type':'application/json','X-Akkoord':'1'};
+    const data=new Uint8Array(44+5*16000),v=new DataView(data.buffer);
+    const tag=(i,s)=>data.set(new TextEncoder().encode(s),i), u=(i,n)=>v.setUint32(i,n,true);
+    tag(0,'RIFF');u(4,data.length-8);tag(8,'WAVEfmt ');u(16,16);u(20,65537);
+    u(24,8000);u(28,16000);u(32,1048578);tag(36,'data');u(40,data.length-44);
+    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Repetitie',day:'2026-12-17',type:'audio/wav',size:data.length})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers,body:data});
+    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers});
+    let src;
+    for(let i=0;i<150;i++){src=await(await fetch('/api/recordings/'+r.id)).json();if(src.state!=='uploading'&&!(src.jobs||[]).some(j=>j.state==='queued'||j.state==='running'))break;await new Promise(x=>setTimeout(x,100))}
+    const up=await (await fetch('/api/recordings/'+r.id,{method:'PUT',headers,body:JSON.stringify({name:src.name,day:src.day,part:src.part,state:'draft',rev:src.rev,duration:5,chapters:[{start:0,end:5,song:${zon}}],skips:[]})})).json();
+    const pub=await fetch('/api/recordings/'+r.id+'/publish',{method:'POST',headers,body:JSON.stringify({rev:up.rev})});
+    return pub.status`);
+  check(takeOf === 200, 'a band take of Zonnebloem is published', takeOf);
+  check(await A.until(`return (await (await fetch('/api/recordings')).json()).some(r=>r.take&&r.state!=='uploading')`, 15000), 'the take is in the library');
+  await fake(A, '?cmd=reset');
+  await fake(A, '?wake=Testtelefoon');
+  await fake(A, '?cmd=length&ms=6000');
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return !!document.querySelector('#lMain [data-a=listen]')&&document.querySelectorAll('#lItems > li[data-i]').length===3`, 10000);
+  await A.click('#lMain [data-a=listen]');
+  await A.until(`return !!document.querySelector('${menuSel} [data-a^=listen-]')`, 8000);
+  const mixed = await A.ev(`return [...document.querySelectorAll('${menuSel} button[data-a^=listen-]')].map(b=>b.dataset.a+'|'+b.textContent)`);
+  check(mixed.length === 3 && mixed[0].startsWith('listen-fill|Band-takes, de rest via Spotify') && mixed[0].includes('1 take · 1 heel nummer via Spotify · 1 zonder geluid')
+    && mixed[1].startsWith('listen-spotify|Alles via je Spotify') && mixed[2].startsWith('listen-takes|Alleen band-takes') && mixed[2].includes('2 zonder geluid'),
+    'with a take: Band-takes, de rest via Spotify first, then Alles via je Spotify and Alleen band-takes, each saying what plays', mixed);
+  if (shots) await A.shot(`${shots}/spotify-setrun-mixed-1440.png`);
+  await A.click(`${menuSel} [data-a=listen-fill]`);
+  check(await A.until(`const a=document.getElementById('plAudio');return !!a&&!a.paused&&(document.getElementById('recMiniT')?.textContent||'').includes('1/2')`, 10000)
+    && !(await fake(A)).playing, 'the band take of Zonnebloem plays first; Spotify is not asked yet', await fake(A));
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='2222222222BBBBBBBBBBBB'&&f.device==='phone1'`, 20000), 'after the take, Oude Haven plays whole via Spotify by itself', await fake(A));
+  const rowsNow = await A.ev(`return [...document.querySelectorAll('#lItems > li[data-i]')].map(li=>li.querySelector('.listen-via strong')?.textContent||'')`);
+  check(!rowsNow[0].includes('Spotify') && rowsNow[2].includes('Spotify, heel nummer'), 'the rows say take for Zonnebloem and Spotify for Oude Haven', rowsNow);
+  await A.ev(`(document.querySelector('#recMini:not([hidden]) [data-m=x]')||document.querySelector('#recNow.np-along [data-a=close]'))?.click()`);
+  await fake(A, '?cmd=reset');
+
   // Unlinked: no token any more.
   check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');
   const tk = await call(A, 'GET', '/api/spotify/play/token');
