@@ -12,6 +12,15 @@
 //     elementFromPoint, so a neighbour that covers part of the square counts
 //     against it. Past the screen edge counts as the control's (the glass
 //     stops a finger too);
+//   - the rest of a phone day (O22): Ik → Instellingen (the setting rows'
+//     buttons, the filter and the way back from a group), the planner with
+//     its quiet events, Agenda → Geweest, the inbox filter, Nieuw kanaal,
+//     Scene → Spelen and /avond as a member; signed out the landing page,
+//     /avond, /melden, the policy pages, the Uitagenda and the public band
+//     page, header and footer links included;
+//   - from 701 px up the controls keep their desktop size (the band menu
+//     stays a compact pill, a small button 32 px): the bigger hit area is a
+//     phone's;
 //   - the hints a phone user reads say "tik" and "lang drukken", never
 //     "rechtsklik" (the empty werklijst says "tik op een sectiekop"; the
 //     song page and Oefenen carry no "rechtsklik" anywhere).
@@ -124,13 +133,27 @@ async function run() {
     ['Band', '/band', `return document.getElementById('vBand')?.classList.contains('active')&&!!document.querySelector('#vBand button, #vBand a')`],
     ['Ik', '/ik', `return document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#vIk button, #vIk a')`],
   ];
+  const active = `return (document.querySelector('.view.active')?.innerText.trim().length ?? 0)>20`;
+  pages.push(
+    ['Planner', '/planner', `return !!document.querySelector('.view.active .pp, .view.active .pday')`],
+    ['Agenda → Geweest', '/agenda/geweest', active],
+    ['Overleg → Inbox', '/overleg/inbox', `return !!document.querySelector('#vTalk .tkside .tch')&&(document.querySelector('#vTalk')?.innerText.length??0)>40`],
+    ['Nieuw kanaal', '/overleg/nieuw', `return !!document.querySelector('#vTalk main input, #vTalk input[type=text]')`],
+    ['Ik → Instellingen', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')&&!!document.getElementById('ikFilter')`],
+    ['Ik → Instellingen, een groep', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')`,
+      async () => { await p.ev(`document.querySelector('.view.active a[data-jump]:not(.sgback):not([data-jump=""])')?.click()`); await p.until(`return !!document.querySelector('.view.active .sgback')?.offsetWidth`, 4000) }],
+    ['Band → Leden', '/band/leden', active],
+    ['Scene → Spelen', '/scene/spelen', active],
+    ['Avond (lid)', '/avond', active],
+  );
   const all = {};
-  for (const [name, path, ready] of pages) {
+  for (const [name, path, ready, then] of pages) {
     await p.go(path);
     check(await p.until(ready, 9000), `${name}: the page opens at 390`, await p.ev(`return location.pathname`));
     // A fresh page hears who is here a moment after its stream opens: wait for the faces (where the top bar shows).
     // Below 601 px Samen takes the faces' place once a bandmate is here (app.html; who is here is then in the Samen menu).
     const bar = await p.until(`const t=document.querySelector('body>.top'),v=e=>!!e&&e.offsetWidth>0;return !t.offsetWidth?'none':v(document.getElementById('samen'))?'samen':v(document.getElementById('here'))?'here':''`, 10000);
+    if (then) await then();
     await sleep(500);
     const rows = await p.ev(MEASURE);
     all[name] = rows;
@@ -146,6 +169,46 @@ async function run() {
       check(!/rechtsklik/i.test(said), `${name}: no "rechtsklik" for a phone user`, said.match(/.{0,40}rechtsklik.{0,40}/i)?.[0]);
     }
   }
+  // Signed out: the landing page, the organiser's form, the report form, the policy pages, the
+  // Uitagenda and the public band page (their header and footer links are controls too).
+  await p.ev(`await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,takes:true,gigs:true}})})`);
+  const slug = await p.ev(`return (await (await fetch('/api/band/page')).json())?.page?.public?.slug||''`);
+  check(slug, 'setup: the band page is public', slug);
+  const out = await page(base);
+  await out.size(390, 844);
+  await out.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await out.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] });
+  const text = `return document.body.innerText.trim().length>40`;
+  const outside = [
+    ['Landing', '/', `return !!document.querySelector('.lnd')&&document.body.innerText.trim().length>40`],
+    ['Avond (bezoeker)', '/avond', `return !!document.getElementById('avForm')`],
+    ['Melden', '/melden', `return !!document.querySelector('input[type=radio]')`],
+    ['Privacy', '/privacy', `return !!document.getElementById('policy')`],
+    ['Cookies', '/cookies', `return !!document.getElementById('policy')`],
+    ['Uitagenda', '/uitagenda', text],
+    ['Bandpagina', `/p/${slug}`, text],
+  ];
+  for (const [name, path, ready] of outside) {
+    await out.go(path);
+    check(await out.until(ready, 9000), `${name}: the page opens at 390, signed out`, await out.ev(`return location.pathname`));
+    await sleep(400);
+    const rows = await out.ev(MEASURE);
+    all[name] = rows;
+    const bad = rows.filter(r => !r.ok && !r.allowed);
+    for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);
+    check(rows.length > 1 && bad.length === 0, `${name}: every control takes a 44×44 tap (${rows.length} measured, ${rows.filter(r => r.allowed).length} allowed, ${bad.length} too small)`);
+  }
+  // From 701 px up the look stays: the band menu a compact pill, a setting row's small button 32 px.
+  await p.size(1440, 900);
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await p.send('Emulation.setEmulatedMedia', { features: [] });
+  await p.go('/ik/instellingen');
+  await p.until(`return !!document.querySelector('.view.active .srbtn')`, 9000);
+  const desk = await p.ev(`const h=s=>{const e=document.querySelector(s);return e?Math.round(e.getBoundingClientRect().height):0};return {band:h('#bandBtn'),row:h('.view.active .srbtn'),filter:h('#ikFilter')}`);
+  check(desk.band > 0 && desk.band < 40 && desk.row > 0 && desk.row <= 34, 'at 1440 the band menu and a setting row\'s small button keep their desktop size', desk);
+  await p.size(390, 844);
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] });
   // The faces themselves, where a phone shows them (601 to 700 px): one 44 px target (SC16).
   await p.size(650, 900); await p.go('/');
   check(await p.until(`return document.getElementById('here').offsetWidth>0`, 10000), 'Vandaag 650: the faces of who is here show in the top bar');

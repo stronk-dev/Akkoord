@@ -133,14 +133,29 @@ for(const e of (view||document.body).querySelectorAll('ul,ol,tbody,[role=list],[
   if(e.children.length||e.closest('[hidden],dialog:not([open]),.pop,template'))continue;const host=e.parentElement;if(!host||!shown(host))continue;
   const rest=[...host.childNodes].filter(x=>x!==e).map(x=>x.textContent||'').join(' ').trim();
   if(rest.length<3||/^[^.!?]{0,40}$/.test(rest)&&host.querySelector('h1,h2,h3,h4,summary'))OUT.empty.push(desc(e)+' in '+desc(host))}
-// Tap targets below 44x44 (inline links in running text are exempt).
+// Tap targets below 44x44 (inline links in running text are exempt). A control
+// owns a 44x44 square when every point of it (sampled every 4 px) hits the
+// control, a child of it or its label: its own box, padding, a transparent
+// ::before/::after or a wrapping label all count, a neighbour on top does not
+// (the method of targets.mjs, with a few candidate squares instead of a full
+// scan). Past the screen edge counts as the control's. Scroll positions are
+// put back afterwards.
 const TAP='a[href],button,input:not([type=hidden]),select,summary,[role=button],[role=tab],[role=switch],[role=checkbox],[role=menuitem],[role=option]';
 OUT.taps=0;OUT.tapSamples=[];
+{const scrolled=new Map();const keep=e=>{for(let a=e.parentElement;a;a=a.parentElement)if(!scrolled.has(a)&&(a.scrollTop||a.scrollLeft||a.scrollHeight>a.clientHeight||a.scrollWidth>a.clientWidth))scrolled.set(a,[a.scrollTop,a.scrollLeft])};
+const owns=(e,h)=>{if(!h)return false;if(h===e||e.contains(h))return true;const l=h.closest('label');return !!l&&(l.control===e||l.contains(e))};
+const square=(e,x0,y0)=>{for(let y=0;y<=44;y+=4)for(let x=0;x<=44;x+=4){const px=x0+Math.min(x,43),py=y0+Math.min(y,43);if(px<0||py<0||px>=innerWidth||py>=innerHeight)continue;if(!owns(e,document.elementFromPoint(px,py)))return false}return true};
+const own=e=>{keep(e);e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();if(r.right<=0||r.left>=innerWidth||r.bottom<=0||r.top>=innerHeight)return true;
+  const cx=r.left+r.width/2-22,cy=r.top+r.height/2-22;
+  for(const [x,y] of [[cx,cy],[r.left,cy],[r.right-44,cy],[cx,r.top],[cx,r.bottom-44]])if(square(e,x,y))return true;return false};
 for(const e of document.querySelectorAll(TAP)){if(!shown(e)||e.closest('dialog:not([open])'))continue;const r=e.getBoundingClientRect();if(r.width>=44&&r.height>=44)continue;if(r.width===0||r.height===0)continue;
+  if(getComputedStyle(e).pointerEvents==='none'||e.disabled)continue;
   if(e.tagName==='A'){const p=e.parentElement;if(p&&/^(P|LI|SPAN|DD|TD|SMALL|LABEL)$/.test(p.tagName)&&(p.textContent||'').trim().length>(e.textContent||'').trim().length+8)continue}
   if(/^(checkbox|radio)$/.test(e.type||'')){const l=e.closest('label');if(l){const q=l.getBoundingClientRect();if(q.width>=44&&q.height>=44)continue}}
   if(e.tagName==='INPUT'||e.tagName==='SELECT'){if(r.height>=44)continue}
+  if(own(e))continue;
   OUT.taps++;if(OUT.tapSamples.length<6)OUT.tapSamples.push(desc(e)+' '+Math.round(r.width)+'x'+Math.round(r.height))}
+for(const [a,[t,l]] of scrolled){a.scrollTop=t;a.scrollLeft=l}}
 // Links: same-origin paths to visit, external hosts to list.
 OUT.links=[];OUT.external=[];
 for(const a of document.querySelectorAll('a[href]')){const h=a.getAttribute('href');if(!h||h.startsWith('#')||/^(mailto|tel|javascript|blob|data):/.test(h))continue;
