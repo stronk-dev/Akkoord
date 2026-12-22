@@ -343,19 +343,24 @@ try {
     await M.size(390, 844);
     await plain(M, kanURL);
     check(await M.until(`const p=document.getElementById('askPage');return p?.dataset.state==='ask'&&/Kun je/.test(p.innerText)&&/Repetitie om 19:30/.test(p.innerText)&&!/Oefenhok/.test(document.body.innerText)`), 'the link opens the question: the band, the day, Kun je?, the time; never the place', await M.ev(`return document.body.innerText.slice(0,300)`));
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-ask-390.png')) }
+    await M.size(1440, 900); if (process.env.E2E_SHOTS) await M.shot(join(process.env.E2E_SHOTS, 'e13-ask-1440.png')); await M.size(390, 844);
     check(await M.ev(`const b=document.getElementById('askGo');const r=b?.getBoundingClientRect();return !!r&&r.height>=44&&r.bottom<=innerHeight&&b.textContent==='Kan'&&document.documentElement.scrollWidth<=innerWidth+1`), 'one Kan button in reach on the phone, no sideways scroll');
     await M.ev(`document.getElementById('askGo').click()`);
     check(await M.until(`return document.getElementById('askPage')?.dataset.state==='saved'&&/Genoteerd: Kan/.test(document.body.innerText)`, 8000) && asked() === 'kan', 'one tap: Genoteerd, Lars can (his own answer)', asked());
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-saved-390.png')) }
     const jar = (await M.send('Network.getCookies', { urls: [BASE] })).cookies || [];
     check(!jar.length, 'the answer link signed nobody in (no cookie on this browser)', jar.map(c => c.name));
     // Toch anders: the other answer once more, or the day in the app for Misschien.
     await M.ev(`document.querySelector('#askOther summary').click()`);
     check(await M.until(`const f=document.getElementById('askFlip');return f?.offsetWidth>0&&f.textContent==='Kan niet'&&document.getElementById('askMore')?.getAttribute('href')?.includes('event=${askEv?.id}')`), 'Toch anders offers Kan niet and the day in the app');
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-other-390.png')) }
     await M.ev(`document.getElementById('askFlip').click()`);
     check(await M.until(`return /Genoteerd: Kan niet/.test(document.body.innerText)`, 8000) && asked() === 'niet', 'Toch anders: now Kan niet', asked());
     // Once: the used link says so; the mail's Kan niet still works once.
     await plain(M, kanURL);
     check(await M.until(`return document.getElementById('askPage')?.dataset.state==='expired'`), 'a used link says it no longer works and points to the agenda');
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-expired-390.png')) }
     const n1 = await fetch(nietURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'antwoord=niet' });
     const n2 = await fetch(nietURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'antwoord=niet' });
     check(n1.status === 200 && n2.status === 404, 'each answer link works once', [n1.status, n2.status]);
