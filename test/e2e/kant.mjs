@@ -127,7 +127,7 @@ try {
   await q.go('/liedjes/' + id);
   await q.until("return !!document.querySelector('#pages .ak-sh[data-hr]')");
   const other = await q.ev(`const m=await (await fetch('/api/margin/${id}')).json(), i=await (await fetch('/api/ink/${id}')).text();
-    return {margin:m.length, ink:i.includes('"private"'), dom:document.body.innerHTML.includes('pas na de kick')||!!document.querySelector('#pages [data-own]'), live:(window.__live||[]).filter(d=>/pas na de kick|\/api\/margin|\/private/.test(d))}`);
+    return {margin:m.length, ink:i.includes('"private"'), dom:document.body.innerHTML.includes('pas na de kick')||!!document.querySelector('#pages [data-own]'), live:(window.__live||[]).filter(d=>['pas na de kick','/api/margin','/private'].some(x=>d.includes(x)))}`);
   check(other.margin === 0 && !other.ink && !other.dom && !other.live.length, 'E85: a bandmate receives no own note of another: not in the sheet, the responses or live events', other);
   // Rule 4: Bram adds a section above; the note stays at its line in the new revision.
   const putBody = (P, f) => P.ev(`const d=await (await fetch('/api/songs/${id}')).json();const r=await fetch('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:d.rev,body:(${f})(d.body)})});return r.status`);

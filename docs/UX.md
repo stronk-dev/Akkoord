@@ -6527,7 +6527,7 @@ bewaren*: 3 steps from the open song, as for the band. Vera, a substitute,
 reads only what the band agreed. Noor marks a rhythm with the pen: it starts
 on **Alleen ik**.
 - *Band, one tap.* **Band** in the same bar turns the button into *Voor de
-  band bewaren* with *In de liedtekst: ook invallers lezen dit* (*alle
+  band bewaren* with *Ook invallers lezen dit: het komt in de liedtekst* (*alle
   keren* on a section written out more than once). A private text already
   typed never quietly becomes the band's: the bar asks to keep it for
   yourself or let it go first.
