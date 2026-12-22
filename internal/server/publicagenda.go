@@ -28,14 +28,16 @@ import (
 // /agenda is taken (aanhang's view in the app), hence /uitagenda. Off (404)
 // when the admin switched it off (akkoord admin set public_agenda off, Beheer)
 // or the server runs with -public-pages=false. Under the public pages' rate
-// limiter. Aanmelden goes to the app's event page /scene/{id}, which
-// asks to sign in first.
+// limiter. Each night has its own page /uitagenda/{id} (publicnight.go),
+// which the cards, the iCal URL and the RSS link point to; Aanmelden for a
+// gig goes to the app's event page /scene/{id}, which asks to sign in first.
 
 func (s *server) publicAgendaRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /uitagenda", lim.wrap(s.agendaPage))
 	mux.HandleFunc("GET /uitagenda.ics", lim.wrap(s.agendaICS))
 	mux.HandleFunc("GET /uitagenda.rss", lim.wrap(s.agendaRSS))
 	mux.HandleFunc("GET /api/uitagenda", lim.wrap(s.agendaNext))
+	s.publicNightRoutes(mux, lim) // one page per night (publicnight.go)
 }
 
 // landingGigs: how many upcoming public events the landing page shows.
@@ -373,7 +375,7 @@ func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 			add("LOCATION:" + icsText("Regio "+rn))
 		}
 		desc := e.Blurb
-		link := base + "/uitagenda#e" + strconv.FormatInt(e.ID, 10)
+		link := base + "/uitagenda/" + strconv.FormatInt(e.ID, 10)
 		desc = strings.TrimSpace(desc + "\n\n" + link)
 		add("DESCRIPTION:" + icsText(desc))
 		add("URL:" + link)
@@ -461,7 +463,7 @@ func (s *server) agendaRSS(w http.ResponseWriter, r *http.Request) {
 			desc += "\n\n" + e.Blurb
 		}
 		doc.Channel.Items = append(doc.Channel.Items, rssItem{
-			Title: t, Link: base + "/uitagenda" + q + "#e" + strconv.FormatInt(e.ID, 10), Description: desc,
+			Title: t, Link: base + "/uitagenda/" + strconv.FormatInt(e.ID, 10), Description: desc,
 			GUID:     rssGUID{Value: fmt.Sprintf("agenda-%d@%s", e.ID, host)},
 			PubDate:  time.Unix(e.Updated, 0).UTC().Format(time.RFC1123Z),
 			Category: kindNL[e.Kind],
@@ -579,10 +581,10 @@ footer a{font-weight:600}
 {{range .Items}}<article class="ev{{if .Cancelled}} cancelled{{end}}" id="e{{.ID}}" data-kind="{{.KindKey}}">
 <div class="date" aria-hidden="true"><span>{{.Weekday}}</span><b>{{.DayNum}}</b><span>{{.Month}}</span></div>
 <div class="body"><div class="tags"><span class="kind {{.KindKey}}">{{.Kind}}</span>{{if .Cancelled}}<span class="off">Afgelast</span>{{end}}</div>
-<h3>{{if .Slug}}<a href="/p/{{.Slug}}">{{.Band}}</a>{{else}}{{.Band}}{{end}}</h3>
+<h3><a href="/uitagenda/{{.ID}}">{{.Band}}</a></h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · Regio: {{.Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
-{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
+{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if and .Scene (ne .KindKey "gig")}}<a class="btn" href="/uitagenda/{{.ID}}#meespelen">Ik wil meespelen</a>{{else if .Scene}}<a class="btn" href="/scene/{{.ID}}">Aanmelden</a>{{end}}<a class="btn ghost" href="/uitagenda/{{.ID}}">Over deze avond</a>{{if .Slug}}<a class="ics" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
 </div></article>
 {{end}}</section>
 {{else}}<section class="empty" id="empty"><img src="/brand/akkoord-logo.svg" alt=""><div><b>Er staat {{if .Region}}in {{.Region}} {{end}}nog niets op de uitagenda.</b>

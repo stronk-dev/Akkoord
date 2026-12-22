@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A page per public night: `GET /uitagenda/{id}` (server-rendered, the
+  visitor's language, 404 while not Openbaar), its preview card
+  `/uitagenda/{id}/og.jpg` (1200×630) and `GET /api/uitagenda/{id}` (JSON, no
+  address). The uitagenda cards, the iCal `URL` and the RSS `link` point to it.
+  *Ik wil meespelen* without an account opens Erbij vragen with the night:
+  `POST /api/band-requests` takes `night`, `night_instrument` and `night_rules`
+  (409 `night`, 400 `rules` / `night_instrument`); migration 0202 adds
+  `band_requests.event_id`, `event_instrument` and `event_rules_at`; the status
+  answer carries `night`, the admin queue `night`. When the account is made it
+  signs up to play there (pending) and the host gets a `scene-request` notice.
+  New e2e script `avondpagina`; reach journey `muzikant-avond-meespelen`.
 - Nights hosted by a person without a band can be marked Openbaar: they reach
   `/uitagenda`, its iCal and RSS under the host's name (never the venue or the
   address) while the host is out of probation and not frozen and the basis plan

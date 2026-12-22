@@ -287,11 +287,12 @@ function welcome(me: Me, joining: boolean) {
 }
 
 /** Signed up with a musician invite: a fresh start on Vandaag in no band, then K54's second-way sheet. */
-function welcomeMusician(me: Me) {
+// to: the night the request came from ("Ik wil meespelen", publicnight.go): the new account lands on it.
+function welcomeMusician(me: Me, to = '/') {
   sessionStorage.setItem('akkoord.hello', uiText('adminMsg.hello', {name:me.name}));
   markWelcome();
   try { localStorage.removeItem('akkoord.band') } catch { /* storage disabled */ }
-  location.assign('/');
+  location.assign(to);
 }
 
 // Keep the random claim ticket out of the URL. It stays in this browser

@@ -46,7 +46,7 @@ func TestPersonalNightOpenbaar(t *testing.T) {
 		return strings.Contains(body, `id="e`+itoa(e.ID)+`"`), body
 	}
 	on, body := listed()
-	if !on || !strings.Contains(body, "Iris") || !strings.Contains(body, "Iedereen welkom") || !strings.Contains(body, `href="/scene/`+itoa(e.ID)+`"`) {
+	if !on || !strings.Contains(body, "Iris") || !strings.Contains(body, "Iedereen welkom") || !strings.Contains(body, `href="/uitagenda/`+itoa(e.ID)+`#meespelen"`) {
 		t.Fatal("person-hosted night missing from /uitagenda")
 	}
 	for _, private := range []string{"Kade 12", "Café De Hoek"} {
