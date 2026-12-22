@@ -83,6 +83,22 @@ test('the set lasts 14 minutes and the pot comes to € 243', () => {
   assert.equal(secs, 14 * 60);
   const net = m.entries.reduce((n, e) => n + (e.kind === 'inkomst' ? e.amount : -e.amount), 0);
   assert.equal(net, 24300);
-  assert.equal(m.availability.length, 2);
+  // Guitarist kan and drummer niet on the rehearsal; the drummer cannot make the gig either (9.5).
+  assert.equal(m.availability.length, 3);
+  assert.deepEqual(m.availability.filter(a => a.day === m.gig.day).map(a => [a.member, a.answer]), [[EX.drummer, 'niet']]);
+  // Verrekenen: the guitarist pays the drummer back his € 12 of strings (10.3).
+  assert.deepEqual(m.money.suggestion, [{ from: EX.guitarist, to: EX.drummer, amount: 1200 }]);
+  assert.equal(m.entries.find(e => e.id === EX.gage)?.event, EX.gig);
   assert.deepEqual(SONGS.map(s => s.title), m.docs.map(d => d.title));
+});
+
+test('the band chapters’ evening: the plan, what to bring, the Draaiboek and Invaller zoeken are examples only', () => {
+  const m = mock();
+  assert.deepEqual(m.plan.items.map(i => i.song), [EX.nachtbus, EX.fietsen]);
+  assert.equal(m.plan.event.id, EX.rehearsal);
+  assert.deepEqual(m.needs.lines.map(l => [l.key, l.for[0].id]), [['basversterker', EX.bassist]]);
+  assert.deepEqual({ load_in: m.gig.details.load_in, soundcheck: m.gig.details.soundcheck, set_start: m.gig.details.set_start }, { load_in: '18:30', soundcheck: '19:00', set_start: '21:00' });
+  assert.equal(m.inval.can.ok, true);
+  assert.deepEqual(m.inval.requests, []);
+  for (const x of [m.plan, m.needs]) assert.equal((x as { example?: boolean }).example, true);
 });

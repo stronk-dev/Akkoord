@@ -78,7 +78,7 @@ function draw() {
     + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, words: 'foto avatar camera', editor: head(me) })
     + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: uiText('uiIk.rollenInstrumentenVastSomsZang'), attrs: 'id="jijRoles"',
         editor: `<p class="small">${uiText('uiBeheer.alleen')} <b>${uiText('uiIk.vast2')}</b> ${uiText('uiIk.teltAutomatischMeeInBezetting')} <b>${uiText('uiIk.soms2')}</b> ${uiText('uiIk.kunJePerLiedjeSet')}</p>
-        <div id="prRoles"></div>
+        <div id="prRoles" data-tour="rollen"></div>
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="${uiAttribute('uiIk.andereRol')}" aria-label="${uiAttribute('uiIk.andereRolToevoegen')}" required><button class="sm" type="submit" value="usual">${uiText('uiIk.vast')}</button><button class="sm" type="submit" value="sometimes">${uiText('uiIk.soms')}</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
     + row({ id: 'jij-iban', label: t('iban.row'), valueId: 'prIbanVal', value: ibanValue(), words: t('iban.rowWords'), editor: ibanEditor() })
