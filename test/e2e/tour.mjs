@@ -84,7 +84,7 @@ try {
   check(await b.until(`return !!document.querySelector('dialog.kzdlg[open] input[name=title]')&&document.activeElement?.name==='title'`),'Stel een liedje voor opens the Voorstellen form, title focused');
   await b.ev(`const i=document.querySelector('dialog.kzdlg input[name=title]');i.value='Haven bij nacht';i.dispatchEvent(new Event('input',{bubbles:true}))`);
   await click(b,'dialog.kzdlg button.pri');
-  check(await b.until(`return /\/liedjes\/\d+$/.test(location.pathname)&&!document.querySelector('dialog.kzdlg')`),'the proposal is made and opens as a song', await b.ev('return location.pathname'));
+  check(await b.until(`const p=location.pathname.split('/');return p.at(-2)==='liedjes'&&+p.at(-1)>0&&!document.querySelector('dialog.kzdlg')`),'the proposal is made and opens as a song', await b.ev('return location.pathname'));
   await b.go('/');
   check(await b.until(`return !!document.querySelector('#jdBegin [data-kind=recovery]')&&!document.querySelector('#jdBegin [data-kind=begin_add],#jdBegin [data-kind=begin_propose]')`),
     'once proposed, both song rows are gone and the rest stays', await rows());

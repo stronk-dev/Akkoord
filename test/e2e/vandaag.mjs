@@ -358,7 +358,8 @@ try {
     'admin: the Beheer tile stays on a quiet day and says nothing waits', await K.ev(`return document.getElementById('wBeheer')?.textContent||'no tile'`));
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await K.size(w, h); await sleep(250);
-    check(await K.ev(`const t=document.getElementById('wBeheer');if(!t)return false;const r=t.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&t.querySelector('[data-role=admin]').offsetHeight>=44`), `admin: the quiet Beheer tile fits at ${w}`);
+    const fit = await K.ev(`const t=document.getElementById('wBeheer');if(!t)return null;const r=t.getBoundingClientRect(),a=t.querySelector('[data-role=admin]').getBoundingClientRect();return {w:r.width,right:r.right,vw:innerWidth,rowH:a.height,rowRight:a.right}`);
+    check(!!fit && fit.w > 0 && fit.right <= fit.vw + 1 && fit.rowRight <= fit.vw + 1 && fit.rowH >= 44, `admin: the quiet Beheer tile fits at ${w}, its row a 44 px target`, fit);
     if (SHOTS) await K.shot(`${SHOTS}/vandaag-admin-calm-${w}.png`);
   }
   await K.size(1440, 900);
