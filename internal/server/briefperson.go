@@ -1,0 +1,483 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The personal gig brief (DESIGN §13, docs/UX.md Draaiboek): one link per
+// outsider, made from the gig's line-up for one invaller or quiet member,
+// so they know what to play without an account. The routes are in brief.go.
+// What the page may show is the allowlist below (personalView); song text
+// leaves only as scat (rule 1, scat.Sheet seeded per link and song).
+
+// briefSong: one song of the gig's set as a personal brief resolves it.
+type briefSong struct {
+	Item SetItem
+	Doc  store.SongDoc
+}
+
+// briefSet: the songs of a setlist in order, each in the version the set
+// pins (as the Lesbrief); deleted songs and breaks left out.
+func (s *server) briefSet(r *http.Request, ws, setlist int64) []briefSong {
+	ctx := r.Context()
+	sl, err := s.st.Setlist(ctx, ws, setlist)
+	if err != nil {
+		return nil
+	}
+	var body setBody
+	json.Unmarshal(sl.Body, &body)
+	var out []briefSong
+	for _, it := range body.Items {
+		if it.Song == 0 {
+			continue
+		}
+		d, err := s.st.Song(ctx, ws, it.Song)
+		if err != nil || d.VersionOf != 0 {
+			continue
+		}
+		if it.Version != 0 {
+			if x, err := s.st.Song(ctx, ws, it.Version); err == nil && x.VersionOf == it.Song {
+				d = x
+			}
+		}
+		out = append(out, briefSong{it, d})
+	}
+	return out
+}
+
+// briefSetSongs: the song ids of a setlist (the reference takes are per song).
+func (s *server) briefSetSongs(r *http.Request, ws, setlist int64) []int64 {
+	var ids []int64
+	for _, x := range s.briefSet(r, ws, setlist) {
+		if !slices.Contains(ids, x.Item.Song) {
+			ids = append(ids, x.Item.Song)
+		}
+	}
+	return ids
+}
+
+// briefChapter: the chapter of rec that is song's reference take.
+func briefChapter(rec store.Recording, ref store.BriefRef, song int64) (recChapter, bool) {
+	var chs []recChapter
+	json.Unmarshal(rec.Chapters, &chs)
+	for _, c := range chs {
+		if c.Song == song && (ref.Chapter == "" || c.ID == ref.Chapter) && c.ID != "" {
+			return c, true
+		}
+	}
+	return recChapter{}, false
+}
+
+// briefWhole: the chapter is the whole recording (a take of one song), so
+// the original can be played as it is, without a cut.
+func briefWhole(rec store.Recording, c recChapter) bool {
+	var skips []recSpan
+	json.Unmarshal(rec.Skips, &skips)
+	return len(skips) == 0 && c.Start <= 1 && c.End >= rec.Duration-1
+}
+
+// briefRefState: "play" when the reference take of song can be heard on the
+// link now, "wait" while this server cuts it, "" when it cannot.
+func (s *server) briefRefState(r *http.Request, ws, song int64, ref store.BriefRef) (store.Recording, recChapter, string) {
+	if s.recDir == "" {
+		return store.Recording{}, recChapter{}, ""
+	}
+	rec, err := s.st.Recording(r.Context(), ws, ref.Recording)
+	if err != nil {
+		return rec, recChapter{}, ""
+	}
+	c, ok := briefChapter(rec, ref, song)
+	if !ok {
+		return rec, c, ""
+	}
+	if briefWhole(rec, c) {
+		return rec, c, "play"
+	}
+	if _, err := os.Stat(s.derivedPath(rec.ID, chapterFile(rec.Rev, c.ID))); err == nil {
+		return rec, c, "play"
+	}
+	if !s.derives("chapter") {
+		return rec, c, ""
+	}
+	// A cut that failed is not promised again; a newer edit of the
+	// recording (a higher rev) asks for a new cut.
+	var state string
+	var rev int64
+	s.st.DB.QueryRowContext(r.Context(), `SELECT state, coalesce(json_extract(spec_json,'$.rev'),0) FROM jobs WHERE workspace_id=? AND recording_id=? AND kind='chapter' AND chapter=?`,
+		ws, rec.ID, c.ID).Scan(&state, &rev)
+	if state == "failed" && rev >= rec.Rev {
+		return rec, c, ""
+	}
+	return rec, c, "wait"
+}
+
+// briefCut asks once for the cut of a reference take (deduplicated by the
+// job queue: a queued or running cut is left alone, a failed one is not retried).
+func (s *server) briefCut(ws int64, rec store.Recording, c recChapter, by int64) {
+	if s.jobs != nil {
+		s.jobs.derive(store.JobSpec{Workspace: ws, Recording: rec.ID, Kind: "chapter", Chapter: c.ID, Input: store.JobInput{By: by, Rev: rec.Rev}})
+	}
+}
+
+// briefCutRefs asks for the cuts of the set's reference takes that are not
+// there yet, so the person hears each song's take, not the whole rehearsal.
+func (s *server) briefCutRefs(r *http.Request, ws, event int64) {
+	if s.recDir == "" || s.jobs == nil || !s.derives("chapter") {
+		return
+	}
+	e, err := s.st.Event(r.Context(), ws, event)
+	if err != nil || e.Setlist == 0 {
+		return
+	}
+	songs := s.briefSetSongs(r, ws, e.Setlist)
+	refs, err := s.st.BriefRefs(r.Context(), ws, songs)
+	if err != nil {
+		return
+	}
+	by := member(r).ID
+	for _, song := range songs {
+		ref, ok := refs[song]
+		if !ok {
+			continue
+		}
+		rec, c, state := s.briefRefState(r, ws, song, ref)
+		if state == "wait" {
+			s.briefCut(ws, rec, c, by)
+		}
+	}
+}
+
+// personalView is everything a personal brief may show: the allowlist.
+type personalView struct {
+	Band, Day, Until, Place, Start string
+	Person                         string
+	Roles                          []string         // the parts they play that night
+	NotInLineup                    bool             // a member the line-up no longer has
+	Details                        store.GigDetails // Public() plus contact, phone, catering
+	Fee                            int64            // cents, this person's only
+	Songs                          []personalSong
+	Wait                           bool   // some reference takes are still being cut
+	Answer                         string // the person's reply: "ja", "nee" or ""
+	CanAnswer                      bool   // until the gig's day
+}
+
+type personalSong struct {
+	Song int64
+	lessonSongView
+	Ref string // "play", "wait" or ""
+}
+
+func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
+	ctx := r.Context()
+	v := personalView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name,
+		Answer: b.Answer, CanAnswer: ev.Day >= time.Now().Format(time.DateOnly)}
+	if ev.Details != nil {
+		v.Details = ev.Details.Public()
+		v.Details.Contact, v.Details.Phone, v.Details.Catering = ev.Details.Contact, ev.Details.Phone, ev.Details.Catering
+	}
+	// The part follows the line-up for a member; for someone outside the
+	// band it is what the band tapped when making the link.
+	if b.Member != 0 {
+		l, _, err := s.st.EventLineup(ctx, ws.ID, ev.ID)
+		if err != nil {
+			return v, err
+		}
+		for _, sl := range l {
+			if sl.Member == b.Member && sl.Role != "" && !slices.Contains(v.Roles, sl.Role) {
+				v.Roles = append(v.Roles, sl.Role)
+			}
+		}
+		v.NotInLineup = len(v.Roles) == 0
+	} else if b.Role != "" {
+		v.Roles = []string{b.Role}
+	}
+	v.Fee = b.Fee
+	if b.MemberFee > 0 {
+		v.Fee = b.MemberFee
+	}
+	if ev.Setlist == 0 {
+		return v, nil
+	}
+	set := s.briefSet(r, ws.ID, ev.Setlist)
+	ids := make([]int64, 0, len(set))
+	for _, x := range set {
+		ids = append(ids, x.Item.Song)
+	}
+	refs, err := s.st.BriefRefs(ctx, ws.ID, ids)
+	if err != nil {
+		return v, err
+	}
+	scat := store.LessonBrief{Scat: true, Ref: b.Ref} // the scat sheet, seeded per link and song
+	for _, x := range set {
+		sv := s.lessonSong(x.Doc, x.Item, scat)
+		sv.Grips, sv.Moved = nil, false
+		ps := personalSong{Song: x.Item.Song, lessonSongView: sv}
+		if ref, ok := refs[x.Item.Song]; ok {
+			var rec store.Recording
+			var c recChapter
+			rec, c, ps.Ref = s.briefRefState(r, ws.ID, x.Item.Song, ref)
+			if ps.Ref == "wait" { // a reference set after the link was made gets its cut on the next view
+				s.briefCut(ws.ID, rec, c, 0)
+			}
+			v.Wait = v.Wait || ps.Ref == "wait"
+		}
+		v.Songs = append(v.Songs, ps)
+	}
+	return v, nil
+}
+
+// euro: cents as "€ 75,00".
+func euro(c int64) string { return fmt.Sprintf("€ %d,%02d", c/100, c%100) }
+
+func personalBriefPage(v personalView, origin, base string) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	title := "Optreden · " + v.Band + " · " + v.Day
+	desc := "Voor " + v.Person + ": tijden, plaats en de set met toonsoorten."
+	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(linkCardMeta(origin, title, desc))
+	sb.WriteString(`<title>` + e(title) + `</title><style>` + plotCSS + `
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0;overflow-wrap:anywhere}
+a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}h3{font:700 16px Archivo,Inter,system-ui,sans-serif;margin:0}
+.who{font-size:17px;margin:6px 0 2px}.who b{font-weight:700}.warn{background:#fdf1ee;border-left:3px solid #e2462c;padding:8px 10px;border-radius:0 6px 6px 0}
+.fee{font-size:17px;background:#f6f3ef;border-radius:8px;padding:8px 12px;display:inline-block;margin:4px 0 0}
+.cal{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #d8d2ca;border-radius:8px;text-decoration:none;font-weight:650;margin:4px 0 8px}
+.over{padding-left:1.6em;margin:0 0 6px}.over li{margin:3px 0}.over a{text-decoration:none}.over span{color:#6b645c}
+.song{border-top:1px solid #d8d2ca;padding:14px 0}.meta{color:#6b645c;margin:2px 0 8px}
+.sec{margin:8px 0}.sec h4{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b645c;margin:0 0 3px}
+.bars{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}.bar{min-width:64px;flex:0 1 auto;border-left:2px solid #141210;padding:4px 10px 4px 8px;background:#f6f3ef;border-radius:0 6px 6px 0;font-weight:650;white-space:nowrap}
+.bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
+.ref{margin:8px 0 0}.ref audio{display:block;width:100%;margin-top:4px}
+.rsvp{background:#f6f3ef;border-radius:10px;padding:10px 12px;margin:10px 0}.rsvp p{margin:0 0 8px}.rsvp form{display:flex;flex-wrap:wrap;gap:8px}
+.said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
+.btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
+.btn.pri{background:#141210;border-color:#141210;color:#fff}
+</style></head><body>`)
+	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
+	if v.Place != "" {
+		sb.WriteString(` · ` + e(v.Place))
+	}
+	sb.WriteString(`</p><p class="who">Voor <b class="person">` + e(v.Person) + `</b>`)
+	if len(v.Roles) > 0 {
+		sb.WriteString(` · jouw partij: <b class="role">` + e(strings.Join(v.Roles, ", ")) + `</b>`)
+	}
+	sb.WriteString(`</p>`)
+	// Ik speel mee (E14): the band counts someone outside it on the part
+	// only once they confirm; Toch niet takes it back until the gig.
+	if v.CanAnswer || v.Answer != "" {
+		sb.WriteString(`<div class="rsvp" id="meedoen">`)
+		switch v.Answer {
+		case "ja":
+			sb.WriteString(`<p class="said yes"><b>Je speelt mee.</b> De band weet het.</p>`)
+		case "nee":
+			sb.WriteString(`<p class="said no"><b>Je speelt niet mee.</b> De band weet het.</p>`)
+		default:
+			sb.WriteString(`<p class="said">Speel je mee? Laat het de band weten.</p>`)
+		}
+		if v.CanAnswer {
+			sb.WriteString(`<form method="post" action="` + e(base+"/antwoord") + `">`)
+			switch v.Answer {
+			case "ja":
+				sb.WriteString(`<button class="btn" name="answer" value="nee">Toch niet</button>`)
+			case "nee":
+				sb.WriteString(`<button class="btn pri" name="answer" value="ja">Ik speel toch mee</button>`)
+			default:
+				sb.WriteString(`<button class="btn pri" name="answer" value="ja">Ik speel mee</button><button class="btn" name="answer" value="nee">Ik kan niet</button>`)
+			}
+			sb.WriteString(`</form>`)
+		}
+		sb.WriteString(`</div>`)
+	}
+	if v.NotInLineup {
+		sb.WriteString(`<p class="warn">Je staat op dit moment niet in de bezetting van dit optreden. Vraag de band of je nog speelt.</p>`)
+	}
+	d := v.Details
+	if d.SetStart == "" {
+		d.SetStart = v.Start
+	}
+	var times []string
+	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Einde set", d.SetEnd}, {"Uiterlijk klaar", d.Curfew}} {
+		if x[1] != "" {
+			times = append(times, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
+		}
+	}
+	if len(times) > 0 {
+		sb.WriteString(`<h2>Tijden</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
+	}
+	var facts []string
+	for _, x := range [][2]string{{"Plaats", v.Place}, {"Adres", d.Address}, {"Parkeren", d.Parking}} {
+		if x[1] != "" {
+			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
+		}
+	}
+	if d.Contact != "" || d.Phone != "" {
+		c := e(d.Contact)
+		if d.Phone != "" {
+			tel := strings.Map(func(r rune) rune {
+				if r == '+' || r >= '0' && r <= '9' {
+					return r
+				}
+				return -1
+			}, d.Phone)
+			c = strings.TrimSpace(c + ` <a href="tel:` + e(tel) + `">` + e(d.Phone) + `</a>`)
+		}
+		facts = append(facts, `<dt>Contact</dt><dd class="contact">`+c+`</dd>`)
+	}
+	if d.Catering != "" {
+		facts = append(facts, `<dt>Eten</dt><dd class="catering">`+e(d.Catering)+`</dd>`)
+	}
+	if len(facts) > 0 {
+		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+	}
+	sb.WriteString(`<a class="cal" href="` + e(base+"/agenda.ics") + `">In je agenda zetten</a>`)
+	if v.Fee > 0 {
+		sb.WriteString(`<h2>Gage</h2><p class="fee">Voor jou: <b>` + euro(v.Fee) + `</b></p>`)
+	}
+	if len(v.Songs) > 0 {
+		sb.WriteString(`<h2>Setlijst</h2><ol class="over">`)
+		for i, x := range v.Songs {
+			var meta []string
+			if x.Key != "" {
+				meta = append(meta, e(x.Key))
+			}
+			if x.Tempo > 0 {
+				meta = append(meta, strconv.Itoa(x.Tempo)+" bpm")
+			}
+			sb.WriteString(`<li><a href="#s` + strconv.Itoa(i+1) + `">` + e(x.Title) + `</a>`)
+			if len(meta) > 0 {
+				sb.WriteString(` <span>· ` + strings.Join(meta, " · ") + `</span>`)
+			}
+			sb.WriteString(`</li>`)
+		}
+		sb.WriteString(`</ol><p class="meta">Per nummer de akkoorden en de opbouw; waar de tekst staat, staan klanken (geen songtekst).</p>`)
+		for i, x := range v.Songs {
+			sb.WriteString(`<section class="song" id="s` + strconv.Itoa(i+1) + `"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
+			var meta []string
+			if x.Artist != "" {
+				meta = append(meta, e(x.Artist))
+			}
+			if x.Key != "" {
+				meta = append(meta, "Toonsoort "+e(x.Key))
+			}
+			if x.Capo > 0 {
+				meta = append(meta, "Capo "+strconv.Itoa(x.Capo))
+			}
+			if x.Tempo > 0 {
+				meta = append(meta, "Tempo "+strconv.Itoa(x.Tempo)+" bpm")
+			}
+			if len(meta) > 0 {
+				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
+			}
+			if strings.TrimSpace(x.Sheet) != "" {
+				sb.WriteString(chartHTML(x.Sheet))
+			}
+			switch x.Ref {
+			case "play":
+				sb.WriteString(`<div class="ref"><b>Referentieopname van de band</b><audio controls preload="none" src="` + e(base+"/referentie/"+strconv.FormatInt(x.Song, 10)) + `"></audio></div>`)
+			case "wait":
+				sb.WriteString(`<p class="meta ref">De referentieopname van de band wordt klaargezet. Laad de pagina over een paar minuten opnieuw.</p>`)
+			}
+			sb.WriteString(`</section>`)
+		}
+	}
+	sb.WriteString(`<p class="foot">Gedeeld met Akkoord, alleen voor jou. Geen songteksten en niets over andere bandleden. Deze link werkt tot en met ` + e(v.Until) + ` en de band kan hem eerder intrekken.</p></body></html>`)
+	return sb.String()
+}
+
+// publicBriefICS: the gig as one calendar entry from the link (no note,
+// no setlist name, no contact: the file travels further than the page).
+func (s *server) publicBriefICS(w http.ResponseWriter, r *http.Request) {
+	ws, ev, _, ok := s.briefByToken(w, r)
+	if !ok {
+		return
+	}
+	x := store.Event{ID: ev.ID, Day: ev.Day, Part: ev.Part, Kind: ev.Kind, Start: ev.Start, Place: ev.Place, State: ev.State, Rev: ev.Rev, UpdatedAt: ev.UpdatedAt}
+	if ev.Details != nil {
+		p := ev.Details.Public()
+		x.Details = &p
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/calendar; charset=utf-8")
+	h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
+	io.WriteString(w, icsCalendar(ws.Name, r.Host, []store.FeedBand{{Name: ws.Name, UID: "brief", Events: []store.Event{x}}}, nil))
+}
+
+// publicBriefRef plays a personal link's reference take of a song in the
+// gig's set: the cut of that chapter, or the original when the take is the
+// whole recording. Never another part of a rehearsal.
+func (s *server) publicBriefRef(w http.ResponseWriter, r *http.Request) {
+	ws, ev, b, ok := s.briefByToken(w, r)
+	if !ok {
+		return
+	}
+	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
+	if err != nil || !b.Personal() || ev.Setlist == 0 || !slices.Contains(s.briefSetSongs(r, ws.ID, ev.Setlist), song) {
+		briefGonePage(w)
+		return
+	}
+	refs, err := s.st.BriefRefs(r.Context(), ws.ID, []int64{song})
+	ref, has := refs[song]
+	if err != nil || !has {
+		briefGonePage(w)
+		return
+	}
+	rec, c, state := s.briefRefState(r, ws.ID, song, ref)
+	if state != "play" {
+		briefGonePage(w)
+		return
+	}
+	if briefWhole(rec, c) {
+		s.serveTakeFile(w, r, rec)
+		return
+	}
+	f, err := os.Open(s.derivedPath(rec.ID, chapterFile(rec.Rev, c.ID)))
+	if err != nil {
+		briefGonePage(w)
+		return
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	w.Header().Set("Content-Type", "audio/webm")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+// publicBriefAnswer: the person of a personal brief answers on the page
+// (a plain form, no script): "ja" (Ik speel mee) or "nee" (Toch niet). The
+// token is the authority; the same answer again changes nothing. Whoever
+// made the link hears it in the bell, and the line-up counts the part.
+func (s *server) publicBriefAnswer(w http.ResponseWriter, r *http.Request) {
+	briefHeaders(w)
+	tok := r.PathValue("token")
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	b, ev, changed, err := s.st.AnswerBrief(r.Context(), tok, r.PostFormValue("answer"), time.Now().Format(time.DateOnly))
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		briefGonePage(w)
+		return
+	case errors.Is(err, store.ErrBriefPerson):
+		http.Error(w, "bad answer", http.StatusBadRequest)
+		return
+	case errors.Is(err, store.ErrBriefClosed):
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	if changed {
+		s.pingNotices(r, s.st.NotifyBriefAnswer(r.Context(), b, ev))
+		s.hub.publish(b.Band, liveEvent{Type: "changed", Topic: "planner"})
+	}
+	http.Redirect(w, r, "/optreden/"+tok+"#meedoen", http.StatusSeeOther)
+}

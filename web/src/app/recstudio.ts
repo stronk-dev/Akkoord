@@ -365,7 +365,7 @@ function drawTools() {
       : n ? uiText('uiOpnames.deGekozenLiedjesPublicerenElk')
       : `${uiText('uiOpnames.selectiePublicerenKiesWelkeNummers')}${byPointer(` ${uiText('uiOpnames.shiftOfCmdKlikKiest')}`, '')}${uiText('uiOpnames.dezeOpnameBlijftPrive')}`;
   }
-  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? uiText('uiLiedjes.bijwerken') : 'Selectie publiceren';
+  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? uiText('uiLiedjes.bijwerken') : uiText('uiLiedjes.selectiePubliceren');
   if (pn) pn.textContent = n ? `(${n})` : upd ? `(${changedN()})` : '';
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-v]')) {
     const v = b.dataset.v as Verb, p = v === 'link' ? { doc: {} as T.Doc, text: '' } : plan(v);
@@ -989,7 +989,7 @@ function ctxItems(t: number): CtxItem[] {
 // ---------- shortcuts ----------
 const KEYS: [string, string][] = uiTable(() => ([
   [uiText('chart.space'), uiText('uiOpnames.afspelenPauze')], [uiText('uiOpnames.jKL'), uiText('uiOpnames.terugStopVooruitLNog')], ['← / →', uiText('uiOpnames.n5SecondenTerugVooruitOf')],
-  ['Shift + ← / →', uiText('musicMsg.segment')], ['Alt + PageUp / PageDown', uiText('musicMsg.chooseSegment')], ['Esc', uiText('musicMsg.release')],
+  [uiText('uiOpnames.shift'), uiText('musicMsg.segment')], ['Alt + PageUp / PageDown', uiText('musicMsg.chooseSegment')], ['Esc', uiText('musicMsg.release')],
   ['S', uiText('uiOpnames.splitsenOpDeAfspeelpositie')], ['V', uiText('uiOpnames.samenvoegenMetHetVolgendeSegment')], ['O', uiText('uiOpnames.overslaanAanUit')], ['Enter', uiText('uiOpnames.koppelenAanLiedje2')], ['N', uiText('uiOpnames.pauzeWordtLiedje')], ['Delete', uiText('uiOpnames.liedjeVerwijderenWordtPauze')],
   ['A', uiText('uiOpnames.knipBeluisteren')], ['R', uiText('uiOpnames.gekozenSegmentHerhalen')], ['B', uiText('uiOpnames.speelZoalsDeBandHoort2')], ['M', uiText('uiOpnames.markeringOpDeAfspeelpositie')],
   ['+ / −', uiText('uiOpnames.inUitzoomen')], ['F', uiText('uiOpnames.segmentPassend')], ['0', uiText('uiOpnames.allesInBeeld')], [uiText('uiOpnames.shiftCmdKlik'), uiText('uiOpnames.liedjeKiezenVoorSelectiePubliceren')], [uiText('uiOpnames.ctrlCmdZ'), uiText('uiAgenda.ongedaanMaken')], [uiText('uiOpnames.shiftCtrlCmdZ'), uiText('uiOpnames.opnieuw')], ['?', uiText('uiOpnames.dezeLijst')],
@@ -1301,7 +1301,7 @@ body.has-recedit{overflow:hidden}body.has-recedit #recMini{display:none}
 .re-card h3{margin:0;font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .re-card summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}.re-card summary::-webkit-details-marker{display:none}
 .re-card[open]>summary{margin-bottom:4px}.re-card>summary h3{flex:1}
-.re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:var(--c)}.re-kind[data-kind=pause]{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
+.re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:color-mix(in srgb,var(--c) 75%,#000)}.re-kind[data-kind=pause]{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
 .re-f{display:grid;gap:3px;font-size:13px;color:var(--mut)}.re-f input:not([type=checkbox]):not([type=range]),.re-f select{min-width:0;max-width:100%;min-height:32px;color:var(--ink)}
 label.chk.re-f{display:flex;color:var(--ink)}
 .re-songh{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere}.re-songh .small{display:block;color:var(--mut)}
@@ -1324,7 +1324,7 @@ a.re-chip:hover{text-decoration:underline}
 .re-eds a,.re-ed{color:var(--sup)}.rbadge .ic{width:12px;height:12px;vertical-align:-2px}
 .re-segs button{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px;min-height:30px}
 .re-segs button i{width:8px;height:18px;border-radius:3px;background:var(--c)}.re-segs button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.re-segs button.skip b{text-decoration:line-through;opacity:.7}.re-segs button.cur{background:color-mix(in srgb,var(--acc) 18%,var(--card))}
+.re-segs button.skip b{text-decoration:line-through;color:var(--mut)}.re-segs button.cur{background:color-mix(in srgb,var(--acc) 18%,var(--card))}.re-segs button.cur .small{color:var(--ink)}
 .re-help{position:fixed;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:57}
 .re-helpbox{background:var(--bg);border-radius:14px;padding:0 16px 16px;max-width:min(640px,calc(var(--safe-w) - 16px));max-height:calc(var(--safe-h) - 16px);overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .re-helpbox header{position:sticky;top:0;background:var(--bg);padding-block:8px}

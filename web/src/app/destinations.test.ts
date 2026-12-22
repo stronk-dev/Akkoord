@@ -30,6 +30,9 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01?dag=2027-01-02');
   assert.equal(noticePath({kind:'event',day:'2027-01-02',event:5}), '/afspraak/5');
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
+  // Verrekenen opens the band's Pot (the bell switches to that band first).
+  assert.equal(noticePath({kind:'scene-wbw',what:'verrekenen'}), '/band/pot');
+  assert.equal(noticePath({kind:'scene-wbw',what:'betaald'}), '/band/pot');
   // The server calls its admins: each notice opens the place that answers it, as the push does (opsAlert).
   assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
   assert.equal(noticePath({kind:'scene-server',what:'spotify'}), '/beheer?tab=inrichten&view=spotify&focus=admSpotify');
@@ -42,10 +45,14 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'offer'}), '/scene/pleinen');
+  // A report waiting for a plein's moderators opens its Meldingen (pleinreports.ts).
+  assert.equal(noticePath({kind:'plein',what:'report',plein:5}), '/scene/plein/5#meldingen');
   assert.equal(noticePath({kind:'reply',conv:7,message:3,page:'/scene/plein/5'}), '/scene/plein/5#m3');
   assert.equal(noticePath({kind:'mention',conv:7,page:'/scene/plein/5'}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'admin',plein:5}), '/beheer?tab=moderatie&view=pleinen');
   assert.equal(noticePath({kind:'leerlijst',day:'2027-01-02'}), '/oefenen');
+  assert.equal(noticePath({kind:'fotos',night:'n2026-12-12_avond_5',what:'pub'}), '/opnames/album/n2026-12-12_avond_5');
+  assert.equal(noticePath({kind:'fotos',night:'../x',what:'req'}), '/overleg');
 });
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};

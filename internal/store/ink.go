@@ -10,8 +10,9 @@ import (
 // InkLayer is one member's (or the band's, Layer 0) ink on a song.
 type InkLayer struct {
 	Layer     int64           `json:"layer"`
-	Name      string          `json:"name"` // member name; "" for the band layer
-	Part      string          `json:"part,omitempty"` // a former member's kept part: "Partij van Sanne (drums)", read-only (lineup.go)
+	Name      string          `json:"name"`              // member name; "" for the band layer
+	Part      string          `json:"part,omitempty"`    // a former member's kept part: "Partij van Sanne (drums)", read-only (lineup.go)
+	Private   bool            `json:"private,omitempty"` // the reader's own private layer (ownnotes.go), only ever in their own response
 	Strokes   json.RawMessage `json:"strokes"`
 	Rev       int64           `json:"rev"`
 	UpdatedBy string          `json:"updated_by"`

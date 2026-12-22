@@ -1,5 +1,6 @@
 // Two independent members, plus a second device. Start in an empty band.
 import { stagePassage } from './stagepassage.mjs';
+import { songChoice } from './songchoice.mjs';
 import { sources } from './song-actions.mjs';
 import {page, check, finish, sleep} from './cdp.mjs';
 const [base,invite,second]=process.argv.slice(2);
@@ -69,7 +70,7 @@ async function shot(p,w,h,section){
   await p.size(w,h); await sleep(260);
   check(await p.until(`const st=document.querySelector('#stage'),el=st.querySelector('[data-seq="${section}"]'),r=el?.getBoundingClientRect(),box=st.getBoundingClientRect();return !!r&&r.top>=box.top&&r.top<box.bottom&&r.left>=0&&r.left<box.right`),'the same section remains visible '+w);
   check(await p.ev(`const top=document.querySelector('#stage').getBoundingClientRect().top;return document.querySelector('#stageStatus').getBoundingClientRect().bottom<=top`),'clock stays clear of the sheet '+w);
-  check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#samen');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w);
+  check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#samen');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w,await p.ev(`const r=s=>{const e=document.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return [s,Math.round(b.left),Math.round(b.right),Math.round(b.top),e.parentElement?.id||e.parentElement?.className]};return {iw:innerWidth,nav:document.querySelector('#stageNav').offsetWidth,parts:['#samen','#samenGroup','#stagePad','#stageLockBtn','#stageX','#stageMore','#stageTools','#stageStrip'].map(r)}`));
   if(shots)await p.shot(`${shots}/follow-${w}.png`);
   if(w===390){
     check(await p.ev("return stageMore.offsetWidth>0&&stageTools.scrollWidth<=stageTools.clientWidth+1&&stageTools.scrollHeight<=stageTools.clientHeight+1&&!document.querySelector('#toast.background-news')?.offsetWidth"),'phone stage has no clipped tools or recording announcement');
@@ -710,6 +711,8 @@ try {
       const {x,y,unit}=line;
       await penA('mouseMoved',x,y,{hover:true});
       await a.click('#penPal .sw');
+      // The pen starts on Alleen ik, which stays with its author (E85): draw on Mijn laag.
+      await a.click('#penPal [data-target=me]');
       await penA('mousePressed',x,y);
       for(let i=1;i<=8;i++)await penA('mouseMoved',x+i*8,y+(i%2?3:-3));
       const preview=await b.until(`const g=stage.querySelector('.ak-screen:not([hidden]) svg.ak-ink g[data-preview]');
@@ -834,6 +837,71 @@ try {
     await action(b,'Stoppen');
     await b.click('#stageX');
   }
+  await setDoorSamen(a,b);
   await stagePassage({a,b,add,key,action,status,settled,shots});
+  await songChoice({a,b,add,action,shots});
 } catch(e){finish(e)}
 finish();
+
+// The jam in Samen with Bladeren and the set's audio (E34): the laptop that
+// leads plays the band's recordings; when one ends the band moves to the next
+// song and, after the wait, its recording starts on the leader's device with
+// the count-in. The following phone reads along and plays nothing. No tap
+// between songs.
+async function setDoorSamen(a,b){
+  const json={'Content-Type':'application/json','X-Akkoord':'1'};
+  const songs=[];
+  for(const t of ['Kade','Brug'])songs.push((await add(a,'/api/songs',{body:`Title: ${t}\nTempo: 240\nTime: 4/4\n\n[Intro]\n| C | G | Am | F |\n| C | G | Am | F |\n`})).id);
+  const recs=[];
+  for(const [i,name] of [[0,'Kade doorloop'],[1,'Brug doorloop']]){
+    const id=await a.ev(`const rate=8000,n=rate*3,b=new Uint8Array(44+2*n),v=new DataView(b.buffer);
+      const u32=(i,x)=>v.setUint32(i,x,true),tag=(i,t)=>[...t].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)));
+      tag(0,'RIFF');u32(4,b.length-8);tag(8,'WAVEfmt ');u32(16,16);u32(20,65537);u32(24,rate);u32(28,rate*2);u32(32,1048578);tag(36,'data');u32(40,n*2);
+      for(let i=0;i<n;i++)v.setInt16(44+2*i,9000*Math.sin(i*440*2*Math.PI/rate),true);
+      const H=${JSON.stringify(json)};
+      const {id}=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-12-10',type:'audio/wav',size:b.length})})).json();
+      await fetch('/api/recordings/'+id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+      await fetch('/api/recordings/'+id+'/complete',{method:'POST',headers:H});
+      return id`);
+    const ff=await a.ev(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg`);
+    const ready=await a.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`,30000);
+    const ok=await a.ev(`const H=${JSON.stringify(json)};
+      const r=await fetch('/api/recordings/${id}',{method:'PUT',headers:H,body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-12-10',rev:${ready.rev},state:'draft',duration:3,chapters:[{start:0,end:3,song:${songs[i]}}],skips:[]})});
+      const d=await r.json(),sh=await fetch('/api/recordings/${id}/share',{method:'POST',headers:H,body:JSON.stringify({band:true,rev:d.rev})});
+      const f=await fetch('/api/recordings/refs',{method:'PUT',headers:H,body:JSON.stringify({song:${songs[i]},recording:${id}})});
+      return r.ok&&sh.ok&&f.ok||[r.status,sh.status,f.status]`);
+    check(ok===true,'set door in Samen: '+name+' is shared and the reference of its song',ok);
+    recs.push(id);
+  }
+  const set=await add(a,'/api/setlists',{name:'Doorspelen',items:songs.map(song=>({song}))});
+  await a.ev("localStorage.setItem('akkoord.play.countin','true');localStorage.removeItem('akkoord.stage.auto')");
+  await b.ev("localStorage.removeItem('akkoord.stage.auto')");
+  await a.size(1440,900);await b.size(390,844);
+  await a.go('/setlijsten/'+set.id);await b.go('/liedjes');
+  await a.until("return !!document.querySelector('#lMain [data-a=playall]')");
+  await a.click('#lMain [data-a=playall]');
+  check(await a.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')&&document.querySelector('#plAudio')?.readyState>=2&&plAudio.paused",10000),'set door in Samen: Podium prepares the first recording paused');
+  await action(a,'Sessie starten');
+  check(await status(b,'Lars leidt'),'set door in Samen: the phone is invited');
+  await action(b,'Stil volgen');
+  check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')"),'set door in Samen: the phone follows onto Podium');
+  await key(a,'p');
+  check(await a.until("return stagePlay.getAttribute('aria-pressed')==='true'"),'set door in Samen: the leader turns Bladeren on');
+  await a.click('#stageSrc [data-ss=play]');
+  check(await a.until("return !plAudio.paused&&plAudio.currentTime>.1"),'set door in Samen: the leader plays the first recording');
+  await a.ev(`window.__inputs=0;for(const t of ['pointerdown','keydown'])addEventListener(t,()=>window.__inputs++,true)`);
+  await b.ev(`window.__inputs=0;for(const t of ['pointerdown','keydown'])addEventListener(t,()=>window.__inputs++,true)`);
+  const next=await a.until("return stageQ.textContent.startsWith('2/2')&&toast.textContent",9000);
+  check(!!next&&next.includes('de muziek telt af'),'set door in Samen: the recording ends, the band moves to the next song, its music counts in',next);
+  check(await b.until("return stageQ.textContent.startsWith('2/2')"),'set door in Samen: the following phone is on the next song too');
+  check(!!await a.until(`const x=document.querySelector('#plAudio');return x&&x.currentSrc.includes('/recordings/${recs[1]}')&&x.paused&&dkPlay.dataset.on==='true'`,12000),
+    'set door in Samen: after the wait the leader\'s next recording counts in',await a.ev("const x=document.querySelector('#plAudio');return [stageQ.textContent,x?.currentSrc,x?.paused,document.getElementById('dkPlay')?.dataset.on]"));
+  check(await a.until(`return !plAudio.paused&&plAudio.currentTime>.1&&plAudio.currentSrc.includes('/recordings/${recs[1]}')`,4000),'set door in Samen: and plays on the leader\'s device, without a tap');
+  check(await b.ev("const x=document.querySelector('#plAudio');return !x||x.paused"),'set door in Samen: the following phone plays nothing');
+  const inputs=[await a.ev('return window.__inputs'),await b.ev('return window.__inputs')];
+  check(inputs[0]===0&&inputs[1]===0,'set door in Samen: zero taps between songs on both devices',inputs);
+  await key(a,'p');
+  await a.ev("const x=document.querySelector('#plAudio');x?.pause()");
+  await action(a,'Stoppen');
+  await a.click('#stageX');
+}

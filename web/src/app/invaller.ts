@@ -20,7 +20,7 @@ import { formDialog, revealRequest, may } from './core.ts';
 // never learns who was busy, how many were asked, or which band anyone is
 // in (internal/server/invaller.go). This file only draws and sends.
 
-import { esc, api, toast, arm, app, tier, nav, uid, owner } from './core.ts';
+import { esc, api, toast, arm, app, tier, nav, uid, owner, offTip } from './core.ts';
 import { instOptions, storedInstrument } from './instpick.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -66,7 +66,7 @@ const CSS = `
 .ivsws li+li{border-top:1px solid var(--line)}
 .ivsw{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;cursor:pointer;min-height:48px}
 .ivsw>span{display:grid;gap:1px;min-width:0}.ivsw b{font-weight:600;font-size:14.5px}.ivsw .small{color:var(--mut);font-size:12.5px;line-height:1.35}
-.ivsw.dim{cursor:default}.ivsw.dim>span{opacity:.55}
+.ivsw.dim{cursor:default}.ivsw.dim>span{color:var(--mut)}
 input.ivtg{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;margin:0;border-radius:999px;background:color-mix(in srgb,var(--mut) 38%,transparent);position:relative;cursor:pointer;transition:background .15s}
 input.ivtg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .15s}
 input.ivtg:checked{background:var(--sup)}input.ivtg:checked::after{transform:translateX(18px)}
@@ -375,7 +375,7 @@ function formHtml(id: number, res: BandRes) {
   return `<form class="ivform${lm ? ' lm' : ''}" data-ivform="${id}">
     ${lm ? `<p class="ivnote ivwarn">${icon('warn')}<span><b>${tx('firstsub.line')}</b>: ${tx('firstsub.soon')}</span></p>` : ''}
     <fieldset><legend>${tx('firstsub.which')}</legend>
-      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ` disabled data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(storedInstrument(x))}</button>`).join('')}
+      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? `${offTip(true)} data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(storedInstrument(x))}</button>`).join('')}
         <select data-iv="more" aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(res.instruments.filter(x => !pills.includes(x)))}</select></div>
     </fieldset>
     <label class="f"><span>${tx('firstsub.region')}</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -532,7 +532,7 @@ export function jamCallHtml(insts: JamInst[], callable: string[] | undefined, ca
   const done = new Set(calls.map(c => c.instrument));
   const offer = insts.filter(i => callable.includes(i.instrument));
   const btn = (i: JamInst) => done.has(i.instrument)
-    ? `<button class="sm" disabled data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(storedInstrument(i.instrument)) })}</button>`
+    ? `<button class="sm"${offTip(true)} data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(storedInstrument(i.instrument)) })}</button>`
     : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} ${tx('firstsub.callLabel', { instrument: esc(storedInstrument(i.instrument)) })}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
   return `<section class="scsec" id="scCall"><h3>${icon('people')} ${tx('firstsub.calls')}</h3>
     <p class="small">${tx('firstsub.jamHow')}${limits ? tx('firstsub.counts', { max: limits.dates_max }) : tx('firstsub.limit')}.</p>

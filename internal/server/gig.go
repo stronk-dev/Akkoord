@@ -28,8 +28,9 @@ import (
 //	PUT    /api/stageplot {body, rev}    rev-checked (0: the first save); 409 + current
 //	POST   /api/stageplot/links          a read-only link for the sound engineer {url, ref}
 //	DELETE /api/stageplot/links/{ref}    revoke it
-//	GET    /podiumplan/{token}           public, read-only page: the plot and the input list,
-//	                                     never lyrics or member contacts
+//	GET    /optreden/{token}             public, read-only page: the plot and the input list,
+//	                                     never lyrics or member contacts (crewlink.go; the
+//	                                     old /podiumplan/{token} redirects there)
 //
 // None of these is on aanhangRoutes (tiers.go): aanhang gets none of it.
 
@@ -111,7 +112,7 @@ func (s *server) listSongFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	fs, err := s.st.SongFiles(r.Context(), member(r).Workspace.ID, id)
 	if err != nil {
-		serverErr(w, err)
+		storeErr(w, err) // not this band's song, or gone: 404
 		return
 	}
 	writeJSON(w, http.StatusOK, fs)
@@ -366,7 +367,7 @@ func (s *server) createPlotLink(w http.ResponseWriter, r *http.Request) {
 	if secure(r) {
 		scheme = "https"
 	}
-	path := "/podiumplan/" + tok
+	path := "/optreden/" + tok // one gig link (crewlink.go); /podiumplan/ redirects there
 	writeJSON(w, http.StatusCreated, map[string]string{"ref": ref, "path": path, "url": scheme + "://" + r.Host + path})
 }
 
@@ -376,39 +377,6 @@ func (s *server) revokePlotLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// publicPlot serves the stage plot of a link as a self-contained page: the
-// grid, the input list and the note. Built from the plot only, so lyrics and
-// member contacts cannot be in it.
-func (s *server) publicPlot(w http.ResponseWriter, r *http.Request) {
-	tok := r.PathValue("token")
-	h := w.Header()
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Robots-Tag", "noindex")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
-	if tok == "" || len(tok) > 64 {
-		http.NotFound(w, r)
-		return
-	}
-	ws, p, err := s.st.PlotByToken(r.Context(), tok)
-	if errors.Is(err, store.ErrNotFound) {
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusNotFound)
-		io.WriteString(w, `<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Podiumplan</title><body style="font:16px system-ui;margin:2em"><h1>Deze link werkt niet meer</h1><p>De band heeft dit podiumplan niet meer gedeeld. Vraag ze om een nieuwe link.</p></body></html>`)
-		return
-	}
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	b, _, err := s.stageBody(r.Context(), ws.ID, 0, p)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, plotPage(ws.Name, b, p.UpdatedAt))
 }
 
 // plotCSS styles the public plot (the Podiumplan and the event brief).

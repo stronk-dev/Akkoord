@@ -32,12 +32,17 @@ type fakeSpotify struct {
 
 	// failure switches for tests
 	notRegistered bool // 403 on the Web API (account not on the app's user list)
-	revoked       bool // refresh_token → invalid_grant
-	rotate        bool // every refresh hands out a new refresh token
-	expire        int  // the next n Web API calls answer 401
-	limited       int  // the next n Web API calls answer 429 with Retry-After: 1
-	quota         bool // 429 QUOTA_EXCEEDED
-	noPremium     bool // player commands answer 403 PREMIUM_REQUIRED
+	// refuse answers every Web API call 403 with one of Spotify's bodies
+	// (fakeRefusals); "" = off. dropScope grants one scope less than asked.
+	refuse    string
+	dropScope bool
+	revoked   bool // refresh_token → invalid_grant
+	rotate    bool // every refresh hands out a new refresh token
+	expire    int  // the next n Web API calls answer 401
+	limited   int  // the next n Web API calls answer 429 with Retry-After: 1
+	quota     bool // 429 QUOTA_EXCEEDED
+	noPremium bool // player commands answer 403 PREMIUM_REQUIRED
+	broken    int  // the next n Web API calls answer 500 (e2e: ?cmd=broken&n=); a 503 would hold the host a minute
 	// The profile flag, as Spotify has been seen to handle it: a new
 	// playlist comes out `public: true` despite `public: false`
 	// (forcePublic), Change Playlist Details answers 200 but leaves it on
@@ -52,10 +57,13 @@ type fakeSpotify struct {
 
 type fakePlayer struct {
 	device, name string // the active device; "" = none
-	track        string
-	playing      bool
-	pos          int64 // ms at `at`
-	at           time.Time
+	// The member's other open Spotify apps (Get Available Devices); the
+	// active one is listed too. Set by a test or ?devices= on the e2e page.
+	devices []fakeSpDevice
+	track   string
+	playing bool
+	pos     int64 // ms at `at`
+	at      time.Time
 }
 
 func (p *fakePlayer) now() int64 {
@@ -63,6 +71,32 @@ func (p *fakePlayer) now() int64 {
 		return p.pos + time.Since(p.at).Milliseconds()
 	}
 	return p.pos
+}
+
+// fakeSpDevice: a Spotify app that is open but not necessarily playing.
+type fakeSpDevice struct {
+	id, name, kind string
+	restricted     bool
+}
+
+// devices sets the member's open Spotify apps, none of them active.
+func (f *fakeSpotify) devices(d []fakeSpDevice) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.player.devices = d
+}
+
+// find looks up an open Spotify app by id (the active one included).
+func (p *fakePlayer) find(id string) (fakeSpDevice, bool) {
+	for _, d := range p.devices {
+		if d.id == id {
+			return d, true
+		}
+	}
+	if id != "" && id == p.device {
+		return fakeSpDevice{id: p.device, name: p.name, kind: "Smartphone"}, true
+	}
+	return fakeSpDevice{}, false
 }
 
 // wake makes a Connect device active, like opening the Spotify app.
@@ -167,6 +201,11 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fakeJSON(w, 401, map[string]any{"error": map[string]any{"status": 401, "message": "The access token expired"}})
 		return
 	}
+	if f.broken > 0 {
+		f.broken--
+		fakeJSON(w, 500, map[string]any{"error": map[string]any{"status": 500, "message": "Server error"}})
+		return
+	}
 	if f.quota {
 		fakeJSON(w, 429, map[string]any{"error": map[string]any{"status": 429, "message": "QUOTA_EXCEEDED"}})
 		return
@@ -184,7 +223,11 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.notRegistered {
-		fakeJSON(w, 403, map[string]any{"error": map[string]any{"status": 403, "message": "Check settings on developer.spotify.com/dashboard, the user may not be registered."}})
+		f.refusal(w, "plain")
+		return
+	}
+	if f.refuse != "" {
+		f.refusal(w, f.refuse)
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
@@ -275,6 +318,32 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// fakeRefusals are the 403 bodies Spotify has been seen to send: the
+// user-list refusal as plain text (its documented form, and an older
+// wording) or as JSON, a bare 403, the app owner's lapsed Premium, a
+// member without Premium and a missing scope.
+var fakeRefusals = map[string]string{
+	"plain":   "Check settings on https://developer.spotify.com/dashboard, the user may not be registered.",
+	"legacy":  "User not registered in the Developer Dashboard",
+	"json":    `{"error":{"status":403,"message":"Check settings on developer.spotify.com/dashboard, the user may not be registered."}}`,
+	"bare":    "",
+	"empty":   `{"error":{"status":403,"message":"Forbidden"}}`,
+	"owner":   `{"error":{"status":403,"message":"Active premium subscription required for the owner of the app."}}`,
+	"premium": `{"error":{"status":403,"message":"Player command failed: Premium required","reason":"PREMIUM_REQUIRED"}}`,
+	"scope":   `{"error":{"status":403,"message":"Insufficient client scope"}}`,
+}
+
+func (f *fakeSpotify) refusal(w http.ResponseWriter, kind string) {
+	body := fakeRefusals[kind]
+	if strings.HasPrefix(body, "{") {
+		w.Header().Set("Content-Type", "application/json")
+	} else {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	}
+	w.WriteHeader(403)
+	w.Write([]byte(body))
+}
+
 // fakeSpotifyRemoved lists Web API calls Spotify removed in February 2026
 // that Akkoord once used or might reach for: the market list, multi-id
 // catalogue reads, other users' profiles and playlists, and the old
@@ -315,7 +384,15 @@ func (f *fakeSpotify) token(w http.ResponseWriter, r *http.Request) {
 			fakeJSON(w, 400, map[string]string{"error": "invalid_grant"})
 			return
 		}
-		issue(g.scope, f.next("AQ"))
+		scope := g.scope
+		if f.dropScope {
+			if i := strings.LastIndex(scope, " "); i > 0 {
+				scope = scope[:i]
+			} else {
+				scope = "user-read-private"
+			}
+		}
+		issue(scope, f.next("AQ"))
 	case "refresh_token":
 		old := r.PostForm.Get("refresh_token")
 		scope, ok := f.refreshes[old]
@@ -361,6 +438,19 @@ func (f *fakeSpotify) playerAPI(w http.ResponseWriter, r *http.Request, body str
 		fakeJSON(w, 200, out)
 		return
 	}
+	if r.Method == "GET" && r.URL.Path == "/v1/me/player/devices" {
+		list := []map[string]any{}
+		seen := false
+		for _, d := range p.devices {
+			seen = seen || d.id == p.device
+			list = append(list, map[string]any{"id": d.id, "name": d.name, "type": d.kind, "is_active": d.id == p.device, "is_restricted": d.restricted, "is_private_session": false, "volume_percent": 60, "supports_volume": true})
+		}
+		if p.device != "" && !seen {
+			list = append(list, map[string]any{"id": p.device, "name": p.name, "type": "Smartphone", "is_active": true, "is_restricted": false})
+		}
+		fakeJSON(w, 200, map[string]any{"devices": list})
+		return
+	}
 	if r.Method != "PUT" {
 		fail(405, "Method not allowed", "")
 		return
@@ -369,8 +459,37 @@ func (f *fakeSpotify) playerAPI(w http.ResponseWriter, r *http.Request, body str
 		fail(403, "Player command failed: Premium required", "PREMIUM_REQUIRED")
 		return
 	}
+	if r.URL.Path == "/v1/me/player" { // Transfer Playback
+		var b struct {
+			IDs  []string `json:"device_ids"`
+			Play *bool    `json:"play"`
+		}
+		if json.Unmarshal([]byte(body), &b) != nil || len(b.IDs) != 1 {
+			fail(400, "bad transfer", "")
+			return
+		}
+		d, ok := p.find(b.IDs[0])
+		if !ok {
+			fail(404, "Device not found", "")
+			return
+		}
+		pos := p.now()
+		p.device, p.name, p.pos, p.at = d.id, d.name, pos, time.Now()
+		if b.Play != nil && *b.Play {
+			p.playing = true
+		}
+		w.WriteHeader(204)
+		return
+	}
 	if id := r.URL.Query().Get("device_id"); id != "" && id != p.device {
-		p.device, p.name = id, "Akkoord" // the browser's own device (the SDK names it)
+		if d, ok := p.find(id); ok {
+			p.device, p.name = d.id, d.name
+		} else if strings.HasPrefix(id, "gone") {
+			fail(404, "Device not found", "")
+			return
+		} else {
+			p.device, p.name = id, "Akkoord" // the browser's own device (the SDK names it)
+		}
 	}
 	if p.device == "" {
 		fail(404, "Player command failed: No active device found", "NO_ACTIVE_DEVICE")
@@ -421,6 +540,13 @@ func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case q.Get("wake") != "":
 			p.device, p.name = "phone1", q.Get("wake")
+		case q.Has("devices"): // e2e: "id:name:Type,..." open but not playing
+			p.devices = nil
+			for _, one := range strings.Split(q.Get("devices"), ",") {
+				if f := strings.SplitN(one, ":", 3); len(f) == 3 {
+					p.devices = append(p.devices, fakeSpDevice{id: f[0], name: f[1], kind: f[2]})
+				}
+			}
 		case q.Get("cmd") == "pause":
 			p.pos, p.playing = p.now(), false
 		case q.Get("cmd") == "resume":
@@ -430,7 +556,14 @@ func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
 			p.pos, p.at = ms, time.Now()
 		case q.Get("cmd") == "reset":
 			*p = fakePlayer{}
-			f.noPremium = false
+			f.noPremium, f.refuse, f.dropScope, f.broken = false, "", false, 0
+		case q.Get("cmd") == "refuse": // e2e: every Web API call answers 403 with this body ("" = off)
+			if _, ok := fakeRefusals[q.Get("as")]; ok || q.Get("as") == "" {
+				f.refuse = q.Get("as")
+			}
+			f.dropScope = q.Get("scope") == "drop"
+		case q.Get("cmd") == "broken":
+			f.broken, _ = strconv.Atoi(q.Get("n"))
 		case q.Get("cmd") == "premium":
 			f.noPremium = q.Get("on") == "0"
 		case q.Get("cmd") == "profile": // e2e: new playlists come out listed; sticky: and stay so; all: list the existing ones

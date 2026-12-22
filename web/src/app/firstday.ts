@@ -63,6 +63,8 @@ export function todoText(row: Todo): { title:string; hint?:string } {
     case 'begin_invite': return { title:t('firstday.inviteTitle'), hint:t('firstday.inviteHint') };
     case 'departure': return { title:row.title, hint:t('terms.departure') };
     case 'begin_songs': return { title:t('firstday.songsTitle'), hint:t('firstday.songsHint') };
+    case 'begin_add': return { title:t('firstday.addTitle'), hint:row.details?.n ? tn('firstday.addHintN', row.details.n) : t('firstday.addHint') };
+    case 'begin_propose': return { title:t('firstday.proposeTitle'), hint:t('firstday.proposeHint') };
     case 'begin_plan': return { title:t('firstday.planTitle'), hint:t('firstday.planHint') };
     case 'roles': return { title:t('firstday.roles', { name:row.band ?? '' }), hint:t('firstday.rolesHint') };
     case 'recovery': return { title:t('firstday.recover'), hint:t('firstday.restoreWarn') };
@@ -81,4 +83,19 @@ export function todoText(row: Todo): { title:string; hint?:string } {
     case 'rsvp': return { title:t('firstday.attend', { day }), hint:row.hint };
   }
   return row;
+}
+
+/** Vandaag's admin line (E57: always there for an admin) in the selected
+ *  language: what waits, per kind, or that nothing does. */
+export interface RoleLine { role: 'admin' | 'mediator'; text: string; href: string; counts?: Record<string, number>; calm?: boolean }
+const ADMIN_WAITS: [string, (n: number) => string][] = [
+  ['requests', n => tn('firstday.adminWaits.requests', n)], ['musicians', n => tn('firstday.adminWaits.musicians', n)],
+  ['plans', n => tn('firstday.adminWaits.plans', n)], ['held', n => tn('firstday.adminWaits.held', n)],
+  ['reports', n => tn('firstday.adminWaits.reports', n)], ['problems', n => tn('firstday.adminWaits.problems', n)],
+  ['server', n => tn('firstday.adminWaits.server', n)]];
+export function roleText(r: RoleLine): string {
+  if (lang() === 'nl' || r.role !== 'admin') return r.text;
+  if (r.calm) return t('firstday.adminCalm');
+  const parts = ADMIN_WAITS.filter(([k]) => r.counts?.[k]).map(([k, say]) => say(r.counts![k]));
+  return parts.length ? [t('firstday.admin'), ...parts].join(' · ') : r.text;
 }

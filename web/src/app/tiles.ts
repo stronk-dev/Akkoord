@@ -138,7 +138,7 @@ const CSS = `
 .tkctx{color:var(--mut);font-size:14px}
 .tksum{margin:4px 0 0;font-size:16px}
 .troles{display:grid;gap:0}
-.troles .trow{padding:10px 0}
+.troles .trow{padding:10px 0;min-height:44px;box-sizing:border-box}
 .tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .tile{display:grid;align-content:start;gap:6px;min-width:0;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .tile.wide{grid-column:span 2}
@@ -155,6 +155,7 @@ const CSS = `
 .tile .tmore{font-size:13.5px;justify-self:start;color:var(--accent-text);text-decoration:none;font-weight:600}.tile .tmore:hover{text-decoration:underline}
 .tile .tready{display:inline-flex;align-items:center;gap:4px;min-height:44px;justify-self:start;font-size:14.5px;font-weight:600;color:var(--accent-text);text-decoration:none}.tile .tready:hover{text-decoration:underline}.tile .tready svg{width:16px;height:16px}
 .tile .row{gap:6px;flex-wrap:wrap}
+#tLive .row .btn{min-height:44px;padding:0 16px}
 .tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
 .tile .tsub small{color:var(--mut)}
 .tile .tnext{list-style:none;margin:6px 0 0;padding:0;display:grid}
@@ -217,13 +218,14 @@ const CSS = `
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
 [data-colour=rustig] .tiled>[data-u="1"]{background:color-mix(in srgb,var(--action) 11%,var(--bg));border-color:transparent;box-shadow:inset 4px 0 0 var(--action)}
 [data-colour=rustig] .tiled>[data-u="1"] .tu{color:var(--accent-text)}
-[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffe4dc;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
+[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffeae4;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] .tu{color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] :is(button.pri,a.btn.pri){background:#fff;color:var(--action);border-color:#fff}
 [data-colour=rustig] .tiled>[data-u="2"]{background:var(--bg);border-color:var(--line);box-shadow:inset 3px 0 0 var(--action)}
 [data-colour=rustig] .tiled>[data-u="3"]{background:var(--card)}
 [data-colour=rustig] .tiled>[data-u="4"]{background:var(--bg)}
 .tiled :is(button,a.btn){color:var(--ink)}
+.tiled :is(button.pri,a.btn.pri){color:#fff}
 .tiled .tile .tmore,.tiled .tile .tsub{color:var(--accent-text)}
 /* Size classes: type and how much shows (xl, l, m, s, strip). */
 .tiled>[data-sd=xl] .tv{font-size:46px}.tiled>[data-sd=l] .tv{font-size:34px}.tiled>[data-sd=m] .tv{font-size:24px}.tiled>[data-sd=s] .tv{font-size:22px}

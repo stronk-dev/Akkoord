@@ -1,5 +1,7 @@
 import { t as uiText } from './i18n.ts';
 import { t as tx } from './i18n.ts';
+import { showSceneDoor } from './scenedoor.ts';
+import { openLogin } from './login.ts';
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
 // Tabs Voor jou | Luisteren | Pleinen | Prikbord | Uitagenda | Gids over one pane:
@@ -243,7 +245,7 @@ export async function showSceneView() {
   convCss(); css();
   const v = $('vScene');
   document.title = tx('rail.scene') + ' · Akkoord';
-  if (!app.me) { v.innerHTML = `<div class="scpage"><p>${uiText('copy.sceneLogin')}</p></div>`; return }
+  if (!app.me) { await showSceneDoor(v, openLogin); return } // signed out: the place's public door (scenedoor.ts)
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><div class="rsSceneHead"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav>${may('beheer')||musician()||homeOnly()?`<button type="button" class="pri" data-release-start>${icon('send')}<span class="rsLbl"> ${uiText('rs.start')}</span></button>`:''}</div><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }

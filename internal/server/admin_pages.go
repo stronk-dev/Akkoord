@@ -103,7 +103,7 @@ func (s *server) adminBandDetail(w http.ResponseWriter, r *http.Request) {
 func (s *server) attention(ctx context.Context, failed int) map[string]any {
 	b := s.backupTruth(ctx).need()
 	return map[string]any{"failed_jobs": failed, "offline_machines": s.offlineMachines(ctx), "disks": s.fullDisks(ctx),
-		"stale_backup": b == "stale", "no_backup": b == "none"}
+		"stale_backup": b == "stale", "no_backup": b == "none", "no_sheet": b == "sheet", "new_version": s.newVersion(ctx)}
 }
 
 // offlineMachine is a linked machine with a duty that is out of contact.

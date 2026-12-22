@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, uiAttribute, uiTable, type Speech } from './i18n.ts';
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
 import { useInstrument } from '../music/instrument.ts';
@@ -7,6 +7,7 @@ import { instrumentFor, sheetParts, profileInstruments, type PartLite, type Play
 import { icon } from './icons.ts';
 import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
+import { slot as bar3Slot, note as bar3Note, type Days as Bar3Days } from './bar3pure.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -225,7 +226,9 @@ export interface Settings {
   agendaView: ViewMemo; agendaFilter: Record<string, string>; listeningFilter: Record<string, string>; topicMine: boolean; sceneEverywhere: boolean; sceneWelcome: '' | 'started' | 'done';
   musiciansView: ViewMemo; musiciansFilter: { instrument?: string; region?: string; sub?: boolean };
   bandsView: ViewMemo; bandsFilter: { sort?: boolean; badge?: string; region?: string };
-  bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = by role (bar3()), the other one sits under Meer
+  bar3: '' | 'scene' | 'oefenen'; // the phone bar's third slot (lid, invaller): '' = Automatisch (bar3(), E51), the other one sits under Meer
+  bar3Days: Bar3Days; // the days of the last four weeks Scene and Oefenen were opened, for Automatisch (bar3pure.ts)
+  bar3Shown: '' | 'scene' | 'oefenen'; // the slot the bar showed last, so a move by Automatisch is said once
 }
 /** A list/bord/kaart switch's last choice (regionmap.ts): the view and, on the map, the area. */
 export interface ViewMemo { mode?: string; gebied?: string }
@@ -236,7 +239,7 @@ const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: t
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', sheetPart: '', printAllParts: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'auto', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
-  hiddenNight: {}, reviewedRehearsals: [], prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
+  hiddenNight: {}, reviewedRehearsals: [], prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '', bar3Days: {}, bar3Shown: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
@@ -263,7 +266,37 @@ export const settings: Settings = layered();
 
 // ---------- the instrument I play (J57): the song's part, my band, my account ----------
 let songParts: readonly PartLite[] | null = null;
+/**
+ * Printing for a bandmate (Voor wie, E33): their member id, instrument, usual
+ * parts and print settings stand in for mine while one print or paper preview
+ * renders (asPerson). views: their own key and capo per song. speech: their
+ * language for the cover and labels of what is printed (null: mine).
+ */
+export interface PrintPerson { id: number; name: string; instrument: string; usual: string[]; settings: Partial<Settings>; views: Map<number, { semis: number; capo: number | null }>; speech: Speech | null }
+/** The settings a print takes from the person it is for: paper, fit, what shows and how chords read (store.PrintSettingKeys). */
+export const PRINT_KEYS: (keyof Settings)[] = ['paper', 'margin', 'punch', 'duplex', 'printFoot', 'setIndex', 'maxPages', 'columns', 'textSize',
+  'printAllParts', 'hideTabs', 'hideSolos', 'grips', 'capoView', 'sheetReading', 'sheetPart', 'accidentals', 'hNotation', 'lefty', 'lab', 'diaSize', 'instrument', 'chordColor', 'chordBold'];
+let stand: PrintPerson | null = null;
+/** The bandmate a print is rendering for, else null. Anything of the printing
+ *  person's own on a sheet (my ink layer, a private note, E85) checks this and stays off. */
+export const standIn = () => stand;
+/** Their value of a print setting: what they chose, else the default (never mine). */
+export function personSettings(p: PrintPerson): Partial<Settings> {
+  const out: Partial<Settings> = {};
+  for (const k of PRINT_KEYS) (out as Record<string, unknown>)[k] = p.settings[k] ?? DEFAULTS[k];
+  return out;
+}
+/** Render as p: their part, instrument and print settings, mine again after. fn must not wait. */
+export function asPerson<T>(p: PrintPerson | null, fn: () => T): T {
+  if (!p) return fn();
+  const keep = { ...settings }, was = stand;
+  stand = p;
+  Object.assign(settings, personSettings(p));
+  applyInst();
+  try { return fn() } finally { stand = was; Object.assign(settings, keep); applyInst() }
+}
 function instrumentProfile() {
+  if (stand) return { band: stand.instrument || undefined, usual: stand.usual, account: stand.settings.instrument as string | undefined };
   return { band: bandOver.instrument as string | undefined, usual: app.me?.usual,
     account: (device.instrument ?? account.instrument) as string | undefined };
 }
@@ -271,10 +304,10 @@ export const suggestedInstruments = () => profileInstruments(instrumentProfile()
 /** The instrument I play now: in the open song (its Bezetting), else this band's, else the account's (instrumentfor.ts). */
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
   const profile = instrumentProfile();
-  return instrumentFor(app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
+  return instrumentFor(stand?.id ?? app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
 }
 export function laneChoices(parts: readonly PartLite[] | null = songParts) {
-  return app.me && full() ? sheetParts(app.me.id, parts, instrumentProfile(), settings.sheetPart)
+  return app.me && (stand || full()) ? sheetParts(stand?.id ?? app.me.id, parts, instrumentProfile(), settings.sheetPart)
     : { mine: [], names: [], fallback: false };
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
@@ -340,10 +373,13 @@ export function adoptAccount(doc: Doc) {
   if (JSON.stringify(settings) !== before) applied(prev);
 }
 const CHORD_COLORS = { red: '#c33620', blue: '#1f45c7', ink: '#141210' };
+// On the screen sheet the paper follows the theme (app.html #pages.screen): chords keep AA on dark paper too.
+const CHORD_SCREEN = { red: 'light-dark(#c33620,#ff917e)', blue: 'light-dark(#1f45c7,#a8beff)', ink: 'var(--st-fret)' };
 export function applyTheme() {
   const r = document.documentElement;
   if (settings.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = settings.theme;
   r.style.setProperty('--ak-chord', CHORD_COLORS[settings.chordColor] ?? CHORD_COLORS.red);
+  r.style.setProperty('--ak-chord-screen', CHORD_SCREEN[settings.chordColor] ?? CHORD_SCREEN.red);
   r.style.setProperty('--editor-chord', settings.chordColor === 'ink' ? 'var(--ink)' : settings.chordColor === 'blue' ? 'var(--sup)' : 'var(--accent-text)');
   r.style.setProperty('--ak-chord-w', settings.chordBold ? '700' : '400');
   r.style.setProperty('--dia-w', Math.round(86 * settings.diaSize) + 'px');
@@ -362,8 +398,15 @@ function bandLost(slug: string) { lostHook(slug) }
 export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 /** My tier in this tab's band ('lid' when signed out: nothing to hide then). */
 export const tier = (): Tier => app.me?.tier ?? 'lid';
-/** The phone bar's third slot for a lid or invaller: the account's choice, else Scene, and Oefenen for an invaller (their leerlijst is their daily work). */
-export const bar3 = (): 'scene' | 'oefenen' => settings.bar3 === 'scene' || settings.bar3 === 'oefenen' ? settings.bar3 : (tier() === 'invaller' ? 'oefenen' : 'scene');
+/** The phone bar's third slot for a lid or invaller (E51): the account's choice, else Automatisch: Oefenen, or the Scene for
+ *  someone who opened it on most days of the last four weeks (bar3pure.ts). Today's opens never move it. */
+export const bar3 = (): 'scene' | 'oefenen' => bar3Slot(settings.bar3, settings.bar3Days, new Date());
+/** A lid or invaller opened the Scene or Oefenen (main.ts route): the day counts for Automatisch, saved at most once a day each. */
+export function noteBar3(kind: 'scene' | 'oefenen') {
+  if (!app.me || !['lid', 'invaller'].includes(tier())) return;
+  const next = bar3Note(settings.bar3Days, kind, new Date());
+  if (next) setSetting('bar3Days', next);
+}
 /** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
  *  explains them): muziek and oefenruimte are an invaller's too; bandnaam,
  *  bandagenda and beheer are a lid's. */
@@ -802,7 +845,7 @@ function menuEl(items: CtxItem[], label: string) {
 
 /** Phone menus always use a sheet. The old sheet flag remains accepted.
  *  focus is the initial row index. statuses provides song status radio values. */
-export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement };
+export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement; origin?: HTMLElement };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.actions'), opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
@@ -830,15 +873,20 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   };
   const onBlur = () => close();
   const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
-  const openedAt = anchor?.getBoundingClientRect();
+  // The trigger, or the row a context menu was opened on.
+  const origin = anchor ?? opts.origin ?? null;
+  const openedAt = origin?.getBoundingClientRect();
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
     // A late scroll can arrive after a tap, or scroll messages under a sticky
-    // header. Keep the menu while the trigger stays at the same spot.
-    if (openedAt && anchor?.isConnected && target instanceof Node && target.contains(anchor)) {
-      const now = anchor.getBoundingClientRect();
-      if (now.top === openedAt.top && now.left === openedAt.left) return;
+    // header. A panel that grows above a row makes the browser scroll to keep
+    // the row in place (scroll anchoring). Keep the menu while its trigger or
+    // row stays at the same spot (anchoring rounds to a device pixel): the
+    // person did not scroll.
+    if (openedAt && origin?.isConnected && target instanceof Node && target.contains(origin)) {
+      const now = origin.getBoundingClientRect();
+      if (Math.abs(now.top - openedAt.top) < 1.5 && Math.abs(now.left - openedAt.left) < 1.5) return;
     }
     // A neighbouring panel can finish laying out while the menu is open.
     if (!anchor || !(target instanceof Node) || target.contains(anchor) || !anchor.isConnected) close();
@@ -1005,7 +1053,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     if (items !== true && !items?.length) return false;
     if (press) { fired = t; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10) }
     // The shell binds these handlers before the language catalogue loads.
-    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
+    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined, origin: t });
     return true;
   };
   root.addEventListener('keydown', e => {
@@ -1093,17 +1141,26 @@ export async function copy(text: string): Promise<boolean> {
 }
 
 // ---------- tooltips ----------
+/**
+ * A control that cannot be used now and says why in its data-tip. It takes
+ * aria-disabled instead of disabled, so it stays a Tab stop and a keyboard or
+ * screen-reader user reaches the explanation (the tip shows on focus, linked
+ * by aria-describedby). initTips swallows its clicks and shows the tip.
+ */
+export const offTip = (off: unknown) => off ? ' aria-disabled="true" data-tipoff' : '';
 // Any element with data-tip explains itself on hover (short delay), on keyboard
 // focus, and on touch by pressing a moment. One floating bubble for the app.
-let tipEl: HTMLElement | null = null, tipFor: HTMLElement | null = null, tipT = 0;
-function tipShow(el: HTMLElement) {
+let tipEl: HTMLElement | null = null, tipFor: HTMLElement | null = null, tipBy: HTMLElement | null = null, tipT = 0;
+// `by` is the focused control the tip describes: the input inside a label
+// that carries the tip, else the element itself.
+function tipShow(el: HTMLElement, by = el) {
   const t = el.dataset.tip; if (!t) return;
   tipEl ||= Object.assign(document.createElement('div'), { id: 'tip', role: 'tooltip' });
   if (!tipEl.isConnected) document.body.append(tipEl);
   if (document.querySelector('.ctx') || !el.getClientRects().length) return;
   tipHide();
-  if (!el.hasAttribute('aria-describedby')) el.setAttribute('aria-describedby', 'tip');
-  tipEl.textContent = t; tipEl.hidden = false; tipFor = el; tipWatch.observe(el);
+  if (!by.hasAttribute('aria-describedby')) by.setAttribute('aria-describedby', 'tip');
+  tipEl.textContent = t; tipEl.hidden = false; tipFor = el; tipBy = by; tipWatch.observe(el);
   const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   const below = r.bottom + 8 + h < innerHeight;
   placePopup(tipEl, r.left + (r.width - w) / 2, below ? r.bottom + 8 : r.top - h - 8);
@@ -1113,7 +1170,7 @@ function tipShow(el: HTMLElement) {
 const tipWatch = new ResizeObserver(() => {
   if (tipFor && (!tipFor.getClientRects().length || tipFor.dataset.tip !== tipEl?.textContent)) tipHide();
 });
-export function tipHide() { tipWatch.disconnect(); clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipFor?.getAttribute('aria-describedby') === 'tip') tipFor.removeAttribute('aria-describedby'); tipFor = null }
+export function tipHide() { tipWatch.disconnect(); clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipBy?.getAttribute('aria-describedby') === 'tip') tipBy.removeAttribute('aria-describedby'); tipFor = tipBy = null }
 export function initTips() {
   const target = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>('[data-tip]') ?? null;
   document.addEventListener('mouseover', e => {
@@ -1122,7 +1179,7 @@ export function initTips() {
     tipHide();
     if (el) tipT = window.setTimeout(() => tipShow(el), 450);
   });
-  document.addEventListener('focusin', e => { const el = target(e); if (el && el.matches(':focus-visible')) tipShow(el) });
+  document.addEventListener('focusin', e => { const f = e.target as HTMLElement, el = target(e); if (el && f.matches?.(':focus-visible')) tipShow(el, f) });
   document.addEventListener('focusout', tipHide);
   document.addEventListener('pointerdown', e => {
     tipHide();
@@ -1131,6 +1188,14 @@ export function initTips() {
   });
   document.addEventListener('pointerup', () => clearTimeout(tipT));
   document.addEventListener('click', tipHide, true);
+  // A control marked by offTip does nothing; a click (also Enter or Space,
+  // or a tap on its label) shows why instead.
+  document.addEventListener('click', e => {
+    const off = (e.target as HTMLElement).closest?.<HTMLElement>('[data-tipoff]');
+    if (!off) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const el = off.closest<HTMLElement>('[data-tip]'); if (el) tipShow(el, off);
+  }, true);
   document.addEventListener('pointercancel', tipHide);
   document.addEventListener('pointermove', e => { if (byPress(e) && e.buttons) tipHide() }); // a hovering pencil is no drag
   addEventListener('scroll', tipHide, true);

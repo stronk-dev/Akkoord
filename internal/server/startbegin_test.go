@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +47,11 @@ func TestBeginRows(t *testing.T) {
 		{"invaller is a newcomer too", func(f *store.BeginFacts) { f.Tier = store.TierInvaller }, "newcomer:begin_planner,begin_set,begin_take"},
 		{"after 14 days nothing", func(f *store.BeginFacts) { f.Joined = now.AddDate(0, 0, -15) }, "<nil>"},
 		{"aanhang never", func(f *store.BeginFacts) { f.Tier = store.TierAanhang }, "<nil>"},
+		{"a lid in a band with few songs: add one, propose one, after the dated rows", func(f *store.BeginFacts) { f.Songs = 3 }, "newcomer:begin_planner,begin_set,begin_take,begin_add,begin_propose"},
+		{"an empty band that someone else started", func(f *store.BeginFacts) { f.Songs, f.Ask, f.Gig, f.Take = 0, nil, nil, nil }, "newcomer:begin_add,begin_propose"},
+		{"five songs: the library is under way", func(f *store.BeginFacts) { f.Songs = 5 }, "newcomer:begin_planner,begin_set,begin_take"},
+		{"put one in or proposed one: both go", func(f *store.BeginFacts) { f.Songs, f.MySongs = 3, true }, "newcomer:begin_planner,begin_set,begin_take"},
+		{"an invaller is not asked to fill the library", func(f *store.BeginFacts) { f.Songs, f.Tier = 3, store.TierInvaller }, "newcomer:begin_planner,begin_set,begin_take"},
 		{"founder of an empty band: invite, songs, first rehearsal", func(f *store.BeginFacts) {
 			f.Founder, f.BandCreated, f.Others, f.Songs, f.Events = true, now.AddDate(0, 0, -1), 0, 0, 0
 		}, "founder:begin_invite,begin_songs,begin_plan"},
@@ -107,7 +114,7 @@ func TestBeginRows(t *testing.T) {
 func TestComposeBegin(t *testing.T) {
 	now := time.Now()
 	band := store.MyBand{Slug: "b", Name: "De Demoband", Tier: store.TierLid}
-	f := store.BeginFacts{Joined: now, BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 3,
+	f := store.BeginFacts{Joined: now, BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 3, Songs: 9,
 		Take: &store.BeginTake{ID: 5, Day: now.Format("2006-01-02"), Unread: true}}
 	begin, _ := beginRows(f, band, now)
 	out := &startOut{Shape: "full", Begin: begin, NewTakes: &startNewTakes{Slug: "b", Count: 1, Latest: 5},
@@ -184,15 +191,24 @@ func TestStartBegin(t *testing.T) {
 		t.Fatalf("founder after songs and a gig: %s", beginOf(t, v))
 	}
 
-	// Kees joins as lid: welcomed, the week-1 rows in loop order, then roles and recovery.
+	// Kees joins as lid: welcomed, the week-1 rows in loop order; the band
+	// has one song, so adding or proposing one; then roles and recovery.
 	kees := newClient(t, ts.URL)
 	inviteAs(t, sanne, sanne, kees, "lid", "Kees")
 	v, raw = startOf(t, kees, slug)
-	if got := beginOf(t, v); got != "begin_planner,begin_set,roles,recovery" {
+	if got := beginOf(t, v); got != "begin_planner,begin_set,begin_add,begin_propose,roles,recovery" {
 		t.Fatalf("newcomer rows = %s (%s)", got, raw)
 	}
-	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
+	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Zes dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
+	}
+	if !strings.Contains(raw, `"href":"/liedjes?voorstel=1"`) || !strings.Contains(raw, `"title":"Zet er een liedje in"`) {
+		t.Fatalf("newcomer song rows: %s", raw)
+	}
+	// Kees proposes a song (Kiezen): both song rows go.
+	want(t, kees.do("POST", "/api/b/"+slug+"/threads", map[string]any{"kind": "add", "title": "Haven bij nacht"}, nil), 201)
+	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "begin_planner,begin_set,roles,recovery" {
+		t.Fatalf("after proposing a song: %s (%s)", beginOf(t, v), raw)
 	}
 	// The band has a song: Muziek maken says how the band stands (U96b), no Zo staat de band ervoor beside it.
 	if v.BandState != nil || !strings.Contains(raw, `"id":"loop"`) {
@@ -218,7 +234,7 @@ func TestStartBegin(t *testing.T) {
 	pim := joined(t, ts, st, other, "Pim")
 	var osl struct{ ID int64 }
 	want(t, pim.do("POST", "/api/setlists", map[string]any{"name": "Elders", "items": []any{}}, &osl), 201)
-	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(osl.ID)+"/seen", nil, nil), 204)
+	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(osl.ID)+"/seen", nil, nil), 404) // not this band's (UX §4an)
 	var n int
 	st.DB.QueryRow(`SELECT count(*) FROM setlist_seen WHERE setlist_id = ?`, osl.ID).Scan(&n)
 	if n != 0 {
@@ -242,4 +258,45 @@ func beginOf(t *testing.T, v startView) string {
 		}
 	}
 	return ""
+}
+
+// An admin always has the Beheer tile on Vandaag (E57): quiet when nothing
+// waits, the waiting things by kind otherwise (each language from counts).
+func TestStartAdminTileStays(t *testing.T) {
+	calm := adminRole([]adminWait{{"requests", 0}, {"server", 0}})
+	if !calm.Calm || calm.Text != "Niets wacht op je · naar Beheer" || calm.Href != "/beheer" || len(calm.Counts) != 0 {
+		t.Fatalf("nothing waits: %+v", calm)
+	}
+	busy := adminRole([]adminWait{{"requests", 1}, {"problems", 2}, {"server", 0}})
+	if busy.Calm || busy.Text != "Beheer · 1 bandaanvraag · 2 problemen" || busy.Counts["requests"] != 1 || busy.Counts["problems"] != 2 || len(busy.Counts) != 2 {
+		t.Fatalf("two kinds wait: %+v", busy)
+	}
+
+	// Through the API: the tile is there for an admin whatever waits (a
+	// nearly full disk of the host may count as a serverpunt here), never
+	// for anyone else.
+	stamp := filepath.Join(t.TempDir(), "backup.stamp")
+	if err := os.WriteFile(stamp, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ts, st := setupWith(t, WithBackupStamp(stamp))
+	ws, _ := st.CreateWorkspace(context.Background(), "De Demoband")
+	anna := joined(t, ts, st, ws, "Anna")
+	slug := bandSlug(t, anna, "De Demoband")
+	if v, raw := startOf(t, anna, slug); len(v.Roles) != 0 {
+		t.Fatalf("not an admin: no Beheer line: %s", raw)
+	}
+	makeAdmin(t, st, anna)
+	v, raw := startOf(t, anna, slug)
+	if len(v.Roles) != 1 || v.Roles[0].Role != "admin" || v.Roles[0].Counts["problems"] != 0 || v.Roles[0].Counts["requests"] != 0 {
+		t.Fatalf("admin with nothing waiting: %s", raw)
+	}
+	if _, ok := v.widget("beheer"); !ok {
+		t.Fatalf("admin with nothing waiting: no Beheer tile: %s", v.ids())
+	}
+	want(t, anna.do("POST", "/api/problems", map[string]any{"note": "De speler stopt"}, nil), 200)
+	v, raw = startOf(t, anna, slug)
+	if len(v.Roles) != 1 || v.Roles[0].Calm || v.Roles[0].Counts["problems"] != 1 || !strings.Contains(v.Roles[0].Text, "1 probleem") {
+		t.Fatalf("admin with a problem waiting: %s", raw)
+	}
 }

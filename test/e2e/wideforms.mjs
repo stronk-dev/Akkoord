@@ -83,12 +83,17 @@ async function settings(p,role) {
   for(const [w,h] of widths){
     await p.size(w,h);
     await p.go('/ik/instellingen');
-    await wait(p,'#ikJump a[data-jump=account]');
-    const groups=await p.ev("return [...document.querySelectorAll('#ikJump a')].map(e=>e.dataset.jump)");
-    for(const g of groups){
+    // Four tabs (P0-30): open each tab, then each of its groups.
+    await wait(p,'#ikSetTabs a[data-settab=veilig]');
+    const groups=await p.ev("return [...document.querySelectorAll('#ikGroups .sgroup')].map(e=>[e.dataset.settab,e.dataset.group])");
+    for(const [tab,g] of groups){
       const sel=`#ikGroups [data-group="${g}"]`;
-      await click(p,`#ikJump a[data-jump="${g}"]`);
-      if(!await p.until(`return document.getElementById('ikSet')?.dataset.at==='${g}'`))throw Error('Settings jump '+g);
+      await click(p,`#ikSetTabs a[data-settab="${tab}"]`);
+      if(!await p.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='${tab}'&&document.querySelector('${sel}')?.offsetWidth>0`))throw Error('Settings tab '+tab+' for '+g);
+      if(await visible(p,`#ikJump a[data-jump="${g}"]`)){
+        await click(p,`#ikJump a[data-jump="${g}"]`);
+        if(!await p.until(`return document.getElementById('ikSet')?.dataset.at==='${g}'`))throw Error('Settings jump '+g);
+      } else await p.ev(`document.querySelector('${sel}').scrollIntoView({block:'start',behavior:'instant'})`);
       await capture(p,role,g,sel,w);
       if(g==='account'){
         const button=sel+' [data-unfold=signin]';
@@ -105,7 +110,8 @@ async function settings(p,role) {
       }
       if(await visible(p,sel+' .sgback'))await click(p,sel+' .sgback');
     }
-    check(groups.includes('account')&&groups.includes('weergave')&&(role==='geen'||groups.includes('privacy')),role+' visits every group at '+w,groups);
+    const ids=groups.map(x=>x[1]);
+    check(ids.includes('account')&&ids.includes('weergave')&&(role==='geen'||ids.includes('privacy')),role+' visits every group at '+w,ids);
   }
 }
 

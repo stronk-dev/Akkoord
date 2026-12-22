@@ -113,13 +113,145 @@ func (s *Store) MachinesListen(ctx context.Context) []netip.AddrPort {
 	return out
 }
 
+// machinesKnownKey keeps the last listener addresses that were on, also
+// while the listener is off; MachinesMovedKey records a move (E21).
+const (
+	machinesKnownKey = "machines_listen_known"
+	MachinesMovedKey = "machines_moved"
+)
+
 // SetMachinesListen records the listener's addresses ("" when it is off).
+// When it opens at other addresses than it last had (a restore onto another
+// host, or a new -machines-listen), the move is recorded: machines that
+// still dial the old address need a re-point code (MachinesMoved).
 func (s *Store) SetMachinesListen(ctx context.Context, addrs []netip.AddrPort) error {
 	var f []string
 	for _, a := range addrs {
 		f = append(f, a.String())
 	}
-	return s.setSetting(ctx, nil, MachinesListenKey, strings.Join(f, ","))
+	cur := strings.Join(f, ",")
+	if cur != "" {
+		known := s.Setting(ctx, machinesKnownKey)
+		if known == "" {
+			known = s.Setting(ctx, MachinesListenKey)
+		}
+		if known != "" && known != cur {
+			b, _ := json.Marshal(machinesMove{From: strings.Split(known, ","), At: s.clock()})
+			if err := s.setSetting(ctx, nil, MachinesMovedKey, string(b)); err != nil {
+				return err
+			}
+		}
+		if err := s.setSetting(ctx, nil, machinesKnownKey, cur); err != nil {
+			return err
+		}
+	}
+	return s.setSetting(ctx, nil, MachinesListenKey, cur)
+}
+
+type machinesMove struct {
+	From []string `json:"from"`
+	At   int64    `json:"at"`
+}
+
+// MachinesMove is a move of the machine listener that machines have not
+// all followed yet.
+type MachinesMove struct {
+	From    []string  `json:"from"`
+	At      int64     `json:"at"`
+	Waiting []Machine `json:"-"`
+}
+
+// MachinesMoved reports the last move of the listener and the linked
+// machines that have not reached the app since (derived from their last
+// contact; nothing to keep up to date). ok is false once none is waiting.
+func (s *Store) MachinesMoved(ctx context.Context) (MachinesMove, bool, error) {
+	var mv MachinesMove
+	raw := s.Setting(ctx, MachinesMovedKey)
+	if raw == "" {
+		return mv, false, nil
+	}
+	var m machinesMove
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return mv, false, nil
+	}
+	mv.From, mv.At = m.From, m.At
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+machineCols+` FROM machines WHERE state = 'active' AND transport <> 'builtin' AND seen_at <= ? ORDER BY name COLLATE NOCASE, id`, m.At)
+	if err != nil {
+		return mv, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		x, err := scanMachine(rows)
+		if err != nil {
+			return mv, false, err
+		}
+		mv.Waiting = append(mv.Waiting, x)
+	}
+	return mv, len(mv.Waiting) > 0, rows.Err()
+}
+
+// MachinesAdvertiseKey is the address for machines an admin set in Beheer;
+// MachinesAdvertiseFixedKey the one the running app was started with
+// (-machines-advertise), which wins. Either replaces the listener's own
+// addresses in join codes (deploy/machine/README.md "Docker").
+const (
+	MachinesAdvertiseKey      = "machines_advertise"
+	MachinesAdvertiseFixedKey = "machines_advertise_fixed"
+)
+
+func addrList(v string) []netip.AddrPort {
+	var out []netip.AddrPort
+	for _, f := range strings.Split(v, ",") {
+		if a, err := netip.ParseAddrPort(strings.TrimSpace(f)); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func addrText(addrs []netip.AddrPort) string {
+	var f []string
+	for _, a := range addrs {
+		f = append(f, a.String())
+	}
+	return strings.Join(f, ",")
+}
+
+// MachinesAdvertise is the address for machines in force and whether the
+// server's flag fixed it; none means the listener's own addresses.
+func (s *Store) MachinesAdvertise(ctx context.Context) (addrs []netip.AddrPort, fixed bool) {
+	if a := addrList(s.Setting(ctx, MachinesAdvertiseFixedKey)); len(a) > 0 {
+		return a, true
+	}
+	return addrList(s.Setting(ctx, MachinesAdvertiseKey)), false
+}
+
+// SetMachinesAdvertise keeps the admin's address for machines (none clears it).
+func (s *Store) SetMachinesAdvertise(ctx context.Context, a Actor, addrs []netip.AddrPort) error {
+	v := addrText(addrs)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := s.setSetting(ctx, tx, MachinesAdvertiseKey, v); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "machines_advertise", v, "")
+	})
+}
+
+// SetMachinesAdvertiseFixed records the running app's -machines-advertise.
+func (s *Store) SetMachinesAdvertiseFixed(ctx context.Context, addrs []netip.AddrPort) error {
+	return s.setSetting(ctx, nil, MachinesAdvertiseFixedKey, addrText(addrs))
+}
+
+// MachineCodeAddrs are the addresses a join code carries: the address for
+// machines when one is set, else the listener's own.
+func (s *Store) MachineCodeAddrs(ctx context.Context) []netip.AddrPort {
+	if len(s.MachinesListen(ctx)) == 0 {
+		return nil
+	}
+	if a, _ := s.MachinesAdvertise(ctx); len(a) > 0 {
+		return a
+	}
+	return s.MachinesListen(ctx)
 }
 
 // CreateMachineCode keeps a new join code's hash for a proposed name. The
@@ -154,6 +286,21 @@ func (s *Store) CreateMachineCode(ctx context.Context, a Actor, name, hash strin
 		return "", 0, err
 	}
 	return name, exp, tx.Commit()
+}
+
+// MachineCodeState is a join code by its hash: the name it was made for,
+// and whether it can still enroll (unused and unexpired). ok is false for
+// an unknown hash.
+func (s *Store) MachineCodeState(ctx context.Context, hash string) (name string, open, ok bool, err error) {
+	var used, exp int64
+	err = s.DB.QueryRowContext(ctx, `SELECT name, used_at, expires_at FROM machine_codes WHERE hash = ?`, hash).Scan(&name, &used, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, false, nil
+	}
+	if err != nil {
+		return "", false, false, err
+	}
+	return name, used == 0 && exp > s.clock(), true, nil
 }
 
 // Enrollment is what the link hands the registry when a machine presents a
@@ -335,6 +482,7 @@ func (s *Store) disconnectMachine(ctx context.Context, a Actor, id string, rev i
             OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
             OR EXISTS(SELECT 1 FROM video_policies WHERE policy IN ('worker','worker+local'))
             OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')
+            OR EXISTS(SELECT 1 FROM card_recordings WHERE target LIKE 'worker-%' AND object_key<>'')
             OR EXISTS(SELECT 1 FROM server_settings WHERE key=?3 AND value=?1)))
           OR (subject='class:catalogue' AND EXISTS(SELECT 1 FROM server_settings WHERE key=?4 AND
              (json_extract(value,'$.where')='worker' OR json_extract(value,'$.pending')='worker')))))`,

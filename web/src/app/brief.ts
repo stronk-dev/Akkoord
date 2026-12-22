@@ -5,7 +5,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // contact, the catering, the Podiumplan and the setlist titles only when ticked. The server
 // builds the page from that list; it stops the day after the gig.
 
-import { esc, api, app, arm, copy, toast, may } from './core.ts';
+import { esc, api, app, arm, copy, toast, may, formDialog } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtDay } from './played.ts';
 
@@ -63,4 +63,122 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
       });
     }
   });
+}
+
+// ---------- one link per outsider (E14, DESIGN §13) ----------
+// A personal gig brief for one invaller or quiet member, made from a row of
+// the gig's line-up: Brief, then Delen (two taps; an open part asks a name).
+// The server builds the page; this only sends who it is for and the fee.
+
+interface Person { member: number; person: string; role: string; fee: number; ref: string; created_at: number; answer?: 'ja' | 'nee' }
+interface Briefs { links: (Brief & Partial<Person>)[]; until: string; fees: Record<string, number>; songs: number; refs: number; cut: boolean }
+interface Gig { id: number; day: string; kind: string; state?: string }
+
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+const euro = (cents: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(cents / 100);
+
+/** May this gig get personal briefs: a lid, a confirmed gig, today or later. */
+export const personalBriefs = (e: Gig) => may('beheer') && e.kind === 'optreden' && e.state === 'bevestigd' && e.day >= today();
+
+/** The Brief button on a line-up row (member 0: an open part). */
+export const briefButton = (event: number, member: number, role: string, name: string) =>
+  `<button class="sm" data-a="brief" data-id="${event}" data-member="${member || 0}" data-role="${esc(role)}" data-name="${esc(name)}" data-tip="${esc(uiText('pbrief.tip'))}">${icon('link')} <span>${uiText('pbrief.button')}</span></button>`;
+
+const mine = (l: Partial<Person>, member: number, role: string) => !!l.person && (member ? l.member === member : !l.member && (l.role ?? '') === role);
+
+/** An outsider's link on their row: who, and whether they confirmed on the page
+ *  (the part counts as filled only once they did: Ik speel mee). */
+const outsider = (l: Partial<Person>) => uiText(l.answer === 'ja' ? 'pbrief.playing' : l.answer === 'nee' ? 'pbrief.notPlaying' : 'pbrief.pending', { name: l.person ?? '' });
+
+/** Marks the rows whose person already has a link (Brief gedeeld · name). */
+export async function markBriefs(host: HTMLElement, event: number) {
+  const bs = [...host.querySelectorAll<HTMLButtonElement>(`[data-a=brief][data-id="${event}"]`)];
+  if (!bs.length) return;
+  const r = await api<Briefs>('GET', `/api/planner/events/${event}/briefs`, undefined, true);
+  if (!r.ok) return;
+  for (const b of bs) {
+    if (!b.isConnected) continue;
+    const l = r.j.links.find(l => mine(l, +b.dataset.member!, b.dataset.role ?? ''));
+    b.classList.toggle('on', !!l);
+    b.querySelector('span')!.textContent = l ? (+b.dataset.member! ? uiText('pbrief.shared') : outsider(l)) : uiText('pbrief.button');
+    // Someone outside the band who confirmed fills the part: the row names them.
+    const who = b.closest('.plslot')?.querySelector('.plsn');
+    if (l && !+b.dataset.member! && l.answer === 'ja' && who) who.textContent = l.person ?? '';
+  }
+}
+
+/** The personal brief sheet for one line-up row. */
+export async function openPersonBrief(b: HTMLElement, ev: Gig) {
+  if (!personalBriefs(ev) || document.getElementById('pbDlg')) return;
+  const member = +(b.dataset.member ?? 0), role = b.dataset.role ?? '', known = b.dataset.name ?? '';
+  const base = `/api/planner/events/${ev.id}/briefs`;
+  const r = await api<Briefs>('GET', base, undefined, true);
+  if (!r.ok) { toast(uiText('firstday.noLink'), 4000, 'shake'); return }
+  const info = r.j, memberFee = member ? info.fees[String(member)] ?? 0 : 0;
+  const { dialog: d, show } = formDialog('ask');
+  d.id = 'pbDlg'; d.className = 'dlg'; d.setAttribute('aria-labelledby', 'pbT');
+  let old = info.links.find(l => mine(l, member, role));
+  const name = () => (member ? known : d.querySelector<HTMLInputElement>('#pbName')?.value.trim()) || '';
+  const parts = [uiText('pbrief.has1'), uiText('pbrief.has2'), uiText('pbrief.has3')];
+  if (info.refs) parts.push(uiText('pbrief.hasRefs', { n: info.refs, total: info.songs }));
+  d.innerHTML = `<form method="dialog">
+    <h2 id="pbT">${icon('link')} ${member ? esc(uiText('pbrief.title', { name: known })) : esc(uiText('pbrief.titleOpen', { role }))}</h2>
+    <p class="small">${esc(uiText('pbrief.lead', { until: until(info.until) }))}</p>
+    <ul class="small pbhas">${parts.map(p => `<li>${icon('check')} ${esc(p)}</li>`).join('')}</ul>
+    ${member ? '' : `<label class="field"><span>${uiText('pbrief.name')}</span><input id="pbName" maxlength="60" autocomplete="off" required placeholder="${esc(uiText('pbrief.namePh'))}" value="${esc(old?.person ?? '')}"></label>`}
+    ${memberFee ? `<p class="small" id="pbFeeFixed">${icon('euro')} ${esc(uiText('pbrief.feeFixed', { fee: euro(memberFee) }))}</p>`
+      : `<label class="field"><span>${uiText('pbrief.fee')}</span><input id="pbFee" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${old?.fee ? (old.fee / 100).toFixed(2).replace('.', ',') : ''}"></label>`}
+    <p class="small" id="pbOld"${old ? '' : ' hidden'}>${old ? esc(uiText('pbrief.old', { name: old.person ?? '', day: new Date(old.created_at * 1000).toLocaleDateString(locale()) })) : ''}
+      ${old && !member ? `<b class="pbans">${esc(outsider(old))}</b>` : ''}
+      ${old ? `<button type="button" class="sm" data-b="revoke">${uiText('firstchannel.withdraw')}</button>` : ''}</p>
+    <div role="status" id="pbResult" hidden></div>
+    <div class="dlga"><button value="close">${uiText('common.close')}</button><button type="button" class="pri" data-b="share">${icon('share')} ${uiText('pbrief.share')}</button></div>
+  </form>`;
+  document.body.append(d);
+  const result = d.querySelector<HTMLElement>('#pbResult')!;
+  d.onclose = () => { d.remove(); if (b.isConnected) { b.focus({ preventScroll: true }); const host = b.closest<HTMLElement>('.plslots')?.parentElement; if (host) void markBriefs(host, ev.id) } };
+  d.addEventListener('click', async e => {
+    const t = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-b]');
+    if (!t) return;
+    if (t.dataset.b === 'revoke' && old) {
+      const ref = old.ref!;
+      arm(t, uiText('uiAgenda.echtIntrekken'), async () => {
+        const x = await api('DELETE', `${base}/${encodeURIComponent(ref)}`);
+        if (!x.ok && x.status !== 404) { toast(uiText('uiAgenda.intrekkenLukteNiet'), 4000, 'shake'); return }
+        old = undefined; d.querySelector<HTMLElement>('#pbOld')!.hidden = true;
+        toast(uiText('uiAgenda.linkIngetrokkenHijWerktNiet'), 4000, 'nod');
+      });
+      return;
+    }
+    if (t.dataset.b === 'share') {
+      const who = name();
+      if (!who) { d.querySelector<HTMLInputElement>('#pbName')?.reportValidity(); return }
+      const raw = d.querySelector<HTMLInputElement>('#pbFee')?.value.trim().replace(/\s|€/g, '').replace(',', '.') ?? '';
+      const fee = raw ? Math.round(+raw * 100) : 0;
+      if (!Number.isFinite(fee) || fee < 0 || fee > 10_000_000) { result.hidden = false; result.textContent = uiText('gigsub.invalid'); return }
+      t.disabled = true;
+      const m = await api<{ url: string; ref: string }>('POST', base, { person: { member, name: member ? '' : who, role, fee } });
+      t.disabled = false;
+      result.hidden = false;
+      if (!m.ok) { result.textContent = m.status === 409 ? uiText('uiAgenda.alleenEenBevestigdOptredenKrijgt') : uiText('firstday.noLink'); return }
+      old = { ref: m.j.ref, person: who, member, role, fee, created_at: Date.now() / 1000 };
+      d.querySelector<HTMLElement>('#pbOld')!.hidden = true;
+      d.querySelectorAll<HTMLInputElement>('#pbName,#pbFee').forEach(i => { i.readOnly = true }); // the link is made: a change is a new link
+      result.innerHTML = `<label class="field"><span>${uiText('pbrief.link', { name: who })}</span><input id="pbUrl" readonly value="${esc(m.j.url)}"></label>
+        <div class="row"><button type="button" class="sm" data-b="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><a class="btn sm" href="${esc(m.j.url)}" target="_blank" rel="noopener">${icon('eye')} ${uiText('pbrief.view')}</a></div>`;
+      t.innerHTML = `${icon('share')} ${uiText('pbrief.shareAgain')}`;
+      t.dataset.b = 'again';
+      await send(m.j.url, who);
+      return;
+    }
+    if (t.dataset.b === 'again') { await send(d.querySelector<HTMLInputElement>('#pbUrl')!.value, old?.person ?? name()); return }
+    if (t.dataset.b === 'copy' && await copy(d.querySelector<HTMLInputElement>('#pbUrl')!.value)) toast(uiText('context.copied'), 2500, 'nod');
+  });
+  const send = async (url: string, who: string) => {
+    const text = uiText('pbrief.message', { name: who, day: until(ev.day), band: app.me?.workspace.name ?? '' });
+    if ('share' in navigator) { try { await navigator.share({ title: app.me?.workspace.name ?? 'Akkoord', text, url }); return } catch { /* cancelled: the link stays below */ } }
+    if (await copy(url)) toast(uiText('context.copied'), 2500, 'nod');
+  };
+  show();
+  (d.querySelector<HTMLInputElement>('#pbName') && !member ? d.querySelector<HTMLInputElement>('#pbName') : d.querySelector<HTMLButtonElement>('[data-b=share]'))?.focus();
 }

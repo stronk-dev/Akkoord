@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"html/template"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,15 +28,19 @@ func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
 	for _, suffix := range []string{"", "/photo", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/audio", "/r/{rid}/download", "/r/{rid}/cover", "/r/{rid}/og.jpg", "/r/{rid}/embed"} {
 		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.wrap(s.pubMusician))
 	}
+	mux.HandleFunc("POST /muzikant/{slug}/vraag", lim.wrap(s.postMusicianQuestion)) // Vraag deze muzikant (musicianquestion.go)
 }
 
 // Deliberately separate from PublicCard, the signed-in directory model.
 // No availability, private bands, samples, reply text or activity counts.
 type musicianPageView struct {
 	Name, Path, Photo, About, Music, Region string
+	Ask                                     *publicAsk // Vraag deze muzikant (E59), nil when switched off
 	Releases                                []pubReleaseView
 	Posts                                   []musicianPost
 	Bands                                   []musicianLink
+	Streams, Replays                        []publicLiveRow // Nu live and Komend; Eerder live
+	Door                                    publicDoor      // the place's name and the public overviews (publichouse.go)
 }
 type musicianPost struct{ Path, Body, Day, Release, Title string }
 type musicianLink struct{ Path, Name string }
@@ -59,6 +64,12 @@ func (s *server) musicianRelease(ctx context.Context, owner, id int64) (releaseC
 }
 
 func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
+	s.musicianPage(w, r, nil, http.StatusOK)
+}
+
+// musicianPage serves the page and its parts; ask and status carry a
+// question that came back with a reason (postMusicianQuestion).
+func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publicAsk, status int) {
 	ctx, slug := r.Context(), r.PathValue("slug")
 	owner, card, p, ok := s.publicMusician(ctx, slug)
 	if !ok {
@@ -72,6 +83,9 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("Content-Security-Policy", publicCSP("'none'"))
 	suffix := strings.TrimPrefix(r.URL.Path, "/muzikant/"+slug)
+	if suffix == "/vraag" {
+		suffix = ""
+	}
 	if suffix == "/photo" {
 		if !p.Photo || !card.Photo {
 			notFoundPage(w)
@@ -142,6 +156,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
 			if t == pubReleaseTmpl {
 				s.releasePlayer(w, r, c, &page, false)
+				page.Door = s.publicDoor(r, "")
 			}
 			if err := t.Execute(w, page); err != nil {
 				serverErr(w, err)
@@ -165,6 +180,9 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 	}
 	feed := suffix == "/feed.rss"
 	pid := r.PathValue("pid")
+	if !feed && pid == "" {
+		page.Streams, page.Replays = s.musicianLive(ctx, owner)
+	}
 	var postID int64
 	if pid != "" {
 		var err error
@@ -247,10 +265,74 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if p.Ask && pid == "" {
+		if ask == nil {
+			ask = &publicAsk{Token: s.askToken(time.Now().Unix()), Sent: r.URL.Query().Get("vraag") == "verstuurd"}
+		}
+		page.Ask = ask
+		// The question form posts to this page's own /vraag.
+		h.Set("Content-Security-Policy", strings.Replace(publicCSP("'none'"), "form-action 'none'", "form-action 'self'", 1))
+	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
+	page.Door = s.publicDoor(r, "")
+	if status != http.StatusOK {
+		w.WriteHeader(status)
+	}
 	if err := publicMusicianTmpl.Execute(w, page); err != nil {
 		serverErr(w, err)
 	}
+}
+
+// musicianLive: the musician's own public streams for their page (P0-35).
+// Nu live and Terugkijken come from the same audience-checked rows as the
+// band page; a home stream links the card's one watch link while it runs,
+// each public replay its own key, a night the musician hosts the night's
+// watch link. Band nights stay on the band's page.
+func (s *server) musicianLive(ctx context.Context, owner int64) (now, replays []publicLiveRow) {
+	if s.publicOff {
+		return nil, nil
+	}
+	c, err := s.st.Frameworks(ctx)
+	if err != nil || !c.Ready() {
+		return nil, nil
+	}
+	agenda := !s.st.PublicAgendaOff(ctx)
+	rows, err := s.st.PublicCardLive(ctx, owner, agenda)
+	if err != nil {
+		return nil, nil
+	}
+	card := s.st.CardWatchKey(ctx, owner)
+	for _, r := range rows {
+		row := projectLive(r)
+		switch {
+		case row.Event != 0:
+			row.Link = s.st.NightWatchKey(ctx, row.Event)
+		case !row.Replay:
+			row.Link = card
+		}
+		if !row.Replay {
+			now = append(now, row)
+			continue
+		}
+		if row.Date != "" {
+			row.Date = nlDate(row.Date)
+		}
+		// One button per night: its watch link shows the newest replay.
+		if !slices.ContainsFunc(replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+			replays = append(replays, row)
+		}
+	}
+	if agenda {
+		for _, row := range s.watchPlans(ctx, store.SceneLiveScope{Hosted: owner}, 0) {
+			if row.Band == 0 && row.Host == owner && row.Link != "" {
+				if row.Date != "" {
+					row.Short, row.Date = nlShortDate(row.Date), nlDate(row.Date)
+				}
+				now = append(now, row)
+			}
+		}
+	}
+	return now, replays
 }
 
 func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTarget, bool) {
@@ -300,16 +382,38 @@ h1 a{text-decoration:none}header img{border-radius:50%;width:116px;height:116px;
 article{border-top:1px solid var(--line);padding:16px 0}article p,header p{white-space:pre-wrap}
 .track{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center}
 .track div{margin:0}.track audio{grid-column:1/-1}
+.live{display:flex;flex-wrap:wrap;gap:10px}.live .btn{max-width:100%}.live .ds{display:none}.live .dl{display:block}
 footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);padding-top:16px;grid-column:1/-1}
-@media(max-width:680px){main{grid-template-columns:1fr}}
+.ask{border-top:1px solid var(--line);padding-top:16px}.ask>*+*{margin-top:12px}
+.askf{display:grid;gap:14px}.askf label{display:grid;gap:4px;font-weight:650}.askf small{font-weight:400}
+.askf input,.askf textarea{font:inherit;font-weight:400;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf6;color:var(--ink);width:100%}
+.askf textarea{min-height:112px;resize:vertical}.askf button{justify-self:start;cursor:pointer;font:inherit}
+.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.askmsg{padding:12px 16px;border-radius:12px;font-weight:650}.askmsg.err{background:#fde2d8}.askmsg.ok{background:#d9ebd9}
+@media(max-width:680px){main{grid-template-columns:1fr}.live .ds{display:inline}.live .dl{display:none}}
 </style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
-{{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}</header>
-<div>{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
+{{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}
+{{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>Komende stream{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}Nu live kijken{{end}}</a>{{end}}</nav>{{end}}
+{{if .Ask}}<p><a class="btn pri" id="askJump" href="#vraag">Vraag deze muzikant</a></p>{{end}}</header>
+<div>{{if .Replays}}<section id="eerderlive"><h2>Eerder live</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">Terugkijken{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
 {{if .Posts}}<section><h2>Berichten</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">Luister naar {{.Title}}</a></p>{{end}}
-<p><a href="{{.Path}}">{{.Day}}</a> · <a href="/melden?u={{.Path}}" rel="nofollow">Melden</a></p></article>{{end}}</section>{{end}}</div>
-<footer><a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/melden?u={{.Path}}" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
-</main></body></html>`))
+<p><a href="{{.Path}}">{{.Day}}</a> · <a href="/melden?u={{.Path}}" rel="nofollow">Melden</a></p></article>{{end}}</section>{{end}}
+{{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">Vraag deze muzikant</h2>
+<p>Een optreden, een avond, een vraag? Je vraag gaat alleen naar {{$.Name}}, die zelf contact met je opneemt. Niemand anders ziet wat je invult, en na 90 dagen is het weg.</p>
+{{if .Sent}}<p class="askmsg ok" id="askSent" role="status">Verstuurd. {{$.Name}} leest je vraag en neemt zelf contact met je op.</p>{{else}}
+{{if .Error}}<p class="askmsg err" id="askErr" role="alert">{{.Error}}</p>{{end}}
+<form class="askf" id="askForm" method="post" action="{{$.Path}}/vraag#vraag">
+<input type="hidden" name="t" value="{{.Token}}">
+<label>Je naam<input name="name" required maxlength="60" autocomplete="name" value="{{.Name}}"></label>
+<label>Hoe bereikt de muzikant je? <small>Een telefoonnummer of e-mailadres</small><input name="contact" required maxlength="120" autocomplete="email" value="{{.Contact}}"></label>
+<label>Wanneer? <small>Een datum of periode, als het om een optreden gaat</small><input name="period" maxlength="80" placeholder="bv. zaterdag 14 maart, of eind april" value="{{.Period}}"></label>
+<label>Je vraag<textarea name="body" required maxlength="1000" rows="4">{{.Body}}</textarea></label>
+<div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+<button class="btn pri" type="submit">Versturen</button>
+</form>{{end}}</section>{{end}}</div>
+<footer>{{template "door" .Door}}<a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/melden?u={{.Path}}" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
+</main></body></html>` + doorTmpl))

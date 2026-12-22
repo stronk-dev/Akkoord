@@ -26,7 +26,6 @@ import { roleSummary } from './songroles.ts';
 import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
 import { shotButton } from './media.ts';
-import { mountPad } from './kladblok.ts';
 import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
@@ -35,7 +34,9 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
+import { delen, shareButton } from './delen.ts';
+import { dateLine } from './delenpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
 const today = () => isoLocal(new Date());
@@ -130,16 +131,18 @@ function head() {
   const announce = announceButton(e);
   if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(eventName(e.kind) ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
     <h2>${esc(e.place || eventName(e.kind) || tr('firstday.event'))}</h2><p class="small">${esc(when)}</p>
-    <div class="row afacts">${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="${esc(tr('firstday.manageEvent'))}">${icon('calendar')} ${tr('firstday.inPlanner')}</a></div>`;
+    <div class="row afacts">${shareButton('data-a="delen"')}${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="${esc(tr('firstday.manageEvent'))}">${icon('calendar')} ${tr('firstday.inPlanner')}</a></div>`;
   h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
     back: eventPath(e.day, e.id), backLabel: tr('firstday.planner'), title: label(e),
     sub: [time, e.place, state].filter(Boolean).join(' · '),
+    // Delen sits beside ⋯ unless the gig's Laten weten has that place; then it heads the sheet (2 taps).
     tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? tr('firstday.went') : tr('firstday.notify'),
-      run: () => void gigSheet(e.id) } : undefined,
+      run: () => void gigSheet(e.id) } : { icon: 'share', label: tr('delen.label'), tip: tr('delen.tip'), run: () => void share() },
     more: () => moreItems(), moreLabel: tr('firstday.moreEvent'),
   });
+  wrap?.querySelector('.objhead .objtool')?.toggleAttribute('data-share', !announce);
   document.title = `${label(e)} · Akkoord`;
 }
 
@@ -147,6 +150,7 @@ function moreItems(): CtxItem[] {
   const e = ev!;
   return [
     { label: tr('firstday.inPlanner'), hint: tr('firstday.manageEvent'), icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
+    { label: tr('delen.label'), hint: tr('delen.tip'), icon: 'share', run: () => void share() },
     { label: tr('rail.overleg'), icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
 }
@@ -164,6 +168,8 @@ async function setBeats(id: number) {
 function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
+  // A link from the group chat (?kom=1, E11) puts Kom je? on top in every phase.
+  if (new URLSearchParams(location.search).has('kom') && blocks.includes('kom')) blocks.unshift(...blocks.splice(blocks.indexOf('kom'), 1));
   const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'overleg'];
   // The avondstrook spans the page, above both columns (K27 step 2).
   const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
@@ -231,16 +237,10 @@ function draw() {
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
       el.id = 'afronden';
-      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))} <a class="btn sm" href="#kladblok" data-pad-jump>${icon('pad')} ${esc(tr('pad.title'))}</a></div><div class="afcheck"></div></div>`;
-      el.querySelector('[data-pad-jump]')?.addEventListener('click', ev0 => { ev0.preventDefault(); root().querySelector('#kladblok')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) });
+      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))}</div><div class="afcheck"></div></div>`;
       mountChecklist(el.querySelector<HTMLElement>('.afcheck')!, key);
       mountWrapUp(el, e);
       if (location.hash === '#afronden') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
-    }
-    if (b === 'kladblok') {
-      el.id = 'kladblok';
-      mountPad(el, key);
-      if (location.hash === '#kladblok') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
   }
@@ -372,8 +372,15 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   return ids;
 }
 
+/** Naar de groepsapp (E11): the date's line and a link that opens this page with Kom je? on top. */
+function share() {
+  const e = ev;
+  if (e) return delen(dateLine(e, today()), afspraakPath(e.id) + '?kom=1', `${eventName(e.kind) ?? e.kind} · Akkoord`);
+}
+
 function onClick(ev0: MouseEvent) {
   const t = ev0.target as HTMLElement;
+  if (t.closest('[data-a=delen]')) { void share(); return }
   const tab = t.closest<HTMLElement>('[data-fase]');
   if (tab && ev) {
     phase = tab.dataset.fase as Phase;
@@ -508,7 +515,7 @@ ${CARD_CSS}
 #vAfspraak .plkconf{min-height:44px;width:100%;justify-content:center}
 #vAfspraak .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2;min-width:0}
-#vAfspraak .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
+#vAfspraak .plkans button.on[data-ans=kan]{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 #vAfspraak .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 #vAfspraak .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #vAfspraak .gs-time{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}

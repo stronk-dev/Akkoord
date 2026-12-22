@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/mediaproc"
+	"github.com/stronk-dev/akkoord/internal/stemload"
 )
 
 func TestKindAndSlotFlags(t *testing.T) {
@@ -308,5 +309,21 @@ func TestPublishParts(t *testing.T) {
 		if reason != "input" || len(calls) != 0 {
 			t.Fatalf("bad recipe: reason %q calls %q", reason, calls)
 		}
+	}
+}
+
+// A busy CPU blocks derivations whatever veto the monitor names first.
+func TestCPUFreeSeesEveryVeto(t *testing.T) {
+	for _, d := range []stemload.Device{
+		{ID: "cpu", Reason: "memory", Vetoes: []string{"memory", "busy"}},
+		{ID: "cpu", Reason: "disabled", Vetoes: []string{"busy"}},
+		{ID: "cpu", Reason: "busy", Vetoes: []string{"busy"}},
+	} {
+		if cpuFree(stemload.Status{Devices: []stemload.Device{d}}) {
+			t.Errorf("%+v: a busy CPU must wait", d)
+		}
+	}
+	if !cpuFree(stemload.Status{Devices: []stemload.Device{{ID: "cpu", Reason: "memory", Vetoes: []string{"memory"}}}}) {
+		t.Error("low memory alone does not stop ffmpeg derivations")
 	}
 }

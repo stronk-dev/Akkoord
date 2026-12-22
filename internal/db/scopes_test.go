@@ -17,18 +17,18 @@ import (
 // Channel logs include personal posts with no band. Release saves are
 // private to an account even when the saved recording belongs to a band.
 const globalTables = `
-recording_id_clock account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
+recording_id_clock admin_card admin_card_checks account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
-conversations db_backup_requests db_backups direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_series_follows event_rsvps event_takes fed_keys invaller_asks
-machine_ca machine_codes machine_folders machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines video_policies
+backup_files backup_objects backup_recovery conversations db_backup_requests db_backups direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_series_follows event_rsvps event_takes event_walkins fed_keys invaller_asks
+machine_ca machine_codes machine_folders machine_move_objects machine_moves machines mail_addresses mail_follow_items mail_follows mail_marks mail_sent mail_tokens placement placement_machines video_policies
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
-moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
+moment_cards moment_mutes moment_off musician_cards musician_questions own_notes_left pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log forum_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists spotify_slots
-live_settings live_settings_history live_time live_streams live_recordings live_moments
-live_rooms live_chat live_moderators live_mutes live_chat_blocks
+live_cameras live_settings live_settings_history live_time watch_links kijklinks live_streams live_recordings live_moments
+live_rooms live_chat live_moderators live_mutes live_chat_blocks live_event_moderators
 fw_connector fw_objects problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_credits release_drafts release_links release_links_secret release_secret_streams release_recs release_plays release_reminders release_saves releases reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
@@ -40,21 +40,22 @@ webauthn_challenges
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
 venue_pilot
-agendas archived_nights availability pad_lines weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
+agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs crew_seats departures event_needs event_series
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
-pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
+pot_entries settlements practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
 direct_agreements event_brief_links lesson_brief_links lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
-workspace_photos band_questions
+workspace_photos band_questions media_public public_nights photo_asks photo_requests
 `
 
 // A row of these lives in the cell of its band when workspace_id is set,
 // and is its owner's (global, owner_account) when it is NULL: a recording
-// or photo without a band (route C, ownership step 5). Their children
+// or photo without a band (route C, ownership step 5), or the schedule of
+// a vaste avond without a band. Their children
 // follow the row.
-const ownedTables = `events media recordings`
+const ownedTables = `event_series events media recordings`
 
 // A band child inherits its owner's cell through a required foreign key.
 // The parent must itself have a direct workspace key.
@@ -68,13 +69,18 @@ var bandChildren = map[string]bandKey{
 	"crew_shares":           {"seat_id", "crew_seats", "id"},
 	"crew_helpers":          {"job_id", "crew_jobs", "id"},
 	"crew_assets":           {"job_id", "crew_jobs", "id"},
+	"crew_guests":           {"job_id", "crew_jobs", "id"},
 	"capture_requests":      {"member_id", "members", "id"},
 	"recording_tuning":      {"recording_id", "recordings", "id"},
+	"media_digests":         {"media_id", "media", "id"},
 	"alignment_pending":     {"recording_id", "recordings", "id"},
 	"work_receipts":         {"member_id", "members", "id"},
 	"agreement_votes":       {"agreement_id", "band_agreements", "id"},
+	"answer_links":          {"member_id", "members", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
+	"ink_private":           {"song_id", "songs", "id"},
+	"margin_notes":          {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
 	"judge_progress":        {"member_id", "members", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
@@ -84,6 +90,7 @@ var bandChildren = map[string]bandKey{
 	"part_requests":         {"recording_id", "recordings", "id"},
 	"played_songs":          {"played_id", "played", "id"},
 	"pot_shares":            {"entry_id", "pot_entries", "id"},
+	"photo_ask_items":       {"ask_id", "photo_asks", "id"},
 	"recording_clocks":      {"recording_id", "recordings", "id"},
 	"recording_helpers":     {"recording_id", "recordings", "id"},
 	"recording_review_seen": {"recording_id", "recordings", "id"},

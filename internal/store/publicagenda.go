@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strconv"
 )
 
 // The public agenda (DESIGN §7.0.3, migration 0054): this server's events
@@ -59,19 +60,20 @@ type PublicEvent struct {
 
 // publicEventSelect is the one projection of a planner event onto what may be
 // shown outside the band: on the public agenda, and on a gig card in a plein
-// (pleinen.go). Only bevestigd events, plus geschrapt ones so a page, feed or
+// (pleinen.go). A night hosted by a person (no band, migration 0155) shows the
+// host's name where a band's would be; it has no band page, so no link. Only bevestigd events, plus geschrapt ones so a page, feed or
 // card can say "gaat niet door"; never a voorstel or optie. The columns hold
 // no address, planner place or note, participants, songs or counts.
-const publicEventSelect = `SELECT e.id, w.name, CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END,
+const publicEventSelect = `SELECT e.id, coalesce(w.name, e.host_name), CASE WHEN bp.public_on = 1 THEN coalesce(bp.public_slug, '') ELSE '' END,
 		e.day, e.part, coalesce(e.start, ''), e.state, e.rev, e.updated_at, coalesce(se.updated_at, 0),
 		coalesce(se.public, 0) = 1 AND se.visibility = 'hub', coalesce(se.hub_kind, ''), coalesce(se.region, ''), coalesce(se.blurb, ''),
 		coalesce(bp.region, '')
-		FROM events e JOIN workspaces w ON w.id = e.workspace_id
-		LEFT JOIN plans p ON p.key = w.plan
+		FROM events e LEFT JOIN workspaces w ON w.id = e.workspace_id
+		LEFT JOIN plans p ON p.key = CASE WHEN e.workspace_id IS NULL THEN 'basis' ELSE w.plan END
 		LEFT JOIN social_events se ON se.event_id = e.id
 		LEFT JOIN band_pages bp ON bp.workspace_id = e.workspace_id
 		LEFT JOIN band_page_gigs bg ON bg.event_id = e.id AND bg.workspace_id = e.workspace_id
-		WHERE e.state IN ('bevestigd', 'geschrapt') AND `
+		WHERE e.state IN ('bevestigd', 'geschrapt') AND (e.workspace_id IS NOT NULL OR e.owner_account IS NOT NULL) AND `
 
 // publicEvents runs publicEventSelect narrowed by `where`, by date (at most 500).
 func (s *Store) publicEvents(ctx context.Context, where string, args ...any) ([]PublicEvent, error) {
@@ -110,16 +112,25 @@ func (s *Store) publicEvents(ctx context.Context, where string, args ...any) ([]
 }
 
 // openbaar: the one "Openbaar" rule over publicEventSelect's joins. A scene
-// event the band ticked Openbaar, or a gig marked Openbaar on the band's
+// event its host ticked Openbaar, or a gig marked Openbaar on the band's
 // public page while that page is on and shows gigs; never for a band whose
-// plan has no public pages.
-const openbaar = `coalesce(p.may_public, 1) = 1
+// plan has no public pages. A night hosted by a person (no band) follows the
+// basis plan, as its stream does (docs/LIVE.md), and is listed only while
+// that host is out of probation and not frozen: the same probation as a
+// band's public stream (leader 22 Dec 2026, P0-37).
+func (s *Store) openbaar() string {
+	now := strconv.FormatInt(s.clock(), 10)
+	return `coalesce(p.may_public, 1) = 1
 		  AND ((se.public = 1 AND se.visibility = 'hub')
-		    OR (e.kind = 'optreden' AND bg.public = 1 AND bp.public_on = 1 AND bp.show_gigs = 1))`
+		    OR (e.kind = 'optreden' AND bg.public = 1 AND bp.public_on = 1 AND bp.show_gigs = 1))
+		  AND (e.workspace_id IS NOT NULL OR EXISTS (SELECT 1 FROM accounts ha WHERE ha.id = e.owner_account
+		    AND coalesce(ha.frozen_until, 0) <= ` + now + ` AND (ha.probation_off IS NOT NULL OR ha.admin_at IS NOT NULL
+		    OR ha.created_at <= ` + now + ` - ` + strconv.Itoa(ProbationDays*86400) + `)))`
+}
 
 // PublicEvents lists the public events from day `from` on, by date (at most 500).
 func (s *Store) PublicEvents(ctx context.Context, from string) ([]PublicEvent, error) {
-	return s.publicEvents(ctx, `e.day >= ? AND `+openbaar, from)
+	return s.publicEvents(ctx, `e.day >= ? AND `+s.openbaar(), from)
 }
 
 // PromoGig: band ws's gig ev as a plein may show it (a promo card), by the
@@ -130,7 +141,7 @@ func (s *Store) PublicEvents(ctx context.Context, from string) ([]PublicEvent, e
 // rehearsal, a gig of another band or a deleted one. Posting additionally
 // wants it not Cancelled.
 func (s *Store) PromoGig(ctx context.Context, ws, ev int64) (PublicEvent, error) {
-	evs, err := s.publicEvents(ctx, `e.id = ? AND e.workspace_id = ? AND e.kind = 'optreden' AND `+openbaar, ev, ws)
+	evs, err := s.publicEvents(ctx, `e.id = ? AND e.workspace_id = ? AND e.kind = 'optreden' AND `+s.openbaar(), ev, ws)
 	if err != nil {
 		return PublicEvent{}, err
 	}
@@ -162,7 +173,7 @@ type PromoGigOption struct {
 // PromoGigOptions lists band ws's bevestigde gigs from day `from` on, each
 // saying whether it is Openbaar (at most 200).
 func (s *Store) PromoGigOptions(ctx context.Context, ws int64, from string) ([]PromoGigOption, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, coalesce(e.start, ''), `+openbaar+`
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, coalesce(e.start, ''), `+s.openbaar()+`
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		LEFT JOIN plans p ON p.key = w.plan
 		LEFT JOIN social_events se ON se.event_id = e.id

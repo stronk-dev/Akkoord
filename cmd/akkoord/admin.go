@@ -26,8 +26,11 @@ Admins:
   grant -account N              make an account admin
   revoke -account N             take it away (never the last admin)
 Hand-over to another operator (SELFHOST.md, Handing the server over; Beheer → Inrichten → Server overdragen of stoppen):
-  handover-check                what a next operator needs: a second admin, who runs it, the privacy text
+  handover-check                what a next operator needs: a second admin, who runs it, the privacy text,
+                                the admin card (Beheerderskaart: checked, recent, complete)
                                 (the backup and -public-url are checked in Beheer)
+  card                          the Beheerderskaart: what admins typed, its machines and its state
+                                (the server's own facts are in Beheer)
   export-settings               the server's settings as JSON on stdout, without secrets
   handover -account N -from M   make N admin and take it from M (N first: never without an admin)
 Stopping the server (every band sees the notice; read-only from the first date, closed after the last day):
@@ -63,6 +66,8 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   set public_discover on|off    public own-work releases at /luisteren and its RSS feed (default off)
   set mail on|off               e-mail through the configured relay (Beheer → Server → E-mail);
                                 off: nothing is sent and recovery by e-mail stops; addresses stay
+  set version_check on|off      once a day ask api.github.com for the newest release tag and tell
+                                the admins of a newer one; nothing else is sent (default off)
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
@@ -78,6 +83,10 @@ Machines (Beheer → Machines; the app needs -machines-listen):
   machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
+  machine replace FROM TO [-yes] [-json]   Vervangen door: every duty of FROM to TO (recordings and backups copied and checked, the catalogue built anew); without -yes only the preview
+  machine replace status|retry|stop|cleanup   follow the replacement the running server carries out; cleanup deletes what a stopped one left
+  machine repoint-code [-json]  after a restore onto another host: the code that points linked machines
+                                at this server's listener (on each: akkoord machine repoint -code …)
 Database backups (on the machine with the duty class:backups; akkoord admin backup help):
   backup list | run | restore -to DIR [-snapshot KEY] | restore -from FILE -key PATH -to DIR | policy
 Storage:
@@ -167,7 +176,7 @@ func admin(args []string) error {
 	parts := fs.String("parts", "", "auto, request, off or inherit")
 	video := fs.String("video", "", "true, false or inherit")
 	alignment := fs.String("alignment", "", "true, false or inherit")
-	live := fs.String("live", "", "true, false or inherit (reserved, server disabled)")
+	live := fs.String("live", "", "true, false or inherit: go live through Frameworks (only while a tenant is connected in Video en live)")
 	rev := fs.Int64("rev", -1, "expected plan or band revision")
 	mayInvite := fs.Bool("invite", true, "bands on this plan may invite")
 	n := fs.Int("n", 50, "entries")
@@ -320,8 +329,8 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "frameworks" && rest[0] != "musician_pages" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set frameworks on|off, set musician_pages on|off, or set release_covers on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "frameworks" && rest[0] != "musician_pages" && rest[0] != "release_covers" && rest[0] != "version_check" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set frameworks on|off, set musician_pages on|off, set release_covers on|off, or set version_check on|off")
 			}
 			if rest[0] == "release_covers" {
 				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {
@@ -345,6 +354,11 @@ func admin(args []string) error {
 			}
 			if rest[0] == "mail" {
 				set = st.SetMail
+			}
+			if rest[0] == "version_check" {
+				// The optional version check (off by default): the running
+				// server looks within ten minutes, then once a day.
+				set = st.SetVersionCheck
 			}
 			if err := set(ctx, a, rest[1] == "on"); err != nil {
 				return err
@@ -653,11 +667,31 @@ func admin(args []string) error {
 		}
 		return st.DecideHeldInvite(ctx, a, *ref, !*rejectInv)
 	case "handover-check":
-		labels := map[string]string{"second_admin": "a second admin", "operator": "who runs the server (Over deze server: name and contact)", "privacy": "the privacy text (Publiek → Beleid)"}
+		labels := map[string]string{"second_admin": "a second admin", "operator": "who runs the server (Over deze server: name and contact)", "privacy": "the privacy text (Publiek → Beleid)",
+			"card": "the admin card, checked in the last 180 days and complete (Server overdragen of stoppen → Beheerderskaart)"}
 		for _, c := range st.HandoverChecks(ctx) {
 			fmt.Fprintf(tw, "%s\t%s\n", map[bool]string{true: "ok", false: "MISSING"}[c.OK], labels[c.Key])
 		}
 		fmt.Fprintf(tw, "-\tthe backup and -public-url: see Beheer → Inrichten → Server overdragen of stoppen\n")
+	case "card":
+		c, err := st.AdminCard(ctx)
+		if err != nil {
+			return err
+		}
+		checked := "never"
+		if c.Checked != nil {
+			checked = day(c.Checked.At) + " by " + c.Checked.By
+		}
+		fmt.Fprintf(tw, "state\t%s (checked %s)\n", c.State, checked)
+		for _, f := range c.Fields {
+			fmt.Fprintf(tw, "%s\t%s\n", f.Key, f.Value)
+		}
+		for _, m := range c.Machines {
+			fmt.Fprintf(tw, "machine %s\towner: %s; access: %s\n", m.Name, m.Owner.Value, m.Access.Value)
+		}
+		if len(c.Missing) > 0 {
+			fmt.Fprintf(tw, "missing\t%s\n", strings.Join(c.Missing, ", "))
+		}
 	case "export-settings":
 		e, err := st.ExportSettings(ctx)
 		if err != nil {

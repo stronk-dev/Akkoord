@@ -27,6 +27,10 @@ interface Target extends PlayKey {
   title: string;
   controls(): MixControls;
   setKey?(n: number): void;
+  /** When the source cannot slow down or shift (an embed, a player elsewhere): the
+   *  song's own recording to play instead (a take or a track id), or 'file' when
+   *  the band has none (E42). */
+  alt?: { id: string; label: string; run(): void };
   match?(): void;
   matching?: boolean;
   recording: number;
@@ -154,7 +158,7 @@ function caption(t: Session) {
   const c = t.controls();
   const provider = t.source === 'youtube' ? 'YouTube' : t.source === 'spotify' ? 'Spotify' : '';
   return [resolvePlay(playInput(t)).chip || (provider ? provider + ' · origineel' : ''),
-    c.preset && c.preset !== 'all' ? PRESETS[c.preset] : '', c.speed !== 1 ? Math.round(c.speed * 100) + '%' : ''].filter(Boolean).join(' · ') || 'Toon en mix';
+    c.preset && c.preset !== 'all' ? PRESETS[c.preset] : '', c.speed !== 1 ? Math.round(c.speed * 100) + '%' : ''].filter(Boolean).join(' · ') || uiText('uiOpnames.toonEnMix');
 }
 // An open recording can differ from the one that is still playing.
 export function pitchSlot(recording?: number) {
@@ -166,7 +170,7 @@ function update() {
     b.hidden = !current || b.closest('#stageSrc') != null && current.context !== 'podium' || !!b.dataset.pitch && +b.dataset.pitch !== current.recording;
     const value = current && !b.hidden ? caption(current) : '';
     if (b.textContent !== value) b.textContent = value;
-    b.title = value === 'Toon en mix' ? value : 'Toon en mix · ' + value;
+    b.title = value === uiText('uiOpnames.toonEnMix') ? value : uiText('uiOpnames.toonEnMix') + ' · ' + value;
   });
   const result = dialog?.querySelector('[data-heard]');
   if (result && current) result.textContent = current.failed ? uiText('uiOpnames.toonregelingNietBeschikbaarJeHoort') :

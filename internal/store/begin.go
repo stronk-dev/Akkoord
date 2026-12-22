@@ -16,10 +16,11 @@ type BeginFacts struct {
 	Tier        string
 	Founder     bool // the account that made the band, else its first member
 	HasRoles    bool
-	Others      int // other people in the band (any tier but oud-lid)
-	Songs       int // the band's songs (no versions, not archived)
-	Klaar       int // of which Klaar
-	Events      int // planner events ever (a rehearsal or a gig)
+	Others      int  // other people in the band (any tier but oud-lid)
+	Songs       int  // the band's songs (no versions, not archived)
+	Klaar       int  // of which Klaar
+	MySongs     bool // the member put a song in or proposed one (a first revision by them, still in the band)
+	Events      int  // planner events ever (a rehearsal or a gig)
 	Ask         *BeginAsk
 	Gig         *BeginGig
 	Take        *BeginTake
@@ -74,6 +75,8 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND id != ? AND removed_at IS NULL AND tier != 'oud-lid'`, ws, member).Scan(&f.Others)
 	s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(status = 'klaar'), 0) FROM songs
 		WHERE workspace_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND version_of IS NULL`, ws).Scan(&f.Songs, &f.Klaar)
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs s JOIN revisions r ON r.song_id = s.id AND r.parent_id IS NULL
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL AND r.author_id = ?)`, ws, member).Scan(&f.MySongs)
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM events WHERE workspace_id = ?`, ws).Scan(&f.Events)
 
 	from, until, err := AskWindow(today)
@@ -116,9 +119,16 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	return f, nil
 }
 
-// MarkSetlistSeen records that the member opened the setlist (its first time stays).
+// MarkSetlistSeen records that the member opened the setlist (its first time
+// stays); ErrNotFound when the band has no such setlist.
 func (s *Store) MarkSetlistSeen(ctx context.Context, m Member, id int64) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO setlist_seen(member_id, setlist_id, seen_at)
-		SELECT ?, id, ? FROM setlists WHERE id = ? AND workspace_id = ?`, m.ID, time.Now().Unix(), id, m.Workspace.ID)
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM setlists WHERE id = ? AND workspace_id = ?)`, id, m.Workspace.ID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO setlist_seen(member_id, setlist_id, seen_at) VALUES (?, ?, ?)`, m.ID, id, time.Now().Unix())
 	return err
 }

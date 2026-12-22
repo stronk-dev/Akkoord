@@ -163,6 +163,10 @@ const settle = p => p.ev(`const end=Date.now()+4000;
 // a hand: it counts in taps but never against a hands-free moment. A key
 // without input: 'pedal' counts like a tap.
 // ---------------------------------------------------------------------------
+// How long a step's target and a journey's goal may take to appear. A full
+// run shares the host with 15 other lanes: a busy page renders late, and a
+// person waits for it. Only absence counts against a journey, never time.
+const STEP_WAIT = 8000, GOAL_WAIT = 10000;
 async function locate(p, spec, ms = 4000) {
   const end = Date.now() + ms; let d = null;
   while (Date.now() < end) {
@@ -212,11 +216,14 @@ async function act(p, spec, how, value) {
   return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
-    // A point menu closes on any subsequent scroll. Under load a timer
-    // can finish before Chrome has dispatched the scroll at the next paint.
-    if(scrolled && ${how === 'ctx'}) await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    // A live refresh can replace the scrolled element before the tap.
-    if(!e.isConnected) e=find(${JSON.stringify(spec)});
+    // A menu closes on any later scroll. Under load a timer can finish
+    // before Chrome has dispatched the scroll at the next paint, so every
+    // scrolled tap waits for that paint (a menu opener as much as ctx).
+    if(scrolled) await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    // A live refresh can replace the scrolled element before the tap: a
+    // person waits for the list to come back and taps the same row.
+    if(!e.isConnected){const end=Date.now()+4000;while(!(e=find(${JSON.stringify(spec)}))&&Date.now()<end)await new Promise(r=>setTimeout(r,55));
+      if(e&&!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}}
     if(!e)throw Error('target disappeared after scrolling');
     // Synthetic keydown does not perform native implicit form submission.
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));const submit=e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));if(submit && e.form?.id==='gFind')e.form.requestSubmit();` : ''}`
@@ -272,6 +279,27 @@ async function stageEvidence(p, kind, out) {
     const end = await p.until(running+'return audio.currentTime>'+ (start.seconds+0.15) +'&&audio.currentTime');
     if (!end) throw Error('the band recording did not advance');
     evidence.audioSeconds = [start.seconds,end];
+  } else if (kind==='setdoor') {
+    // E34: the first song's recording plays to its end; the next song comes up
+    // and, after the wait, its own recording starts with the count-in. The
+    // page counts every pointer and key in between: zero.
+    await p.ev(`window.__doorInputs=0;for(const t of ['pointerdown','keydown'])addEventListener(t,()=>window.__doorInputs++,true)`);
+    await p.ev(`window.__doorFirst=document.querySelector('#plAudio')`);
+    // The take is the demo night's chapter: skip to its last two seconds (a
+    // seek of the element, no input) so the end comes without a long wait.
+    // Nu speelt's clock reads chapter time "m:ss / m:ss".
+    await p.until(`const a=document.querySelector('#plAudio'),parts=(document.getElementById('dkTime')?.textContent||'').split(' / ');
+      if(!a||a.paused||parts.length!==2)return;const [t,L]=parts.map(x=>x.split(':').reduce((n,v)=>n*60+parseFloat(v),0));
+      if(!(L>0))return;if(L-t>3)a.currentTime+=L-t-2;return true`, 8000);
+    const next = await p.until(`return stageQ.textContent.startsWith('2/')&&stageQ.textContent`, 30000);
+    if (!next) throw Error('the set did not move on when the recording ended');
+    const counted = await p.until(`const a=document.querySelector('#plAudio');return !!a&&a.paused&&dkPlay.dataset.on==='true'&&a!==window.__doorFirst`, 14000);
+    const running = `const a=document.querySelector('#plAudio');return !!a&&!a.paused&&a.currentTime>0.15&&a.currentSrc.includes('/recordings/')&&a!==window.__doorFirst&&stageQ.textContent.startsWith('2/')&&a.currentTime`;
+    const started = await p.until(running, 6000);
+    evidence.next = next; evidence.countIn = !!counted; evidence.nextAudioSeconds = started;
+    evidence.betweenSongs = await p.ev('return window.__doorInputs');
+    if (!started) throw Error('the next song\'s recording did not start with it');
+    if (evidence.betweenSongs) throw Error('input between songs: '+evidence.betweenSongs);
   } else if (kind==='clock') {
     // This samples the opening of the existing estimated section clock.
     // It cannot tell whether the band is playing at the estimated pace.
@@ -336,9 +364,7 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
-  const d = await locate(p, s.spec, s.wait ?? 4000);
-  // A step for a state that may already have passed (Samen still to start, or already leading).
-  if (!d && s.ifShown) { Object.assign(rec, { taps: 0, ok: true, skipped: 'not shown' }); return rec }
+  const d = await locate(p, s.spec, s.wait ?? STEP_WAIT);
   if (!d) {
     rec.error = 'not found: ' + JSON.stringify(s.spec);
     rec.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
@@ -359,14 +385,33 @@ async function runStep(p, s, vp) {
     return rec;
   }
   if (s.op === 'stroke') {
-    const d = await locate(p, s.spec, s.wait ?? 4000);
+    const d = await locate(p, s.spec, s.wait ?? STEP_WAIT);
     if (!d) { rec.error = 'not found: ' + JSON.stringify(s.spec); return rec }
-    const pt = await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=e.getBoundingClientRect();return {x:r.left+Math.min(12,r.width/4),y:r.top+r.height/2}`);
+    // A person puts the pen on the line they see: wait until the sheet has
+    // stopped re-rendering and nothing covers the point, then measure.
+    const pt = await inPage(p, `const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const end=Date.now()+6000;let last='',hit=null;
+      while(Date.now()<end){
+        const e=find(${JSON.stringify(s.spec)});
+        if(e){if(!inView(e))e.scrollIntoView({block:'center'});await frames();
+          const r=e.getBoundingClientRect(),x=r.left+Math.min(12,r.width/4),y=r.top+r.height/2,at=document.elementFromPoint(x,y);
+          const key=[Math.round(x),Math.round(y),document.querySelectorAll('#pages .ak-page').length,e.closest('.ak-page')?.innerHTML.length].join();
+          hit={x,y,on:at?.closest?.('.ak-page')===e.closest('.ak-page')&&!at.closest('button,a,input,textarea,select,[contenteditable]'),at:at?(at.tagName+'.'+at.className).slice(0,60):''};
+          if(hit.on&&key===last)return hit;
+          last=key;
+        }
+        await new Promise(r=>setTimeout(r,150));
+      }
+      return hit`);
+    if (!pt?.on) { rec.error = 'pen point not on the sheet line: ' + JSON.stringify(pt); return rec }
     const pen = (type, x, y, down) => p.send('Input.dispatchMouseEvent', { type, x, y, pointerType: 'pen', clickCount: 1, button: down || type === 'mouseReleased' ? 'left' : 'none', buttons: down ? 1 : 0, force: down ? 0.5 : 0 });
     await pen('mouseMoved', pt.x, pt.y, false);
     await pen('mousePressed', pt.x, pt.y, true);
     for (let i = 1; i <= 6; i++) await pen('mouseMoved', pt.x + i * 12, pt.y + (i % 2 ? 2 : -2), true);
     await pen('mouseReleased', pt.x + 72, pt.y, false);
+    // Evidence for a stroke that leaves no ink: where the pen landed and the
+    // sheet's state after the lift (no retry: the goal still decides).
+    rec.pen = await inPage(p, `return {at:${JSON.stringify(pt.at)},pages:document.querySelectorAll('#pages .ak-page').length,svg:document.querySelectorAll('#pages svg.ak-ink').length,paths:document.querySelectorAll('#pages svg.ak-ink path').length,live:document.querySelectorAll('#pages canvas.ak-ink-live').length,ctx:!!document.querySelector('.ctx,.ak-armed'),prefs:localStorage.getItem('akkoord.ink')}`).catch(() => null);
     Object.assign(rec, { target: 'pen stroke on ' + (d.text || d.tag), inView: d.inView, where: 'page', input: 'pen', ok: true });
     await settle(p);
     return rec;
@@ -448,7 +493,7 @@ async function arrive(p, j, vp, from, tag, all) {
     }
     if (!out.error && pending) throw Error('missing release step for '+pending);
     if (!out.error) {
-      const g = await locate(p, j.goal, 6000);
+      const g = await locate(p, j.goal, GOAL_WAIT);
       if (!g) {
         out.error = 'goal not found: ' + JSON.stringify(j.goal);
         out.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
@@ -651,6 +696,14 @@ async function fixture() {
       await must(sender, 'POST', `/api/convs/${conv}/messages`, {text:'Kun je zaterdag meespelen?'});
     } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
   };
+  // A lid on stage with a song open on a phone: Sanne writes to Jules (P0-22).
+  const stageNotice = async () => {
+    const sender = await restore('Sanne');
+    try {
+      const {conv} = await must(sender, 'POST', `/api/members/${id('Jules')}/gesprek`);
+      await must(sender, 'POST', `/api/convs/${conv}/messages`, {text:'Na dit nummer een korte pauze?'});
+    } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
+  };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
   // These players joined after the demo's first rehearsal. Share fresh audio
@@ -687,6 +740,9 @@ async function fixture() {
   await resume('Jules');
   await must(people.Jules, 'POST', `/api/pleinen/${pl.id}/join`, { on: true });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
+  // A report about the plein waits for Finn, its moderator (mod-report, E63).
+  const pleinSpam = await must(people.Jules, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Gratis volgers via mijn kanaal' });
+  await must(people.Noor, 'POST', '/api/reports', { kind: 'message', id: pleinSpam.id, category: 'spam', note: 'Reclame in het plein' });
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   sql(`INSERT INTO band_requests(status_hash,name,band_name,region,instruments_json,note,age16_at,created_at,expires_at) VALUES(randomblob(16),'Robin','','utrecht','["basgitaar"]','Ik speel bas en zoek een groep in de buurt.',unixepoch(),unixepoch(),unixepoch()+14*86400)`);
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
@@ -745,7 +801,8 @@ async function fixture() {
   const supportCall = await must(M, 'POST', '/api/prikbord', { kind:'support', as:'band', region:'utrecht', title:'Een avond delen', text:'Wie opent met een korte set?' });
   // Another band's recurring jam. Keep the demo band's own jam single so its host can still set up a series.
   const regularJam = await must(M, 'POST', '/api/planner/events', { day: day(11), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00' });
-  await must(M, 'PUT', `/api/scene/events/${regularJam.id}`, { level: 'beginners', visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: {gitaar: 3, bas: 2, drums: 2, zang: 3}, rev: regularJam.rev, scene_rev: 0, monthly_count: 2 });
+  // Openbaar too (P0-40): its own public page with Ik wil meespelen, the link a musician gets in WhatsApp.
+  await must(M, 'PUT', `/api/scene/events/${regularJam.id}`, { level: 'beginners', visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: {gitaar: 3, bas: 2, drums: 2, zang: 3}, rev: regularJam.rev, scene_rev: 0, monthly_count: 2, public: true });
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
@@ -761,6 +818,19 @@ async function fixture() {
   // The engineer has the gig's own plan through the brief, without a login.
   await must(S, 'PUT', `/api/stageplot?event=${announcedGig.id}`, {rev:0,body:{items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Kick',who:'Jules',mic:'Beta 52'}]}});
   const engineerBrief = (await must(S,'POST',`/api/planner/events/${announcedGig.id}/briefs`,{plot:true})).path;
+  // One link per outsider (E14): a later gig with the demo set and an open guitar part; a friend
+  // found outside Akkoord gets the personal brief for it (inv-one-gig, leider-player-brief).
+  const playerGig = await must(S, 'POST', '/api/planner/events', { day: day(60), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'De Hoeve', setlist: demo.set });
+  await must(S, 'PUT', `/api/planner/events/${playerGig.id}/lineup`, { slots: [{ role: 'zang', member: +memberId('Sanne', ws) }, { role: 'gitaar' }] });
+  const playerBrief = (await must(S, 'POST', `/api/planner/events/${playerGig.id}/briefs`, { person: { name: 'Ruben', role: 'gitaar', fee: 5000 } })).path;
+  // Before each run: Ruben has not said yes (his last answer was Toch niet), so Ik speel mee is the one tap.
+  const playerUnsure = async () => { await fetch(BASE + playerBrief + '/antwoord', { method: 'POST', body: new URLSearchParams({ answer: 'nee' }), redirect: 'manual' }) };
+  // A crew task at that gig with its link for a friend at the door (E15, O09 crew-link): the gig link
+  // /optreden/{token} the leider puts in WhatsApp. crew-link measures up to Ik doe dit, never taps it.
+  const crewBoard = await must(S, 'GET', `/api/crew?event=${playerGig.id}`);
+  await must(S, 'POST', '/api/crew', { action: 'create', event: playerGig.id, rev: crewBoard.rev, role: 'door', brief: 'Kaartjes scannen bij de ingang vanaf 20:00.', contact: 'Sanne bij de bar' });
+  const doorJob = (await must(S, 'GET', `/api/crew?event=${playerGig.id}`)).jobs.find(j => j.role === 'door');
+  const crewLink = '/optreden/' + (await must(S, 'POST', '/api/crew', { action: 'invite', id: doorJob.id, rev: doorJob.rev })).token;
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -852,7 +922,8 @@ async function fixture() {
   await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
-  // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
+  // Bo asked to join as lid through Jules's link for several people (persona 2.5; a personal link would
+  // admit him at once, DESIGN §6.1). Such a link needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
   let bandInvite = '';
@@ -872,6 +943,10 @@ async function fixture() {
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   }
   await park('Bo');
+  // A personal invite from Jules for Vera's friend Lotte (DESIGN §6.1, E16): single use, in at once.
+  // The journey stops at Meedoen, so the link stays unused for both widths.
+  let personalInvite = '';
+  try { personalInvite = (await must(people.Jules, 'POST', '/api/invites', { tier: 'invaller', for: 'Lotte' })).path } catch (e) { console.log('note: no personal invite', e.message) }
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
@@ -966,9 +1041,10 @@ async function fixture() {
     }
     await p.ev(`localStorage.setItem('akkoord.reclaim',${JSON.stringify(JSON.stringify(wait))})`);
   };
-  // The machine link test exercises actual registration and permissions.
+  // The machine link test exercises actual registration and permissions. The offer is
+  // shaped as a real host reports it: Beheer → Machines lists it while the listener is on.
   const ownerStatus = () => sql(`INSERT OR IGNORE INTO machines(id,name,created_at,offers_json)
-    VALUES('owner-test','Kelder',unixepoch(),'{"pools":[{"ok":true,"free":5000000,"total":9000000}]}');
+    VALUES('owner-test','Kelder',unixepoch(),'{"pools":[{"id":"store","classes":["class:recordings"],"ok":true,"free":5000000,"total":9000000}]}');
     INSERT OR REPLACE INTO server_settings(key,value) VALUES('machine_status:owner-test','${jules}')`);
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
@@ -1021,7 +1097,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone, personalInvite, crewLink };
 }
 
 // ---------------------------------------------------------------------------
@@ -1069,7 +1145,8 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const exclusions = [];
-  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow), j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow && !j.noMediator), j => j.persona);
+  const gaps = [];
   const lanes = [...byPersona.entries()];
   const stalled = setTimeout(() => {
     console.error(shard, 'no journey completed in 100 seconds');
@@ -1103,7 +1180,8 @@ try {
           if (j.trigger?.path) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
         }
         const broken = Object.values(row.results).some(v => !v.ok);
-        if (!broken || attempt) {
+        // A known gap is not retried: its break is the expected result (O09).
+        if (!broken || attempt || j.gap) {
           if (attempt && !broken) {
             row.flaky = true;
             console.log(`FLAKY ${shard} ${j.id}: passed on retry`);
@@ -1121,12 +1199,20 @@ try {
       if (report.journeys.length % 40 === 0) console.log(`${shard}: ${report.journeys.length}/${journeys.length}, peak ${peakMiB} MiB`);
       const r = row.results;
       const brk = Object.entries(r).filter(([, v]) => !v.ok);
+      // A journey with maxTaps (a decided reach, P0-30) fails on any start path that takes more.
+      if (j.maxTaps != null) for (const [k, v] of Object.entries(r)) if (v.ok && k.startsWith('start') && v.taps > j.maxTaps) brk.push([k, { error: `${v.taps} taps, at most ${j.maxTaps}: ${v.steps.filter(s => s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}` }]);
       // Hands-free: any tap or key press in the moment fails, on every path that arrived (start and trigger).
       const busy = j.hands === 'none' ? Object.entries(r).filter(([, v]) => v.ok && v.overMoment) : [];
       if (busy.length) row.handsFree = busy.map(([k, v]) => `${k}: ${v.momentTaps}`).join(', ');
       const why = [...brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')),
         ...busy.map(([k, v]) => `${k}: hands-free moment needs ${v.momentTaps} tap(s): ${v.steps.filter(s => !s.pre && s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}`)].join(' || ');
       if (j.noPath) { exclusions.push(j); console.log(`noPath ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.noPath}`) }
+      else if (j.gap && !process.env.REACH_STRICT) {
+        // O09: a measured gap stays red in the report and names the item that closes it.
+        row.gap = j.gap;
+        if (brk.length || busy.length) { const l = `GAP  ${j.id} (${who}, ${j.moment}): ${why.slice(0, 300)} (open: ${j.gap})`; gaps.push(l); console.log(l) }
+        else check(false, `gap closed, drop gap from ${j.id}: ${['start-390', 'start-1440'].map(k => r[k]?.taps).join('/')} taps (${j.gap})`);
+      }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
     if (last) {
@@ -1143,37 +1229,92 @@ try {
     await fx.onDay();
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
   }
+  // A server without a mediator (O09 org-geen-bemiddelaar): after the other journeys, the
+  // mediator role is off for these journeys only and comes back afterwards.
+  const noMed = journeys.filter(j => j.noMediator);
+  if (noMed.length) {
+    const ids = sql('SELECT group_concat(id) FROM accounts WHERE mediator_at IS NOT NULL');
+    sql('UPDATE accounts SET mediator_at=NULL WHERE mediator_at IS NOT NULL');
+    try { for (const lane of Map.groupBy(noMed, j => j.persona)) await work(lane) }
+    finally { if (ids) sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id IN (${ids})`) }
+  }
   // Only connect the synthetic service after the disconnected admin
   // journey and the other personas are finished. A real broadcast gates
   // the link. The final tap is measured without starting a media client.
   const liveNow = journeys.filter(j => j.liveNow);
   if (liveNow.length) {
     await resume('Noor');
+    // Beheer needs a sign-in from the last ten minutes (FreshStrict) and the
+    // fixture's admin signed in when the run began, often longer ago. Noor
+    // has no password or passkey to confirm with, so stand in for a fresh
+    // sign-in on her sessions, as signin.mjs does, right before the call.
+    sql(`UPDATE sessions SET auth_at=unixepoch() WHERE account_id=${+acct('Noor')}`);
     await must(people.Noor, 'POST', '/api/admin/frameworks', { action:'connect', endpoint:'https://frameworks.test/graphql', token:'fake', rev:0, confirm:true });
     await park('Noor');
     sql("UPDATE plans SET live=1,video=1 WHERE key='basis'");
     await resume('Marit');
     const host=people.Marit;
     const {id}=await must(host,'POST','/api/live/streams',{audience:'followers'});
+    // E23: the band's own stream too, from a rehearsal of Sanne's band tonight,
+    // so a lid who is not there finds it on Vandaag and in the bell.
+    await resume('Sanne');
+    const leader=people.Sanne;
+    const night=await must(leader,'POST','/api/planner/events',{day:sql("SELECT date('now','localtime')"),part:'avond',kind:'repetitie',state:'bevestigd'});
+    await must(leader,'PUT','/api/live/events/'+night.id,{enabled:true});
+    // Recorded, so E27's lids can watch it back once it ends.
+    const band=(await must(leader,'POST','/api/live/streams',{event:night.id,record:true})).id;
+    // E24: tomorrow's public gig with Live on: its one watch link, opened by a
+    // fan from WhatsApp before the night (Komend).
+    let watchLink='/kijken/none',kijkLink='/kijken/none';
+    // E79: a kijklink for tonight's band-only stream, sent to family in WhatsApp.
+    try{kijkLink=(await must(leader,'POST','/api/live/events/'+night.id+'/kijklinks',{label:'Familie',term:'7d'})).path||kijkLink}
+    catch(e){console.log('reach: E79 kijklink fixture: '+e.message)}
+    try{
+      sql("UPDATE plans SET may_public=1 WHERE key='basis'; UPDATE accounts SET probation_off=unixepoch() WHERE probation_off IS NULL");
+      const gig=await must(leader,'POST','/api/planner/events',{day:day(1),part:'avond',start:'20:30',kind:'optreden',state:'bevestigd'});
+      await must(leader,'PUT','/api/band/page/gigs/'+gig.id,{public:true});
+      await must(leader,'PUT','/api/live/events/'+gig.id,{enabled:true,audience:'public'});
+      watchLink=(await must(leader,'GET','/api/live/options?event='+gig.id)).watch||watchLink;
+    }catch(e){console.log('reach: E24 watch link fixture: '+e.message)}
     try {
       if(!await host.until(`return (await (await fetch('/api/live/streams/${id}')).json()).state==='live'`,23000))throw Error('Live fixture did not receive a signal');
-      const current=JOURNEYS({...ctx,liveId:id}).filter(j=>liveNow.some(x=>x.id===j.id));
+      if(!await leader.until(`return (await (await fetch('/api/live/streams/${band}')).json()).state==='live'`,23000))throw Error('Band live fixture did not receive a signal');
+      const current=JOURNEYS({...ctx,liveId:id,bandLiveId:band,bandNightId:night.id,watchLink,kijkLink}).filter(j=>!j.afterLive&&liveNow.some(x=>x.id===j.id));
       for(const lane of Map.groupBy(current,j=>j.persona))await work(lane);
     } finally {
       await must(host,'POST',`/api/live/streams/${id}/stop`,{});
-      await park('Marit');
+      await must(leader,'POST',`/api/live/streams/${band}/stop`,{});
+      // E27: after the band's stream, its lids watch it back from the night.
+      // Reach runs without ffmpeg, so the archive arrives as raw chapters; mark
+      // the first one as the whole video (livearchive proves real playback).
+      const after=JOURNEYS({...ctx,bandLiveId:band,bandNightId:night.id,watchLink}).filter(j=>j.afterLive&&liveNow.some(x=>x.id===j.id));
+      if(after.length){
+        stalled.refresh();
+        let arrived=false;
+        for(let i=0;i<80&&!arrived;i++){
+          arrived=sql(`SELECT count(*) FROM media WHERE source_stream=${band} AND source_moment IS NULL AND state='ready'`)!=='0';
+          if(!arrived)await new Promise(r=>setTimeout(r,1000));
+        }
+        stalled.refresh();
+        sql(`UPDATE media SET warn='',source_part=0 WHERE id=(SELECT min(id) FROM media WHERE source_stream=${band} AND source_moment IS NULL)`);
+        check(!!arrived&&await leader.until(`return (await (await fetch('/api/live/events/${night.id}/replays')).json()).some(a=>a.state==='ready')`,10000),'E27 replay fixture: the band stream’s archive arrived');
+        for(const lane of Map.groupBy(after,j=>j.persona))await work(lane);
+      }
+      await park('Marit','Sanne');
     }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   clearTimeout(stalled);
   clearInterval(sampler);
   report.shard = shard;
+  report.gaps = gaps;
   report.peakMiB = peakMiB;
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/${shard}.json`, JSON.stringify(report, null, 1));
   // The gaps: personas, workflow-map steps and moments with no path today (K22).
   const by = Object.groupBy(exclusions, j => j.moment);
   console.log(`reach: ${exclusions.length} runtime exclusions (noPath): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
+  console.log(`reach: ${gaps.length} known gaps open (GAP, O09)`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
   console.log(shard, e.stack, e.stderr?.toString().slice(-300));

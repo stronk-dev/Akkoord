@@ -1,3 +1,5 @@
+import { delen, shareButton } from './delen.ts';
+import { listLine } from './delenpure.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t, locale } from './i18n.ts';
 import { previewHtml } from './preview.ts';
@@ -20,7 +22,7 @@ import { previewHtml } from './preview.ts';
 //     other lid); the person's own devices can undo it for 30 days.
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
-import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
+import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may, offTip } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, OTHER } from './instpick.ts';
 import { sparkBars, monthName } from './minibars.ts';
@@ -115,10 +117,11 @@ export async function openDeparture(id: number) {
     <p class="small">${uiText('uiAgenda.eenBewaardeLaagHeetDan')} ${esc(d.name)}${d.part ? ' (' + esc(d.part) + ')' : ''}”.</p>
     ${d.items.length ? `<ul class="depitems">${d.items.map(it => `<li data-song="${it.song}"><b>${esc(it.title)}</b> <span class="small">${it.strokes} ${it.strokes === 1 ? 'streek' : 'streken'}</span>
       <span class="seg" role="radiogroup" aria-label="${esc(it.title)}">${CHOICES.map(([c, l, hint]) =>
-        `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${me ? '' : ' disabled'}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
+        `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${offTip(!me)}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
       : `<p class="small">${uiText('uiAgenda.geenInktInDeLiedjes')}</p>`}
     ${me ? `<div class="row"><a class="btn" id="depTake" href="${bp(`/api/departures/${d.id}/takeaway`)}" download>${icon('download')} ${uiText('uiAgenda.meenemenDownloaden')}</a></div>
-      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>` : ''}
+      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>
+      <p class="small" id="depOwnNotes">${icon('lock')} ${esc(uiText('ownNotes.leaveTakes'))}</p>` : ''}
     <p class="small" id="depOwn">${me ? `${esc(t('own.after'))} <a href="/ik/opnames">${esc(t('ov.own'))}</a>` : esc(t('own.member'))}</p>
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> ${uiText('uiAgenda.afscheidsmapOpenlaten')} <span class="small">${esc(d.name)} ${uiText('uiAgenda.houdtToegangTotEigenOpnames')}</span></label>` : ''}
     <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">${uiText('firstday.version')} ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
@@ -231,7 +234,7 @@ export function memoriamDialog(m: { id: number; name: string }) {
 /** Leden #leerlijst: my list (if any), the band's lists, and for a lid the maker.
  *  The section stays out of sight (data-empty) with nothing to show or make. */
 export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], pick = 0) {
-  const [mr, lr] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
+  const [mr, lr] = await Promise.all([api<LearnList | null>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
   const players = members.filter(m => m.tier === 'lid' || m.tier === 'invaller' || !m.tier);
   const formers = members.filter(m => m.tier === 'oud-lid');
@@ -249,7 +252,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
       <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} ${uiText('uiAgenda.naarMijnWerklijst')}</a></div>` : '')
     + `<h4>${uiText('uiAgenda.leerlijstenInDeBand')}</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
       <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? t('firstday.done',{done:l.done,total:l.total}) : `${l.total} ${uiText('uiAgenda.liedjesDeeltDeVoortgangNiet')}`}</span></span>
-      <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
+      ${shareButton(`data-learn-share="${l.member}"`, 'sm lidonly')}<button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
     <form class="lidonly accountBox" id="learnMake"><b>${uiText('uiAgenda.leerlijstMaken')}</b>
       <p class="small">${uiText('uiAgenda.voorEenNieuwLidOf')}</p>
       <label class="small" for="learnWho">${uiText('copy.for')}</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
@@ -264,8 +267,11 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     leerlijstPane(box, members);
   };
   box.onclick = e => {
+    // Naar de groepsapp (E11): whose werklijst, how many songs, for which gig; the link opens the reader's own werklijst.
+    const sh = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-share]'), l = sh && lists.find(x => x.member === +sh.dataset.learnShare!);
+    if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('learn.list')} · Akkoord`); return }
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
-    if (rm) arm(rm, 'Weg?', async () => { if ((await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`)).ok) leerlijstPane(box, members) });
+    if (rm) arm(rm, 'Weg?', async () => { const r = await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`); if (r.ok || r.status === 404) leerlijstPane(box, members) }); // 404: already gone
   };
 }
 
@@ -387,7 +393,7 @@ export async function rustPane(box: HTMLElement) {
   const s = r.j, lid = may('beheer');
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} ${uiText('copy.required')})` : `${uiText('uiAgenda.nogNiemand2')}${s.need} ${uiText('copy.required')})`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
-  box.innerHTML = `<h3>${s.resting ? 'De band rust' : uiText('bandset.rest')}</h3>
+  box.innerHTML = `<h3>${s.resting ? uiText('copy.resting') : uiText('bandset.rest')}</h3>
     ${s.resting ? `<p id="rustState">${uiText('uiAgenda.sinds')} ${s.since ? msDay(s.since) : 'kort'} ${uiText('uiAgenda.rustDeBandAllesIs')} <a href="/band#kroniek">${uiText('uiAgenda.bandkroniek')}</a> ${uiText('uiAgenda.enExporterenLedenWerkt')}</p>
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> ${uiText('uiAgenda.zichtbaarBlijvenInDeBandgids')}</label>` : ''}
       <p class="small">${uiText('uiAgenda.wekken')} ${votes}${uiText('uiAgenda.tweeLedenVanToenOf')}</p>

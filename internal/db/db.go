@@ -363,6 +363,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_musician_questions.sql") {
+		// Vraag deze muzikant: a question in the musician's bell (store/musicianquestions.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'crew', 'aanhang')`, `'crew', 'aanhang', 'vraag')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_crew_seats.sql") {
 		// Crew helpers gain a second, mutually exclusive owner. Existing
 		// rows and the helper id sequence stay intact.
@@ -437,6 +445,22 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_availability_via.sql") {
+		// An answer a bandmate filled in for you, in your bell (store/availabilityfor.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'mededeling', 'roles')`, `'mededeling', 'roles', 'invullen')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_public_photos.sql") {
+		// Photos of the night on the band page: bell-only notices (store/publicphotos.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'roles', 'invullen')`, `'roles', 'invullen', 'fotos')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},
@@ -466,6 +490,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			{"social_events", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
 			{"invaller_requests", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
 			{"event_rsvps", "member_id  INTEGER NOT NULL REFERENCES members(id)", "member_id  INTEGER REFERENCES members(id)"},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_personal_series.sql") {
+		// A vaste avond of a host without a band: the schedule is the account's.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"event_series", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
 		}); err != nil {
 			return err
 		}

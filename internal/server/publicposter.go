@@ -17,8 +17,9 @@ var publicTmpl = template.Must(template.New("p").Parse(`<!DOCTYPE html>
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{{if .Photo}}Bandfoto van {{.Name}}{{else if .Logo}}Logo van {{.Name}}{{else}}Akkoord{{end}}">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 {{if .Gigs}}<link rel="alternate" type="text/calendar" title="Optredens" href="/p/{{.Slug}}/agenda.ics">{{end}}
@@ -121,6 +122,10 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}
 .brand{font-weight:750;display:flex;align-items:center;gap:8px;margin-right:auto}
 .brand img{width:34px;height:34px}
+.nightlist{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-top:16px}
+.night{display:grid;grid-template-columns:2fr 1fr;gap:6px}.night>div{grid-column:1/-1;display:flex;flex-direction:column}
+.nightcover img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block}
+.nightthumbs{display:grid;gap:6px;grid-auto-rows:1fr}.nightthumbs img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}
 @media(max-width:900px){.hero{grid-template-columns:1.7fr 1fr}.program{gap:0;grid-template-columns:minmax(0,1fr)}}
 @media(max-width:670px){
  .art.withphoto{width:100%;margin-inline:0}
@@ -142,11 +147,12 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <h1>{{.Name}}</h1>
 {{if .Genres}}<ul class="chips" aria-label="Genres">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{if or .Streams .Takes .Gigs .Boekbaar .Ask}}<nav class="actions" aria-label="Op deze pagina">
-{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else}}Nu live kijken{{end}}</a>{{end}}
+{{if or .Streams .Takes .Gigs .Boekbaar .Ask .Follow}}<nav class="actions" aria-label="Op deze pagina">
+{{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}Komende stream{{else}}Nu live kijken{{end}}</a>{{end}}
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Luisteren</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Optredens</a>{{end}}
 {{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}&amp;band={{.Name}}" title="Een bemiddelaar belt je en vraagt deze band en andere bands die passen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Deze band vragen voor een avond</a>{{end}}
+{{with .Follow}}<a class="btn" id="volgJump" href="#volgen"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>{{.L.jump}}</a>{{end}}
 {{if .Ask}}<a class="btn" id="askJump" href="#vraag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></svg>Vraag het de band</a>{{end}}
 </nav>{{end}}
 {{if .Names}}<a class="faces" href="#names" aria-label="Wie spelen er">{{range .Names}}{{if .Photo}}<img src="{{.Photo}}" alt="" width="40" height="40">{{else}}<span style="--h:{{.Hue}}">{{.Initials}}</span>{{end}}{{end}}</a>{{end}}</div>
@@ -156,7 +162,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <main class="wrap">
 {{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{.Href}}" rel="noopener noreferrer nofollow" target="_blank" data-kind="{{.Kind}}">{{template "linkicon" .Kind}}<span>{{.Label}}</span></a>{{end}}</nav>{{end}}
 {{if .Replays}}<section class="program-full" style="margin-top:clamp(28px,4vw,48px)"><h2>Eerder live</h2>
-<div class="actions">{{range .Replays}}<a class="btn" href="/kijken/{{.Key}}">Terugkijken{{if .Date}} · {{.Date}}{{else if .Title}} · {{.Title}}{{end}}</a>{{end}}</div></section>{{end}}
+<div class="actions">{{range .Replays}}<a class="btn" href="{{.Href}}">Terugkijken{{if .Date}} · {{.Date}}{{else if .Title}} · {{.Title}}{{end}}</a>{{end}}</div></section>{{end}}
 {{if .Upcoming}}<section id="binnenkort" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Binnenkort</h2><ul class="rels">{{range .Upcoming}}<li class="rel">
 {{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
 <div><strong>{{.Title}}</strong><span>{{.Date}}</span><a href="{{.Href}}">Herinner me in Akkoord</a></div></li>{{end}}</ul></section>{{end}}
@@ -178,7 +184,12 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <span>{{.Date}} · {{.Time}}</span></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>In je agenda zetten (.ics)</a></section>{{end}}
 </div>{{end}}
-{{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
+{{if .Nights}}<section class="nights program-full" id="fotos" aria-labelledby="fotosH" style="margin-top:clamp(28px,4vw,48px)"><h2 id="fotosH">Foto's van de avond</h2>
+<ul class="nightlist">{{range .Nights}}<li class="night"><a class="nightcover" href="{{.Href}}"><img src="{{.Cover}}" alt="" loading="lazy"></a>
+{{if .Thumbs}}<span class="nightthumbs" aria-hidden="true">{{range .Thumbs}}<img src="{{.}}" alt="" loading="lazy">{{end}}</span>{{end}}
+<div><b>{{.Date}}</b>{{if .Label}}<span class="muted">{{.Label}}</span>{{end}}<a href="{{.Href}}">Alle {{.Count}}</a></div></li>{{end}}</ul>
+{{if .Earlier}}<p class="muted" id="fotosEarlier">Eerdere avonden: {{range $i, $e := .Earlier}}{{if $i}} · {{end}}<a href="{{.Href}}">{{.Date}}</a> ({{.Count}}){{end}}</p>{{end}}</section>{{end}}
+{{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{if .Page}}<a href="{{.Page}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
 {{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">Vraag het de band</h2>
 <p class="muted">Een optreden boeken, iets vragen? Je vraag gaat naar de band zelf, in hun eigen kanaal; ze nemen zelf contact met je op. Alleen de band ziet wat je invult, en na 90 dagen is het weg.</p>
 {{if .Sent}}<p class="askmsg ok" id="askSent" role="status">Verstuurd. De band leest je vraag en neemt zelf contact met je op.</p>{{else}}
@@ -192,12 +203,13 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn askbtn" type="submit">Versturen</button>
 </form>{{end}}</section>{{end}}
+{{with .Follow}}{{template "follow" .}}{{end}}
 <section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
 <div><h2>Dichter bij de band</h2><p>Als Aanhang praat je mee, volg je optredens en hoor je opnames die de band met je deelt. Vraag het hier: een lid van de band keurt je aanvraag goed.</p>
 <p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>
 </main>
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
-{{if .Agenda}}<a href="/uitagenda">Uitagenda</a>{{end}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+{{template "door" .Door}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </body></html>
 {{define "linkicon"}}<svg aria-hidden="true" viewBox="0 0 24 24">{{if eq . "spotify"}}<circle cx="12" cy="12" r="9"/><path d="M7.5 9.6c3-1 6.6-.7 9.1.8M8 12.7c2.5-.7 5.3-.4 7.4.8M8.6 15.6c2-.5 4.1-.3 5.7.6"/>{{else if eq . "bandcamp"}}<path d="M3 17.5 8.5 6.5h12.5l-5.5 11Z"/>{{else if eq . "youtube"}}<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9 5 3-5 3Z"/>{{else if eq . "instagram"}}<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>{{else}}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z"/>{{end}}</svg>{{end}}
-`))
+` + doorTmpl))

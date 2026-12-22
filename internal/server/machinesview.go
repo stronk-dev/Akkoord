@@ -17,6 +17,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Kinds in the order a card lists them. Placeable on a machine: the
@@ -222,9 +223,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	listener := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
-		for _, a := range l.addrs {
-			listen = append(listen, a.String())
-		}
+		listen = l.listenView()
 		listener = "on"
 		if l.err != "" && len(l.addrs) == 0 {
 			listener = "failed"
@@ -413,8 +412,14 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
-		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
+	view := map[string]any{"video": video, "listener": listener, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(), "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
+		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote, "replace": s.replaceStatus(ctx),
+		// The Partijen image of this release: the models line in a GPU host's readiness.
+		"image_parts": machineInstall(version.Version).Parts}
+	if rp := s.repointView(ctx); rp != nil {
+		view["repoint"] = rp
+	}
+	return view, nil
 }
 
 // samePlacement: every kind in rows has the same cell on every machine.

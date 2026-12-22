@@ -7,7 +7,8 @@ import { t as uiText } from './i18n.ts';
 // round, "Koppel dit apparaat" shows a code (and a QR) to type on a device
 // that is signed in. Recovery words stay behind "Herstelcode gebruiken".
 // The dialog cannot be dismissed: Esc only closes a sub-step. Pages that work
-// signed out (OPEN) stay full pages without it.
+// signed out (OPEN) stay full pages without it. While a request to join waits,
+// its strip stays usable above the dialog, which is then not modal.
 
 import { pairPath } from './settingsui.ts';
 import { $, esc, api, app, toast, mascot, here, band, type Me } from './core.ts';
@@ -40,7 +41,7 @@ export function reclaimCode(s: string): string {
 }
 
 const CSS = `
-#loginCard{position:fixed;inset:0;margin:auto;width:min(540px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px);overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
+#loginCard{position:fixed;inset:var(--above,0px) 0 0;margin:auto;width:min(540px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px - var(--above,0px));overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
 #loginCard[hidden]{display:none}
 #loginCard::backdrop{background:light-dark(#15100c55,#0000006e);backdrop-filter:blur(1.5px)}
 #loginCard .lc{display:grid;gap:10px;padding:18px}
@@ -80,7 +81,7 @@ const CSS = `
 @keyframes waitMinute{to{transform:translateX(var(--minute))}}
 .pairCode{font:700 40px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-align:center;margin:4px 0;user-select:all}
 .pairQr{display:flex;justify-content:center}.pairQr svg{border-radius:8px;max-width:60vw;height:auto}
-@media(max-width:700px){#loginCard{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:18px 18px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+@media(max-width:700px){#loginCard{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px - var(--above,0px));border-radius:18px 18px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   #loginCard .lc{padding:14px 12px calc(14px + var(--safe-b,0px));gap:8px}#loginCard h2{font-size:18px}#loginCard .lc>p.small:first-of-type{font-size:12.5px}#loginCode{font-size:20px;min-height:46px}#loginCard form .pri{min-height:46px}}
 `;
 let styled = false;
@@ -97,7 +98,14 @@ const shareHash = () => /^#(ak2|AK1)/.test(decodeURIComponent(location.hash));
 /** Signed out at `/`: the landing page (landing.ts); the dialog only when asked for. */
 export const landing = () => !app.me && here() === '/' && !shareHash();
 /** Signed out on a band page: skeletons behind the Inloggen dialog. */
-export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash();
+/** Signed out on the Scene or one of its tabs: the place's public door (scenedoor.ts), no dialog.
+ *  An event (/scene/{id}) keeps the dialog: the night page's "I have an account" signs in there. */
+export const sceneDoor = () => !app.me && /^\/scene(\/[a-z-]+)?\/?$/.test(here());
+export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash() && !sceneDoor() && here() !== unknownPath;
+/** An address Akkoord has no page for (main.ts): its not-found page shows
+ *  signed out too, without the Inloggen dialog over it (UX §4an). */
+let unknownPath = '';
+export function unknownAddress(path: string | null) { unknownPath = path ?? '' }
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
 const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
@@ -120,8 +128,11 @@ export function drawLogin() {
   if (restoreInvite && here() === restoreInvite && !app.me) $('inbox').hidden = false;
   if (here() !== '/ik/account') restoreInvite = '';
   const invitation = !app.me && onInvitation();
-  if (!landing() && !invitation) asked = false;
-  const show = (gated() || asked) && ($('inbox').hidden || invitation);
+  if (!landing() && !sceneDoor() && !invitation) asked = false; // the landing page and the Scene's door open it on request
+  // Signed out with a join request waiting (main.ts waitForApproval): its strip
+  // stays usable above the dialog, so the dialog is not modal then.
+  const strip = !app.me && !$('inbox').hidden && $('inbox').dataset.wait === '1';
+  const show = (gated() || asked) && ($('inbox').hidden || invitation || strip);
   if (!show) {
     if (el) { el.hidden = true; if (el.open) el.close() }
     inertBehind(false); stopAutofill(); if (!app.me && pairing) stopPairing(); return;
@@ -150,8 +161,11 @@ export function drawLogin() {
   }
   el.hidden = false;
   inertBehind(true);
+  if (el.open && el.matches(':modal') === strip) el.close(); // the strip came or went
+  if (strip) el.style.setProperty('--above', $('inbox').getBoundingClientRect().bottom + 'px');
+  else el.style.removeProperty('--above');
   const opened = !el.open;
-  if (opened) el.showModal();
+  if (opened) { if (strip) el.show(); else el.showModal() }
   if (!pairing) {
     if (waiting() && !showForm) { if (!el.querySelector('#reclaimWait')) drawWait() }
     else if (!el.querySelector('#loginForm')) drawForm();
@@ -164,6 +178,11 @@ document.addEventListener('keydown', e => {
   const d = document.getElementById('loginCard') as HTMLDialogElement | null;
   if (e.key === 'Escape' && d?.open) { e.preventDefault(); e.stopImmediatePropagation(); back() }
 }, true);
+// The waiting strip wraps to another height when the window turns: keep the dialog below it.
+addEventListener('resize', () => {
+  const d = document.getElementById('loginCard');
+  if (d?.style.getPropertyValue('--above')) d.style.setProperty('--above', $('inbox').getBoundingClientRect().bottom + 'px');
+});
 /** Esc in the dialog: close a sub-step (pairing, the password form), never the dialog. */
 function back() {
   if (pairing) { stopPairing(); drawForm(); return }

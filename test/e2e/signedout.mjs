@@ -92,6 +92,21 @@ try {
   await P.go('/setlijsten');
   check(await P.until(`return !!document.querySelector('#vSkel .skrows .skdot')&&document.title==='Setlijsten · Akkoord'`), 'signed out /setlijsten: setlist rows skeleton');
 
+  // ---------- the Scene: the place's public door, not a login wall (P0-45) ----------
+  const D = await page();
+  await D.go('/scene');
+  check(await D.until(`return !!document.getElementById('scDoor')`) && await D.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.querySelector('main').inert&&document.getElementById('scDoorH').textContent==='De Scene'&&!!document.querySelector('#scDoor a#scDoorAgenda[href="/uitagenda"]')&&!document.getElementById('scDoorListen')&&document.getElementById('scDoorAsk')?.getAttribute('href')==='/aanvragen?muzikant=1'&&document.title==='Scene · Akkoord'`),
+    'signed out /scene: a public view (Uitagenda, Inloggen, Erbij vragen), no dialog', await D.ev(`return document.getElementById('vScene')?.innerText.slice(0,300)`));
+  const dasked = await apis(D);
+  check(!dasked.some(p => BAND_API.test(p) || p.startsWith('/api/scene')), 'signed out /scene: no band or Scene data requested', dasked);
+  await D.go('/scene/prikbord');
+  check(await D.until(`return !!document.getElementById('scDoor')`) && await D.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), 'signed out on a Scene tab (/scene/prikbord): the same door');
+  await D.click('#scDoorLogin');
+  check(await D.until(modal), 'the door: Inloggen opens the dialog');
+  const code0 = await deviceCode(A);
+  await signIn(D, code0);
+  check(await D.until(`return ${bare}==='/scene/prikbord'&&document.body.dataset.ready==='1'&&!document.getElementById('scDoor')&&!!document.getElementById('scTabs')`, 12000), 'signed in from the door: the Scene itself, same tab', await D.ev(`return location.pathname`));
+
   // ---------- sign in by code: /liedjes loads with real data ----------
   const code = await deviceCode(A);
   await P.go('/liedjes');
@@ -138,7 +153,7 @@ try {
   check(await S.until(`return !!document.querySelector('#ikAccount #restoreForm')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), '/ik/account: Account herstellen stays a full page');
   // Ik in the rail signed out: Instellingen (this device) and Account herstellen, nothing personal.
   check(await S.ev(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&a.offsetWidth>0&&a.classList.contains('on')&&a.getAttribute('href').endsWith('/ik/instellingen')`), 'signed out: Ik in the rail (lit), pointing at Instellingen');
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["instellingen"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group)`)) === '["weergave","luisteren","account","dit-apparaat"]', 'signed out: Ik shows only Instellingen, with the groups of this device and Account herstellen', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`)) === '["instellingen"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group)`)) === '["weergave","luisteren","dit-apparaat","muziek","account"]' && JSON.stringify(await S.ev(`return [...document.querySelectorAll('#ikSetTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.settab)`)) === '["apparaat","muzikant","veilig"]', 'signed out: Ik shows only Instellingen, with the groups of this device, grips and chords, and Account herstellen (no Ingrijpend)', await S.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab)`));
   // From there, Inloggen in the Ik menu brings the dialog back.
   await S.click('#whoBtn');
   await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);
@@ -146,6 +161,14 @@ try {
   check(JSON.stringify(so) === JSON.stringify(['Inloggen', 'Instellingen', 'Herstelcode gebruiken', 'Over Akkoord', 'Privacy en huisregels']), 'signed out: the Ik menu is short', so);
   await S.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Inloggen')).click()`);
   check(await S.until(`return ${bare}==='/liedjes'&&document.getElementById('loginCard')?.open`), 'Ik menu → Inloggen: back to the dialog over the songs skeleton');
+
+  // The public band page for someone without an account: on a server
+  // without mail there is no Volg per e-mail (no form, no jump, no route).
+  const pub = await A.ev(`return (await (await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,gigs:true}})})).json())?.public?.slug`);
+  const html = pub ? await (await fetch(BASE + '/p/' + pub)).text() : '';
+  check(/<h1>/.test(html) && !/id="volgForm"|id="volgJump"/.test(html), 'signed out: the public band page has no Volg per e-mail while the server has no mail', pub);
+  const post = pub ? await fetch(BASE + '/p/' + pub + '/volgen', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan%40voorbeeld.nl', redirect: 'manual' }) : null;
+  check(post?.status === 404, 'and its follow route is closed', post?.status);
 
 } catch (e) { finish(e) }
 finish();

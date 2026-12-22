@@ -222,14 +222,17 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
 export interface HeadInfo { title: string; sub: string; notes: string[] }
 
 /** Non-standard tuning, as shown under the title (kept here to stay free of music/ imports). */
-function tuningNote(t: string | undefined): string {
+function tuningNote(t: string | undefined, word: string): string {
   const v = (t || '').trim();
-  return !v || /^(e\s*)?standa?a?rd$|^e\s*a\s*d\s*g\s*b\s*e$/i.test(v) ? '' : `Stemming ${v}`;
+  return !v || /^(e\s*)?standa?a?rd$|^e\s*a\s*d\s*g\s*b\s*e$/i.test(v) ? '' : `${word} ${v}`;
 }
-export function headInfo(song: Song): HeadInfo {
+/** The head's labels in the reader's language (the app passes its catalogue's words; a print for a bandmate, theirs). */
+export interface HeadWords { key: string; capo: string; tuning: string }
+const DUTCH: HeadWords = { key: 'Toonsoort', capo: 'Capo', tuning: 'Stemming' };
+export function headInfo(song: Song, w: HeadWords = DUTCH): HeadInfo {
   const m = song.meta;
-  const bits = [song.artist, m.credits, m.key && `Toonsoort ${m.key}`, m.capo && m.capo !== '0' && `Capo ${m.capo}`,
-    tuningNote(m.tuning), m.tempo && `${m.tempo} bpm`, m.time].filter(Boolean);
+  const bits = [song.artist, m.credits, m.key && `${w.key} ${m.key}`, m.capo && m.capo !== '0' && `${w.capo} ${m.capo}`,
+    tuningNote(m.tuning, w.tuning), m.tempo && `${m.tempo} bpm`, m.time].filter(Boolean);
   return { title: song.title, sub: bits.join(' · '), notes: [] }; // notes flow as the first block (they wrap)
 }
 /** The song's Notes: lines, as a leading block of performance notes. */

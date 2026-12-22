@@ -404,7 +404,7 @@ func TestAlertKinds(t *testing.T) {
 	}{
 		{store.BandNotice{Notice: store.Notice{ID: 8, Kind: "crew"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 9, Kind: "reminder", Conv: 3, ConvTitle: "Secret"}}, "reminders", "Wil je nog stemmen op het voorstel?"},
-		{store.BandNotice{Notice: store.Notice{ID: 10, Kind: "reminder", Day: "2026-03-12", What: "avond", Event: 12}}, "reminders", "Wil je je beschikbaarheid voor 12 maart (avond) invullen?"},
+		{store.BandNotice{Notice: store.Notice{ID: 10, Kind: "reminder", Day: "2026-03-12", What: "avond", Event: 12}}, "datum", "Wil je je beschikbaarheid voor 12 maart (avond) invullen?"},
 		{store.BandNotice{Notice: store.Notice{ID: 1, Kind: "takes", By: "Anna"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 2, Kind: "share"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: -3, Kind: "scene-digest", Count: 4}}, "", ""},
@@ -443,14 +443,14 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 	sender, recipient := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
 	acct := st.MemberAccount(ctx, meID(recipient))
 	setNoticeLanguage(t, recipient, "en")
-	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
+	want(t, fp.subscribe(recipient, "/pim", "datum"), 200)
 	send := func(offset int) (store.Event, Alert) {
 		t.Helper()
 		day := dayAhead(offset)
 		e := mkEvent(t, sender, day, "avond", "repetitie")
 		want(t, sender.do("POST", "/api/reminders", store.Reminder{Event: e.ID, Part: e.Part, Day: e.Day}, nil), 200)
 		a := fp.waitFor(t, "/pim", offset)[offset-1]
-		if a.Kind != "reminders" || !strings.Contains(a.Body, "(evening)") || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
+		if a.Kind != "datum" || !strings.Contains(a.Body, "(evening)") || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
 			t.Fatal(a)
 		}
 		return e, a
@@ -469,7 +469,7 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 	if p.reminderCurrent(subs[0], &a) {
 		t.Fatal("retry after disabling reminders")
 	}
-	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
+	want(t, fp.subscribe(recipient, "/pim", "datum"), 200)
 	st.DropPushEndpoint(ctx, subs[0].Endpoint)
 	if p.reminderCurrent(subs[0], &a) {
 		t.Fatal("retry on a removed device")
@@ -517,5 +517,32 @@ func TestPlanNoticePush(t *testing.T) {
 	}
 	if n := len(fp.messages("/pim")); n != 2 {
 		t.Fatal("pushed again", fp.messages("/pim"))
+	}
+}
+
+// A moved date says where it is now in every language: the weekday and day,
+// the start (or the day part) and the place; the path opens the new month.
+func TestMovedAlertSaysWhere(t *testing.T) {
+	n := store.BandNotice{Notice: store.Notice{ID: 21, Kind: "event", Event: 7, Day: "2027-01-07", What: "moved", EventKind: "repetitie", By: "Anna",
+		NewDay: "2027-02-05", NewPart: "avond", NewStart: "19:30", NewPlace: "Oefenhok Noord"}}
+	for i, body := range []string{
+		"De repetitie van 7 januari is verplaatst naar vr 5 februari, 19:30, Oefenhok Noord (door Anna)",
+		"The rehearsal on 7 January has moved to Fri 5 February, 19:30, Oefenhok Noord (by Anna)",
+		"Die Probe am 7. Januar wurde verlegt auf Fr 5. Februar, 19:30, Oefenhok Noord (von Anna)",
+		"La répétition du 7 janvier change : désormais ven. 5 février, 19:30, Oefenhok Noord (par Anna)",
+	} {
+		a := noticeLanguage(i).alertOf(n)
+		if a == nil || a.Body != body || a.Kind != "events" || a.Path != "/planner/2027-02?event=7" {
+			t.Errorf("%s: %+v", noticeCodes[i], a)
+		}
+	}
+	// Without a start time: the day part. Without the event (deleted): the old line.
+	n.NewStart, n.NewPlace = "", ""
+	if a := alertOf(n); a.Body != "De repetitie van 7 januari is verplaatst naar vr 5 februari, avond (door Anna)" {
+		t.Errorf("day part: %+v", a)
+	}
+	n.NewDay = ""
+	if a := alertOf(n); a.Body != "De repetitie van 7 januari is verplaatst (door Anna)" || a.Path != "/planner/2027-01?event=7" {
+		t.Errorf("no event: %+v", a)
 	}
 }

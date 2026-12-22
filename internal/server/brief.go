@@ -5,6 +5,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,10 +15,20 @@ import (
 // Event brief links (docs/DESIGN.md §13): crew or an organiser without an
 // account gets one confirmed gig as a read-only page.
 //
-//	GET    /api/planner/events/{id}/briefs        the gig's links (lid)
-//	POST   /api/planner/events/{id}/briefs        {contact, catering, plot, setlist} → {ref, path, url, until}
+//	GET    /api/planner/events/{id}/briefs        the gig's links, the members' invaller fees, refs (lid)
+//	POST   /api/planner/events/{id}/briefs        {contact, catering, plot, setlist, person?} → {ref, path, url, until}
 //	DELETE /api/planner/events/{id}/briefs/{ref}  revoke
 //	GET    /optreden/{token}                      public page, rate limited
+//	GET    /optreden/{token}/agenda.ics           the gig as one calendar entry
+//	GET    /optreden/{token}/referentie/{song}    a personal link's reference take of a song in the set
+//
+// A personal link (person: {member, name, role, fee}) is one person's gig
+// brief, made from the gig's line-up: an invaller found outside the band
+// or a quiet member who will not open the app (DESIGN §13). It shows their
+// part, the times, place and contact, the set with keys, capo and tempos as
+// scat charts (rule 1: never lyrics), the band's reference takes and that
+// person's fee only: the member's invaller fee for this gig, else the
+// amount typed on the link. One per person and gig: a new one replaces it.
 //
 // The page is built from a fixed list of fields: the band name, the day, the
 // times, the place, address and parking. The contact person and phone, the
@@ -41,7 +52,30 @@ func (s *server) briefLinks(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "until": briefUntil(e)})
+	fees, err := s.st.BriefFees(r.Context(), ws, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	// refs: how many songs of the set have a reference take a personal
+	// link can play, and whether this server can cut them (ffmpeg).
+	refs, total := 0, 0
+	if e.Setlist != 0 {
+		songs := s.briefSetSongs(r, ws, e.Setlist)
+		total = len(songs)
+		if m, err := s.st.BriefRefs(r.Context(), ws, songs); err == nil {
+			refs = len(m)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "until": briefUntil(e), "fees": fees, "songs": total, "refs": refs, "cut": s.recDir != "" && s.derives("chapter")})
+}
+
+// briefPersonReq: the person of a personal link, as the line-up row sends it.
+type briefPersonReq struct {
+	Member int64  `json:"member"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+	Fee    int64  `json:"fee"`
 }
 
 func briefUntil(e store.Event) string {
@@ -57,19 +91,36 @@ func (s *server) createBriefLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var show store.BriefShow
-	if !readJSON(w, r, &show) {
+	var req struct {
+		store.BriefShow
+		Person *briefPersonReq `json:"person"`
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
+	var p store.BriefPerson
+	if req.Person != nil {
+		p = store.BriefPerson{Member: req.Person.Member, Name: cleanName(req.Person.Name, 60), Role: cleanName(req.Person.Role, 40), Fee: req.Person.Fee}
+		if p.Member == 0 && p.Name == "" {
+			writeErr(w, http.StatusBadRequest, "a personal link needs a name")
+			return
+		}
+	}
 	m := member(r)
-	tok, ref, err := s.st.NewBriefLink(r.Context(), m, id, show)
+	tok, ref, err := s.st.NewBriefLink(r.Context(), m, id, req.BriefShow, p)
 	switch {
 	case errors.Is(err, store.ErrNotBriefable):
 		writeErr(w, http.StatusConflict, "only a confirmed gig gets a brief link")
 		return
+	case errors.Is(err, store.ErrBriefPerson):
+		writeErr(w, http.StatusBadRequest, "a personal link is for a member of the band or a named person, with a fee from 0 to 100000 euro")
+		return
 	case err != nil:
 		eventErr(w, err)
 		return
+	}
+	if p.Personal() {
+		s.briefCutRefs(r, m.Workspace.ID, id)
 	}
 	e, _ := s.st.Event(r.Context(), m.Workspace.ID, id)
 	scheme := "http"
@@ -85,10 +136,22 @@ func (s *server) revokeBriefLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.RevokeBriefLink(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
+	ctx := r.Context()
+	cams, _ := s.st.CamerasOfBrief(ctx, id, r.PathValue("ref"))
+	if err := s.st.RevokeBriefLink(ctx, member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
 		eventErr(w, err)
 		return
 	}
+	// A camera riding on this brief (camera.go) is withdrawn with it.
+	for _, cam := range cams {
+		if s.st.RevokeCamera(ctx, cam, member(r).DisplayName) == nil {
+			s.fw.broadcast.Lock()
+			s.stopCameraStream(ctx, cam)
+			s.fw.broadcast.Unlock()
+		}
+	}
+	// A confirmed outsider's part opens again (E14): the line-ups redraw.
+	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -96,32 +159,24 @@ const briefGone = `<!doctype html><html lang="nl"><meta charset="utf-8"><meta na
 
 // publicBrief serves an event brief link as a self-contained page.
 func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
-	tok := r.PathValue("token")
-	h := w.Header()
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Robots-Tag", "noindex")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
-	gone := func() {
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusNotFound)
-		io.WriteString(w, briefGone)
-	}
-	if tok == "" || len(tok) > 64 {
-		gone()
+	ws, ev, show, ok := s.briefByToken(w, r)
+	if !ok {
 		return
 	}
 	ctx := r.Context()
-	ws, ev, show, err := s.st.BriefByToken(ctx, tok)
-	if errors.Is(err, store.ErrNotFound) || err == nil && !store.BriefOpen(ev, time.Now().Format("2006-01-02")) {
-		gone()
+	h := w.Header()
+	if show.Personal() {
+		v, err := s.personalBrief(r, ws, ev, show)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(w, personalBriefPage(v, s.baseURL(r), "/optreden/"+url.PathEscape(r.PathValue("token"))))
 		return
 	}
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	v := briefView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start}
+	v := briefView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start,
+		Origin: s.baseURL(r), Path: "/optreden/" + url.PathEscape(r.PathValue("token"))}
 	if ev.Details != nil {
 		v.Details = ev.Details.Public()
 		if show.Contact {
@@ -157,6 +212,41 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, briefPage(v))
 }
 
+func briefHeaders(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Robots-Tag", "noindex")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'self'")
+}
+
+func briefGonePage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	io.WriteString(w, briefGone)
+}
+
+// briefByToken resolves the path's token to an open link; false after
+// answering 404 (revoked, deleted, not confirmed, after the day after the gig).
+func (s *server) briefByToken(w http.ResponseWriter, r *http.Request) (store.Workspace, store.Event, store.Brief, bool) {
+	briefHeaders(w)
+	tok := r.PathValue("token")
+	if tok == "" || len(tok) > 64 {
+		briefGonePage(w)
+		return store.Workspace{}, store.Event{}, store.Brief{}, false
+	}
+	ws, ev, b, err := s.st.BriefByToken(r.Context(), tok)
+	if errors.Is(err, store.ErrNotFound) || err == nil && !store.BriefOpen(ev, time.Now().Format("2006-01-02")) {
+		briefGonePage(w)
+		return ws, ev, b, false
+	}
+	if err != nil {
+		serverErr(w, err)
+		return ws, ev, b, false
+	}
+	return ws, ev, b, true
+}
+
 // briefView is everything the page may show: the allowlist.
 type briefView struct {
 	Band, Day, Until, Place, Start string
@@ -165,15 +255,18 @@ type briefView struct {
 	Catering                       string           // when ticked
 	Plot                           *plotBody        // when ticked
 	Titles                         []string         // when ticked
+	Origin, Path                   string           // for the chat preview and the calendar entry
 }
 
 func briefPage(v briefView) string {
 	e := html.EscapeString
 	var sb strings.Builder
 	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(linkCardMeta(v.Origin, "Optreden · "+v.Band+" · "+v.Day, "Tijden, plaats en wat je nodig hebt voor dit optreden."))
 	sb.WriteString(`<title>Optreden · ` + e(v.Band) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
 ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}
+.cal{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #d8d2ca;border-radius:8px;text-decoration:none;font-weight:650;margin:4px 0 8px}
 </style></head><body>`)
 	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
@@ -217,6 +310,9 @@ ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,s
 	}
 	if len(facts) > 0 {
 		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+	}
+	if v.Path != "" {
+		sb.WriteString(`<a class="cal" href="` + e(v.Path+"/agenda.ics") + `">In je agenda zetten</a>`)
 	}
 	if len(v.Titles) > 0 {
 		sb.WriteString(`<h2>Setlijst</h2><ol class="set">`)

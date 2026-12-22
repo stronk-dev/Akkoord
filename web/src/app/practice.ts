@@ -159,8 +159,8 @@ async function flushPending() {
   } finally { flushing = false }
 }
 
-/** Work-list calls: the item back, or null (with a toast). */
-async function work(method: string, path: string, body?: unknown): Promise<WorkItem | true | null> {
+/** Work-list calls: the item back, or null or false (with a toast; false: the song or sheet left the band). */
+async function work(method: string, path: string, body?: unknown): Promise<WorkItem | true | false | null> {
   const sheet=(body as Partial<WorkItem>)?.sheet;
   return changeWork(data.work,method,path,body,sheet?collecties().find(c=>c.sid===sheet)?.name:undefined);
 }
@@ -296,7 +296,7 @@ export function initPractice() {
   document.head.append(st);
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2 data-i18n="rail.oefenen">${msg('rail.oefenen')}</h2><div class="seg" role="tablist" aria-label="${esc(msg('rail.oefenen'))}" data-i18n-label="rail.oefenen">
-    <button data-tab="lijst" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
+    <button data-tab="lijst" data-tour="practise" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
     <button data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
     <span class="prtools"><a class="btn sm" id="prGrips" data-i18n="rail.grepen" data-i18n-tip="learn.findShape" href="/grepen" data-tip="${esc(msg('learn.findShape'))}">${icon('chords')} ${msg('rail.grepen')}</a>
     <button class="sm" id="prTune" data-i18n="set.tune" data-i18n-tip="learn.tuneHint" data-tip="${esc(msg('learn.tuneHint'))}">${icon('note')} ${msg('set.tune')}</button></span></div>
@@ -1363,7 +1363,7 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
 .prReadyL{grid-column:1/-1;list-style:none;margin:0;padding:6px 0 0;border-top:1px solid var(--line);display:grid}
 .prReadyL li{display:flex;align-items:center;gap:8px;padding:4px 0;min-height:36px}.prReadyL li a{color:inherit;font-weight:600}.prReadyL li .small{margin-right:auto}
 .prReadyL .prst{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--mut)}.prReadyL .prst .ic{width:13px;height:13px}
-.prReadyL [data-state=klaar] .prst{background:#2f9e44;color:#fff}
+.prReadyL [data-state=klaar] .prst{background:var(--ok-fill);color:#fff}
 .prAddQ{display:flex;align-items:center;gap:6px;flex:1 1 100%;min-width:0}.prAddQ>.ic{color:var(--mut);flex:none;margin-left:4px}.prAddQ input{flex:1;min-width:0;border:0;background:none;min-height:38px;font-size:15px}.prAddQ input:focus{outline:none}
 .pradd:focus-within{border-color:var(--mut)}.pradd.picked .prAddQ input{font-weight:650}
 .prAddRes[hidden]{display:none}.prAddRes{flex:1 0 100%;display:grid;max-height:280px;overflow:auto;border-top:1px solid var(--line);padding-top:4px}
@@ -1394,9 +1394,9 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
  .prGig{grid-template-columns:minmax(0,1fr)}.prSession.inline{justify-content:stretch}.prSession.inline select,.prSession.inline button{flex:1 1 45%}
  #prWissel:has(>.prProgress) .prbig .prnow{width:min(185px,36vw)}
 }
-#prLijst,.prq,.prq li{min-width:0}.prwrap{box-sizing:border-box}.prbtns .armed,.prlog .armed{color:var(--acc);border-color:var(--acc)}
+#prLijst,.prq,.prq li{min-width:0}.prwrap{box-sizing:border-box}.prbtns .armed,.prlog .armed{color:var(--accent-text);border-color:var(--acc)}
 .prnote:empty{display:none}.prnote-in{flex:1;min-width:0}
-.prcue{font-size:12px;color:var(--acc);display:inline-flex;align-items:center;gap:3px}.prcue .ic{width:13px;height:13px}
+.prcue{font-size:12px;color:var(--accent-text);display:inline-flex;align-items:center;gap:3px}.prcue .ic{width:13px;height:13px}
 #prDone summary{cursor:pointer;font-weight:600;margin-bottom:6px}.prlog .sp{flex:1}
 .prsec{font-size:12px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px}
 .prlog{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px;font-size:14px}.prlog li{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
@@ -1407,7 +1407,7 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
 .prpair b{font-family:Archivo,Inter,sans-serif}
 .prch .t{flex:1 1 220px;display:grid;gap:2px}
 .lv{font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--bg);border:1px solid var(--line)}
-.lv-lastig{background:var(--acc);border-color:var(--acc);color:#fff}.lv-gemiddeld{background:#d9a400;border-color:#d9a400;color:#1d1a17}
+.lv-lastig{background:var(--action);border-color:var(--action);color:#fff}.lv-gemiddeld{background:#d9a400;border-color:#d9a400;color:#1d1a17}
 .prq-unk{display:grid;place-items:center;min-height:50px;color:var(--mut);font-weight:700}.prq-unk.big{min-height:160px;font-size:22px}
 .prbron{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.prbron select{max-width:min(420px,100%)}.prbron .sp{flex:1}
 #prBronNote{margin:4px 0}.prsaved{color:var(--ink)}.prsaved a{color:var(--sup);font-weight:600}

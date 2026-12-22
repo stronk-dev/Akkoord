@@ -738,7 +738,7 @@ function items(v: View, m: Msg): CtxItem[] {
     const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)
       .map(x => ({ id: x.id, who: x.author_name + (x.band ? ' · ' + x.band : ''), text: x.body }));
     const who = m.author_name + (m.band && !m.as_band ? ' · ' + m.band : '');
-    out.push('-', reportItem('message', m.id, { label: `${uiText('uiOverleg.berichtVan')} ${who}`, earlier }));
+    out.push('-', reportItem('message', m.id, { label: `${uiText('uiOverleg.berichtVan')} ${who}`, earlier, plein: v.info?.scope === 'plein' }));
     if (m.author && (v.info?.scope === 'space' || v.info?.scope === 'plein')) out.push(blockItem(m.author, who, () => { v.reload() }));
   }
   const more = v.o.menu?.(m) ?? [];

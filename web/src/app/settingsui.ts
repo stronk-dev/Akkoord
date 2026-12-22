@@ -82,22 +82,41 @@ export function row(r: Row): string {
     ${r.editor ? `<div class="sred" id="sre-${attr(r.id)}"${open ? '' : ' hidden'}>${r.editor}</div>` : ''}</div>`;
 }
 
-/** A small heading inside a group (Grepen, Blad, … in Weergave en muziek). */
+/** A small heading inside a group (Grepen, Blad, … in Grepen en akkoorden). */
 export const sub = (title: string) => `<h4 class="ssub">${title}</h4>`;
 
-export interface Group { id: string; title: string; intro?: string; summary?: string; danger?: boolean }
+export interface Group { id: string; title: string; intro?: string; summary?: string; danger?: boolean; /** The tab that holds it (Ik's Instellingen, P0-30). */ tab?: string }
+export interface SetTab { id: string; label: string; icon: string; danger?: boolean }
 
 /** A group: heading, one-liner, then its rows (body). base is the page of
  *  the groups (Ik's Instellingen, or the band's). */
 export function group(g: Group, body: string, attrs = '', base = '/ik/instellingen'): string {
-  return `<section class="sgroup${g.danger ? ' sgdanger' : ''}" data-group="${g.id}"${attrs ? ' ' + attrs : ''}>
+  return `<section class="sgroup${g.danger ? ' sgdanger' : ''}" data-group="${g.id}"${g.tab ? ` data-settab="${g.tab}"` : ''}${attrs ? ' ' + attrs : ''}>
     <h3 class="sgh"><a class="sgback" href="${base}" data-jump="" aria-label="${attr(t('set.backToAll'))}">${icon('back')}</a><span>${g.title}</span></h3>
     ${g.intro ? `<p class="small sgi">${g.intro}</p>` : ''}${body}</section>`;
 }
 
 /** The jump list: one link per group; on a phone the list of groups itself. */
 export function jumpList(groups: Group[], base = '/ik/instellingen'): string {
-  return groups.map(g => `<a href="${base}#${g.id}" data-jump="${g.id}"${g.danger ? ' class="jdanger"' : ''}><span class="jt">${g.title}</span>${g.summary ? `<span class="small js">${g.summary}</span>` : ''}${icon('right')}</a>`).join('');
+  return groups.map(g => `<a href="${base}#${g.id}" data-jump="${g.id}"${g.tab ? ` data-settab="${g.tab}"` : ''}${g.danger ? ' class="jdanger"' : ''}><span class="jt">${g.title}</span>${g.summary ? `<span class="small js">${g.summary}</span>` : ''}${icon('right')}</a>`).join('');
+}
+
+/** The tabs over the groups (Ik's Instellingen): one link each, its address the tab's id. */
+export function tabStrip(tabs: SetTab[], label: string, base = '/ik/instellingen'): string {
+  return `<nav class="tabs iksettabs" id="ikSetTabs" aria-label="${attr(label)}">${tabs.map(x =>
+    `<a href="${base}#${x.id}" data-settab="${x.id}"${x.danger ? ' class="tdanger"' : ''}>${icon(x.icon)} ${x.label}</a>`).join('')}</nav>`;
+}
+
+/** Show one tab of a tabbed settings page: its groups, its jump links, the tab lit. */
+export function showSetTab(set: HTMLElement, tab: string) {
+  set.dataset.tab = tab;
+  let n = 0;
+  for (const g of set.querySelectorAll<HTMLElement>('.sgroup[data-settab]')) { const off = g.dataset.settab !== tab; g.classList.toggle('sgoff', off); if (!off) n++ }
+  set.classList.toggle('sgone', n < 2);
+  for (const a of set.querySelectorAll<HTMLElement>('.ikjump a[data-settab]')) a.classList.toggle('jo', a.dataset.settab !== tab);
+  for (const a of set.querySelectorAll<HTMLElement>('.iksettabs a[data-settab]')) {
+    const on = a.dataset.settab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
 }
 
 /** Filter words: lower case, no accents, letters and digits only. */
@@ -144,10 +163,11 @@ export function toggleRow(b: HTMLElement, force?: boolean) {
   setOpen(id, on);
 }
 
-/** Make el visible: open its group (a page of its own on a phone) and
+/** Make el visible: open its group (its tab, or a page of its own on a phone) and
  *  unfold every folded row around it. */
 export function reveal(el: Element | null) {
   const g = el?.closest<HTMLElement>('.sgroup'), set = el?.closest<HTMLElement>('.ikset');
+  if (g && set?.classList.contains('tabbed') && g.dataset.settab && g.dataset.settab !== set.dataset.tab) showSetTab(set, g.dataset.settab);
   if (g && set && set.dataset.at !== g.dataset.group) {
     set.dataset.at = g.dataset.group ?? '';
     for (const x of set.querySelectorAll<HTMLElement>('.sgroup')) x.classList.toggle('sgat', x === g);
@@ -195,6 +215,10 @@ export function settingsCss() {
 .sra{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .sred{padding:2px 0 14px;display:grid;gap:8px;min-width:0}
 .sred>.field:first-child{margin-top:0}
+/* A choice never clips its words: the segments wrap onto a second line when the row is too narrow. */
+.sred .seg{flex-wrap:wrap;max-width:100%}
+.sred .seg button{flex:none;max-width:100%;white-space:normal}
+.sra .seg button{flex:none;min-width:44px}
 .srdanger .srlab{color:light-dark(#a11e18,#ff9789)}
 .srmiss,.sgmiss{display:none!important}
 .sw{position:relative;display:inline-flex;align-items:center;min-height:38px;cursor:pointer}
@@ -207,6 +231,17 @@ export function settingsCss() {
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ikset .snone{padding:10px 0}
 .ikset.filtering .ikjump{visibility:hidden}
+/* Tabs over the groups (Ik's Instellingen): one tab's groups at a time; the filter searches all.
+   Four equal columns that wrap their words, so every label shows in every language. */
+.iksettabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;mask-image:none;-webkit-mask-image:none}
+.iksettabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
+.iksettabs a.tdanger{color:light-dark(#a11e18,#ff9789)}
+.iksettabs a.tdanger.on{border-bottom-color:currentColor}
+.ikset.filtering .iksettabs a.on{color:var(--mut);border-bottom-color:transparent}
+.ikset.tabbed:not(.filtering) .sgroup.sgoff{display:none}
+.ikset.tabbed .ikjump a.jo{display:none}
+.ikset.tabbed.sgone:not(.filtering) .iksetbody{grid-template-columns:minmax(0,1fr)}
+.ikset.tabbed.sgone:not(.filtering) .ikjump{display:none}
 /* Changes to the action label must not move the value column between
    neighbouring account or preference rows. Both sign-in options remain
    in reading order when there is room to compare them side by side. */
@@ -235,6 +270,13 @@ export function settingsCss() {
   .srv{grid-column:1;grid-row:2;font-size:13px}
   .sra{grid-column:2;grid-row:1/span 2}
   .sgdanger{border-top:0;padding-top:0}
+  .iksettabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0}
+  .iksettabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}
+  .iksettabs a.on{border-color:currentColor;background:var(--card)}
+  .ikset.tabbed .ikjump{display:none}
+  .ikset.tabbed:not(.filtering)[data-at] .ikgroups{display:grid}
+  .ikset.tabbed:not(.filtering):not([data-at=""]) .sgroup:not(.sgat):not(.sgoff){display:block}
+  .ikset.tabbed:not(.filtering) .sgback{display:none}
 }`;
   document.head.append(s);
 }

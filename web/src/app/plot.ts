@@ -2,7 +2,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Podiumplan (Band → Podiumplan, /band/podiumplan; the old /band/podium lands there): the band's stage plot (positions on a grid:
 // instruments, mics, monitors, DI, power) and input list (channel, source,
 // mic/DI, stand, notes). Printable, and shareable with the sound engineer by
-// a read-only token link (/podiumplan/<token>: the plot only, no lyrics, no
+// a read-only token link (/optreden/<token>, the one gig link; old /podiumplan/<token> links redirect there: the plot only, no lyrics, no
 // member contacts; revocable). A gig follows the band plan until edited.
 
 import { t } from './i18n.ts';

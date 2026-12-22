@@ -299,7 +299,8 @@ const remotePolicies = `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? 
 func RecordingsInUse(ctx context.Context) func(*sql.Tx) (bool, error) {
 	return func(tx *sql.Tx) (bool, error) {
 		var inUse bool
-		err := tx.QueryRowContext(ctx, remotePolicies+` OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')`, storageSetting).Scan(&inUse)
+		err := tx.QueryRowContext(ctx, remotePolicies+` OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')
+ OR EXISTS(SELECT 1 FROM card_recordings WHERE target LIKE 'worker-%' AND object_key<>'')`, storageSetting).Scan(&inUse)
 		return inUse, err
 	}
 }

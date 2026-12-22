@@ -21,12 +21,21 @@ services:
     # you can drop this; Caddy reaches akkoord:8080 over the compose network.
     ports:
       - "127.0.0.1:8080:8080"
+      # - "10.8.0.1:42090:42090"   # machine listener on the host's private address
     environment:
       AKKOORD_PUBLIC_URL: ${AKKOORD_PUBLIC_URL:-}   # e.g. https://akkoord.example (set it in .env)
       # The proxy's address as Akkoord sees it: only it may set X-Real-IP, which
       # the rate limits on sign-in, invites and Band aanvragen use. With the
       # Caddy service below that is its fixed address on the akkoord network.
       # AKKOORD_TRUSTED_PROXY: "172.30.80.2"
+      # Linked machines (deploy/machine/README.md): the listener binds the
+      # container's fixed address below; a machine on another host reaches it
+      # through a port published on a private host address (LAN, WireGuard or
+      # tailnet IPv6, never 0.0.0.0), which codes carry as the address for
+      # machines (or set it in Beheer → Machines). Uncomment the ports line,
+      # these two and the networks: lines.
+      # AKKOORD_MACHINES_LISTEN: 172.30.80.3:42090
+      # AKKOORD_MACHINES_ADVERTISE: 10.8.0.1:42090   # the host's private address
     volumes:
       - akkoord-data:/data
       - akkoord-recordings:/recordings
@@ -39,9 +48,30 @@ services:
     #   timeout: 5s
     #   start_period: 20s
     #   retries: 3
-    # With the Caddy service:
+    # With the Caddy service or linked machines:
     # networks:
     #   akkoord:
+    #     ipv4_address: 172.30.80.3   # only with AKKOORD_MACHINES_LISTEN above
+
+  # The update helper (SELFHOST.md "Updating from Beheer on one box"): the
+  # designated admin updates Akkoord from Beheer, with a backup before and
+  # the previous version back if the new one does not start healthy. It only
+  # fetches a version asked for in Beheer or pinned here, never by itself.
+  # It can start and stop containers on this machine (the Docker socket).
+  # updater:
+  #   image: ghcr.io/stronk-dev/akkoord:latest   # the same image as akkoord
+  #   restart: unless-stopped
+  #   entrypoint: ["/usr/local/bin/akkoord", "updater"]
+  #   user: "0:0"                                # the Docker socket belongs to root
+  #   environment:
+  #     AKKOORD_UPDATE_PIN: ${AKKOORD_UPDATE_PIN:-}   # optional, e.g. v2027.01.15
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock
+  #     - akkoord-data:/data
+  #   healthcheck:
+  #     disable: true
+  #   depends_on:
+  #     - akkoord
 
   # Caddy: a reverse proxy that gets and renews a Let's Encrypt certificate by
   # itself. Needs a DNS name pointing at this machine and ports 80 and 443 open.

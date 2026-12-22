@@ -1,0 +1,4 @@
+# Accepted or untriaged findings of TestAuditMatrix (AKKOORD_AUDIT=strict fails on any other).
+# Key: method pattern principal variant verdict. First run 22 Dec 2026 at master 5782d69d: 10 rows,
+# all fixed or taught as by design in batch 68 (O20). Keep it empty: fix a new finding, or teach the
+# matrix why it is by design, rather than accepting it here.

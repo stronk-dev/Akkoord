@@ -138,5 +138,31 @@ try {
     check(await src()===old,'one undo restores all three staves');
     await partChoice(p,'Mijn partij open, rest ingeklapt');
   }
+  // E32. A mark on a tab line prints with the set: the guitarist circles a fret run on
+  // the staff, prints the set for the binder and finds the circle on the same staff line.
+  {
+    await p.size(1440,900);
+    const tabSong=['Title: Steiger','','[Vers]','G','Aan de steiger','Gitaar:',...guitar,'D','Waar de boten slapen'].join('\n');
+    const tid=(await request('POST','/api/songs',{body:tabSong})).id;
+    await p.go('/liedjes/'+tid);
+    const k=await p.until(`const l=[...document.querySelectorAll('#pages .ak-b[data-s="Vers"] [data-k]')].find(e=>/ak-st|ak-tb/.test(e.className));return l?.dataset.k`);
+    check(!!k,'the staff line has an anchor for ink',k);
+    const cur=(await request('GET','/api/ink/'+tid)).find(l=>l.layer===me.id);
+    await request('PUT','/api/ink/'+tid+'/'+me.id,{base:cur?cur.rev:0,strokes:[{id:'e32t',tool:'pen',color:'#c0392b',w:0.12,s:'Vers',o:0,k,p:[[2,0.2],[6,0.8]]}]});
+    const set=(await request('POST','/api/setlists',{name:'Steigerset',items:[{song:tid}]})).id;
+    // This guitarist chose Meeprinten earlier (Tekenen -> Lagen).
+    await p.ev(`localStorage.setItem('akkoord.ink',JSON.stringify({...JSON.parse(localStorage.getItem('akkoord.ink')||'{}'),print:true}))`);
+    await p.go('/setlijsten/'+set);
+    await p.until(`return !!document.querySelector('#lMain [data-a=print]')`);
+    await p.ev(`window.__printed=0;window.print=()=>{window.__printed++};document.querySelector('#lMain [data-a=print]').click()`);
+    check(await p.until(`return !!document.querySelector('dialog #setPaper [data-pink][data-v=true].on')`,4000),'the set print dialog shows Pen on, as chosen with Meeprinten');
+    await p.click('dialog[open] .pri');
+    const got=await p.until(`if(!window.__printed)return;const box=document.getElementById('print'),old=box.style.cssText;box.style.cssText='display:block;position:absolute;left:0;top:0';
+      const x=box.querySelector('svg.ak-ink path[data-id=e32t]'),pg=x?.closest('.ak-page');
+      const ln=pg&&[...pg.querySelectorAll('[data-k]')].find(e=>e.dataset.k===${JSON.stringify(k)}&&e.closest('.ak-b')?.dataset.s==='Vers');
+      const b=x?.getBoundingClientRect(),r=ln?.getBoundingClientRect();
+      const out={ink:!!x,line:!!ln,dy:b&&r?Math.round(b.top-r.top):null,h:r?Math.round(r.height):null};box.style.cssText=old;return out`,6000);
+    check(got&&got.ink&&got.line&&got.dy>=-2&&got.dy<=got.h,'the printed set carries the mark on its staff line',got);
+  }
   finish();
 } catch(e){finish(e)}

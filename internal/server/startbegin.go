@@ -17,7 +17,9 @@ import (
 //     working*): the next rehearsal or gig that needs their answer (it opens
 //     the day sheet, where Kom je? is answered; Oefenen, together),
 //     the set for the next gig (Spelen), the last rehearsal to hear back
-//     (Terugluisteren), and the roles row (startNoRoles). What to learn is the
+//     (Terugluisteren), and the roles row (startNoRoles). A lid in a band with
+//     fewer than five songs also gets Zet er een liedje in and Stel een liedje
+//     voor (Kiezen) until they added or proposed one. What to learn is the
 //     Leren voor tile when the person has a leerlijst: it stays its own tile
 //     with tick boxes, so Begin hier does not repeat it. The Kop says
 //     "Welkom in {band}" while anything of this is left;
@@ -31,6 +33,8 @@ import (
 const (
 	newcomerDays = 14
 	founderDays  = 30
+	// bandSongsFew: below this many songs a newcomer lid is asked to add or propose one.
+	bandSongsFew = 5
 )
 
 type startBegin struct {
@@ -116,6 +120,14 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 		if t := f.Take; t != nil && t.Unread {
 			add(startTodo{Kind: "begin_take", Details: &startDetails{Kind: t.Kind, Day: t.Day}, Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: fmt.Sprintf("/opnames/%d", t.ID)})
 		}
+		// A band that is still nearly empty (E57): a lid who did not start it
+		// adds a song or proposes one (Kiezen, the first step of the loop),
+		// after the rows with a date. Both go once the band has bandSongsFew
+		// songs or this lid put one in or proposed one.
+		if f.Tier == store.TierLid && f.Songs < bandSongsFew && !f.MySongs {
+			add(startTodo{Kind: "begin_add", Details: &startDetails{N: f.Songs}, Icon: "note", Title: "Zet er een liedje in", Hint: addHint(f.Songs), Href: "/liedjes"})
+			add(startTodo{Kind: "begin_propose", Icon: "bulb", Title: "Stel een liedje voor", Hint: "De band luistert en kiest samen", Href: "/liedjes?voorstel=1"})
+		}
 	case f.Founder && f.Tier == store.TierLid && now.Sub(f.BandCreated) < founderDays*24*time.Hour:
 		begin = &startBegin{Kind: "founder", Slug: b.Slug, Band: b.Name, Rows: []startTodo{}}
 		if f.Others == 0 {
@@ -129,6 +141,14 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 		}
 	}
 	return begin, bandState(f, b, now)
+}
+
+// addHint: how full the library is, and the ways in.
+func addHint(n int) string {
+	if n == 0 {
+		return "Nog leeg · plakken, een bestand of opzoeken"
+	}
+	return "Nu " + plural(n, "liedje", "liedjes") + " · plakken, een bestand of opzoeken"
 }
 
 func takeWhat(kind string) string {

@@ -25,7 +25,7 @@ const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'
 const steady = async f => { for (let i = 0; ; i++) { try { return await f() } catch (e) { if (i > 20 || !/navigated|closed|context/i.test(e.message)) throw e; await sleep(300) } } };
 const tierOf = p => steady(async () => (await call(p, 'GET', '/api/me')).j?.tier);
 // Every /api response the page reads, recorded before the app starts.
-const SPY = `(()=>{const f=window.fetch;window.__net=[];window.fetch=async(...a)=>{const r=await f(...a);try{const u=String(a[0]&&a[0].url||a[0]);if(u.includes('/api/'))r.clone().text().then(t=>window.__net.push([u,r.status,t])).catch(()=>{})}catch{}return r}})()`;
+const SPY = `(()=>{if(window.__net)return;const f=window.fetch;window.__net=[];window.fetch=async(...a)=>{const r=await f(...a);try{const u=String(a[0]&&a[0].url||a[0]);if(u.includes('/api/'))r.clone().text().then(t=>window.__net.push([u,r.status,t])).catch(()=>{})}catch{}return r}})()`;
 const leak = p => p.ev(`const w=${JSON.stringify(SECRET)};const hit=s=>w.find(x=>String(s).toLowerCase().includes(x));
   const dom=hit(document.documentElement.outerHTML+document.body.innerText);const net=(window.__net||[]).filter(n=>hit(n[2])).map(n=>n[0]);
   const ls=Object.keys(localStorage).filter(k=>hit(localStorage.getItem(k)));return {dom:dom||'',net,ls}`);
@@ -72,6 +72,26 @@ async function welcome(p, tier, width) {
   await p.go('/vandaag');
   check(await p.until(`return document.querySelector('#vToday.active .tkop')&&!document.querySelector('#jdAgreement')`),
     tier+': the next visit has no repeated welcome');
+}
+
+// Overleg's composers and topic page (Nieuw kanaal, Nieuwe ruimte, Onderwerpen)
+// open only for whoever can use them; anyone else lands on the Inbox with the
+// address replaced. /afscheid is a former member's page only: anyone else lands
+// on Vandaag.
+const OVERLEG_SEL = { '/overleg/nieuw': '#tNew', '/overleg/ruimte/nieuw': '#tNewSp', '/overleg/onderwerpen': '#bTalk' };
+async function overlegPaths(P, who, open) {
+  for (const [to, sel] of Object.entries(OVERLEG_SEL)) {
+    await P.go(to);
+    const ok = open.includes(to)
+      ? await P.until(`return ${JSON.stringify(to)}===location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')&&!!document.querySelector('#vTalk.active ${sel}')`)
+      : await P.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&!!document.querySelector('#vTalk.active #talkIndex')&&!document.querySelector('#vTalk ${sel}')`);
+    check(ok, `${who}: ${to} ${open.includes(to) ? 'opens' : 'lands on the Inbox'}`, await P.ev(`return location.pathname+' '+(document.querySelector('#vTalk .tkmain')?.innerText||'').slice(0,120)`));
+  }
+}
+async function afscheidPath(P, who) {
+  await P.go('/afscheid');
+  check(await P.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/vandaag'&&document.getElementById('vToday').classList.contains('active')&&!document.getElementById('vBye')?.classList.contains('active')`),
+    `${who}: /afscheid lands on Vandaag`, await P.ev(`return location.pathname+' '+(document.querySelector('main .active,section.active')?.innerText||'').slice(0,120)`));
 }
 
 try {
@@ -137,6 +157,8 @@ try {
   check(await G.until(`${path}==='/agenda'`), 'aanhang: the planner is Agenda');
   await G.go('/setlijsten/' + sl.id);
   check(await G.until(`${path}.startsWith('/overleg')`), 'aanhang: a setlist link leads to Overleg');
+  await overlegPaths(G, 'aanhang', []);
+  await afscheidPath(G, 'aanhang');
   await G.go('/opnames');
   check(await G.until(`return document.getElementById('vRec').classList.contains('active')&&!!document.querySelector('#vRec .rl-top')`), 'aanhang: Opnames opens');
   check(await G.ev(`const b=document.getElementById('rNew');return !b||getComputedStyle(b).display==='none'`), 'aanhang: no "Opname toevoegen"');
@@ -172,6 +194,53 @@ try {
   await welcome(B,'lid',1440);
   check((await call(A,'PUT','/api/afspraken',{base:1,body:'Nieuw concept'})).j?.draft?.version===2,'next draft needs a second vote');
 
+  // ---- a personal invite (DESIGN §6.1, E16): a name makes it single use, in at once, Toch weigeren for 24 h ----
+  {
+    const P = await page();
+    await A.send('Page.bringToFront');
+    await A.size(390, 844);
+    await A.go('/band/leden');
+    await A.until(`return !!document.querySelector('input[name=invTier][value=invaller]')&&!!document.getElementById('invFor')`);
+    await A.ev(`document.querySelector('input[name=invTier][value=invaller]').click();document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+    await A.type('#invFor', 'Pien');
+    await A.click('[data-b=inv]');
+    const plink = await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&m.textContent.includes('Voor Pien')&&m.querySelector('a')?.getAttribute('href')`);
+    check(!!plink && await A.ev(`const t=document.getElementById('bMsg').textContent;return t.includes('Eén keer te gebruiken, geldig tot')&&t.includes('24 uur')&&document.getElementById('invFor').value===''`), 'personal invite: the message says for whom, once, and the 24 hours; the name field clears', await A.ev(`return document.getElementById('bMsg').textContent`));
+    if (process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/personal-made-390.png`);
+    check(await A.until(`return [...document.querySelectorAll('#activeLinks [data-link]')].some(l=>l.textContent.includes('Persoonlijke uitnodiging · Pien'))`), 'personal invite: listed under Links with the name');
+    await P.send('Page.bringToFront');
+    await P.size(390, 844);
+    await P.go(plink);
+    check(await P.until(`return document.getElementById('inbPersonal')?.textContent.includes('Persoonlijke uitnodiging voor Pien')&&document.getElementById('inbName').value==='Pien'`), 'personal invite: the page names Pien and fills in the name');
+    await P.age16(); await P.click('#inbA .pri');
+    check(await P.until(`return document.getElementById('who')?.textContent.includes('Pien')&&!document.querySelector('#inbT .plate')`, 9000), 'personal invite: Pien is in at once, no check number');
+    check(await tierOf(P) === 'invaller', 'personal invite: as invaller');
+    check(!((await call(A, 'GET', '/api/requests')).j ?? []).length, 'personal invite: nothing waits under Aanvragen');
+    check((await call(A, 'GET', '/api/invites/' + plink.slice(3))).status === 404, 'personal invite: spent after one use, the link no longer opens');
+    // Bas, the other lid, was not online: the bell tells him, Net binnen offers Toch weigeren.
+    await B.send('Page.bringToFront');
+    await B.size(390, 844);
+    await B.go('/band/leden');
+    await B.click('#noticeBtn');
+    const bell = `[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('Pien is binnen als invaller'))`;
+    check(await B.until(`const n=${bell};return n&&n.textContent.includes('persoonlijke link van Anna voor Pien')&&n.textContent.includes('Toch weigeren kan tot')`), 'Bas: the bell says who came in, as what, whose link, until when', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
+    await B.ev(`${bell}.click()`);
+    check(await B.until(`${path}==='/band/leden'`), 'Bas: the notice opens Band → Leden');
+    check(await B.until(`const g=document.querySelector('#joined [data-joined]');return !document.getElementById('joined').hidden&&g&&g.textContent.includes('Pien is binnen als invaller')&&!!g.querySelector('[data-refuse]')`), 'Bas: Net binnen under Wacht op jullie, with Toch weigeren');
+    if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/personal-joined-390.png`);
+    // Two taps (arm, then confirm), as for every removal.
+    const armed = await B.until(`const b=document.querySelector('#joined [data-refuse]');if(!b)return false;if(!b.dataset.armed)b.click();return b.dataset.armed&&b.textContent.includes('Echt weigeren')`);
+    check(!!armed, 'Toch weigeren: the first tap asks "Echt weigeren?"', await B.ev(`return document.getElementById('joined').outerHTML.slice(0,600)`));
+    await B.click('#joined [data-refuse][data-armed]');
+    check(await B.until(`return document.getElementById('toast').textContent.includes('Pien is toch geweigerd')`), 'Toch weigeren: "Pien is toch geweigerd"',
+      [await B.ev(`return document.getElementById('toast').textContent`), await call(B, 'GET', '/api/personal-joins')]);
+    check(await B.until(`return document.getElementById('joined').hidden`), 'Toch weigeren: Net binnen is empty again');
+    check(await steady(async () => (await call(P, 'GET', '/api/me')).status) !== 200, 'Toch weigeren: Pien is out of the band');
+    check((await call(B, 'POST', '/api/personal-joins/1/refuse')).status === 409, 'Toch weigeren: refusing a member who did not come in that way is refused');
+    check((await call(G, 'GET', '/api/personal-joins')).status === 403, 'Toch weigeren: aanhang cannot list or refuse');
+    await B.size(1440, 900); await A.size(1440, 900);
+  }
+
   // ---- the setting: Band → Instellingen → Toegang → Nieuwe leden en invallers ----
   await A.send('Page.bringToFront');
   await A.size(1440, 900);
@@ -184,6 +253,34 @@ try {
   check(await A.until(`return document.getElementById('toast').textContent.includes('tweede lid keurt voortaan')`), 'setting: switching on is immediate');
   check((await call(B, 'GET', '/api/band')).j?.second_lid === true, 'setting: on for the band');
 
+  // ---- a personal invite with four eyes on (DESIGN §6.1): no number check, but an invaller still waits for a
+  // lid other than its maker, and there is no Toch weigeren window to show ----
+  {
+    const Q = await page();
+    await A.send('Page.bringToFront');
+    await A.go('/band/leden');
+    await A.until(`return !!document.querySelector('input[name=invTier][value=invaller]')&&!!document.getElementById('invFor')`);
+    await A.ev(`document.querySelector('input[name=invTier][value=invaller]').click();document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+    await A.type('#invFor', 'Quinn');
+    await A.click('[data-b=inv]');
+    const qlink = await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&m.textContent.includes('Voor Quinn')&&m.querySelector('a')?.getAttribute('href')`);
+    check(!!qlink && await A.ev(`return document.getElementById('bMsg').textContent.includes('Daarna keurt een tweede lid Quinn goed')`), 'four eyes: the personal link says a second lid approves Quinn', await A.ev(`return document.getElementById('bMsg').textContent`));
+    await Q.send('Page.bringToFront');
+    await Q.go(qlink);
+    await Q.until(`return document.getElementById('inbName')?.value==='Quinn'`);
+    await Q.age16(); await Q.click('#inbA .pri');
+    check(await Q.until(`const r=await fetch('/api/me');return r.status===200&&!document.querySelector('#inbT .plate')`, 9000) && await tierOf(Q) === 'wacht', 'four eyes: Quinn gets no check number but waits for a second lid (wacht)',
+      await Q.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.getElementById('inbT')?.textContent?.slice(0,160), document.getElementById('inbMsg')?.textContent]`));
+    await Q.go('/liedjes');
+    check(await Q.until(`return document.getElementById('vWait').classList.contains('active')&&document.getElementById('waitTitle')?.textContent==='Wacht op goedkeuring'`), 'four eyes: Quinn sees "Wacht op goedkeuring"');
+    await B.send('Page.bringToFront');
+    await B.go('/band/leden');
+    check(await B.until(`const g=[...document.querySelectorAll('#approvals [data-approval]')].find(g=>g.textContent.includes('Quinn'));return g&&!!g.querySelector('[data-tapprove]')`), 'four eyes: Bas decides Quinn under Wacht op goedkeuring');
+    check(await B.ev(`return document.getElementById('joined').hidden`) && !((await call(B, 'GET', '/api/personal-joins')).j ?? []).length, 'four eyes: no Net binnen and no Toch weigeren window while Quinn waits');
+    const qa = ((await call(B, 'GET', '/api/approvals')).j ?? []).find(a => a.name === 'Quinn');
+    check(qa && (await call(B, 'POST', '/api/approvals/' + qa.id, { approve: false })).status === 204 && await steady(async () => (await call(Q, 'GET', '/api/me')).status) !== 200, 'four eyes: Bas rejects, Quinn is out');
+  }
+
   // ---- invite an invaller: waits for a second lid, who approves ----
   await invite(A, A, V, 'invaller', 'Vera').catch(() => {});
   await V.send('Page.bringToFront');
@@ -191,6 +288,17 @@ try {
   await V.go('/liedjes');
   check(await V.until(`return document.getElementById('vWait').classList.contains('active')&&document.getElementById('waitTitle')?.textContent==='Wacht op goedkeuring'`), 'invaller waiting: sees "Wacht op goedkeuring"');
   check(JSON.stringify(await railShown(V)) === '["ik"]', 'invaller waiting: only Ik in the rail', await railShown(V));
+  // The waiting page asks nothing of the band it waits for (UX J8, Vandaag
+  // "Waiting"): no member list, Overleg counts or Opnames badge, so no 403.
+  await V.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
+  await V.go('/vandaag');
+  await V.until(`return document.getElementById('vWait').classList.contains('active')&&document.body.dataset.ready==='1'`);
+  await sleep(2500);
+  const waitAsks = await forbidden(V);
+  check(!waitAsks.length, 'invaller waiting: Vandaag asks the band for nothing it refuses', waitAsks);
+  // Back to Liedjes: an open Vandaag would take the welcome at approval.
+  await V.go('/liedjes');
+  await V.until(`return document.getElementById('vWait').classList.contains('active')`);
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
   check(await A.until(`const g=document.querySelector('#approvals [data-approval]');return g&&g.textContent.includes('Vera')&&!g.querySelector('[data-tapprove]')&&!!g.querySelector('[data-treject]')`), 'approval: the asker cannot approve, only withdraw');
@@ -217,8 +325,32 @@ try {
   check(await V.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return t.some(x=>x.includes('Algemeen'))&&!t.some(x=>x.includes('Bestuur'))`), 'invaller: Algemeen, not the internal channel',
     await V.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await A.ev(`return (await (await fetch('/api/convs?kind=channel')).json()).some(c=>c.title==='Bestuur')`), 'lid: sees the internal channel');
+  // An invaller keeps Nieuw kanaal and Onderwerpen; Nieuwe ruimte is the band's business (may beheer).
+  await overlegPaths(V, 'invaller', ['/overleg/nieuw', '/overleg/onderwerpen']);
+  await afscheidPath(V, 'invaller');
+  await overlegPaths(A, 'lid', Object.keys(OVERLEG_SEL));
   await V.go('/liedjes/' + song.id);
   check(await V.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`), 'invaller: reads the lyrics');
+  // E85 (P61): Anna's own margin note and private pen stroke stay hers. The invaller and the
+  // aanhang receive neither, nor that they exist; the invaller's own stay hers as well.
+  {
+    const rev = (await call(A, 'GET', `/api/songs/${song.id}`)).j.rev;
+    const n = await call(A, 'POST', `/api/margin/${song.id}`, { row: song.id, rev_id: rev, from: 3, to: 3, whole: true, text: 'annas-eigen-geheugensteun' });
+    const pr = await call(A, 'PUT', `/api/ink/${song.id}/private`, { base: 0, strokes: [{ id: 'annapriv', tool: 'pen', w: 0.1, s: 'Couplet', o: 0, k: '', p: [[1, 1], [4, 1]] }] });
+    check(n.status === 200 && pr.status === 200, 'E85: Anna keeps an own note and a private stroke', [n.status, pr.status]);
+    const vi = await call(V, 'GET', `/api/ink/${song.id}`), vm = await call(V, 'GET', `/api/margin/${song.id}`);
+    check(vi.status === 200 && !JSON.stringify(vi.j).includes('annapriv') && !JSON.stringify(vi.j).includes('"private"') && vm.status === 200 && vm.j.length === 0,
+      'E85 invaller: no private stroke or own note of another in the responses', { ink: vi.j, margin: vm.j });
+    check((await call(V, 'PUT', `/api/margin/${song.id}/${n.j?.id}`, { base: 1, row: song.id, rev_id: rev, from: 3, to: 3, text: 'x' })).status === 404 &&
+      (await call(V, 'DELETE', `/api/margin/${song.id}/${n.j?.id}`)).status === 404, 'E85 invaller: a guessed note id is not found');
+    await V.go('/liedjes/' + song.id);
+    await V.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`);
+    check(await V.ev(`return !document.body.innerHTML.includes('annas-eigen-geheugensteun')&&!document.querySelector('[data-own],path[data-id=annapriv]')`), 'E85 invaller: nothing of it on her sheet');
+    const vr = await call(V, 'POST', `/api/margin/${song.id}`, { row: song.id, rev_id: rev, from: 3, to: 3, whole: true, text: 'veras-eigen' });
+    check(vr.status === 200 && !(await call(A, 'GET', `/api/margin/${song.id}`)).j.some(x => x.text === 'veras-eigen'), 'E85 invaller: her own note is hers, Anna does not receive it');
+    const ga = await call(G, 'GET', `/api/margin/${song.id}`), gi = await call(G, 'GET', `/api/ink/${song.id}`);
+    check(ga.status === 403 && gi.status === 403, 'E85 aanhang: no own notes or ink at all', [ga.status, gi.status]);
+  }
   check(!(await railShown(V)).includes('agenda'), 'invaller: the full rail (planner, not Agenda)');
 
   // ---- the invaller's gig sheet (U49): the gig pack first, her leerlijst, no band management ----
@@ -430,6 +562,10 @@ try {
   check((await call(V, 'GET', `/api/songs/${song.id}`)).status===403, 'phone: demotion revokes API access to the previously opened song');
   lk = await leak(V);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
+  // Someone in no band any more (or only on a crew seat) has their own Gesprekken only.
+  check((await call(V, 'POST', '/api/band/leave')).status < 300 && await tierOf(V) === 'geen', 'geen: Vera leaves her only band');
+  await V.size(1280, 860);
+  await overlegPaths(V, 'geen', []);
   finish();
   const mainPlayer=(await call(A,'GET','/api/me')).j.id;
   const slots=[{member:mainPlayer,role:'gitaar'},{member:mainPlayer,role:'zang',own_part:true},{member:gid,role:'drums'}];

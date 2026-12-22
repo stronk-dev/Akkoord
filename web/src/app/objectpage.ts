@@ -16,7 +16,9 @@ import { t as uiText } from './i18n.ts';
 // back: the parent page, used when this page was opened from outside the app
 // (a link, a notification, a reload); otherwise back returns where you came from.
 // more: builds the sheet's items when ⋯ is tapped (core.ts CtxItem, with headings
-// for groups). The band search also lives here. chip: a small button beside the title
+// for groups). The rest of the shell that the hidden top bar holds follows them
+// (P0-22): Meldingen with its count, the band (a submenu to switch, join or
+// start one) and the band search; ⋯ carries the unread count. chip: a small button beside the title
 // on the same row (a song's status: the loop position, tap to change it).
 // tool: one icon button beside ⋯ for the page's own panel that a person opens
 // on this page itself (a song's Opmaak), so it is not a sheet away.
@@ -46,20 +48,46 @@ function paintSession(b: HTMLButtonElement) {
 }
 
 const search = () => document.querySelector<HTMLButtonElement>('#srchBtn:not([hidden])');
+const bell = () => document.querySelector<HTMLButtonElement>('#noticeBtn:not([hidden])');
+/** The band chip's menu as one submenu row (bands.ts registers it: it owns the band list). */
+let bandRow: (() => CtxItem | null) | undefined;
+export function objectBand(row: () => CtxItem | null) { bandRow = row }
 
-// The kladblok of the evening (kladblok.ts): during an evening its button sits
-// beside Samen on a phone; outside one it is an item under ⋯. Hooks, so this
-// file stays free of the kladblok's imports.
-let padToggle: (() => void) | undefined, padItem: (() => CtxItem | null) | undefined;
-let padShown = false, padOpen = false;
-export function setPadHooks(toggle: () => void, item: () => CtxItem | null) { padToggle = toggle; padItem = item }
-export function objectPad(shown: boolean, open: boolean) {
-  padShown = shown; padOpen = open;
-  document.querySelectorAll<HTMLButtonElement>('.objhead .objpad').forEach(paintPad);
+/** The top bar's controls the object header stands in for on a phone, for ⋯'s sheet. */
+function shellItems(): CtxItem[] {
+  const out: CtxItem[] = [];
+  const b = bell();
+  if (b) {
+    const n = b.querySelector('.nb')?.textContent?.trim();
+    out.push({ ...proxyItem(b, tr('shell.noticesLabel')), badge: n || undefined, action: 'objectNotices' });
+  }
+  const band = bandRow?.();
+  if (band) out.push({ ...band, action: 'objectBand' });
+  const s = search();
+  if (s) out.push({ ...proxyItem(s, tr('search.label')), action: 'objectSearch' });
+  return out;
 }
-function paintPad(b: HTMLButtonElement) {
-  b.hidden = !padShown;
-  b.setAttribute('aria-expanded', String(padOpen));
+
+/** The unread count on ⋯: the bell's number, or a dot for news in another band. */
+function paintUnread(more: HTMLButtonElement) {
+  const n = bell()?.querySelector('.nb')?.textContent?.trim() ?? '';
+  const elsewhere = !n && !!document.querySelector('#bandBtn .bdot');
+  let badge = more.querySelector<HTMLElement>('.objnb');
+  if (!n && !elsewhere) { badge?.remove(); more.setAttribute('aria-label', more.dataset.label ?? tr('rail.more')); return }
+  if (!badge) { badge = document.createElement('span'); badge.className = 'objnb'; badge.setAttribute('aria-hidden', 'true'); more.append(badge) }
+  badge.classList.toggle('dot', !n);
+  badge.textContent = n;
+  const base = more.dataset.label ?? tr('rail.more');
+  more.setAttribute('aria-label', n ? `${base} · ${tr('chatlabels.noticeCount', { n })}` : `${base} · ${uiText('uiBand.ongelezenInJeAndereBands')}`);
+}
+const paintAll = () => document.querySelectorAll<HTMLButtonElement>('.objhead .objmore').forEach(paintUnread);
+let watching = false;
+/** The bell and the band chip keep updating while the top bar is hidden: follow them. */
+function watchShell() {
+  const top = document.querySelector('header.top');
+  if (watching || !top) return;
+  watching = true;
+  new MutationObserver(paintAll).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 }
 
 export interface ObjectHead {
@@ -93,13 +121,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (!h) {
     h = document.createElement('header');
     h.className = 'objhead';
-    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><div class="objidentity"><h2 class="objtitle"></h2><span class="objoffline" role="status" data-i18n="shell.offline">${esc(tr('shell.offline'))}</span><button type="button" class="objsamen" hidden></button></div><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objpad" hidden aria-controls="pad"></button><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
+    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><div class="objidentity"><h2 class="objtitle"></h2><span class="objoffline" role="status" data-i18n="shell.offline">${esc(tr('shell.offline'))}</span><button type="button" class="objsamen" hidden></button></div><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
     host.prepend(h);
-    const pad = h.querySelector<HTMLButtonElement>('.objpad')!;
-    pad.innerHTML = icon('pad');
-    pad.setAttribute('aria-label', tr('pad.title'));
-    pad.onclick = () => padToggle?.();
-    paintPad(pad);
     const together = h.querySelector<HTMLButtonElement>('.objsamen')!;
     together.onclick = () => session?.run(together);
     paintSession(together);
@@ -117,13 +140,9 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     more.addEventListener('click', () => {
       const s = specs.get(h!);
       const items: CtxItem[] = [...(s?.more?.() ?? [])];
-      const pi = padItem?.();
-      if (pi) { if (items.length) items.push('-'); items.push(pi) }
-      const btn = search();
-      if (btn) {
-        if (items.length) items.push('-');
-        items.push({ ...proxyItem(btn, tr('search.label')), action: 'objectSearch' });
-      }
+      const shell = shellItems();
+      if (shell.length && items.length) items.push('-');
+      items.push(...shell);
       if (items.length) menu(more, items, s?.menuTitle ?? s?.moreLabel ?? tr('rail.more'), 'end', { sheet: true });
     });
   }
@@ -156,8 +175,10 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   }
   if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
-  more.hidden = !o.more && !search() && !padItem?.();
-  more.setAttribute('aria-label', o.moreLabel ?? tr('rail.more'));
+  more.hidden = !o.more && !shellItems().length;
+  more.dataset.label = o.moreLabel ?? tr('rail.more');
+  paintUnread(more);
+  watchShell();
   if (!listening) {
     listening = true;
     // One listener for every page: a scroll anywhere collapses the headers inside the area that scrolled.
@@ -195,15 +216,15 @@ const CSS = `
   body:has(.view.active .objhead) > header.top{display:none}
   .objhead{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;position:sticky;top:0;z-index:7;
     margin:0 0 8px;padding:calc(4px + var(--safe-t,0px)) 2px 4px;background:var(--bg);border-bottom:1px solid var(--line)}
-  .objhead:has(>.objtool:not([hidden])),.objhead:has(>.objpad:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
-  .objhead:has(>.objtool:not([hidden])):has(>.objpad:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px 44px}
-  .objhead .objpad[hidden]{display:none}
-  .objhead .objpad[aria-expanded=true]{background:var(--sel,var(--line))}
+  .objhead:has(>.objtool:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
   .objhead .objtool[aria-pressed=true]{background:var(--sel,var(--line))}
   .objhead .objtool[hidden]{display:none}
-  .objhead .objback,.objhead .objpad,.objhead .objtool,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
-  .objhead .objback .ic,.objhead .objpad .ic,.objhead .objtool .ic,.objhead .objmore .ic{width:22px;height:22px}
+  .objhead .objback,.objhead .objtool,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
+  .objhead .objback .ic,.objhead .objtool .ic,.objhead .objmore .ic{width:22px;height:22px}
   .objhead .objmore[hidden]{display:none}
+  .objhead .objmore{position:relative}
+  .objnb{position:absolute;top:4px;right:2px;min-width:17px;line-height:17px;border-radius:10px;padding:0 3px;background:var(--acc);color:#fff;font-size:11px;font-weight:600;text-align:center}
+  .objnb.dot{min-width:0;width:9px;height:9px;padding:0;top:9px;right:8px}
   .objt{min-width:0}
   .objrow{display:flex;align-items:center;gap:6px;min-width:0}
   .objidentity{flex:0 1 auto;min-width:0;position:relative}

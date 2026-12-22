@@ -14,7 +14,6 @@ import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice, returnToInvite } from './login.ts';
 import { onSigninState, drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
-import { padBeforeSignOut } from './kladblok.ts';
 import { pairRow, row } from './settingsui.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
@@ -176,8 +175,6 @@ async function generate(b: HTMLButtonElement) {
 
 async function signOut(b: HTMLButtonElement) {
   b.disabled = true;
-  // Kladblok lines still on this device: say so before they are left behind.
-  if (!(await padBeforeSignOut())) { b.disabled = false; return }
   await flushCollections();
   const result = await api('POST', '/api/logout');
   if (!result.ok && result.status !== 401) { b.disabled = false; toast(t('account.outFailed'), 6000, 'shake'); return }

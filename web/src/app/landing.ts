@@ -54,7 +54,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .ic{width:18px;height:18px;flex:none;vertical-align:-3px}
 .lnd .wrap{max-width:1120px;margin:0 auto;padding:0 32px}
 .lnd .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font:650 15.5px Inter,system-ui,sans-serif;text-decoration:none;color:var(--ink);cursor:pointer}
-.lnd .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.lnd .btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 .lnd .btn.sm{min-height:44px;padding:0 13px;font-size:14px;border-radius:10px}
 .lnd .mut{color:var(--mut)}
 .lnd .eyebrow{font:700 12.5px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--at);display:flex;gap:8px;align-items:center}
@@ -96,7 +96,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .float .k .ic{color:var(--at)}
 .lnd .yn{display:flex;gap:6px;margin-top:4px}
 .lnd .yn span{flex:1 0 auto;text-align:center;border:1px solid var(--line);border-radius:8px;padding:4px 0;font-weight:650;font-size:13px;white-space:nowrap}
-.lnd .yn span.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.lnd .yn span.on{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 /* two sides */
 .lnd .sides{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);margin-top:34px;align-items:stretch}
 .lnd .side{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--card);display:grid;gap:12px;align-content:start}
@@ -235,7 +235,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .chunk .sh{font:800 12.5px Archivo,sans-serif;margin-bottom:3px;display:flex;justify-content:space-between;gap:4px}
 .lnd .chunk .sh small{font:600 10px Inter,sans-serif;color:var(--mut)}
 .lnd .chunk .bar{height:6px;border-radius:3px;background:var(--mut);opacity:.3;margin:2px 0 5px}
-.lnd .chunk.next{opacity:.55}
+.lnd .chunk.next :is(.c,.sh){color:var(--mut)}.lnd .chunk.next .bar{opacity:.15}
 .lnd .pager{display:flex;gap:4px;justify-content:center;margin-top:2px}
 .lnd .pager i{width:6px;height:6px;border-radius:50%;background:var(--line)}
 .lnd .pager i.on{background:var(--at)}
@@ -252,7 +252,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .note .ic{width:14px;height:14px;margin-top:2px}
 .lnd .strip{display:flex;gap:2px;height:38px;position:relative}
 .lnd .strip span:not(.ph4){flex:var(--b);border-radius:5px;background:color-mix(in srgb,var(--c) 22%,var(--bg));font-size:11px;font-weight:700;padding:0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;display:flex;align-items:center}
-.lnd .strip span.on{background:var(--c);color:#fff}
+.lnd .strip span.on{background:color-mix(in srgb,var(--c) 75%,var(--ink));color:var(--paper)}
 .lnd .strip .ph4{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);pointer-events:none}
 .lnd .times{display:flex;gap:2px;font-size:10.5px;color:var(--mut);font-variant-numeric:tabular-nums}
 .lnd .times span{flex:var(--b);min-width:0;overflow:hidden}
@@ -276,7 +276,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .setl div:last-child{border-bottom:0}
 .lnd .setl div .ic{color:var(--ok);width:15px;height:15px}
 .lnd .setl em{font-style:normal;color:var(--mut);font-size:12px;margin-left:auto;font-variant-numeric:tabular-nums}
-.lnd .setl .rec2{opacity:.45}
+.lnd .setl .rec2{color:var(--mut)}.lnd .setl .rec2 .ic{opacity:.45}
 .lnd .offbar{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:650;border-radius:10px;padding:7px 10px;background:color-mix(in srgb,var(--may) 18%,var(--bg));border:1px solid var(--may)}
 .lnd .offbar .ic{width:15px;height:15px}
 .lnd .hd{font:700 12.5px Inter,sans-serif;color:var(--mut);display:flex;gap:6px;align-items:center}
@@ -289,6 +289,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .rgrp{margin-top:30px}
 .lnd .rgrp h3{font:700 15px Inter,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:10px}
 .lnd .roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.lnd #lndOrgRole{display:contents}
 .lnd .role{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--card);display:grid;gap:8px;align-content:start;min-width:0}
 .lnd .role h4{font:750 17px Archivo,sans-serif;display:flex;gap:8px;align-items:center}
 .lnd .role h4 .ic{color:var(--at)}
@@ -313,7 +314,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .pin .t{font-size:11.5px;font-weight:750;text-transform:uppercase;letter-spacing:.04em}
 .lnd .pin .t.g{color:var(--at)}.lnd .pin .t.b{color:var(--sup)}
 .lnd .inv{display:flex;gap:10px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px}
-.lnd .inv .kan{margin-left:auto;background:var(--ok);color:#fff;border-radius:8px;padding:5px 12px;font-weight:700}
+.lnd .inv .kan{margin-left:auto;background:var(--ok-fill);color:#fff;border-radius:8px;padding:5px 12px;font-weight:700}
 .lnd .thr div{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13.5px}
 .lnd .thr div span{margin-left:auto;font-size:12px;color:var(--mut)}
 .lnd .both{display:flex;align-items:center;gap:8px;justify-content:center;padding:6px 0}
@@ -338,11 +339,17 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .chain .ar{color:var(--mut)}
 .lnd .chain small{color:var(--mut);font-size:13.5px}
 .lnd .doorsG{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.lnd .doorsG.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lnd .drgrp{margin-top:26px}
+.lnd .drgrp .lead{margin-top:6px}
+.lnd .drh{font-size:15px;color:var(--mut)}
+@media(max-width:1080px){.lnd .doorsG.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .lnd .dr{border:1px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start;background:var(--bg);min-width:0}
 .lnd .dr.first{border-color:var(--at);box-shadow:0 0 0 1px var(--at) inset}
 .lnd .dr h3{font-size:18px;display:flex;gap:10px;align-items:center}
 .lnd .dr h3 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--card);border:1px solid var(--line);font:800 13px Archivo,sans-serif;flex:none}
 .lnd .dr p{color:var(--mut);font-size:14.5px}
+.lnd .dr .house{display:block;margin-top:6px;color:var(--ink);font-weight:600}
 .lnd .dr .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .lnd .small2{margin-top:18px!important;font-size:14px;color:var(--mut);display:flex;gap:8px;align-items:flex-start;max-width:60em}
 .lnd .small2 .ic{margin-top:1px;color:var(--at)}
@@ -443,7 +450,7 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .scene{grid-template-columns:minmax(0,1fr)}
   .lnd .sc,.lnd .sc.w3{grid-column:auto;padding:16px}
   .lnd .not{grid-template-columns:minmax(0,1fr)}.lnd .not ul{grid-template-columns:minmax(0,1fr)}
-  .lnd .doorsG{grid-template-columns:minmax(0,1fr);gap:10px}
+  .lnd .doorsG,.lnd .doorsG.four{grid-template-columns:minmax(0,1fr);gap:10px}
   .lnd .prom{grid-template-columns:1fr 1fr;gap:8px}
   .lnd .prom>:first-child{grid-column:1/-1}
   .lnd .pr b{font-size:14px}.lnd .pr span{font-size:12.5px}
@@ -797,7 +804,7 @@ function roles() {
   </div></div>
   <div class="rgrp"><h3>${t('landing.rgAround')}</h3><div class="roles">
     ${role('crew', t('landing.rCrewH'), t('landing.rCrewP'), t('landing.rCrewD'))}
-    ${role('cup', t('landing.rOrgH'), t('landing.rOrgP'), t('landing.d4Btn'), '/avond')}
+    <div id="lndOrgRole">${role('cup', t('landing.rOrgH'), t('landing.rOrgP'), t('landing.d4Btn'), '/avond')}</div>
     ${role('book', t('landing.rPupH'), t('landing.rPupP'), t('landing.rPupD'))}
     ${role('server', t('landing.rAdmH'), t('landing.rAdmP'), t('landing.selfHost'), '#lnd-zelf')}
   </div></div>
@@ -828,27 +835,36 @@ function scene() {
     <li>${I('off')} ${t('landing.not1')}</li><li>${I('off')} ${t('landing.not2')}</li><li>${I('off')} ${t('landing.not3')}</li><li>${I('off')} ${t('landing.not4')}</li>
   </ul></div>
   <div class="gigs" id="lndGigs" hidden><h3>${icon('calendar')} ${t('landing.gigsH')}</h3><ul id="lndGigList"></ul></div>
-  <p class="pub">${icon('eye')} ${t('landing.pubLine')} <a class="btn sm" href="/uitagenda" id="lndUit">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/grepen" id="lndGrepen">${I('guitar')} ${t('landing.grepBtn')}</a></p>
+  <p class="pub">${icon('eye')} ${t('landing.pubLine')} <a class="btn sm" href="/uitagenda" id="lndUit">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/luisteren" id="lndListen" hidden>${icon('listen')} ${t('landing.listenBtn')}</a><a class="btn sm" href="/grepen" id="lndGrepen">${I('guitar')} ${t('landing.grepBtn')}</a></p>
 </div></section>`;
 }
 
 // ---------- erbij komen ----------
-const door = (n: number, h: string, p: string, act: string, first = false) => `<div class="dr${first ? ' first' : ''}" id="lnd-door-${n}"><h3><span class="n">${n}</span>${h}</h3><p>${p}</p>${act ? `<div class="acts">${act}</div>` : ''}</div>`;
+const door = (n: number, h: string, p: string, act: string, first = false, id: number | string = n) => `<div class="dr${first ? ' first' : ''}" id="lnd-door-${id}"><h3><span class="n">${n}</span>${h}</h3><p>${p}</p>${act ? `<div class="acts">${act}</div>` : ''}</div>`;
 function erbij() {
   return `<section class="s" id="lnd-erbij" aria-labelledby="lnd-erbij-h"><div class="wrap">
   <span class="eyebrow">${t('landing.navErbij')}</span>
   <h2 id="lnd-erbij-h">${t('landing.erH')}</h2>
+  <div class="drgrp" data-doors="account">
+  <h3 class="drh">${t('landing.erAccH')}</h3>
   <p class="lead">${t('landing.erLead')} <span id="lndOpErbij" hidden></span></p>
   <div class="chain" role="img" aria-label="${esc(t('landing.chainNote'))}">${face('Noor')}<span class="ar">${I('arrow')}</span>${face('Bram')}<span class="ar">${I('arrow')}</span>${face('Femke')}<small aria-hidden="true">${t('landing.chainNote')}</small></div>
-  <div class="doorsG">
+  <div class="doorsG four">
     ${door(1, t('landing.d1H'), t('landing.d1P'), `<button class="btn sm pri" data-login>${icon('key')} ${t('landing.d1Btn')}</button>`, true)}
-    ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`)}
-    ${door(3, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`)}
-    ${door(4, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`)}
-    ${door(5, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`)}
-    ${door(6, t('landing.d6H'), t('landing.d6P'), `<a class="btn sm" href="#lnd-zelf" id="lndSelf">${I('server')} ${t('landing.selfHost')}</a>`)}
+    ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`, false, 2)}
+    ${door(3, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`, false, 3)}
+    ${door(4, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`, false, 5)}
   </div>
   <p class="small2">${I('shield')} <span>${t('landing.erSmall')}</span></p>
+  </div>
+  <div class="drgrp" data-doors="free">
+  <h3 class="drh">${t('landing.erFreeH')}</h3>
+  <div class="doorsG">
+    ${door(5, t('landing.d7H'), `${t('landing.d7P')}<span class="house" id="lndHouse" hidden></span>`, `<a class="btn sm" href="/uitagenda" id="lndFanAgenda">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/luisteren" id="lndFanListen" hidden>${icon('listen')} ${t('landing.listenBtn')}</a>`, false, 'fan')}
+    ${door(6, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`, false, 4)}
+    ${door(7, t('landing.d6H'), t('landing.d6P'), `<a class="btn sm" href="#lnd-zelf" id="lndSelf">${I('server')} ${t('landing.selfHost')}</a>`, false, 6)}
+  </div>
+  </div>
 </div></section>`;
 }
 
@@ -999,12 +1015,27 @@ async function facts() {
     const el = document.getElementById(id);
     if (el) { el.textContent = key === 'landing.footOp' ? t('landing.footOp', { name }) : t('landing.erOp', { name }); el.hidden = false }
   }
+  // Without a Bemiddelaar the organiser's door leads to the bands themselves (E59).
+  if (about?.mediator === false) {
+    const org = document.getElementById('lndOrgRole'), d4 = document.getElementById('lnd-door-4');
+    if (org) org.innerHTML = role('cup', t('landing.rOrgH'), t('door.landingRole'), t('door.landingBtn'), '/avond');
+    if (d4) { d4.querySelector('p')!.textContent = t('door.landingDoor'); d4.querySelector('a')!.innerHTML = `${I('cup')} ${esc(t('door.landingBtn'))}` }
+  }
   const req = document.getElementById('lndAanvraag'), shut = document.getElementById('lndAanvraagDicht');
   if (req && shut && form) { req.hidden = !form.open; shut.hidden = !!form.open }
   const musician = document.getElementById('lndErbij');
   if (musician && form) musician.hidden = !form.open;
   const uitLink = document.getElementById('lndUit');
   if (uitLink && uit && uit.on === false) uitLink.hidden = true;
+  // The fan door (and the line under the Scene): the public pages that are on, and the place's name.
+  const pub = about?.public as { name?: string; intro?: string; agenda?: boolean; listen?: boolean } | undefined;
+  const fanAgenda = document.getElementById('lndFanAgenda');
+  if (fanAgenda && pub && !pub.agenda) fanAgenda.hidden = true;
+  for (const id of ['lndFanListen', 'lndListen']) { const a = document.getElementById(id); if (a) a.hidden = !pub?.listen }
+  const fanDoor = document.getElementById('lnd-door-fan');
+  if (fanDoor && pub && !pub.agenda && !pub.listen) fanDoor.hidden = true; // nothing public on this server
+  const house = document.getElementById('lndHouse');
+  if (house && pub?.name) { house.textContent = pub.intro ? `${pub.name}: ${pub.intro}` : pub.name; house.hidden = false }
   const evs: UitEvent[] = uit?.on ? uit.events ?? [] : [];
   const box = document.getElementById('lndGigs'), list = document.getElementById('lndGigList');
   if (!box || !list) return;

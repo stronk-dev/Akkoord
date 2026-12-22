@@ -144,6 +144,7 @@ try {
   check(await L.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Top Kees, je speelt mee!')`, 10000), 'Lars lands in the 1-on-1 with his message', await L.ev(`return location.pathname`));
   const link = await L.until(`return document.querySelector('#trialInvite[open] #trialResult input')?.value`);
   check(link && link.includes('/i/'), 'picking also prepared the date invitation for private delivery');
+  check(await L.ev(`return document.querySelector('#trialInvite[open] #trialCare')?.textContent.includes('alleen voor Kees')`), 'the date invitation is personal: only for Kees, works once (DESIGN §6.1)');
   await L.ev(`document.querySelector('#trialInvite')?.close()`);
   check(sql(`SELECT state FROM invaller_requests WHERE kind='invaller'`) === 'found', 'the request closed (found)');
   check(JSON.stringify((await call(K, 'GET', '/api/gesprekken')).j ?? '').includes('Lars · De Wolven'), 'Kees: the 1-on-1 is under his Gesprekken');
@@ -162,7 +163,7 @@ try {
   await shots(L, 'jamcall', '#scCall');
   await L.ev(`document.querySelector('#scCall [data-sc=call][data-inst=drums]').click()`);
   check(await toast(L, /Oproep verstuurd: drums/), 'Oproep sent');
-  check(await L.until(`return !!document.querySelector('#scCall button[disabled]')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
+  check(await L.until(`return !!document.querySelector('#scCall button[aria-disabled=true][data-tip]:not([disabled])')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
   await D.go('/scene');
   check(await D.until(`const q=document.querySelector('#ivQs .ivq');return q&&q.textContent.includes('Jam-oproep')&&q.querySelector('h3').textContent.startsWith('Speel je mee')&&q.textContent.includes('Eén nummer per keer.')`), 'Dirk: the jam card, with the house rules');
   await shots(D, 'jamquestion', '#ivQuestions');
@@ -206,13 +207,14 @@ try {
   await L.ev(`document.querySelector('${post}').click()`);
   check(await L.until(`const p=document.querySelector('#pkPost');return location.pathname.includes('/scene/prikbord/')&&p?.textContent.includes('Invaller gezocht')&&!p.textContent.includes('Het Hok')`), 'one tap opens the Gezocht without the private venue');
 
-  // Accept the first, paid offer using the ordinary number check.
-  const pending = await call(K, 'POST', '/api/join', {token: link.split('/i/')[1], name:'Kees', age16:true});
-  const requests = (await call(L, 'GET', '/api/requests')).j;
-  const req = requests?.find(q => q.check === pending.j?.check);
-  check(pending.status===202 && req?.id, 'the private date link still needs the number check');
-  check((await call(L, 'POST', '/api/requests/'+req.id, {approve:true})).status===204 &&
-    (await call(K, 'POST', '/api/claim', pending.j)).status===200, 'the invited account joins after approval');
+  // Accept the first, paid offer: the personal date link admits Kees at once (DESIGN §6.1, E16),
+  // no request and no number check; the band's lids may still refuse for 24 hours.
+  const info = (await call(K, 'GET', '/api/invites/'+link.split('/i/')[1])).j;
+  check(info?.for === 'Kees' && info?.approval === false, 'the date link is personal for Kees', info);
+  const joinedK = await call(K, 'POST', '/api/join', {token: link.split('/i/')[1], name:'Kees', age16:true});
+  check(joinedK.status===200 && !(await call(L, 'GET', '/api/requests')).j?.length, 'the invited account is in at once, nothing waits for a number check', joinedK.status);
+  check(((await call(L, 'GET', '/api/personal-joins')).j ?? []).some(j => j.name==='Kees' && j.for==='Kees' && j.tier==='invaller'), 'Lars sees Kees under Net binnen, with Toch weigeren');
+  check((await call(K, 'POST', '/api/join', {token: link.split('/i/')[1], name:'Kees', age16:true})).status===404, 'the personal link is spent after one use');
   await L.go(`/band/pot?gage=${ev.id}&jaar=${DAY.slice(0,4)}`);
   check(await L.until(`const f=document.querySelector('#potForm'), field=[...(f?.querySelectorAll('[data-fee]')??[])].find(el=>el.value==='125,50');
     return f?.elements.event.value==='${ev.id}'&&f?.elements.split.value==='fixed'&&field?.closest('li').textContent.includes('Kees')

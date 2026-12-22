@@ -125,6 +125,9 @@ try {
   await a.click('#mkPublic button');
   check(await find(a, '#mkChannel a[href^="/muzikant/"]'), 'musician page is public');
   const url = await a.ev(`return document.querySelector('#mkChannel a[href^="/muzikant/"]').getAttribute('href')`);
+  // E28: without a video service (or nothing public live) the page has no Live block.
+  const fresh = await (await fetch(BASE + url)).text();
+  check(!fresh.includes('/kijken/') && !/class="live"|id="eerderlive"/.test(fresh), 'no Live block on a musician page with nothing public to watch');
   // A raw GET misses the band's link rewriting on pointerdown and focus.
   const point=await a.ev(`const link=document.querySelector('#mkChannel a[href^="/muzikant/"]');
     link.scrollIntoView({block:'center',behavior:'instant'});link.focus({preventScroll:true});
@@ -167,6 +170,8 @@ try {
   const focused = () => a.until(`return location.pathname.endsWith('/ik/opnames') && location.hash==='#release-${rid}' &&
     document.activeElement===document.querySelector('${row}') && document.activeElement.textContent.includes('Golfslag')`);
   check(await focused(), 'the new release receives focus');
+  // E17: no listen count on Ik until one real listen counts once per person.
+  check(await a.ev(`return !/afgespeeld|gedownload|beluisterd|luisterbeurt|deze week/i.test(document.querySelector('${row}').innerText)`), 'Ik → Mijn opnames shows the release without a play count', await a.ev(`return document.querySelector('${row}').innerText`));
   const scene = '[data-listen=eigen] [data-release="'+rid+'"]';
   for (const w of [390,1440]) {
     await a.size(w,w===390?844:900);
@@ -203,7 +208,7 @@ try {
   check(await focused(),'legacy recording link now finds the release');
   await a.click('#releases a[href*="/ik/muzikantkaart"]');
   check(await find(a,'#mkChannel .knopen') && await find(a,'#mkReleases') && !await a.ev(`return !!document.querySelector('#mkChannel [data-edit]')`),'the card has the announcement and a shortcut, without a second editor');
-  check((await a.text('#mkNumbers')).includes('1 volger'), 'only the owner gets private totals');
+  check((await a.text('#mkNumbers')).includes('1 volger') && !/afgespeeld|gedownload|deze week/i.test(await a.text('#mkNumbers')), 'only the owner gets private totals: the follower total, no play count', await a.text('#mkNumbers'));
   await a.type('#mkCompose textarea', 'Wie komt er oefenen?');
   await a.click('#mkCompose [name=replies]');
   await a.click('#mkCompose button');
@@ -242,6 +247,44 @@ try {
     if(path===release)check(body.includes('Wie werkte mee')&&body.includes('Joris de Vries · mix'),'a public guest credit has no account requirement');
     check(response.ok && body.includes('Golfslag') && !/woensdag|Privébestand|Wie komt er oefenen|Ik kom ook|volgers?|beluisterd|<script src/i.test(body) && (path===release ? body.includes('id="listen"')&&!body.includes('<textarea') : !body.includes('<script')), 'guest only sees public material on ' + path);
   }
+  // Vraag deze muzikant (E59): an organiser without an account asks from the public page; only the
+  // musician reads it, from the bell to Ik → Muzikantkaart, and removes it; switched off, the form is gone.
+  const plain = async (p, path) => { await p.send('Page.bringToFront'); await p.send('Page.navigate', { url: BASE + path }); await sleep(300); await p.until(`return document.readyState==='complete'`) };
+  const org = await page(BASE);
+  for (const w of [390, 1440]) {
+    await org.size(w, w === 390 ? 844 : 900);
+    await plain(org, url);
+    check(await org.ev(`const a=document.getElementById('askJump'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<=innerHeight&&a.textContent.includes('Vraag deze muzikant')`), `${w}: Vraag deze muzikant above the fold on the public page`);
+    check(await org.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${w}: the page with the form has no horizontal scroll`);
+    if (shots) { await org.ev(`document.getElementById('vraag').scrollIntoView()`); await org.shot(`${shots}/muzikantpagina-vraag-${w}.png`) }
+  }
+  await org.ev(`document.getElementById('askJump').click()`);
+  check(await org.until(`return location.hash==='#vraag'&&!!document.querySelector('#askForm textarea')`), 'one tap: the question form');
+  await org.ev(`const f=document.getElementById('askForm');f.elements.name.value='Olga Organisator';f.elements.contact.value='06 2222 3333';f.elements.period.value='zaterdag 14 maart';f.elements.body.value='Speel je een uurtje solo op ons buurtfeest?'`);
+  await sleep(4500); // the form's minimum age, as for Vraag het de band
+  await org.ev(`document.getElementById('askForm').requestSubmit()`);
+  check(await org.until(`return !!document.getElementById('askSent')`, 10000) && !(await org.ev(`return document.body.innerText.includes('2222 3333')`)), 'Verstuurd, without the visitor’s number on the page', await org.ev(`return document.getElementById('askErr')?.textContent`));
+  const bell = await a.ev(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='scene-vraag')`);
+  check(bell && bell.page === '/ik/muzikantkaart#mkVragen' && !JSON.stringify(bell).includes('Olga'), 'the musician’s bell: a question came in, nobody named', bell);
+  check(!(await b.ev(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='scene-vraag')`)) && (await b.ev(`return (await (await fetch('/api/me/muzikantkaart/vragen')).json()).questions.length`)) === 0, 'a bandmate sees nothing of it');
+  for (const w of [390, 1440]) {
+    await a.size(w, w === 390 ? 844 : 900);
+    await a.go('/ik/muzikantkaart#mkVragen');
+    check(await a.until(`const li=document.querySelector('#mkVragen [data-question]');return !!li&&li.textContent.includes('Olga Organisator')&&li.textContent.includes('zaterdag 14 maart')&&!!li.querySelector('a[href^="tel:"]')`, 10000), `${w}: Vragen via je pagina shows the question with a way to call back`);
+    check(await a.ev(`const v=document.getElementById('vIk'),s=document.getElementById('mkVragen').getBoundingClientRect();return v.scrollWidth<=v.clientWidth+1&&s.top<innerHeight`), `${w}: the questions are in view and fit`);
+    if (shots) await a.shot(`${shots}/muzikantpagina-vragen-${w}.png`);
+  }
+  await a.click('#mkVragen [data-q-remove]');
+  check(await a.until(`return !!document.getElementById('mkVragenNone')`) && !(await a.ev(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='scene-vraag')`)), 'Weghalen: the question and its notice are gone');
+  await a.click('#mkPublic summary');
+  check(await find(a, '#mkPublic [name=ask]:checked'), 'Vraag deze muzikant is on by default, with its own switch');
+  await a.click('#mkPublic [name=ask]');
+  await a.click('#mkPublic button');
+  check(await a.until(`return (await (await fetch('/api/me/releases')).json()).settings.ask===false`), 'switched off');
+  await plain(org, url);
+  check(await org.ev(`return !document.getElementById('askForm')&&!document.getElementById('askJump')`), 'switched off: no form on the public page');
+  await a.ev(`await fetch('/api/me/muzikantkaart/public',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({on:true,ask:true})})`);
+
   await forms(a);
   await a.size(1440,900);
   await a.go('/ik/muzikantkaart');

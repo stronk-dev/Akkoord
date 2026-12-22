@@ -367,7 +367,7 @@ function topHtml() {
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
       ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
-      <div class="rsRecActions">${may('beheer')?`<button type="button" class="sm" data-release-start aria-label="${uiAttribute('rs.start')}" data-tip="${uiAttribute('rs.start')}">${icon('send')}<span>${uiText('rs.start')}</span></button>`:''}<button class="pri fullonly" id="rNew" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
+      <div class="rsRecActions">${may('beheer')?`<button type="button" class="sm" data-release-start aria-label="${uiAttribute('rs.start')}" data-tip="${uiAttribute('rs.start')}">${icon('send')}<span>${uiText('rs.start')}</span></button>`:''}<button class="pri fullonly" id="rNew" data-tour="takes" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">${filtersHtml()}</div>`;
 }
@@ -1129,7 +1129,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
 .rl-top #rlFiltBtn{min-height:36px}
 .rl-night .rl-cover:not(:has(img)){display:none}
 .rl-night .rl-cover.big:has(img){justify-self:start;width:min(180px,100%)}
-.rl-fb b{color:var(--acc)}
+.rl-fb b{color:var(--accent-text)}
 .rl-filters{display:none;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}.rlib.rl-fopen .rl-filters{display:flex}
 .rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
 .rl-sheet-h{display:none}

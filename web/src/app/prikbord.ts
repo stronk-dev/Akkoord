@@ -19,7 +19,7 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting } from './core.ts';
+import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician } from './core.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
@@ -114,7 +114,7 @@ const CSS = `
 a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
 .pkcard.closed{opacity:.72}
 .pktop{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap}
-.pkkind{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--k)}
+.pkkind{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:color-mix(in srgb,var(--k) 70%,var(--ink))}
 .pktitle{font-family:Archivo,Inter,sans-serif;font-weight:700;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
 .pkby{font-size:13px;color:var(--mut)}
 .pkby a{color:inherit}
@@ -764,9 +764,12 @@ export async function ledenPrikbord(el: HTMLElement) {
     <div class="row">${may('beheer') ? `<a class="btn pri" href="/scene/prikbord/nieuw?soort=gezocht" id="bGezocht">${icon('plus')} ${uiText('uiScene.gezochtPlaatsen')}</a>` : ''}<a class="btn" href="/scene/prikbord">${icon('flag')} ${uiText('firstchannel.goBoard')}</a></div>`;
 }
 
-/** Ik → Muzikantkaart: "Beschikbaar op het prikbord". */
-export async function cardPrikbord(el: HTMLElement) {
+/** Ik → Muzikantkaart: "Beschikbaar op het prikbord". cardOn: the card as saved
+ *  now (app.me.musician may still be catching up after the save). */
+export async function cardPrikbord(el: HTMLElement, cardOn = false) {
   css();
+  // The Prikbord is for musicians (tiers.go musicianRoutes): aanhang reach it once their card is on.
+  if (tier() === 'aanhang' && !musician() && !cardOn) { el.hidden = true; return }
   const r = await api<Post[]>('GET', '/api/prikbord/mine', undefined, true);
   if (!r.ok) { el.hidden = true; return }
   const mine = r.j.filter(p => !p.band && p.kind === 'beschikbaar');

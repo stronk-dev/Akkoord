@@ -28,6 +28,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t } from './i18n.ts';
 import { $, esc, api, app, owner, musician, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
@@ -36,6 +37,7 @@ import { mountConv, type Msg } from './conv.ts';
 import { PLEIN_KINDS, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
 import type { Region } from './regions.ts';
 import { reportItem } from './report.ts';
+import { showReports } from './pleinreports.ts';
 import { verb } from './touch.ts';
 
 export interface Plein {
@@ -44,6 +46,7 @@ export interface Plein {
   muted?: boolean; joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
   last_at?: number; last_by?: string; last_body?: string; // activity: never a count; the preview only once joined
   orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string; offer_mine?: boolean;
+  reports?: number; // open reports for this moderator (moderators only)
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
 interface ForumItem { id: number; plein: number; title: string; at: number; by: string; reply: boolean }
@@ -91,7 +94,10 @@ export function markPleinTab() {
 }
 
 const muteButton = (p: Plein) => `<button class="sm" data-pa="join" data-id="${p.id}" data-on="${p.muted ? 1 : 0}">${p.muted ? uiText('context.unmute') : uiText('context.mute')}</button>`;
-const mods = (p: Plein) => p.kind==='cafe' ? 'beheer' : p.moderators.map(m => hat(m.name, m.band)).join(', ');
+// The Café: beheer, with the moderators an admin chose (pleinreports.go).
+const mods = (p: Plein) => p.kind==='cafe'
+  ? (p.moderators.length ? t('modr.cafeWith', {names: p.moderators.map(m => hat(m.name, m.band)).join(', ')}) : t('modr.cafeAdmin'))
+  : p.moderators.map(m => hat(m.name, m.band)).join(', ');
 const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.orphan ? `<b>${uiText('uiOverleg.geenModerator')}</b>` : `moderatie: ${esc(mods(p))}`}${p.slow ? ` · langzame modus: ${esc(slowLabel(p.slow))}` : ''}${p.state === 'gesloten' ? ` ${uiText('uiOverleg.geslotenAlleenLezen')}` : ''}`;
 /** The plein's state above the conversation: no moderator (for everyone), a
  *  hand-over offered to you, or one you offered. */
@@ -247,13 +253,23 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       <a href="/ik#week" id="plDigest">${uiText('uiOverleg.naarMijnWeekoverzicht')}</a>
       ${joined.length ? `<section id="plJoined"><h3>${uiText('uiOverleg.jouwPleinen')}</h3><ul class="tkcards">${joined.map(card).join('')}</ul></section>` : ''}
       ${rest.length ? `<section id="plOthers">${joined.length ? `<h3>${uiText('uiOverleg.allePleinen')}</h3>` : ''}${byKind(rest).map(([g, ps]) => `<h4 class="plkind">${esc(g)}</h4><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('')}</section>` : ''}
-      ${d.pleinen.length ? '' : `<p>${uiText('uiOverleg.nogGeenPleinenDeBeheerder')}</p>`}
+      ${d.pleinen.some(p => p.kind !== 'cafe') ? '' : firstStep('plFirst', uiText('firstStep.pleinenTitle'), app.me?.admin ? uiText('firstStep.pleinenAdmin') : uiText('firstStep.pleinenText'), [
+        ...(app.me?.admin ? [{ href: '/beheer?tab=moderatie&view=pleinen', label: uiText('firstStep.toStarter'), icon: 'globe' as const, primary: true }] : []),
+        { data: 'propose', label: uiText('firstStep.propose'), icon: 'plus', primary: !app.me?.admin }])}
       ${proposeHtml(d)}
       <p class="small" id="plRustLink">${icon('bell')} ${uiText('uiOverleg.rustEnWeekoverzicht')} <a href="/ik/instellingen#plRustH">${t('rail.ik')} → ${t('menu.settings')} → ${t('set.gMeldingen')}</a>.</p>
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
   const root = $('plAll');
   root.onclick = async e => {
+    // The first-day block's *Stel een plein voor*: unfold the one proposal form, ready to type.
+    if ((e.target as HTMLElement).closest('[data-first=propose]')) {
+      const box = $<HTMLDetailsElement>('plProposeBox');
+      box.open = true;
+      box.scrollIntoView({ block: 'center' });
+      box.querySelector<HTMLInputElement>('[name=title]')!.focus();
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pa]');
     if (!b) return;
     if (b.dataset.pa === 'join') await join(+b.dataset.id!, b.dataset.on === '1', () => showPleinen(main, onSide));
@@ -324,7 +340,8 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
         ${p.kind==='cafe' ? muteButton(p) : `<button class="sm${p.joined ? ' on' : ''}" data-pa="join" data-on="${p.joined ? 0 : 1}" aria-pressed="${!!p.joined}">${icon(p.joined ? 'check' : 'plus')}<span class="lbl"> ${p.joined ? 'Meegedaan' : uiText('invite.go')}</span></button>`}
         ${p.moderator ? `<label class="sm plslow" data-tip="${uiAttribute('uiOverleg.langzameModusZoLangWacht')}">${icon('repeat')}<span class="lbl"> ${uiText('livechat.slow')}</span>
           <select data-pa="slow" aria-label="${uiAttribute('uiOverleg.langzameModus')}">${SLOW.map(([s, l]) => `<option value="${s}"${s === p.slow ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-          <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> ${uiText('uiOverleg.beheerlogboek')}</span></button>` : ''}
+          <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> ${uiText('uiOverleg.beheerlogboek')}</span></button>
+          <button class="sm${p.reports ? ' on' : ''}" data-pa="reports" id="plReportsBtn" aria-label="${esc(t('modr.button'))}${p.reports ? ' ' + p.reports : ''}">${icon('flag')}<span class="lbl"> ${t('modr.button')}</span>${p.reports ? ` <b class="plcount">${p.reports}</b>` : ''}</button>` : ''}
         ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="${uiAttribute('uiOverleg.naamEnOmschrijvingVanDit')}">${icon('pencil')}<span class="lbl"> ${uiText('firstchannel.edit')}</span></button>` : ''}
         ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> ${uiText('livechat.moderators')}</span></button>` : ''}
         ${p.kind!=='cafe' && (p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="${esc(t('terms.plein'))}" aria-label="${esc(t('terms.plein'))}">${icon('share')}<span class="lbl"> ${t('terms.plein')}</span></button>` : ''}
@@ -353,6 +370,8 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
     void updateList();
     setupActions(p, main, onSide);
     $('plPublicLog').onclick = () => showReaderLog(p);
+    // From the bell (destinations.ts): the reports waiting for this moderator.
+    if (p.moderator && location.hash === '#meldingen') void showReports(p, refreshReports);
   }
   mountDiscussion(p, topic);
 }
@@ -366,6 +385,7 @@ function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
     if (!b || b.tagName === 'SELECT') return;
     if (b.dataset.pa === 'join') await join(p.id, b.dataset.on === '1', again);
     if (b.dataset.pa === 'log') showLog(p);
+    if (b.dataset.pa === 'reports') void showReports(p, refreshReports);
     if (b.dataset.pa === 'mods') showMods(p, again);
     if (b.dataset.pa === 'edit') showEdit(p, again);
     if (b.dataset.pa === 'handover') showHandover(p, again);
@@ -441,7 +461,7 @@ function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
     items.push('-');
   }
   items.push({ label: uiText('uiOverleg.logboekVanHetPlein'), icon: 'list', run: () => showReaderLog(p) });
-  if (t.question) items.push(reportItem('message', t.question, { label: `${uiText('uiOverleg.eersteBerichtVan')} ` + t.title }));
+  if (t.question) items.push(reportItem('message', t.question, { label: `${uiText('uiOverleg.eersteBerichtVan')} ` + t.title, plein: true }));
   menu(btn, items, uiText('daypanel.topic'), 'end');
 }
 
@@ -491,7 +511,7 @@ async function showReaderLog(p: Plein) {
   if (!r.ok) { list.innerHTML = `<li>${uiText('firstday.load')}</li>`; return }
   list.innerHTML = r.j.map(e => {
     const subject = e.topic ? `<a href="/scene/onderwerp/${e.topic}">${uiText('uiOverleg.onderwerp')}${e.topic}</a> ` : '';
-    const action = e.action === 'slow' ? 'Langzame modus' : e.action === 'verborgen' ? 'Bericht verborgen' : e.action === 'teruggezet' ? 'Bericht teruggezet' : e.action;
+    const action = e.action === 'slow' ? uiText('uiOverleg.langzameModus') : e.action === 'verborgen' ? 'Bericht verborgen' : e.action === 'teruggezet' ? 'Bericht teruggezet' : e.action;
     const reason = e.action === 'slow' ? slowLabel(Number(e.reason)) : e.reason;
     return `<li><div>${subject}${esc(action)}${reason ? ` · ${esc(reason)}` : ''}
       <div class="small">${esc(e.actor || uiText('firstday.admin'))} · ${esc(new Date(e.at).toLocaleString(locale()))}</div></div></li>`;
@@ -646,10 +666,21 @@ function refreshOpen() {
   if (!p || !h || !info) return;
   h.textContent = p.title;
   info.innerHTML = infoLine(p);
+  reportCount();
   void updateList?.();
   const st = document.getElementById('plState');
   if (st) { const html = stateHtml(p); st.innerHTML = html; st.hidden = !html }
   document.title = `${p.title} · Pleinen · Akkoord`;
+}
+/** After a moderator answered a report: the open count on the Meldingen button follows. */
+async function refreshReports() { if (await loadPleinen()) reportCount() }
+function reportCount() {
+  const p = data?.pleinen.find(x => x.id === openPlein), btn = document.getElementById('plReportsBtn');
+  if (!p || !btn) return;
+  btn.classList.toggle('on', !!p.reports);
+  btn.setAttribute('aria-label', t('modr.button') + (p.reports ? ' ' + p.reports : ''));
+  btn.querySelector('.plcount')?.remove();
+  if (p.reports) btn.insertAdjacentHTML('beforeend', ` <b class="plcount">${p.reports}</b>`);
 }
 /** Keep the dots and the list current: a plein changed, or a message came in a joined plein. */
 export function initPleinen(onChange: () => void) {

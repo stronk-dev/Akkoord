@@ -24,7 +24,9 @@ export const NOTIFY_KINDS: [string, string, string][] = uiTable(() => ([
   ['talk', uiText('uiIk.berichtenAanJou'), uiText('uiIk.eenBerichtInEenGesprek')],
   ['mededeling', uiText('uiIk.mededelingenVanJeBand'), uiText('uiIk.eenBandlidWilDatIedereen')],
   ['requests', uiText('uiIk.invalverzoekenEnBeschikbaarheidsvragen'), uiText('uiIk.ookLiedjesOpJeLeerlijst')],
-  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), ''],
+  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), uiText('uiIk.ookAlsJeBandLiveGaat')],
+  // A date ask, Kun je? (E13, band leader 22 Dec 2026: on by default), with Kan and Kan niet in the notice.
+  ['datum', uiText('uiIk.kunJeOpEenDatum'), uiText('uiIk.eenNieuweRepetitieOfAfspraak')],
   ['reminders', uiText('uiIk.herinneringenVanJeBand'), uiText('uiIk.alsJeNogNietHebt')],
   ['wbw', uiText('ik.tabWbw'), uiText('uiIk.eenUitgaveMetJouErin')],
   ['volgen', uiText('uiIk.nieuwVanWieJeVolgt'), uiText('uiIk.eenBandOfMuzikantDie')],
@@ -36,19 +38,25 @@ export const shownKinds = () => NOTIFY_KINDS.filter(k => k[0] !== 'beheer' || !!
 const visible = (ks: string[]) => ks.filter(k => k !== 'beheer' || !!app.me?.admin);
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
 
-interface Pref { on: boolean; kinds: string[]; ann?: boolean }
-interface Alert { lang?: string; kind: string; title: string; body: string; path: string; tag: string }
+interface Pref { on: boolean; kinds: string[]; ann?: boolean; dq?: boolean }
+/** answer: a date ask's own Kan and Kan niet (E13); the service worker (sw.js) gives the answer. */
+interface AlertAnswer { api: string; day: string; part: string; actions: Array<{ action: string; title: string }>; done: Record<string, string>; other: string }
+interface Alert { lang?: string; kind: string; title: string; body: string; path: string; tag: string; answer?: AlertAnswer }
 interface PushInfo { push: boolean; paused?: boolean; key: string; subscribed: boolean; kinds: string[] }
 
 const KEY = 'akkoord.notify';
 /** What a device starts with: everything but reminders and follows (off until chosen); Serverpunten count only for an admin. */
 export const DEVICE_DEFAULT = NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders' && k !== 'volgen');
+const OLD_DEFAULT = ['talk', 'mededeling', 'requests', 'events', 'wbw'];
 export const pref = (): Pref => {
   const p = load<Partial<Pref>>(KEY, {});
   // Mededelingen (20 Dec 2026) came after many devices chose their kinds:
   // on once for them too, like for a new device; a later "off" stays off.
-  const kinds = Array.isArray(p.kinds) ? (p.ann || p.kinds.includes('mededeling') ? p.kinds : [...p.kinds, 'mededeling']) : DEVICE_DEFAULT.slice();
-  return { on: !!p.on, kinds, ann: true };
+  let kinds = Array.isArray(p.kinds) ? (p.ann || p.kinds.includes('mededeling') ? p.kinds : [...p.kinds, 'mededeling']) : DEVICE_DEFAULT.slice();
+  // Datumvragen (22 Dec 2026, E13): on for a device still at the old default;
+  // a device whose kinds were chosen by hand keeps its choice.
+  if (Array.isArray(p.kinds) && !p.dq && !kinds.includes('datum') && OLD_DEFAULT.every(k => kinds.includes(k)) && kinds.filter(k => k !== 'beheer').length === OLD_DEFAULT.length) kinds = [...kinds, 'datum'];
+  return { on: !!p.on, kinds, ann: true, dq: true };
 };
 const setPref = (p: Pref) => store(KEY, p);
 
@@ -153,7 +161,7 @@ export async function forgetDevice() {
 
 // ---------- local notifications while a page is open ----------
 const shown = new Set<string>();
-let primed = false, checking = false, resume = 0;
+let primed = false, checking = false, again = false, resume = 0;
 
 /** The page you are looking at: no notification for it. */
 function lookingAt(path: string) {
@@ -175,7 +183,10 @@ export function openPath(path: string) {
 async function show(a: Alert) {
   const opts = { body: a.body, tag: a.tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', data: { path: a.path }, lang: a.lang || 'nl' } as NotificationOptions;
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/').catch(() => undefined) : undefined;
-  if (reg) { try { await reg.showNotification(a.title, opts); return } catch { /* fall back */ } }
+  // A date ask answers from the notification itself, as the pushed one does (sw.js answerFromNotice).
+  const ans = a.answer;
+  const asked = ans ? { ...opts, data: { path: a.path, answer: { api: ans.api, day: ans.day, part: ans.part, done: ans.done, other: ans.other } }, actions: ans.actions } as NotificationOptions : opts;
+  if (reg) { try { await reg.showNotification(a.title, asked); return } catch { /* fall back */ } }
   try {
     const n = new Notification(a.title, opts);
     n.onclick = () => { focus(); openPath(a.path); n.close() };
@@ -183,7 +194,9 @@ async function show(a: Alert) {
 }
 
 async function check() {
-  if (!active() || checking) return;
+  if (!active()) return;
+  // A notice that arrives while the list is on its way is checked right after (two new dates in a row).
+  if (checking) { again = true; return }
   checking = true;
   try {
     const r = await api<Array<{ id: number; read: boolean; alert?: Alert; quiet_ms?: number }>>('GET', '/api/notices', undefined, true);
@@ -194,13 +207,18 @@ async function check() {
     if (wait && primed) resume = window.setTimeout(check, wait + 100);
     for (const n of r.j) {
       const a = n.alert;
-      if (!a || shown.has(a.tag) || (primed && wait)) continue;
-      shown.add(a.tag);
+      // Once per notice: a run of new dates (askbundle.go) shares one tag, so each new date replaces the notification as the run grows.
+      const key = 'n' + n.id;
+      if (!a || shown.has(key) || (primed && wait)) continue;
+      shown.add(key);
       if (!primed || n.read || !kinds.includes(a.kind) || lookingAt(a.path)) continue;
       show(a);
     }
     primed = true;
-  } finally { checking = false }
+  } finally {
+    checking = false;
+    if (again) { again = false; void check() }
+  }
 }
 
 export function initNotify() {
@@ -246,14 +264,15 @@ export function notifyHtml(): string {
 // (this device: open tab and push share one choice; e-mail per account),
 // with "Zoals standaard" on top. The bell itself always lists everything.
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
-const short: Record<string, string> = uiTable(() => ({ talk: 'vermeldingen', mededeling: 'mededelingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: uiText('uiIk.wieBetaaldeWat'), volgen: 'volgen', beheer: 'serverpunten' }));
+// The two kinds the device column leaves out by default, in the reader's language.
+const short = { get reminders() { return uiText('set.ntReminders') }, get volgen() { return uiText('set.ntFollow') } };
 
 /** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
 export function gridSummary(): string {
   if (!app.me) return '';
   const p = pref(), m = mailColumn();
   const dev = !supported() ? uiText('uiIk.apparaatKanNiet') : p.on && permission() === 'granted' ? `${uiText('set.deviceTag')} ${visible(p.kinds).length}` : uiText('uiIk.ditApparaatUit');
-  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `e-mail ${visible(m.kinds).length}`;
+  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `${uiText('tune.mail')} ${visible(m.kinds).length}`;
   return [dev, mail].filter(Boolean).join(' · ');
 }
 
@@ -266,8 +285,8 @@ export function notifyGridHtml(): string {
     : devOn ? `<span class="small">${uiText('uiBeheer.aan')}</span>`
     : `<span class="small">${uiText('uiShell.uit')}</span> <button type="button" class="sm" data-ntgo>${uiText('uiIk.aanzetten')}</button>`;
   const mailHead = !m ? '' : m.verified ? `<span class="small ntaddr" title="${esc(m.address)}">${esc(m.address)}</span>` : `<a class="small" href="/ik/account#aMail">${uiText('uiIk.adresToevoegen')}</a>`;
-  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ja</span>`
-    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : 'per e-mail'}">${uiText('uiIk.herstel')}</button>`;
+  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ${uiText('common.yes').toLowerCase()}</span>`
+    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : uiText('set.mailRow').toLowerCase()}">${uiText('uiIk.herstel')}</button>`;
   const cell = (attr: string, k: string, l: string, on: boolean, can: boolean, where: string) =>
     `<td><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></td>`;
   return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
@@ -275,7 +294,7 @@ export function notifyGridHtml(): string {
     <tbody><tr class="ntdef"><th scope="row" class="ntk">${uiText('uiIk.zoalsStandaard')}<span class="small">${uiText('uiIk.apparaatAllesBehalve')} ${short.reminders} ${uiText('uiBeheer.en')} ${short.volgen}.${m ? ` ${uiText('uiIk.eMailVerplaatstEnVragen')}` : ''}</span></th>
       <td>${std('device', sameSet(visible(p.kinds), visible(DEVICE_DEFAULT)), supported())}</td>${m ? `<td>${std('mail', sameSet(visible(m.kinds), MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
     ${shownKinds().map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
-      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
+      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, uiText('set.mailRow').toLowerCase()) : ''}</tr>`).join('')}</tbody></table>
     <p class="small ntfoot">${icon('bell')} ${uiText('uiIk.deBelInAkkoordToont')} ${devOn ? '' : uiText('uiIk.ditApparaatStaatUitJe')}</p>`;
 }
 

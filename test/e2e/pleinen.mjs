@@ -11,6 +11,8 @@
 // A contributor can accept a transfer and an admin can reassign it. A musician
 // without a band proposes a plein. A gig card (K13) follows the
 // uitagenda's rules: only a bevestigd gig marked Openbaar (J38), the region not the address, "Gaat niet door" once geschrapt.
+// A report about a plein reaches its moderator through the bell, with the guide pinned on top and
+// never the reporter; the admin chooses the Café's moderators (E63).
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { sceneAction, sceneResult } from './scene-check.mjs';
 import { execFileSync } from 'node:child_process';
@@ -43,6 +45,35 @@ try {
   cli('grant', '-account', id);
   // Established musicians: a new account's probation (trust.mjs) refuses proposing a plein.
   for (const n of ['Sanne', 'Kees']) cli('trust', '-account', /^(\d+)\s/m.exec(cli('list', '-q', n).split('\n').slice(1).find(l => l.includes(n)) ?? '')?.[1], '-lift-probation');
+
+  // ---- the first day (P0-44): empty Scene screens point to the first action ----
+  await S.send('Page.bringToFront');
+  await S.go('/scene/pleinen');
+  check(await S.until(`const f=document.getElementById('plFirst');return f&&/Nog geen pleinen naast het Café/.test(f.textContent)&&!/De beheerder zet de eerste klaar/.test(document.getElementById('plAll').textContent)`), 'first day: Pleinen says only the Café is there and why', await S.ev(`return document.getElementById('plAll')?.innerText`));
+  await sceneAction(S, 'first-propose', '#plFirst [data-first=propose]');
+  check(await S.until(`return document.getElementById('plProposeBox')?.open&&document.activeElement===document.querySelector('#plPropose [name=title]')`), 'first day: Stel een plein voor opens the proposal form, ready to type');
+  await S.go('/scene/muzikanten');
+  check(await S.until(`return !!document.querySelector('#mkFirst a[href="/ik/muzikantkaart"]')&&!!document.querySelector('#mkFirst a[href="/ik/uitnodigen"]')`), 'first day: the Gids without cards offers Zet je kaart aan and an invitation', await S.ev(`return document.getElementById('tMuz')?.innerText`));
+  await sceneAction(S, 'first-card', '#mkFirst a[href="/ik/muzikantkaart"]');
+  check(await S.until(`return location.pathname.endsWith('/ik/muzikantkaart')`), 'first day: Zet je kaart aan opens the Muzikantkaart');
+  // The band gids on a server where no other band is listed: the block shows (E60 review).
+  // Set the fixture aside for the check (listings and the beheer badge), then put it back.
+  const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+  sql(`CREATE TABLE e60_profiles AS SELECT * FROM band_profiles; UPDATE band_profiles SET listed=0;
+    CREATE TABLE e60_badges AS SELECT * FROM band_badges WHERE key='beheer'; DELETE FROM band_badges WHERE key='beheer';`);
+  check(((await call(S, 'GET', '/api/directory')).j ?? []).length === 0, 'setup: no other band listed');
+  await S.go('/scene/bands');
+  check(await S.until(`const f=document.getElementById('dirFirst');return !!f&&/Nog geen andere bands/.test(f.textContent)&&!!f.querySelector('a[href="/ik/uitnodigen"]')`), 'first day: the band gids without bands shows the block with Nodig een muzikant uit', await S.ev(`return document.getElementById('tDir')?.innerText`));
+  await sceneAction(S, 'first-bands', '#dirFirst a[href="/ik/uitnodigen"]');
+  check(await S.until(`return location.pathname.endsWith('/ik/uitnodigen')`), 'first day: Nodig een muzikant uit opens the invitation');
+  // Another band listed: the gids shows it and the block goes away by itself.
+  sql(`INSERT INTO band_profiles(workspace_id,listed,updated_at) SELECT id,1,unixepoch() FROM workspaces WHERE slug='koperkapel' ON CONFLICT(workspace_id) DO UPDATE SET listed=1;`);
+  await S.go('/scene/bands');
+  check(await S.until(`return [...document.querySelectorAll('#tDir [data-band]')].some(li=>li.textContent.includes('Koperkapel'))&&!document.getElementById('dirFirst')`), 'the band gids with a band shows it, without the first-day block', await S.ev(`return document.getElementById('tDir')?.innerText`));
+  sql(`DELETE FROM band_profiles; INSERT INTO band_profiles SELECT * FROM e60_profiles; INSERT OR IGNORE INTO band_badges SELECT * FROM e60_badges; DROP TABLE e60_profiles; DROP TABLE e60_badges;`);
+  await A.send('Page.bringToFront');
+  await A.go('/scene/pleinen');
+  check(await A.until(`return !!document.querySelector('#plFirst a[href="/beheer?tab=moderatie&view=pleinen"]')`), 'first day: the admin is pointed to the starter set');
   await A.send('Page.bringToFront');
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`);
@@ -50,6 +81,8 @@ try {
   await A.click('[data-view=pleinen]');
   await A.until(`return !!document.getElementById('admPlein')`);
   check(await A.ev(`return !document.querySelector('#admPlein [name=aud]')&&!document.querySelector('[data-paud]')`), 'beheer: no "Voor wie" choice (the forum is for musicians only)');
+  check(await A.ev(`const s=document.getElementById('admStarter');return !!s&&s.open&&/Gitaar/.test(s.textContent)&&/Oefenruimtes/.test(s.textContent)&&!!s.querySelector('[name=owner]')`), 'first day: Beheer opens the starter set of instrument and topic pleinen', await A.ev(`return document.getElementById('admStarter')?.outerHTML??'none'`));
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 900); await A.ev(`document.getElementById('admStarter').scrollIntoView({block:'start'})`); await sleep(150); await A.shot(`${SHOTS}/pleinen-starter-${w}.png`) }
   const seed = async (title, kind, region = '') => {
     await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.requestSubmit()`);
     return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
@@ -517,6 +550,80 @@ try {
   check(await A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.textContent.includes('Samen zingen'))`), 'approved');
   const singing = (await pleinen(L)).find(p=>p.title==='Samen zingen');
   check(singing?.manager && singing.moderators[0]?.name==='Lotte' && !singing.moderators[0].band, 'the proposer manages the new plein in her own name', singing);
+
+  // ---- the starter set, later on: what is still missing opens in one tap, once ----
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=moderatie&view=pleinen');
+  check(await A.until(`const s=document.getElementById('admStarter');return !!s&&!s.open`), 'starter set: folded once pleinen exist');
+  await A.ev(`document.getElementById('admStarter').open=true`);
+  await A.click('#admStarterForm button');
+  check(await A.until(`return !document.getElementById('admStarter')&&[...document.querySelectorAll('#admPList [data-plein] h3')].some(h=>h.textContent.includes('Gitaar'))`), 'starter set: made in one tap, then the card is gone');
+  const made = await pleinen(A);
+  const named = t => made.filter(p => p.title === t);
+  check(named('Gitaar').length === 1 && named('Gitaar')[0].kind === 'instrument' && named('Toetsen').length === 1 && named("Oefenruimtes en studio's")[0]?.kind === 'onderwerp' && named('Opnemen en mixen').length === 1 && named('Gitaar')[0].moderators[0]?.name === 'Anna', 'starter set: instruments and topics, Anna first moderator', made.map(p => p.title + ':' + p.kind));
+  check((await call(A, 'POST', '/api/admin/pleinen/starter', { moderator: named('Gitaar')[0].moderators[0].id, pleinen: [{ title: 'gitaar', kind: 'instrument' }] })).j?.made?.length === 0, 'starter set: a second tap makes no duplicate');
+  await S.send('Page.bringToFront');
+  await S.go('/scene/pleinen');
+  check(await S.until(`return !document.getElementById('plFirst')&&[...document.querySelectorAll('#plAll h4.plkind')].some(h=>h.textContent==='Instrumenten')&&document.getElementById('plAll').textContent.includes('Gitaar')`), 'starter set: musicians see the instrument pleinen, and no first-day block');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 900); await A.go('/beheer?tab=moderatie&view=pleinen'); await A.until(`return !!document.getElementById('admPList')`); await A.shot(`${SHOTS}/pleinen-starter-done-${w}.png`) }
+  // ---- Moderation a place can delegate (E63): a report about Drummers reaches Kees, its
+  // moderator, not beheer's count; the guide is pinned on top; never who reported ----
+  await S.send('Page.bringToFront');
+  await S.size(1280, 900);
+  await S.go(`/scene/plein/${dr.id}`);
+  await post(S, 'Volg mijn kanaal voor gratis volgers');
+  const spamMsg = await msgOf(S, 'gratis volgers');
+  await L.send('Page.bringToFront');
+  await L.go(`/scene/plein/${dr.id}`);
+  await L.until(`return !!document.querySelector('#tConv [data-c="${spamMsg.id}"]')`);
+  await L.ev(`document.querySelector('#tConv [data-c="${spamMsg.id}"] [data-a=more]').click()`);
+  await L.until(`return [...document.querySelectorAll('.ctx [role=menuitem]')].some(b=>b.textContent.includes('Melden'))`);
+  await L.ev(`[...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.textContent.includes('Melden')).click()`);
+  check(await L.until(`return document.querySelector('#reportDlg form > p.small')?.textContent.includes('moderatoren van dit plein')`), 'Melden in a plein: the dialog says its moderators get it, and beheer');
+  await L.ev(`document.querySelector('#reportDlg [name=cat][value=spam]').checked=true;document.querySelector('#reportDlg textarea').value='Steeds dezelfde reclame'`);
+  await L.ev(`document.getElementById('reportSend').click()`);
+  check(await L.until(`return /moderatoren van dit plein kijken ernaar/.test(document.getElementById('toast')?.textContent??'')`), 'Melden in a plein: the toast says the moderators look at it');
+  // Kees's bell: the report waits for him; it opens the plein's Meldingen.
+  await K.send('Page.bringToFront');
+  await K.go('/scene/pleinen');
+  await K.until(`return !document.getElementById('noticeBtn')?.hidden`);
+  await K.click('#noticeBtn');
+  check(await K.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].some(b=>b.textContent.includes('Er wacht een melding in Drummers'))`, 15000), 'moderator: the bell says a report waits in Drummers', await K.ev(`return document.querySelector('#insp .ntl')?.textContent.slice(0,400)`));
+  await K.ev(`[...document.querySelectorAll('#insp .ntl [data-n]')].find(b=>b.textContent.includes('Er wacht een melding in Drummers')).click()`);
+  const panel = await K.until(`const r=document.getElementById('plReports'),g=document.querySelector('#insp [data-mod-guide]');return location.pathname.endsWith('/scene/plein/${dr.id}')&&r&&g&&r.querySelector('[data-plrep]')&&{guideFirst:g.compareDocumentPosition(r)===Node.DOCUMENT_POSITION_FOLLOWING,guide:g.textContent,text:document.getElementById('insp').textContent,count:document.querySelector('#plReportsBtn .plcount')?.textContent}`, 15000);
+  check(panel && panel.guideFirst && /Zo modereer je/.test(panel.guide) && /nooit wie er meldde/.test(panel.guide) && /bezwaar/.test(panel.guide) && /jonger dan 16/.test(panel.guide), 'moderator: the bell opens Meldingen with the short guide pinned on top', panel);
+  check(panel && /Over Sanne · De Wolven/.test(panel.text) && /gratis volgers/.test(panel.text) && /Steeds dezelfde reclame/.test(panel.text) && !/Lotte/.test(panel.text) && panel.count === '1', 'moderator: the report with what was sent along, never who reported; the button counts 1', panel);
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await K.size(w, h); await sleep(400); await K.shot(`${SHOTS}/e63-meldingen-${w}.png`) }
+  await K.size(1280, 900);
+  check((await call(K, 'GET', `/api/pleinen/${gear.id}/reports`)).status === 403, "moderator: another plein's reports stay closed");
+  check(!JSON.stringify((await call(K, 'GET', `/api/pleinen/${dr.id}/reports`)).j).includes('Lotte'), 'API: the moderator never gets the reporter');
+  await K.ev(`document.querySelector('#plReports [data-plrep] [data-rep-act=hide]').click()`);
+  check(await K.until(`return /Geef een reden/.test(document.querySelector('#plReports [data-plrep] [role=alert]')?.textContent??'')`), 'moderator: hiding asks a reason for the writer');
+  await K.ev(`const i=document.querySelector('#plReports [data-plrep] [data-why]');i.value='Geen reclame voor volgers';document.querySelector('#plReports [data-plrep] [data-rep-act=hide]').click()`);
+  check(await K.until(`return !!document.querySelector('#plReports .pldone [data-plrep][data-state=actioned]')&&!!document.querySelector('#plReports [data-reports-empty]')&&!document.querySelector('#plReportsBtn .plcount')`), 'moderator: handled, under Afgehandeld, the count gone');
+  await K.click('#plActs [data-pa=log]');
+  check(await K.until(`return /melding: verborgen/.test(document.getElementById('plLog')?.textContent??'')`), "moderator: the answer is in the plein's log");
+  await S.send('Page.bringToFront');
+  await S.go(`/scene/plein/${dr.id}`);
+  check(await S.until(`const m=document.querySelector('#tConv [data-c="${spamMsg.id}"]');return m&&m.textContent.includes('Verborgen door Kees: Geen reclame voor volgers')&&!!m.querySelector('[data-a=appeal]')`, 8000), 'author: sees the reason and may object, as with any hide');
+  // Beheer keeps seeing it, labelled with the plein; the moderators answered it.
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=moderatie&view=meldingen&category=all');
+  check(await A.until(`return [...document.querySelectorAll('#admReports [data-report-card]')].some(c=>c.textContent.includes('Drummers · de moderatoren handelen dit af')&&c.textContent.includes('Kees · moderator'))`, 15000), 'beheer: the report with its plein and who handled it', await A.ev(`return document.getElementById('admReports')?.textContent.slice(0,500)`));
+  // The Café: the admin chooses its moderators (here Kees); he moderates, he does not manage it.
+  await A.go('/beheer?tab=moderatie&view=pleinen');
+  check(await A.until(`const c=document.querySelector('[data-cafe] [data-cafe-mods]');return c&&/Nog niemand/.test(c.textContent)`), 'beheer: the Café card has its moderators, none yet');
+  await A.ev(`const f=document.querySelector('[data-cafe-mods]'),o=[...f.elements.add.options].find(o=>o.textContent==='Kees · Koperkapel');f.elements.add.value=o.value;f.requestSubmit()`);
+  check(await A.until(`return [...document.querySelectorAll('[data-cafe-mods] [name=m]:checked')].some(i=>i.closest('label').textContent.includes('Kees'))`), 'beheer: Kees moderates the Café');
+  if (SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(300); await A.ev(`document.querySelector('[data-cafe]').scrollIntoView({block:'start'})`); await A.shot(`${SHOTS}/e63-cafe-beheer-${w}.png`) }
+  await A.size(1280, 900);
+  await K.send('Page.bringToFront');
+  await K.go(`/scene/plein/${cafe.id}`);
+  check(await K.until(`return !!document.getElementById('plReportsBtn')&&!!document.querySelector('#plActs select[data-pa=slow]')&&!document.querySelector('#plActs [data-pa=mods]')&&!document.getElementById('plEdit')&&/beheer en Kees · Koperkapel/.test(document.getElementById('plInfo')?.textContent??'')`), 'Café moderator: Meldingen, slow mode and the log; no Moderatoren or Bewerken; the info line names beheer and Kees', await K.ev(`return document.getElementById('plInfo')?.textContent`));
+  await A.send('Page.bringToFront');
+  await A.ev(`const f=document.querySelector('[data-cafe-mods]');f.querySelectorAll('[name=m]').forEach(i=>i.checked=false);f.requestSubmit()`);
+  check(await A.until(`return /Nog niemand/.test(document.querySelector('[data-cafe-mods]')?.textContent??'')`), 'beheer: the Café back to beheer only (none is allowed)');
+  check((await call(K, 'GET', `/api/pleinen/${cafe.id}/reports`)).status === 403, 'a former Café moderator no longer sees its reports');
 
   // The host plays bass. Their own jam can still have an open bass spot,
   // but it must not look like a recommendation to join their own evening.

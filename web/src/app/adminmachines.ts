@@ -1,4 +1,4 @@
-import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Beheer → Machines (UX §4ac): one page, one model. A summary line says
 // what runs where and what is stored where; the overview lists each subject
 // against each machine; below it, every machine has the same card, Deze
@@ -14,18 +14,21 @@ import { icon } from './icons.ts';
 import { videoRow, videoCSS, bindVideo } from './adminvideo.ts';
 import { bytes } from './units.ts';
 import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
-  type OvMachine, type OvRow, type Overview } from './machinesview.ts';
+  poolClasses, poolHolds, type OvMachine, type OvRow, type Overview } from './machinesview.ts';
 import type { PlacementReport } from './adminworkers.ts';
 import { typical } from './adminruns.ts';
+import { binaryLine, dockerLine, folderOK, modelsLine, type InstallFrom } from './machineinstall.ts';
+import { mountReach, reachBinaryRoute, reachCSS, reachHTML, advertiseCSS, advertiseHTML, bindAdvertise } from './machinereach.ts';
+import { readyHTML, type Ready } from './machineready.ts';
 
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
-interface Pool { id:string; classes:string[]; path:string; free:number; total:number; ok:boolean; reason?:string }
+interface Pool { id:string; classes?:string[]|null; path:string; free:number; total:number; ok:boolean; reason?:string }
 interface Check { name:string; ok:boolean; reason?:string }
 interface Space { id:string; mount:string; fs:string; total:number; free:number; catalogue_limit_mib?:number; store_limit_mib?:number }
-interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
+interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] }; ready?:Ready }
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
-export const linkedCSS=`${videoCSS}
+export const linkedCSS=`${videoCSS}${reachCSS}${advertiseCSS}
 [data-move-steps]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 [data-move-steps] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
 [data-move-steps] p{margin:4px 0}
@@ -46,9 +49,27 @@ export const linkedCSS=`${videoCSS}
 #admStoragePlan details p{margin-block:6px}
 [data-storage-warning]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;border-left:3px solid var(--accent-text);padding-left:10px}
 #admStoragePlan [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+#admReplace form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#admReplace fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;display:grid;gap:2px}
+#admReplace fieldset label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+#admReplace fieldset input{flex:none;width:20px;height:20px;margin:0}
+#admReplace [data-replace-plan]{display:grid;gap:6px;border-block:1px solid var(--line);padding-block:10px}
+#admReplace [data-replace-plan]:empty{display:none}
+#admReplace p{margin:0}
+#admReplace [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+#admReplace button{min-height:44px}
+#admReplace .dlga{flex-wrap:wrap}
+[data-replace]{grid-column:1/-1;min-width:0;display:grid;gap:6px;overflow-wrap:anywhere}
+[data-replace] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
+[data-replace] p{margin:0}
+[data-replace][data-state=failed] [role=alert]{border-left:3px solid var(--accent-text);padding-left:10px}
+[data-replace] .admacts{display:flex;gap:8px;flex-wrap:wrap}
 
 #admMachines{display:grid;gap:14px;min-width:0}
 #admMachines h3,#admMachines h4{margin:0}
+#admMachines [data-repoint] p{margin:0 0 8px}#admMachines [data-repoint] p:last-child{margin:0}
+#admMachines .admrepointcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#admMachines .admrepointcmd code{overflow-wrap:anywhere;min-width:0;flex:1 1 16em}
 #admMachSummary{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:15px;line-height:1.5;text-wrap:pretty}
 #admMachSummary i{flex:none;width:10px;height:10px;border-radius:50%;background:#2e8540;margin-top:.45em}
 #admMachSummary[data-level=warn] i{background:var(--accent-text)}
@@ -110,6 +131,23 @@ export const linkedCSS=`${videoCSS}
 #admMachineDlg .route>div{display:flex;gap:8px;align-items:start}
 #admMachineDlg .route code{flex:1;min-width:0}
 #admMachineDlg [data-wait]{display:flex;gap:8px;align-items:center}
+.admready{display:grid;gap:6px;margin-block:10px;padding-top:10px;border-top:1px solid var(--line);min-width:0}
+.admready h5{margin:0;font-size:14px}
+.admready p{margin:0}
+.admready ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.admready li{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.admready .warn,.admready [data-wait]{color:var(--accent-text)}
+.admready code{overflow-wrap:anywhere;user-select:all}
+.admreadycopy{display:flex;gap:8px;align-items:start;min-width:0}
+.admreadycopy code{flex:1;min-width:0}
+.admreadycopy button{min-height:44px;min-width:44px}
+#admMachineDlg p code{display:inline;padding:1px 4px;user-select:text}
+#admMachineDlg fieldset[data-install]{border:0;margin:0;padding:0;display:grid;gap:6px;min-width:0}
+#admMachineDlg fieldset[data-install] p{margin:0}
+#admMachineDlg .chk{display:flex;gap:8px;align-items:center;min-height:44px}
+#admMachineDlg .chk input{flex:none}
+#admMachineDlg [data-other-routes]{display:grid;gap:10px}
+#admMachineDlg [data-other-routes] summary{cursor:pointer;min-height:44px;line-height:44px}
 @container admin (max-width:620px){
  #admOverview table{display:none}
  #admOverview ul{display:grid}
@@ -134,7 +172,7 @@ const reserves=[30,60,120,300,600,1800];
 /** What a machine says it can do, in words (the add dialog). */
 export function offerText(o:Offers) {
   const kinds=(o.processing?.kinds||[]).map(k=>kindLabels[k]||k);
-  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?uiText('journeyAdmin.workerCatFolder'):uiText('journeyAdmin.workerFolder')} ${uiText('uiBeheer.voor')} ${p.classes.map(c=>classLabels[c]||c).join(', ')}`+
+  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?uiText('journeyAdmin.workerCatFolder'):uiText('journeyAdmin.workerFolder')} ${uiText('uiBeheer.voor')} ${poolClasses(p).map(c=>classLabels[c]||c).join(', ')}`+
     (p.ok?` · ${freeOnDisk(p.free)}`:` · ${reasons[p.reason||'']||uiText('uiBeheer.nietBruikbaar')}`));
   const checks=(o.processing?.checks||[]).map(c=>`${checkLabels[c.name]||c.name} ${c.ok?uiText('journeyAdmin.workerWorks'):reasons[c.reason||'']||uiText('journeyAdmin.workerFailed')}`);
   return { make:kinds.length?`${uiText('uiBeheer.kanMaken')} `+kinds.join(', ')+(o.processing?.restricted?` (${uiText('journeyAdmin.workerRestricted')})`:''):uiText('uiBeheer.maaktNietsGeenWerkendeFfmpeg'),
@@ -203,7 +241,7 @@ function folderReason(m:OvMachine,r:OvRow,why:string) {
   if(m.builtin||r.why!=='no_folder')return esc(why);
   const kind=r.subject.slice(6),f=m.folders?.find(f=>f.class===kind);
   if(f)return esc(folderState[f.state]||uiText('journeyAdmin.workerChecking'));
-  if(m.offers?.pools?.some((p:Pool)=>p.classes.includes(kind)))return uiText('uiBeheer.deIngesteldeMapIsNiet');
+  if(poolHolds(m.offers?.pools,kind))return uiText('uiBeheer.deIngesteldeMapIsNiet');
   const reason=kind==='catalogue'?uiText('uiBeheer.nogGeenCatalogusmap'):uiText('uiBeheer.nogGeenOpslagmap');
   return m.offers?.spaces?.length?`${reason} <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="${uiAttribute('uiBeheer.mapKiezenVoor')} ${esc(folderLabel[kind])}">${uiText('uiBeheer.mapKiezen')}</button>`:reason;
 }
@@ -211,7 +249,7 @@ function folderReason(m:OvMachine,r:OvRow,why:string) {
 let grantIntro: string;
 localizeLabel(() => { grantIntro = `${uiText('uiBeheer.wilJeStraksHierZelf')} <code>SPACES=/srv</code>.` });
 function grantHelp(m:OvMachine,o:Offers){
-  if(m.builtin||o.spaces?.length||Object.keys(folderLabel).every(k=>o.pools?.some(p=>p.classes.includes(k))))return '';
+  if(m.builtin||o.spaces?.length||Object.keys(folderLabel).every(k=>poolHolds(o.pools,k)))return '';
   const host=/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(m.name)?m.name:'machine';
   return `<details data-grant><summary>${uiText('uiBeheer.schijfruimteVrijgeven')}</summary>
     <p class="small">${uiText('uiBeheer.geefOp')} ${esc(m.name)} ${uiText('uiBeheer.eerstEenSchijfVrijPas')}</p>
@@ -300,6 +338,60 @@ function holderOf(o:Overview, subject:string) {
   return o.machines.find(x=>!x.builtin&&x.state!=='revoked'&&x.duties?.includes(subject));
 }
 
+// Vervangen door (E68): the open or latest move of every duty from one
+// machine to another, as GET /api/admin/machines/overview gives it.
+interface ReplaceView { id:number; from:string; to:string; from_name:string; to_name:string; state:'copying'|'failed'|'done'|'stopped'|'cleaning'; reason?:string;
+  total:number; done:number; failed:number; missing:number; bytes:number; bytes_done:number; backups:number; backups_done:number;
+  phase?:'recordings'|'backups'|'catalogue'|'duties'; note?:string; waiting?:'from'|'to'; left?:{objects:number;bytes:number;catalogue?:boolean} }
+const replaceOf=(o:Overview)=>(o as Overview&{replace?:ReplaceView|null}).replace||null;
+const replaceOpen=(o:Overview)=>{const r=replaceOf(o);return !!r&&(r.state==='copying'||r.state==='failed'||r.state==='cleaning')};
+
+// The move's state on the old machine's card: before, during each step,
+// failing, stopped by the server, and done. Copies a stopped move left
+// show on the new machine's card (leftBlock).
+function replaceBlock(x:ReplaceView) {
+  const from=esc(x.from_name), to=esc(x.to_name);
+  const files=(n:number)=>tn('replace.files',n);
+  if(x.state==='copying'){
+    const wait=x.waiting?`<p>${uiText('replace.wait',{name:x.waiting==='from'?from:to})}</p>`:'';
+    const phase=x.phase||'recordings';
+    const bar=phase==='recordings'?`<progress max="${Math.max(1,x.total)}" value="${x.done}" aria-label="${uiAttribute('replace.progress')}"></progress>`
+      :phase==='backups'?`<progress max="${Math.max(1,x.backups)}" value="${x.backups_done}" aria-label="${uiAttribute('replace.progress')}"></progress>`
+      :`<progress aria-label="${uiAttribute('replace.progress')}"></progress>`;
+    const step=phase==='recordings'?uiText('replace.copying',{done:x.done,total:x.total,bytes:bytes(x.bytes_done),all:bytes(x.bytes)})
+      :phase==='backups'?uiText('replace.copyingBackups',{done:x.backups_done,total:x.backups})
+      :phase==='catalogue'?`${uiText('replace.building',{from,to})}${x.note?` ${uiText('replace.buildingNote',{what:esc(x.note)})}`:''}`
+      :uiText('replace.dutiesStep',{to});
+    return `<div class="small" data-replace data-state="copying" data-phase="${esc(phase)}" aria-live="polite">
+      <p><b>${uiText('replace.toTitle',{to})}</b></p>
+      ${bar}<p>${step}</p>${wait}
+      <div class="admacts"><button type="button" class="sm" data-replace-stop="${esc(x.from)}">${uiText('replace.stop')}</button></div></div>`;
+  }
+  if(x.state==='failed')return `<div class="small" data-replace data-state="failed">
+      <p><b>${uiText('replace.toTitle',{to})}</b></p>
+      <p role="alert">${tn('replace.failed',x.failed,{from})} ${uiText('replace.nothingChanged',{from})}</p>
+      <div class="admacts"><button type="button" class="sm pri" data-replace-retry="${esc(x.from)}">${uiText('replace.retry')}</button><button type="button" class="sm" data-replace-stop="${esc(x.from)}">${uiText('replace.stop')}</button></div></div>`;
+  if(x.state==='done')return `<div class="small" data-replace data-state="done">
+      <p>${uiText('replace.done',{to,files:files(x.done+x.backups_done),from})}${x.missing?` ${uiText('replace.lost',{n:x.missing,from})}`:''}</p>
+      <div class="admacts"><button type="button" class="sm" data-replace-retire="${esc(x.from)}">${uiText('replace.retire',{name:from})}</button></div></div>`;
+  if(x.state==='stopped'&&x.reason&&x.reason!=='cleaned')return `<div class="small" data-replace data-state="stopped"><p role="alert">${uiText(x.reason==='to_gone'?'replace.stoppedTo':'replace.stoppedFrom',{from,to})}</p></div>`;
+  return '';
+}
+
+// What a stopped move left on the new machine: kept for a later move,
+// with Kopieën opruimen.
+function leftBlock(x:ReplaceView) {
+  const to=esc(x.to_name), l=x.left;
+  if(!l)return '';
+  if(x.state==='cleaning')return `<div class="small" data-replace-left data-state="cleaning" aria-live="polite">
+      <p>${uiText('replace.cleaning',{to})}</p><progress aria-label="${uiAttribute('replace.cleaning',{to})}"></progress>
+      ${x.waiting?`<p>${uiText('replace.wait',{name:to})}</p>`:''}</div>`;
+  const what=[l.objects?tn('replace.left',l.objects,{bytes:bytes(l.bytes)}):'',l.catalogue?uiText('replace.leftCatalogue'):''].filter(Boolean).join(' · ');
+  return `<div class="small" data-replace-left data-state="stopped">
+      <p>${uiText('replace.leftOn',{to,what})} ${uiText('replace.leftKept',{to})}</p>
+      <div class="admacts"><button type="button" class="sm" data-replace-cleanup="${esc(x.to)}">${uiText('replace.cleanup')}</button></div></div>`;
+}
+
 const recModes:[string,string][]=uiTable(() => ([['none',uiText('uiBeheer.nietHier')],['copy',uiText('uiBeheer.kopieHier')],['only',uiText('uiBeheer.alleenHier')]]));
 const recHint:Record<string,string>=uiTable(() => ({
   none:uiText('uiBeheer.originelenStaanAlleenOpDeze'),
@@ -317,7 +409,8 @@ function storageWarning(o:Overview) {
 
 // Opnames on a machine with a store: one choice for the whole server.
 function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
-  const other=holderOf(o,'class:recordings');
+  const other=holderOf(o,'class:recordings'), move=replaceOf(o);
+  if(move&&(move.state==='copying'||move.state==='failed')&&move.to===m.id&&other?.id===move.from)return textRow(m,r,uiText('rail.opnames'),'',uiText('replace.incoming',{from:move.from_name}),{id:move.from,name:move.from_name,row:'class:recordings'});
   if(other&&other.id!==m.id)return textRow(m,r,uiText('rail.opnames'),'',`${other.name} ${uiText('uiBeheer.bewaartDeOpnamesAlEr')}`,{id:other.id,name:other.name,row:'class:recordings'});
   if(!r.can&&!r.held)return textRow(m,r,uiText('rail.opnames'),'',whyText(r.why,r.subject,m.name));
   const mode=r.held?r.mode||'none':'none', pick=mode==='returning'?'none':mode;
@@ -326,11 +419,11 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     :mode==='none'&&r.held&&r.cleanup?`${uiText('uiBeheer.allesStaatWeerOpDeze')} ${m.name}${uiText('uiBeheer.nog')} ${files(r.cleanup)}${uiText('uiBeheer.sporenWachtenDaar7Uur')}`:recHint[mode];
   return `<div class="admduty admrec" data-row="class:recordings" data-mode="${esc(mode)}">
     <span class="admdutyname"><span>${uiText('rail.opnames')}</span></span>
-    <div class="admseg" role="radiogroup" aria-label="${uiAttribute('uiBeheer.opnamesOp')} ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
+    <div class="admseg" role="radiogroup"${replaceOpen(o)?' hidden':''} aria-label="${uiAttribute('uiBeheer.opnamesOp')} ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
     ${storageWarning(o)}
     <div class="admrecnote"><p class="small" data-rec-note>${uiText('uiBeheer.inclusiefSporenEnFotoS')}${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
-      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">${uiText('uiBeheer.perBandAnders')}</button></div>
+      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">${uiText('uiBeheer.perBandAnders')}</button>${r.held&&(mode==='copy'||mode==='only')&&!replaceOpen(o)?`<button type="button" class="sm" data-rec-replace="${esc(m.id)}">${uiText('replace.button')}</button>`:''}</div>
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
 }
 
@@ -365,12 +458,14 @@ function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
     return textRow(m,r,label,'',uiText('uiBeheer.kiesDeOpslagVanVideo'),{id:'app',name:uiText('uiBeheer.dezeServer'),row:'class:video'});
   }
   if(!m.builtin&&r.subject==='class:recordings')return recordingsRow(m,r,o);
-  // Deze server's data rows say where it lives and link to the machine that has the setting.
+  // Deze server's data rows say where it lives and link to the machine that has the setting;
+  // its own backups go to a folder, set on the Back-up card.
   if(m.builtin&&['class:recordings','class:media','class:catalogue','class:backups'].includes(r.subject)){
     const holder=holderOf(o,r.subject==='class:media'?'class:recordings':r.subject);
     const row=textRow(m,r,label,esc(rowStatus(r,true)),whyText(r.why,r.subject,m.name),holder?{id:holder.id,name:holder.name,row:r.subject==='class:media'?'class:recordings':r.subject}:undefined);
     // The catalogue's place and moves sit with whoever serves it: here
     // while no machine has the duty.
+    if(r.subject==='class:backups')return row.replace(/<\/div>$/,`<p class="small"><a data-backup-folder-link href="/beheer?tab=bewaken&amp;focus=admBackup">${uiText('bfolder.machinesLink')}</a></p></div>`);
     return r.subject==='class:catalogue'&&!holder?row.replace(/<\/div>$/,'<div data-catwhere></div></div>'):row;
   }
   if(r.subject==='class:catalogue'&&!r.held){
@@ -426,6 +521,7 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
       <fieldset><legend>${uiText('uiOpnames.maken')}</legend>${make.length?make.map(r=>dutyRow(m,r,o)).join(''):`<p class="small">${esc(t.make)}.</p>`}</fieldset>
       ${bulk.length>1?`<button type="button" class="sm" data-all="${esc(m.id)}">${uiText('uiBeheer.allesWat')} ${esc(m.name)} ${uiText('uiBeheer.kan')}</button>`:''}
     </div>`}
+    ${moveBlocks(m,o)}
     <details data-details="${esc(m.id)}"><summary class="small">${uiText('uiOpnames.details')}</summary>
       <dl>${m.builtin?fact(uiText('firstday.version'),esc(m.version)):fact(uiText('firstday.version'),esc(m.version||uiText('uiBeheer.nietGemeld')))+fact(uiText('uiBeheer.laatsteContact'),esc(when(m.seen)))}
         ${!m.builtin&&t.host?fact('Machine',esc(t.host)):''}
@@ -437,11 +533,23 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
         ${m.allow_from&&m.state!=='revoked'?fact(uiText('journeyAdmin.workerAllowed'),esc(m.allow_from)):''}
         ${m.builtin?'':fact(uiText('journeyAdmin.workerLinked'),esc(date(m.created)+(m.created_by?` ${uiText('uiBeheer.codeVan')} `+m.created_by:'')))}
         ${typicals}</dl>
+      ${m.builtin||m.state==='revoked'?'':readyHTML(offers.ready,{stale:m.status==='unreachable'||m.status==='expired',image:o.image_parts||'ghcr.io/stronk-dev/akkoord-machine:parts',when,copyIcon:icon('copy')})}
       ${!m.builtin&&m.state==='active'?`<p class="small">${uiText('uiBeheer.mijnMachineInIk')} ${m.status_account?uiText('uiBeheer.account')+m.status_account:uiText('uiBeheer.nogNietGekoppeld')}</p>
         <button type="button" class="sm" data-machine-reader="${esc(m.id)}">${m.status_account?uiText('uiBeheer.eigenaarWijzigen'):uiText('uiBeheer.eigenaarKoppelen')}</button>`:''}
       ${extra(m,o)}</details>
-    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} ${uiText('uiBand.taken')}</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?uiText('journeyAdmin.workerResume'):uiText('learn.pause')}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">${uiText('uiBeheer.uitfaseren')}</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">${uiText('uiBeheer.toegangIntrekken')}</button>`}</div>`:''}
+    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} ${uiText('uiBand.taken')}</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?uiText('journeyAdmin.workerResume'):uiText('learn.pause')}</button>${m.duties?.length&&!replaceOpen(o)?`<button type="button" class="sm" data-machine-replace="${esc(m.id)}">${uiText('replace.button')}</button>`:''}<button type="button" class="sm" data-machine-retire="${esc(m.id)}">${uiText('uiBeheer.uitfaseren')}</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">${uiText('uiBeheer.toegangIntrekken')}</button>`}</div>`:''}
   </article>`;
+}
+
+// The move on this machine's card: the old machine shows its progress,
+// the new one what it takes over or what a stopped move left there.
+function moveBlocks(m:OvMachine, o:Overview) {
+  const x=replaceOf(o);
+  if(!x||m.builtin)return '';
+  if(x.from===m.id&&x.state!=='cleaning')return replaceBlock(x);
+  if(x.to===m.id&&(x.state==='stopped'||x.state==='cleaning'))return leftBlock(x);
+  if(x.to===m.id&&(x.state==='copying'||x.state==='failed'))return `<p class="small" data-replace-incoming>${uiText('replace.incomingAll',{from:esc(x.from_name)})}</p>`;
+  return '';
 }
 
 export interface PageHooks {
@@ -460,7 +568,7 @@ const dutyErr:Record<string,string>=uiTable(() => ({
   offline:uiText('uiBeheer.deMachineIsGepauzeerdOf'),
   stale:uiText('uiBeheer.deKeuzeIsIntussenGewijzigd'),  offer:uiText('uiBeheer.dieMachineBiedtDatNu'), storage:uiText('uiBeheer.opnamesOpEenMachineStaan'),
   held:uiText('uiBeheer.eenAndereMachineBewaartDit'), in_use:uiText('uiBeheer.erStaanNogOpnamesOp'), session:uiText('uiBeheer.deOpslagVeranderdeIntussenHerlaad'),
-  last:uiText('uiBeheer.niemandAndersDoetDitVink'), fixed:uiText('uiBeheer.ditBlijftAltijdOpDeze'), builtin:uiText('uiBeheer.dezeServerKanNietWeg') }));
+  last:uiText('uiBeheer.niemandAndersDoetDitVink'), fixed:uiText('uiBeheer.ditBlijftAltijdOpDeze'), builtin:uiText('uiBeheer.dezeServerKanNietWeg'), replacing:uiText('replace.busy') }));
 
 // The open state of details and the scroll position survive a redraw.
 function keepOpen(root:HTMLElement) {
@@ -474,6 +582,23 @@ function keepOpen(root:HTMLElement) {
   };
 }
 
+/** After a restore onto another host (or a new -machines-listen): the machines
+ * still dialling the old address and the one command that brings each here.
+ * Derived from their last contact: a machine leaves the list once it reached
+ * the new address, or when its access is taken away. */
+export function repointStrip(o:Pick<Overview,'repoint'|'listen'>):string {
+  const r=o.repoint;
+  if(!r||!r.waiting.length)return '';
+  const list=(xs:string[],type:'conjunction'|'disjunction'='conjunction')=>new Intl.ListFormat(locale(),{type}).format(xs);
+  const cmd=`akkoord machine repoint -state /var/lib/akkoord-machine -code ${r.code}`;
+  return `<div class="admworkerhint warn" data-repoint role="status">
+    <p><strong>${esc(uiText('repoint.title'))}</strong></p>
+    <p>${esc(uiText('repoint.lead',{to:list(o.listen),from:list(r.from,'disjunction'),names:list(r.waiting.map(m=>m.name))}))}</p>
+    <p>${esc(uiText('repoint.how'))}</p>
+    <p class="admrepointcmd"><code data-repoint-cmd>${esc(cmd)}</code> <button type="button" class="sm" data-repoint-copy>${icon('copy')} ${esc(uiText('repoint.copy'))}</button></p>
+    <p class="small">${esc(uiText('repoint.docker'))} ${esc(uiText('repoint.safe'))} ${esc(uiText('repoint.gone'))}</p></div>`;
+}
+
 /** Draws the Machines section from one snapshot; returns it, or null. */
 export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHooks, given?:Overview):Promise<Overview|null> {
   const r=given?{ok:true,j:given}:await adm<Overview>('GET','/api/admin/machines/overview');
@@ -485,10 +610,19 @@ export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHo
   const s=summaryText(o);
   summary.dataset.level=s.level;
   summary.querySelector('span')!.textContent=s.text;
-  root.querySelector<HTMLElement>('[data-listener]')!.innerHTML=o.listener==='off'
-    ?`<p class="small admworkerhint" data-machines-off>${uiText('uiBeheer.koppelenStaatUitZet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuw')}</p>`
+  // Redrawn only when it changed: the address being typed survives a poll.
+  const listener=root.querySelector<HTMLElement>('[data-listener]')!, lkey=JSON.stringify([o.listener,o.listen,o.bound,o.advertise,o.repoint]);
+  const relisten=listener.dataset.key!==lkey;
+  if(relisten){listener.dataset.key=lkey; listener.innerHTML=(o.listener==='off'
+    ?`<p class="small admworkerhint" data-machines-off>${uiText('uiBeheer.koppelenStaatUitAdres',{env:'<code>AKKOORD_MACHINES_LISTEN</code>',flag:'<code>-machines-listen</code>',addr:'<code>127.0.0.1:42090</code>'})}</p>`
     :o.listener==='failed'?`<p class="small admworkerhint warn" role="alert">${uiText('uiBeheer.deKoppelpoortKonNietOpen')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.enHetServerlog')}</p>`
-    :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>`;
+    :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>${advertiseHTML(o)}`)
+    +repointStrip(o);
+    bindAdvertise(listener,adm,async()=>{ await drawMachineCards(root,adm,hooks); hooks.changed() });
+    for(const b of listener.querySelectorAll<HTMLButtonElement>('[data-repoint-copy]'))b.onclick=async()=>{
+      toast(await copy(root.querySelector('[data-repoint-cmd]')?.textContent||'')?uiText('repoint.copied'):uiText('uiBeheer.kopierenLukteNietSelecteerDe'),2500);
+    };
+  }
   const live=o.machines.filter(m=>m.state!=='revoked'), gone=o.machines.filter(m=>m.state==='revoked');
   const ov=root.querySelector<HTMLDetailsElement>('#admOverview')!;
   const first=ov.hidden;
@@ -542,6 +676,9 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     const m=find(b.closest<HTMLElement>('[data-machine]')!.dataset.machine!);
     if(await chooseFolder(adm,m,b.dataset.folder||b.dataset.removeFolder!,!!b.dataset.removeFolder))await redraw();
   };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-copy-models]'))b.onclick=async()=>{
+    toast(await copy(b.parentElement!.querySelector('code')!.textContent||'')?uiText('firstday.copied'):uiText('uiBeheer.kopierenLukteNietSelecteerDe'),2500);
+  };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-copy-grant]'))b.onclick=async()=>{
     toast(await copy(b.closest('[data-grant]')!.querySelector('code')!.textContent||'')?uiText('firstday.copied'):'Selecteer en kopieer de opdracht.',2500);
   };
@@ -558,6 +695,30 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     await redraw();
   };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-bands]'))b.onclick=()=>void perBand(adm,o,find(b.dataset.recBands!),redraw);
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-replace]'))b.onclick=async()=>{if(await replaceMachine(adm,o,find(b.dataset.recReplace!)))await redraw()};
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-machine-replace]'))b.onclick=async()=>{if(await replaceMachine(adm,o,find(b.dataset.machineReplace!)))await redraw()};
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-cleanup]'))b.onclick=async()=>{
+    const x=replaceOf(o);if(!x)return;
+    if(!await modal({title:uiText('replace.cleanupTitle',{to:x.to_name}),note:esc(uiText('replace.cleanupNote',{to:x.to_name,from:x.from_name})),ok:uiText('replace.cleanup')}))return;
+    const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(x.to)}/replace/cleanup`);
+    toast(res.ok?uiText('replace.cleanupStarted',{to:x.to_name}):uiText('firstday.failedSave'),res.ok?3000:6000,res.ok?undefined:'shake');
+    await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-stop]'))b.onclick=async()=>{
+    const x=replaceOf(o);if(!x)return;
+    if(!await modal({title:uiText('replace.stopTitle',{to:x.to_name}),note:esc(uiText('replace.stopNote',{from:x.from_name,to:x.to_name})),ok:uiText('replace.stop')}))return;
+    const res=await adm('DELETE',`/api/admin/machines/${encodeURIComponent(x.from)}/replace`);
+    toast(res.ok?uiText('replace.stopped',{from:x.from_name}):uiText('firstday.failedSave'),res.ok?3000:6000,res.ok?undefined:'shake');
+    await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-retry]'))b.onclick=async()=>{
+    const x=replaceOf(o);if(!x)return;
+    b.disabled=true;
+    const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(x.from)}/replace/retry`);
+    toast(res.ok?uiText('replace.retrying',{from:x.from_name}):uiText('firstday.failedSave'),res.ok?3000:6000,res.ok?undefined:'shake');
+    await redraw();
+  };
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-retire]'))b.onclick=()=>root.querySelector<HTMLButtonElement>(`[data-machine-retire="${CSS.escape(b.dataset.replaceRetire!)}"]`)?.click();
   for(const box of root.querySelectorAll<HTMLElement>('[data-duties]'))for(const c of box.querySelectorAll<HTMLInputElement>('[data-duty]'))c.onchange=async()=>{
     const m=find(box.dataset.duties!), on=c.checked, subject=c.dataset.duty!;
     c.disabled=true;
@@ -609,8 +770,11 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
         subject==='job:parts'?uiText('uiBeheer.zonderAndereMachineWachtenDe'):uiText('uiBeheer.nieuweTakenGaanNaarEen');
       return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${blocked?` <button class="sm" value="${esc(subject)}">${uiText('uiBeheer.bekijkStap')}</button>`:''}</li>`;
     });
-    const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}<p>${left.length?uiText('uiBeheer.rondDeStappenEerstAf'):uiText('uiBeheer.erStaatNietsMeerOp')}</p>`,left.length?'':'Loskoppelen');
+    // Vervangen door… takes every duty at once, nothing back to this server.
+    const swap=steps.length&&!replaceOpen(o)?`<p class="small" data-retire-replace>${uiText('replace.orRetire')} <button class="sm" value="replace">${uiText('replace.button')}</button></p>`:'';
+    const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}${swap}<p>${left.length?uiText('uiBeheer.rondDeStappenEerstAf'):uiText('uiBeheer.erStaatNietsMeerOp')}</p>`,left.length?'':'Loskoppelen');
     if(action.startsWith('class:')){showCard(root,m.id,action);return}
+    if(action==='replace'){if(await replaceMachine(adm,o,m))await redraw();return}
     if(action!=='approve'||left.length)return;
     const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/retire`,{rev:m.rev});
     if(res.ok)toast(`${m.name} is uitgefaseerd.`);
@@ -631,7 +795,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   add.disabled=false;
   add.onclick=()=>{
     if(o.listener!=='on'){
-      void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`${uiText('uiLiedjes.zet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuwDaarnaKun')} <span data-grant-intro>`+grantIntro+'</span>',ok: uiText('uiIk.begrepen')});
+      void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`<span data-listen-help>${uiText('uiBeheer.koppelenStaatUitAdres',{env:'<code>AKKOORD_MACHINES_LISTEN</code>',flag:'<code>-machines-listen</code>',addr:'<code>127.0.0.1:42090</code>'})}</span> ${uiText('uiBeheer.daarnaKunJeToevoegen')} <span data-grant-intro>`+grantIntro+'</span>',ok: uiText('uiIk.begrepen')});
       return;
     }
     void addMachine(adm,async id=>{await redraw(); if(id)showCard(root,id)});
@@ -748,6 +912,75 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
   show({opener:back,dirty:()=>false});
 }
 
+interface ReplacePlan { objects:number; bytes:number; stored:number; audio:number; parts:number; media:number; cards:number; backups:number; backup_bytes:number;
+  from_name:string; to_name:string; free:number; backup_free:number; duties:string[]; take:string[]; back:string[];
+  catalogue?:{datasets:string[];need:number;free:number;rebuild:boolean}; blocked?:string; class?:string; plan?:string }
+const replaceBlocked:Record<string,string>=uiTable(() => ({
+  nothing:'replace.bNothing', same:'replace.bSame', open:'replace.bOpen', returning:'replace.bReturning', from_offline:'replace.bFromOffline',
+  to_offline:'replace.bToOffline', to_paused:'replace.bToPaused', to_offer:'replace.bToOffer', to_offer_backups:'replace.bToOfferBackups', to_offer_catalogue:'replace.bToOfferCatalogue',
+  to_space:'replace.bToSpace', to_space_backups:'replace.bToSpaceBackups', catalogue_moving:'replace.bCatalogue', storage:'replace.bStorage', stale:'replace.bStale' }));
+const blockedKey=(reason?:string,cls?:string)=>replaceBlocked[cls&&cls!=='recordings'&&replaceBlocked[`${reason}_${cls}`]?`${reason}_${cls}`:reason||'']||'replace.bStale';
+const datasetNames:Record<string,string>={musicbrainz:'MusicBrainz',chordonomicon:'Chordonomicon',choco:'ChoCo'};
+
+/** Vervangen door…: pick the machine that takes over every duty, see what
+ *  goes (files and room, sealed backups, the catalogue built anew, the
+ *  processing kinds), that this server stores nothing meanwhile, then
+ *  start. */
+async function replaceMachine(adm:Admin,o:Overview,m:OvMachine):Promise<boolean>{
+  const back=document.activeElement as HTMLElement|null;
+  const others=o.machines.filter(x=>!x.builtin&&x.state!=='revoked'&&x.id!==m.id);
+  // Each data class the old machine keeps needs a folder for it on the new one.
+  const classes=(m.duties||[]).filter(d=>d.startsWith('class:')).map(d=>d.slice(6));
+  const lacks=(x:OvMachine)=>classes.find(c=>!(x.offers?.pools||[]).some((p:Pool)=>p.ok&&p.classes.includes(c)));
+  const can=others.filter(x=>!lacks(x));
+  const cannot=others.filter(x=>!can.includes(x));
+  const {dialog:d,show}=formDialog('ask');
+  d.className='dlg';d.id='admReplace';d.setAttribute('aria-labelledby','admReplaceTitle');
+  const from=esc(m.name);
+  d.innerHTML=`<form method="dialog"><h2 id="admReplaceTitle">${icon('archive')}<span>${uiText('replace.title',{name:from})}</span></h2>
+    <p class="small">${uiText('replace.intro',{name:from})}</p>
+    ${can.length?`<fieldset><legend class="small">${uiText('replace.pick')}</legend>${can.map(x=>`<label><input type="radio" name="to" value="${esc(x.id)}"><span>${esc(x.name)}</span></label>`).join('')}</fieldset>`
+      :`<p data-replace-none>${uiText('replace.none',{name:from})}</p>`}
+    ${cannot.length?`<details><summary class="small">${tn('replace.cannot',cannot.length)}</summary>${cannot.map(x=>{const c=lacks(x)||'recordings', subject=`class:${c}`, r=x.rows.find(r=>r.subject===subject);return `<p class="small">${esc(x.name)} · ${whyText(r?.why,subject,x.name)}</p>`}).join('')}</details>`:''}
+    <div data-replace-plan aria-live="polite"></div>
+    <div class="dlga"><button type="button" data-cancel>${uiText('firstsub.cancel')}</button></div></form>`;
+  document.body.append(d);
+  const plan=d.querySelector<HTMLElement>('[data-replace-plan]')!, acts=d.querySelector<HTMLElement>('.dlga')!;
+  let token='', to='';
+  const list=(subjects:string[])=>esc(new Intl.ListFormat(locale(),{type:'conjunction'}).format(subjects.map(s=>rowTitle({subject:s},true).toLowerCase())));
+  const review=async(id:string)=>{
+    to=id;token='';acts.querySelector('.pri')?.remove();plan.innerHTML=`<p class="small">${uiText('adminMsg.waitCheck')}</p>`;
+    const r=await adm<ReplacePlan>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to:id,rev:m.rev,preview:true});
+    if(to!==id)return;
+    if(!r.ok){plan.innerHTML=`<p role="alert">${uiText('firstday.failedSave')}</p>`;return}
+    const p=r.j, name=esc(p.to_name), has=(d:string)=>p.duties.includes(d);
+    const rec=has('class:recordings')?`<p data-replace-sizes><b>${tn('replace.files',p.objects)} · ${bytes(p.bytes)}</b><br><span class="small">${uiText('replace.kinds',{a:p.audio,p:p.parts,m:p.media,c:p.cards})}</span></p>
+      <p class="small" data-replace-space>${uiText('replace.space',{name,free:bytes(p.free),need:bytes(p.stored)})}</p>`:'';
+    const bak=has('class:backups')?`<p class="small" data-replace-backups>${tn('replace.backups',p.backups,{bytes:bytes(p.backup_bytes)})} ${uiText('replace.backupsSealed',{to:name})}</p>`:'';
+    const c=p.catalogue;
+    const cat=c?`<p class="small" data-replace-catalogue>${c.rebuild?uiText('replace.catalogueRebuild',{to:name,from,list:esc(c.datasets.map(x=>datasetNames[x]||x).join(', ')),need:bytes(c.need),free:bytes(c.free)}):uiText('replace.catalogueDuty',{to:name})}</p>`:'';
+    const kinds=p.take.length||p.back.length?`<p class="small" data-replace-kinds>${p.take.length?uiText('replace.kindsTo',{to:name,list:list(p.take)}):''}${p.back.length?` ${uiText('replace.kindsBack',{to:name,list:list(p.back)})}`:''}</p>`:'';
+    plan.innerHTML=`${p.blocked?`<p role="alert">${uiText(blockedKey(p.blocked,p.class),{from,to:name})}</p>`:''}
+      ${rec}${bak}${cat}${kinds}
+      ${rec||bak?`<p class="small" data-replace-here>${uiText('replace.here',{from,to:name})}</p>`:''}
+      <p class="small" data-replace-then>${uiText('replace.then',{from,to:name})}${rec?` ${uiText('replace.meanwhile')}`:''}</p>`;
+    if(p.plan){token=p.plan;acts.insertAdjacentHTML('beforeend',`<button class="pri" value="approve">${uiText('replace.go')}</button>`)}
+  };
+  for(const i of d.querySelectorAll<HTMLInputElement>('input[name=to]'))i.onchange=()=>void review(i.value);
+  return new Promise(resolve=>{
+    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>{void surface.dismiss()};
+    d.onclose=async()=>{
+      d.remove();back?.focus?.({preventScroll:true});
+      if(d.returnValue!=='approve'||!token){resolve(false);return}
+      const res=await adm<{reason?:string;class?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to,rev:m.rev,plan:token});
+      if(!res.ok){toast(uiText(blockedKey(res.j?.reason,res.j?.class),{from:m.name,to:o.machines.find(x=>x.id===to)?.name||''}),8000,'shake');resolve(false);return}
+      toast(uiText('replace.started',{to:o.machines.find(x=>x.id===to)?.name||'',from:m.name}),4000,'nod');
+      resolve(true);
+    };
+    const surface=show({opener:back});
+  });
+}
+
 function machinePlan(title:string,html:string,ok:string,alt=''):Promise<string>{
   const {dialog:d,show}=formDialog('ask');
   d.id='admMachinePlan'; d.className='dlg';d.setAttribute('aria-labelledby','admMachinePlanTitle');
@@ -832,14 +1065,14 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     const make=form.querySelector<HTMLButtonElement>('[data-make]')!, err=form.querySelector<HTMLElement>('[data-error]')!;
     if(!name||make.disabled)return;
     make.disabled=true;
-    const r=await adm<{code:string;name:string;expires:number}>('POST','/api/admin/machines/codes',{name});
+    const r=await adm<InstallFrom&{expires:number}>('POST','/api/admin/machines/codes',{name});
     if(closed)return;
     if(!r.ok){
       make.disabled=false; err.hidden=false;
       err.textContent=(r.j as any)?.taken?uiText('uiBeheer.erIsAlEenGekoppelde'):(r.j as any)?.off?uiText('uiBeheer.koppelenStaatUitOpDeze'):r.status===400?uiText('uiBeheer.kiesEenNaamMetLetters'):uiText('uiBeheer.eenCodeMakenLukteNiet');
       return;
     }
-    const {code,name:n,expires}=r.j;
+    const {code,name:n,expires}=r.j, from:InstallFrom=r.j;
     const until=new Date(expires*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
     const route=(label:string,text:string,id:string)=>`<div class="route"><span class="small">${label}</span><div><code data-copy-text="${id}">${esc(text)}</code>
       <button type="button" class="sm" data-copy="${id}" aria-label="${esc(label)} kopiëren">${icon('copy')}</button></div></div>`;
@@ -848,12 +1081,47 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     form.innerHTML=`
       ${route(`${uiText('uiBeheer.koppelcodeEenKeerTeGebruiken')} ${until}`,code,'code')}
       <p class="small">${uiText('uiBeheer.installeerAkkoordOpDieMachine')}</p>
-      ${route(uiText('uiBeheer.vanafJeBeheerlaptopCheckout'),`make machine HOST=beheer@${n.replace(/\s+/g,'-')} CODE=${code}`,'make')}
-      ${route(uiText('uiBeheer.alGeinstalleerdZetDeCode'),`sudo sh -c 'echo ${code} > /etc/akkoord-machine/join && systemctl restart akkoord-machine'`,'join')}
+      <fieldset class="machinst" data-install>
+        <label class="dlgf"><span>${uiText('uiBeheer.machineMap')}</span><input name="folder" autocomplete="off" spellcheck="false" inputmode="url" placeholder="/srv/akkoord" maxlength="180"></label>
+        <p class="small" data-folder-hint>${uiText('uiBeheer.machineMapHint')}</p>
+        <p class="small warn" role="alert" data-folder-error hidden>${uiText('uiBeheer.machineMapFout')}</p>
+        <label class="chk"><input type="checkbox" name="gpu"> <span>${uiText('uiBeheer.machineGpu')}</span></label>
+        ${from.image_parts?`<label class="chk" data-parts-choice><input type="checkbox" name="parts"> <span>${uiText('uiBeheer.machineParts')}</span></label>`:''}
+      </fieldset>
+      ${from.image_parts?`<div data-models-route hidden>${route(uiText('uiBeheer.machineModels'),modelsLine(from.image_parts),'models')}</div>`:''}
+      ${route(uiText('uiBeheer.machineMetDocker'),dockerLine(from,{folder:'',gpu:false}),'docker')}
+      ${from.loopback?`<p class="small" data-loopback>${uiText('uiBeheer.machineLoopback',{env:'<code>AKKOORD_MACHINES_LISTEN</code>'})}</p>`:''}
+      ${reachHTML(from,route)}
+      <details data-other-routes><summary class="small">${uiText('uiBeheer.machineZonderDocker')}</summary>
+        ${route(uiText('uiBeheer.machineDownload'),binaryLine(from,{folder:'',gpu:false}),'binary')}
+        ${reachBinaryRoute(from,route)}
+        ${route(uiText('uiBeheer.vanafJeBeheerlaptopCheckout'),`make machine HOST=beheer@${n.replace(/\s+/g,'-')} CODE=${code}`,'make')}
+        ${route(uiText('uiBeheer.alGeinstalleerdZetDeCode'),`sudo sh -c 'echo ${code} > /etc/akkoord-machine/join && systemctl restart akkoord-machine'`,'join')}
+      </details>
       <p class="small">${uiText('uiBeheer.deCodeStaatAlleenHier')}</p>
       <p class="small" data-wait role="status" aria-live="polite">${icon('auto')} ${uiText('uiBeheer.wachtTot')} ${esc(n)} zich meldt…</p>
       <p class="small">${uiText('uiBeheer.eenNieuweMachineDoetNiets2')}</p>
       <div class="dlga"><button class="pri" data-close>${uiText('firstcard.close')}</button></div>`;
+    // The folder and GPU choice rewrite the Docker and download lines; a
+    // folder that is not a clean absolute path is explained and left out.
+    // A GPU host may also make Sporen: the Sporen image, with its models
+    // fetched once into a volume first. That image needs the GPU, so ticking
+    // Sporen ticks NVIDIA and unticking NVIDIA unticks Sporen.
+    const folderIn=form.querySelector<HTMLInputElement>('[name=folder]')!, gpuIn=form.querySelector<HTMLInputElement>('[name=gpu]')!;
+    const partsIn=form.querySelector<HTMLInputElement>('[name=parts]'), modelsBox=form.querySelector<HTMLElement>('[data-models-route]');
+    const lines=()=>{
+      const parts=!!partsIn?.checked&&gpuIn.checked;
+      if(modelsBox)modelsBox.hidden=!parts;
+      const folder=folderIn.value.trim(), ok=folderOK(folder), c={folder,gpu:gpuIn.checked,parts};
+      folderIn.setAttribute('aria-invalid',String(!ok));
+      form.querySelector<HTMLElement>('[data-folder-error]')!.hidden=ok;
+      form.querySelector<HTMLElement>('[data-copy-text=docker]')!.textContent=dockerLine(from,c);
+      form.querySelector<HTMLElement>('[data-copy-text=binary]')!.textContent=binaryLine(from,c);
+    };
+    folderIn.oninput=lines;
+    gpuIn.onchange=()=>{ if(partsIn&&!gpuIn.checked)partsIn.checked=false; lines() };
+    if(partsIn)partsIn.onchange=()=>{ if(partsIn.checked)gpuIn.checked=true; lines() };
+    folderIn.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
     for(const b of form.querySelectorAll<HTMLButtonElement>('[data-copy]'))b.onclick=async()=>{
       const text=form.querySelector<HTMLElement>(`[data-copy-text="${b.dataset.copy}"]`)!.textContent||'';
       toast(await copy(text)?uiText('firstday.copied'):uiText('uiBeheer.kopierenLukteNietSelecteerDe'),2500);
@@ -861,7 +1129,9 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     const close=form.querySelector<HTMLButtonElement>('[data-close]')!;
     close.onclick=end;
     const wait=form.querySelector<HTMLElement>('[data-wait]')!;
+    const reach=mountReach(form.querySelector<HTMLElement>('[data-reach]')!,adm,from);
     const poll=async()=>{
+      void reach.poll();
       const l=await adm<{machines:Linked[]}>('GET','/api/admin/machines');
       if(closed||!l.ok)return;
       const m=l.j.machines.find(x=>x.name===n&&x.state==='active');

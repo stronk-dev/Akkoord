@@ -8,7 +8,11 @@ import (
 )
 
 // PublicLive carries identifiers only inside the server. Title comes from
-// the public band name, never a file, song, event note or member.
+// the public band name, or the host's name on a night hosted by a person
+// (as on the public agenda), never a file, song, event note or member. A
+// home stream is "Live" here; the server names it after the musician only
+// while their card has a public page (P0-35). Date is the night's day, or
+// the day a home stream started.
 type PublicLive struct {
 	Started, Stopped, Until                          int64
 	Record                                           bool
@@ -21,15 +25,29 @@ type PublicLive struct {
 }
 
 // One query for the entire public agenda, or for one band page. The player
-// repeats the audience check before issuing each grant. Home streams are
-// by direct link only and never mixed into an agenda.
+// repeats the audience check before issuing each grant. A night hosted by a
+// person is streamed by that host or the co-host they named (P0-37). Home streams are
+// by direct link, or on the musician's own public page, and never mixed into an agenda.
 func (s *Store) PublicLive(ctx context.Context, ws, event int64, key string, agenda bool) ([]PublicLive, error) {
-	q := `SELECT l.public_key,coalesce(w.name,'Live'),coalesce(l.event_id,0),l.id,0,coalesce(w.id,0),l.streamer,0,l.state='ended',
- CASE WHEN l.state='ended' THEN (SELECT count(*) FROM live_recordings r JOIN fw_objects f ON f.id=r.object_id WHERE r.stream_id=l.id AND f.state='ready' AND f.aud_due IS NULL) ELSE 1 END,coalesce(e.day,'')
+	return s.publicLive(ctx, ws, event, key, agenda, 0)
+}
+
+// PublicCardLive: the public streams of one musician for their public page
+// (P0-35): their home streams and the nights hosted by them without a band.
+func (s *Store) PublicCardLive(ctx context.Context, account int64, agenda bool) ([]PublicLive, error) {
+	if account == 0 {
+		return nil, nil
+	}
+	return s.publicLive(ctx, 0, 0, "", agenda, account)
+}
+
+func (s *Store) publicLive(ctx context.Context, ws, event int64, key string, agenda bool, card int64) ([]PublicLive, error) {
+	q := `SELECT l.public_key,coalesce(w.name,e.host_name,'Live'),coalesce(l.event_id,0),l.id,0,coalesce(w.id,0),l.streamer,0,l.state='ended',
+ CASE WHEN l.state='ended' THEN (SELECT count(*) FROM live_recordings r JOIN fw_objects f ON f.id=r.object_id WHERE r.stream_id=l.id AND f.state='ready' AND f.aud_due IS NULL) ELSE 1 END,coalesce(e.day,CASE WHEN l.event_id IS NULL THEN date(l.started_at,'unixepoch','localtime') END,'')
  FROM live_streams l
  JOIN fw_connector k ON k.id=1
  JOIN accounts a ON a.id=l.streamer
- LEFT JOIN events e ON e.id=l.event_id AND e.workspace_id=l.workspace_id
+ LEFT JOIN events e ON e.id=l.event_id AND e.workspace_id IS l.workspace_id
  LEFT JOIN live_settings ls ON ls.event_id=l.event_id
  LEFT JOIN workspaces w ON w.id=l.workspace_id
  JOIN plans p ON p.key=coalesce(w.plan,'basis')
@@ -39,6 +57,7 @@ func (s *Store) PublicLive(ctx context.Context, ws, event int64, key string, age
  LEFT JOIN band_page_gigs bg ON bg.event_id=e.id AND bg.workspace_id=w.id
  WHERE l.public_key IS NOT NULL AND (?1='' OR l.public_key=?1)
  AND (?2=0 OR w.id=?2 AND bp.public_on) AND (?3=0 OR e.id=?3)
+ AND (?7=0 OR l.workspace_id IS NULL AND (l.event_id IS NULL AND l.streamer=?7 OR e.owner_account=?7))
  AND l.audience='public' AND l.rights AND NOT l.trial AND l.seen_at>0 AND l.started_at>0
  AND coalesce(a.frozen_until,0)<=?4 AND (a.probation_off IS NOT NULL OR a.admin_at IS NOT NULL OR a.created_at<=?4-?5)
  AND p.may_public AND coalesce(bf.live,p.live) AND (NOT l.record OR coalesce(bf.video,p.video))
@@ -48,12 +67,14 @@ func (s *Store) PublicLive(ctx context.Context, ws, event int64, key string, age
         WHERE r.stream_id=l.id AND (f.state!='ready' OR f.aud_due IS NOT NULL OR (f.expires_at>0 AND f.expires_at<=?4)))
      AND ((l.replay='always' AND k.dvr_days=0 AND lower(k.tier) NOT IN ('','free'))
        OR (l.replay='30d' AND (k.dvr_days=0 OR k.dvr_days>=30) AND l.replay_until>?4))))
- AND ((l.event_id IS NULL AND l.workspace_id IS NULL AND ?1<>'' AND EXISTS (
+ AND ((l.event_id IS NULL AND l.workspace_id IS NULL AND (?1<>'' OR ?7=l.streamer) AND EXISTS (
   SELECT 1 FROM musician_cards c WHERE c.account_id=l.streamer AND c.shown))
- OR (?6 AND e.state='bevestigd' AND ls.enabled AND ls.audience='public' AND w.status!='readonly'
- AND NOT EXISTS(SELECT 1 FROM mod_hidden h WHERE h.kind='band' AND h.target_id=w.id)
- AND EXISTS (SELECT 1 FROM members m WHERE m.workspace_id=w.id AND m.account_id=l.streamer AND m.tier='lid' AND m.removed_at IS NULL)
- AND ` + openbaar + `))
+ OR (?6 AND e.state='bevestigd' AND ls.enabled AND ls.audience='public'
+ AND ((w.id IS NOT NULL AND w.status!='readonly'
+  AND NOT EXISTS(SELECT 1 FROM mod_hidden h WHERE h.kind='band' AND h.target_id=w.id)
+  AND EXISTS (SELECT 1 FROM members m WHERE m.workspace_id=w.id AND m.account_id=l.streamer AND m.tier='lid' AND m.removed_at IS NULL))
+ OR (l.workspace_id IS NULL AND e.owner_account IS NOT NULL AND (l.streamer=e.owner_account OR l.streamer=ls.cohost)))
+ AND ` + s.openbaar() + `))
  UNION ALL
  SELECT m.public_key,w.name,0,0,m.id,w.id,by_member.account_id,coalesce(m.owner_account,0),1,1,''
  FROM media m JOIN workspaces w ON w.id=m.workspace_id
@@ -63,13 +84,13 @@ func (s *Store) PublicLive(ctx context.Context, ws, event int64, key string, age
  JOIN band_pages bp ON bp.workspace_id=w.id AND bp.public_on
  JOIN fw_objects o ON o.media_id=m.id AND o.state='ready' AND o.kind='vod' AND o.aud_due IS NULL
  JOIN fw_video_wanted v ON v.id=m.id AND v.role=o.video_role
- WHERE m.public_key IS NOT NULL AND (?1<>'' AND m.public_key=?1 OR ?1='' AND ?2=w.id AND ?3=0)
+ WHERE ?7=0 AND m.public_key IS NOT NULL AND (?1<>'' AND m.public_key=?1 OR ?1='' AND ?2=w.id AND ?3=0)
  AND m.shared_at>0 AND m.source_stream IS NOT NULL AND w.status!='readonly' AND p.may_public AND coalesce(bf.video,p.video)
  AND (o.expires_at=0 OR o.expires_at>?4) AND coalesce(a.frozen_until,0)<=?4
  AND (a.probation_off IS NOT NULL OR a.admin_at IS NOT NULL OR a.created_at<=?4-?5)
  AND NOT EXISTS(SELECT 1 FROM mod_hidden h WHERE h.kind='band' AND h.target_id=w.id)
  ORDER BY 9,4 DESC,5 DESC`
-	rows, err := s.DB.QueryContext(ctx, q, key, ws, event, s.clock(), ProbationDays*86400, agenda)
+	rows, err := s.DB.QueryContext(ctx, q, key, ws, event, s.clock(), ProbationDays*86400, agenda, card)
 	if err != nil {
 		return nil, err
 	}
@@ -121,8 +142,9 @@ func (s *Store) SetPublicVideo(ctx context.Context, m Member, it Media, rev int6
 
 func (s *Store) StopReplay(ctx context.Context, id, acct int64) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE live_streams SET replay='none',replay_until=0,public_key=NULL
- WHERE id=? AND state='ended' AND audience='public' AND replay!='none' AND
- (streamer=? OR EXISTS(SELECT 1 FROM members m WHERE m.account_id=? AND m.workspace_id=live_streams.workspace_id AND m.tier='lid' AND m.removed_at IS NULL))`, id, acct, acct)
+ WHERE id=?1 AND state='ended' AND audience='public' AND replay!='none' AND
+ (streamer=?2 OR EXISTS(SELECT 1 FROM members m WHERE m.account_id=?2 AND m.workspace_id=live_streams.workspace_id AND m.tier='lid' AND m.removed_at IS NULL)
+ OR workspace_id IS NULL AND EXISTS(SELECT 1 FROM events e WHERE e.id=live_streams.event_id AND e.owner_account=?2))`, id, acct)
 	if err != nil {
 		return err
 	}

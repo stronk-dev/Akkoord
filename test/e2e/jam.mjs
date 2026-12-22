@@ -31,7 +31,7 @@ const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
 try {
   const L = await page(), S = await page(), G = await page(), Kp = await page();
   for (const p of [L, S, G, Kp]) await visible(p);
-  await S.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
+  for (const p of [S, Kp]) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
   await L.join(NEW_W, 'Lars');
   await S.join(NEW_K, 'Sanne');
   await G.join(DIR_W, 'Joris');
@@ -289,13 +289,88 @@ try {
   await L.go(`/b/${W}/scene/${later.event.id}`);
   await L.click('#scNight summary');
   check(await L.ev(`${guitar} return names.join('|')==='Sanne|Sanne' && document.querySelector('.nightpair strong').textContent==='Ronde 1'`),'without a pool only this date’s confirmed players rotate');
+
+  // ---------- walk-ins on the night list; invite for the next time (P0-41) ----------
+  // Femke walks in tonight without signing up. Lars (still on probation) puts
+  // her on the list on drums: she plays in the rotation, Sanne never sees her.
+  // Off probation he invites her for the next time from the list; she opens
+  // the link signed out, finds her name and instrument filled in, and lands
+  // on the series' next date.
+  const nightShots = process.env.SHOTS || process.env.E2E_SHOTS;
+  await L.size(390,844);
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  await L.click('#scNight summary');
+  check(await L.until(`return !!document.querySelector('#scNight[open] #scWalkIns #scWalkForm input[name=wname]')`),'390: the night list has a place for walk-ins');
+  await L.ev(`const f=document.getElementById('scWalkForm');f.elements.wname.value='Femke';f.requestSubmit()`);
+  check(await L.until(`const t=document.getElementById('toast');return t&&/instrument/i.test(t.textContent)`),'a walk-in needs an instrument too');
+  await L.ev(`const f=document.getElementById('scWalkForm');f.querySelector('select[name=winst]').value='drums';f.requestSubmit()`);
+  const drums = `const row=[...document.querySelectorAll('#scNight .nightpart')].find(x=>x.querySelector('b').textContent==='drums');
+    const names=[...(row?.querySelectorAll('span')||[])].map(x=>x.textContent.split(' · ')[0]);`;
+  check(await L.until(`${drums} return document.querySelector('#scNight').open && names.includes('Femke') && document.querySelector('#scWalkIns [data-walkin]')?.textContent.includes('Femke')`),'host adds a walk-in by name and instrument: she plays on drums in the rotation');
+  check(await L.ev(`return /Uitnodigen kan vanaf/.test(document.querySelector('[data-walk-why]')?.textContent||'') && !document.querySelector('[data-walk=invite]')`),'on probation the list says from when the host may invite, before a tap');
+  await S.go(`/b/${K}/scene/${ev.id}`);
+  await S.until(`return !!document.getElementById('scEvent')`);
+  l = await leak(S, ['femke']);
+  check(!l.dom && !l.net.length,'a player never sees the walk-in, not on the page and not in the line-up', l);
+  cli('trust', '-account', acct('Lars'), '-lift-probation');
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  await L.click('#scNight summary');
+  check(await L.until(`return !!document.querySelector('#scWalkIns [data-walk=invite]')`),'off probation: Nodig uit voor de volgende keer on her row');
+  await L.ev(`window.__walkShare=null;navigator.share=async d=>{window.__walkShare=d}`);
+  await L.click('#scWalkIns [data-walk=invite]');
+  const walkShare = await L.until(`return window.__walkShare`);
+  check(/\/i\//.test(walkShare?.url||'') && /Femke/.test(walkShare?.text||'') && /De Wolven/.test(walkShare?.text||''),'the share sheet gets a line for Femke from De Wolven and her own link', walkShare);
+  check(await L.until(`const r=document.querySelector('#scWalkIns [data-walkin]');return /Uitgenodigd/.test(r?.textContent||'') && r.querySelector('.made input')?.value.includes('/i/') && !r.querySelector('[data-walk=invite]')`),'the row says invited, with the link to share again while this page is open');
+  if (nightShots) for (const w of [390,1440]) {
+    await L.size(w,w===390?844:900);
+    await L.ev(`document.getElementById('scWalkIns').scrollIntoView({block:'center'})`);
+    check(await L.ev(`const n=document.querySelector('#scNight');return n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('#scWalkIns button,#scWalkIns input,#scWalkIns select')].filter(x=>x.offsetWidth).every(x=>x.getBoundingClientRect().height>=44)`),`${w}: the walk-ins fit and stay one-handed`);
+    await L.shot(`${nightShots}/jam-walkins-${w}.png`);
+  }
+  check((await call(L,'GET','/api/me/uitnodigingen')).j?.invites?.open?.some(o=>o.note==='Femke · drums'),'the invite counts on the host’s own quota, named for Femke under Ik → Uitnodigen');
+  const F = await page();
+  await visible(F);
+  await F.size(390,844);
+  await F.go(new URL(walkShare.url).pathname);
+  check(await F.until(`return document.getElementById('mjName')?.value==='Femke' && document.getElementById('mjInst')?.value==='drums' && /volgende keer/.test(document.getElementById('mjLead')?.textContent||'')`, 10000),'the link opens with her name and instrument filled in, for the next time');
+  await F.age16();
+  await F.ev(`(document.querySelector('#inbA .pri')||document.querySelector('#inbA button')).click()`);
+  const landed = await F.until(`return location.pathname.startsWith('/scene/') && document.getElementById('scEvent')?.dataset.id`, 15000);
+  check(landed && +landed !== ev.id && dates.includes(String(landed)) && await F.ev(`return !!document.getElementById('scSeries')`),'she lands on the next date of the series, where she signs up', { landed, ev: ev.id, dates, path: await F.ev('return location.pathname'), series: await F.ev(`return !!document.getElementById('scSeries')`), text: await F.ev(`return document.querySelector('main,.view.active')?.innerText.slice(0,300)`) });
+  await L.go(`/b/${W}/scene/${ev.id}`);
+  await L.click('#scNight summary');
+  check(await L.until(`return /Heeft nu een account/.test(document.querySelector('#scWalkIns [data-walkin]')?.textContent||'')`),'the host’s list says Femke has an account now');
+  await L.size(1280,900);
   // The host can also run a separate evening without giving that role to their band.
   await S.go(`/b/${K}/scene/spelen`);
   await S.click('#scOrganize');
-  check(await S.until(`const f=document.querySelector('#scNewNight #scHost');return !!f && !f.querySelector('[name=kind] option[value=gig]') && !f.querySelector('[name=public]')`),'organize as a person, gigs and public listing stay with the band');
+  // Gigs stay with the band; a person's night may go on /uitagenda under the
+  // host's name (P0-37), but only when ticked: hostlive follows that listing.
+  check(await S.until(`const f=document.querySelector('#scNewNight #scHost');return !!f && !f.querySelector('[name=kind] option[value=gig]') && !f.querySelector('[name=public]:checked')`),'organize as a person: gigs stay with the band, Openbaar is not ticked by default');
   await S.ev(`const f=document.querySelector('#scNewNight #scHost'); f.elements.venue.value='De Kelder'; f.elements.city.value='Zeist'; f.elements.address.value='Bosweg 28'; f.elements.region.value='utrecht'; f.elements.level.value='beginners'; f.querySelector('.scinst select').value='gitaar'; f.requestSubmit()`);
-  check(await S.until(`return document.getElementById('scVenue')?.textContent.includes('Sanne') && !!document.querySelector('#scCancelNight') && !document.querySelector('#scNight')`),'a named organizer, with no band-only tools');
+  check(await S.until(`return document.getElementById('scVenue')?.textContent.includes('Sanne') && !!document.querySelector('#scCancelNight') && !!document.querySelector('#scNight') && !document.querySelector('#scEvent a[href^="/planner"]')`),'a named organizer, with the night list and no band-only tools');
   const evening = await S.ev(`return document.getElementById('scEvent').dataset.id`);
+  // A host without a band runs the night list too: Ilse walks in on Sanne's
+  // own night, plays in the rotation and is invited on Sanne's own quota.
+  for (const w of [390,1440]) {
+    await S.size(w,w===390?844:900);
+    await S.go(`/b/${K}/scene/${evening}`);
+    await S.click('#scNight summary');
+    if (w===390) {
+      check(await S.until(`return !!document.querySelector('#scNight[open] #scWalkIns #scWalkForm input[name=wname]')`),'390: a person’s night list has a place for walk-ins');
+      await S.ev(`const f=document.getElementById('scWalkForm');f.elements.wname.value='Ilse';f.querySelector('select[name=winst]').value='drums';f.requestSubmit()`);
+    }
+    check(await S.until(`${drums} return document.querySelector('#scNight').open && names.includes('Ilse') && document.querySelector('#scWalkIns [data-walkin]')?.textContent.includes('Ilse') && !!document.querySelector('#scWalkIns [data-walk=invite]')`),`${w}: on a person’s night the walk-in plays on drums in the rotation, with Nodig uit on her row`);
+    await S.ev(`document.getElementById('scWalkIns').scrollIntoView({block:'center'})`);
+    check(await S.ev(`const n=document.querySelector('#scNight');return n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('#scWalkIns button,#scWalkIns input,#scWalkIns select')].filter(x=>x.offsetWidth).every(x=>x.getBoundingClientRect().height>=44)`),`${w}: a person’s walk-ins fit and stay one-handed`);
+    if (nightShots) await S.shot(`${nightShots}/jam-person-walkins-${w}.png`);
+  }
+  await S.ev(`window.__walkShare=null;navigator.share=async d=>{window.__walkShare=d}`);
+  await S.click('#scWalkIns [data-walk=invite]');
+  const personShare = await S.until(`return window.__walkShare`);
+  check(/\/i\//.test(personShare?.url||'') && /Ilse/.test(personShare?.text||'') && /Sanne/.test(personShare?.text||''),'the invite for the next time names Ilse and Sanne, with her own link', personShare);
+  check((await call(S,'GET','/api/me/uitnodigingen')).j?.invites?.open?.some(o=>o.note==='Ilse · drums'),'it counts on Sanne’s own quota');
+  await S.size(1280,900);
   await Kp.go(`/b/${K}/scene/spelen`);
   check(await Kp.until(`return !!document.querySelector('#scList [data-ev="${evening}"]')`),'the unfiltered evening appears');
   await Kp.click('#scLevel [data-level=advanced]');
@@ -305,5 +380,39 @@ try {
   check(await Kp.until(`return document.getElementById('scVenue')?.textContent.includes('Zeist') && !!document.querySelector('[data-report=event]') && !document.querySelector('#scAddress,#scHost,#scFollow')`),'even her bandmate only sees the town and can report the evening');
   await Kp.click('#scRsvp [type=submit]');
   check(await Kp.until(`return document.getElementById('scAddress')?.textContent==='Bosweg 28'`),'the address opens after confirmation');
+
+  // ---------- one Vaste avond form (E60 review): a band and a host without a band ----------
+  const LATER = iso(new Date(Date.now() + 3 * 864e5));
+  const fillSeries = (who, extra) => `const f=document.querySelector('#scSeriesNew #scHost');${who ? `f.querySelector('[name=host][value=${who}]').click();` : ''}
+    ${extra}f.elements.day.value='${LATER}';f.elements.day.dispatchEvent(new Event('change',{bubbles:true}));f.elements.monthly_count.value='3';f.elements.monthly_count.dispatchEvent(new Event('change',{bubbles:true}));
+    f.elements.region.value='utrecht';f.querySelector('.scinst select').value='gitaar';`;
+  const seriesOf = async (p, blurb) => ((await call(p, 'GET', '/api/scene/agenda')).j?.items ?? []).filter(i => i.blurb === blurb);
+  await L.go(`/b/${W}/scene/spelen`);
+  check(await L.until(`return document.querySelector('#scVaste')?.getAttribute('href')==='/scene/spelen?vaste-avond=1'`), 'Spelen: Vaste avond next to Een avond organiseren');
+  await L.click('#scVaste');
+  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&f.querySelector('[name=host][value=band]')?.checked&&f.querySelector('[name=host][value=band]').closest('label').textContent.includes('De Wolven')&&!!f.querySelector('[name=vis][value=hub]')&&!!f.querySelector('#scDates')`), 'the band lid gets the band as host, its audience and Herhalen in one sheet');
+  await L.ev(`${fillSeries('', `f.querySelector('[name=vis][value=hub]').click();f.elements.blurb.value='Elke maand funk bij De Wolven';`)}`);
+  check(await L.until(`return document.querySelector('#scSeriesNew #scDates')?.textContent.split(' · ').length===3`), 'the sheet previews the three dates');
+  if (tileShots) for (const w of [390, 1440]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`document.querySelector('#scSeriesNew [name=monthly_count]').scrollIntoView({block:'center'})`); await L.shot(`${tileShots}/jam-vaste-avond-${w}.png`) }
+  await L.ev(`document.querySelector('#scSeriesNew #scHost').requestSubmit()`);
+  check(await L.until(`return /\\/scene\\/\\d+$/.test(location.pathname)&&document.querySelector('#scSeries')?.textContent.includes('Vaste avond')`, 10000), 'saved: the band\'s first date opens with its Vaste avond line');
+  const bandSeries = await seriesOf(Kp, 'Elke maand funk bij De Wolven');
+  check(bandSeries.length === 3 && bandSeries.every(i => i.series && i.band_name === 'De Wolven' && i.kind === 'jam'), 'three dates of the band on the scene, planned in the band agenda in one go', bandSeries.map(i => [i.day, i.band_name]));
+  // Sanne, a lid of Koperkapel, runs her own vaste avond without giving it to her band.
+  await S.go(`/b/${K}/scene/spelen?vaste-avond=1`);
+  check(await S.until(`return !!document.querySelector('#scSeriesNew [name=host][value=self]')`), 'a lid may also host as herself');
+  await S.ev(`document.querySelector('#scSeriesNew [name=host][value=self]').click()`);
+  check(await S.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f?.elements.venue&&!f.querySelector('[name=vis]')&&!!f.elements.monthly_count`), 'Ikzelf: venue and town, the scene as audience, Herhalen stays');
+  await S.ev(`${fillSeries('', `f.elements.venue.value='Het Souterrain';f.elements.city.value='Zeist';f.elements.blurb.value='Elke maand een jam in Zeist';`)}f.requestSubmit()`);
+  check(await S.until(`return /\\/scene\\/\\d+$/.test(location.pathname)&&document.querySelector('#scSeries')?.textContent.includes('Vaste avond')&&document.getElementById('scVenue')?.textContent.includes('Sanne')`, 10000), 'saved: her own first date opens with its Vaste avond line, under her name');
+  const own = await seriesOf(Kp, 'Elke maand een jam in Zeist');
+  check(own.length === 3 && own.every(i => i.series && i.band_name === 'Sanne' && !i.band), 'three dates under her own name, no band', own.map(i => [i.day, i.band_name, i.band]));
+  await Kp.go(`/b/${K}/scene/${own[0]?.id}`);
+  check(await Kp.until(`const b=document.querySelector('#scSeries [data-series]');return !!b&&b.getAttribute('aria-pressed')==='false'`), 'a musician sees Volgen on her vaste avond');
+  await Kp.click('#scSeries [data-series]');
+  check(await Kp.until(`return document.querySelector('#scSeries [data-series]')?.getAttribute('aria-pressed')==='true'`), 'Volgen: he follows her vaste avond');
+  check((await seriesOf(Kp, 'Elke maand een jam in Zeist')).every(i => i.series?.following), 'every date shows that he follows');
+  l = await leak(Kp, ['ilse']);
+  check(!l.dom && !l.net.length,'her bandmate never sees the walk-in on Sanne’s night, not after signing up either', l);
   finish();
 } catch (e) { finish(e) }

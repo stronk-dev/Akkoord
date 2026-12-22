@@ -173,6 +173,35 @@ func TestAdminSetPush(t *testing.T) {
 	}
 }
 
+// set version_check on|off: the optional version check, off by default.
+func TestAdminSetVersionCheck(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "t.db")
+	conn, err := db.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (&store.Store{DB: conn}).VersionCheckOn(ctx) {
+		t.Fatal("on by default")
+	}
+	conn.Close()
+	run := func(args ...string) error { return admin(append(args, "-data", path)) }
+	if err := run("set", "version_check", "daily"); err == nil {
+		t.Fatal("set version_check daily accepted")
+	}
+	for _, v := range []string{"on", "off"} {
+		if err := run("set", "version_check", v); err != nil {
+			t.Fatal(err)
+		}
+		c, _ := db.Open(ctx, path)
+		on := (&store.Store{DB: c}).VersionCheckOn(ctx)
+		c.Close()
+		if on != (v == "on") {
+			t.Fatalf("set %s: on=%v", v, on)
+		}
+	}
+}
+
 // set public_agenda off|on: the public agenda and its feeds, server-wide.
 func TestAdminSetPublicAgenda(t *testing.T) {
 	ctx := context.Background()

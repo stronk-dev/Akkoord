@@ -50,8 +50,10 @@ export function opsPath(what?: string, label?: string): string {
     case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
     case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
+    case 'backup_sheet': return '/beheer?tab=bewaken&focus=admBackup&row=recovery';
     case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
+    case 'version': return '/beheer?tab=bewaken&focus=admVersionCheck';
   }
   return '/beheer';
 }
@@ -70,6 +72,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'event' && n.event) return afspraakPath(n.event);
   if (n.kind === 'scene-event' && n.what === 'series' && n.event) return '/scene/' + n.event + '#meespelen';
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;
+  if (n.kind === 'scene-wbw' && (n.what === 'verrekenen' || n.what === 'betaald')) return '/band/pot'; // Verrekenen: that band's Pot (home_slug)
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-aanhang') return '/scene/luisteren';
@@ -77,6 +80,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-live' || n.kind === 'scene-credit' || n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/(?:bands\/\d+\/r\/\d+|muzikanten\/\d+(?:\/r\/\d+)?)$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
   if (n.kind === 'scene-spotify') return '/ik/instellingen#diensten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
+  if (n.kind === 'scene-vraag') return '/ik/muzikantkaart#mkVragen';
   if (n.kind === 'scene-digest') return '/ik#week';
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
@@ -84,14 +88,18 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'roles') return '/band/leden#bezetting';
   if (n.kind === 'invaller') return '/band/leden';
-  if (n.kind === 'aanvraag') return '/band/leden';
+  if (n.kind === 'aanvraag') return n.what === 'binnen' ? '/band/leden#wacht' : '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/(?:bands|muzikanten)\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   // A plein lives in the Scene (Pleinen tab): a mention or reply there opens it at the message.
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
   if (n.kind === 'leerlijst') return '/oefenen';
-  if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein : '/scene/pleinen';
+  // A bandmate filled in your answer (E12): your Kom je? on that day sheet.
+  if (n.kind === 'invullen' && n.day) return eventPath(n.day, n.event);
+  // Photos of the night on the band page: the night's album, where the badges and Weghalen are.
+  if (n.kind === 'fotos' && n.night && /^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$/.test(n.night)) return '/opnames/album/' + n.night;
+  if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein + (n.what === 'report' ? '#meldingen' : '') : '/scene/pleinen';
   if (n.kind === 'approval') return n.one_lid ? '/band/instellingen' + request + '#toegang' : '/band/leden' + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;

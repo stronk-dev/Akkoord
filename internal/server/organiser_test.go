@@ -12,6 +12,7 @@ import (
 
 func testEvening(t *testing.T, st *store.Store, code string) (string, int64) {
 	t.Helper()
+	standingMediator(t, st)
 	q := store.EveningRequest{Day: time.Now().AddDate(0, 0, 45).Format(time.DateOnly), Start: "20:00", End: "01:00", Kind: "feest", Town: "Bergen", Name: "Oud bestuur", Phone: "0600000001", Wishes: "Private wish"}
 	code, id, err := st.SubmitEvening(context.Background(), q, code)
 	if err != nil {
