@@ -7,6 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync, existsSync, createWriteStream } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { page, check, finish } from './cdp.mjs';
+const checkScript = check;
 import { startEngine } from './fakedocker.mjs';
 
 const [base, invite, bin, , addr] = process.argv.slice(2);
@@ -234,6 +235,19 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   helper.stdout.pipe(hlog); helper.stderr.pipe(hlog);
   box.close = async () => { helper.kill(); await engine.close(); hlog.end(); elog.end(); rmSync(usb, { recursive: true, force: true }) };
   const tail = () => { try { return readFileSync(join(tmp, 'helper.log'), 'utf8').split('\n').slice(-8).join('\n') } catch { return '' } };
+  // On a failure the runner keeps only lines that start with FAIL or Error:
+  // the helper's and the engine's last lines, once.
+  let dumped = false;
+  const check = (ok, msg, extra) => {
+    checkScript(ok, msg, extra);
+    if (ok || dumped) return;
+    dumped = true;
+    for (const f of ['helper.log', 'engine.log']) {
+      let lines = [];
+      try { lines = readFileSync(join(tmp, f), 'utf8').trim().split('\n').slice(f === 'helper.log' ? -15 : -6) } catch {}
+      for (const l of lines) console.log(`Error: ${f} ${l.slice(0, 220)}`);
+    }
+  };
   const card = sel => `#admUpdates ${sel}`;
   const api = () => p.ev(`return (await fetch('/api/admin/update')).json()`);
   const yes = () => p.click(dialog + ' .pri');
