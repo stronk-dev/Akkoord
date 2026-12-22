@@ -320,7 +320,7 @@ test('the manual anchors exist in SELFHOST', async () => {
 // derived from the switches the server serves now (E63).
 test('the Basis line names what is public and who moderates, from the switches', () => {
   const on = publicLine({pages: true, agenda: true, discover: false, musician: true, cafe: []});
-  assert.match(on, /bandpagina's en releases/);
+  assert.match(on, /bandpagina's met hun releases/);
   assert.match(on, /muzikantpagina's/);
   assert.match(on, /de uitagenda/);
   assert.doesNotMatch(on, /Luisteren/);

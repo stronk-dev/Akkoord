@@ -107,7 +107,7 @@ try {
     'Basis: the required contact is missing, with its own step to Publiek');
   // One line under Basis (E63): what is public here and who moderates, from the server's switches.
   const line = await A.until(`const p=document.querySelector('#admSetup [data-public-line]'),b=document.querySelector('#admSetup [data-basis]');return p&&b&&(b.compareDocumentPosition(p)&Node.DOCUMENT_POSITION_FOLLOWING)&&{text:p.textContent.replace(/\\s+/g,' '),href:p.querySelector('a')?.getAttribute('href')}`);
-  check(line && /Openbaar op deze server: bandpagina's en releases/.test(line.text) && /de uitagenda/.test(line.text) && /over een plein ook bij zijn moderatoren/.test(line.text) && /Het Café modereert beheer\./.test(line.text) && line.href?.includes('tab=publiek'),
+  check(line && /Openbaar op deze server: bandpagina's met hun releases/.test(line.text) && /de uitagenda/.test(line.text) && /over een plein ook bij zijn moderatoren/.test(line.text) && /Het Café modereert beheer\./.test(line.text) && line.href?.includes('tab=publiek'),
     'Basis: one line says what is public and who moderates, with a link to Publiek', line);
   check((await call(A,'PUT','/api/admin/public-agenda',{on:false})).status<300,'setup: the public agenda off');
   await A.go('/beheer');
