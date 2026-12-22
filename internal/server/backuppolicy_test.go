@@ -216,6 +216,12 @@ func TestBackupPolicyCopies(t *testing.T) {
 	if st.S3 == nil || st.S3.Error != "s3_down" || !st.S3.Stale || st.S3.Ready || st.Copies != 4 || st.Fresh != 3 {
 		t.Fatalf("S3 down: %+v (copies %d, fresh %d)", st.S3, st.Copies, st.Fresh)
 	}
+	// The loop ticks between two probes: the bucket's last answer stands.
+	s.backupPass(ctx)
+	s.backupPass(ctx)
+	if st = state(); st.S3.Error != "s3_down" || !st.S3.Stale || st.Fresh != 3 {
+		t.Fatalf("S3 down, between two probes: %+v (fresh %d)", st.S3, st.Fresh)
+	}
 	if h := health(); h["stale"] != true || h["away"] != "S3" || h["error"] != "s3_down" {
 		t.Fatalf("health with S3 down: %+v", h)
 	}
@@ -224,11 +230,15 @@ func TestBackupPolicyCopies(t *testing.T) {
 	if st.S3.Error != "s3_down" || !st.S3.Stale {
 		t.Fatalf("run while down: %+v", st.S3)
 	}
-	// Back: the next probe clears it; the copy catches up.
+	// Back: the next probe of the loop clears it by itself; the copy catches up.
 	check(fake.Down(false))
 	s.backups.mu.Lock()
 	s.backups.run(st.S3.Dest).lastProbe = 0
 	s.backups.mu.Unlock()
+	s.backupPass(ctx)
+	if st = state(); st.S3.Error != "" || !st.S3.Ready {
+		t.Fatalf("S3 answers again, after one probe: %+v", st.S3)
+	}
 	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{"target": "s3"}, nil), 202)
 	st = idleAll("S3 back")
 	s.backupPass(ctx)

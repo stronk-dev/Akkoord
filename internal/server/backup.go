@@ -222,8 +222,8 @@ func (s *server) backupPass(ctx context.Context) {
 		// A target that does not answer: say so at once (the card and
 		// Basis turn red), and try again on the next tick without
 		// counting it as a failed attempt. The copy stays chosen.
-		if err := s.slotAnswers(ctx, sl); err != nil {
-			s.backups.setUnreachable(sl.Key, backupErrCode(sl.Kind, err))
+		if code := s.slotAnswers(ctx, sl); code != "" {
+			s.backups.setUnreachable(sl.Key, code)
 			continue
 		}
 		s.backups.clearUnreachable(sl.Key)
@@ -235,17 +235,18 @@ func (s *server) backupPass(ctx context.Context) {
 // answers (one small read).
 const s3ProbeEvery = 30
 
-// slotAnswers: whether a target can be written now. A machine answers
-// while its link is up; an S3 bucket is asked every half minute.
-func (s *server) slotAnswers(ctx context.Context, sl backupSlot) error {
+// slotAnswers: the code why a target cannot be written now, or "". A
+// machine answers while its link is up; an S3 bucket is asked every half
+// minute, and between two asks its last answer stands.
+func (s *server) slotAnswers(ctx context.Context, sl backupSlot) string {
 	switch sl.Kind {
 	case kindMachine:
 		_, err := s.backupPoolOf(sl.Key)
-		return err
+		return backupErrCode(sl.Kind, err)
 	case kindS3:
 		t, err := s.backupTargetFor(ctx, sl.Key)
 		if err != nil {
-			return err
+			return backupErrCode(sl.Kind, err)
 		}
 		b := s.backups
 		now := s.now().Unix()
@@ -258,17 +259,17 @@ func (s *server) slotAnswers(ctx context.Context, sl backupSlot) error {
 		b.mu.Unlock()
 		if !due || busy {
 			if unreachable(last) {
-				return errors.New(last)
+				return last
 			}
-			return nil
+			return ""
 		}
 		k, err := s.backupKey(true)
 		if err != nil {
-			return err
+			return backupErrCode(sl.Kind, err)
 		}
-		return t.ready(k)
+		return backupErrCode(sl.Kind, t.ready(k))
 	}
-	return nil
+	return ""
 }
 
 func (b *backupService) setUnreachable(key, code string) {
