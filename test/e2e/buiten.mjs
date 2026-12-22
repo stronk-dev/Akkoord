@@ -175,11 +175,9 @@ try {
   await previews('the shared date link', datePath);
   // Lars taps it in the group chat, signed in: the rehearsal with Kom je? on top.
   await plain(L, dateURL);
-  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('.afkomline')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
+  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('[data-ans=kan]')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
     'signed in, the shared date opens the rehearsal with Kom je? on top', await L.ev(`return location.pathname+location.search`));
-  // I09: the link opens the day sheet over the page, Kom je?'s one home.
-  await L.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 8000);
-  await L.click('#inspB .plkom [data-ans=kan]');
+  await L.click('#vAfspraak [data-b=kom] [data-ans=kan]');
   const larsAnswer = async () => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(250)) { const a = sql(`SELECT answer FROM availability WHERE member_id=(SELECT id FROM members WHERE display_name='Lars') AND day='${REH}' AND part='avond'`); if (a) return a } return '' };
   check(await larsAnswer() === 'kan', 'Lars answers Kan from the link in one tap');
   {
@@ -204,8 +202,8 @@ try {
     const card = `.plev[data-ev="${gig.id}"]`;
     const gs = await A.until(`const b=document.querySelector('${card} .plactions [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
     check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE, path: `/afspraak/${gig.id}` }).length, `${w}: a confirmed gig shares from its card in the day view in one tap`, gs);
-    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!c.querySelector('[data-crew-event]')}`);
-    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken is on the gig's page (I09)`, acts);
+    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!!c.querySelector('.plextra [data-crew-event]')&&!c.querySelector('.plactions [data-crew-event]')}`);
+    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken under Meer`, acts);
   }
   await A.size(390, 844);
   await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
@@ -434,8 +432,7 @@ try {
     check(cross.status === 404 && asked() === 'niet', 'another site cannot post an answer link', cross.status);
     // Lars sees it in the app as his own answer.
     await L.go(`/afspraak/${askEv?.id}`);
-    // I09: the page shows his answer on the Kom je? line (the buttons live in the day sheet).
-    check(await L.until(`return document.querySelector('#vAfspraak .afkomline')?.dataset.mine==='niet'`), 'in the app, Kom je? shows Kan niet as his own answer');
+    check(await L.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=niet][aria-pressed=true],#vAfspraak .plkom [data-ans=niet].on,#vAfspraak .plkom [data-ans=niet][aria-checked=true]')`), 'in the app, Kom je? shows Kan niet as his own answer');
   }
   // Several new dates in a row (askbundle.go): one mail, every date with its own Kan and Kan niet.
   const runDays = [12, 13].map(k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10) });
@@ -474,11 +471,11 @@ try {
       check(settle.text.includes('Wolvenband verrekent: er staat een overboeking met jou klaar'), 'the mail names the band and the fixed line', settle.text.split('\n').slice(0, 6));
       const all = settle.subject + settle.text + settle.html;
       check(!leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']).length, 'the Verrekenen mail carries no amount, description or name', leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']));
-      const potLink = mailLinks(settle, BASE).find(u => /\/b\/[^/]+\/band\/geld$/.test(new URL(u).pathname));
-      check(!!potLink, 'the mail links to the band\'s Geld', mailLinks(settle, BASE));
+      const potLink = mailLinks(settle, BASE).find(u => /\/b\/[^/]+\/band\/pot$/.test(new URL(u).pathname));
+      check(!!potLink, 'the mail links to the band\'s Pot', mailLinks(settle, BASE));
       if (potLink) {
         await plain(L, potLink);
-        check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith('/band/geld')&&[...document.querySelectorAll('#potOpen li')].some(l=>/12,34/.test(l.textContent)&&l.textContent.includes('Anna'))`, 15000), 'signed in, the link opens the Pot with his transfer to Anna', await L.ev(`return location.pathname`));
+        check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith('/band/pot')&&[...document.querySelectorAll('#potOpen li')].some(l=>/12,34/.test(l.textContent)&&l.textContent.includes('Anna'))`, 15000), 'signed in, the link opens the Pot with his transfer to Anna', await L.ev(`return location.pathname`));
         const O = await newPage(BASE);
         await O.size(390, 844);
         await plain(O, potLink);

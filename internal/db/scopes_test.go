@@ -20,9 +20,9 @@ const globalTables = `
 recording_id_clock admin_card admin_card_checks account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
-backup_files backup_objects backup_recovery conversations db_backup_requests db_backups dep_jobs direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_places event_rsvps event_series_follows event_takes event_walkins fed_keys invaller_asks
+backup_files backup_objects backup_recovery conversations db_backup_requests db_backups direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_series_follows event_rsvps event_takes event_walkins fed_keys invaller_asks
 machine_ca machine_codes machine_folders machine_move_objects machine_moves machines mail_addresses mail_follow_items mail_follows mail_marks mail_sent mail_tokens placement placement_machines video_policies
-invaller_free invaller_instruments invaller_optin invaller_requests jam_comparisons
+invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
 help_seen moment_cards moment_mutes moment_off musician_cards musician_questions own_notes_left pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log forum_moderators plein_prefs pleinen
@@ -63,10 +63,8 @@ type bandKey struct{ column, parent, target string }
 
 var bandChildren = map[string]bandKey{
 	"event_invaller_fees":   {"event_id", "events", "id"},
-	"invaller_spells":       {"member_id", "members", "id"},
 	"venue_choices":         {"event_id", "events", "id"},
 	"gear_revisions":        {"item_id", "gear_items", "id"},
-	"song_tags":             {"song_id", "songs", "id"},
 	"gear_loans":            {"item_id", "gear_items", "id"},
 	"crew_shares":           {"seat_id", "crew_seats", "id"},
 	"crew_helpers":          {"job_id", "crew_jobs", "id"},
