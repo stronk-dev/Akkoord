@@ -343,6 +343,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .dr h3{font-size:18px;display:flex;gap:10px;align-items:center}
 .lnd .dr h3 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--card);border:1px solid var(--line);font:800 13px Archivo,sans-serif;flex:none}
 .lnd .dr p{color:var(--mut);font-size:14.5px}
+.lnd .dr .house{display:block;margin-top:6px;color:var(--ink);font-weight:600}
 .lnd .dr .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .lnd .small2{margin-top:18px!important;font-size:14px;color:var(--mut);display:flex;gap:8px;align-items:flex-start;max-width:60em}
 .lnd .small2 .ic{margin-top:1px;color:var(--at)}
@@ -828,12 +829,12 @@ function scene() {
     <li>${I('off')} ${t('landing.not1')}</li><li>${I('off')} ${t('landing.not2')}</li><li>${I('off')} ${t('landing.not3')}</li><li>${I('off')} ${t('landing.not4')}</li>
   </ul></div>
   <div class="gigs" id="lndGigs" hidden><h3>${icon('calendar')} ${t('landing.gigsH')}</h3><ul id="lndGigList"></ul></div>
-  <p class="pub">${icon('eye')} ${t('landing.pubLine')} <a class="btn sm" href="/uitagenda" id="lndUit">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/grepen" id="lndGrepen">${I('guitar')} ${t('landing.grepBtn')}</a></p>
+  <p class="pub">${icon('eye')} ${t('landing.pubLine')} <a class="btn sm" href="/uitagenda" id="lndUit">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/luisteren" id="lndListen" hidden>${icon('listen')} ${t('landing.listenBtn')}</a><a class="btn sm" href="/grepen" id="lndGrepen">${I('guitar')} ${t('landing.grepBtn')}</a></p>
 </div></section>`;
 }
 
 // ---------- erbij komen ----------
-const door = (n: number, h: string, p: string, act: string, first = false) => `<div class="dr${first ? ' first' : ''}" id="lnd-door-${n}"><h3><span class="n">${n}</span>${h}</h3><p>${p}</p>${act ? `<div class="acts">${act}</div>` : ''}</div>`;
+const door = (n: number, h: string, p: string, act: string, first = false, id: number | string = n) => `<div class="dr${first ? ' first' : ''}" id="lnd-door-${id}"><h3><span class="n">${n}</span>${h}</h3><p>${p}</p>${act ? `<div class="acts">${act}</div>` : ''}</div>`;
 function erbij() {
   return `<section class="s" id="lnd-erbij" aria-labelledby="lnd-erbij-h"><div class="wrap">
   <span class="eyebrow">${t('landing.navErbij')}</span>
@@ -842,11 +843,12 @@ function erbij() {
   <div class="chain" role="img" aria-label="${esc(t('landing.chainNote'))}">${face('Noor')}<span class="ar">${I('arrow')}</span>${face('Bram')}<span class="ar">${I('arrow')}</span>${face('Femke')}<small aria-hidden="true">${t('landing.chainNote')}</small></div>
   <div class="doorsG">
     ${door(1, t('landing.d1H'), t('landing.d1P'), `<button class="btn sm pri" data-login>${icon('key')} ${t('landing.d1Btn')}</button>`, true)}
-    ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`)}
-    ${door(3, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`)}
-    ${door(4, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`)}
-    ${door(5, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`)}
-    ${door(6, t('landing.d6H'), t('landing.d6P'), `<a class="btn sm" href="#lnd-zelf" id="lndSelf">${I('server')} ${t('landing.selfHost')}</a>`)}
+    ${door(2, t('landing.d7H'), `${t('landing.d7P')}<span class="house" id="lndHouse" hidden></span>`, `<a class="btn sm" href="/uitagenda" id="lndFanAgenda">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/luisteren" id="lndFanListen" hidden>${icon('listen')} ${t('landing.listenBtn')}</a>`, false, 'fan')}
+    ${door(3, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`, false, 2)}
+    ${door(4, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`, false, 3)}
+    ${door(5, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`, false, 4)}
+    ${door(6, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`, false, 5)}
+    ${door(7, t('landing.d6H'), t('landing.d6P'), `<a class="btn sm" href="#lnd-zelf" id="lndSelf">${I('server')} ${t('landing.selfHost')}</a>`, false, 6)}
   </div>
   <p class="small2">${I('shield')} <span>${t('landing.erSmall')}</span></p>
 </div></section>`;
@@ -1005,6 +1007,15 @@ async function facts() {
   if (musician && form) musician.hidden = !form.open;
   const uitLink = document.getElementById('lndUit');
   if (uitLink && uit && uit.on === false) uitLink.hidden = true;
+  // The fan door (and the line under the Scene): the public pages that are on, and the place's name.
+  const pub = about?.public as { name?: string; intro?: string; agenda?: boolean; listen?: boolean } | undefined;
+  const fanAgenda = document.getElementById('lndFanAgenda');
+  if (fanAgenda && pub && !pub.agenda) fanAgenda.hidden = true;
+  for (const id of ['lndFanListen', 'lndListen']) { const a = document.getElementById(id); if (a) a.hidden = !pub?.listen }
+  const fanDoor = document.getElementById('lnd-door-fan');
+  if (fanDoor && pub && !pub.agenda && !pub.listen) fanDoor.hidden = true; // nothing public on this server
+  const house = document.getElementById('lndHouse');
+  if (house && pub?.name) { house.textContent = pub.intro ? `${pub.name}: ${pub.intro}` : pub.name; house.hidden = false }
   const evs: UitEvent[] = uit?.on ? uit.events ?? [] : [];
   const box = document.getElementById('lndGigs'), list = document.getElementById('lndGigList');
   if (!box || !list) return;

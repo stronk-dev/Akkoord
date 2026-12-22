@@ -155,6 +155,7 @@ type publicView struct {
 	Upcoming                                            []publicRel
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
+	Door                                                publicDoor // the place's name and the public overviews (publichouse.go)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -169,6 +170,7 @@ type publicPostLine struct{ Author, Date, Text, Href string }
 // publicMember: a member who ticked their own name (and maybe their photo).
 type publicMember struct {
 	Name, Roles, Initials, Photo string
+	Page                         string // the member's own public musician page (/muzikant/…), when it is on
 	Hue                          int
 }
 
@@ -322,6 +324,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	for _, n := range names {
 		pm := publicMember{Name: n.Name, Roles: strings.Join(n.Roles, ", "), Initials: bandInitials(n.Name), Hue: int(math.Round(math.Mod(float64(n.Member)*137.508, 360)))} // the app's avatar colour (avatar.ts)
+		pm.Page = s.musicianPagePath(ctx, s.st.MemberAccount(ctx, n.Member))
 		if n.Photo > 0 {
 			pm.Photo = fmt.Sprintf("/p/%s/member/%d/photo?v=%d", p.Public.Slug, n.Member, n.Photo)
 		}
@@ -345,6 +348,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
 	v.Agenda = s.publicAgendaOn(r)
+	v.Door = s.publicDoor(r, "")
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"

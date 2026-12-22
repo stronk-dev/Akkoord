@@ -92,6 +92,21 @@ try {
   await P.go('/setlijsten');
   check(await P.until(`return !!document.querySelector('#vSkel .skrows .skdot')&&document.title==='Setlijsten · Akkoord'`), 'signed out /setlijsten: setlist rows skeleton');
 
+  // ---------- the Scene: the place's public door, not a login wall (P0-45) ----------
+  const D = await page();
+  await D.go('/scene');
+  check(await D.until(`return !!document.getElementById('scDoor')`) && await D.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!document.querySelector('main').inert&&document.getElementById('scDoorH').textContent==='De Scene'&&!!document.querySelector('#scDoor a#scDoorAgenda[href="/uitagenda"]')&&!document.getElementById('scDoorListen')&&document.getElementById('scDoorAsk')?.getAttribute('href')==='/aanvragen?muzikant=1'&&document.title==='Scene · Akkoord'`),
+    'signed out /scene: a public view (Uitagenda, Inloggen, Erbij vragen), no dialog', await D.ev(`return document.getElementById('vScene')?.innerText.slice(0,300)`));
+  const dasked = await apis(D);
+  check(!dasked.some(p => BAND_API.test(p) || p.startsWith('/api/scene')), 'signed out /scene: no band or Scene data requested', dasked);
+  await D.go('/scene/prikbord');
+  check(await D.until(`return !!document.getElementById('scDoor')`) && await D.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), 'signed out on a Scene tab (/scene/prikbord): the same door');
+  await D.click('#scDoorLogin');
+  check(await D.until(modal), 'the door: Inloggen opens the dialog');
+  const code0 = await deviceCode(A);
+  await signIn(D, code0);
+  check(await D.until(`return ${bare}==='/scene/prikbord'&&document.body.dataset.ready==='1'&&!document.getElementById('scDoor')&&!!document.getElementById('scTabs')`, 12000), 'signed in from the door: the Scene itself, same tab', await D.ev(`return location.pathname`));
+
   // ---------- sign in by code: /liedjes loads with real data ----------
   const code = await deviceCode(A);
   await P.go('/liedjes');
