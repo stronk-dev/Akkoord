@@ -29,7 +29,7 @@ import (
 //	PUT    /api/leerlijst/share {on}             let the band see "klaar voor de gig: N van M"
 //	GET    /api/leerlijsten                      the band's lists (counts only when shared)
 //	GET    /api/leerlijsten/liedjes              a lid: {song: [names]} whose list each song is on
-//	POST   /api/leerlijsten {member, predecessor} a lid makes (or remakes) one
+//	POST   /api/leerlijsten {member, predecessor, event?} a lid makes (or remakes) one; event: from that set only (E91)
 //	DELETE /api/leerlijsten/{member}             a lid
 //	GET    /api/rust                             resting state and votes
 //	POST   /api/rust/vote · DELETE /api/rust/vote a lid votes to rest (or withdraws)
@@ -398,6 +398,7 @@ func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Member      int64  `json:"member"`
 		Predecessor int64  `json:"predecessor"`
+		Event       int64  `json:"event"` // E91: from this event's set only
 		Song        *int64 `json:"song"`
 	}
 	if !readJSON(w, r, &req) {
@@ -422,7 +423,7 @@ func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	l, err := s.st.MakeLearnList(r.Context(), member(r), req.Member, req.Predecessor)
+	l, err := s.st.MakeLearnList(r.Context(), member(r), req.Member, req.Predecessor, req.Event)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")

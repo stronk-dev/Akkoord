@@ -4243,6 +4243,22 @@ songs and detaches the ticked ones (they stay under *Klaar*). `GET /api/leerlijs
 answers 200 with `null` for a member without a list: no list is an answer
 (the phone badge, Liedjes and the planner ask it on every page), not a 404.
 
+**Leerlijst from one gig (E91).** `POST /api/leerlijsten {member, event}`
+makes the list from that one event's set only (any kind with a set, not
+*geschrapt*; 409 `no_set` without songs, 404 for an unknown event): every
+set of the night in set order, each song once. Leden's form (no `event`)
+keeps the union of the coming gigs. Each item of `GET /api/leerlijst` then
+carries its slot, read from the current setlist at every read
+(`store/learngig.go`, nothing stored): `in_set`, `set_no` (only when the
+night has more than one set), `slot_key` (the slot's or its version's key,
+transposed by the slot), `capo`, `version` and `version_name`; `reference`
+prefers the version's take, and the list names its event's `setlist`. A
+song looks first in the list's own event, then in the coming gigs; on none
+it reads `in_set: false`. `GET /api/leerlijsten` marks a list `changed` when
+a song of its event's set is missing from it or an open song is on no set
+any more; a remake (*Bijwerken*) follows the set and keeps the ticks. The
+band still sees only the count, and only when the owner shares it.
+
 **Rustend and Wekken.** Any lid votes to rest (`POST /api/rust/vote`). With
 a majority of lids (one when the band has one), the band gets `status =
 readonly, reason = rustend` (the same readonly state as an admin pause). It

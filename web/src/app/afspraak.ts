@@ -38,6 +38,7 @@ import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
 import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
 import { delen, shareButton } from './delen.ts';
+import { learnFromGig, learnFromGigShown, LEARN_GIG_CSS } from './learngig.ts';
 import { dateLine } from './delenpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
@@ -52,7 +53,7 @@ export function initAfspraak() {
   const v = document.createElement('div');
   v.className = 'view'; v.id = 'vAfspraak';
   $('vRec').after(v);
-  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS + LEARN_GIG_CSS }));
   v.addEventListener('click', onClick);
   installStaffCss();
   addEventListener('resize', () => { if (active()) redrawCues?.() });
@@ -65,6 +66,8 @@ export function initAfspraak() {
       if (room && !room.contains(document.activeElement)) void rehearsalRooms(room,ev);
     }
     if (e.topic === 'talk') { const t = v.querySelector<HTMLElement>('[data-b=overleg]'); if (t) void eventTopics(t, ev.id, label(ev)) }
+    // A list made, ticked (when shared) or a set edited: the gig's Leerlijst line follows (E91).
+    if (e.topic === 'members' || e.topic === 'band' || e.topic === 'setlists') { const l = v.querySelector<HTMLElement>('#afLearn'); if (l && !l.contains(document.activeElement)) void learnFromGig(l, ev) }
   });
   addEventListener('visibilitychange', () => { if (!document.hidden && active() && ev) void reload() });
 }
@@ -374,11 +377,14 @@ async function drawSet(el: HTMLElement, e: Ev) {
       const song = i.song!, version = names?.[i.version || song];
       const label = [titles.get(song) || tr('firstday.song'), version].filter(Boolean).join(' · ');
       return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id))}">${esc(label)}</a></li>`;
-    }).join('')}</ol>` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
+    }).join('')}</ol>${items.length > 30 ? `<p class="small afmore">${esc(tr('learn.gigMore', { n: items.length - 30 }))}</p>` : ''}` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
     <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a></div>
-    ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}`;
+    ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}
+    ${learnFromGigShown(e) ? '<div id="afLearn" class="aflearnbox" hidden></div>' : ''}`;
   const roles = el.querySelector<HTMLElement>('.afroles');
   if (roles) roleSummary(roles, e.setlist, e.id);
+  const learn = el.querySelector<HTMLElement>('#afLearn');
+  if (learn) void learnFromGig(learn, e);
 }
 
 async function drawTakes(el: HTMLElement, e: Ev, key: string) {

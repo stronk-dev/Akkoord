@@ -188,7 +188,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 - **2.2 Erbij halen** · `leider-invite`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
-  `leider-leerlijst`, `inv-until`, `leider-until`
+  `leider-leerlijst`, `invaller-40`, `inv-until`, `leider-until`
 - **2.4 Plannen** · `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`,
   `lid-next`, `lid-answer`, `passief-antwoord-push`, `stil-antwoord-mail`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
@@ -2088,6 +2088,17 @@ Rules in DESIGN §10.2b. In the app:
   *Referentie* and *Reeks*. A count reads "2 van 14 afgevinkt". *De band
   laten zien hoe ver ik ben* shares only "2 van 14 afgevinkt" in
   Leden. There are no scores.
+  **From the gig (E91).** On the gig page (Vóór, the set block) a lid finds
+  *Leerlijst uit deze set*: *Voor* (invallers first, the invaller without a
+  list for this date picked) and *Leerlijst maken*: exactly this set, in set
+  order over every set. The lists made for this date show as "Vera · 12 van
+  40 afgevinkt" (or "40 liedjes · deelt de voortgang niet"); when the set
+  changed since, "De set is veranderd" with *Bijwerken* (ticks kept). A
+  person whose list is for another date gets it replaced only after the
+  button asks once ("Vervangt de lijst van …"). In Oefenen each song of the
+  band's group carries its slot under the title: "Set 2 · A · capo 2 ·
+  Akoestisch", or "Niet meer in de set". A set longer than 30 songs on the
+  gig page says how many more the setlist holds.
 - **Afspraken.** The version that applies, an open version with the votes
   and *Ja* / *Nee* for lids, and a form (pre-filled with prompts for naam,
   opnames, geld, vertrekken and repeteren) to propose a new version. A
