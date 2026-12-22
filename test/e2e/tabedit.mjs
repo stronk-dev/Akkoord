@@ -1,4 +1,5 @@
-import { newTab, partChoice } from './editor-ui.mjs';
+import { localizedTab } from './tab-locale.mjs';
+import { bassToolbar, newTab, partChoice } from './editor-ui.mjs';
 // Browser test of the tab editor (P32): a tap on a staff in the song editor
 // offers Tab bewerken; the grid keeps notes in their measure, writes the
 // aligned staff back as one edit that saves like typing, and leaves a staff
@@ -33,6 +34,19 @@ async function openGrid(row) {
 const cell = (m, s, i) => `#tabEdit .tgx[data-m="${m}"][data-s="${s}"][data-i="${i}"]`;
 const pad = k => p.click(`#tabEdit .tgpad [data-k="${k}"]`);
 
+async function visibleStrings(n,w,mode) {
+  await sleep(220);
+  const card=await p.ev(`const root=document.querySelector('#tabEdit[open]'), area=root.querySelector('.tgw'),
+    box=area.getBoundingClientRect(), bottom=Math.min(box.bottom,root.querySelector('.tgpad').getBoundingClientRect().top,innerHeight);
+    const rows=[...root.querySelectorAll('.tgx[data-m="0"][data-i="0"]')];
+    return {visible:rows.filter(e=>{const r=e.getBoundingClientRect();
+      return r.height && r.top>=box.top-1 && r.bottom<=bottom+1 && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}).length,
+      scroll:area.scrollTop, close:[...root.querySelectorAll('.ovBack,.ovClose,[data-a=cancel]')].filter(e=>e.offsetWidth).length}`);
+  check(card.visible===n && !card.scroll,mode+' shows all '+n+' strings above the keypad without scrolling at '+w,card);
+  check(card.close===1,mode+' has one close button at '+w,card);
+  await shot(mode+'-'+n+'-'+w);
+}
+
 try {
   await p.join(invite, 'Mila');
   await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:true,prev:true}))");
@@ -50,6 +64,7 @@ try {
 
     // Opening and closing without an edit leaves the hand-typed staff alone.
     check(await openGrid(), 'the grid opens over the staff at ' + w);
+    await visibleStrings(6,w,'edit');
     const grid = await p.ev(`const d=document.getElementById('tabEdit');
       return {strings:d.querySelectorAll('.tgm[data-m="0"] .tgn').length, slots:d.querySelectorAll('.tgx[data-m="0"][data-s="0"]').length,
         notes:[...d.querySelectorAll('.tgx[data-s="3"] span')].map(s=>s.textContent).join(' '), title:d.querySelector('h2').textContent}`);
@@ -95,6 +110,19 @@ try {
 
   }
 
+  const long=RIFF.map(row=>row.slice(0,2)+row.slice(2).repeat(5)).join('\n');
+  await p.ev(`const ta=document.getElementById('src');ta.value=${JSON.stringify('Title: Nachttrein\n\n[Riff]\n'+long+'\n')};ta.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await p.until(`const rows=[...srcHl.querySelectorAll('.h-t')];
+    return rows.length===6 && rows.every(row=>row.getClientRects().length===1) && src.scrollWidth>src.clientWidth`,1500),
+    'long tabs keep one source line per string in the phone editor');
+  await shot('long-riff-390');
+  await p.ev(`src.focus();src.setSelectionRange(src.value.length,src.value.length)`);
+  await newTab(p);
+  await visibleStrings(6,390,'insert');
+  await p.ev(`tgPart.value='Bas';tgPart.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await visibleStrings(4,390,'insert');
+  await p.click('#tabEdit [data-a=cancel]');
+
   // Tab invoegen: a new staff with the song's strings.
   await p.size(1440, 900); await sleep(200);
   await p.go('/liedjes/' + id);
@@ -127,6 +155,7 @@ try {
     ta.select();ta.dispatchEvent(new ClipboardEvent('copy',{cancelable:true,clipboardData:data}));ta.setSelectionRange(0,0);
     return data.getData('text/plain')===ta.value`),'copy expands every folded part');
   await shot('parts');
+  await bassToolbar(p,check,shot);
   await p.click('#pages [data-showparts]');
   check(await p.until(`return !document.querySelector('#pages [data-showparts]')&&[...document.querySelectorAll('#pages .ak-lb')].some(l=>l.textContent.includes('Drums'))`),
     'one tap reveals the other parts in this section');
@@ -208,5 +237,6 @@ try {
     'Andere partijen tonen in the stage bar reveals the whole arrangement');
   await p.click('#stageX');
   check(await p.until(drumsOnly), 'closing the performance keeps the sheet choice');
+  await localizedTab(p,'nl',check,(_,name)=>shot(name));
   finish();
 } catch (e) { finish(e) }

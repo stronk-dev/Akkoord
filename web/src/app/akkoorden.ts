@@ -1,5 +1,5 @@
 import { state, type Thread } from './threads.ts';
-import { accent, fermata, head, INK, restWhole, ring, STATUS_COLOUR } from './staff.ts';
+import { accent, fermata, head, INK, lines, stem, restWhole, ring, STATUS_COLOUR } from './staff.ts';
 
 export interface Chord {
   thread: Thread;
@@ -35,10 +35,13 @@ export function openChords(threads: Thread[], me: number, now: number) {
 }
 
 export function chordSign(c: Chord): string {
-  if (c.status === 'no') return restWhole(24, 31, INK, 16);
-  const pending = c.status === 'open', fill = pending ? INK : STATUS_COLOUR.klaar;
-  const note = (x: number, y: number) => head(x, y, { fill, rx: 5, ry: 3.5, open: pending });
-  return note(24, 40) + note(pending ? 33 : 24, pending ? 28 : 32) + note(24, 24) +
-    (pending ? fermata(24, 11) : accent(24, 12, fill)) +
-    (c.waiting ? ring(24, 32, 17, 'var(--accent-text)') : '');
+  const staff = lines(0, 48, 14, 7, 5, INK, .35);
+  if (c.status === 'no') return staff + restWhole(24, 21, INK, 16);
+  const pending = c.status === 'open';
+  const fill = c.waiting ? 'var(--accent-text)' : pending ? INK : STATUS_COLOUR.klaar;
+  const note = (x: number, y: number) => head(x, y, { fill, rx: 5.4, ry: 4 });
+  // The fourth shares the stem with the adjacent fifth, on its left.
+  return staff + note(24, 42) + (pending ? note(15, 31.5) : note(24, 35)) + note(24, 28) +
+    stem(29, 42, 40, fill) + (pending ? fermata(24, 7, 'var(--mut)') : accent(24, 8, fill)) +
+    (c.waiting ? ring(21, 35, 17, fill) : '');
 }

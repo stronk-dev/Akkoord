@@ -207,7 +207,7 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.State != nil && *req.State == "withdrawn" {
-			if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
+			if err := s.withdrawRelease(ctx, x.ID); err != nil {
 				storeErr(w, err)
 				return
 			}
@@ -239,7 +239,7 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		refuseRelease(w, why)
 		return
 	}
-	if x.Audience == store.AudPublic && s.cardPublicPath(ctx, m.Account) == "" {
+	if x.Audience == store.AudPublic && !x.EnablePage && s.cardPublicPath(ctx, m.Account) == "" {
 		writeErr(w, 400, "public page off")
 		return
 	}
@@ -274,6 +274,13 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x, err = s.st.SaveCardRelease(ctx, x)
+	if err == nil && !create {
+		s.previewCards.drop(x.ID)
+	}
+	if err == store.ErrStale {
+		writeErr(w, http.StatusConflict, "draft changed")
+		return
+	}
 	if err == store.ErrConflict && create {
 		max := s.st.CardReleaseMax(ctx)
 		if xs, e := s.st.CardReleases(ctx, m.Account); e == nil && len(xs) >= max {
@@ -291,14 +298,20 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		if announcement != "" {
 			id, err := s.st.SaveCardPost(ctx, m.Account, 0, store.ChannelPostIn{Body: announcement, Release: x.ID, Audience: x.Audience, Replies: x.Replies})
 			if err != nil {
-				s.st.WithdrawRelease(ctx, x.ID)
+				s.withdrawRelease(ctx, x.ID)
 				storeErr(w, err)
 				return
 			}
 			v.Post = musicianPath(v.Card) + "/bericht/" + strconv.FormatInt(id, 10)
 		}
 		if x.ReleaseAt == 0 {
-			s.tellCardFollowers(ctx, m.Account, x, 0)
+			v.Listeners = s.tellCardFollowers(ctx, m.Account, &x, 0)
+			if x.ToldAt != 0 {
+				v.ToldCount, v.ToldAt = &x.ToldCount, x.ToldAt
+			}
+		} else {
+			counts := s.previewCounts(ctx, x)
+			v.Listeners = &counts
 		}
 		writeJSON(w, 201, v)
 		return
@@ -306,23 +319,38 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
-func (s *server) tellCardFollowers(ctx context.Context, acct int64, x store.Release, post int64) {
+func (s *server) tellCardFollowers(ctx context.Context, acct int64, x *store.Release, post int64) *releaseCounts {
 	c, err := s.st.Card(ctx, acct)
 	if err != nil {
-		return
+		return nil
 	}
+	var counts releaseCounts
 	o := store.FollowOwner{Card: acct, Name: c.Name}
-	kind := x.NoticeKind(time.Now().UnixMilli())
+	now := s.now()
+	kind := x.NoticeKind(now.UnixMilli())
 	if post != 0 {
 		kind = "post"
 	}
-	for _, a := range s.st.Followers(ctx, o) {
-		if post == 0 && !s.st.ReleaseShownTo(ctx, a, "", x) || post != 0 && !s.st.PostShownTo(ctx, a, post) {
+	var recipients []int64
+	if post == 0 {
+		recipients = s.st.ReleaseRecipients(ctx, *x)
+	} else {
+		recipients = s.st.Followers(ctx, o)
+	}
+	for _, a := range recipients {
+		if post == 0 && (a == acct || !s.st.ReleaseShownTo(ctx, a, "", *x)) || post != 0 && !s.st.PostShownTo(ctx, a, post) {
 			continue
 		}
-		s.st.TellFollower(ctx, a, o, kind, x.ID, x.Title, time.Now())
+		if !s.st.TellFollower(ctx, a, o, kind, x.ID, x.Title, now) {
+			continue
+		}
+		counts.Followers++
 		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
 	}
+	if post == 0 {
+		s.recordNotices(ctx, x, counts, true)
+	}
+	return &counts
 }
 
 func (s *server) saveCardPost(w http.ResponseWriter, r *http.Request) {
@@ -388,7 +416,7 @@ func (s *server) saveCardPost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.postChanged(r, 0, id)
 	if r.Method == "POST" {
-		s.tellCardFollowers(ctx, acct, store.Release{}, id)
+		s.tellCardFollowers(ctx, acct, &store.Release{}, id)
 		s.writePost(w, r, id, 201)
 		return
 	}

@@ -18,8 +18,10 @@
 // usage: node test/e2e/i18n.mjs <baseURL> <setupInvite> <direct> <direct> <direct> <binary> <db>   (see runner.mjs)
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { fake as fakeMedia } from './live-rtc.mjs';
 import { remainder } from '../dutchleft.mjs';
 import { songMenu } from './song-actions.mjs';
+import { localizedTab } from './tab-locale.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, ...DIRECT] = process.argv.slice(2, 7);
 const [BIN, DB] = process.argv.slice(7);
@@ -360,8 +362,20 @@ try {
     }
   }
 
+  const showDay=new Date(Date.now()+63*864e5).toISOString().slice(0,10);
+  const show=(await call(A,'POST','/api/planner/events',{day:showDay,part:'avond',kind:'optreden',place:'De Zaal'})).j;
   for (const lang of ['en','de','fr']) {
+    await localizedTab(members[lang],lang,check,shot);
     for (const section of ['band','ik']) await localizedSections(members[lang],lang,section);
+    const viewer=members[lang];
+    await viewer.go('/band/podiumplan?event='+show.id);
+    for(const width of [390,1440]){
+      await viewer.size(width,width===390?844:900);
+      check(await viewer.until(`const plot=document.querySelector('#bPlot'),title=plot?.querySelector('.ppstart b');
+        const date=new Date('${showDay}T12:00').toLocaleDateString(document.documentElement.lang==='en'?'en-GB':document.documentElement.lang,{dateStyle:'long'});
+        return title?.textContent.includes(date)&&!plot.innerText.includes('${showDay}')`,2500),lang+' gig date in the reader’s language at '+width);
+      await shot(viewer,'gig-'+lang+'-'+width);
+    }
   }
   await firstDay(A, members.fr);
   // ---------- the band's song is untouched ----------
@@ -403,6 +417,13 @@ try {
   const account = /^(\d+)\s/m.exec(cli('list', '-q', 'Anna').split('\n').find(row => row.includes('Anna')) ?? '')?.[1];
   if (!account) throw Error('Missing setup account');
   cli('grant', '-account', account);
+  await A.go('/beheer');
+  check((await call(A,'POST','/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'local video tenant for translated broadcasts');
+  const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',DB,q],{encoding:'utf8'}).trim();
+  sql("UPDATE plans SET live=1,video=1 WHERE key='basis'");
+  const today=sql("SELECT date('now','localtime')");
+  const rehearsal=await call(A,'POST','/api/planner/events',{day:today,kind:'repetitie',part:'avond',state:'bevestigd'});
+  check(rehearsal.status===201&&(await call(A,'PUT','/api/live/events/'+rehearsal.j.id,{enabled:true})).status===200,'live rehearsal today');
   for (const lang of ['en', 'de', 'fr']) {
     await A.size(390, 844);
     await A.go('/ik/instellingen');
@@ -412,6 +433,10 @@ try {
       `${lang}: operator language set`);
     await A.go('/beheer');
     await measure(A, lang, 'admin', '#admWrap');
+    await A.go('/beheer?tab=inrichten&view=video');
+    const words=['fw.hours','fw.concurrent','fw.gb'].map(k=>cat(lang)[k]);
+    check(await A.until(`const root=document.querySelector('#admFW');return root&&${JSON.stringify(words)}.every(s=>root.innerText.includes(s))&&root.scrollWidth<=root.clientWidth+1`),lang+' video administration uses translated plan limits');
+    if(lang!=='fr')await localizedBroadcast(members[lang],lang,rehearsal.j.id,today);
   }
   finish();
 } catch (e) { finish(e) }
@@ -620,4 +645,30 @@ async function localizedSections(p,lang,section) {
     if (phone && band) await measure(p, lang, 'band-settings', '#bSet');
     else await shot(p,`${lang}-${section}-settings-${w}`);
   }
+}
+
+// Switch from a musician card to a real rehearsal with the account's
+// language selected. A synthetic camera keeps the check entirely local.
+async function localizedBroadcast(p,lang,id,day){
+  const c=cat(lang),locale=lang==='en'?'en-GB':'de-DE';
+  await p.send('Page.bringToFront');
+  await p.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fakeMedia.toString()+')()'});
+  check((await call(p,'PUT','/api/me/muzikantkaart',{on:true,name:'Mika '+lang,instruments:['bas'],region:'utrecht'})).status===200,lang+' musician card for going live');
+  await p.size(390,844);
+  await p.go('/ik');
+  if(!await p.until(`return !!document.querySelector('#ovLive button:enabled')?.offsetWidth`)){
+    check(false,lang+' live start from Ik');
+    return;
+  }
+  await p.click('#ovLive button');
+  const target='.bc [name=target]';
+  const label=await p.until(`return document.querySelector('${target} option[value="${id}"]')?.textContent`);
+  check(label&&label.includes(c['agenda.rehearsal'])&&label.includes(c['agenda.evening']),lang+' event type and part of the day in the live menu',label);
+  if(!label)return;
+  await p.ev(`const s=document.querySelector('${target}');s.value='${id}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  const heading=await p.until(`const d=document.querySelector('.bc[open]');return d?.querySelector('[name=target]')?.value==='${id}'&&d.querySelector('[data-start]:enabled')&&d.querySelector('h2')?.textContent`);
+  const date=new Date(day+'T12:00').toLocaleDateString(locale,{weekday:'short',day:'numeric',month:'short'});
+  check(heading&&heading.includes(c['live.go'])&&heading.includes(date)&&!(/\d{4}-\d{2}-\d{2}/.test(await p.text('.bc[open]'))),lang+' live title shows a locale date without raw ISO',heading);
+  await shot(p,lang+'-live');
+  await p.go('/ik');
 }

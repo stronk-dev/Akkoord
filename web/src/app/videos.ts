@@ -119,6 +119,7 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
   const who=owner(), url=account ? '/api/me/videos' : '/api/videos'+(song ? '?song='+song : '');
   const title=account ? (root.id==='mkVideos' ? tx('firstmovie.own') : tx('firstmovie.myVideos')) : song ? uiText('uiOpnames.videoBijDitNummer') : uiText('firstmovie.videos');
   let query='', page=1, seq=0;
+  let requested=root.id==='ownVideos'?Number(/^#video-(\d+)$/.exec(location.hash)?.[1]):0;
   root.classList.add('videos');
   root.innerHTML='';
   const load=async()=>{
@@ -161,7 +162,14 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
         if (it) bindArchive(el.querySelector<HTMLElement>('.vactions')!,it,srcOf(it.src.s),refresh);
       }
     };
+    const index=requested?lib.items.findIndex(it=>it.id===requested):-1;
+    if(index>=0)page=Math.floor(index/12)+1;
     draw();
+    if(index>=0){
+      const row=list.querySelector<HTMLElement>(`[data-video-id="${requested}"]`);
+      if(row){row.tabIndex=-1;row.focus();row.scrollIntoView({block:'center'})}
+      requested=0;
+    }
     const search=root.querySelector<HTMLInputElement>('[type=search]');
     if(search) search.oninput=()=>{query=search.value;page=1;draw()};
     root.onclick=async e=>{

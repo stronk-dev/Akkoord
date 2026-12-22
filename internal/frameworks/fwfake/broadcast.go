@@ -62,6 +62,11 @@ func (f *Fake) broadcast(op, id string, in m) (m, int) {
 		}
 		b.record = in["record"] == true
 		return m{"updateStream": m{"__typename": "Stream", "id": id, "record": b.record, "playbackId": b.playback, "liveVideoAbr": "OFF", "monitoring": "OFF"}}, 200
+	case "StartDVR":
+		if !b.live || !b.secured {
+			return nil, 400
+		}
+		return m{"startDVR": m{"__typename": "DVRRequest", "dvrHash": f.startDVR(id, b)}}, 200
 	case "PublisherKey":
 		if !b.secured {
 			return nil, 403

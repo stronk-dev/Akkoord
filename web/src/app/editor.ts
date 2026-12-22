@@ -9,7 +9,8 @@ import { splitSystems } from '../song/staff.ts';
 import { namesFor } from '../song/tabgrid.ts';
 import { parseTuning } from '../music/tuning.ts';
 import { labelStaves, unlabelledStaves } from '../song/partedit.ts';
-import { capital } from '../song/lanes.ts';
+import { capital, LEGACY_SHARED_PART } from '../song/lanes.ts';
+import { storedInstrument } from './instpick.ts';
 import { meets } from '../music/instruments.ts';
 import { changeFret, placeTab, tabTargets, usesNotes } from '../song/tabcard.ts';
 import { hookKeyboard } from './keyboard.ts';
@@ -346,7 +347,7 @@ export function editTabAt(row: number, column?: number): boolean {
     parts, part:lane?.part??'', time, names:lane?.strings ?? names,
     lines:lines.slice(st.from, st.to), kinds:st.kinds, chord:st.chord !== null ? lines[st.chord] : null,
     fret:column !== undefined && value ? {
-      value, name:tabPrefix(line).name || lane?.strings?.[row-st.from] || 'Snaar',
+      value, name:tabPrefix(line).name || lane?.strings?.[row-st.from] || uiText('tabsheet.string'),
       measure:line.slice(0,column).match(/\|+/g)?.length || 1,
     } : undefined,
     done: (out,part) => {
@@ -827,19 +828,22 @@ function labelParts() {
   if (ta.readOnly) { toast(uiText('uiLiedjes.deTekstStaatNuOp')); return }
   const base=ta.value, {names}=hooks.parts(), proposals=unlabelledStaves(base,names);
   if (!proposals.length) {toast(uiText('uiLiedjes.erZijnGeenTabsZonder'));return}
-  const choices=[...new Set([uiText('landing.whoBas'),uiText('instrument.guitar'),uiText('instrument.drums'),...names.map(capital),uiText('landing.whoIedereen')])];
+  const choices=[...new Set(['Bas','Gitaar','Drums',...names.map(capital)])].filter(c=>c!==LEGACY_SHARED_PART);
+  // A blank, trimmed by labelStaves, is the explicit shared choice. The
+  // empty value is reserved for a player who has yet to decide.
+  const shared=' ';
   const d=document.createElement('dialog');
   d.id='edLabels'; d.className='dlg';
   d.innerHTML=`<h2>${uiText('uiLiedjes.tabsZonderPartijLabelen')}</h2><div class="ovBody">
-    ${proposals.map(p=>`<label>${esc(p.section||uiText('uiLiedjes.liedje'))} · regel ${p.row+1}
-      <select required><option value="">${uiText('uiLiedjes.kiesEenPartij')}</option>${choices.map(c=>`<option${c===p.suggested?' selected':''}>${esc(c)}</option>`).join('')}</select>
+    ${proposals.map(p=>`<label>${esc(p.section||uiText('uiLiedjes.liedje'))} · ${esc(uiText('tabsheet.line',{n:p.row+1}))}
+      <select required><option value="">${uiText('uiLiedjes.kiesEenPartij')}</option>${choices.map(c=>`<option value="${esc(c)}"${c===p.suggested?' selected':''}>${esc(names.includes(c)?c:storedInstrument(c))}</option>`).join('')}<option value="${shared}">${uiText('tabsheet.everyone')}</option></select>
     </label><pre>${esc(p.preview)}</pre>`).join('')}</div>
     <div class="ovFoot"><button class="pri" disabled>${uiText('songKey.use')}</button></div>`;
   const apply=d.querySelector<HTMLButtonElement>('.pri')!;
   const selections=()=>[...d.querySelectorAll('select')].map(e=>e.value);
   const review=()=>{
     const choices=selections();
-    apply.disabled=choices.includes('') || choices.every(c=>c==='Iedereen');
+    apply.disabled=choices.includes('') || choices.every(c=>c===shared);
   };
   d.addEventListener('change',review);review();
   apply.onclick=()=>{
@@ -856,6 +860,24 @@ function partItems():CtxItem[] {
   return [...folds.menuItems(),'-',{label:uiText('uiLiedjes.tabsZonderPartijLabelen2'),icon:'pencil',off:ta.readOnly,run:labelParts}];
 }
 
+// Assignment data can arrive after the text, even when there are no parts
+// written yet. Keep the toolbar current without resetting edits or folds.
+export function refreshPartLabel() {
+  const b = document.getElementById('edParts');
+  if (!b) return;
+  const mine = hooks.parts().mine[0];
+  const name = uiText('uiLiedjes.partijen2') + (mine ? ' · ' + capital(mine) : '');
+  b.textContent = name + ' ▾';
+  b.dataset.tip = name;
+}
+
+function toggleFollow() {
+  follow = !follow;
+  $('edFollow').setAttribute('aria-pressed',String(follow));
+  localStorage.setItem(LS_FOLLOW,follow?'1':'0');
+  toast(uiText(follow?'editorBar.move':'editorBar.stay'),3000);
+}
+
 // ---------- wiring ----------
 export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
@@ -864,22 +886,41 @@ export function initEditor(h: EditorHooks) {
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
-    `<button type="button" id="edAdd" aria-label="${uiAttribute('uiAgenda.invoegen')}" aria-haspopup="menu">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span></button>` +
-    `<button type="button" id="edMore" aria-label="${uiAttribute('uiLiedjes.meerTekstgereedschap')}" aria-haspopup="menu">${icon('dots')}</button>`;
+    `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
+    `<button type="button" id="edTab" class="edDesk pri" aria-keyshortcuts="B" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')} (B)">+ ${uiText('uiLiedjes.tab')}</button>` +
+    `<button type="button" id="edNote" class="edDesk" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">+ ${uiText('uiLiedjes.notitie')}</button>` +
+    `<button type="button" id="edField" class="edDesk" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('editorBar.field')}</button>` +
+    `<button type="button" id="edParts" class="edDesk" aria-haspopup="menu"></button>` +
+    `<button type="button" id="edFollow" class="edDesk" aria-pressed="${follow}" aria-label="${uiAttribute('uiLiedjes.volgen')}" data-tip="${uiAttribute('uiLiedjes.akkoordenVolgenDeTekstEn')}">${uiText('editorBar.follow')}</button>` +
+    `<button type="button" id="edMore" class="edCompact" aria-label="${uiAttribute('uiLiedjes.meerTekstgereedschap')}" aria-haspopup="menu">${icon('dots')}</button>`;
   $('edTools').append($('edHelp'));
-  $('edAdd').onclick=()=>menu($('edAdd'),[
-    {label:uiText('uiLiedjes.sectie'),icon:'plus',hint:uiText('uiLiedjes.nieuweSectieOpDeRegel'),sub:SECTIONS.map(s=>({label:s,run:()=>insertSection(s)}))},
-    {label:uiText('uiLiedjes.tab'),icon:'plus',hint:uiText('uiLiedjes.tabOnderDeRegelInvoegen'),kbd:'B',run:()=>insertTab()},
-    {label:uiText('uiLiedjes.notitie'),icon:'pencil',hint:uiText('uiLiedjes.eenNotitieVoorDeBand'),run:insertNote},
-    ...(h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),icon:'list',run:h.fromCollectie}]:[]),
-  ],uiText('uiAgenda.invoegen'));
+  refreshPartLabel();
+  $('edAdd').onclick=()=>{
+    const sections=SECTIONS.map(s=>({label:s,run:()=>insertSection(s)}));
+    const collection=h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),icon:'list',run:h.fromCollectie}]:[];
+    if ($('edTab').offsetWidth) {
+      menu($('edAdd'),[...sections,...collection],uiText('uiLiedjes.sectie'));
+      return;
+    }
+    menu($('edAdd'),[
+      {label:uiText('uiLiedjes.sectie'),icon:'plus',hint:uiText('uiLiedjes.nieuweSectieOpDeRegel'),sub:sections},
+      {label:uiText('uiLiedjes.tab'),icon:'plus',hint:uiText('uiLiedjes.tabOnderDeRegelInvoegen'),kbd:'B',run:()=>insertTab()},
+      {label:uiText('uiLiedjes.notitie'),icon:'pencil',hint:uiText('uiLiedjes.eenNotitieVoorDeBand'),run:insertNote},
+      ...collection,
+    ],uiText('uiAgenda.invoegen'));
+  };
+  $('edTab').onclick=()=>insertTab();
+  $('edNote').onclick=insertNote;
+  $('edField').onclick=hooks.metadata;
+  $('edFollow').onclick=toggleFollow;
+  $('edParts').onclick=()=>{
+    const mine=hooks.parts().mine[0];
+    const label=mine ? uiText('firstday.yourPart')+' · '+capital(mine) : folds.heading();
+    menu($('edParts'),[{label},...partItems()],uiText('uiLiedjes.partijen2'),'end');
+  };
   $('edMore').onclick=()=>menu($('edMore'),[
     {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,badge:uiText(follow?'editorBar.on':'editorBar.off'),
-      hint:uiText('uiLiedjes.akkoordenVolgenDeTekstEn'),run:()=>{
-        follow=!follow;
-        localStorage.setItem(LS_FOLLOW,follow?'1':'0');
-        toast(uiText(follow?'editorBar.move':'editorBar.stay'),3000);
-      }},
+      hint:uiText('uiLiedjes.akkoordenVolgenDeTekstEn'),run:toggleFollow},
     {label:uiText('uiLiedjes.gegevens'),icon:'list',hint:uiText('uiLiedjes.titelToonsoortStemmingNotitiesLink'),run:hooks.metadata},
     ...(!$('edHelp').offsetWidth?[{label:uiText('copy.help'),icon:'info',run:()=>$('edHelp').click()}]:[]),
     '-', {label:folds.heading()}, ...partItems(),

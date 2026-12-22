@@ -19,7 +19,7 @@ import (
 // in Band → Profiel; other signed-in bands see it on /scene/bands/{id}.
 //
 //	GET /api/band/page                   the editor: page, gigs, the takes on the page, names, whether a public page may be on
-//	GET /api/band/page/takes?q=&limit=   the take picker: the band's published takes matching q, newest first (lid)
+//	GET /api/band/page/takes?q=&limit=   published takes, also shared recordings with purpose=release (lid)
 //	PUT /api/band/page                   {region, genres, links, public{on, bio, links, logo, gigs, takes, indexable}} (lid)
 //	PUT /api/band/page/gigs/{id}         {shared, public}: a confirmed gig (lid)
 //	PUT /api/band/page/takes/{id}        {pinned?, public?, own_work?}: a published take (lid); public needs own_work
@@ -252,7 +252,8 @@ func (s *server) searchPageTakes(w http.ResponseWriter, r *http.Request) {
 	if len(q) > 200 {
 		q = q[:200]
 	}
-	takes, err := s.st.SearchPageTakes(r.Context(), member(r).Workspace.ID, q, limit)
+	song, _ := strconv.ParseInt(r.URL.Query().Get("song"), 10, 64)
+	takes, err := s.st.SearchPageTakes(r.Context(), member(r).Workspace.ID, q, limit, song, r.URL.Query().Get("purpose") == "release")
 	if err != nil {
 		serverErr(w, err)
 		return

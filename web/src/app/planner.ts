@@ -28,7 +28,7 @@ import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { locale, t as tr, tn } from './i18n.ts';
 import { onLive } from './live.ts';
-import { askBadge, agendaTabs, openAsks } from './tiers.ts';
+import { askBadge, agendaTabs, openAsks, withAgendaTabs } from './tiers.ts';
 import { askLine, nextAsk } from './askline.ts';
 import { offBadge } from './offline.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
@@ -313,7 +313,7 @@ function drawHead() {
   const [y, m] = month.split('-').map(Number);
   const title = new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
   const mine = myRoles();
-  $('plHead').innerHTML = `${agendaTabs('maand')}
+  withAgendaTabs($('plHead'), agendaTabs('maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
       <div class="plconf"><button class="sm" data-a="range">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
@@ -326,7 +326,7 @@ function drawHead() {
     <nav class="plask" id="plAsk" aria-label="${esc(tr('agenda.asksLabel'))}" hidden></nav>
     <nav class="plask plconfirm" id="plConfirm" aria-label="${esc(tr('firstday.toConfirm'))}" hidden></nav>
     <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>${tr('firstday.schedule')}</b> <span class="small plmyroles">${tr('firstday.you')} ${mine.length ? esc(mine.join(', ')) : tr('firstday.noRoles')}</span></summary>
-    <div class="plroles"><a class="row plbandline" href="/band/leden#bezetting">${icon('people')} ${tr('firstday.who')} ${icon('right')}</a></div></details>${notesHtml()}`;
+    <div class="plroles"><a class="row plbandline" href="/band/leden#bezetting">${icon('people')} ${tr('firstday.who')} ${icon('right')}</a></div></details>${notesHtml()}`);
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
   document.querySelector<HTMLElement>('#plLegend [data-a=feed]')?.toggleAttribute('hidden', !may('beheer'));
   document.title = `${tr('rail.planner')} · Akkoord`;
@@ -525,7 +525,8 @@ function learnLine(e: Ev) {
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
-const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: ['a-niet', 'open'].join(' ') };
+const ABSENT_CLASS = 'a-niet';
+const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: [ABSENT_CLASS, 'open'].join(' ') };
 const SLOT_IC: Record<SlotState['state'], string> = { optioneel:'open', speelt: 'check', over: 'check', invaller: 'check', misschien: 'maybe', wacht: 'open', open: 'x' };
 /** The date's line-up as slots (K47 step 2): per part who plays it, with
  *  face, mark and word. A part whose player said "kan niet" is open and
@@ -557,8 +558,15 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
         ${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}</span>` : ''}
     </li>`;
   }).join('');
+  // The replacement owns the part. Keep the absent player alongside it
+  // without creating a second vacancy or counting their part twice.
+  const off = ev ? groupByMember(plan.lineup).filter(({member}) => member && !groups.some(g=>g.member===member) && answerOf(day,part)(member)==='niet')
+    .map(({member,slots})=>{
+      const who=person(member);
+      return who?`<li class="plslot ${ABSENT_CLASS}" data-member="${member}" data-state="absent"><span class="plsw">${avatar(who,26)}<span class="plsn">${esc(who.name)}</span></span><span class="plsr">${esc(slots.map(slotLabel).join(' · '))}</span><span class="plsa">${tr('agenda.fxNo')}</span></li>`:'';
+    }).join(''):'';
   const short = c.missing.length;
-  return `<ul class="plslots" aria-label="${tr('firstday.standing')}: ${short ? tr('firstday.partial', { n:short, total:c.slots.length }) : tr('firstday.all')}">${slots}</ul>
+  return `<ul class="plslots" aria-label="${tr('firstday.standing')}: ${short ? tr('firstday.partial', { n:short, total:c.slots.length }) : tr('firstday.all')}">${slots}${off}</ul>
     ${editBtn || ev?.lineup_own ? `<p class="plslotsf small">${ev?.lineup_own ? `<span class="plown">${tr('firstday.ownLine')}</span> ` : ''}${editBtn}</p>` : ''}`;
 }
 /** Ik neem over: an open part I play (one of my roles), including a voice alongside an instrument. */

@@ -178,10 +178,11 @@ button.cvctitle{color:inherit;font-size:15px}
 .chord-head{display:flex;align-items:center;gap:12px;font-size:13px;margin-bottom:4px}
 .chord-head a.sm{min-height:44px;font-weight:700}
 .chord-slim{display:none}
-.chord-line{display:flex;align-items:stretch;background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 8px) left 16px / 100% 33px no-repeat}
+.chord-line{display:flex;align-items:stretch;gap:4px}
 .chord-line a{display:flex;flex-direction:column;align-items:center;min-width:0;flex:1;padding:2px;color:var(--ink);border-radius:8px;text-align:center;font-size:13px;text-decoration:none}
 .chord-line a:not([data-state=open]):first-child,.chord-line a[data-state=open]+a:not([data-state=open]){border-left:4px double var(--mut);border-radius:0 8px 8px 0}
 .chord-line a:is(:hover,:focus-visible){background:var(--bg);outline:2px solid var(--sup);outline-offset:-2px}
+.chord-line svg{overflow:visible;margin:2px 0 5px}
 .chord-line b{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .chord-line small{font-size:12px;line-height:1.35;color:var(--mut);overflow-wrap:anywhere}
 .chord-line a[data-waiting] small{color:var(--accent-text);font-weight:650}

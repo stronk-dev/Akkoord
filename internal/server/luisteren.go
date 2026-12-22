@@ -48,10 +48,11 @@ type listenItem struct {
 	Genres []string `json:"genres,omitempty"`
 }
 type listenPage struct {
-	Items    []listenItem `json:"items"`
-	Before   string       `json:"before,omitempty"`
-	Discover bool         `json:"public_discover,omitempty"`
-	Local    bool         `json:"local,omitempty"`
+	Supporters []store.AanhangFollow `json:"supporters,omitempty"`
+	Items      []listenItem          `json:"items"`
+	Before     string                `json:"before,omitempty"`
+	Discover   bool                  `json:"public_discover,omitempty"`
+	Local      bool                  `json:"local,omitempty"`
 }
 type listenFilter struct {
 	part, region, genre, kind string
@@ -88,6 +89,15 @@ func (s *server) luisteren(w http.ResponseWriter, r *http.Request) {
 	if f.part == "" {
 		f.part = "volg"
 	}
+	if f.part == "binnenkort" {
+		items, err := s.upcomingList(r.Context(), member(r).Account, 0, false)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"items": items})
+		return
+	}
 	if f.part == "live" {
 		writeJSON(w, 200, listenPage{Items: []listenItem{}})
 		return
@@ -112,6 +122,13 @@ func (s *server) luisteren(w http.ResponseWriter, r *http.Request) {
 // values come from the last visible release, never from a skipped one.
 func (s *server) listeningPage(ctx context.Context, m store.Member, f listenFilter) (listenPage, error) {
 	out := listenPage{Items: []listenItem{}}
+	if f.part == "volg" && f.at == 0 {
+		rows, err := s.st.AanhangFollows(ctx, m.Account)
+		if err != nil {
+			return out, err
+		}
+		out.Supporters = rows
+	}
 	tiers, err := s.st.AccountTiers(ctx, m.Account)
 	if err != nil {
 		return out, err

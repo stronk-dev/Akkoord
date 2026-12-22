@@ -68,7 +68,7 @@ const JOBS = {
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
-  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
+  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.db] },
   invaldatum:      { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
@@ -80,7 +80,7 @@ const JOBS = {
   conflict:       { est: 22, setup: c => [c.newBand('De Bogen'), c.direct(1)] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
-  songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
+  songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1),c.db] },
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
@@ -114,9 +114,9 @@ const JOBS = {
   crew:           { est: 12, setup: c => [c.newBand('De Wolven'), c.newBand('Koperkapel')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
-  premiere:       { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db, c.bin] },
+  premiere:       { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db, c.bin, c.direct(1), c.newBand('Noord')] },
   // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
-  release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
+  release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband'), c.db, c.direct(2), c.direct(2)] },
   // The band's own numbers (numbers.go): band 1 releases, band 2 listens and follows; an invaller and aanhang see nothing.
   cijfers:        { est: 40, setup: c => [c.newBand('Cijferband'), c.newBand('Buurband')] },
   // Following tells you (following.go): band 1 releases, band 2 follows; mail as .eml files.
@@ -126,8 +126,8 @@ const JOBS = {
   // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
   luisterenoffline: { est: 27, setup: c => [c.newBand('Nachtbus'), c.direct(1)] },
   luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders'), c.bin, c.db] },
-  muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder')] },
-  publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
+  muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
+  publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht')] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
@@ -150,7 +150,7 @@ const JOBS = {
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
   // The landing page (J63): a band to seed a public gig, the admin CLI for Band aanvragen and the operator's name.
   landing:        { est: 30,  setup: c => [c.newBand('De Wolven'), c.bin, c.db] },
-  i18n:           { est: 60,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
+  i18n:           { est: 75, server: ['-fake-frameworks'], setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },

@@ -17,6 +17,14 @@ export function followButton(kind: 'band' | 'card', id: number, on: boolean, nam
     data-tip="${esc(pubText(on ? 'publish.stop' : 'publish.followTip'))}">${icon(on ? 'check' : 'star')} ${pubText(on ? 'publish.following' : 'publish.follow')}</button>`;
 }
 
+export type Supporter = { band:number; name:string; following:boolean; notice?:number };
+
+/** A supporter can stop receiving news without leaving the audience. */
+export function supporterFollow(s:Supporter, context=false) {
+  const hint=context&&s.following?`<span>${esc(pubText('follow.member',{band:s.name}))} · </span>`:'';
+  return `<span data-supporter>${hint}<button class="sm" type="button" data-aanhang-follow data-volg="band" data-volg-id="${s.band}" data-volg-name="${esc(s.name)}" aria-pressed="${s.following}"${context?' data-context':''}>${pubText(s.following?'publish.stop':'publish.follow')}</button></span>`;
+}
+
 /** Follow or stop following; true when it worked. */
 export async function setFollow(kind: 'band' | 'card', id: number, on: boolean, name: string): Promise<boolean> {
   const r = await api('PUT', kind === 'band' ? `/api/scene/follow/${id}` : `/api/muzikanten/${id}/follow`, { on }, true);
@@ -38,7 +46,9 @@ export function initVolgen() {
     b.disabled = true;
     if (await setFollow(kind, id, on, b.dataset.volgName ?? '')) {
       const cls = b.className;
-      b.outerHTML = followButton(kind, id, on, b.dataset.volgName ?? '', cls);
+      const supporter=b.closest<HTMLElement>('[data-supporter]');
+      if(supporter) supporter.outerHTML=supporterFollow({band:id,name:b.dataset.volgName??'',following:on},b.hasAttribute('data-context'));
+      else b.outerHTML = followButton(kind, id, on, b.dataset.volgName ?? '', cls);
     } else b.disabled = false;
   });
 }

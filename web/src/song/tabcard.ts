@@ -7,7 +7,6 @@ import { namesFor } from './tabgrid.ts';
 export interface TabTarget {
   after: number;
   section: string;
-  label: string;
   lyric?: string;
   chord?: string;
   loose?: boolean;
@@ -18,7 +17,7 @@ export function tabTargets(source: string, row: number, labels: string[] = []) {
   const targets: TabTarget[] = [];
   let selected = 0;
   for (const [i, s] of song.sections.entries()) {
-    const section = s.name || 'Liedje';
+    const section = s.name;
     const header = headRow.get(s) ?? -1;
     let last = (headRow.get(song.sections[i+1]) ?? lines.length) - 1;
     while (last > header && !lines[last].trim()) last--;
@@ -26,7 +25,7 @@ export function tabTargets(source: string, row: number, labels: string[] = []) {
     if (inside) selected = targets.length;
     const inPart = new Set(s.lanes?.flatMap(l => l.lines));
     const entries = s.lines.filter(l => !inPart.has(l) && ['pair','chords','lyric'].includes(l.kind));
-    if (header >= 0 && !entries.length && header !== last) targets.push({after: header, section, label: 'Na de kop van ' + section});
+    if (header >= 0 && !entries.length && header !== last) targets.push({after: header, section});
     for (const line of entries) {
       const first = rowOf.get(line)!;
       let after = first + Number(line.kind === 'pair');
@@ -36,12 +35,12 @@ export function tabTargets(source: string, row: number, labels: string[] = []) {
       for (const lane of s.lanes ?? []) if (lane.anchor === first) after = lane.end - 1;
       if (inside && row >= first && row <= after) selected = targets.length;
       const lyric = lines[first + Number(line.kind === 'pair')].trim().slice(0,64);
-      targets.push({after,section,lyric,label:'Onder “'+lyric+'”',chord});
+      targets.push({after,section,lyric,chord});
     }
     if (inside && row >= last && (!entries.length || row > last)) selected = targets.length;
-    targets.push({after:last, section, loose:true, label:'Los in ' + section});
+    targets.push({after:last, section, loose:true});
   }
-  if (!targets.length) targets.push({after: lines.length-1, section:'Liedje', label:'Los aan het einde', loose:true});
+  if (!targets.length) targets.push({after: lines.length-1, section:'', loose:true});
   return {targets, selected};
 }
 

@@ -29,17 +29,18 @@ export async function releaseClip(p,row,id,person=false,outside=false) {
   const selector=row+' [data-archive-action=release]';
   await click(p,selector);
   if (!await present(p,'#relDlg[open] [name=title]')) throw Error('Video editor missing');
-  check(await p.ev(`const d=document.querySelector('#relDlg');return !!d.querySelector('[name=premiere]')&&!d.querySelector('[name=premiere]').checked&&
+  check(await p.ev(`const d=document.querySelector('#relDlg');return !!d.querySelector('[name=when][value=premiere]')&&!d.querySelector('[name=when][value=premiere]').checked&&
     d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1&&
     !d.querySelector('[name=own]').checked&&d.querySelector('[name=aud][value=public]').disabled`),'release editor fits and keeps covers signed in');
+  await click(p,'#relDlg [name=own]');
   if (outside) {
-    await click(p,'#relDlg [name=own]');
     await click(p,'#relDlg [name=aud][value=public]');
-    await click(p,'#relSave');
-    check(await present(p,'#relDlg[open] #relRights'),'video release needs consent');
+    check(await present(p,'#relDlg[open] #relRights') && await p.ev(`return relSave.disabled`),'video release needs consent');
     await click(p,'#relDlg [name=rights]');
   }
   await click(p,'#relSave');
+  if (!await present(p,'#relDone[open] [data-done-share]')) throw Error('Video release did not reach its confirmation: '+await p.ev(`return document.querySelector('#relDlg [role=alert]')?.innerText`));
+  await click(p,'#relDone [data-done-share]');
   if (!await present(p,'#relShare[open] .dlga button')) throw Error('Video release failed: '+await p.ev(`return document.getElementById('toast')?.textContent`));
   await click(p,'#relShare .dlga button');
   const x=await p.ev(`return (await (await fetch('/api/${person?'me':'band'}/releases')).json()).releases.find(x=>x.media_id===${id})`);

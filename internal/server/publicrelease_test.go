@@ -23,6 +23,7 @@ const chordLine = "Cmaj7/G    F#m7b5    Bbsus4"
 func newPublicFixture(t *testing.T) *publicFixture {
 	t.Helper()
 	f := &publicFixture{releaseFixture: newReleaseFixture(t)}
+	establishPublisher(t, f.releaseFixture)
 	a := f.a
 	var song struct{ Rev int64 }
 	a.do("GET", "/api/songs/"+itoa(f.song), nil, &song)
@@ -68,14 +69,14 @@ func TestPublicRelease(t *testing.T) {
 
 	page, h := get(f.pub, 200)
 	if !strings.Contains(page, "Nachtbus") || !strings.Contains(page, "Opgenomen in december.") || !strings.Contains(page, "/feed.rss") ||
-		!strings.Contains(page, "/melden?u="+f.pub) || !strings.Contains(page, "/embed") {
+		!strings.Contains(page, "/melden?u="+f.pub) || strings.Contains(page, "<textarea") {
 		t.Fatalf("release page: %s", page)
 	}
 	if h.Get("Cache-Control") != "no-cache, no-transform" || !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") || h.Get("X-Robots-Tag") == "" {
 		t.Fatalf("page headers: %v", h)
 	}
-	if strings.Contains(page, "<script") {
-		t.Fatal("script on a public page")
+	if strings.Count(page, "<script") != 1 || !strings.Contains(h.Get("Content-Security-Policy"), "script-src 'sha256-") || strings.Contains(page, "<script src") {
+		t.Fatal("unexpected script on a public page")
 	}
 	links := srcRe.FindAllStringSubmatch(page, -1)
 	if len(links) != 2 {

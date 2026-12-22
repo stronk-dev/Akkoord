@@ -14,6 +14,7 @@ import (
 var releaseChatRoom func(*server, context.Context, int64, int64) (store.LiveChatRoom, error)
 
 func (s *server) liveChatRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/kijken/{key}/chat", s.publicChat)
 	for _, method := range []string{"GET", "POST"} {
 		mux.Handle(method+" /api/live/streams/{id}/chat", s.auth(s.liveChat("stream")))
 		mux.Handle(method+" /api/releases/{id}/chat", s.auth(s.liveChat("release")))
@@ -29,6 +30,44 @@ func (s *server) liveChatRoutes(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+}
+
+// Only an active public watch link can open this read-only window. Public
+// clips and premieres never confer access to a source stream's chat.
+func (s *server) publicChat(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	ctx := r.Context()
+	viewer, ok := s.publicViewer(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	source, _, ok := s.publicSource(ctx, r.PathValue("key"), viewer)
+	if !ok || source.Stream <= 0 || source.Media != 0 {
+		writeErr(w, 404, "not found")
+		return
+	}
+	b, err := s.st.LiveStream(ctx, source.Stream)
+	if err != nil || b.Audience != "public" || !b.Rights || b.Trial {
+		writeErr(w, 404, "not found")
+		return
+	}
+	room := store.LiveChatRoom{ID: b.ID, Kind: "stream", Host: b.Streamer, Disabled: !b.Chat, Closed: source.Replay, Public: true}
+	chat, err := s.st.LiveChat(ctx, room, viewer)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	// Omit account, message and moderation identifiers even for a signed-in host.
+	type line struct {
+		Name string `json:"name"`
+		Body string `json:"body"`
+	}
+	messages := make([]line, len(chat.Messages))
+	for i, x := range chat.Messages {
+		messages[len(messages)-i-1] = line{Name: x.Name, Body: x.Body}
+	}
+	writeJSON(w, 200, map[string]any{"enabled": chat.Enabled, "closed": chat.Closed, "messages": messages})
 }
 
 func (s *server) chatRoom(ctx context.Context, kind string, id, viewer int64) (store.LiveChatRoom, error) {

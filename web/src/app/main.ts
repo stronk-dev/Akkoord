@@ -95,6 +95,10 @@ async function route(following?:()=>boolean) {
   const moved = scenePath(here());
   if (moved) history.replaceState(null, '', moved + location.search + location.hash);
   const p = here();
+  // Return to the same public poster or player after signing in. The watch
+  // page verifies this session again and offers an explicit follow action.
+  const concert=/^\/live\/(?:agenda-([1-9]\d*)|k-([a-f0-9]{32}))$/.exec(p);
+  if(app.me&&concert){location.replace('/kijken/'+(concert[1]?'agenda/'+concert[1]:concert[2]));return}
   let resolvedEvent: Appointment | undefined, goneKind: GoneKind = 'page';
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
   // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.

@@ -6,7 +6,7 @@ import { t as msg, locale } from './i18n.ts';
 // set clock ("nog 12 min tot pauze", over or under against the plan).
 // songs.ts owns the stage and calls in here; nothing leaves the device.
 
-import { overlay, $, esc, load, store, settings, setSetting, toast, on } from './core.ts';
+import { overlay, $, esc, load, store, settings, setSetting, stageToast as toast, stageNotices, on } from './core.ts';
 import { onBeat } from './metronome.ts';
 import { accentGroups } from '../music/beat.ts';
 import { icon } from './icons.ts';
@@ -192,7 +192,7 @@ function initStageMenu() {
 
 // ---------- open / close ----------
 
-export function stagePackOpen() { applyLight(); showStageBar() }
+export function stagePackOpen() { stageNotices(true); applyLight(); showStageBar() }
 // A temporary view for this performance. Never write it into paper or sheet preferences.
 let allParts: boolean | undefined;
 export const stageAllParts = () => allParts ?? settings.otherParts === 'show';
@@ -214,6 +214,7 @@ export function stagePackClose() {
   if (locked) setLock(false);
   clockStop(); nextCard(null);
   document.body.dataset.stagelight = '';
+  stageNotices(false);
 }
 
 // ---------- volgende ----------

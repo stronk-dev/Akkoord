@@ -67,11 +67,15 @@ func TestAboutPublic(t *testing.T) {
 	}
 	c := newClient(t, ts.URL)
 	var ab struct {
+		LandingScat               []string `json:"landing_scat"`
 		Version, Source, Shutdown string
 		Operator                  any
 		Support                   []store.SupportLink
 	}
 	want(t, c.do("GET", "/api/about", nil, &ab), 200)
+	if len(ab.LandingScat) != 2 || len(strings.Fields(ab.LandingScat[0])) != 6 || len(strings.Fields(ab.LandingScat[1])) != 4 || strings.Contains(strings.Join(ab.LandingScat, " "), "na") {
+		t.Fatalf("unexpected demo rhythm: %v", ab.LandingScat)
+	}
 	if ab.Operator != nil || len(ab.Support) != 2 || ab.Shutdown != store.DefaultShutdown || ab.Source != version.Source {
 		t.Fatalf("about %+v", ab)
 	}

@@ -127,6 +127,7 @@ test/e2e/README.md              NONE
 Makefile                        band
 test/e2e/map.txt                band
 test/e2e/run-mobile.sh          NONE
+test/e2e/voice-fixture.mjs       bezetting songroles
 test/e2e/mobile.mjs             NONE
 test/e2e/mobile-gallery.mjs     NONE
 test/e2e/run-screenshots.sh     NONE
@@ -181,7 +182,7 @@ test/e2e/demo-band.mjs          widescreen
 test/e2e/wide-indexes.mjs       widescreen
 test/e2e/wideobjects.mjs        SELF
 test/e2e/demo-band.mjs          wideobjects
-test/e2e/song-actions.mjs       wideobjects versions
+test/e2e/song-actions.mjs       songs wideobjects versions
 web/src/app/afspraak.ts         wideobjects
 web/src/app/setlists.ts         wideobjects
 web/src/app/songs.ts            wideobjects
@@ -329,19 +330,20 @@ web/src/app/aanvullen.ts        sources import
 web/src/app/bronnen.ts          sources
 test/e2e/aanvullentab.mjs       SELF
 test/e2e/tabsheet.mjs           SELF
-web/src/song/tabcard.ts         tabsheet tabedit aanvullentab
-web/src/app/editor.ts           tabsheet
+web/src/song/tabcard.ts         tabsheet tabedit aanvullentab i18n
+web/src/app/editor.ts           tabsheet i18n
 web/src/app/songs.ts            tabsheet
-web/src/app/chordpro.ts         tabsheet
+web/src/app/chordpro.ts         tabsheet tabedit i18n
+web/src/app/tabcopy.ts          tabsheet tabedit i18n aanvullen aanvullentab
 web/src/app/tabedit.ts          tabsheet
-web/src/song/tabpaste.ts        tabsheet
+web/src/song/tabpaste.ts        tabsheet tabedit i18n
 web/src/song/render.ts          tabsheet
 web/src/song/staff.ts           tabsheet
-web/src/app/tabedit.ts          tabedit
+web/src/app/tabedit.ts          tabedit i18n
 web/src/song/partview.ts        tabedit songs layout gig kant widescreen
 web/src/app/lanefold.ts         tabedit songs editview align anchor tabsheet
 web/src/song/partedit.ts        tabedit tabsheet anchor align editview
-test/e2e/editor-ui.mjs          tabedit tabsheet align review aanvullen aanvullentools aanvullentab
+test/e2e/editor-ui.mjs          editview tabedit tabsheet align review aanvullen aanvullentools aanvullentab
 web/src/song/lanes.ts           tabedit instruments layout gig songs kant lesbrief review
 web/src/song/laneops.ts         tabedit songs history
 internal/samples/**             samples
@@ -870,9 +872,14 @@ internal/server/videoplay.go livepublic
 internal/store/frameworks.go livepublic
 internal/store/fwvideo.go livepublic
 internal/store/social.go livepublic
-internal/server/publicwatch.go livepublic
+internal/server/watchplan.go livepublic livescene
+internal/server/watchplan_test.go NONE
+internal/server/publicwatch.go livepublic livescene
 internal/server/publicwatch_test.go NONE
-web/src/watch.ts livepublic
+web/src/watch.ts livepublic livearchive premiere
+web/src/app/watchhls.ts livepublic livearchive premiere
+web/src/app/watchhls.test.ts NONE
+test/e2e/live-hls.mjs livepublic livearchive
 internal/server/publicposter.go livepublic
 internal/server/publicpage.go livepublic
 internal/server/publicagenda.go livepublic
@@ -905,7 +912,8 @@ web/src/app/archiveclip.ts livearchive
 web/src/app/videos.ts livearchive
 web/src/app/media.ts livearchive
 web/src/app/broadcast*.ts live livechat
-test/e2e/live-rtc.mjs live livechat livearchive
+web/src/app/broadcastafter.ts livearchive
+test/e2e/live-rtc.mjs live livechat livearchive i18n
 web/src/app/report.ts livechat
 web/src/app/privacy.ts livechat
 internal/server/livechat*.go livechat
@@ -992,7 +1000,7 @@ web/src/app/sessionroute.ts     followset
 web/src/app/sessionpanes.ts     followset
 internal/server/bandsession.go  followset
 web/src/app/songs.ts            followset
-web/src/app/stagepack.ts        followset
+web/src/app/stagepack.ts        followset performance
 web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
 
@@ -1007,7 +1015,7 @@ web/src/app/tuner.ts              overlay
 test/e2e/conflict.mjs            SELF
 web/src/app/songmeta.ts          conflict
 web/src/app/songmerge.ts         conflict
-web/src/app/songpanels.ts        conflict
+web/src/app/songpanels.ts        conflict editview
 web/src/app/editor.ts            conflict
 web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
@@ -1084,7 +1092,7 @@ web/src/app/pitch*.ts           pitch pitchnofx
 web/src/music/pitch*.ts         pitch pitchnofx
 web/src/music/playsettings.ts   pitch pitchnofx
 web/src/music/playsettings.test.ts NONE
-web/src/app/speed.ts            embed tracksplay player recordings
+web/src/app/speed.ts            embed tracksplay player recordings followset
 web/src/app/playercontrols.ts   recordings player playerfull tracksplay
 web/src/app/listen.ts           pitch pitchnofx
 web/src/app/recplayer.ts        pitch pitchnofx
@@ -1173,9 +1181,9 @@ web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
 web/src/song/chunks.ts            layout followset
-web/src/song/strip.ts             layout
+web/src/song/strip.ts             layout gig tabsheet followset
 web/src/song/layout.ts            layout
-web/src/song/staff.ts             layout tabedit
+web/src/song/staff.ts             layout tabedit gig followset
 web/src/song/tabgrid.ts           tabedit
 web/src/song/render.ts            layout followset
 web/src/song/sheetlayout.ts       layout
@@ -1297,6 +1305,7 @@ web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+test/e2e/tab-locale.mjs         i18n tabedit
 web/src/app/firstday.ts          i18n vandaag availability search
 web/src/app/firstday.test.ts     NONE
 web/src/app/afspraak.ts          i18n
@@ -1382,7 +1391,28 @@ web/src/app/broadcastchat.ts      premiere
 web/src/app/releases.ts          release premiere
 internal/server/releases.go      release
 internal/server/releases_test.go NONE
+internal/db/migrations/0197_release_drafts.sql release premiere muzikantpagina
+internal/store/releaseaudience.go release premiere volgen luisteren
+internal/store/releasedrafts.go release muzikantpagina
+internal/server/releasedrafts.go release muzikantpagina
+internal/server/releasedrafts_test.go NONE
+internal/db/releasedrafts_test.go NONE
 internal/store/releases.go       release
+internal/db/migrations/0195_song_work.sql songs release publicrelease
+internal/server/releasemaster_test.go NONE
+web/src/app/releasemaster.ts release
+web/src/music/releasetitle.ts release muzikantpagina vandaag
+web/src/music/releasetitle.test.ts NONE
+web/src/app/tracks.ts release
+web/src/app/reclib.ts release
+internal/store/recordings.go release
+internal/server/recprivacy.go release
+internal/db/songwork.go songs release
+internal/db/songwork_test.go NONE
+internal/wordfold/wordfold.go songs release repertoire
+web/src/app/songpanels.ts songs
+internal/store/songs.go release publicrelease
+internal/server/songs.go release publicrelease
 internal/scat/lyrics.go          release
 internal/scat/lyrics_test.go     NONE
 web/src/app/talkview.ts          release
@@ -1416,6 +1446,18 @@ web/src/app/volgen.ts            volgen release
 internal/server/following.go     volgen release
 internal/server/following_test.go NONE
 internal/store/following.go      volgen notify
+internal/db/migrations/0196_aanhang_follow.sql volgen luisteren tiers premiere
+internal/db/aanhang_follow_test.go NONE
+internal/server/aanhang_follow_test.go NONE
+internal/server/overzicht.go volgen
+web/src/app/ikoverzicht.ts volgen
+web/src/app/destinations.ts tiers
+web/src/app/talkview.ts tiers
+web/src/app/volgen.ts tiers luisteren
+web/src/app/luisteren.ts tiers
+internal/store/following.go luisteren tiers premiere
+internal/store/social.go volgen luisteren
+# reach-screen volgen luisteren tiers => aan-luisteren-bus|aan-niet-volgen
 internal/db/migrations/0113_following.sql volgen notify
 web/src/app/talkview.ts          volgen
 web/src/app/releases.ts          volgen
@@ -1434,6 +1476,9 @@ internal/server/spaces.go        volgen
 test/e2e/volgen.mjs              SELF
 # ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
 internal/server/publicrelease.go      publicrelease
+internal/server/releasepreview.go     publicrelease muzikantpagina reach
+internal/server/releasepreview_test.go NONE
+internal/server/releaseplayer.js      publicrelease muzikantpagina reach
 internal/server/publicsecret.go       publicrelease release reach
 internal/server/publicsecret_test.go  NONE
 internal/store/releasesecret.go       publicrelease release reach
@@ -1911,7 +1956,12 @@ internal/server/releases.go         luisteren
 internal/store/releases.go          luisteren
 internal/server/tiers.go            luisteren
 web/src/app/luisteren.ts            luisteren
-web/src/app/demo.ts                 luisteren
+web/src/app/demo.ts                 luisteren vandaag muzikantpagina reach
+web/src/app/ikopnames.ts             vandaag reach
+web/src/app/bands.ts                 vandaag muzikantpagina reach
+internal/server/startwidgets.go      muzikantpagina reach
+internal/server/bandpage.go          release
+internal/server/cards.go             release
 web/src/app/sceneview.ts            luisteren
 web/src/app/scenevoorjou.ts         luisteren
 web/src/app/today.ts                luisteren
@@ -1922,6 +1972,9 @@ web/src/app/volgen.ts               luisteren
 web/src/app/ikopnames.ts            luisteren
 internal/db/migrations/0166_listening.sql luisteren
 
+internal/server/releasepage.go publicrelease muzikantpagina release
+internal/server/releasepage_test.go NONE
+internal/store/releasepage.go publicrelease muzikantpagina release
 internal/server/releaseinfo.go      release publicrelease muzikantpagina luisteren
 internal/store/releaseinfo.go       release publicrelease muzikantpagina luisteren
 internal/server/publicrelease.go    release publicrelease muzikantpagina luisteren
@@ -1940,6 +1993,10 @@ internal/store/recs.go             luisteren volgen trust reach
 web/src/app/recommend.ts           luisteren volgen trust reach
 internal/db/migrations/0172_release_comments.sql release kanaal trust reach
 internal/store/releasecomments.go   release kanaal trust reach
+internal/server/releasediscussion.go release kanaal
+internal/server/releasediscussion_test.go NONE
+internal/server/releasewave.go release publicrelease muzikantpagina luisteren premiere
+internal/server/releasewithdrawn.go release muzikantpagina
 internal/server/releasecomments.go  release kanaal trust reach
 web/src/app/releasecomments.ts      release kanaal trust reach
 
@@ -1983,3 +2040,15 @@ web/src/watch.ts premiere
 test/e2e/video-standalone.mjs premiere
 internal/db/migrations/0191_invaller_fee.sql invaller invallerend invaldatum pot prikbord
 internal/db/migrations/0192_room_choices.sql needs pot wbw agenda
+internal/db/migrations/0198_release_told.sql release premiere muzikantpagina
+internal/server/releasetold_test.go NONE
+web/src/app/releasedone.ts release premiere muzikantpagina reach
+internal/db/migrations/0199_release_credits.sql release premiere muzikantpagina publicrelease
+internal/db/migrations/0200_release_announce.sql premiere luisteren publicrelease
+internal/server/upcoming.go premiere luisteren publicrelease reach
+internal/server/upcoming_test.go NONE
+internal/store/upcoming.go premiere luisteren publicrelease reach
+web/src/app/releaseupcoming.ts premiere luisteren reach
+web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
+web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
+web/src/music/releaseart.ts          release

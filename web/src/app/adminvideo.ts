@@ -1,6 +1,6 @@
 import { t as uiText, uiTable } from './i18n.ts';
 // Beheer → Machines → Bewaren. The location applies to originals only.
-// FrameWorks playback is an independent opt-in. Show capped storage before consent.
+// Frameworks playback is an independent opt-in. Show capped storage before consent.
 import { esc, modal, overlay, toast, type ApiRes } from './core.ts';
 import { bytes } from './units.ts';
 
@@ -30,25 +30,28 @@ export const videoCSS=`
 #admVideo [role=alert]{color:var(--accent-text)}
 `;
 
-const targetName=(v:VideoReport)=>v.target==='s3'?'S3':v.machine||'Opslagmachine';
+const targetName=(v:VideoReport)=>v.target==='s3'?'S3':v.machine||uiText('copy.storage');
 function label(v:VideoReport,policy:string){
   if(policy==='local')return uiText('uiBeheer.dezeServer');
   if(policy==='follow')return uiText('uiBeheer.zoalsOpnames');
-  if(!policy)return 'Zoals de server';
-  const remote=policy.startsWith('frameworks')?'FrameWorks':policy.includes('worker')?v.machine||'Opslagmachine':'S3';
+  if(!policy)return uiText('uiBeheer.zoalsDeServer');
+  const remote=policy.startsWith('frameworks')?'Frameworks':policy.includes('worker')?v.machine||uiText('copy.storage'):'S3';
   return policy.includes('+')?remote+` ${uiText('uiBeheer.enDezeServer')}`:remote;
 }
 
+export function videoLocation(v:VideoReport,r:Rule,recordings:string){
+  return label(v,r.policy)+(r.policy==='follow'?` (${label(v,recordings)})`:'');
+}
+
 function totals(v:VideoReport,x:Size){
-  return `${bytes(x.local)} ${uiText('uiLiedjes.opDezeServer')}${x.frameworks_bytes?` · ${bytes(x.frameworks_bytes)} op FrameWorks`:''}${x.remote||v.target?` · ${bytes(x.remote)} op ${targetName(v)}`:''}${x.kept?` · ${x.kept} ${uiText('uiBeheer.metLocatiegegevensBlijvenHier')}`:''}`;
+  return `${bytes(x.local)} ${uiText('uiLiedjes.opDezeServer')}${x.frameworks_bytes?` · ${bytes(x.frameworks_bytes)} · Frameworks`:''}${x.remote||v.target?` · ${bytes(x.remote)} · ${targetName(v)}`:''}${x.kept?` · ${x.kept} ${uiText('uiBeheer.metLocatiegegevensBlijvenHier')}`:''}`;
 }
 
 export function videoRow(v:VideoReport, warning=''){
   const r=v.default;
-  const rule=r.policy==='follow'?v.recordings:r.policy, where=rule==='local'?uiText('uiBeheer.dezeServer'):targetName(v)+(rule.includes('+')?` ${uiText('uiBeheer.enDezeServer')}`:'');
   return `<div class="admduty admrec" data-row="class:video">
     <strong>${uiText('uiBeheer.videoS')}</strong>${warning}
-    <p class="small">${esc(label(v,r.policy))}${r.policy==='follow'?` (${esc(where)})`:''} · Via ${r.delivery?'FrameWorks':'Akkoord'} · ${r.small&&v.encoder?'met zuinige kopie':uiText('uiBeheer.zonderZuinigeKopie')}</p>
+    <p class="small">${esc(videoLocation(v,r,v.recordings))} · ${uiText(r.delivery?'uiBeheer.viaFrameWorks':'uiBeheer.viaAkkoord')} · ${uiText(r.small&&v.encoder?'uiBeheer.zuinigeKopie480p':'uiBeheer.zonderZuinigeKopie')}</p>
     <p class="small">${esc(totals(v,v))}</p>
     <div class="admacts"><button type="button" class="sm" data-video-settings>${uiText('uiBeheer.videoSInstellen')}</button>
     <button type="button" class="sm" data-video-bands>${uiText('uiBeheer.perBandAnders')}${v.exceptions?` (${v.exceptions})`:''}</button></div></div>`;
@@ -61,13 +64,13 @@ const errors:Record<string,string>=uiTable(() => ({
   offline:uiText('uiBeheer.deOpslagmachineIsNietBereikbaar'),
   inventory:uiText('uiBeheer.wachtTotDeControleVan2'),
   media_space:uiText('uiBeheer.opDezeServerIsOnvoldoende'),
-  remote_space:'Op de opslagmachine is onvoldoende vrije ruimte.',
+  remote_space:uiText('fw.space'),
   stale:uiText('uiBeheer.deInstellingenOfBestandenZijn'),
 }));
 
 function fwRisk(days:number){
   return uiText('uiBeheer.ditWordtDeEnigeOpslagplek')+
-    (days?` FrameWorks verwijdert elke video na ${days} ${uiText('uiBeheer.dagenAkkoordHaaltHemNiet')}`:'');
+    (days?' '+uiText('fw.sole',{days}):'');
 }
 
 export async function chooseVideo(adm:Admin,perBand:boolean,redraw:()=>Promise<void>,restore=false){
@@ -77,8 +80,8 @@ export async function chooseVideo(adm:Admin,perBand:boolean,redraw:()=>Promise<v
   if(perBand&&!bands.length){toast(uiText('uiBeheer.erZijnNogGeenBands'));return}
   const d=document.createElement('dialog');
   d.className='dlg';d.id='admVideo';
-  d.innerHTML=`<form><h2>${restore?'Video’s terughalen':perBand?'Video’s per band':'Video’s instellen'}</h2>
-    ${perBand?`<label class="dlgf"><span>${uiText('rail.band')}</span><select name="band">${bands.map(b=>`<option value="${b.band}">${esc(b.name)}${b.override?' · eigen keuze':''}</option>`).join('')}</select></label>
+  d.innerHTML=`<form><h2>${uiText(restore?'fw.restore':perBand?'fw.bands':'uiBeheer.videoSInstellen')}</h2>
+    ${perBand?`<label class="dlgf"><span>${uiText('rail.band')}</span><select name="band">${bands.map(b=>`<option value="${b.band}">${esc(b.name)}${b.override?' · '+uiText('fw.override'):''}</option>`).join('')}</select></label>
     <label data-choice><input type="checkbox" name="inherit">${uiText('uiBeheer.zoalsDeServer')}</label>`:''}
     <p class="small" data-location></p>
     <div data-rules>
@@ -111,11 +114,11 @@ export async function chooseVideo(adm:Admin,perBand:boolean,redraw:()=>Promise<v
     const fw=p==='frameworks';
     const storage=(b||v).local+(b||v).remote+(b||v).frameworks_bytes;
     form.querySelector('[data-cost]')!.textContent=fw?
-      `Met afspeelversies kost opslag ongeveer 1,5 tot 2 keer de videoruimte${storage?` (tot circa ${bytes(storage*2)})`:''}.${v.fw_days===30?` ${uiText('uiBeheer.controleerDeLimietVanJe')}`:''}`:'';
+      `${uiText('fw.cost')}${storage?` (≈ ${bytes(storage*2)})`:''}.${v.fw_days===30?` ${uiText('uiBeheer.controleerDeLimietVanJe')}`:''}`:'';
     form.querySelector('[data-delivery]')!.textContent=field('delivery').value==='frameworks'?
       (fw?uiText('uiBeheer.frameworksGebruiktHetBeveiligdeOrigineel'):uiText('uiBeheer.bijDelenStuurtAkkoordEen')):uiText('uiBeheer.akkoordSpeeltDeLokaleAfspeelkopie');
     form.querySelector('[data-risk]')!.textContent=fw?(field('copy').checked?
-      (uiText('uiBeheer.alleenGedeeldeVideoSKrijgen')+(v.fw_days?` ${uiText('uiBeheer.datVervaltNa')} ${v.fw_days} dagen.`:'')):fwRisk(v.fw_days)):p==='follow'?uiText('uiBeheer.volgtDeOpslagkeuzeVanOpnames'):
+      (uiText('uiBeheer.alleenGedeeldeVideoSKrijgen')+(v.fw_days?` ${uiText('fw.expires',{days:v.fw_days})}`:'')):fwRisk(v.fw_days)):p==='follow'?uiText('uiBeheer.volgtDeOpslagkeuzeVanOpnames'):
       p==='local'?uiText('uiBeheer.hetOrigineelStaatAlleenOp'):field('copy').checked?uiText('uiBeheer.bijUitvalBlijftDeAndere'):
       uiText('uiBeheer.alsDeOpslagUitvaltIs');
   };
@@ -151,7 +154,7 @@ export async function chooseVideo(adm:Admin,perBand:boolean,redraw:()=>Promise<v
       const p=review.j.move;
       const note=`${esc(band()?.name||uiText('uiBeheer.standaardVoorAlleBands'))} · ${esc(label(v,policy))}<br>
         ${bytes(p.to_local)} ${uiText('uiBeheer.naarDezeServer2')} ${bytes(p.to_remote)} ${uiText('uiBeheer.naarExterneOpslag')}<br>
-        ${bytes(p.verify)} controleren. Daarna pas ${bytes(p.retire_local+p.retire_remote)} ${uiText('uiBeheer.aanOudeOriginelenOpruimen')}
+        ${uiText('fw.checkFirst',{size:bytes(p.verify)})} ${bytes(p.retire_local+p.retire_remote)} ${uiText('uiBeheer.aanOudeOriginelenOpruimen')}
         ${review.j.sole_fw?`<br><b>${esc(fwRisk(review.j.fw_days))}</b>`:''}${review.j.backup?`<br><b>${uiText('uiBeheer.zorgVoorEenBackUp')}</b>`:''}`;
       const ok=await modal({title:uiText('uiBeheer.videoInstellingenOpslaan'),note,ok:review.j.backup?uiText('uiBeheer.ikHebEenBackUp'):uiText('firstday.save')});
       if(!ok||!d.open)return;

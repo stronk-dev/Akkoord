@@ -80,6 +80,7 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 	}
 	waiting, calls := []sceneStep{}, []sceneStep{}
 	week, nextWeek := []sceneWeekStep{}, []sceneWeekStep{}
+	extra := []sceneWeekStep{}
 	var tip *store.MomentCard
 	var questions []store.InvalQuestion
 	if full || home {
@@ -175,17 +176,23 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
+		// Calendar boundaries use the server's civil date, including weeks
+		// that span a clock change or the turn of the year.
+		monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+		first := monday.Format(time.DateOnly)
+		next := monday.AddDate(0, 0, 7).Format(time.DateOnly)
+		end := monday.AddDate(0, 0, 14).Format(time.DateOnly)
 		for _, e := range agenda {
 			link := fmt.Sprintf("/scene/%d", e.ID)
-			if e.Day < now.Format(time.DateOnly) {
+			past := e.Day < now.Format(time.DateOnly)
+			if past {
 				if full && e.Mine == "going" && e.Kind == "jam" && store.SamenOpen(e.Day, now) {
 					if people, err := s.st.SamenPeople(ctx, e.SceneEvent, m.Account); err == nil && len(people) > 0 {
 						waiting = append(waiting, sceneStep{"Nog eens spelen?", e.BandName, link, "Kiezen", 0})
 					}
 				}
-				continue
 			}
-			if e.Day >= now.AddDate(0, 0, 14).Format(time.DateOnly) || e.State != "bevestigd" || !local(e.Region) || e.Kind == "gig" && !e.Followed {
+			if e.Day < first || e.Day >= end || e.State != "bevestigd" || !local(e.Region) || e.Kind == "gig" && !e.Followed && !e.Host {
 				continue
 			}
 			label := map[string]string{"gig": "Optreden", "jam": "Jam", "open": "Open repetitie"}[e.Kind]
@@ -204,14 +211,14 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 				priority = 2
 			}
 			action := "Ik kom"
-			if e.Kind == "jam" && player {
+			if e.Kind == "jam" && player && !e.Host && !past {
 				action = "Ik speel mee"
 				if e.Match != "" {
 					priority = 1
 					hint = append(hint, "plek voor "+e.Match)
 				}
 			}
-			if e.Mine != "" || e.Host {
+			if e.Mine != "" || e.Host || past {
 				action = "Bekijken"
 			}
 			if e.Day <= now.AddDate(0, 0, 1).Format(time.DateOnly) {
@@ -231,9 +238,12 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			row := sceneWeekStep{
 				sceneStep: sceneStep{label + " · " + e.BandName, strings.Join(hint, " · "), link, action, priority},
 				Day:       e.Day, Kind: map[string]string{"gig": "optreden", "jam": "jam", "open": "podium"}[e.Kind],
-				Spot: player && e.Kind == "jam" && e.Match != "", Going: e.Mine == "going", Host: e.Host, Place: e.City,
+				Spot: player && e.Kind == "jam" && !e.Host && !past && e.Match != "", Going: !e.Host && e.Mine == "going", Host: e.Host, Place: e.City,
 			}
-			if e.Day < now.AddDate(0, 0, 7).Format(time.DateOnly) {
+			if past {
+				// Keep earlier evenings on the staff without offering sign-up.
+				extra = append(extra, row)
+			} else if e.Day < next {
 				week = append(week, row)
 			} else {
 				nextWeek = append(nextWeek, row)
@@ -262,7 +272,6 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 	// Keep the five recommendations above the fold without turning a
 	// sixth evening into a rest in the score.
 	limit := min(len(week), 5)
-	extra := []sceneWeekStep{}
 	for _, e := range week[limit:] {
 		if e.Day != "" {
 			extra = append(extra, e)

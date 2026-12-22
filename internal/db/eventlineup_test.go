@@ -7,6 +7,40 @@ import (
 	"testing"
 )
 
+func TestExistingBackingVoices(t *testing.T) {
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "voices.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := MigrateTo(t.Context(), conn, 157); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO workspaces(id,name) VALUES (1,'Trio');
+ INSERT INTO members(id,workspace_id,display_name,tier) VALUES (1,1,'Noor','lid');
+ INSERT INTO member_roles(member_id,role,usual) VALUES (1,'backings',1),(1,'tweede stem',1),(1,'zang',1);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateTo(t.Context(), conn, 158); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		var count, required int
+		if err := conn.QueryRow("SELECT count(*),sum(own_part) FROM band_lineup").Scan(&count, &required); err != nil || count != 3 || required != want {
+			t.Fatalf("got %d parts with %d required, want %d: %v", count, required, want, err)
+		}
+	}
+	check(3)
+	if err := Migrate(t.Context(), conn); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	var lead bool
+	if err := conn.QueryRow("SELECT own_part FROM band_lineup WHERE role='zang'").Scan(&lead); err != nil || !lead {
+		t.Fatal("lead voice lost", err)
+	}
+}
+
 // The planner's Vereist roles become the band's standing line-up, each
 // part played by the lid whose usual role it is; a band without required
 // roles is seeded from the members’ usual roles.

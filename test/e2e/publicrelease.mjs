@@ -9,12 +9,12 @@
 // script: a timed form, a reference code); the admin hides it in Beheer →
 // Meldingen with a reason; the code page shows the decision and the
 // release is gone. Screenshots at 1440 and 390.
-// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db>
+// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db> <second invite>
 import { clip, releaseClip } from './video-standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
-const [BASE, INV, BIN, DB] = process.argv.slice(2);
+const [BASE, INV, BIN, DB, OTHER] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
 const CHORDS = 'Cmaj7/G    F#m7b5    Bbsus4';
@@ -25,7 +25,7 @@ const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
 const toast = `return document.getElementById('toast')?.textContent||''`;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql1 = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
-// Fetch as a visitor from the test itself: the public pages' policy lets no script on them connect anywhere.
+// Fetch as a visitor from the test itself: keep the browser's sessions out of public route checks.
 const get = (path, headers = {}) => fetch(new URL(path, BASE), { headers, redirect: 'manual' });
 
 // A server page (no app): navigate and wait for the document only.
@@ -75,23 +75,19 @@ try {
 
   // ----- Uitbrengen… for everyone -----
   await A.go(`/opnames/${take.id}`);
-  await A.until(`return document.querySelector('#rMain [data-step=release]:not([disabled])')`, 10000);
-  await A.click('#rMain [data-step=release]');
-  await A.until(`return document.getElementById('ladAsk')?.open`);
-  await A.click('#ladAsk [data-lad=ok]');
+  const proposal=(await A.ev(req('GET','/api/band/releases/public-page'))).j;
+  check(proposal?.url?.startsWith('/p/')&&!proposal.on,'the first public release has a proposed band page address');
+  const offer=await A.until(`return !!document.querySelector('[data-release-take]:not([disabled])')?.offsetWidth`,4500);
+  check(offer,'there is a direct Uitbrengen action on the take');
+  if(!offer)throw Error('Missing take release action');
+  await A.click('[data-release-take]');
   await A.until(`return document.getElementById('relDlg')?.open`);
-  check(await A.ev(`const f=document.querySelector('#relDlg form');return f.querySelector('[name=aud][value=public]').disabled&&f.down.disabled&&/openbare bandpagina/.test(document.getElementById('relPublicNote').textContent)`),
-    'Iedereen and Downloaden wait for Eigen werk; the form says where it goes');
-  await A.ev(`const f=document.querySelector('#relDlg form');f.own.click()`);
-  check(await A.ev(`const f=document.querySelector('#relDlg form');return !f.querySelector('[name=aud][value=public]').disabled&&!f.down.disabled`), 'ticking Eigen werk offers Iedereen and Downloaden');
-  await A.ev(`const f=document.querySelector('#relDlg form');f.querySelector('[name=aud][value=public]').click();f.down.click();f.title.value='Lantaarn';f.note.value='Opgenomen in de oefenruimte, december.'`);
-  check(await A.until(`const w=document.getElementById('relPublicWarn');return w&&!w.hidden&&/staat uit/.test(w.textContent)&&!!w.querySelector('[data-rel=pubon]')`),
-    'Iedereen with the public band page off: a warning with a button to switch it on');
-  await A.click('#relPublicWarn [data-rel=pubon]');
-  check(await A.until(`return document.getElementById('relPublicWarn').hidden&&/staat aan/.test(${toast.slice(7)})`, 8000), 'the button switches the band page on, in the dialog', await A.ev(toast));
-  const pageOn = await A.ev(req('GET', '/api/band/page'));
-  const slug = pageOn.j?.page?.public?.slug;
-  check(pageOn.j?.page?.public?.on && pageOn.j?.page?.public?.bio && slug, 'the public band page is on, its other choices kept', pageOn.j?.page?.public);
+  check(await A.ev(`return document.querySelector('#relDlg [name=aud][value=public]').disabled&&document.querySelector('#relDlg [name=down]').disabled`),'public and download wait for own work');
+  await A.click('#relDlg [name=own]');
+  await A.click('#relDlg [name=aud][value=public]');
+  check(await A.until(`return document.querySelector('#relPublicWarn')?.innerText.includes('${proposal?.url}')&&document.querySelector('#relSave').disabled`),'the public address is shown before consent');
+  await A.ev(`document.getElementById('relMore').open=true;const f=document.querySelector('#relDlg form');f.down.click();f.title.value='Lantaarn';f.note.value='Opgenomen in de oefenruimte, december.'`);
+  check(!(await A.ev(req('GET','/api/band/page'))).j.page.public.on,'selecting public alone cannot publish the band page');
   // A cover image: a picture made in the page, as if picked.
   await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#d9480f';g.fillRect(0,0,600,400);g.fillStyle='#fff';g.fillRect(250,150,100,100);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'hoes.png',{type:'image/png'}));
@@ -102,7 +98,12 @@ try {
   check(await A.ev(`return document.querySelector('#relDlg')?.open&&!document.querySelector('#relDlg [name=rights]').checked`), 'everyone on the recording must agree');
   await A.click('#relDlg [name=rights]');
   await A.click('#relSave');
-  check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht voor iedereen, ook zonder account/.test(${toast.slice(7)})`, 10000), 'released for everyone', await A.ev(toast));
+  check(await A.until(`return !!document.querySelector('#relDone [data-done-share]')?.offsetWidth`,10000),'a public release finishes on the confirmation card',await A.ev(toast));
+  check(await A.ev(`const d=document.querySelector('#relDone[open]');return d?.innerText.includes('Nog niemand volgt jullie')&&!/[0-9]+ mensen/.test(d.innerText)`),'a band nobody follows yet is told to share the link, not given a count');
+  const pageOn=await A.ev(req('GET','/api/band/page'));
+  const slug=pageOn.j?.page?.public?.slug;
+  check(pageOn.j?.page?.public?.on&&pageOn.j.page.public.bio&&pageOn.j.page.public.takes&&proposal.url==='/p/'+slug,'consent activates the announced page with its existing choices');
+  await A.click('#relDone [data-done-share]');
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   const pub = `/p/${slug}/r/${rel?.id}`;
   check(rel?.audience === 'public' && rel.allow_download && rel.public_url === pub, 'stored: public, download, its public address', rel);
@@ -110,8 +111,14 @@ try {
   check(await A.until(`return document.querySelector('#relShare[open] [data-copy]')?.dataset.copy===location.origin+${JSON.stringify(pub)}&&!!document.querySelector('#relQR svg')`),'public release opens Delen with the public URL and QR code');
   check(await A.until(`const d=document.querySelector('#relSecret');return d?.querySelector('[name=days]')?.value==='14'&&d.querySelector('[name=plays]')?.value==='20'`),
     'a private preview starts with fourteen days and twenty plays');
+  check(await A.ev(`const d=document.querySelector('#relShare');return d.querySelector('[data-share-card]')?.innerText.includes('Lantaarn')&&
+    d.querySelectorAll('[data-copy]:not(details *)').length===1&&!d.querySelector('input[readonly]')`),'one link beneath the preview');
+  check(await A.ev(`const d=document.querySelector('#relShare');return !d.querySelector('#relQR').open&&!d.querySelector('#relEmbed').open&&
+    !d.querySelector('#relSecret details').open&&!d.querySelector('#relSecret [name=plays]').checkVisibility()`),'advanced choices start folded');
   await shot(A, 'delen');
-  await A.ev(`document.querySelector('#relSecret [name=plays]').value='3'`);
+  await A.click('#relSecret summary');
+  check(await A.ev(`const n=document.querySelector('#relSecret [name=plays]');n.value='3';n.dispatchEvent(new Event('input'));
+    return n.checkVisibility()&&document.querySelector('#relSecret [data-secret-create]').innerText.includes('3 keer')`),'opening the limits lets the publisher change the play count');
   await A.click('#relSecret [data-secret-create]');
   const privateURL=await A.until(`return document.querySelector('#relSecret [data-issued] input')?.value`);
   check(privateURL?.startsWith(BASE+'/geheim/'),'the owner gets a private link');
@@ -143,22 +150,39 @@ try {
   await A.go(`/scene/bands/1/r/${rel.id}`);
   await A.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
   await A.click('#relPage [data-rel-share]');
-  check(await A.until(`return document.querySelector('#relPublic a')?.getAttribute('href')===${JSON.stringify(pub)}&&/\\/embed/.test(document.querySelector('#relEmbed textarea')?.value)`, 8000),
+  check(await A.until(`return !document.querySelector('#relPublic')&&document.querySelector('#relShare [data-copy]')?.dataset.copy===location.origin+${JSON.stringify(pub)}&&/\\/embed/.test(document.querySelector('#relEmbed textarea')?.value)`, 8000),
     'the app shows the public page and the embed code');
 
   // ----- a visitor without an account -----
   await plain(V, `/p/${slug}`);
-  check(await V.until(`return !!document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]')&&!!document.getElementById('feedLink')&&!!document.getElementById('melden')`),
+  check(await V.until(`return !!document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]')&&!!document.getElementById('feedLink')&&!!document.getElementById('melden')&&!!document.querySelector('#uitgaven audio[controls]')&&document.querySelector('#uitgaven h2')?.innerText==='Luisteren'`),
     'visitor: the band page lists the release, the feed and Melden');
   await V.ev(`document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]').click()`);
   await sleep(300);
   await V.until(`return location.pathname===${JSON.stringify(pub)}&&document.readyState==='complete'`);
   check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&/december/.test(document.getElementById('note')?.textContent)&&!!document.getElementById('player')`),
     'visitor: title, note and player');
-  check(await V.ev(`return document.querySelector('meta[property="og:image"]')?.content===document.querySelector('#release img.cov')?.src&&!!document.querySelector('a[href="https://lantaarn.bandcamp.com/track/weg"]')&&!document.querySelector('iframe')`), 'link previews use the uploaded cover, Ook op is a plain link');
+  check(await V.ev(`const m=p=>document.querySelector('meta[property="og:'+p+'"]')?.content;return m('title')==='Lantaarn · Openband'&&/^(Demo|Live|Studio|Single) · [0-9]+:[0-9]{2} · Luister op Akkoord$/.test(m('description'))`),'link previews carry title and band, kind, length and where to listen as og:title and og:description',await V.ev(`return ['title','description'].map(p=>document.querySelector('meta[property="og:'+p+'"]')?.content)`));
+  check(await V.ev(`return document.querySelector('meta[property="og:image"]')?.content.includes('/og.jpg')&&document.querySelector('meta[name="twitter:card"]')?.content==='summary_large_image'&&!!document.querySelector('a[href="https://lantaarn.bandcamp.com/track/weg"]')&&!document.querySelector('iframe')`), 'link previews use the uploaded cover, Ook op is a plain link');
   const pageText = await V.ev(`return document.documentElement.outerHTML`);
-  check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script/i.test(pageText), 'no song text, chords, member names, session or script on the page');
+  check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script src|<textarea/i.test(pageText), 'no song text, chords, member names, session, remote script or embed form on the page');
   check(await V.until(`const a=document.getElementById('player');if(a.preload!=='metadata'){a.preload='metadata';a.load()}return a.readyState>=1&&a.duration>5`, 10000), 'visitor: the player loads the take');
+  const img=await V.ev(`return document.querySelector('meta[property="og:image"]').content`);
+  check((await get(img)).headers.get('Content-Type')==='image/jpeg'&&await V.ev(`const i=new Image();i.src=${JSON.stringify(img)};await i.decode();return i.naturalWidth===1200&&i.naturalHeight===630`),'social preview is a 1200 by 630 JPEG');
+  check(await V.ev(`return !!document.querySelector('#listen svg path[d]')&&document.querySelector('#follow')?.innerText.includes('Volg met je account')&&!!document.querySelector('#feed')&&!!document.querySelector('#ask[href$="#vraag"]')`),'a guest can listen, sign in to follow, subscribe or ask the band');
+  await V.click('#listen button');
+  check(await V.until(`return player.currentTime>0 && Number(document.querySelector('#listen input')?.value)>0`),'the public waveform advances with playback');
+  await V.click('#listen button');
+  const B=await newPage(BASE);await B.join(OTHER,'Nova');
+  sql1("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Nova')");
+  await plain(B,pub);await B.click('button#follow');
+  check(await B.until(`return document.querySelector('button#follow')?.getAttribute('aria-pressed')==='true'`),'a signed-in listener follows in one tap');
+  await B.go(rel.page);
+  await B.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
+  await B.click('#relPage [data-rel-share]');
+  check(await B.until(`return !!document.querySelector('#relShare [data-recommend]')&&!document.querySelector('#relSecret')`),'another artist can recommend without access to secret links');
+  await B.click('#relShare [data-recommend]');
+  check(await B.until(`return !!document.querySelector('#recDlg[open] [type=submit]')`),'recommendation is a separate choice');
   const player = await V.ev(`return document.getElementById('player').src`);
   check((await get(player, { Range: 'bytes=0-15' })).status === 206, 'and serves ranges');
   const dl = await get(await V.ev(`return document.getElementById('download').href`));
@@ -276,5 +300,13 @@ try {
   const localVideo=await get(film.video);
   check(sound.status===206&&sound.headers.get('Content-Type')==='audio/mp4'&&(await sound.arrayBuffer()).byteLength===16&&localVideo.status===401,'anonymous audio works and the local video remains private');
   await shot(V,'video-sound');
+  await A.go(film.page);
+  await A.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
+  await A.size(390,844);await A.click('#relPage [data-rel-share]');
+  check(await A.until(`return !!document.querySelector('#relShare [data-share-card]')&&!!document.querySelector('#relSecret [data-secret-create]')`),'a video release offers a secret listening link');
+  await A.click('#relSecret [data-secret-create]');
+  const filmSecret=await A.until(`return document.querySelector('#relSecret [data-issued] input')?.value`);
+  await plain(V,filmSecret);
+  check(await V.ev(`return document.body.innerText.includes('Alleen geluid')&&!!document.querySelector('audio')&&!document.querySelector('video,[download],iframe')&&!document.body.innerHTML.includes('/api/media/')`),'video preview gives only a revocable listening copy when Frameworks is off');
   finish();
 } catch (e) { finish(e) }

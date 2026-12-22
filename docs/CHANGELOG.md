@@ -6,6 +6,21 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
+  current configuration when the machine has not received it yet, so a retry
+  right after choosing the machine starts the dataset instead of answering 503.
+
+- Migrations 0195–0200 add song attribution and restricted master sources,
+  automatic entourage follows with per-account opt-out, expiring band and
+  personal release drafts, delivery totals, member and guest credits and
+  scheduled announcements. Existing schedules stay private until publication.
+  The signed-in audience preview and public page proposal endpoints use the
+  same eligibility rules as publication. Preview links and public assets check
+  the current release and source on each request.
+
+- Migration 0194 restores legacy backing vocals on standing and event line-ups. A required vocal part can be selected explicitly for a particular song.
+- Public streams and replays expose read-only chat to visitors. Posting requires an account. Recording visibility remains independent of release scheduling and publication.
+
 - `akkoord preview-band [-sha256 HEX] bundle.zip` checks experimental v2 transfer fixtures offline. The current band download is a readable export and lacks the transfer manifest. The preview opens no target database and cannot import data.
 
 - Optional [verified updates](../deploy/UPDATES.md) use operator-pinned artifacts, a designated administrator, quiet windows and per-role recovery. The installed `admin update` command records permissions and receipts. No new public listener or automatic download.

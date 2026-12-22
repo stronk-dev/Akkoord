@@ -13,26 +13,34 @@ type ReleaseLink struct {
 	URL  string `json:"url"`
 }
 
+const GuestCreditMax = 20
+
 type ReleaseCredit struct {
-	Card     int64  `json:"card"`
-	Role     string `json:"role"`
-	Name     string `json:"name,omitempty"`
-	Selected bool   `json:"selected,omitempty"`
-	Request  int64  `json:"request,omitempty"`
-	Consent  bool   `json:"consent,omitempty"`
-	Public   bool   `json:"public,omitempty"`
-	Account  int64  `json:"-"`
-	Member   int64  `json:"-"`
+	Card         int64  `json:"card,omitempty"`
+	Member       int64  `json:"member,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Role         string `json:"role"`
+	Selected     bool   `json:"selected,omitempty"`
+	Request      int64  `json:"request,omitempty"`
+	Consent      bool   `json:"consent,omitempty"`
+	Public       bool   `json:"public,omitempty"`
+	Pending      bool   `json:"pending,omitempty"`
+	Declined     bool   `json:"-"`
+	Account      int64  `json:"-"`
+	LineupMember int64  `json:"-"`
 }
 
-// CreditChoices only offers visible musician cards of people in the band.
-// A personal release may name collaborators from the artist's own bands.
+// CreditChoices offers a visible card when possible. A band can also
+// ask members without one. A personal release never receives member ids.
 func (s *Store) CreditChoices(ctx context.Context, ws, acct int64) ([]ReleaseCredit, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id,c.name,c.account_id,coalesce(min(m.id),0) FROM musician_cards c
- LEFT JOIN members m ON m.account_id=c.account_id AND m.removed_at IS NULL AND m.tier IN ('lid','invaller')
- WHERE c.shown AND ((?1!=0 AND m.workspace_id=?1) OR (?1=0 AND (c.account_id=?2 OR EXISTS (
- SELECT 1 FROM members a WHERE a.account_id=?2 AND a.workspace_id=m.workspace_id AND a.removed_at IS NULL AND a.tier IN ('lid','invaller')))))
- GROUP BY c.id ORDER BY c.name,c.id`, ws, acct)
+	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(c.id,0),coalesce(c.name,m.display_name),m.account_id,m.id
+ FROM members m LEFT JOIN musician_cards c ON c.account_id=m.account_id AND c.shown
+ WHERE m.workspace_id=?1 AND m.removed_at IS NULL AND m.tier IN ('lid','invaller') AND m.account_id IS NOT NULL
+ UNION ALL
+ SELECT c.id,c.name,c.account_id,0 FROM musician_cards c WHERE ?1=0 AND c.shown AND (c.account_id=?2 OR EXISTS (
+ SELECT 1 FROM members a JOIN members m ON m.workspace_id=a.workspace_id WHERE a.account_id=?2 AND m.account_id=c.account_id
+ AND a.removed_at IS NULL AND m.removed_at IS NULL AND a.tier IN ('lid','invaller') AND m.tier IN ('lid','invaller')))
+ ORDER BY 2,1`, ws, acct)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +48,11 @@ func (s *Store) CreditChoices(ctx context.Context, ws, acct int64) ([]ReleaseCre
 	var out []ReleaseCredit
 	for rows.Next() {
 		var c ReleaseCredit
-		if err := rows.Scan(&c.Card, &c.Name, &c.Account, &c.Member); err != nil {
+		if err := rows.Scan(&c.Card, &c.Name, &c.Account, &c.LineupMember); err != nil {
 			return nil, err
+		}
+		if c.Card == 0 {
+			c.Member = c.LineupMember
 		}
 		out = append(out, c)
 	}
@@ -51,7 +62,7 @@ func (s *Store) CreditChoices(ctx context.Context, ws, acct int64) ([]ReleaseCre
 	rows.Close()
 	eligible := out[:0]
 	for _, c := range out {
-		if s.CardChannelVisible(ctx, acct, c.Account) {
+		if c.Card == 0 || s.CardChannelVisible(ctx, acct, c.Account) {
 			eligible = append(eligible, c)
 		}
 	}
@@ -59,8 +70,16 @@ func (s *Store) CreditChoices(ctx context.Context, ws, acct int64) ([]ReleaseCre
 }
 
 // Metadata changes share a transaction with the release. Retain the answer
-// only for the same card and role. A declined request stays declined.
+// only for the same person and role. A declined request stays declined.
 func writeReleaseInfo(ctx context.Context, tx *sql.Tx, id int64, x Release, notify *[]int64) error {
+	if err := enableReleasePage(ctx, tx, x); err != nil {
+		return err
+	}
+	if x.ReleaseAt != 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE releases SET announce=? WHERE id=?", x.Announce, id); err != nil {
+			return err
+		}
+	}
 	if x.Links != nil {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM release_links WHERE release_id=?`, id); err != nil {
 			return err
@@ -74,20 +93,40 @@ func writeReleaseInfo(ctx context.Context, tx *sql.Tx, id int64, x Release, noti
 	if x.Credits == nil {
 		return nil
 	}
-	wanted, err := json.Marshal(x.Credits)
+	// Save only identifiers for accounts. A guest is band-authored text.
+	identities := make([]ReleaseCredit, len(x.Credits))
+	for i, c := range x.Credits {
+		if c.Card != 0 || c.Member != 0 {
+			c.Name = ""
+		}
+		identities[i] = c
+	}
+	wanted, err := json.Marshal(identities)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM release_credits WHERE release_id=? AND NOT EXISTS (
-   SELECT 1 FROM json_each(?) j WHERE json_extract(j.value,'$.card')=card_id AND json_extract(j.value,'$.role')=role)`, id, string(wanted)); err != nil {
+   SELECT 1 FROM json_each(?) j WHERE json_extract(j.value,'$.card') IS card_id
+   AND json_extract(j.value,'$.member') IS member_id AND json_extract(j.value,'$.name') IS name
+   AND json_extract(j.value,'$.role')=role)`, id, string(wanted)); err != nil {
 		return err
 	}
-	for _, c := range x.Credits {
-		res, err := tx.ExecContext(ctx, `INSERT INTO release_credits(release_id,card_id,role) VALUES(?,?,?) ON CONFLICT DO NOTHING`, id, c.Card, c.Role)
+	for _, c := range identities {
+		if c.Member != 0 {
+			var ok bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id=? AND workspace_id=? AND account_id=?
+   AND removed_at IS NULL AND tier IN ('lid','invaller'))`, c.Member, x.Band, c.Account).Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return ErrNotFound
+			}
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO release_credits(release_id,card_id,member_id,name,role) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING`, id, nullable(c.Card), nullable(c.Member), nullable(c.Name), c.Role)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 || x.ReleaseAt != 0 {
+		if n, _ := res.RowsAffected(); n == 0 || x.ReleaseAt != 0 || c.Name != "" {
 			continue
 		}
 		if err := requestCredit(ctx, tx, id, c, notify); err != nil {
@@ -122,11 +161,15 @@ func (s *Store) Announcement(ctx context.Context, acct, release int64) int64 {
 	return id
 }
 
-// The signed-in page, public page and editor have different projections.
-// Only the card owner ever receives the answer controls.
+// Only the credited person receives the answer controls. Only the editor
+// gets membership ids. A public page requires separate permission for
+// identified people. A guest name is ordinary release text, never a link.
 func (s *Store) Credits(ctx context.Context, id, acct int64, editor bool) []ReleaseCredit {
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id,c.name,c.account_id,r.role,r.id,r.consent_at IS NOT NULL,r.public_at IS NOT NULL
- FROM release_credits r JOIN musician_cards c ON c.id=r.card_id WHERE r.release_id=? AND c.shown ORDER BY r.id`, id)
+	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(c.id,0),coalesce(m.id,0),coalesce(c.name,m.display_name,r.name),
+ coalesce(c.account_id,m.account_id,0),r.role,r.id,r.consent_at IS NOT NULL,r.public_at IS NOT NULL,r.declined_at IS NOT NULL
+ FROM release_credits r LEFT JOIN musician_cards c ON c.id=r.card_id LEFT JOIN members m ON m.id=r.member_id
+ WHERE r.release_id=? AND (r.name IS NOT NULL OR c.shown OR (m.id IS NOT NULL AND m.removed_at IS NULL))
+ ORDER BY r.id`, id)
 	if err != nil {
 		return nil
 	}
@@ -134,23 +177,33 @@ func (s *Store) Credits(ctx context.Context, id, acct int64, editor bool) []Rele
 	var out []ReleaseCredit
 	for rows.Next() {
 		var c ReleaseCredit
-		if rows.Scan(&c.Card, &c.Name, &c.Account, &c.Role, &c.Request, &c.Consent, &c.Public) != nil {
+		var declined bool
+		if rows.Scan(&c.Card, &c.Member, &c.Name, &c.Account, &c.Role, &c.Request, &c.Consent, &c.Public, &declined) != nil {
 			continue
 		}
-		if !editor && acct != c.Account && (!c.Consent || acct == 0 && !c.Public) {
-			continue
-		}
-		if acct != c.Account {
+		if c.Card == 0 && c.Member == 0 {
 			c.Request = 0
-			c.Public = false
-			c.Consent = false
+		} else {
+			if !editor && acct != c.Account && (!c.Consent || acct == 0 && !c.Public) {
+				continue
+			}
+			c.Declined = declined
+			c.Pending = editor && !c.Consent && !declined
+			if acct != c.Account {
+				c.Request = 0
+				c.Public = false
+				c.Consent = false
+			}
+			if !editor {
+				c.Member = 0
+			}
 		}
 		out = append(out, c)
 	}
 	rows.Close()
 	visible := out[:0]
 	for _, c := range out {
-		if s.CardChannelVisible(ctx, acct, c.Account) {
+		if c.Card == 0 || s.CardChannelVisible(ctx, acct, c.Account) {
 			visible = append(visible, c)
 		}
 	}
@@ -165,7 +218,8 @@ func (s *Store) AnswerCredit(ctx context.Context, acct, id, request int64, on, p
 		var notice sql.NullInt64
 		err := tx.QueryRowContext(ctx, `UPDATE release_credits SET consent_at=CASE WHEN ?1 THEN ?3 END,
    public_at=CASE WHEN ?2 THEN ?3 END,declined_at=CASE WHEN NOT ?1 THEN ?3 END
-   WHERE release_id=?4 AND id=?5 AND card_id=(SELECT id FROM musician_cards WHERE account_id=?6 AND shown)
+   WHERE release_id=?4 AND id=?5 AND (card_id=(SELECT id FROM musician_cards WHERE account_id=?6 AND shown)
+   OR member_id IN (SELECT id FROM members WHERE account_id=?6 AND removed_at IS NULL))
    RETURNING notice_id`, on, public, nowMS(), id, request, acct).Scan(&notice)
 		if err == sql.ErrNoRows {
 			return ErrNotFound
@@ -221,7 +275,7 @@ func requestCredit(ctx context.Context, tx *sql.Tx, id int64, c ReleaseCredit, n
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE release_credits SET notice_id=? WHERE release_id=? AND card_id=?`, notice, id, c.Card); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE release_credits SET notice_id=? WHERE release_id=? AND card_id IS ? AND member_id IS ?`, notice, id, nullable(c.Card), nullable(c.Member)); err != nil {
 		return err
 	}
 	*notify = append(*notify, c.Account)

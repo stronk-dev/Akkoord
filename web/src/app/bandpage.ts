@@ -32,7 +32,7 @@ interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagr
 interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { audience?: string; event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
-interface Take { id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
+interface Take { studio?:boolean; master?:boolean; song?: number; live?: boolean; duration?: number; id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
 interface Name { member: number; name: string; roles?: string[]; photo?: number }
 interface Doc {
   profile_rev: number; city: string;
@@ -571,12 +571,12 @@ export function initBandPage(el: HTMLElement) {
 export type PageMark = '' | 'bands' | 'public';
 
 /** Puts a published take on the band page, makes it Openbaar (after askPublic) or takes it off. */
-export async function markTake(id: number, to: PageMark, name = '', announce = true): Promise<boolean> {
+export async function markTake(id: number, to: PageMark, name = ''): Promise<boolean> {
   if (to === 'public' && !await askPublic(name)) return false;
   const body = to === 'public' ? { pinned: true, public: true, own_work: true } : to === 'bands' ? { pinned: true, public: false } : { pinned: false, public: false };
   const r = await api('PUT', `/api/band/page/takes/${id}`, body);
   if (!r.ok) { toast(r.status === 403 ? uiText('uiBand.alleenLedenPassenDeBandpagina') : uiText('firstday.failedAction'), 4000, 'shake'); return false }
-  if (announce) toast(to === 'public' ? uiText('uiBand.openbaarUitzettenKanAltijd') : to === 'bands' ? uiText('uiBand.opDeBandpaginaVoorIngelogde') : uiText('uiBand.vanDeBandpaginaGehaaldEen'), 4000, to ? 'nod' : undefined);
+  toast(to === 'public' ? uiText('uiBand.openbaarUitzettenKanAltijd') : to === 'bands' ? uiText('uiBand.opDeBandpaginaVoorIngelogde') : uiText('uiBand.vanDeBandpaginaGehaaldEen'), 4000, to ? 'nod' : undefined);
   return true;
 }
 
@@ -611,12 +611,11 @@ export async function pickTake(on: number[]): Promise<boolean> {
 }
 
 /** Read-only selection. The caller opens the take or manages its existing release. */
-export async function chooseReleaseTake(existing: ReadonlySet<number>): Promise<{ id: number; name: string; day: string } | null> {
-  const take = await takePicker({ purpose: 'release', existing });
-  return take && { id: take.id, name: take.name, day: take.day };
+export async function chooseReleaseTake(existing: ReadonlySet<number>, song?: number, file?: () => void): Promise<Take | null> {
+  return takePicker({ purpose: 'release', existing, song, file });
 }
 
-type TakePicker = { purpose: 'page'; on: number[] } | { purpose: 'release'; existing: ReadonlySet<number> };
+type TakePicker = { purpose: 'page'; on: number[] } | { purpose: 'release'; song?: number; file?: () => void; existing: ReadonlySet<number> };
 
 function takePicker(mode: TakePicker): Promise<Take | null> {
   const who = owner(), url = location.href, release = mode.purpose === 'release';
@@ -626,7 +625,7 @@ function takePicker(mode: TakePicker): Promise<Take | null> {
     const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg bppick'; d.id = 'bpPick'; d.dataset.purpose = mode.purpose;
     d.setAttribute('aria-labelledby', 'bpPickT');
-    d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon(release ? 'send' : 'plus')}<span>${release ? uiText('uiScene.eenTakeVanDeBand') : uiText('uiBand.takeKiezen')}</span></h2>
+    d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon(release ? 'send' : 'plus')}<span>${release ? uiText('uiBand.takeKiezen') : uiText('uiBand.takeKiezen')}</span></h2>
       <label class="dlgf"><span>${uiText('uiBand.zoekenOpNaamLiedjeOf')}</span><input id="bpPickQ" type="search" maxlength="200" autocomplete="off" placeholder="${uiAttribute('uiBand.bvLantaarnOfDecember')}"></label>
       <ul class="bppicklist" id="bpPickList" aria-live="polite"></ul>
       <p class="small">${release ? uiText('publish.bandPickerHint') : uiText('uiBand.gekozenTakesKunnenAndereBands')}</p>
@@ -646,13 +645,18 @@ function takePicker(mode: TakePicker): Promise<Take | null> {
     const search = async (n: number) => {
       if (!current()) return cancel();
       const query = q.value.trim();
-      const r = await api<Take[]>('GET', `/api/band/page/takes?limit=20&q=${encodeURIComponent(query)}`, undefined, true);
+      const r = await api<Take[]>('GET', `/api/band/page/takes?limit=20&purpose=${mode.purpose}&song=${mode.purpose === 'release' ? mode.song ?? 0 : 0}&q=${encodeURIComponent(query)}`, undefined, true);
       if (n !== seq || events.signal.aborted) return;
       if (!current()) return cancel();
       list.removeAttribute('aria-busy');
       if (!r.ok) { list.innerHTML = `<li class="small">${uiText('uiBand.zoekenLukteNiet')}</li>`; return }
       rows = r.j;
       if (!rows.length) {
+        if (mode.purpose === 'release' && !query && mode.file) {
+          list.innerHTML = `<li>${uiText('rs.emptyTake')} <button type="button" class="sm">${uiText('rs.file')}</button></li>`;
+          list.querySelector('button')!.onclick = () => { end(null); mode.file!() };
+          return;
+        }
         const open = release && !query ? ` <a class="btn sm" data-pick-recordings href="/opnames">${uiText('rail.opnames')} ${icon('right')}</a>` : '';
         list.innerHTML = `<li class="small">${query ? uiText('uiBand.geenGepubliceerdeTakeGevonden') : uiText('uiBand.nogGeenGepubliceerdeTakesPubliceer')}${open}</li>`;
         return;
@@ -662,7 +666,7 @@ function takePicker(mode: TakePicker): Promise<Take | null> {
         const manage = mode.purpose === 'release' && mode.existing.has(t.id);
         const action = pinned ? `<span class="small bpon">${icon('check')} ${uiText('uiBand.staatErop')}</span>`
           : manage ? `<span class="small bpon">${uiText('firstday.manage')} ${icon('right')}</span>` : icon(release ? 'right' : 'plus');
-        return `<li><button type="button" data-pick="${t.id}"${pinned ? ' disabled aria-disabled="true"' : ''}${manage ? ' data-manage' : ''}><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>${action}</button></li>`;
+        return `<li><button type="button" data-pick="${t.id}"${pinned ? ' disabled aria-disabled="true"' : ''}${manage ? ' data-manage' : ''}><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${[day(t.day),t.studio?uiText('uiOpnames.studio'):'',t.master?uiText('songWork.master'):''].filter(Boolean).map(esc).join(' · ')}</span></span>${action}</button></li>`;
       }).join('');
     };
     q.addEventListener('input', () => {

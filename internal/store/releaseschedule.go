@@ -72,14 +72,17 @@ func (s *Store) PublishDue(ctx context.Context, x Release, m Member, aud string,
 				return err
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT c.id,c.account_id FROM release_credits r JOIN musician_cards c ON c.id=r.card_id WHERE r.release_id=? AND r.notice_id IS NULL AND r.consent_at IS NULL AND r.declined_at IS NULL AND c.shown`, x.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT coalesce(c.id,0),coalesce(m.id,0),coalesce(c.account_id,m.account_id)
+ FROM release_credits r LEFT JOIN musician_cards c ON c.id=r.card_id LEFT JOIN members m ON m.id=r.member_id
+ WHERE r.release_id=? AND r.notice_id IS NULL AND r.consent_at IS NULL AND r.declined_at IS NULL
+ AND (c.shown OR (m.id IS NOT NULL AND m.removed_at IS NULL))`, x.ID)
 		if err != nil {
 			return err
 		}
 		var credits []ReleaseCredit
 		for rows.Next() {
 			var c ReleaseCredit
-			if err := rows.Scan(&c.Card, &c.Account); err != nil {
+			if err := rows.Scan(&c.Card, &c.Member, &c.Account); err != nil {
 				rows.Close()
 				return err
 			}
