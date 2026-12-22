@@ -2074,3 +2074,27 @@ internal/server/bandrequests.go avondpagina
 web/src/app/aanvraag.ts avondpagina
 web/src/app/beheer.ts avondpagina
 web/src/app/scene.ts avondpagina
+
+# Outside the app (O08): what a person receives (link previews, share lines,
+# .ics, mail, brief and lesson links, a public stream in an in-app browser).
+test/e2e/buiten-lib.mjs              buiten
+test/e2e/buiten.test.mjs             NONE
+test/e2e/eml.mjs                     buiten
+test/e2e/live-rtc.mjs                buiten
+internal/server/publicpage.go        buiten
+internal/server/publicposter.go      buiten
+internal/server/publicrelease.go     buiten
+internal/server/releasepreview.go    buiten
+internal/server/publicagenda.go      buiten
+internal/server/publicwatch.go       buiten
+internal/server/brief.go             buiten
+internal/server/lesbrief.go          buiten
+internal/server/planner.go           buiten
+internal/server/agendafeed.go        buiten
+internal/server/mail.go              buiten
+internal/server/mail_http.go         buiten
+internal/server/push.go              buiten
+internal/server/noticephrases.go     buiten
+internal/mail/**                     buiten
+web/src/app/releaseinfo.ts           buiten
+web/src/app/afspraak.ts              buiten
