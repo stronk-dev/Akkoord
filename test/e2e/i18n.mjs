@@ -221,7 +221,7 @@ try {
     check(legend && legend.includes(c['firstday.legendFull']) && legend.includes(c['firstday.legendCancel']) && !legend.includes(nl['firstday.legendFull']),
       `${lang}: the planner legend (Uitleg) in ${lang}`, legend?.slice(0, 160));
     await P.go(`/liedjes/${song.id}`);
-    const sheet = await P.until(`const t=document.getElementById('sTalk'),g=document.querySelector('.slist .vgrip');return t&&g&&[t.getAttribute('aria-label'),g.getAttribute('aria-label')]`);
+    const sheet = await P.until(`const t=document.getElementById('sTalk'),g=document.querySelector('#vSongs .vgrip');return t&&g&&[t.getAttribute('aria-label'),g.getAttribute('aria-label')]`);
     check(sheet?.[0] === c['uiOverleg.overlegOverDitLiedje'] && sheet?.[1] === c['copy.resizeList'], `${lang}: the song page's talk button and list grip are labelled in ${lang}`, sheet);
     await P.go('/opnames');
     const grip = await P.until(`return document.querySelector('#vRec>.vgrip')?.getAttribute('aria-label')`);
