@@ -500,7 +500,7 @@ web/src/app/draaiboek.ts        gig availability brief
 web/src/app/brief.ts            brief gig availability bezetting
 internal/server/brief.go        brief
 internal/store/brief.go         brief
-internal/server/briefperson.go  brief reach
+internal/server/briefperson.go  brief reach buiten
 internal/db/migrations/0204_brief_person.sql brief reach
 test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief
@@ -1239,7 +1239,7 @@ internal/server/start.go         crew
 internal/server/overzicht.go     crew
 internal/db/migrations/0188_move_crew.sql crew availability
 test/e2e/crew.mjs                SELF
-internal/server/crewlink.go      crew gig brief
+internal/server/crewlink.go      crew gig brief buiten
 internal/db/migrations/0205_crew_guests.sql crew gig
 test/e2e/crewbuiten.mjs          crew buiten
 web/src/app/ik.ts                crew notify

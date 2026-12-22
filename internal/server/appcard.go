@@ -104,6 +104,20 @@ func appCardMeta(base, lang, kind string) string {
 		`<meta name="description" content="` + e(tx[1]) + `">`
 }
 
+// linkCardMeta: the chat preview of a page an outsider gets by link (a
+// brief or a task's link on /optreden): the page's own title and line,
+// Akkoord's card image and a large card, so WhatsApp, Signal, Telegram and
+// Instagram show a full preview. Callers pass only what the page itself
+// shows to whoever has the link (never lyrics, notes or member names).
+func linkCardMeta(origin, title, desc string) string {
+	e := html.EscapeString
+	return `<meta property="og:type" content="website"><meta property="og:site_name" content="Akkoord"><meta property="og:locale" content="nl_NL">` +
+		`<meta property="og:title" content="` + e(title) + `"><meta property="og:description" content="` + e(desc) + `"><meta name="description" content="` + e(desc) + `">` +
+		`<meta property="og:image" content="` + e(origin) + `/og/akkoord.jpg">` +
+		`<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Akkoord">` +
+		`<meta name="twitter:card" content="summary_large_image">`
+}
+
 // appPage serves the app with a link preview card in its head.
 func (s *server) appPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

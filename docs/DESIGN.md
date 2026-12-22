@@ -4325,7 +4325,11 @@ UX in docs/UX.md §4k.
   failed-lookup limiter) and built from a fixed list: band name, day, the
   public draaiboek part (times, address, parking) and the place; the contact
   and phone, the catering, the stage plot and the setlist's song titles only
-  when ticked (each off by default). Never song text, the event note,
+  when ticked (each off by default), and a link to the calendar entry
+  (`/optreden/{token}/agenda.ics`, below). Song titles only, never a chart:
+  chords with scat are the personal brief's (below). Every `/optreden` page
+  gives a chat preview card (Open Graph title and line from what the page
+  shows, Akkoord's card image, `twitter:card`). Never song text, the event note,
   draaiboek notes or member lists. Shared stage plots include first-name labels and roles. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
   **Personal briefs** (migration 0204, one link per outsider): a link with a
