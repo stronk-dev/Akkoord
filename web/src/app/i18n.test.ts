@@ -110,10 +110,6 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const viewer = readFileSync(new URL('../watch.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/publicwatch.go', dir), 'utf8');
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\.(\w+)/g)) used.add('watch.' + m[1]);
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\["(\w+)"\]/g)) used.add('watch.' + m[1]);
-  // The first start page (/herstel) renders on the server from its own keys.
-  const first = readFileSync(new URL('../../../internal/server/firststart.go', dir), 'utf8');
-  for (const m of first.matchAll(/(?:\.L\.|\bl\["|\.L\[")(\w+)/g)) used.add('herstel.' + m[1]);
-  for (const m of first.matchAll(/fail\("(\w+)"/g)) used.add('herstel.' + m[1]);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // The shell's static markup (localize()).
@@ -169,9 +165,7 @@ test('the personal tabs, account settings and Spotify request use their glossary
     'Wie betaalde wat': ['ik.tabWbw'],
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
-    'Grepen en akkoorden': ['set.gMuziek'],
-    'Ik als muzikant': ['set.tabMusician'],
-    'Account en veiligheid': ['set.tabSecurity'],
+    'Weergave en muziek': ['set.gWeergave'],
     'Luisteren en diensten': ['set.gLuisteren'],
     Ingrijpend: ['set.gIngrijpend'],
     'Een plek voor Spotify vragen': ['slot.title'],
