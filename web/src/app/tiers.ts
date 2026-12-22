@@ -104,7 +104,12 @@ export function agendaTabs(active: 'komend' | 'maand' | 'geweest' | 'sets') {
  *  tab instead of being lost. */
 export function withAgendaTabs(box: HTMLElement, tabs: string, rest: string) {
   const kept = box.querySelector<HTMLElement>(':scope > nav.agseg');
-  if (kept && kept.outerHTML === tabs) {
+  // Compare what the strip says and links to, not its markup: keyboard
+  // and tooltip helpers add attributes to the tabs after they are drawn.
+  const fresh = document.createElement('template');
+  fresh.innerHTML = tabs;
+  const sig = (n: Element | null) => n ? n.getAttribute('aria-label') + [...n.querySelectorAll('a')].map(a => `|${a.getAttribute('href')} ${a.getAttribute('aria-selected')} ${a.textContent}`).join('') : '';
+  if (kept && sig(kept) === sig(fresh.content.firstElementChild)) {
     // Never detach the strip, even for a moment: a press on a link that
     // leaves the document gets no click when the pointer comes up.
     while (kept.previousSibling) kept.previousSibling.remove();
