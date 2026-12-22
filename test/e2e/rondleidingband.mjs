@@ -50,8 +50,24 @@ async function step(p, ch, idx, n, total, w) {
   return !!ok;
 }
 const next = p => click(p, '#appTour [data-next]');
-// A chapter has ended: the examples go, and a view that still held one may load anew (F11).
-const settle = async p => { await sleep(1500); await p.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'`, 15000) };
+// A chapter ends: its examples go, and a view that still held one loads the page anew (F11).
+// Do what ends it, then wait for that reload (or 5 s without one) before reading the page.
+async function leaving(p, act) {
+  await p.ev('window.__e2eKeep=1');
+  await act();
+  for (const end = Date.now() + 5000; Date.now() < end;) {
+    let same = true;
+    try { same = await p.ev('return window.__e2eKeep===1') } catch { same = false }
+    if (!same) {
+      for (const stop = Date.now() + 15000; Date.now() < stop;) {
+        try { if (await p.ev(`return document.readyState==='complete'&&document.body.dataset.ready==='1'`)) return } catch { /* still loading */ }
+        await sleep(200);
+      }
+      return;
+    }
+    await sleep(250);
+  }
+}
 const cardText = p => p.ev(`return (document.querySelector('#appTour #tourTitle')?.textContent||'')+' | '+(document.querySelector('#appTour #tourText')?.textContent||'')`);
 const vb = p => p.ev(`return document.querySelectorAll('.vbchip').length+(document.getElementById('vbStrip')?1:0)`);
 async function open(p, ch) {
@@ -132,8 +148,7 @@ try {
   const nuEcht = fill(nl['tour.cardReal'], { action: nl['tour.plannenRealPlan'] });
   check(await a.ev(`return document.querySelector('#appTour [data-real]')?.textContent===${JSON.stringify(nuEcht)}`), 'the last step offers Nu echt: plan de eerste repetitie', await a.text('#appTour .tcEnd'));
   silent('8.4–8.5');
-  await click(a, '#appTour [data-real]');
-  await settle(a);
+  await leaving(a, () => click(a, '#appTour [data-real]'));
   check(await a.until(`return !document.querySelector('#appTour')&&/\\/planner/.test(location.pathname)&&!!document.querySelector('#plForm')`, 15000) && await vb(a) === 0,
     'Nu echt opens the real planning form, without examples', await a.ev(`return [location.pathname+location.search,document.querySelectorAll('.vbchip').length]`));
   check(!muts.some(m => m === 'PUT /api/planner/availability'), 'the example answer was never sent, also not afterwards', muts);
@@ -159,8 +174,7 @@ try {
   check(await ringAround(a, `#vAfspraak [data-inval="${EX.gig}"] [data-iv=open]`), '390 9.5: the ring is around Invaller zoeken on the example gig',
     await a.ev(`return document.querySelector('#vAfspraak [data-inval]')?.outerHTML.slice(0,300)`));
   silent('9.1–9.5');
-  await click(a, '#appTour [data-real]');
-  await settle(a);
+  await leaving(a, () => click(a, '#appTour [data-real]'));
   check(await a.until(`return !document.querySelector('#appTour')&&!!document.querySelector('#plForm')`, 15000) && await vb(a) === 0, 'Nu echt: plan een optreden opens the real form, without examples');
   muts = []; foreign = [];
 
@@ -176,8 +190,7 @@ try {
   await step(a, 'geld', 2, 3, 3, 1440);
   check(await ringAround(a, '#potSettle') && (await cardText(a)).includes(nl['settle.go']), '1440 10.3: the ring is around Verrekenen');
   check(await a.ev(`return !document.querySelector('#appTour [data-real]')?.offsetWidth&&document.querySelector('#appTour [data-next]').textContent===${JSON.stringify(nl['tour.cardDone'])}`), 'Geld ends with Klaar only');
-  await next(a);
-  await settle(a);
+  await leaving(a, () => next(a));
   check(await a.until(`return !document.querySelector('#appTour')`) && await a.until(`return document.querySelectorAll('.vbchip').length===0&&!document.getElementById('vbStrip')`, 8000), 'Klaar: no example is left');
   silent('10');
 
@@ -210,8 +223,7 @@ try {
   const t114 = await cardText(a);
   check([nl['bandset.history'], nl['bandset.stats']].every(x => t114.includes(x)), '11.4 names Kroniek and Statistiek', t114);
   silent('11.4');
-  await click(a, '#appTour [data-real]');
-  await settle(a);
+  await leaving(a, () => click(a, '#appTour [data-real]'));
   check(await a.until(`return !document.querySelector('#appTour')&&/\\/band\\/leden/.test(location.pathname)&&!!document.querySelector('#lnInvite')?.getClientRects().length`, 15000), 'Nu echt: the Leden tab with Uitnodigen');
   const after = await a.until(`const m=await (await fetch('/api/me')).json();return ${want === 'sometimes' ? `m.roles?.includes('zang')&&!m.usual?.includes('zang')` : `m.usual?.includes('zang')`}&&m`, 8000);
   check(!!after && muts.includes('PUT /api/planner/roles'), '11.3 is saved after Nu echt', [after?.roles, after?.usual, muts]);
@@ -247,7 +259,7 @@ try {
   await next(b);
   await step(b, 'plannen', 3, 3, 5, 1440);
   check(await b.ev(`return document.querySelector('#appTour').dataset.kind==='kijk'&&location.pathname.endsWith('/afspraak/${reh.id}')`) && await ringAround(b, '#vAfspraak [data-b=kom] [data-tour~=komje]'),
-    '1440 8.3 on a real date: kijk, the ring around Kom je? on its own page');
+    '1440 8.3 on a real date: kijk, the ring around Kom je? on its own page', await b.ev(`return [document.querySelector('#appTour')?.dataset.kind,location.pathname,${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=kom] [data-tour~=komje]')},${rect('#appTour .tourCard')}]`));
   await next(b);
   await step(b, 'plannen', 4, 4, 5, 1440);
   await next(b);
@@ -255,8 +267,7 @@ try {
   check(await b.ev(`return document.querySelector('#appTour [data-real]')?.textContent===${JSON.stringify(fill(nl['tour.cardReal'], { action: nl['tour.plannenRealAnswer'] }))}`), 'on a real date Nu echt says: zeg of je komt');
   check(await vb(b) === 0, 'the full band never shows an example');
   silent('full band, 8');
-  await click(b, '#appTour [data-real]');
-  await settle(b);
+  await leaving(b, () => click(b, '#appTour [data-real]'));
   check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/afspraak/${reh.id}')&&!!document.querySelector('#vAfspraak [data-b=kom] [data-ans=kan]')?.getClientRects().length`, 15000), 'Nu echt opens Kom je? on the real rehearsal');
   await click(b, '#vAfspraak [data-b=kom] [data-ans=kan]');
   check(await b.until(`const r=await (await fetch('/api/planner?from=${inDays(0)}&to=${inDays(30)}')).json();return (r.availability||[]).some(x=>x.member===${meB}&&x.day==='${inDays(5)}'&&x.answer==='kan')`, 8000),
