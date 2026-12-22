@@ -1141,17 +1141,26 @@ export async function copy(text: string): Promise<boolean> {
 }
 
 // ---------- tooltips ----------
+/**
+ * A control that cannot be used now and says why in its data-tip. It takes
+ * aria-disabled instead of disabled, so it stays a Tab stop and a keyboard or
+ * screen-reader user reaches the explanation (the tip shows on focus, linked
+ * by aria-describedby). initTips swallows its clicks and shows the tip.
+ */
+export const offTip = (off: unknown) => off ? ' aria-disabled="true" data-tipoff' : '';
 // Any element with data-tip explains itself on hover (short delay), on keyboard
 // focus, and on touch by pressing a moment. One floating bubble for the app.
-let tipEl: HTMLElement | null = null, tipFor: HTMLElement | null = null, tipT = 0;
-function tipShow(el: HTMLElement) {
+let tipEl: HTMLElement | null = null, tipFor: HTMLElement | null = null, tipBy: HTMLElement | null = null, tipT = 0;
+// `by` is the focused control the tip describes: the input inside a label
+// that carries the tip, else the element itself.
+function tipShow(el: HTMLElement, by = el) {
   const t = el.dataset.tip; if (!t) return;
   tipEl ||= Object.assign(document.createElement('div'), { id: 'tip', role: 'tooltip' });
   if (!tipEl.isConnected) document.body.append(tipEl);
   if (document.querySelector('.ctx') || !el.getClientRects().length) return;
   tipHide();
-  if (!el.hasAttribute('aria-describedby')) el.setAttribute('aria-describedby', 'tip');
-  tipEl.textContent = t; tipEl.hidden = false; tipFor = el; tipWatch.observe(el);
+  if (!by.hasAttribute('aria-describedby')) by.setAttribute('aria-describedby', 'tip');
+  tipEl.textContent = t; tipEl.hidden = false; tipFor = el; tipBy = by; tipWatch.observe(el);
   const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   const below = r.bottom + 8 + h < innerHeight;
   placePopup(tipEl, r.left + (r.width - w) / 2, below ? r.bottom + 8 : r.top - h - 8);
@@ -1161,7 +1170,7 @@ function tipShow(el: HTMLElement) {
 const tipWatch = new ResizeObserver(() => {
   if (tipFor && (!tipFor.getClientRects().length || tipFor.dataset.tip !== tipEl?.textContent)) tipHide();
 });
-export function tipHide() { tipWatch.disconnect(); clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipFor?.getAttribute('aria-describedby') === 'tip') tipFor.removeAttribute('aria-describedby'); tipFor = null }
+export function tipHide() { tipWatch.disconnect(); clearTimeout(tipT); if (tipEl) tipEl.hidden = true; if (tipBy?.getAttribute('aria-describedby') === 'tip') tipBy.removeAttribute('aria-describedby'); tipFor = tipBy = null }
 export function initTips() {
   const target = (e: Event) => (e.target as HTMLElement).closest?.<HTMLElement>('[data-tip]') ?? null;
   document.addEventListener('mouseover', e => {
@@ -1170,7 +1179,7 @@ export function initTips() {
     tipHide();
     if (el) tipT = window.setTimeout(() => tipShow(el), 450);
   });
-  document.addEventListener('focusin', e => { const el = target(e); if (el && el.matches(':focus-visible')) tipShow(el) });
+  document.addEventListener('focusin', e => { const f = e.target as HTMLElement, el = target(e); if (el && f.matches?.(':focus-visible')) tipShow(el, f) });
   document.addEventListener('focusout', tipHide);
   document.addEventListener('pointerdown', e => {
     tipHide();
@@ -1179,6 +1188,14 @@ export function initTips() {
   });
   document.addEventListener('pointerup', () => clearTimeout(tipT));
   document.addEventListener('click', tipHide, true);
+  // A control marked by offTip does nothing; a click (also Enter or Space,
+  // or a tap on its label) shows why instead.
+  document.addEventListener('click', e => {
+    const off = (e.target as HTMLElement).closest?.<HTMLElement>('[data-tipoff]');
+    if (!off) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const el = off.closest<HTMLElement>('[data-tip]'); if (el) tipShow(el, off);
+  }, true);
   document.addEventListener('pointercancel', tipHide);
   document.addEventListener('pointermove', e => { if (byPress(e) && e.buttons) tipHide() }); // a hovering pencil is no drag
   addEventListener('scroll', tipHide, true);

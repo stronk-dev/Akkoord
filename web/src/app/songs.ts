@@ -53,7 +53,7 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
+import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may, offTip } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
@@ -1975,7 +1975,7 @@ function gmPaint(copyFrom?: { r: number; c: number }, over?: { r: number; c: num
   if (n < 2) return;
   const one = gmSel!.r0 === gmSel!.r1, sym = gmModel.syms[gmSel!.r0];
   bar.innerHTML = `<b>${n} cellen</b>` +
-    `<button class="pri" data-ga="pick"${one ? '' : ' disabled'} data-tip="${one ? `${uiText('uiLiedjes.eenGreepVoor')} ${esc(sym)} ${uiText('uiLiedjes.inAlleGekozenKolommen')}` : uiText('uiLiedjes.kiesCellenInEenRij')}">${uiText('uiLiedjes.greepKiezen')}</button>` +
+    `<button class="pri" data-ga="pick"${offTip(!one)} data-tip="${one ? `${uiText('uiLiedjes.eenGreepVoor')} ${esc(sym)} ${uiText('uiLiedjes.inAlleGekozenKolommen')}` : uiText('uiLiedjes.kiesCellenInEenRij')}">${uiText('uiLiedjes.greepKiezen')}</button>` +
     `<button data-ga="reset" data-tip="${uiAttribute('uiLiedjes.afwijkendeGrepenInDezeCellen')}">${uiText('uiLiedjes.terugNaarHeleLiedje')}</button>` +
     `<button data-ga="fix" data-tip="${uiAttribute('uiLiedjes.voorstellenInDezeRijenVastzetten')}">${uiText('uiLiedjes.voorstellenVastzetten')}</button>` +
     `<button data-ga="x" aria-label="${uiAttribute('uiLiedjes.selectieOpheffen')}">${icon('x')}</button>`;

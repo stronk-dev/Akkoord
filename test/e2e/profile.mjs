@@ -317,7 +317,7 @@ try {
   await A.click('#rMain [data-a=bpdel]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.length===0&&!document.getElementById('rBandPage')`), 'Van de bandpagina halen: off the page');
   // Wie hoort dit?: Bandpagina is a step of the ladder; it asks first, naming who can hear it.
-  await A.until(`return document.querySelector('#rMain .rladder [data-step=bandpagina]:not([disabled])')`);
+  await A.until(`return document.querySelector('#rMain .rladder [data-step=bandpagina]:not([disabled],[aria-disabled=true])')`);
   await A.click('#rMain [data-step=bandpagina]');
   check(await A.until(`return document.getElementById('ladAsk')?.open&&/ingelogde bands op jullie bandpagina/.test(ladAsk.textContent)&&/de aanhang/.test(ladAsk.textContent)`), 'the ladder asks before the band page and names who can hear it');
   await A.click('#ladAsk [data-lad=ok]');
