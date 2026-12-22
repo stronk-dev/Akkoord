@@ -277,6 +277,9 @@ var oudLidRoutes = []string{
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks",
 	"GET /api/media/{id}", "GET /api/media/{id}/file", "GET /api/video/{id}/play",
 	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
+	// The gone page's "Openen in …" and an old link without /b/ (bands.go):
+	// account-wide, it names only a band of theirs where they may see it.
+	"GET /api/bands/resolve",
 }
 
 // restGate: changes a resting or read-only band still takes: waking it,
@@ -395,6 +398,9 @@ var bandlessRoutes = []string{
 	// Beheerder worden with a code from `akkoord admin claim` (admin.go): an
 	// operator may run the server without playing in a band on it.
 	"POST /api/account/admin-claim",
+	// Which of my bands has this object (bands.go): account-wide; in no band
+	// the honest answer is 404, never another band's.
+	"GET /api/bands/resolve",
 	// The live channel (live.go): only what is sent to the account itself
 	// (its Gesprekken, notices, bands list); no band, no presence.
 	"GET /api/live",

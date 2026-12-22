@@ -6,6 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `GET /api/recordings/{id}/peaks` answers 200 `{rate: 0, levels: []}` for a
+  recording without server waveform levels (was 404 `no peaks`); a block
+  request (`?spp=`) still answers 404 then. `GET /api/bands/resolve` now
+  answers a former member (from the band they left) and someone in no band
+  like anyone else: the band of theirs that has the object, or 404, instead
+  of 403. The app no longer asks the member list, the songs and setlists, the
+  free Wie betaalde wat cost or the card's Prikbord of a tier the server
+  refuses them to.
+
 - `GET /api/leerlijst` answers 200 with `null` when the member has no list
   (was 404 `no list`). New `GET /api/admin/badge` `{count}` for the header's
   Beheer count: admins only (404 otherwise), without the fresh sign-in the
