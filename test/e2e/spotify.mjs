@@ -490,6 +490,81 @@ try {
   await A.click('#recNow.np-along [data-a=close]');
   await fake(A, '?cmd=reset');
 
+  // ---- a set run that continues with whole songs (E41) ----
+  // Luisteren on the setlist: Zonnebloem and Oude Haven have a Spotify track
+  // and no band take, Pauze-jam has neither. Choosing Spotify once is the
+  // member's act; the run then goes on by itself when a track ends.
+  await fake(A, '?wake=Testtelefoon');
+  await fake(A, '?cmd=length&ms=6000');
+  const menuSel = '.ctx[role=menu]';
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/setlijsten/' + set.id);
+    await A.until(`return !!document.querySelector('#lMain [data-a=listen]')&&document.querySelectorAll('#lItems > li[data-i]').length===3`, 10000);
+    let taps = 0;
+    await A.click('#lMain [data-a=listen]'); taps++;
+    check(await A.until(`const m=document.querySelector(${JSON.stringify(menuSel)});return !!m&&m.textContent.includes('Hoe wil je de set horen?')`, 8000), `${w}: Luisteren asks how to hear the set`, await text(A, menuSel));
+    const opts = await A.ev(`return [...document.querySelectorAll('${menuSel} button')].map(b=>b.dataset.a+'|'+b.textContent)`);
+    check(opts.length === 1 && opts[0].startsWith('listen-fill|Alles via je Spotify') && opts[0].includes('2 hele nummers via Spotify') && opts[0].includes('1 zonder geluid'), `${w}: no takes, so one way: Alles via je Spotify, two whole tracks, one without sound`, opts);
+    check(await A.ev(`const m=document.querySelector('${menuSel}'),r=m.getBoundingClientRect(),b=m.querySelector('button').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&b.height>=44&&document.documentElement.scrollWidth<=innerWidth+1`), `${w}: the choice fits and is a full tap target`);
+    check((await fake(A)).playing === false, `${w}: nothing asked of Spotify before the choice`, await fake(A));
+    if (shots) await A.shot(`${shots}/spotify-setrun-choice-${w}.png`);
+    await A.click(`${menuSel} [data-a=listen-fill]`); taps++;
+    check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='1111111111AAAAAAAAAAAA'&&f.device==='phone1'`, 12000), `${w}: one more tap and Zonnebloem plays whole on the phone`, await fake(A));
+    check(await A.until(`return document.getElementById('toast').textContent.includes('2 hele nummers via Spotify')&&document.getElementById('toast').textContent.includes('1 zonder geluid')`, 6000), `${w}: the toast says what is queued`, await text(A, '#toast'));
+    const vias = await A.ev(`return [...document.querySelectorAll('#lItems > li[data-i]')].map(li=>li.querySelector('.listen-via strong')?.textContent||'')`);
+    check(vias[0].includes('Spotify, heel nummer') && vias[2].includes('Spotify, heel nummer') && vias[1].includes('Geen opname'), `${w}: the rows say Spotify for the two tracks; only Pauze-jam is a gap`, vias);
+    check(await A.until(`return (document.getElementById('recMiniT')?.textContent||'').includes('1/2')`, 6000), `${w}: the mini player shows 1/2`, await text(A, '#recMiniT'));
+    if (shots) await A.shot(`${shots}/spotify-setrun-playing-${w}.png`);
+    check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='2222222222BBBBBBBBBBBB'`, 15000), `${w}: Zonnebloem ends and Oude Haven plays by itself`, await fake(A));
+    check(await A.until(`return (document.getElementById('recMiniT')?.textContent||'').includes('2/2')`, 6000), `${w}: the mini player moves to 2/2`, await text(A, '#recMiniT'));
+    check(taps === 2, `${w}: the whole set in 2 taps (leider-set-spotify)`, taps);
+    check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return !f.playing`, 15000) && (await fake(A)).track === '2222222222BBBBBBBBBBBB', `${w}: the run stops after the last song`, await fake(A));
+    await sleep(1500);
+    check((await fake(A)).playing === false, `${w}: nothing starts again after the end`, await fake(A));
+    await A.ev(`(document.querySelector('#recMini:not([hidden]) [data-m=x]')||document.querySelector('#recNow.np-along [data-a=close]'))?.click()`);
+  }
+  // A pause by the member is not the end: the run waits.
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return !!document.querySelector('#lMain [data-a=listen]')`, 10000);
+  await A.click('#lMain [data-a=listen]');
+  await A.until(`return !!document.querySelector('${menuSel} [data-a=listen-fill]')`, 8000);
+  await A.click(`${menuSel} [data-a=listen-fill]`);
+  await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 12000);
+  await sleep(1200);
+  await A.ev(`document.getElementById('dkPlay').click()`);
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return !f.playing`, 6000), 'pause from the mini player pauses Spotify', await fake(A));
+  await sleep(7000);
+  const held = await fake(A);
+  check(!held.playing && held.track === '1111111111AAAAAAAAAAAA', 'a paused song does not move the run on', held);
+  await A.ev(`(document.querySelector('#recMini:not([hidden]) [data-m=x]')||document.querySelector('#recNow.np-along [data-a=close]'))?.click()`);
+
+  // Podium: start Spotify once on the first song; every next song of the run
+  // gets its own Spotify track ready, one tap to play (was: source, start per song).
+  await fake(A, '?cmd=reset');
+  await fake(A, '?wake=Testtelefoon');
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 10000);
+  await A.click('#lMain [data-a=playall]');
+  check(await A.until(`const s=document.getElementById('stageSrc');return !stage.hidden&&stageQ.textContent.startsWith('1/3')&&s&&!s.hidden`, 10000), 'Podium: Zonnebloem with its source on the stage bar', await text(A, '#stageSrc'));
+  check((await fake(A)).playing === false, 'Podium: nothing asked of Spotify before the member plays');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 12000), 'Podium: one tap plays Zonnebloem whole', await fake(A));
+  const turn = k => A.ev(`document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true}))`);
+  await turn('ArrowRight');
+  check(await A.until(`return stageQ.textContent.startsWith('2/3')`, 6000) && await A.until(`return !(await (await fetch('/fake-spotify/player')).json()).playing`, 6000), 'Podium: turning to Pauze-jam stops Zonnebloem', await fake(A));
+  await turn('ArrowRight');
+  check(await A.until(`return stageQ.textContent.startsWith('3/3')&&!!document.querySelector('#dkMedia [data-sp-via=connect]')`, 10000), 'Podium: Oude Haven has its Spotify track ready by itself', await text(A, '#dkMedia'));
+  check((await fake(A)).playing === false, 'Podium: ready, not playing: the member starts it');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='2222222222BBBBBBBBBBBB'`, 12000), 'Podium: one tap plays Oude Haven whole', await fake(A));
+  if (shots) await A.shot(`${shots}/spotify-setrun-podium-1440.png`);
+  await A.click('#stageSrc [data-ss=play]');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  await A.ev(`document.querySelector('#recNow [data-a=close]')?.click()`);
+  await fake(A, '?cmd=reset');
+
   // Unlinked: no token any more.
   check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');
   const tk = await call(A, 'GET', '/api/spotify/play/token');
