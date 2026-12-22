@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 )
 
-// Backups to a folder on this server (migration 0201, DESIGN §9): the
+// Backups to a folder on this server (migration 0207, DESIGN §9): the
 // folder setting and the manifest of the recordings and media files it
 // holds. dest is "folder" for the folder (a machine id may follow, E22).
 
