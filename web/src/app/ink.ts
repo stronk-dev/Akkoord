@@ -630,7 +630,7 @@ function fingerUp(e: PointerEvent) {
   if (id == null) return;
   if (g === 'undo' ? undoInk(id) : redoInk(id)) {
     navigator.vibrate?.(10);
-    if (g === 'undo') actToast('Streep weg', [{ label: uiText('uiLiedjes.terugzetten'), icon: 'redo', run: () => redoInk(id) }], 4000);
+    if (g === 'undo') actToast(uiText('uiLiedjes.streepWeg'), [{ label: uiText('uiLiedjes.terugzetten'), icon: 'redo', run: () => redoInk(id) }], 4000);
     else toast(uiText('uiLiedjes.streepTerug'), 2000);
   }
 }
@@ -909,7 +909,7 @@ function toolsHtml(): string {
   const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="${uiAttribute('uiLiedjes.liveBijIedereenInDe')}">${icon('pointer')}<span>${uiText('uiLiedjes.aanwijzen')}</span></button></span>` : '';
   const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="${uiAttribute('uiLiedjes.brengVolgersNaarJeLaatst')}">${icon('eye')} ${uiText('uiLiedjes.kijkHier')}</button>` : '';
   return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${P.inkPaint('pen', c)}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
-    `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
+    `<span class="grp">${btn('hl', 'marker', uiText('uiLiedjes.markeerstift'))}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
     `<span class="seg grp"><button data-target="me" aria-label="${uiAttribute('uiLiedjes.mijnLaag')}. ${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}" class="${target === 'me' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}">${uiText('uiLiedjes.mijnLaag')}</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpDeGedeeldeBandlaag')}">${uiText('rail.band')}</button></span>`;
 }
 function undoHtml(): string {
