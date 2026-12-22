@@ -435,7 +435,7 @@ page, retires the offer on this device for that band member and keeps
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
   `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,
   `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`
-- **8.3 Instellen** · `lid-instrument`, `lid-bar-swap`, `lid-photo`, `lid-theme`, `lid-pen`,
+- **8.3 Instellen** · `lid-instrument`, `lid-bar-swap`, `lid-photo`, `lid-theme`, `lid-lefty`, `lid-pen`,
   `lid-offline`, `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`,
   `lid-spotify-playlist`, `taal-often`, `taal-en-recordings`, `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
@@ -1605,7 +1605,9 @@ holds *Statistiek*, the gallery and the Kroniek.
   planner's "aanpassen in profiel" opens this page.
 
 **Ik → Instellingen** (`/ik/instellingen`). Regrouped by U40a (§4ad, built
-18 Dec 2026): ten groups with a jump list and a filter, one row pattern
+18 Dec 2026) and split into four tabs by P0-30 (22 Dec 2026): *Dit
+apparaat*, *Ik als muzikant*, *Account en veiligheid*, *Ingrijpend*, each a
+few groups with a jump list and one filter over all, one row pattern
 (`settingsui.ts`). Until U40c moves the profile editor in, the rows of
 *Jij in {band}* show name, photo and roles and their *Wijzigen* opens
 Profiel. Meldingen instellen links to the device list in Apparaten.
@@ -4938,65 +4940,62 @@ tabs stay as before.
 
 ### Ik → Instellingen at 1440
 
+Four tabs since P0-30 (22 Dec 2026, "Beide"): the page was one long list of
+ten groups, and theme, notifications and the data download each took 4–5
+taps. The avatar menu now lists every Ik tab and the four settings tabs, so
+each of those is one tap from the menu and one on the setting.
+
 ```text
-┌ Ik ─ Overzicht · Agenda · Wie betaalde wat · Muzikantkaart · [Instellingen] ──────────────────────────────┐
+┌ Ik ─ Overzicht · Agenda · Wie betaalde wat · Muzikantkaart · Uitnodigen · [Instellingen] ─────────────────┐
 │ Instellingen                                      [ Zoek een instelling…            ]                     │
 │ ✓ Bewaard in je account; ook op je andere apparaten.                                                      │
+│ [Dit apparaat] · Ik als muzikant · Account en veiligheid · Ingrijpend                                     │
 │                                                                                                           │
-│  Jij in De Wolven      │ Jij in De Wolven                                                                 │
-│  Weergave en muziek    │ Zo zien je bandleden je. In Koperkapel heb je een eigen naam, foto en rollen.    │
-│  Luisteren en diensten │  Naam                    Bram                                       Wijzigen     │
-│  Meldingen             │  Foto                    (BV) eigen foto                            Wijzigen     │
-│  Privacy               │  Rollen                  Vast: bas · Soms: zang                     Wijzigen     │
-│  Account               │  Wat neem je zelf mee    eigen versterker                           Wijzigen     │
-│  Apparaten             │                                                                                  │
-│  Dit apparaat          │ Weergave en muziek                                                               │
-│  Je gegevens en hulp   │  Taal                    Nederlands                                 Wijzigen     │
-│  Ingrijpend            │  Instrument              Basgitaar                                  Wijzigen     │
-│                        │  Hand                    Rechtshandig                               Wijzigen     │
+│  Weergave              │ Weergave                                                                         │
+│  Meldingen instellen   │ Thema, podiumlicht, taal en pen.                                                 │
+│  Luisteren en diensten │  Thema                   Automatisch                                 Wijzigen    │
+│  App en offline        │   [ Automatisch | Licht | Donker ]                                               │
+│                        │  Podiumlicht             Automatisch                                 Wijzigen    │
+│                        │  In de balk op je telefoon  …                                                    │
+│                        │  Taal                    Nederlands                                  Wijzigen    │
+│                        │  PEN  …                                                                          │
+│                        │ Meldingen instellen                                                              │
+│                        │  Wat komt waar (open: kinds × Dit apparaat, E-mail; Aanzetten)                   │
 │                        │  …                                                                               │
-│                        │ Meldingen                                                                        │
-│                        │  Op dit apparaat         Aan · 3 van 4 soorten                      Wijzigen     │
-│                        │  Andere apparaten        2 · laatst: iPhone, 14 dec                 Bekijken     │
-│                        │  Per e-mail              Uit                                        Wijzigen     │
-│                        │  Herinneringen           De Wolven aan · Koperkapel uit             Wijzigen     │
-│                        │  Tips op het juiste moment                                        [ Aan ]        │
-│                        │ …                                                                                │
-│                        │ ───────────────────────────────────────────────────────────────────────────────  │
-│                        │ Ingrijpend                                                                       │
-│                        │  Uit De Wolven vertrekken…        Vertrek · Kies wat je achterlaat             │
-│                        │  Uit de aanhang van Koperkapel…     Je bent aanhang                                │
-│                        │  ───                                                                             │
-│                        │  Account verwijderen…             Dit gaat over je hele account                  │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **One page, ten groups.** These are the groups in the jump list. The
-  list is sticky and lights the group in view. A click scrolls to it and
-  sets the URL (`/ik/instellingen#meldingen`).
-  - *Jij in {band}* (`/ik/profiel`, which `/ik#prRoles` redirects to);
-  - *Weergave en muziek*;
-  - *Luisteren en diensten*;
-  - *Meldingen instellen*;
-  - *Privacy* (`/ik/privacy`);
-  - *Account* (`/ik/account`);
-  - *Apparaten*;
-  - *Dit apparaat*;
-  - *Je gegevens en hulp*;
-  - *Ingrijpend*.
+- **Four tabs** (`/ik/instellingen#apparaat`, `#muzikant`, `#veilig`,
+  `#ingrijpend`), each with its groups:
+  - *Dit apparaat*: *Weergave* (Thema, open; Podiumlicht; the bar's third
+    slot; Taal; Pen), *Meldingen instellen*, *Luisteren en diensten*, *App
+    en offline* (install, offline, the pedal test, panel widths);
+  - *Ik als muzikant*: *Jij in {band}* (`/ik/profiel`, which `/ik#prRoles`
+    redirects to), *Grepen en akkoorden* (Grepen with *Hand* open, Blad,
+    Akkoorden);
+  - *Account en veiligheid*: *Account* (`/ik/account`), *Apparaten*,
+    *Privacy* (`/ik/privacy`), *Je gegevens en hulp*;
+  - *Ingrijpend*: leave each band, delete the account.
 
-  `/ik/profiel`, `/ik/privacy` and `/ik/account` stay real URLs. They
-  open this tab at that group. The signed-out list in `login.ts` keeps
-  `/ik/account` and `/ik/instellingen`.
-- **Weergave en muziek** keeps its four sub-blocks (*Grepen*, *Blad*,
-  *Akkoorden*, *Podium en app*) as small headings. The rows are folded to
-  label and value; *Wijzigen* unfolds today's segmented control. A screen
-  setting keeps its *Alleen op dit apparaat* tick inside the unfolded
-  editor.
-- **Filter.** Typing narrows the page to matching rows (label, value,
-  hint, the words of `registerPlaces`), with group headings kept. Esc
-  clears it. "Geen instelling gevonden. Zoek in heel Akkoord ›" opens
-  Zoeken with the term.
+  Without an address the page opens *Dit apparaat*. A group's own address
+  (`/ik/instellingen#meldingen`, `#gegevens`, an old anchor such as
+  `#aMail`) opens the tab that holds it, at that group; so do
+  `/ik/profiel`, `/ik/privacy` and `/ik/account`, which stay real URLs.
+  The signed-out list in `login.ts` keeps `/ik/account` and
+  `/ik/instellingen`. Signed out there are three tabs (no Ingrijpend), in
+  no band no *Jij in {band}*.
+- **Jump list.** From a laptop up the tab's groups stand in a sticky list
+  beside them; it lights the group in view, and a click scrolls to it and
+  sets the URL. A tab with one group has none.
+- **Thema** and **Hand** show their choice open at the top of their tab:
+  the two looked for most. The other rows are folded to label and value;
+  *Wijzigen* unfolds the segmented control. A screen setting keeps its
+  *Alleen op dit apparaat* tick inside the unfolded editor.
+- **Filter.** Typing searches every tab and narrows the page to matching
+  rows (label, value, hint, the words of `registerPlaces`), with group
+  headings kept. Esc clears it and returns to the tab. "Geen instelling
+  gevonden. Zoek in heel Akkoord ›" opens Zoeken with the term. Zoeken
+  also finds the four tabs by name.
 - **Rows that need a server feature** say why in the value: "Uitgezet door
   de beheerder", "Niet op deze server". They are never hidden while the
   feature exists on another server. E-mail is the exception: it stays
@@ -5004,7 +5003,36 @@ tabs stay as before.
 - **Lists** (blocked people, devices, passkeys, push
   devices) show as one row with the count ("Geblokkeerd · 1 · Bekijken")
   and unfold in place.
+- **When nobody keeps it up.** Nothing here goes stale: every row shows the
+  value in force (the account's, or this device's where *Alleen op dit
+  apparaat* is ticked), and the tab is chosen by the address, never
+  remembered.
 
+### The avatar menu
+
+```text
+┌───────────────────────────────┐
+│ Bram · 2 bands                │  Overzicht (or the Ik section last chosen)
+│ Agenda                        │
+│ Wie betaalde wat              │
+│ Muzikantkaart                 │
+│ Uitnodigen                    │
+│ INSTELLINGEN                  │
+│ Dit apparaat                  │
+│ Ik als muzikant               │
+│ Account en veiligheid         │
+│ Ingrijpend                    │
+│ ───────────                   │
+│ Probleem melden               │
+│ Wat is nieuw                  │
+│ ───────────                   │
+│ Uitloggen                     │
+└───────────────────────────────┘
+```
+
+Every Ik tab the person may open (in no band only what Ik offers there),
+the open one lit. Signed out the menu stays short: Inloggen, Instellingen,
+Herstelcode gebruiken, Over Akkoord, Privacy en huisregels.
 
 ### Ik → Instellingen at 390
 
@@ -5012,27 +5040,28 @@ tabs stay as before.
 ┌──────────────────────────────┐
 │ ‹ Ik       Instellingen      │
 │ [ Zoek een instelling…     ] │
-│ Jij in De Wolven           › │
-│  Bram · bas                  │
-│ Weergave en muziek         › │
-│  Basgitaar · licht thema     │
-│ Luisteren en diensten      › │
-│ Meldingen                  › │
-│  browser aan · e-mail uit    │
-│ Privacy                    › │
-│ Account                    › │
-│  herstelcode · 1 passkey     │
-│ Apparaten                  › │
-│ Dit apparaat               › │
-│ Je gegevens en hulp        › │
-│ ──────────                   │
-│ Ingrijpend                 › │
+│ ┌────────────┐┌────────────┐ │
+│ │Dit apparaat││Ik als muz. │ │
+│ └────────────┘└────────────┘ │
+│ ┌────────────┐┌────────────┐ │
+│ │Account en  ││ Ingrijpend │ │
+│ │veiligheid  ││            │ │
+│ └────────────┘└────────────┘ │
+│ Weergave                     │
+│  Thema          Automatisch  │
+│  [Automatisch|Licht|Donker]  │
+│  Podiumlicht       Wijzigen  │
+│  …                           │
+│ Meldingen instellen          │
+│  …                           │
 └──────────────────────────────┘
 ```
 
-Each group opens as its own page (`‹ Instellingen`), with the same rows
-at 44 px. An unfolded editor sits under its row. The filter searches
-every group and shows each result with its group name.
+The four tabs stand two by two, each at least 44 px. A tab shows its
+groups whole, one under the other; there is no separate list of groups and
+no group back: *‹ Ik* is the one way back. An unfolded editor sits under
+its row. The filter searches every tab and shows each result with its
+group name.
 
 ### Band → Leden, Bandpagina and Instellingen
 
@@ -5122,12 +5151,12 @@ today.
 | Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
 | Account verwijderen | `/ik/account` (middle) | all | once | **I· Ingrijpend** (last) |
 | Account herstellen (signed out) | `/ik/account` | signed out | rare | **I· Account** |
-| Installeren | top of Instellingen | browser | once | **I· Dit apparaat** |
-| Taal, Vertaling verbeteren | Instellingen | all | once | **I· Weergave en muziek** (first row) |
-| 21 display rows | Instellingen | all | rare | **I· Weergave en muziek** (four sub-blocks, rows unchanged) |
+| Installeren | top of Instellingen | browser | once | **I· App en offline** (tab *Dit apparaat*) |
+| Taal, Vertaling verbeteren | Instellingen | all | once | **I· Weergave** (tab *Dit apparaat*) |
+| 21 display rows | Instellingen | all | rare | **I· Weergave** (theme, stage light, bar, pen) and **I· Grepen en akkoorden** (tab *Ik als muzikant*: Grepen, Blad, Akkoorden) |
 | Spelers insluiten, YouTube-host, Spotify | Instellingen | all; Spotify when offered | once | **I· Luisteren en diensten**; V · D when Spotify expires within 14 days |
 | Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen instellen** (reminders: one row per band) |
-| Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· Dit apparaat** (the pedal as the *Testen* row; the tuner moved to Oefenen's header in U52 and stays in the song and stage menus) |
+| Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· App en offline** (the pedal as the *Testen* row; the tuner moved to Oefenen's header in U52 and stays in the song and stage menus) |
 | Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | **I· Ingrijpend** (one row per band); the old places stay as shortcuts |
 | Over Akkoord, Huisregels van de server, Wat is nieuw | Ik footer | all | rare | unchanged |
 
@@ -5200,13 +5229,14 @@ job: Vandaag is about now, Ik about you, Band about the band.
 
 Group names and their one-liners:
 - *Jij in De Wolven*: "Zo zien je bandleden je."
-- *Weergave en muziek*: "Hoe liedjes, grepen en het podium eruitzien."
+- *Weergave*: "Thema, podiumlicht, taal en pen."
+- *Grepen en akkoorden*: "Hoe grepen en akkoorden er voor jou uitzien."
 - *Luisteren en diensten*: "Spelers en je eigen Spotify."
 - *Meldingen*: "Wat je hoort, waar en van wie." It opens with *Wat komt waar* (U67), unfolded: the kinds down, the channels across (*Dit apparaat*, *E-mail* while the server sends notice mail), a *Zoals standaard* row on top that resets a column, and *Aanzetten* in the device column while it is off. The bell always lists everything.
 - *Privacy*: "Wie jou kan bereiken en wat je band ziet."
 - *Account*: "Inloggen, herstellen en je e-mailadres."
 - *Apparaten*: "Waar je bent ingelogd."
-- *Dit apparaat*: "Alleen voor deze browser."
+- *App en offline*: "Alleen voor deze browser."
 - *Je gegevens en hulp*: "Downloaden, een probleem melden, de regels."
 
 ### Data and API

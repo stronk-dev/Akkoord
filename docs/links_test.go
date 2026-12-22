@@ -136,10 +136,16 @@ func TestGuideScreenPaths(t *testing.T) {
 	_, order, _ := strings.Cut(ik, "const ORDER: GroupId[] = [")
 	order, _, _ = strings.Cut(order, "]")
 	for id, label := range map[string]string{
-		"account": "Account", "apparaten": "Apparaten", "dit-apparaat": "Dit apparaat", "gegevens": "Je gegevens en hulp", "ingrijpend": "Ingrijpend",
-		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Privacy", "weergave": "Weergave en muziek",
+		"account": "Account", "apparaten": "Apparaten", "dit-apparaat": "App en offline", "gegevens": "Je gegevens en hulp", "ingrijpend": "Ingrijpend",
+		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Privacy", "weergave": "Weergave", "muziek": "Grepen en akkoorden",
 	} {
 		if strings.Contains(order, "'"+id+"'") {
+			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id
+		}
+	}
+	// The four tabs of Instellingen (P0-30): #apparaat, #muzikant, #veilig, #ingrijpend.
+	for id, label := range map[string]string{"apparaat": "Dit apparaat", "muzikant": "Ik als muzikant", "veilig": "Account en veiligheid"} {
+		if strings.Contains(ik, "'"+id+"'") {
 			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id
 		}
 	}

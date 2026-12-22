@@ -46,12 +46,12 @@ try {
   await A.click('[data-set=theme][data-v=auto]');
   await A.click('#ikSetTabs a[data-settab=muzikant]');
   check(await A.until(`return location.hash==='#muzikant'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='muzikant'`), 'Ik als muzikant: its own address, lit');
-  check(await A.until(inTab.replace('return ', 'const v=(()=>{') + `})();return v==='jij,muziek'`), 'Ik als muzikant: Jij in De Wolven, Grepen en akkoorden', await A.ev(inTab));
+  check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='jij,muziek'`), 'Ik als muzikant: Jij in De Wolven, Grepen en akkoorden', await A.ev(inTab));
   check(await A.ev(`return document.querySelector('[data-row="f-lefty"] [data-set=lefty][data-v=true]')?.offsetWidth>0`), 'Ik als muzikant: Linkshandig is one tap');
   await A.click('#ikSetTabs a[data-settab=veilig]');
-  check(await A.until(inTab.replace('return ', 'const v=(()=>{') + `})();return v==='account,apparaten,privacy,gegevens'&&document.getElementById('aExport')?.offsetWidth>0`), 'Account en veiligheid: Account, Apparaten, Privacy, Je gegevens; Downloaden in view of the tab', await A.ev(inTab));
+  check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='account,apparaten,privacy,gegevens'&&document.getElementById('aExport')?.offsetWidth>0`), 'Account en veiligheid: Account, Apparaten, Privacy, Je gegevens; Downloaden in view of the tab', await A.ev(inTab));
   await A.click('#ikSetTabs a[data-settab=ingrijpend]');
-  check(await A.until(inTab.replace('return ', 'const v=(()=>{') + `})();return v==='ingrijpend'`), 'Ingrijpend: only its own group');
+  check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='ingrijpend'`), 'Ingrijpend: only its own group');
   await A.go('/b/de-wolven/ik/instellingen#gegevens');
   check(await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.querySelector('[data-group=gegevens]').offsetWidth>0`), 'an old group address opens the tab that holds it');
   await A.go('/b/de-wolven/ik/instellingen#apparaat');
@@ -63,7 +63,7 @@ try {
     return row && row.left>=nav.right && row.width>=800 && row.right<=innerWidth+1`),
     'settings leave room for both the jump list and the active label, value and edit action');
   const groups = await A.ev(`return [...document.querySelectorAll('#ikGroups .sgroup>.sgh>span')].map(a=>a.textContent).join(' | ')`);
-  check(groups === 'Weergave | Meldingen instellen | Luisteren en diensten | App, offline en pedaal | Jij in De Wolven | Grepen en akkoorden | Account | Apparaten | Privacy | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
+  check(groups === 'Weergave | Meldingen instellen | Luisteren en diensten | App en offline | Jij in De Wolven | Grepen en akkoorden | Account | Apparaten | Privacy | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
   check(await A.ev(`const r=document.querySelector('[data-row="f-stageLight"]');return r.querySelector('.srlab').textContent==='Podiumlicht'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
   await A.click('[data-unfold="f-stageLight"]');
   check(await A.until(`return !document.querySelector('[data-row="f-stageLight"] .sred').hidden&&!!document.querySelector('[data-set=stageLight][data-v=amber]').offsetWidth`), 'Wijzigen unfolds the control under the row');

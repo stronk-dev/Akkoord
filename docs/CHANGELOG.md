@@ -6,6 +6,14 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Ik → Instellingen has four tabs (`/ik/instellingen#apparaat`, `#muzikant`,
+  `#veilig`, `#ingrijpend`); every group address (`#meldingen`, `#gegevens`,
+  `/ik/account`, …) still works and opens its tab. *Weergave en muziek* is
+  split into *Weergave* (`#weergave`) and *Grepen en akkoorden* (`#muziek`);
+  *Dit apparaat* is the group *App en offline* (`#dit-apparaat`). The avatar
+  menu lists every Ik tab and the four settings tabs. No migration, no API
+  change.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
