@@ -211,6 +211,30 @@ try {
     await plain(L, takeURL);
     check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#rCanvas')&&/Kadelicht/.test(document.body.innerText)`, 10000), 'signed in, Lars opens the take from the link', await L.ev(`return location.pathname`));
   }
+  {
+    // The set on the desk: Meer, then Delen (two taps).
+    await A.size(1440, 900);
+    await A.go(`/setlijsten/${set.id}`);
+    await A.ev(`window.__shared.length=0`);
+    await A.until(`return document.querySelector('#lMain [data-a=options]')?.offsetWidth`, 8000);
+    await A.ev(`const o=document.querySelector('#lMain [data-a=options]');if(o.getAttribute('aria-expanded')!=='true')o.click()`);
+    const wideSet = await A.until(`const b=document.querySelector('#lMain #lOptions [data-a=delen]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+    check(wideSet && shareLine(wideSet) === setLineTxt, '1440: the set shares the same line from Meer → Delen', wideSet);
+    // A browser without a share sheet (desktop Firefox): the line and link go to the clipboard, and a toast says so.
+    await A.ev(`window.__shared.length=0;Object.defineProperty(navigator,'share',{configurable:true,value:undefined})`);
+    await A.click('#lMain #lOptions [data-a=delen]');
+    const copied = await A.until(`const c=window.__shared[0];return c?.copied&&/Gekopieerd\. Plak het in de groepsapp\./.test(document.body.innerText)?c.copied:null`, 6000);
+    check(copied === setLineTxt, 'without a share sheet the line and link are copied and a toast says so', copied);
+    // The clipboard refused too: the line is shown to copy by hand, and Klaar closes it.
+    await A.ev(`window.__shared.length=0;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new DOMException('denied','NotAllowedError')}})`);
+    await A.click('#lMain #lOptions [data-a=delen]');
+    const manual = await A.until(`const d=[...document.querySelectorAll('dialog[open]')].find(d=>d.querySelector('.selectall'));return d?d.querySelector('.selectall').textContent:null`, 6000);
+    check(manual === setLineTxt, 'without a clipboard the line is shown to copy by hand', manual);
+    await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Klaar')?.click()`);
+    check(await A.until(`return ![...document.querySelectorAll('dialog[open]')].some(d=>d.querySelector('.selectall'))`, 4000), 'Klaar closes the copy dialog');
+    await A.size(390, 844);
+    await A.go('/'); // a new document: the share sheet and clipboard captures come back
+  }
 
   // ---------- 3. the calendar entry ----------
   const feed = (await call(A, 'POST', '/api/planner/feed')).j;
