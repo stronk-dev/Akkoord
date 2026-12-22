@@ -792,7 +792,7 @@ let quietOf: { id: number; since: string } | null = null;
 function quietBox(m: Member) {
   const t = m.tier ?? 'lid';
   if (!quietOf || quietOf.id !== m.id || m.id === app.me?.id || !may('beheer') || m.memoriam || (t !== 'lid' && t !== 'invaller')) return '';
-  const day = new Date(quietOf.since + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
+  const day = new Date(quietOf.since + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: quietOf.since.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' });
   const lower: Tier = t === 'lid' ? 'invaller' : 'aanhang';
   return `<section class="mquiet" data-quiet="${m.id}" aria-labelledby="mQuietH"><h3 id="mQuietH">${uiText('drift.head')}</h3>
     <p>${esc(uiText('drift.body', { name: m.name, day }))}</p>

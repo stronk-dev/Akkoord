@@ -924,7 +924,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
       : `<b>${esc(n.subject)} ${uiText('socialMsg.standin', {day:d})}</b>, ${uiText('socialMsg.next', {role:next})}${uiText('uiOverleg.verlengenKanOnderLeden')}`;
   },
   // Stil geworden (store/drift.go): to the other lids only; who and since when, never a count.
-  stil: n => `<b>${esc(uiText('drift.notice', { name: n.subject ?? '' }))}</b>${n.day ? `: ${esc(uiText('drift.since', { day: new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }))}.` : '.'} ${esc(uiText('drift.ask'))}`,
+  stil: n => `<b>${esc(uiText('drift.notice', { name: n.subject ?? '' }))}</b>${n.day ? `: ${esc(uiText('drift.since', { day: new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: n.day.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' }) }))}.` : '.'} ${esc(uiText('drift.ask'))}`,
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
   roles: n => `<b>${esc(n.by || uiText('uiOverleg.eenBandlid2'))}</b> ${uiText('uiOverleg.heeftJeRollenAangepastBekijk')}`,
   // An answer a bandmate filled in for you (E12, store/availabilityfor.go): who, what, which day part.
