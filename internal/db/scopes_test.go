@@ -65,6 +65,7 @@ var bandChildren = map[string]bandKey{
 	"event_invaller_fees":   {"event_id", "events", "id"},
 	"venue_choices":         {"event_id", "events", "id"},
 	"gear_revisions":        {"item_id", "gear_items", "id"},
+	"song_tags":             {"song_id", "songs", "id"},
 	"gear_loans":            {"item_id", "gear_items", "id"},
 	"crew_shares":           {"seat_id", "crew_seats", "id"},
 	"crew_helpers":          {"job_id", "crew_jobs", "id"},

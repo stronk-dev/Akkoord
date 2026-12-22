@@ -88,6 +88,8 @@ const JOBS = {
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
+  // E87: a coverband's 300 songs, filtered by key, tempo and label at 390 and 1440.
+  repfilter:      { est: 40,  setup: c => [c.newBand('Kermisband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   sources:        { est: 10,  setup: c => [c.newBand('Bronnenband'), c.direct(1)] },
   bulksources:    { est: 8,   setup: c => [c.newBand('Aanvulband')] },
