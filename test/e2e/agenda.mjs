@@ -47,7 +47,10 @@ try {
   // The one Vaste avond form (E60 review): who hosts, when, who sees it and Herhalen in one sheet.
   check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&!!f.querySelector('[name=host][value=band]:checked')&&!!f.querySelector('[name=host][value=self]')&&!!f.querySelector('[name=vis][value=hub]')&&+f.elements.monthly_count.value>=2&&!f.querySelector('[name=monthly_count] option[value="0"]')&&f.elements.kind.value==='jam'`, 8000), 'Zet een vaste avond op: one sheet with the host, who sees it, the date and Herhalen', await L.ev(`return document.getElementById('scMain')?.innerText.slice(0,600)`));
   await L.ev(`const f=document.querySelector('#scSeriesNew #scHost');f.elements.host.value='self';f.querySelector('[name=host][value=self]').dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&!!f.querySelector('[name=venue]')&&!f.querySelector('[name=vis]')&&!!f.elements.monthly_count`), 'Ikzelf: venue and town instead of the band\'s audience, Herhalen stays');
+  // Lars is new here: hosting as himself waits for the end of his probation, and the sheet says so.
+  check(await L.until(`const w=document.querySelector('#scSeriesNew #scWhy');return !!w&&/proeftijd/.test(w.textContent)&&!!document.querySelector('#scSeriesNew [name=host][value=self]:checked')&&!document.querySelector('#scSeriesNew #scHost')`), 'Ikzelf during probation: the choice stays and the sheet says when', await L.ev(`return document.getElementById('scSeriesNew')?.innerText`));
+  await L.ev(`document.querySelector('#scSeriesNew [name=host][value=band]').click()`);
+  check(await L.until(`return !!document.querySelector('#scSeriesNew #scHost [name=vis][value=hub]')`), 'back to the band: its audience choice returns');
   const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Oefenhok Noord', note: 'Geheime notitie' })).j;
 
   // ---------- the host: Openbaar under Scene ----------

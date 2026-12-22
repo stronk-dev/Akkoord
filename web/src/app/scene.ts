@@ -275,27 +275,28 @@ function firstNight(title: string) {
 }
 /** The one Vaste avond form (`/scene/spelen?vaste-avond=1`). A lid of a band chooses the band
  *  or themselves as host (switching keeps the date and the text); anyone else hosts as
- *  themselves, or reads why not yet. The three-step path (Agenda, Zichtbaarheid, Herhalen) stays. */
+ *  themselves. Who may not organise yet (no name, probation, frozen) reads why under the
+ *  choice. The three-step path (Agenda, Zichtbaarheid, Herhalen) stays. */
 async function showSeriesNew(main: HTMLElement, j: { organize: { ok: boolean; message?: string }; organizer: string; today: string; local: string }) {
   await loadRegions();
   if (!main.isConnected) return;
   const me = app.me;
-  const vaste: Vaste = { band: me && tier() === 'lid' && may('beheer') && me.workspace?.id ? me.workspace.name : undefined, self: j.organize.ok ? j.organizer : undefined };
+  const vaste: Vaste = { band: me && tier() === 'lid' && may('beheer') && me.workspace?.id ? me.workspace.name : undefined, self: j.organizer || me?.name || '' };
   document.title = `${uiText('uiScene.vasteAvondTitel')} · Akkoord`;
   const draw = (host: 'band' | 'self', keep?: FormData) => {
     const band = host === 'band' && !!vaste.band;
     const event: Ev = { id:0, rev:0, scene_rev:0, band: band ? me!.workspace.id : 0, band_name: band ? vaste.band! : j.organizer, day:j.today, part:'avond', start:'20:00', plan_kind:'optreden', state:'bevestigd',
       visibility:'hub', effective:'hub', kind:'jam', region:j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
     main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>${uiText('uiScene.vasteAvondTitel')}</h2></header>
-      <div class="tkpanel scwrap" id="scSeriesNew">${vaste.band || vaste.self ? hostHtml({event}, vaste) : `<p>${esc(j.organize.message ?? '')}</p>`}</div>`;
+      <div class="tkpanel scwrap" id="scSeriesNew">${band || j.organize.ok ? hostHtml({event}, vaste) : `<section class="scsec">${hostChoice(vaste, false)}<p id="scWhy">${esc(j.organize.message ?? '')}</p></section>`}</div>`;
     const f = main.querySelector<HTMLFormElement>('#scHost');
+    main.querySelectorAll<HTMLInputElement>('#scSeriesNew [name=host]').forEach(x => x.addEventListener('change', () => draw(x.value === 'band' ? 'band' : 'self', f ? new FormData(f) : keep)));
     if (!f) return;
     if (keep) for (const n of ['day', 'part', 'start', 'region', 'level', 'blurb', 'address', 'rules', 'guest_cap', 'monthly_count']) {
       const el = f.elements.namedItem(n) as HTMLInputElement | null, v = keep.get(n);
       if (el && typeof v === 'string' && v) el.value = v;
     }
     wireHost(f);
-    f.querySelectorAll<HTMLInputElement>('[name=host]').forEach(x => x.addEventListener('change', () => draw(x.value === 'band' ? 'band' : 'self', new FormData(f))));
     f.onsubmit = ev => { ev.preventDefault(); void saveVaste(f, event) };
   };
   draw(vaste.band ? 'band' : 'self');
@@ -647,9 +648,12 @@ function takesHtml(p: Page) {
 
 type HostPage = Pick<Page,'event'|'instruments'|'rsvps'|'candidate_takes'|'takes'|'public_agenda'|'page_gig'>;
 /** The one Vaste avond form (E60 review): who may host it. band: the band's name when
- *  this profile may set a band event's audience (a lid); self: the organiser's own name once
- *  they may organise (canOrganize). Both: a choice at the top of the sheet. */
-interface Vaste { band?: string; self?: string }
+ *  this profile may set a band event's audience (a lid); self: the organiser's own name.
+ *  Both: a choice at the top of the sheet. */
+interface Vaste { band?: string; self: string }
+const hostChoice = (v: Vaste, band: boolean) => v.band ? `<fieldset class="field" data-host><legend>${uiText('uiScene.wieOrganiseert')}</legend><div class="checks">
+        <label class="check"><input type="radio" name="host" value="band"${band ? ' checked' : ''}> ${esc(uiText('uiScene.alsBand', { name: v.band }))}</label>
+        <label class="check"><input type="radio" name="host" value="self"${band ? '' : ' checked'}> ${esc(uiText('uiScene.alsIkzelf', { name: v.self }))}</label></div></fieldset>` : '';
 function hostHtml(p: HostPage, vaste?: Vaste) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = p.instruments ?? [];
@@ -661,9 +665,7 @@ function hostHtml(p: HostPage, vaste?: Vaste) {
     ${e.band && !may('beheer') ? `<p class="small" id="scLidOnly">${uiText('uiScene.wieDitZietEnDe')}</p>` : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>${uiText('uiScene.deAfspraakIsIntussenGewijzigd')} <a href="/scene/${e.id}" target="_blank" rel="noopener">${uiText('uiScene.bekijkDeHuidigeVersie')}</a> of <button type="button" class="sm">${uiText('uiScene.verwerpMijnInvoerEnHerlaad')}</button></div>
       ${vaste ? `<p class="small">${uiText('uiScene.vasteAvondUitleg')}</p>` : ''}
-      ${vaste?.band && vaste.self ? `<fieldset class="field" data-host><legend>${uiText('uiScene.wieOrganiseert')}</legend><div class="checks">
-        <label class="check"><input type="radio" name="host" value="band"${e.band ? ' checked' : ''}> ${esc(uiText('uiScene.alsBand', { name: vaste.band }))}</label>
-        <label class="check"><input type="radio" name="host" value="self"${e.band ? '' : ' checked'}> ${esc(uiText('uiScene.alsIkzelf', { name: vaste.self }))}</label></div></fieldset>` : ''}
+      ${vaste ? hostChoice(vaste, !!e.band) : ''}
       ${!e.band ? `<p>${liveText('publish.eventBy', { name: '<b>'+esc(e.band_name)+'</b>' })}</p>
         <div class="field-pair"><label class="field">${uiText('uiScene.naamVanDeZaal')} <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
           <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
