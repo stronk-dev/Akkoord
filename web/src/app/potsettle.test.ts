@@ -36,6 +36,12 @@ test('sent transfers wait for their receiver, who marks Betaald; stale ones ask 
   assert.doesNotMatch(h.split('data-st="6"')[0], /data-p="stpaid"/, 'not the payer’s to mark');
   assert.match(h, /data-p="stgo"/, 'stale: settle up again');
   assert.match(h, /data-p="stdel"/);
+  // Opnieuw verrekenen: the new suggestion replaces the open ones.
+  const again = settleHtml({ ...m, suggestion: [{ from: 1, to: 3, amount: 6500 }] }, view({ showing: true }));
+  assert.match(text(again), /Jij maakt € 65,00 over aan Vera/);
+  assert.match(text(again), /vervangt/i);
+  assert.match(again, /data-p="stsend"/);
+  assert.doesNotMatch(again, /id="potOpen"/);
   // An invaller: no withdraw, no stale prompt, and her own Betaald.
   const inv = settleHtml({ suggestion: [], open: [open(5, 1, 3, 6000, true)], paid: [], stale: true }, view({ lid: false, me: 3 }));
   assert.match(text(inv), /Noor maakt € 60,00 aan je over/);

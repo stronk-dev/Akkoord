@@ -12803,5 +12803,6 @@
   "settle.intro_many": "Tout le monde revient à zéro avec {n} virements. Ou laisse le solde courir jusqu’à la prochaine fois.",
   "settle.fewest_many": "Le moins de virements possible : {n}.",
   "settle.noticeSent": "règle les comptes : un virement avec toi est prêt",
-  "settle.noticePaid": "a marqué ton virement Payé"
+  "settle.noticePaid": "a marqué ton virement Payé",
+  "settle.replaces": "Cela remplace les virements encore ouverts."
 }

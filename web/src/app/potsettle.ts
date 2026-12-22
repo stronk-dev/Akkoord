@@ -47,20 +47,18 @@ function openRow(s: Settlement, v: SettleView) {
 /** The Verrekenen card's inside, or '' when there is nothing to show. */
 export function settleHtml(m: Money, v: SettleView) {
   const parts: string[] = [];
-  if (m.open.length) {
+  if (v.lid && v.showing && m.suggestion.length) {
+    parts.push(`<p class="small">${tn('settle.fewest', m.suggestion.length)}${m.open.length ? ' ' + uiText('settle.replaces') : ''}</p>
+      <ul class="potsettle" id="potSuggest">${m.suggestion.map(t => `<li>${transferText(t.from, t.to, t.amount, v)}</li>`).join('')}</ul>
+      <div class="row"><button class="pri" data-p="stsend">${icon('send')} ${uiText('settle.send')}</button><button data-p="strun">${uiText(m.open.length ? 'firstsub.cancel' : 'settle.runOn')}</button></div>
+      <p class="small">${uiText('settle.how')}</p>`);
+  } else if (m.open.length) {
     parts.push(`<p class="small">${uiText(v.lid ? 'settle.openLid' : 'settle.openMine')}</p>`);
     if (m.stale && v.lid) parts.push(`<p class="potstale">${icon('warn')} ${uiText('settle.stale')} <button class="sm" data-p="stgo">${uiText('settle.again')}</button></p>`);
     parts.push(`<ul class="potsettle" id="potOpen">${m.open.map(s => openRow(s, v)).join('')}</ul>`);
   } else if (v.lid && m.suggestion.length) {
-    if (!v.showing) {
-      parts.push(`<p class="small">${tn('settle.intro', m.suggestion.length)}</p>
-        <div class="row"><button class="pri" data-p="stgo" id="potSettleGo">${icon('euro')} ${uiText('settle.go')}</button></div>`);
-    } else {
-      parts.push(`<p class="small">${tn('settle.fewest', m.suggestion.length)}</p>
-        <ul class="potsettle" id="potSuggest">${m.suggestion.map(t => `<li>${transferText(t.from, t.to, t.amount, v)}</li>`).join('')}</ul>
-        <div class="row"><button class="pri" data-p="stsend">${icon('send')} ${uiText('settle.send')}</button><button data-p="strun">${uiText('settle.runOn')}</button></div>
-        <p class="small">${uiText('settle.how')}</p>`);
-    }
+    parts.push(`<p class="small">${tn('settle.intro', m.suggestion.length)}</p>
+      <div class="row"><button class="pri" data-p="stgo" id="potSettleGo">${icon('euro')} ${uiText('settle.go')}</button></div>`);
   }
   if (m.paid.length) {
     parts.push(`<details class="potpaid"><summary class="small">${uiText('settle.paidList')}</summary><ul class="potsettle small">${m.paid.map(s =>

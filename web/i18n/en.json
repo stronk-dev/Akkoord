@@ -12731,5 +12731,6 @@
   "settle.perBandHint": "Costs within one band count in that band. You settle them there.",
   "settle.toBand": "Settle up in {band}",
   "settle.noticeSent": "is settling up: a transfer with you is ready",
-  "settle.noticePaid": "marked your transfer Paid"
+  "settle.noticePaid": "marked your transfer Paid",
+  "settle.replaces": "This replaces the transfers that are still open."
 }

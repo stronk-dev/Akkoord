@@ -599,7 +599,7 @@ function bind(el: HTMLElement) {
       case 'scdel': arm(b, uiText('uiBand.echtIntrekken'), async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast(uiText('uiBand.intrekkenLukteNiet')) }); break;
       case 'print': window.print(); break;
       case 'stgo': settling = true; draw(); host?.querySelector('#potSettle')?.scrollIntoView({ block: 'nearest' }); break;
-      case 'strun': settling = false; draw(); toast(uiText('settle.ranOn'), 4000); break;
+      case 'strun': settling = false; draw(); if (!pot?.money?.open.length) toast(uiText('settle.ranOn'), 4000); break;
       case 'stsend': {
         const transfers = pot?.money?.suggestion ?? [];
         (b as HTMLButtonElement).disabled = true;

@@ -12731,5 +12731,6 @@
   "settle.perBandHint": "Kosten van alleen je eigen band tellen in die band. Daar verreken je ze.",
   "settle.toBand": "Verrekenen in {band}",
   "settle.noticeSent": "verrekent: er staat een overboeking met jou klaar",
-  "settle.noticePaid": "zette je overboeking op Betaald"
+  "settle.noticePaid": "zette je overboeking op Betaald",
+  "settle.replaces": "Dit vervangt de overboekingen die nog openstaan."
 }

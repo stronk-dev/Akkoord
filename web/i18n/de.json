@@ -12731,5 +12731,6 @@
   "settle.perBandHint": "Kosten nur unter deiner eigenen Band zählen in dieser Band. Dort rechnet ihr ab.",
   "settle.toBand": "Abrechnen in {band}",
   "settle.noticeSent": "rechnet ab: eine Überweisung mit dir steht bereit",
-  "settle.noticePaid": "hat deine Überweisung auf Bezahlt gesetzt"
+  "settle.noticePaid": "hat deine Überweisung auf Bezahlt gesetzt",
+  "settle.replaces": "Das ersetzt die noch offenen Überweisungen."
 }
