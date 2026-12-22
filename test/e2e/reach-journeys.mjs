@@ -1006,7 +1006,8 @@ export const JOURNEYS = c => {
     J('lid-band-live', 'lid', 'weekly', 'phone', 'My band is live and I am not there: watch it', {
       liveNow:true,act:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,
       home:'Vandaag → Nu live → Kijken; the bell or push: one tap to the player',
-      steps:[],goal:`.view.active a[href="/live/${c.bandLiveId}"], #insp a[href="/live/${c.bandLiveId}"]`,
+      // From Vandaag the Kijken link; from the bell its row (a button that opens /live/{id}).
+      steps:[],goal:{ t:'^Kijken$|De Demoband.*nu live', sel:`.view.active a[href="/live/${c.bandLiveId}"], #insp .ntl button[data-n]` },
       trigger:{ kind:'bell (De Demoband is nu live)', path:'/liedjes', steps:[tap('#noticeBtn')] } }),
     J('lid-premiere-video', 'lid', 'monthly', 'phone', 'Join a video première at the shared position', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
