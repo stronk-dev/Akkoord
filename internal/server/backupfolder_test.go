@@ -207,7 +207,8 @@ func TestFolderBackup(t *testing.T) {
 	var acc map[string]any
 	want(t, a.do("POST", "/api/admin/backups/folder/check", map[string]any{}, &acc), 202)
 	b = wait("check")
-	if c := b.Folder.Check; c == nil || !c.OK || c.Files != b.Folder.Files || c.Schema != db.Latest() {
+	// check-recordings on the restored copy finds the recording (E22).
+	if c := b.Folder.Check; c == nil || !c.OK || c.Files != b.Folder.Files || c.Schema != db.Latest() || c.Recordings == nil || c.Recordings.Originals != 1 || len(c.Recordings.Bad) != 0 {
 		t.Fatalf("check: %+v", b.Folder.Check)
 	}
 	rows, _ := st.BackupFiles(ctx, folderDest)
@@ -333,7 +334,7 @@ func TestFolderBackup(t *testing.T) {
 			t.Fatal("secret in the log")
 		}
 	}
-	if !strings.Contains(l, "folder backup made") || !strings.Contains(l, "not_mounted") {
+	if !strings.Contains(l, `msg="backup made" kind=folder`) || !strings.Contains(l, "not_mounted") {
 		t.Fatalf("log lacks the runs: %s", l)
 	}
 

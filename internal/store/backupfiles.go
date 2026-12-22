@@ -53,18 +53,27 @@ func (s *Store) SetBackupFolder(ctx context.Context, a Actor, path string) error
 	})
 }
 
-// BackupCheck is the newest check of a folder's backup (stored as JSON).
-func (s *Store) BackupCheck(ctx context.Context) string {
-	return s.Setting(ctx, "backup_folder_check")
+// BackupCheck is the last Hersteltest of the backups in a folder on this
+// server (kind "folder") or on the machine with the duty Backups (kind
+// "machine"), as JSON ("" when none ran).
+func (s *Store) BackupCheck(ctx context.Context, kind string) string {
+	return s.Setting(ctx, backupCheckKey(kind))
 }
 
 // SetBackupCheck stores it.
-func (s *Store) SetBackupCheck(ctx context.Context, v any) error {
+func (s *Store) SetBackupCheck(ctx context.Context, kind string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	return s.setSetting(ctx, nil, "backup_folder_check", string(b))
+	return s.setSetting(ctx, nil, backupCheckKey(kind), string(b))
+}
+
+func backupCheckKey(kind string) string {
+	if kind == "machine" {
+		return "backup_machine_check"
+	}
+	return "backup_folder_check"
 }
 
 // BackupFile is one live file as last copied.

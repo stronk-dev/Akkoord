@@ -10,7 +10,7 @@ TLS 1.3. The app never connects to a machine and there is no public
 receiver. Everything works without machines; they add room and speed.
 
 A machine **offers** what it can: the folders its host gave it (`-store`
-for recordings and database backups, in its `backups/` subfolder;
+for recordings and backups (database, keys, recordings and media), in its `backups/` subfolder;
 `-catalogue` for the catalogue index) and the processing
 kinds its self-check passed (ffmpeg and ffprobe for the waveform, listening
 copy and renders; the Python runtime and verified models for Partijen).
@@ -22,7 +22,7 @@ duties in Beheer → Machines → Gekoppelde machines (or
 |---|---|---|
 | Opnames bewaren | `class:recordings` | one machine |
 | Catalogus | `class:catalogue` | one machine |
-| Back-ups van de database bewaren | `class:backups` | one machine (only this duty: a backup-only machine) |
+| Back-ups (database, keys, recordings and media) | `class:backups` | one machine (only this duty: a backup-only machine) |
 | Partijen maken, Golfvorm maken, … | `job:parts`, `job:peaks`, `job:proxy`, `job:short`, `job:chapter`, `job:publish` | any number of machines |
 
 A job duty makes that kind automatic: a machine with the duty takes it,
