@@ -22,7 +22,8 @@
 // folder (owned by the image's user, granted with -spaces) and the CUDA
 // image for a GPU host; a machine enrolls from that line, run as the
 // machine image's own ENTRYPOINT (Dockerfile) with its env, volumes and
-// arguments, and offers the folder in Beheer. 1440 and 390 px.
+// arguments, and offers the folder in Beheer. A GPU machine reports its
+// readiness over the same heartbeat (E67). 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -494,5 +495,26 @@ try {
   await p.click('#admMachineDlg [data-close]');
   check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('NAS van Kim')&&c.dataset.status==='connected')`, 10000), 'the NAS card is connected');
   await fits(p, 'with the NAS');
+  // E67: the real binary on a NAS reports no GPU readiness. The same binary
+  // as the CUDA images start it (AKKOORD_MACHINE_GPU=1) on this runner, which
+  // has no NVIDIA driver, is a container started without --gpus all: its
+  // Details say no driver is visible and what to do.
+  check(!nr.offers?.ready && await p.ev(`return ![...document.querySelectorAll('${others}')].find(c=>c.textContent.includes('NAS van Kim'))?.querySelector('[data-ready]')`),
+    'the NAS reports no GPU readiness and its card shows none', nr.offers);
+  const gpuCode = JSON.parse(cli('code', '-name', 'gpu-doos', '-ttl', '10m', '-json')).code;
+  const gdir = mkdtempSync(join(tmpdir(), 'akkoord-machine-'));
+  const gproc = spawn(bin, ['machine', '-state', join(gdir, 'state'), '-join', join(gdir, 'join')],
+    { env: { ...process.env, AKKOORD_MACHINE_CODE: gpuCode, AKKOORD_MACHINE_GPU: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const gm = { proc: gproc, dir: gdir, log: '' };
+  gproc.stdout.on('data', d => { gm.log += d }); gproc.stderr.on('data', d => { gm.log += d });
+  machines.push(gm);
+  await p.ev(`document.activeElement?.blur?.()`);
+  const gpuCard = `[...document.querySelectorAll('${others}')].find(c=>c.querySelector('h4')?.textContent.includes('gpu-doos'))`;
+  check(await p.until(`const c=${gpuCard};if(!c?.querySelector('[data-ready]'))return false;c.querySelector('details[data-details]').open=true;return true`, 30000),
+    'a GPU machine reports its readiness over the real heartbeat', gm.log);
+  const gt = await p.ev(`return ${gpuCard}.querySelector('[data-ready]').textContent.replace(/\s+/g,' ')`);
+  check(gt.includes('Geen NVIDIA-stuurprogramma zichtbaar') && gt.includes('--gpus all') && /Gemeten/.test(gt), 'without a driver: said, with what to do and when it was measured', gt);
+  check(JSON.parse(cli('list', '-json')).find(m => m.name === 'gpu-doos')?.offers?.ready?.nvidia === 'missing', 'the app keeps the report as sent: nvidia missing');
+  await fits(p, 'with a GPU machine');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }
