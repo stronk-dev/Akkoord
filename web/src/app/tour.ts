@@ -164,11 +164,14 @@ function build(): { root: HTMLElement; card: HTMLElement } {
 /** During a kijk step everything but the tour is inert (§2.2); a probeer step frees it. */
 function inert(on: boolean) {
   if (!run) return;
-  if (on && !run.inerted.length) {
+  if (on) {
+    // Every kijk step again: the page may have drawn new parts since.
     for (const e of document.body.children) if (e instanceof HTMLElement && e !== run.root && !e.inert && !e.matches('script,dialog')) { e.inert = true; run.inerted.push(e) }
-  } else if (!on) {
+    run.root.dataset.inert = String(run.inerted.length);
+  } else {
     for (const e of run.inerted) e.inert = false;
     run.inerted = [];
+    delete run.root.dataset.inert;
   }
 }
 

@@ -72,7 +72,8 @@ try {
       live:!!d.querySelector('[aria-live=polite] #tourTitle'),region:d.querySelector('.tourCard').getAttribute('role')==='region',prev:d.querySelector('[data-prev]').disabled,
       next:d.querySelector('[data-next]').textContent===${JSON.stringify(nl['tour.next'])},lead:d.querySelector('#tourText b')?.textContent===${JSON.stringify(nl['tour.akkoord1Lead'])}};
     return Object.keys(t).filter(k=>!t[k])`);
-  check(!parts.length, '390: the card sits above the phone bar at most 45 % high, the page behind is inert, focus on the title in a polite live region, Terug off on the first step', parts);
+  check(!parts.length, '390: the card sits above the phone bar at most 45 % high, the page behind is inert, focus on the title in a polite live region, Terug off on the first step',
+    parts.length ? [parts, await a.ev(`return [document.querySelector('#appTour').dataset.inert,[...document.body.children].map(e=>e.tagName+(e.id?'#'+e.id:'')+':'+e.inert).join(' ')]`)] : undefined);
   // A tap beside the card does nothing (kijk): the page stays.
   await a.ev(`const b=document.querySelector('#appTour .tourBlock');b.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:200,clientY:200}))`);
   check(await a.ev(`return !!document.querySelector('#appTour[data-step="akkoord.0"]')&&location.pathname.endsWith('/vandaag')`), 'a tap beside the card changes nothing');

@@ -100,7 +100,8 @@ try {
     await press(M, 'Tab', 'Tab', 9);
     stops.push(await M.ev(`const e=document.activeElement;return e===document.body?'body':e.closest('#appTour')?(e.dataset.later!==undefined?'later':e.dataset.next!==undefined?'next':e.dataset.prev!==undefined?'prev':e.id||e.tagName):'outside:'+(e.id||e.tagName)`));
   }
-  check(stops.every(x => !x.startsWith('outside')) && stops.includes('later') && stops.includes('next'), 'Rondleiding: Tab stays inside the tour (Later verder, Volgende) while the page is inert', stops);
+  check(stops.every(x => !x.startsWith('outside')) && stops.includes('later') && stops.includes('next'), 'Rondleiding: Tab stays inside the tour (Later verder, Volgende) while the page is inert',
+    [stops, await M.ev(`return [document.querySelector('#appTour')?.dataset.inert,[...document.body.children].map(e=>e.tagName+(e.id?'#'+e.id:'')+':'+e.inert).join(' ')]`)]);
   for (let i = 0; i < 8 && !await M.ev(`return document.activeElement?.matches('#appTour [data-next]')`); i++) await press(M, 'Tab', 'Tab', 9);
   await press(M, 'Enter', 'Enter', 13);
   check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.1"][data-ready]')`, 15000), 'Rondleiding: Enter on Volgende goes to the next step');
