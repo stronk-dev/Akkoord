@@ -889,11 +889,12 @@ textarea#src:focus-visible{outline:none}
 @container (max-width:78px){.pday .pp{grid-template-columns:auto minmax(0,1fr);padding-inline:1px;gap:1px;font-size:10px}.pday .pp .me .ic{width:11px;height:11px}.pday .pp .avs{grid-column:1/-1;grid-row:2;max-width:100%;overflow:hidden}}
 .pp .evb{grid-column:1/-1;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff}
 .pp.ev-optreden .evb{background:var(--action)}
-/* Event states: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt struck through. */
+/* Event states: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt struck through.
+   The optie hatch is dark stripes on the fill, so white words keep AA on every stripe. */
 .evb i{font-style:normal;font-weight:600}
 .pp.st-voorstel .evb,.evb.lg.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}
 .pp.ev-optreden.st-voorstel .evb{color:var(--accent-text);outline-color:var(--acc)}
-.pp.st-optie .evb,.evb.lg.st-optie{background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.38) 4px 7px)}
+.pp.st-optie .evb,.evb.lg.st-optie{background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 7px)}
 .pp.st-geschrapt .evb,.evb.lg.st-geschrapt{background:#6b645c;text-decoration:line-through}
 .evb.lg{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 4px;background:var(--sup-fill);color:#fff;line-height:1.5}
 .pp .me.auto,.pllegend .me.auto{outline:1.5px dashed currentColor;outline-offset:1px;border-radius:50%}
@@ -901,7 +902,7 @@ textarea#src:focus-visible{outline:none}
 .plst{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--sup-fill);color:#fff;vertical-align:1px}
 .plst .ic{width:13px;height:13px}
 .plst.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}
-.plst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.3) 4px 7px)}
+.plst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 7px)}
 .plst.st-bevestigd{background:var(--ok-fill)}.plst.st-geschrapt{background:#6b645c}
 .plev.st-voorstel{border-left-style:dashed}.plev.st-optie{background-image:repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,#b88a00 9%,transparent) 9px 13px)}
 .plev.st-geschrapt>div:first-child{text-decoration:line-through;color:var(--mut)}.plev.st-geschrapt{border-left-color:var(--mut)}
@@ -914,7 +915,7 @@ textarea#src:focus-visible{outline:none}
 .pname.isauto>.av{outline:1.5px dashed var(--mut);outline-offset:1px}
 .plautome{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:0;padding:6px 8px;border-radius:9px;border:1px dashed color-mix(in srgb,var(--sup) 50%,var(--line));background:color-mix(in srgb,var(--sup) 6%,var(--card))}
 .plautome.ov{border-style:solid}.plautome>.ic{flex:none;margin-top:2px;color:var(--sup)}
-.pp.stale{background-image:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--mut) 22%,transparent) 5px 7px)}
+.pp.stale{color:var(--ink);background-image:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--mut) 22%,transparent) 5px 7px)}
 .pp.stale .me{opacity:.45}
 .pp.chg::after,.pp.new::after{content:"";position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--sup);box-shadow:0 0 0 2px var(--card)}
 .pp.new{box-shadow:0 0 0 2px var(--sup)}.pp.new::after{width:10px;height:10px;background:var(--acc)}

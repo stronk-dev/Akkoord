@@ -214,6 +214,9 @@ What bands see in the app is not listed here.
   changelog and the notes. The image workflow moves `:latest` and `:slim`
   only for the newest release tag; a late push of an older tag publishes its
   own name only.
+  and 390). The hatched *optie* chips use dark stripes so white words keep AA
+  on every stripe; the probe now measures text over a repeating gradient
+  (each stop, worst decides) instead of skipping it.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

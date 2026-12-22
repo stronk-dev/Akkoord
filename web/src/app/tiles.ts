@@ -218,7 +218,7 @@ const CSS = `
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
 [data-colour=rustig] .tiled>[data-u="1"]{background:color-mix(in srgb,var(--action) 11%,var(--bg));border-color:transparent;box-shadow:inset 4px 0 0 var(--action)}
 [data-colour=rustig] .tiled>[data-u="1"] .tu{color:var(--accent-text)}
-[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffe4dc;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
+[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffeae4;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] .tu{color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] :is(button.pri,a.btn.pri){background:#fff;color:var(--action);border-color:#fff}
 [data-colour=rustig] .tiled>[data-u="2"]{background:var(--bg);border-color:var(--line);box-shadow:inset 3px 0 0 var(--action)}
