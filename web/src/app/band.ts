@@ -57,6 +57,7 @@ import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, membe
 import { closePane } from './bandclose.ts';
 import { messageBandmate } from './gesprek.ts';
 import { spoor } from './spoor.ts';
+import { motion } from './staff.ts';
 import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
 
@@ -441,7 +442,7 @@ function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
   // Muziek maken: the band's song loop (moved from Vandaag, P0-24), under *Klaar voor …?*.
-  const loop = full() && ov?.loop ? `<div class="tgrid bloop" style="grid-template-columns:1fr;margin-bottom:14px">${spoor(ov.loop)}</div>` : '';
+  const loop = full() && ov?.loop ? `<div class="tgrid bloop" data-motion="${motion()}" style="grid-template-columns:1fr;margin-bottom:14px">${spoor(ov.loop)}</div>` : '';
   return `${may('beheer')?`<button type="button" class="sm" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}<div id="otherSeats" aria-live="polite" hidden></div>` + loop + tiles(overviewTiles(full() ? ov : null, {
     gallery: gallery(me.id), lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), online: members.filter(m => on.has(m.id)).length,
   }));
