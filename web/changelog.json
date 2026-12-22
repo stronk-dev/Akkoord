@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-22-status-vanzelf",
+    "date": "2026-12-22",
+    "title": "De status van een liedje gaat vanzelf",
+    "items": [
+      "Staat een liedje op de set van een komende datum, dan staat het op Instuderen. Hebben jullie het op een optreden gespeeld, dan is het Klaar. Niemand hoeft het bij te houden.",
+      "Zelf een status kiezen kan nog steeds: die blijft staan en krijgt een pennetje. In het statusmenu zie je waar de status vandaan komt en zet je hem weer vanzelf.",
+      "Muziek maken staat nu op Band → Overzicht in plaats van op Vandaag. Afronden na een avond laat alleen zien wat eruit kwam, zonder afvinken; na een optreden hoef je alleen te verrekenen."
+    ]
+  },
+  {
     "id": "2026-12-22-bijlagen",
     "date": "2026-12-22",
     "title": "Foto’s, bestanden en spraakberichten in Overleg",

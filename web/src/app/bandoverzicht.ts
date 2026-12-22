@@ -1,7 +1,7 @@
 import { t as uiText, uiTable, locale } from './i18n.ts';
 import { t as pubText, tn } from './i18n.ts';
 // Band → Overzicht (/band, UX §4ad): the band as a whole in tiles. *Klaar
-// voor {dag}?* (readiness's one home, U99b: the next gig's readiness from the set's song statuses, the
+// voor {dag}?*, then *Muziek maken* (the song loop, spoor.ts) (readiness's one home, U99b: the next gig's readiness from the set's song statuses, the
 // players' answers and open crew tasks), *Leden*, *Dit jaar*, and for lids
 // *Releases* and *Plan en opslag*; the Kroniek follows below (lineup.ts).
 // The figures come from GET /api/band/overzicht (internal/server/
@@ -11,6 +11,7 @@ import { type Tile } from './tiles.ts';
 import { eventPath } from './destinations.ts';
 import { bytes } from './units.ts';
 import { euro, balanceText } from './potmoney.ts';
+import type { Loop } from './spoor.ts';
 
 export interface Readiness {
   event: { id: number; day: string; part: string; kind: string; state: string; start?: string; place?: string; setlist?: number; setlist_name?: string };
@@ -26,6 +27,8 @@ export interface BandOverzicht {
   waiting?: number;
   releases?: { live: number; public: number };
   plan?: { label: string; storage: number; storage_max: number; members: number; max_members: number };
+  /** Muziek maken (spoor.ts): the band's song loop and the member's next step. It moved here from Vandaag (P0-24). */
+  loop?: Loop;
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));

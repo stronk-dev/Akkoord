@@ -124,6 +124,18 @@ What bands see in the app is not listed here.
   `attachments: [ids]`. Migration 0230 adds `media.conversation_id` and
   `media.message_id`, the kinds `voice` and `file`, and the attachment rule in the media triggers. Files stay on
   the app host (never placed); conversation lists carry `last_attach`.
+- Derived song status (DESIGN §4e): migration 0231 `song_status_derived` adds
+  `songs.status_manual` and `status_manual_by`; existing songs on Oefenen or Klaar start as manual.
+  `GET /api/songs` and `GET /api/songs/{id}` sync the band's statuses on read and carry `status_from`;
+  `PATCH /api/songs/{id} {status: "auto"}` hands a status back. `GET /api/band/overzicht` carries
+  `loop` (Muziek maken); the `loop` widget left `GET /api/me/start` (Vandaag).
+- Afronden is a quiet summary (C16): the date page and Vandaag list what came out of an evening (takes,
+  played, photos, agenda points open or carried, costs) without ticks or an open count; after a gig the
+  only action is Verrekenen. Vandaag keeps the latest evening for three days, a gig while its balance is
+  open. The personal `reviewedRehearsals` setting is no longer read. No migration or route change.
+- Agenda → Geweest drops the *Open punten* filter and the labels of what is left per evening; a row
+  shows the facts and the date's own state. `GET /api/sessions` no longer takes `open`.
+
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

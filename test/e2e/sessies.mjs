@@ -43,7 +43,11 @@ const shots=async (p,name,selector)=>{
         view.scrollLeft===initial&&view.scrollWidth<=view.clientWidth+1&&!outside.length,
         left:r.left,right:r.right,width:innerWidth,scroll:el.scrollWidth,client:el.clientWidth,outside:outside.slice(0,6)}`);
     check(bounds.fit,name+' fits '+w,bounds);
-    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
+    if(process.env.E2E_SHOTS){
+      // A Vandaag card sits below the fold: bring it into the picture.
+      if(selector.startsWith('#jd')){await p.ev(`document.querySelector('${selector}')?.scrollIntoView({block:'center',behavior:'instant'})`);await sleep(120)}
+      await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
+    }
   }
 };
 // J68: an Agenda view (Komend, Maand, Geweest) is the one scroll owner under the header. It fills that
@@ -122,6 +126,12 @@ try{
   check(await a.until(`const r=${kade};return r&&r.textContent.includes('2 liedjes gespeeld')&&r.getAttribute('href').endsWith('/afspraak/${played.id}?fase=erna')`),'a row says what was captured ("2 liedjes gespeeld") and opens Erna');
   check(await a.ev(`const r=[...document.querySelectorAll('${rows}')].find(r=>r.textContent.includes('Studio Noord'));return !!r&&r.textContent.includes('Niets vastgelegd')`),'an evening with nothing captured says so');
   check(await a.ev(`return ![...document.querySelectorAll('${rows}')].some(r=>/Fabriek|Haven|Tuin/.test(r.textContent))`),'the future stays in Komend');
+  // Leader 22 Dec (C16): no Open punten filter and no chores per evening; the facts stay.
+  check(await a.ev(`return !document.querySelector('#snForm [name=open]')&&!/Open punten/.test(document.getElementById('snForm').textContent)`),'Geweest has no Open punten filter',
+    await a.ev(`return document.getElementById('snForm').textContent`));
+  check(await a.ev(`const t=[...document.querySelectorAll('${rows}')].map(r=>r.textContent).join('|');
+    return !/beoordelen|ontbreekt|invullen|in bewerking|Open agendapunten|Open saldo/i.test(t)&&[...document.querySelectorAll('${rows} .snFlag')].every(f=>/^(Voorstel|Optie|Geschrapt)$/.test(f.textContent.trim()))`),
+    'no labels of what is left to do per evening, only the date state', await a.ev(`return [...document.querySelectorAll('${rows} .snFlag')].map(f=>f.textContent).join('|')`));
   await agendaFits(a,'#vAgenda','#snResults > :last-child','Geweest');
   await a.size(390,844);await sleep(200);
   check(await a.ev("const v=document.getElementById('vAgenda').getBoundingClientRect(),r=document.getElementById('snResults').getBoundingClientRect();return r.top-v.top<v.height*.45"),'Geweest 390: the search and filters leave most of the screen to the evenings');
@@ -180,12 +190,15 @@ try{
   check(id,'Avond vastleggen opens the new evening\'s page');
   const ev=await call(a,'GET','/api/planner/events/'+id);
   check(ev.kind==='repetitie'&&ev.place==='Het Pakhuis'&&ev.note==='Vrije jam'&&ev.start==='20:30','one confirmed planner appointment for the jam');
+  // C16 (P0-24): Afronden on Vandaag is a quiet summary of what came out, not a checklist.
   await a.go('/vandaag');
+  check(await a.until(`return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'`),'nothing came out of the jam yet, so Vandaag asks nothing about it');
+  await call(a,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
+  await a.go('/agenda'); await a.go('/vandaag');
   const points=`return !!document.querySelector('#jdWrapUp:not([hidden]) a[href*="/afspraak/${id}?fase=erna#afronden"]')`;
-  check(await a.until(points),'Afronden shows the latest appointment and links to the date');
-  check(await a.ev(`return !document.querySelector('#jdWrapUp details').open && !document.querySelector('#jdWrapUp [data-task=werklijst]').checkVisibility()`),'the review starts folded');
-  await a.click('#jdWrapUp summary');
-  check(await a.ev(`return document.querySelector('#jdWrapUp [data-task=werklijst]').checkVisibility()`),'one tap reveals the practice task');
+  check(await a.until(points),'Afronden shows the latest evening and links to the date');
+  check(await a.until(`const w=document.getElementById('jdWrapUp');return w.querySelector('[data-task=gespeeld]')?.textContent.trim()==='Gespeeld · 1 liedje'&&!w.querySelector('details,[data-task=werklijst]')&&!/open|afgevinkt|beoordeeld/i.test(w.textContent)`),
+    'a quiet summary: what was played, no fold, no open count, no chores', await a.ev(`return jdWrapUp.textContent`));
   await shots(a,'sessions-wrapup','#jdWrapUp');
   await a.click('#jdWrapUp [data-dismiss]');
   check(await a.until(`const s=(await(await fetch('/api/me/settings')).json()).settings;return Object.values(s.hiddenNight||{}).includes('n${ev.day}_${ev.part}_${id}')`),'dismissal reaches the account');
@@ -193,23 +206,17 @@ try{
   const cookies=(await a.send('Network.getCookies',{urls:[base]})).cookies;
   await second.send('Network.setCookies',{cookies:cookies.map(({name,value,path})=>({name,value,path,url:base}))});
   await second.go('/vandaag');
-  check(await second.until(`return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'`),'the same account on a fresh device keeps the reminder hidden');
+  check(await second.until(`return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'`),'the same account on a fresh device keeps the summary hidden');
   await second.closeTab();
   await a.go('/vandaag');
   check(await a.until("return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'"),'dismissal survives reload');
   await b.go('/vandaag');
-  check(await b.until(points),'another member still has their reminder');
-  // One Afronden definition (K24): Vandaag lists exactly the open items of the session's list.
-  await b.click('#jdWrapUp summary');
-  const todayItems=await b.ev(`return [...document.querySelectorAll('#jdWrapUp .jdrow span')].map(s=>s.textContent)`);
+  check(await b.until(points),'another member still sees the summary');
+  // One Afronden definition (K24): Vandaag says the same lines as the date page.
+  const todayItems=await b.ev(`return [...document.querySelectorAll('#jdWrapUp [data-task]')].map(s=>s.textContent.trim())`);
   await b.go('/opnames/sessie/n'+ev.day+'_'+ev.part+'_'+id+'?deel=gespeeld');
-  const checkItems=await b.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&c.querySelector('li')&&[...c.querySelectorAll('li[data-wrap]>span')].map(s=>s.textContent)`);
-  check(todayItems.length&&JSON.stringify(todayItems)===JSON.stringify(checkItems)&&!todayItems.some(t=>/foto/i.test(t)),'Vandaag and the session list the same items and statuses, no photos',{todayItems,checkItems});
-  await call(b,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
-  check(await b.until(`return document.querySelector('#rnCheck [data-reviewed]')?.getAttribute('aria-pressed')==='false'`),'logging for the band leaves the personal review open');
-  await b.click('#rnCheck [data-reviewed]');
-  check(await b.until(`return (await(await fetch('/api/me/settings')).json()).settings.reviewedRehearsals?.includes(${id})`),'one member reviewed their list');
-  await b.go('/vandaag'); // Vandaag has no Vernieuwen button (UX §4ad): open it again
-  check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'completing the personal review settles the latest rehearsal');
+  const checkItems=await b.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&c.querySelector('li')&&[...c.querySelectorAll('li[data-wrap]>span')].map(s=>s.textContent.trim())`);
+  check(todayItems.length&&JSON.stringify(todayItems)===JSON.stringify(checkItems),'Vandaag and the date page say the same lines',{todayItems,checkItems});
+  check(await b.ev(`return !document.querySelector('#rnCheck [data-reviewed]')`),'no personal review to tick off');
   finish();
 }catch(e){finish(e)}

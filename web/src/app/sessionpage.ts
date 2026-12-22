@@ -1,7 +1,7 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
 // A section URL is a read destination. It never submits an edit or starts media.
 import { t as labelText } from './i18n.ts';
-import { $, api, app, esc, full, modal, on, owner, setSetting, tier, toast } from './core.ts';
+import { api, app, esc, full, may, modal, owner, tier, toast } from './core.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
 import { icon } from './icons.ts';
@@ -11,10 +11,9 @@ import { roleSummary } from './songroles.ts';
 import { markPlayed, playedAsSet, type EventLike, onPlayed } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
-import { eveningTasks, makeAppointment, reviewed, sessionRow, type SessionRow } from './sessies.ts';
-import { pending, type WrapTask } from './wrapup.ts';
+import { eveningSummary, makeAppointment, sessionRow, type SessionRow } from './sessies.ts';
+import { type WrapTask } from './wrapup.ts';
 import { onLive } from './live.ts';
-import { pickFiles } from './media.ts';
 import { practiceLater } from './prepare.ts';
 import { settingsReady } from './prefs.ts';
 import { needsSlot, showNeeds } from './needs.ts';
@@ -94,11 +93,6 @@ export function initSessionPage(){
   onLive(e=>{
     if(e.type==='changed' && ['wbw','pot','media'].includes(e.topic??''))refillChecklist();
   });
-  on('settings',()=> {
-    const el = document.querySelector<HTMLElement>('#vAfspraak.active #rnCheck');
-    const row = el && checklistRows.get(el);
-    if(el && row && row.kind==='repetitie')drawChecklist(el,el.dataset.key!,el.dataset.night!,row);
-  });
   addEventListener('rehearsalwrap', () => {
     const el = document.querySelector<HTMLElement>('#vAfspraak.active #rnCheck');
     const row = el && checklistRows.get(el);
@@ -124,61 +118,45 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
     checklistRows.delete(el);
     return;
   }
-  // Erna can be opened as soon as the band finishes, even before midnight.
-  // Vandaag only starts reminding the next day.
-  if(found.upcoming && !found.row.played)found.row.open=['gespeeld'];
   checklistRows.set(el, found.row);
   drawChecklist(el, key, night, found.row);
 }
+// Afronden is a quiet summary of what came out (C16, P0-24): no ticks, no
+// count of what is left. A rehearsal offers what it can (rate the takes,
+// carry the open agenda points on); after a gig the only action is to settle.
 function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRow) {
   const agenda = r.kind === 'repetitie' && r.event ? rehearsalWrap(r.event) : undefined;
-  const open = new Set(r.open);
-  if (agenda) {
-    if (agenda.count) open.add('notities'); else open.delete('notities');
-  }
-  const action = agenda?.next
-    ? `<button class="sm pri" data-check-carry>${esc(agenda.next)}</button>`
-    : agenda?.plan ? `<a class="btn sm" href="${esc(agenda.plan)}">${uiText('uiAgenda.planDeVolgendeRepetitie')}</a>` : '';
-  const review = r.event && reviewed().includes(r.event);
-  const act:Partial<Record<WrapTask,string>>={
-    takes:`<button class="sm" data-judge-night="${esc(night)}">${uiText('uiAgenda.beoordelen')}</button>`,
-    gespeeld:`<button class="sm" data-check-play>${uiText('uiAgenda.invullen')}</button>`,
-    opnames:`<a class="btn sm" href="${sessionHref(key,'opnames')}">${uiText('set.open')}</a>`,
-    werklijst:`<div class="row"><a class="btn sm" href="/oefenen?lijst=1">${uiText('set.view')}</a><button class="sm" data-reviewed aria-pressed="${!!review}">${review?uiText('learn.reopen'):labelText('context.done')}</button></div>`,
-    notities:action||`<button class="sm" data-check-agenda>${uiText('set.view')}</button>`,
-    kosten:`<button class="sm" data-check-cost>${r.costs||r.pot_costs?uiText('set.view'):uiText('firstbook.add')}</button>`,
-    gage:`<a class="btn sm" href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${r.fee?uiText('set.view'):'Invoeren'}</a>`,
-    media: r.photos||r.videos?`<a class="btn sm" href="/opnames/album/${esc(night)}">${uiText('uiAgenda.album')}</a>`:`<button class="sm" data-check-media data-tip="${uiAttribute('uiAgenda.kiesBestandenVoorJeEigen')}">${uiText('firstbook.add')}</button>`
+  const gig = r.kind === 'optreden';
+  const lines = eveningSummary({ ...r, agenda_open: agenda?.count ?? r.agenda_open }, { carried: agenda?.carried, nextDay: agenda?.nextDay });
+  const carry = agenda?.count && agenda.next ? `<button class="sm" data-check-carry>${esc(agenda.next)}</button>`
+    : agenda?.count && agenda.plan ? `<a class="btn sm" href="${esc(agenda.plan)}">${uiText('uiAgenda.planDeVolgendeRepetitie')}</a>` : '';
+  const fee = may('beheer') ? `<a class="btn sm" data-fee href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${uiText(r.fee ? 'wrap.feeView' : 'wrap.fee')}</a>` : '';
+  const act: Partial<Record<WrapTask,string>> = {
+    takes: !gig && (r.judge ?? 0) > (r.rated ?? 0) ? `<button class="sm" data-judge-night="${esc(night)}">${uiText('uiAgenda.beoordelen')}</button>` : '',
+    opnames: `<a class="btn sm" href="${sessionHref(key,'opnames')}">${uiText('set.open')}</a>`,
+    media: `<a class="btn sm" href="/opnames/album/${esc(night)}">${uiText('uiAgenda.album')}</a>`,
+    notities: agenda ? carry : r.agenda_open ? `<button class="sm" data-check-agenda>${uiText('set.view')}</button>` : '',
+    kosten: gig ? `<div class="row"><button class="sm${r.costs_open ? ' pri' : ''}" data-check-cost>${uiText('wrap.settle')}</button>${fee}</div>`
+      : `<button class="sm" data-check-cost>${uiText('set.view')}</button>`,
   };
-  const items=eveningTasks({...r,open:[...open],agenda_open:agenda?.count??r.agenda_open});
-  const total=items.filter(i=>!i.optional).length, left=items.filter(pending).length;
-  el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">${labelText('runband.wrap')}</h3><span class="small">${left?labelText('firstday.done',{done:total-left,total}):labelText('runband.all')}</span></div>
-    <ul>${items.map(i=>`<li data-wrap="${i.task}" class="${i.optional?'opt':i.done?'done':'open'}">
-      ${icon(i.done?'check':i.task==='media'?'camera':i.task==='gage'?'euro':'right')}<span>${esc(i.text)}</span>${i.done && (i.task==='takes'||i.task==='gespeeld')?'':act[i.task]??''}
-    </li>`).join('')}</ul>`;
-  el.classList.toggle('allDone',!left);
-  el.hidden=false;
+  const glyph: Record<WrapTask,string> = { takes:'wave', opnames:'wave', gespeeld:'list', media:'camera', notities:'flag', kosten:'euro' };
+  el.innerHTML = `<div class="rnCheckH"><h3 id="rnCheckH">${labelText('runband.wrap')}</h3></div>
+    ${lines.length ? `<ul>${lines.map(l => `<li data-wrap="${l.task}">${icon(glyph[l.task])}<span>${esc(l.text)}</span>${act[l.task] ?? ''}</li>`).join('')}</ul>`
+      : `<p class="small">${uiText('wrap.nothing')}</p>`}`;
+  el.classList.remove('allDone');
+  el.hidden = false;
   el.querySelector<HTMLButtonElement>('[data-check-carry]')?.addEventListener('click', async e => {
     const button = e.currentTarget as HTMLButtonElement;
     button.disabled = true;
     try { await agenda?.move() } finally { button.disabled = false }
   });
-  const scope=el.closest('#vAfspraak')!;
-  el.querySelector('[data-check-play]')?.addEventListener('click',()=>scope.querySelector<HTMLButtonElement>('[data-a=played]')?.click());
-  el.querySelector('[data-check-agenda]')?.addEventListener('click',()=>scope.querySelector('[data-b=agenda]')?.scrollIntoView({block:'start'}));
-  el.querySelector('[data-check-cost]')?.addEventListener('click',()=>{
-    const slot=scope.querySelector<HTMLElement>('[data-wbw]');
-    if(!slot || slot.hidden){toast(uiText('uiAgenda.kostenZijnNogNietBeschikbaar'));return}
-    if(!r.costs&&!r.pot_costs)slot.querySelector<HTMLButtonElement>('[data-w=new]')?.click();
-    (slot.querySelector('.wbwform')??slot).scrollIntoView({block:'nearest'});
-  });
-  el.querySelector('[data-check-media]')?.addEventListener('click',()=>pickFiles(night));
-  el.querySelector('[data-reviewed]')?.addEventListener('click',()=>{
-    if(!r.event)return;
-    const ids=reviewed().filter(id=>id!==r.event);
-    if(!review)ids.unshift(r.event);
-    setSetting('reviewedRehearsals',ids.slice(0,256));
-    el.querySelector<HTMLButtonElement>('[data-reviewed]')?.focus({preventScroll:true});
+  const scope = el.closest('#vAfspraak')!;
+  el.querySelector('[data-check-agenda]')?.addEventListener('click', () => scope.querySelector('[data-b=agenda]')?.scrollIntoView({ block: 'start' }));
+  el.querySelector('[data-check-cost]')?.addEventListener('click', () => {
+    const slot = scope.querySelector<HTMLElement>('[data-wbw]');
+    if (!slot || slot.hidden) { toast(uiText('uiAgenda.kostenZijnNogNietBeschikbaar')); return }
+    if (!r.costs && !r.pot_costs) slot.querySelector<HTMLButtonElement>('[data-w=new]')?.click();
+    (slot.querySelector('.wbwform') ?? slot).scrollIntoView({ block: 'nearest' });
   });
 }
 

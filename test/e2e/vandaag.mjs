@@ -12,12 +12,13 @@
 //     Koperkapel and gets the mixed page.
 //   - Kees (admin) gets the Beheer line once something waits; Vera
 //     (bemiddelaar) the Bemiddeling line; nobody else.
-//   - Muziek maken (U96, the Spoor, UX §4ao): Bram's six stations with the
-//     band's songs, his next step one tap to its home, every station and
-//     song one tap; Koperkapel (no songs) left out for Bram, a ghost line for
-//     its founder Kees; with a song, one tile and a band switcher; Vera's three
-//     stations; nothing for aanhang; full width at 1440 and 390, light and
-//     dark; the traveller and the breathing off with reduced motion.
+//   - Muziek maken (U96, the Spoor, UX §4ao) is on Band → Overzicht, not on
+//     Vandaag (P0-24): Bram's six stations with the band's songs (Avondrood on
+//     Instuderen by itself: it is on the set of a gig to come), his next step
+//     one tap to its home, every station and song one tap; a ghost line for
+//     Koperkapel's founder Kees; Vera's three stations; nothing for aanhang;
+//     wide at 1440 and 390, light and dark; the traveller and the breathing
+//     off with reduced motion.
 // At 1440 and 390 (E2E_SHOTS for screenshots); on phones Vandaag is the first bottom tab.
 // usage: node test/e2e/vandaag.mjs <baseURL> <newWolven> <newKoperkapel> <directW1> <directW2> <directK1> <directK2> <bin> <db>
 import { execFileSync } from 'node:child_process';
@@ -157,59 +158,56 @@ try {
       dots:st.every(s=>s.querySelector('a.lpdot')?.getAttribute('href')===s.querySelector('.lpname').getAttribute('href')),dim:v.querySelectorAll('.lpdot.dim').length,
       next:v.querySelector('.lpgo')?.getAttribute('href'),title:v.querySelector('.lpct b')?.textContent,key:v.querySelector('.lpct small')?.textContent,
       chips:[...v.querySelectorAll('.lpchip')].map(c=>c.textContent.trim()),you:v.querySelector('.lpst.you')?.dataset.step,text:v.textContent,head:t.querySelector('.lphead')?.textContent}`);
+  // Muziek maken left Vandaag for Band → Overzicht (P0-24): the band's state, not a daily step.
   await B.go('/b/de-wolven/'); await ready(B);
-  check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Vandaag');
+  check(await B.ev(`return !document.querySelector('[id^=wLoop],[data-w=loop]')`), 'loop (lid): Muziek maken is not on Vandaag');
+  const bandReady = p => p.until(`return document.getElementById('vBand')?.classList.contains('active')&&!!document.getElementById('bReadyTop')`, 9000);
+  await B.go('/b/de-wolven/band'); await bandReady(B);
+  check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Band → Overzicht');
+  check(await B.ev(`const k=document.getElementById('bReadyTop').getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return l.top>=k.bottom-1`), 'loop (lid): under Klaar voor …?');
   const L = await loopOf(B);
   check(L?.mode === 'full' && L.steps.join() === 'kiezen,uitzoeken,oefenen,klaar,spelen,terug', 'loop (lid): six stations in loop order', L);
   check(L.dots && /\/overleg\/onderwerpen$/.test(L.hrefs.kiezen) && /\/liedjes\?status=uitzoeken$/.test(L.hrefs.uitzoeken) && /\/oefenen$/.test(L.hrefs.oefenen)
     && /\/liedjes\?status=klaar$/.test(L.hrefs.klaar) && L.hrefs.spelen.endsWith(`/setlijsten/${set}`) && /\/opnames/.test(L.hrefs.terug), 'loop (lid): every station (dot and name) links to its home', L.hrefs);
-  // Beslissen already holds the vote, so the call-out takes the next thing: the set he has not opened.
-  check(/^Loop de set van .+ door$/.test(L.title) && L.next?.endsWith(`/setlijsten/${set}`) && L.you === 'spelen' && L.key === 'Jouw volgende stap', 'loop (lid): Jouw volgende stap skips the vote Beslissen shows, and points at the set', L);
-  check(L.chips.includes('Avondrood') && L.text.includes('Stem over 1 voorstel') && !L.text.includes('zon zakt'), 'loop (lid): the band’s song on its station, the vote as a hint, never song text', L.chips);
+  // Nothing else on the band page holds the vote: Jouw volgende stap is the vote.
+  check(/^Stem over 1 voorstel$/.test(L.title) && L.next?.endsWith(`/overleg/${vote.id}`) && L.you === 'kiezen' && L.key === 'Jouw volgende stap', 'loop (lid): Jouw volgende stap is the vote', L);
+  // Avondrood is on the set of the gig to come: its status worked itself out to Instuderen (P0-24).
+  check(L.chips.includes('Avondrood') && !L.text.includes('zon zakt'), 'loop (lid): the band’s song on its station, never song text', L.chips);
+  check(await B.ev(`return !!document.querySelector('#wLoop .lpst[data-step=oefenen] .lpchip')&&[...document.querySelectorAll('#wLoop .lpst[data-step=oefenen] .lpchip')].some(c=>c.textContent.includes('Avondrood'))`), 'loop (lid): Avondrood on Instuderen without anyone setting it (on the set of a gig to come)');
   // Layout: the full width; across at 1440, down at 390; nothing sideways.
-  const geo = () => B.ev(`const t=document.getElementById('wLoop'),g=document.getElementById('jdTiles').getBoundingClientRect(),r=t.getBoundingClientRect(),d=[...t.querySelectorAll('.lpdot')].map(x=>x.getBoundingClientRect());
-    return {full:r.width>=g.width-2,row:d.every(x=>Math.abs(x.top-d[0].top)<2),col:d.every((x,i)=>!i||x.top>d[i-1].top+10),fit:r.right<=innerWidth+1&&t.scrollWidth<=t.clientWidth+1,h:Math.round(r.height)}`);
+  const geo = () => B.ev(`const t=document.getElementById('wLoop'),g=document.querySelector('#vBand .bpane, #vBand')?.getBoundingClientRect?.()??document.body.getBoundingClientRect(),r=t.getBoundingClientRect(),d=[...t.querySelectorAll('.lpdot')].map(x=>x.getBoundingClientRect());
+    return {full:r.width>=Math.min(g.width, innerWidth)*0.6,row:d.every(x=>Math.abs(x.top-d[0].top)<2),col:d.every((x,i)=>!i||x.top>d[i-1].top+10),fit:r.right<=innerWidth+1&&t.scrollWidth<=t.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+2,h:Math.round(r.height)}`);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(400);
     const gm = await geo();
-    check(gm.full && gm.fit && (w > 700 ? gm.row : gm.col), `loop (lid, ${w}): full width, ${w > 700 ? 'stations across' : 'stations down'}, nothing sideways`, gm);
+    check(gm.full && gm.fit && (w > 700 ? gm.row : gm.col), `loop (lid, ${w}): wide, ${w > 700 ? 'stations across' : 'stations down'}, nothing sideways`, gm);
     for (const scheme of ['light', 'dark']) {
       await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(250);
       // On a phone the pill is drawn by ::before inside a 44 px hit box (targets.mjs).
       const c = await B.ev(`const t=document.getElementById('wLoop'),ch=t.querySelector('.lpchip'),cb=getComputedStyle(ch).backgroundColor,bg=/^rgba\\(0, 0, 0, 0\\)$/.test(cb)?getComputedStyle(ch,'::before').backgroundColor:cb,fg=getComputedStyle(ch).color;const L=s=>{const [r,g,b]=s.match(/\\d+/g).map(Number);return (0.2126*r+0.7152*g+0.0722*b)/255};return {bg:L(bg),fg:L(fg)}`);
       check(scheme === 'dark' ? c.bg < .3 && c.fg > .6 : c.bg > .7 && c.fg < .4, `loop (${w}, ${scheme}): chips follow the colour scheme`, c);
-      if (SHOTS) { await B.ev(`document.getElementById('wLoop').scrollIntoView({block:'start'})`); await sleep(150); await B.shot(`${SHOTS}/vandaag-loop-${scheme}-${w}.png`) }
+      if (SHOTS) { await B.ev(`document.getElementById('wLoop').scrollIntoView({block:'start'})`); await sleep(150); await B.shot(`${SHOTS}/band-loop-${scheme}-${w}.png`) }
     }
     await B.send('Emulation.setEmulatedMedia', { features: [] });
   }
   await B.size(1280, 900); await sleep(200);
   check(await B.ev(`return getComputedStyle(document.querySelector('#wLoop .lptrav')).animationName==='lptravel'&&getComputedStyle(document.querySelector('#wLoop .lpst.you .lpdot'),'::after').animationName==='lpbreathe'`), 'loop: the traveller and the waiting station move (motion on)');
-  // Koperkapel has no songs yet and is not Bram's only band: no ghost line for it, one tile, no switcher (U96b).
-  check(L.tiles === 1 && !L.bands.length && L.band === 'de-wolven', 'loop (two bands, one empty): only the band with activity, no ghost line for the other', L);
-  // Kees founded Koperkapel: its ghost line is his, under Begin hier.
-  await K.go('/b/koperkapel/'); await ready(K);
+  check(L.tiles === 1 && !L.bands.length && L.band === 'de-wolven', 'loop (band page): one line, the band of the page, no band switcher', L);
+  // Kees founded Koperkapel: its ghost line explains the loop on its band page.
+  await K.go('/b/koperkapel/band'); await bandReady(K);
   const KL = await loopOf(K);
-  check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && /Begin hier/.test(KL.text) && !KL.next, 'loop (founder, empty band): the ghost line under Begin hier', KL);
-  await both(K, 'loop-ghost', '#wLoop');
-  // Koperkapel gets a song: Bram has two active bands, so one tile with a band switcher, the tab's band first.
-  const kSong = (await call(K, 'POST', '/api/b/koperkapel/songs', { body: 'Title: Kopergroen\n\n[Couplet]\nD A\nla la la la\n' })).j?.id;
-  check(!!kSong, 'setup: a Koperkapel song');
-  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return document.querySelectorAll('#wLoop .lpband').length===2`);
-  const M = await loopOf(B);
-  check(M.tiles === 1 && M.bands.join() === 'De Wolven,Koperkapel' && M.pressed === 'De Wolven' && M.band === 'de-wolven' && M.steps.length === 6 && !M.head.includes('Muziek maken · De Wolven'), 'loop (two active bands): one tile, a band switcher, De Wolven (the tab) first', M);
-  await B.click('#wLoop .lpband[data-band=koperkapel]');
-  const MK = await loopOf(B);
-  check(MK.band === 'koperkapel' && MK.mode === 'full' && MK.pressed === 'Koperkapel' && MK.steps.length === 6 && MK.hrefs.uitzoeken.startsWith('/b/koperkapel/') && MK.chips.includes('Kopergroen') && !MK.text.includes('la la'), 'loop (switcher): Koperkapel’s line in the same tile, its links in its band', MK);
-  await B.click('#wLoop .lpband[data-band=de-wolven]');
-  check((await loopOf(B)).band === 'de-wolven', 'loop (switcher): back to De Wolven');
-  check((await call(K, 'DELETE', `/api/b/koperkapel/songs/${kSong}`)).status < 300, 'setup: the Koperkapel song removed again');
-  // One tap each: Klaar opens Liedjes on Klaar; the next step opens the set; a song chip opens the song.
+  check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && !KL.next, 'loop (founder, empty band): the ghost line', KL);
+  await K.size(1440, 900); await sleep(200); if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-1440.png`);
+  await K.size(390, 844); await sleep(200); check(await K.ev(`const r=document.getElementById('wLoop').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=392`), 'loop-ghost: fits at 390');
+  if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-390.png`);
+  await K.size(1280, 900);
+  // One tap each: Klaar opens Liedjes on Klaar; the next step opens the vote; a song chip opens the song.
   await B.click('#wLoop .lpst[data-step=klaar] .lpname');
   check(await B.until(`return /\\/liedjes(\\/\\d+)?$/.test(location.pathname)&&!location.search.includes('status')&&!!document.querySelector('#sFilter [data-f=klaar].on')`), 'loop: Klaar opens Liedjes filtered on Klaar (1 tap)', await B.ev(`return location.href`));
-  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#wLoop .lpgo')`);
+  await B.go('/b/de-wolven/band'); await bandReady(B); await B.until(`return !!document.querySelector('#wLoop .lpgo')`);
   await B.click('#wLoop .lpgo');
-  check(await B.until(`return location.pathname.endsWith('/setlijsten/${set}')`), 'loop: Jouw volgende stap opens the set (1 tap)', await B.ev(`return location.pathname`));
-  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#wLoop .lpchip')`);
+  check(await B.until(`return location.pathname.endsWith('/overleg/${vote.id}')`), 'loop: Jouw volgende stap opens the vote (1 tap)', await B.ev(`return location.pathname`));
+  await B.go('/b/de-wolven/band'); await bandReady(B); await B.until(`return !!document.querySelector('#wLoop .lpchip')`);
   await B.ev(`[...document.querySelectorAll('#wLoop .lpchip')].find(c=>c.textContent.includes('Avondrood')).click()`);
   check(await B.until(`return location.pathname.endsWith('/liedjes/${song}')`), 'loop: a song chip opens the song (1 tap)', await B.ev(`return location.pathname`));
   await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.getElementById('jdRibbon')`);
@@ -254,13 +252,15 @@ try {
   await B.ev(`window.__flips=0;window.__anims=0;new MutationObserver(m=>m.forEach(x=>{if(x.target.classList?.contains('flipped'))window.__flips++})).observe(document.getElementById('jdTiles'),{attributes:true,subtree:true,attributeFilter:['class']});const a=Element.prototype.animate;Element.prototype.animate=function(...x){if(this.closest?.('#jdTiles'))window.__anims++;return a.apply(this,x)}`);
   await sleep(12000);
   check(await B.ev(`return window.__flips===0&&window.__anims===0`), 'reduced motion: no tile flipped or moved in 12 s');
-  check(await B.ev(`const t=document.querySelector('#wLoop .lptrav');return (!t||getComputedStyle(t).display==='none')&&[...document.querySelectorAll('#wLoop *')].every(e=>getComputedStyle(e).animationName==='none'&&getComputedStyle(e,'::after').animationName==='none')`), 'reduced motion: the loop has no traveller and nothing breathes');
   // A widget changes band (the vote below goes, the page relayouts): still no animation.
   // A vote in place.
   await B.ev(`document.querySelector('#jdDecide .trow[data-vote="${vote.id}"] [data-v=ja]').click()`);
   check(await toast(B, /stem is bewaard/), 'lid: Ja voted in place');
   check(await B.until(`return !document.querySelector('#jdDecide .trow[data-vote="${vote.id}"]')`), 'lid: the vote row is gone');
   check(await B.ev(`return window.__anims===0`), 'reduced motion: the relayout did not animate');
+  await B.go('/b/de-wolven/band'); await bandReady(B); await B.until(`return !!document.getElementById('wLoop')`);
+  check(await B.ev(`const t=document.querySelector('#wLoop .lptrav');return (!t||getComputedStyle(t).display==='none')&&[...document.querySelectorAll('#wLoop *')].every(e=>getComputedStyle(e).animationName==='none'&&getComputedStyle(e,'::after').animationName==='none')`), 'reduced motion: the loop has no traveller and nothing breathes');
+  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#jdDecide .trow[data-switch=koperkapel][data-kind=request]')`);
   await B.send('Emulation.setEmulatedMedia', { features: [] });
   // A Koperkapel row switches band first.
   await B.ev(`document.querySelector('#jdDecide .trow[data-switch=koperkapel][data-kind=request]').click()`);
@@ -281,18 +281,25 @@ try {
   check(await V.ev(`return document.querySelector('.tkctx').textContent.includes('Invaller in De Wolven')`), 'invaller: the Kop says Invaller in De Wolven');
   check(await V.ev(`return !document.querySelector('#jdDecide,[data-kind=request],[data-kind=approval]')`), 'invaller: no Beslissen');
   check(await V.until(`return !!document.querySelector('#tStraks')&&document.querySelector('#tStraks').textContent.includes('Café De Ruif')`), 'invaller: Straks has the gig');
+  check(await V.ev(`return !document.querySelector('[id^=wLoop]')`), 'invaller: no Muziek maken on Vandaag');
+  await V.go('/b/de-wolven/band'); await bandReady(V);
   const VL = await loopOf(V);
   check(VL?.mode === 'invaller' && VL.steps.join() === 'oefenen,spelen,terug' && VL.hrefs.spelen.endsWith(`/setlijsten/${set}`) && !/Stem|partij/.test(VL.text), 'loop (invaller): three stations, Oefenen, Spelen and Terugluisteren; no vote or part', VL);
-  await both(V, 'loop-invaller', '#wLoop');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await V.size(w, h); await sleep(300);
+    check(await V.ev(`const r=document.getElementById('wLoop').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+2`), `loop-invaller: fits at ${w}`);
+    if (SHOTS) await V.shot(`${SHOTS}/band-loop-invaller-${w}.png`);
+  }
+  await V.size(1280, 900);
+  await V.go('/'); await ready(V);
   await tiling(V, 'invaller');
-  // While Oefenen is her step, her leerlijst is that station: one tile, the leerlijst carrying the step;
-  // no second tile for the same list (J44, UX §4ao).
+  // Her leerlijst on Vandaag (J44): the line of the loop is on Band → Overzicht now (P0-24), so the
+  // leerlijst carries no step of it, and no loop tile stands beside it.
   const vera = sql(`SELECT m.id FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.display_name='Vera' AND w.slug='de-wolven'`);
   check((await call(B, 'POST', '/api/b/de-wolven/leerlijsten', { member: +vera })).status === 200, 'setup: a leerlijst for Vera from the gig\'s set');
   await V.go('/');
-  check(await ready(V) && await V.until(`return document.querySelector('#tLeren[data-spoor=oefenen] .tkick')?.textContent`) === 'Jouw stap op het Spoor: Oefenen', 'invaller: her leerlijst carries the Spoor\'s step Oefenen',
+  check(await ready(V) && await V.until(`return !!document.querySelector('#tLeren .tmain')`) && await V.ev(`return !document.querySelector('#tLeren[data-spoor]')&&!document.querySelector('#wLoop')`), 'invaller: her leerlijst on Vandaag, no Spoor step and no loop tile beside it',
     await V.ev(`return document.querySelector('#tLeren')?.outerHTML.slice(0,300)`));
-  check(await V.ev(`return !document.querySelector('#wLoop')`), 'invaller: no second tile for the same list (the Spoor folds into the leerlijst)');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h); await sleep(300);
     check(await V.ev(`scrollTo(0,0);const r=document.querySelector('#tLeren .tmain').getBoundingClientRect();return r.top>=0&&r.top+40<innerHeight-70`), `invaller: at ${w} the leerlijst (her step) is in view without scrolling`);

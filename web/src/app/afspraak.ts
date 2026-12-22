@@ -25,7 +25,7 @@ import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
 import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
-import { shotButton } from './media.ts';
+import { pickFiles, shotButton } from './media.ts';
 import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
@@ -368,7 +368,9 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
     box.hidden = false;
     box.innerHTML = `<h3>${icon('wave')} ${tr('rail.opnames')}</h3><p class="small">${e.day > today() ? tr('firstday.takesLater') : tr('firstday.noTakes')}</p>`;
   }
-  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a>` : ''}</div>`);
+  // Photos of the evening are added with its takes; Afronden only says how many came out (C16).
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a><button type="button" class="sm" data-erna-media data-tip="${esc(tr('uiAgenda.kiesBestandenVoorJeEigen'))}">${icon('camera')} ${tr('wrap.photos')}</button>` : ''}</div>`);
+  el.querySelector('[data-erna-media]')?.addEventListener('click', () => pickFiles(key));
   return ids;
 }
 
@@ -469,8 +471,6 @@ ${CARD_CSS}
   #vAfspraak .afcols #afronden{order:var(--wrap-order)}
 }
 @media(max-width:1100px){
-  #afronden .rnCheck li[data-wrap=werklijst]{display:grid;grid-template-columns:16px minmax(0,1fr);padding-block:6px}
-  #afronden .rnCheck li[data-wrap=werklijst] .row{grid-column:2}
 }
 #vAfspraak .afb{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:8px;align-content:start}
 #vAfspraak .afb:empty{display:none}
@@ -496,8 +496,8 @@ ${CARD_CSS}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
 @media (max-width:640px){
-  #vAfspraak .rnCheck li[data-wrap=notities]{display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
-  #vAfspraak .rnCheck li[data-wrap=notities] :is(button,a){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
+  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]){display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
+  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
 }
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
 #vAfspraak .afset a{color:var(--ink);overflow-wrap:anywhere}

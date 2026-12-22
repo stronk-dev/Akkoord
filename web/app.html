@@ -2433,6 +2433,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 #sList .sl-takes{display:inline-flex;align-items:center;gap:3px;cursor:pointer;border-radius:6px;padding:0 3px;margin:0 -3px;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}#sList .sl-takes .ic{width:13px;height:13px;color:var(--accent-text)}#sList .sl-takes:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 @media(max-width:700px){#sList .sl-takes{position:relative;z-index:1;min-height:32px;padding:0 9px;margin:2px 0;border:1px solid var(--line);border-radius:16px;background:var(--card);text-decoration:none}#sList .sl-takes::before{content:"";position:absolute;inset:-2px -4px -6px}}
 .stw[data-st=klaar] .ic{color:var(--ok)}.stw[data-st=oefenen] .ic{color:var(--sup)}.stw[data-st=suggestie] .ic{color:#b88a00}.stw[data-st=uitzoeken] .ic{color:var(--mut)}
+/* A status set by hand (DESIGN §4e): a small pen after the word, on the row and the song's chip. */
+.stman{display:inline-flex;margin-left:2px}.stw .stman .ic,#sState .stman .ic{color:var(--mut);width:12px;height:12px}
 .sl-learn{display:inline-flex;align-items:center;gap:3px}.sl-learn.done{color:var(--ink)}.sl-learn.done .ic{color:var(--ok)}
 .plpermalink{color:inherit;text-decoration:none}
 .plpermalink:hover{text-decoration:underline}
@@ -2530,7 +2532,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         <div id="songTitleRow">
           <button id="sBack" aria-label="Terug naar de lijst" data-i18n-label="songs.back"><span data-ic="back"></span></button>
           <div class="stitle"><span class="strow"><span id="sTitle"></span><button id="sVer" class="verchip" hidden aria-haspopup="dialog"></button></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
-          <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Instuderen (vorm staat) en Klaar. Iedereen ziet het in de lijst." data-i18n-tip="songs.stateTip"></button>
+          <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), Uitzoeken (vorm en rollen), Instuderen (vorm staat) en Klaar. Akkoord zet hem vanzelf: Instuderen zodra hij op een set staat, Klaar zodra jullie hem op een optreden speelden. Kies je zelf, dan blijft jouw keuze staan." data-i18n-tip="songs.stateTip"></button>
           <button id="sInfo" data-i18n-label="rail.more" data-i18n-tip="rail.more" aria-label="Meer" aria-haspopup="menu" data-tip="Meer"><span data-ic="dots"></span></button>
         </div>
         <div class="song-tools">

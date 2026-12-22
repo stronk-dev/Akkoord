@@ -572,6 +572,9 @@ export function rehearsalWrap(event: number) {
   const plan = panel?.querySelector<HTMLAnchorElement>('#rPlanNext');
   return {
     count: ag.items.filter(isOpen).length,
+    // What Afronden says once the open points went on (C16): how many, and to which day.
+    carried: ag.next ? ag.items.filter(i => !i.done && i.moved === ag!.next!.id).length : 0,
+    nextDay: ag.next ? shortDay(ag.next.day) : '',
     plan: plan?.getAttribute('href'),
     next: button?.textContent?.trim(),
     move: async () => {

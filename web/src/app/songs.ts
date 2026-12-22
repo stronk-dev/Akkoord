@@ -90,6 +90,7 @@ import { shareScat } from './scat.ts';
 import { practiceSong, practiceCtx, practiceTile } from './practice.ts';
 import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
+import { statusExtras, isManual, type StatusFrom } from './songstatus.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { suggestedKey, readMeta, writeMeta } from './songmeta.ts';
@@ -98,7 +99,7 @@ import { diffHtml, gripsHtml } from './histdiff.ts';
 import { mountVideos } from './videos.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
-interface Info extends Partial<Attribution> { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
+interface Info extends Partial<Attribution> { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; status_from?: StatusFrom; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
   versions?: number; band_version?: number; version_of?: number; version_name?: string }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
@@ -125,9 +126,20 @@ const statusHints = (): Record<string, string> => ({
 let setStatus: (v: string, undoable?: boolean) => void = () => {};
 function statusMenu(b = $('sState')) {
   const hints = statusHints();
-  menu(b, STATUSES.map(([k]) => ({
+  const info = cur?.kind === 'band' ? band.find(x => x.id === (cur as { id: number }).id) : undefined;
+  const extra = info ? statusExtras(info.status_from, statusName, () => void statusAuto(info.id)) : [];
+  menu(b, [...STATUSES.map(([k]) => ({
     icon: STATUS_IC[k], label: statusName(k), hint: hints[k], on: b.dataset.v === k, run: () => setStatus(k),
-  })), tr('songs.status'), 'start', { statuses: STATUSES.map(([k]) => k), focus: STATUSES.findIndex(([k]) => k === b.dataset.v) });
+  })), ...(extra.length ? ['-' as const, ...extra] : [])], tr('songs.status'), 'start', { statuses: STATUSES.map(([k]) => k), focus: STATUSES.findIndex(([k]) => k === b.dataset.v) });
+}
+/** Automatisch: hand a song's status back to the facts (DESIGN §4e). */
+async function statusAuto(id: number) {
+  const r = await api<Doc>('PATCH', `/api/songs/${id}`, { status: 'auto' });
+  if (!r.ok) { toast(uiText('uiLiedjes.statusOpslaanLukteNiet'), 5000, 'shake'); return }
+  const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = { ...band[i], ...r.j };
+  // The open song keeps its own text (its next save compares the Status: line with its base).
+  drawList(); if (cur?.kind === 'band' && cur.id === id) drawHead(); else void syncStatusLine(id, r.j.status);
+  toast(tr('songStatus.autoDone', { status: statusName(r.j.status) }), 4000, 'nod');
 }
 
 const LS_LOCAL = 'akkoord.songs.v1', LS_VIEW = 'akkoord.songs.view';
@@ -1073,10 +1085,12 @@ function drawHead() {
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
   st.hidden = !info;
-  if (info && st.dataset.v !== info.status) {
+  const man = isManual(info?.status_from);
+  if (info && (st.dataset.v !== info.status || (st.dataset.manual === '1') !== man)) {
     st.dataset.v = info.status;
-    st.setAttribute('aria-label', tr('songs.statusBand', { status: statusName(info.status) }));
-    st.innerHTML = `<span class="k">${tr('songs.status')}</span>${icon(STATUS_IC[info.status], '')}<span>${statusName(info.status)}</span>${icon('down')}`;
+    st.dataset.manual = man ? '1' : '';
+    st.setAttribute('aria-label', tr('songs.statusBand', { status: statusName(info.status) }) + (man ? ' ' + tr('songStatus.manualMark') + '.' : ''));
+    st.innerHTML = `<span class="k">${tr('songs.status')}</span>${icon(STATUS_IC[info.status], '')}<span>${statusName(info.status)}</span>${man ? `<span class="stman" title="${esc(tr('songStatus.manualMark'))}">${icon('pencil', '')}</span>` : ''}${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
   void drawKiezen(info ? { id: info.id, status: info.status, title: info.title } : null, links);
@@ -1510,7 +1524,8 @@ function rowMeta(id: number, st: string, played: ReturnType<typeof playedSummary
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
   const rhythm = played ? rhythmSvg(playedRhythm(id), title) : '';
   const day = p ? shortDay(p.last) : '';
-  return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}" data-tip="${tr('songs.status')}${uiAttribute('uiLiedjes.tikOmTeWijzigen')}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
+  const man = isManual(band.find(b => b.id === id)?.status_from);
+  return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}"${man ? ' data-manual="1"' : ''} data-tip="${tr('songs.status')}${man ? ' (' + esc(tr('songStatus.manualMark')) + ')' : ''}${uiAttribute('uiLiedjes.tikOmTeWijzigen')}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}${man ? `<span class="stman" aria-label="${esc(tr('songStatus.manualMark'))}">${icon('pencil', '')}</span>` : ''}</span>${
     rhythm ? `<span class="sl-played${p?.stale ? ' stale' : ''}">${rhythm}${p ? `<span title="${esc(tn('songs.playedOn', p.n, { day }))}">${esc(p.stale ? tr('songs.playedLong') : tr('songs.lastPlayed', { day }))}</span>` : ''}</span>` : ''}${
     takes ? `<span class="sl-takes" data-takes data-tip="${uiAttribute('uiLiedjes.luisterenDeTakesVanDe')}">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
@@ -1797,9 +1812,11 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
     const i = c.v ? -1 : band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
     status(dirty ? uiText('setlist.pending') : c.v ? `${uiText('uiLiedjes.opgeslagenIn')} ${shownVersion()?.name || uiText('uiLiedjes.dezeVersie')}.` : uiText('setlist.saved')); drawList();
     if (!opts.label && !opts.sheet && body !== baseText) offerKey(c, body);
-    // "Status: Oefenen" in the text moves the song in the funnel too.
+    // "Status: Oefenen" written in the text moves the song in the funnel too:
+    // only when that line changed, so a line from before a derived change
+    // (DESIGN §4e) never sets the status back by hand.
     const want = statusFromText(parseSong(body).meta.status);
-    if (want && i >= 0 && band[i].status !== want) {
+    if (want && i >= 0 && band[i].status !== want && want !== statusFromText(parseSong(baseText).meta.status)) {
       const p = await api<Doc>('PATCH', `/api/songs/${c.id}`, { status: want });
       if (p.ok && cur === c && band[i]?.id === c.id) { band[i] = p.j; drawList(); drawHead() }
     }
@@ -4242,6 +4259,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     if (items.length) items.push('-');
     items.push({ label: g.label });
     items.push(...g.acts.map(row));
+    if (g.id === 'status' && info) items.push(...statusExtras(info.status_from, statusName, () => void statusAuto(id)));
     if (g.id === 'share') items.push(...copyMenu(id));
     if (!g.more.length) continue;
     if (wide.has(g.id)) { items.push(...g.more.map(row)); continue }
@@ -4255,7 +4273,9 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
 function statusCtx(id: number): CtxItem[] {
   const info = band.find(s => s.id === id);
   const g = songGroups('row', { lid: false, plays: myPlays(), status: info?.status }).find(x => x.id === 'status')!;
-  return [{ label: tr('songs.status') }, ...g.acts.map(a => { const st = a.id.slice(3); return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) } })];
+  const extra = info ? statusExtras(info.status_from, statusName, () => void statusAuto(id)) : [];
+  return [{ label: tr('songs.status') }, ...g.acts.map(a => { const st = a.id.slice(3); return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) } }),
+    ...(extra.length ? ['-' as const, ...extra] : [])];
 }
 /** A chord on the sheet. Without a chord instrument (songactions.ts) the
  *  grip choices fold under one Meer: one tap further, never gone. */
