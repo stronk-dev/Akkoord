@@ -43,6 +43,7 @@ const OUT = process.env.TARGETS_OUT || process.env.E2E_SHOTS;
 // Each entry: a selector and why it may stay under 44 px on a phone.
 const ALLOW = [
   ['#bReady .brline a', 'Band → readiness names the songs still to practise inline in one line ("Nog oefenen: A, B"), like text links in a sentence'],
+  ['.verloop .vlb', 'a block of the set\'s tempo curve is as wide as the song is long: the size is the data (WCAG 2.5.8, essential); the audit crawler exempts it too'],
 ];
 
 const MEASURE = `

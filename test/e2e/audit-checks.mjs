@@ -152,6 +152,7 @@ const own=e=>{keep(e);e.scrollIntoView({block:'center',inline:'nearest'});const 
 const modal=document.querySelector(':modal');
 for(const e of document.querySelectorAll(TAP)){if(!shown(e)||e.closest('dialog:not([open])'))continue;const r=e.getBoundingClientRect();if(r.width>=44&&r.height>=44)continue;if(r.width===0||r.height===0)continue;
   if(getComputedStyle(e).pointerEvents==='none'||e.disabled||(modal&&!modal.contains(e)))continue; // behind a modal dialog: inert
+  if(e.matches('.verloop .vlb'))continue; // a block of the set's tempo curve: its width is the song's duration (WCAG 2.5.8, essential)
   if(e.tagName==='A'){const p=e.parentElement;if(p&&/^(P|LI|SPAN|DD|TD|SMALL|LABEL)$/.test(p.tagName)&&(p.textContent||'').trim().length>(e.textContent||'').trim().length+8)continue}
   if(/^(checkbox|radio)$/.test(e.type||'')){const l=e.closest('label');if(l){const q=l.getBoundingClientRect();if(q.width>=44&&q.height>=44)continue}}
   if(e.tagName==='INPUT'||e.tagName==='SELECT'){if(r.height>=44)continue}

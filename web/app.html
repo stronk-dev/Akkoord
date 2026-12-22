@@ -2459,10 +2459,9 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   /* A check box or radio's label row, where a component's rule made it smaller. */
   html body :is(.form .check,.tkmain .tkpanel label.check,#admPlein .check,#admAbout .check,.guidefilters label,label.catData,
     .admwrap label:has(>input[type=checkbox])){min-height:44px;align-items:center}
-  /* A take's row on a song's recordings: five 44 px actions on a line of their own under the take's
-     facts, so the facts keep the width of the row. */
-  html body .sRecs .sr-a{grid-template-columns:repeat(5,44px);justify-self:start}
-  html body .sRecs li.sr-t{grid-template-areas:"p w w t" "p i i i" "p a a a" "p v v v"}
+  /* A take's row on a song's recordings: five 44 px actions beside the take's facts (the row stays
+     compact; the facts wrap). */
+  html body .sRecs .sr-a{grid-template-columns:repeat(5,44px)}
   /* A running order on a phone: key, tempo and duration side by side, each a 44 px target. */
   html body #lMain .litems .lmeta{grid-template-columns:auto auto auto;align-items:center}
   html body #lMain .litems .lmeta .key{grid-column:auto}
@@ -2472,8 +2471,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   /* Comments on a recording: the lane is 44 px and so is each marker; the avatar keeps its size. */
   html body .rcl{height:44px}
   html body .rcl .rcm{top:0;height:44px;width:44px}
-  /* The set's tempo curve is a picture on a phone: the songs are tapped in the list under it. */
-  html body .verloop .vlb{pointer-events:none}
 }
 </style>
 </head>
