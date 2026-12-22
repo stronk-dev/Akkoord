@@ -416,8 +416,7 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  for (const f of hooks.end) f(r.ch);
-  if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
+  if (how === 'next') { for (const f of hooks.end) void f(r.ch); void startTour(r.next, 0, r.opener, true); return }
   // Pop our history entry: the app routes back to where the chapter began.
   history.back();
 }
@@ -434,6 +433,11 @@ function teardown(r: Run) {
 
 async function after(r: Run) {
   teardown(r);
+  // The end hooks (the examples, F11) run once the chapter has left. Clearing the
+  // examples may load the page anew; Nu echt then runs after that load (initTour).
+  if (r.leaving === 'real' && r.ch.end) try { sessionStorage.setItem(REAL, r.ch.id) } catch { /* private mode: no reload survives */ }
+  for (const f of hooks.end) await f(r.ch);
+  try { sessionStorage.removeItem(REAL) } catch { /* nothing kept */ }
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
     await routeFn();
@@ -456,8 +460,14 @@ function migrate() {
   if (seen) void save({ chapter: 'akkoord', done: true });
 }
 
+/** A chapter's Nu echt that waits for the page to load anew (see after). */
+const REAL = 'akkoord.tourReal';
+
 export function initTour(route: Route) {
   routeFn = route;
+  let pending = '';
+  try { pending = sessionStorage.getItem(REAL) ?? ''; sessionStorage.removeItem(REAL) } catch { /* nothing kept */ }
+  if (pending) on('me', () => { const end = chapter(pending)?.end; pending = ''; if (end && app.me) void end.run() });
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   on('me', () => {
     if (replay) replay.hidden = !eligible();
@@ -489,7 +499,7 @@ export function initTour(route: Route) {
   addEventListener('popstate', () => {
     const r = run;
     if (!r) return;
-    if (!r.leaving) { r.leaving = 'pause'; for (const f of hooks.end) f(r.ch); void save(pauseAt(r)) }
+    if (!r.leaving) { r.leaving = 'pause'; void save(pauseAt(r)) }
     void after(r);
   });
   // A link or the address bar: the step is kept as Later verder.
