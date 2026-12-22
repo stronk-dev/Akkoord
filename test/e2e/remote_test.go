@@ -155,3 +155,47 @@ func TestRemoteSlotClaimSkipsLiveUnit(t *testing.T) {
 		t.Errorf("want the wide slot, got %+v", r)
 	}
 }
+
+// The audit crawler's settings reach the remote job (remote.sh audit_env and
+// load_audit_env), so a remote crawl can be narrowed with AUDIT_SURFACES. An
+// empty value is left out, so the crawler's default holds, and only AUDIT_*
+// names the crawler reads pass.
+func TestRemoteAuditEnv(t *testing.T) {
+	run := func(env []string, args ...string) (string, int) {
+		cmd := exec.Command("bash", append([]string{"remote.sh", "--audit-env"}, args...)...)
+		cmd.Env = env
+		out, err := cmd.Output()
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return string(out), ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return string(out), 0
+	}
+	base := []string{}
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "AUDIT_") {
+			base = append(base, kv)
+		}
+	}
+	none, _ := run(base)
+	if strings.TrimSpace(none) != "-" {
+		t.Errorf("no settings: want -, got %q", none)
+	}
+	token, code := run(append(base, "AUDIT_SURFACES=^(overleg/(topics|newspace)|afscheid)$", "AUDIT_ROLES=lid,invaller", "AUDIT_ACTIONS=", "AUDIT_SELECTED=1", "AUDIT_OUT=/elsewhere"))
+	if code != 0 {
+		t.Fatalf("encode: exit %d", code)
+	}
+	got, code := run(base, strings.TrimSpace(token))
+	want := "AUDIT_ROLES=lid,invaller\nAUDIT_SURFACES=^(overleg/(topics|newspace)|afscheid)$\n"
+	if code != 0 || got != want {
+		t.Errorf("round trip: exit %d, got %q, want %q", code, got, want)
+	}
+	if _, code := run(base, "SE9NRT0veAo="); code == 0 { // HOME=/x
+		t.Error("a name outside the audit settings was exported")
+	}
+	if _, code := run(base, "not base64!"); code == 0 {
+		t.Error("an invalid token was accepted")
+	}
+}
