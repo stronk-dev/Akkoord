@@ -17,7 +17,7 @@ anchors['inv-learn'] = () => els('#vToday.active #tLeren');
 anchors['inv-learn-none'] = () => learn() ? [] : els('#vToday.active #tStraks');
 anchors['inv-gig'] = () => els('#vAfspraak.active .afhead', '#vAfspraak.active [data-b="draaiboek"]').slice(0, 2);
 anchors['inv-song'] = () => els('#vSongs.active #sKeyT', '#vSongs.active #sLinks [data-tour~="along"]');
-anchors['inv-stage'] = () => els('#vSets.active #lMain [data-a="playall"]', '#vSets.active #lMain [data-a="options"]').slice(0, 2);
+anchors['inv-stage'] = () => els('#vSets.active #lMain [data-a="playall"]', '#vSets.active #lMain [data-a="options"]', '#vSets.active .objhead .objmore').slice(0, 2);
 
 onTap('inv-along', '#sLinks [data-play]');
 

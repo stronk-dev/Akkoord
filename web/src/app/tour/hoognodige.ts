@@ -14,7 +14,8 @@ import { nextBandDate, els, onTap, wasTapped } from './facts.ts';
 const date = () => nextBandDate();
 anchors['ess-kom'] = () => els('#vAfspraak.active .plkom');
 anchors['ess-kom-try'] = () => els('#vAfspraak.active .plkom [data-ans]');
-anchors['ess-print'] = () => els('#vSets.active #lMain [data-a="options"]', '#vSets.active #lMain [data-a="print"]');
+// From 701 px the set's own Meer row; on a phone Meer is the header's ⋯ (objectpage.ts).
+anchors['ess-print'] = () => els('#vSets.active #lMain [data-a="options"]', '#vSets.active #lMain [data-a="print"]', '#vSets.active .objhead .objmore');
 anchors['ess-feed'] = () => els('#vIk.active #agFeed > summary');
 
 onTap('ess-kom', '.plkom [data-ans]');
