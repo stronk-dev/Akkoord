@@ -20,7 +20,8 @@ async function at(path, selector) {
   const ok = await p.until(`return location.pathname.endsWith(${q(path)}) && document.querySelector(${q(selector)})?.offsetWidth>0`);
   const state = await p.ev('return location.pathname+location.search');
   // On a miss, say what the pointer hit and how the address changed.
-  check(ok, `${width}: ${path} renders ${selector}`, ok ? state : [state, ...await p.ev('return (window.__trail||[]).slice(-14)').catch(() => [])].join(' | '));
+  check(ok, `${width}: ${path} renders ${selector}`, state);
+  if (!ok) for (const line of await p.ev('return (window.__trail||[]).slice(-24)').catch(() => [])) console.log('Error: trail ' + line);
   if (!ok) throw Error(`Expected ${path}, got ${state}`);
 }
 async function leave() {
