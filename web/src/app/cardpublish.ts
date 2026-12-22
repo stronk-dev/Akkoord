@@ -5,7 +5,7 @@ import { api, app, bp, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { coverHtml, type Release } from './releases.ts';
 import { channelLog, postItem, type Post } from './kanaal.ts';
-import { summary, type BandNumbers } from './cijfers.ts';
+import { followersLine, type BandNumbers } from './cijfers.ts';
 
 export interface CardChannel {
   releases: Release[];
@@ -47,13 +47,13 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
   ]);
   if (!el.isConnected || generations.get(el) !== turn || account !== app.me?.account) return;
   if (!ch.ok) { el.textContent = tx('firstchannel.load'); return }
-  const c = ch.j, p = c.settings, nums = nr.ok ? nr.j : null, stats = nums && summary(nums);
+  const c = ch.j, p = c.settings, nums = nr.ok ? nr.j : null;
   const refresh = () => publishPanel(el, true);
   const checked = (v: boolean) => v ? ' checked' : '';
   const previous = el.querySelector<HTMLFormElement>('#mkCompose');
   const draft = previous && new FormData(previous);
   el.innerHTML = `<div><h3>${tx('firstchannel.mine')}</h3>
-    ${stats ? `<p class="small" id="mkNumbers">${tx('firstchannel.private')} · ${stats.followers} · ${stats.week}</p>` : ''}
+    ${nums ? `<p class="small" id="mkNumbers">${tx('firstchannel.private')} · ${followersLine(nums)}</p>` : ''}
     </div>
     <form id="mkCompose">
       <label class="field"><b>${tx('firstchannel.compose')}</b><textarea name="body" rows="3" maxlength="2000" required placeholder="${esc(tx('firstchannel.prompt'))}"></textarea></label>
