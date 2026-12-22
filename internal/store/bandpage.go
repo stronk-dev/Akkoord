@@ -36,6 +36,9 @@ type PublicPage struct {
 	Indexable bool   `json:"indexable"`
 	// Ask: "Vraag het de band", the question form on the public page (on by default).
 	Ask bool `json:"ask"`
+	// Follow: "Fans kunnen ons volgen per e-mail", the follow form on the
+	// public page and releases, while the server's use is on (on by default).
+	Follow bool `json:"follow"`
 }
 
 // BandPage is a band's page settings.
@@ -47,7 +50,7 @@ type BandPage struct {
 }
 
 func defaultPage() BandPage {
-	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true, Ask: true}}
+	return BandPage{Genres: []string{}, Public: PublicPage{Bio: true, Links: true, Logo: true, Gigs: true, Takes: true, Ask: true, Follow: true}}
 }
 
 // BandPageOf returns the band's page settings (defaults when none saved).
@@ -55,8 +58,8 @@ func (s *Store) BandPageOf(ctx context.Context, ws int64) (BandPage, error) {
 	p := defaultPage()
 	var genres, links string
 	var slug sql.NullString
-	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, show_ask
-		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable, &p.Public.Ask)
+	err := s.DB.QueryRowContext(ctx, `SELECT region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, show_ask, show_follow
+		FROM band_pages WHERE workspace_id = ?`, ws).Scan(&p.Region, &genres, &links, &p.Public.On, &slug, &p.Public.Bio, &p.Public.Links, &p.Public.Logo, &p.Public.Gigs, &p.Public.Takes, &p.Public.Indexable, &p.Public.Ask, &p.Public.Follow)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -140,13 +143,13 @@ func (s *Store) EditBandPage(ctx context.Context, m Member, p BandPage, edit Pag
 		if p.Public.On && !was {
 			by, at = m.ID, nowMS()
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at, show_ask)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_pages(workspace_id, region, genres_json, links_json, public_on, public_slug, show_bio, show_links, show_logo, show_gigs, show_takes, indexable, public_by, public_at, updated_at, show_ask, show_follow)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
 			ON CONFLICT(workspace_id) DO UPDATE SET region = excluded.region, genres_json = excluded.genres_json, links_json = excluded.links_json,
 				public_on = excluded.public_on, public_slug = coalesce(band_pages.public_slug, excluded.public_slug), show_bio = excluded.show_bio, show_links = excluded.show_links,
-				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable, show_ask = excluded.show_ask,
+				show_logo = excluded.show_logo, show_gigs = excluded.show_gigs, show_takes = excluded.show_takes, indexable = excluded.indexable, show_ask = excluded.show_ask, show_follow = excluded.show_follow,
 				public_by = coalesce(excluded.public_by, band_pages.public_by), public_at = coalesce(excluded.public_at, band_pages.public_at), updated_at = excluded.updated_at`,
-			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS(), p.Public.Ask)
+			ws, p.Region, string(genres), string(links), p.Public.On, slug, p.Public.Bio, p.Public.Links, p.Public.Logo, p.Public.Gigs, p.Public.Takes, p.Public.Indexable, by, at, nowMS(), p.Public.Ask, p.Public.Follow)
 		return err
 	})
 	if err != nil {

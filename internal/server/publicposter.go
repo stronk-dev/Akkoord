@@ -142,11 +142,12 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <h1>{{.Name}}</h1>
 {{if .Genres}}<ul class="chips" aria-label="Genres">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{if or .Streams .Takes .Gigs .Boekbaar .Ask}}<nav class="actions" aria-label="Op deze pagina">
+{{if or .Streams .Takes .Gigs .Boekbaar .Ask .Follow}}<nav class="actions" aria-label="Op deze pagina">
 {{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}Komende stream{{else}}Nu live kijken{{end}}</a>{{end}}
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Luisteren</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Optredens</a>{{end}}
 {{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}&amp;band={{.Name}}" title="Een bemiddelaar belt je en vraagt deze band en andere bands die passen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Deze band vragen voor een avond</a>{{end}}
+{{with .Follow}}<a class="btn" id="volgJump" href="#volgen"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>{{.L.jump}}</a>{{end}}
 {{if .Ask}}<a class="btn" id="askJump" href="#vraag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></svg>Vraag het de band</a>{{end}}
 </nav>{{end}}
 {{if .Names}}<a class="faces" href="#names" aria-label="Wie spelen er">{{range .Names}}{{if .Photo}}<img src="{{.Photo}}" alt="" width="40" height="40">{{else}}<span style="--h:{{.Hue}}">{{.Initials}}</span>{{end}}{{end}}</a>{{end}}</div>
@@ -192,6 +193,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn askbtn" type="submit">Versturen</button>
 </form>{{end}}</section>{{end}}
+{{with .Follow}}{{template "follow" .}}{{end}}
 <section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
 <div><h2>Dichter bij de band</h2><p>Als Aanhang praat je mee, volg je optredens en hoor je opnames die de band met je deelt. Vraag het hier: een lid van de band keurt je aanvraag goed.</p>
 <p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>

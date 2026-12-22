@@ -61,6 +61,7 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
 	s.secretRoutes(mux, lim)
 	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
+	s.mailFollowRoutes(mux, lim)    // Volgen per e-mail (mailfollow.go)
 }
 
 // rateLimit counts every request per client address and for the server, per minute.
@@ -156,7 +157,8 @@ type publicView struct {
 	Upcoming                                            []publicRel
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
-	Door                                                publicDoor // the place's name and the public overviews (publichouse.go)
+	Door                                                publicDoor   // the place's name and the public overviews (publichouse.go)
+	Follow                                              *followBlock // Volgen per e-mail (mailfollow.go)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -365,6 +367,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	// An organiser can ask for an evening through a mediator (/avond) only
 	// while the server has one; otherwise Vraag het de band is the door (E59).
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
+	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
 	}
@@ -384,14 +387,14 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
 	csp := publicCSP("'none'")
-	if ask != nil { // the question form posts to this page's own /vraag
+	if ask != nil || v.Follow != nil { // the question and follow forms post to this page's own routes
 		csp = strings.Replace(csp, "form-action 'none'", "form-action 'self'", 1)
 	}
 	h.Set("Content-Security-Policy", csp)
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
-	if ask != nil && (ask.Error != "" || ask.Sent) {
+	if ask != nil && (ask.Error != "" || ask.Sent) || r.URL.Query().Get("volgen") != "" {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	w.WriteHeader(status)

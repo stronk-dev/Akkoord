@@ -8,7 +8,7 @@ import { icon } from './icons.ts';
 type Fetch = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 export interface MailStatus {
   rev: number; env: boolean; host: string; port: number; mode: string; user: string; password_set: boolean; from: string; from_name: string;
-  configured: boolean; on: boolean; organisers: boolean; notices: boolean; digest: boolean; recovery: boolean; hourly: number; daily: number;
+  configured: boolean; on: boolean; organisers: boolean; fans: boolean; notices: boolean; digest: boolean; recovery: boolean; hourly: number; daily: number;
   test_at: number; test_ok: boolean; test_class: string; sent_today: number; failed_today: number; addresses: number; failing: number; links: boolean;
 }
 
@@ -98,6 +98,7 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
       <hr><form id="admMailUse"><fieldset${s.test_ok ? '' : ' disabled'}><b>${uiText('uiBeheer.gebruik')}</b>${s.test_ok ? '' : `<span class="small">${uiText('uiBeheer.kanAanNaEenGeslaagde')}</span>`}
         <label class="admswitch"><input type="checkbox" name="notices"${s.notices ? ' checked' : ''}> <span>${uiText('uiBeheer.meldingenPerEMail')}<br><span class="small">${uiText('uiBeheer.ledenKiezenZelfWelkeSoorten')}</span></span></label>
         <label class="admswitch"><input type="checkbox" name="organisers"${s.organisers ? ' checked' : ''}> <span>${uiText('uiBeheer.organisatoren')}<br><span class="small">${uiText('uiBeheer.nieuwsOverEenAangevraagdeAvond')}</span></span></label>
+        <label class="admswitch"><input type="checkbox" name="fans"${s.fans ? ' checked' : ''}> <span>${uiText('uiBeheer.volgenPerEMail')}<br><span class="small">${uiText('uiBeheer.bezoekersZonderAccountVolgenEen')}</span></span></label>
         <label class="admswitch"><input type="checkbox" name="digest"${s.digest ? ' checked' : ''}> <span>${uiText('uiBeheer.weekoverzicht')}<br><span class="small">${uiText('uiBeheer.maandag800VoorWie')}</span></span></label>
         <label class="admswitch"><input type="checkbox" name="recovery"${s.recovery ? ' checked' : ''}> <span>${uiText('uiBeheer.herstellenPerEMail')}<br><span class="small">${uiText('uiBeheer.eenLinkDieIemandMet')}</span></span></label>
         <div class="limits small">${uiText('uiBeheer.hoogstens')} <input name="hourly" type="number" min="1" max="10000" value="${s.hourly}" aria-label="mails per uur"> mails per uur · <input name="daily" type="number" min="1" max="1000" value="${s.daily}" aria-label="${uiAttribute('uiBeheer.mailsPerPersoonPerDag')}"> ${uiText('uiBeheer.perPersoonPerDag')} <button class="sm" data-limits>${uiText('firstday.save')}</button></div>
