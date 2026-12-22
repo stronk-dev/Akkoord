@@ -22,6 +22,31 @@ What bands see in the app is not listed here.
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
 
+- Backups to a folder on this server: the Back-up card in Beheer → Bewaken
+  (and Basis's backup step) picks a folder on a second disk, USB disk or NAS
+  share; every interval the server seals a database snapshot and every new or
+  changed recordings and media file there under `backup.key`, reads each
+  object back, checks a restore weekly (*Hersteltest*) and reports an
+  unmounted, missing or full disk without writing. It counts as the backup in
+  Basis, Overzicht, the notices and the hand-over check. Migration 0201
+  (`backup_files`, `backup_objects`; folder snapshots are `db_backups` rows
+  with `machine_id` `folder`). Routes `PUT`/`DELETE /api/admin/backups/folder`,
+  `POST /api/admin/backups/folder/run` and `/check`; `GET /api/admin/backups`
+  gains `folder` and `machines_on`. CLI `akkoord admin backup folder`,
+  `list -dir` and `restore -dir … -key … -to …` (database, keys, recordings
+  and media, without a running server). The backup loop now runs on every
+  server, not only with `-machines-listen`.
+- Beheer → Overzicht → *Server inrichten* opens with a **Basis** card (public
+  address, HTTPS, reverse proxy, contact, backup) that folds shut when green;
+  mail, Frameworks and the Partijen machine no longer keep it open. New admin
+  routes `GET /api/admin/basics`, `GET /api/admin/basics/stream` and
+  `POST /api/admin/basics/check` (the browser's proxy test; result in
+  `server_settings.basics_check`), and `advanced` in `GET /api/admin`. The
+  Machines tab and the Video card stay hidden on one box until machines, S3 or
+  Frameworks are set up. `akkoord -h` no longer lists the `-fake-*` test
+  flags. SELFHOST.md is split into *Eenvoudig* and *Uitgebreid*, with new
+  sections for e-mail (SMTP), song lookup keys and Spotify, and S3. No
+  migration.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

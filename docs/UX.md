@@ -366,7 +366,7 @@ plein moderator for escalation (2.17), providers (2.22).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Opzetten | Install, the setup link, become admin. | Setup link; `akkoord admin claim` |
+| 1. Opzetten | Install, the setup link, become admin; then *Server inrichten* on Overzicht: **Basis** (address, HTTPS, proxy, contact, backup) closes the card when green, the **Uitbreidingen** are optional, and the Machines tab and the Video card stay out of sight until set up (E18). Basis's backup step leads to the Back-up card, where a folder on this server (a second disk, USB disk or NAS share) takes the database, recordings and media, sealed and incremental (E19). | Setup link; `akkoord admin claim`; Beheer → Overzicht → Bewaken → Back-up |
 | 2. Toelaten | Review admission and handle requests, plans, accounts and mediators. | Beheer → Toelaten, Bands, Plannen, Mensen |
 | 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional Frameworks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
 | 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. | Beheer → Moderatie |
@@ -375,7 +375,7 @@ plein moderator for escalation (2.17), providers (2.22).
 
 **Measured by.**
 
-- **7.1 Opzetten** · `adm-setup`
+- **7.1 Opzetten** · `adm-setup`, `beheer-eerste-dag`, `beheer-backup-map`
 - **7.2 Toelaten** · `adm-admission`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`,
   `adm-plan`, `adm-mediator`, `adm-call-request`, `nabestaand-often`
 - **7.3 Bewaken** · `adm-attention`, `adm-frameworks`, `adm-spotify`, `adm-no-band`, `adm-health`,
@@ -3768,8 +3768,9 @@ Rules in DESIGN §6.4. In the app:
   orde* with one line saying what that covers. Each row opens the answer
   itself (the request rows, the report cards, the backup strip, the disk
   meter, the machines summary). Below it: the second-admin nudge, a planned
-  stop, then the one-off *Server inrichten* checklist and *Verbinding
-  testen*. One tap from the lock in the header (1 at both widths).
+  stop, then the one-off *Server inrichten* checklist (*Basis* first, which
+  folds shut when green; the optional *Uitbreidingen* after it) and
+  *Verbinding testen*. One tap from the lock in the header (1 at both widths).
 - **The server calls its admins** (K06, DESIGN §6.4). Between rehearsals,
   phone in a pocket, Akkoord closed: a founder's band request, a report, a
   missing or stale backup, a nearly full disk or a machine offline for six

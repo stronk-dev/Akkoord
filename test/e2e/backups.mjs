@@ -1,4 +1,11 @@
-// Database backups on a linked machine (M04, DESIGN §9 "Backups on a
+// Backups to a folder on this server (E19, DESIGN §9 "Backups to a folder"):
+// on one box Basis says the backup is missing and its step opens the Back-up
+// card's folder form; a wrong path is explained and never made; the folder of
+// the "USB disk" fills with sealed copies of the database, recordings and
+// media; Basis turns green; Hersteltest passes; an unmounted disk is named
+// without writing to the mount point; `akkoord admin backup restore -dir`
+// brings every file back with matching checksums; Stoppen keeps the files.
+// Then database backups on a linked machine (M04, DESIGN §9 "Backups on a
 // machine"). Beheer → Server says backups are not set up and points to the
 // duty. A real `akkoord machine -store …` links; ticking "Back-ups van de
 // database" under Bewaren on its card opens its backups/ folder and the app
@@ -10,7 +17,8 @@
 // machine with backup.key. A damaged snapshot is refused. 1440 and 390 px.
 // usage: node test/e2e/backups.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -30,10 +38,104 @@ try {
   await p.join(invite, 'Anna');
   admin('grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db);
 
+  // ---- E19: one box, Basis leads to a folder on this server ----
+  const data = dirname(db);
+  const fixtures = { [join(data, 'media', '9001.o.jpg')]: Buffer.from('e2e-photo-original '.repeat(400)), [join(data, 'recordings', '9001.wav')]: Buffer.from('e2e-take '.repeat(30000)) };
+  for (const [f, b] of Object.entries(fixtures)) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, b) }
+  const sum = b => createHash('sha256').update(b).digest('hex');
+  // The "USB disk": outside the server's data folder (the runner's TMPDIR is inside it).
+  const usb = mkdtempSync(join(dirname(data), 'usb-'));
+  dirs.push(usb);
+  const basisItem = `#admSetup [data-journey=basis] [data-item="Back-up"]`;
+  await p.go('/beheer');
+  check(await p.until(`const i=document.querySelector('${basisItem}');return i&&i.dataset.on==='false'&&i.textContent.includes('USB-schijf')&&!!i.querySelector('[data-item-action]')`, 15000),
+    'Basis: the backup is missing, says what to use and has its own step', await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  await p.click(`${basisItem} [data-item-action]`);
+  check(await p.until(`return location.search.includes('tab=bewaken')&&!!document.querySelector('${card} [data-folder-form] [name=path]')`, 15000),
+    'the step opens the folder form on the Back-up card', await p.ev(`return location.href+' | '+document.querySelector('${card}')?.textContent`));
+  check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('Niet ingesteld')&&t.includes('USB-schijf')&&t.includes('Back-ups van de database')&&t.includes('-backup-stamp')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`),
+    'not set up: the folder first, a machine and an own job as the other ways', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();const i=c.querySelector('[name=path]').getBoundingClientRect();return r.width>0&&c.scrollWidth<=c.clientWidth+1&&i.right<=r.right+1&&c.querySelector('[data-folder-use]').getBoundingClientRect().height>=36`),
+      `the folder form fits at ${w}px`, await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();const i=c.querySelector('[name=path]').getBoundingClientRect();const b=c.querySelector('[data-folder-use]').getBoundingClientRect();return JSON.stringify({sw:c.scrollWidth,cw:c.clientWidth,ir:i.right,rr:r.right,bh:b.height})`));
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-folder-pick-${w}.png`);
+  }
+  const pick = async path => { await p.type(`${card} [data-folder-form] [name=path]`, path); await p.click(`${card} [data-folder-use]`) };
+  await pick(join(usb, 'not-mounted-yet'));
+  check(await p.until(`const e=document.querySelector('${card} [data-folder-error]');return e&&!e.hidden&&e.textContent.includes('aangekoppeld')`, 10000),
+    'a folder that is not there: told to mount the disk', await p.ev(`return document.querySelector('${card} [data-folder-error]')?.textContent`));
+  check(!existsSync(join(usb, 'not-mounted-yet')), 'the missing folder is not made');
+  await pick('backup');
+  check(await p.until(`return document.querySelector('${card} [data-folder-error]')?.textContent.includes('volledige pad')`, 10000), 'a relative path: asks for the full path');
+  await pick(join(data, 'recordings'));
+  check(await p.until(`return document.querySelector('${card} [data-folder-error]')?.textContent.includes('buiten')`, 10000), 'the recordings folder itself is refused');
+  await pick(usb);
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Map gekozen')`, 10000), 'Map gebruiken: a toast says the first backup runs',
+    await p.ev(`return document.querySelector('#toast')?.textContent+' | '+document.querySelector('${card} [data-folder-error]')?.textContent`));
+  check(await p.until(`const c=document.querySelector('${card}');const s=c?.querySelector('[data-folder-strip]');return s?.dataset.state==='ok'&&s.textContent.includes('In orde')&&s.textContent.includes('geleden')&&c.querySelector('[data-folder-path]')?.textContent.includes(${JSON.stringify(usb)})`, 30000),
+    'the card: In orde, the last good copy and the folder', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  check(await p.ev(`const c=document.querySelector('${card}');return c.querySelector('[data-folder-what]').textContent.includes('opnames')&&c.querySelector('[data-folder-what]').textContent.includes(' bestanden')&&/vrij op die schijf/.test(c.querySelector('[data-folder-space]').textContent)&&c.textContent.includes('backup.key')&&c.querySelector('[data-folder-restore]').textContent.includes('restore -dir')&&!c.classList.contains('on')`),
+    'what it holds (with the recordings and media), the space, the key and the way back', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  check(+sql(`SELECT count(*) FROM backup_files WHERE dest='folder'`) >= 2, 'the recordings and media files are in the manifest', sql(`SELECT class||'/'||name FROM backup_files`));
+  const sealed = [];
+  const walk = d => { for (const e of readdirSync(d, { withFileTypes: true })) { const f = join(d, e.name); e.isDirectory() ? walk(f) : sealed.push(f) } };
+  walk(usb);
+  check(sealed.some(f => f.endsWith('.akbak')) && sealed.some(f => f.endsWith('.akobj')) && existsSync(join(usb, '.akkoord-backup')), 'the folder holds a snapshot, sealed files and the marker', sealed.join(' '));
+  const key = readFileSync(join(data, 'backup.key'), 'utf8').trim();
+  check(sealed.every(f => { const b = readFileSync(f); return !b.includes('SQLite format 3') && !b.includes('e2e-photo') && !b.includes('e2e-take') && !b.includes('Back-upband') && !b.includes(key) }),
+    'everything in the folder is ciphertext; backup.key is not there');
+  await p.go('/beheer');
+  check(await p.until(`return document.querySelector('${basisItem}')?.dataset.on==='true'`, 15000), 'Basis counts the folder as the backup',
+    await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  // Hersteltest on the folder.
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  await p.until(`return !!document.querySelector('${card} [data-folder-check-run]')`, 15000);
+  await p.click(`${card} [data-folder-check-run]`);
+  check(await p.until(`return document.querySelector('${card} [data-folder-check]')?.textContent.startsWith('Gelukt')`, 30000),
+    'Hersteltest: the database restored and every file whole', await p.ev(`return document.querySelector('${card} [data-folder-check]')?.textContent`));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();return c.scrollWidth<=c.clientWidth+1&&[...c.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=r.right+1)`),
+      `the folder card fits at ${w}px`);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-folder-${w}.png`);
+  }
+  // The USB disk is not mounted: the mount point is an empty folder.
+  const away = usb + '-away';
+  renameSync(usb, away);
+  mkdirSync(usb);
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  check(await p.until(`const c=document.querySelector('${card}');const s=c?.querySelector('[data-folder-strip]');return s?.dataset.state==='warn'&&s.textContent.includes('Map niet bereikbaar')&&c.querySelector('[data-folder-why]')?.textContent.includes('aangekoppeld')&&c.classList.contains('on')&&!c.querySelector('[data-folder-run]')`, 15000),
+    'unmounted: Map niet bereikbaar, why, and no button that would write', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  await sleep(6000); // the loop's next pass
+  check(readdirSync(usb).length === 0, 'nothing is written to the mount point');
+  await p.go('/beheer');
+  check(await p.until(`const i=document.querySelector('${basisItem}');return i?.dataset.on==='false'&&i.textContent.includes('niet bereikbaar')`, 15000), 'Basis turns red at once and says why');
+  rmSync(usb, { recursive: true });
+  renameSync(away, usb);
+  // Restore from the folder and the key alone, with matching checksums.
+  const back0 = join(temp(), 'restored');
+  const restored = admin('backup', 'restore', '-dir', usb, '-key', join(data, 'backup.key'), '-to', back0);
+  check(restored.includes('integrity_check ok') && restored.includes('checksums ok') && existsSync(join(back0, 'akkoord.db')), 'admin backup restore -dir: database and files restored and checked', restored);
+  for (const [f, b] of Object.entries(fixtures)) {
+    const back = join(back0, f.includes('/media/') ? 'media' : 'recordings', f.split('/').at(-1));
+    check(existsSync(back) && sum(readFileSync(back)) === sum(b), `restored ${f.split('/').slice(-2).join('/')} matches its checksum`);
+  }
+  // Stoppen keeps the files; the card offers the form again.
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  await p.until(`return !!document.querySelector('${card} [data-folder-stop]')`, 15000);
+  await p.click(`${card} [data-folder-stop]`);
+  await p.until(`return !!document.querySelector('dialog[open] .pri')`, 5000);
+  await p.click('dialog[open] .pri');
+  check(await p.until(`return !!document.querySelector('${card} [data-folder-form]')&&document.querySelector('#toast')?.textContent.includes('gestopt')`, 10000), 'Stoppen: the form again');
+  check(readdirSync(join(usb, 'db')).length > 0, 'the backups stay in the folder');
+
   // ---- not set up yet: the card points to the duty ----
   await p.go('/beheer?tab=server&focus=admBackup');
   check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('Back-ups van de database')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`, 10000),
-    'Server says backups are not set up and names the machine duty', await p.ev(`return document.querySelector('${card}')?.textContent`));
+    'Server says backups are not set up and names the machine duty next to the folder', await p.ev(`return document.querySelector('${card}')?.textContent`));
 
   // ---- a machine with a store folder links and offers backups ----
   // The remote failure summary only retains the first FAIL line. execFileSync

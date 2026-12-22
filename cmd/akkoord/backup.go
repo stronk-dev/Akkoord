@@ -11,12 +11,24 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/backupdir"
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-const backupHelp = `akkoord admin backup COMMAND [flags]   database backups on the machine with the duty class:backups
+const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder on this server, or on the machine with the duty class:backups
+
+  folder -data PATH [-path DIR | -off]
+                                show, pick or stop the backup folder on this server (a second disk, USB
+                                disk or NAS share mounted here; it must exist). The running server copies
+                                the database, recordings and media there, sealed under backup.key
+  list -dir DIR                 the snapshots in a backup folder, newest first
+  restore -dir DIR -key PATH -to DIR [-snapshot KEY]
+                                restore from a backup folder without a running server: the database, the
+                                key files and every recordings and media file go into -to (empty or new)
+                                as akkoord.db, provider.key, storage/, recordings/ and media/; each file is
+                                checked against its SHA-256 and the database with integrity_check
 
   list -data PATH               the snapshots on that machine, newest first
   run -data PATH [-wait 10m]    take a backup now (the running server ships it)
@@ -44,6 +56,9 @@ func adminBackup(args []string) error {
 	snapshot := fs.String("snapshot", "", "restore: the snapshot key (default: the newest)")
 	keyPath := fs.String("key", "", "restore: backup.key (default: next to the database)")
 	from := fs.String("from", "", "restore: a sealed backup file, without a running server")
+	dir := fs.String("dir", "", "list, restore: a backup folder")
+	folderPath := fs.String("path", "", "folder: the backup folder on this server")
+	folderOff := fs.Bool("off", false, "folder: stop backing up to the folder (its files stay)")
 	wait := fs.Duration("wait", 10*time.Minute, "how long to wait for the running server")
 	interval := fs.Int("interval", 0, "policy: minutes between backups (the data-loss window)")
 	keep := fs.Int("keep", -1, "policy: keep the newest N")
@@ -57,6 +72,17 @@ func adminBackup(args []string) error {
 		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	ctx := context.Background()
+	if *dir != "" {
+		switch cmd {
+		case "list":
+			return listFolder(*dir)
+		case "restore":
+			if *keyPath == "" || *to == "" {
+				return errors.New("restore -dir needs -key and -to")
+			}
+			return restoreFolder(ctx, *dir, *keyPath, *snapshot, *to)
+		}
+	}
 	if cmd == "restore" && *from != "" {
 		if *keyPath == "" || *to == "" {
 			return errors.New("restore -from needs -key and -to")
@@ -74,6 +100,8 @@ func adminBackup(args []string) error {
 		return err
 	}
 	switch cmd {
+	case "folder":
+		return backupFolderCmd(ctx, st, *dataPath, *folderPath, *folderOff)
 	case "list":
 		if holder == "" {
 			return errors.New("no machine has the duty class:backups (Beheer → Machines)")
@@ -204,3 +232,71 @@ func restoreBackup(ctx context.Context, file, keyPath, dir, wantDB string) error
 }
 
 func mib(n int64) string { return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20)) }
+
+// backupFolderCmd shows, picks or stops the backup folder.
+func backupFolderCmd(ctx context.Context, st *store.Store, dataPath, path string, off bool) error {
+	switch {
+	case off:
+		if err := st.SetBackupFolder(ctx, store.CLI, ""); err != nil {
+			return err
+		}
+		fmt.Println("folder backups stopped; the files in the folder stay")
+		return nil
+	case path != "":
+		p, err := filepath.Abs(path)
+		if err != nil {
+			return err
+		}
+		k, err := dbbackup.LoadKey(filepath.Join(filepath.Dir(dataPath), dbbackup.KeyFile), true)
+		if err != nil {
+			return fmt.Errorf("backup.key: %w", err)
+		}
+		if err := backupdir.Init(p, k, time.Now().Unix()); err != nil {
+			return err
+		}
+		if err := st.SetBackupFolder(ctx, store.CLI, p); err != nil {
+			return err
+		}
+		fmt.Println("backup folder:", p, "(the running server makes the first backup within a minute)")
+		return nil
+	}
+	f := st.BackupFolder(ctx)
+	if f.Path == "" {
+		fmt.Println("no backup folder")
+		return nil
+	}
+	fmt.Println("backup folder:", f.Path)
+	return listFolder(f.Path)
+}
+
+func listFolder(dir string) error {
+	snaps, err := backupdir.Snapshots(dir)
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "SNAPSHOT\tSIZE")
+	for _, s := range snaps {
+		fmt.Fprintf(tw, "%s\t%s\n", s.Key, mib(s.Bytes))
+	}
+	return tw.Flush()
+}
+
+// restoreFolder restores a backup folder into dir and verifies it.
+func restoreFolder(ctx context.Context, folder, keyPath, snapshot, dir string) error {
+	k, err := dbbackup.LoadKey(keyPath, false)
+	if err != nil {
+		return fmt.Errorf("backup.key: %w", err)
+	}
+	r, err := backupdir.Restore(ctx, folder, k, snapshot, dir, db.Latest())
+	if err != nil {
+		return err
+	}
+	m := r.Manifest
+	fmt.Printf("restored into %s\n  taken    %s (Akkoord %s)\n  database %s, schema %d (this program: %d)\n  integrity_check ok\n  files    %d recordings and media files, %s, checksums ok\n",
+		dir, time.Unix(m.Created, 0).Format("2006-01-02 15:04:05"), m.Version, mib(m.DBBytes), m.Schema, db.Latest(), r.Files, mib(r.Bytes))
+	for _, x := range m.Files {
+		fmt.Printf("  %s\n", x.Name)
+	}
+	return nil
+}
