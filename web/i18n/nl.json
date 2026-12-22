@@ -12742,7 +12742,7 @@
   "bfolder.incremental": "Alleen nieuwe en veranderde bestanden worden gekopieerd, en elk wordt teruggelezen voordat het telt.",
   "bfolder.space": "Ruimte",
   "bfolder.spaceLine": "{stored} in deze map · {free} vrij op die schijf",
-  "bfolder.snaps": "{n} kopieën van de database",
+  "bfolder.snaps": "Kopieën van de database: {n}",
   "bfolder.checking": "Hersteltest loopt…",
   "bfolder.checkOk": "Gelukt {date}: de database is hersteld en {files} bestanden ({size}) zijn heel.",
   "bfolder.bad": "Beschadigd: {names}. De volgende back-up kopieert ze opnieuw.",

@@ -12812,7 +12812,7 @@
   "bfolder.incremental": "Seuls les fichiers nouveaux ou modifiés sont copiés, et chacun est relu avant de compter.",
   "bfolder.space": "Espace",
   "bfolder.spaceLine": "{stored} dans ce dossier · {free} libres sur ce disque",
-  "bfolder.snaps": "{n} copies de la base de données",
+  "bfolder.snaps": "Copies de la base de données : {n}",
   "bfolder.checking": "Test de restauration en cours…",
   "bfolder.checkOk": "Réussi {date} : la base de données est restaurée et {files} fichiers ({size}) sont intacts.",
   "bfolder.bad": "Endommagés : {names}. La prochaine sauvegarde les recopie.",

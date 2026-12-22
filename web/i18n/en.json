@@ -12742,7 +12742,7 @@
   "bfolder.incremental": "Only new and changed files are copied, and each is read back before it counts.",
   "bfolder.space": "Space",
   "bfolder.spaceLine": "{stored} in this folder · {free} free on that disk",
-  "bfolder.snaps": "{n} copies of the database",
+  "bfolder.snaps": "Copies of the database: {n}",
   "bfolder.checking": "Restore test running…",
   "bfolder.checkOk": "Passed {date}: the database restored and {files} files ({size}) are whole.",
   "bfolder.bad": "Damaged: {names}. The next backup copies them again.",

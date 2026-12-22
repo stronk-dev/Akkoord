@@ -12742,7 +12742,7 @@
   "bfolder.incremental": "Nur neue und geänderte Dateien werden kopiert, und jede wird zurückgelesen, bevor sie zählt.",
   "bfolder.space": "Platz",
   "bfolder.spaceLine": "{stored} in diesem Ordner · {free} frei auf dieser Festplatte",
-  "bfolder.snaps": "{n} Kopien der Datenbank",
+  "bfolder.snaps": "Kopien der Datenbank: {n}",
   "bfolder.checking": "Wiederherstellungstest läuft…",
   "bfolder.checkOk": "Bestanden {date}: die Datenbank wurde wiederhergestellt und {files} Dateien ({size}) sind heil.",
   "bfolder.bad": "Beschädigt: {names}. Die nächste Sicherung kopiert sie erneut.",

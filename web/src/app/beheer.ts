@@ -144,6 +144,10 @@ ${updateCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
 .admstrip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .admstripword{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+[data-folder-backup]>p,[data-folder-extra]>p{margin:8px 0}
+[data-folder-form]{align-items:flex-end;margin:12px 0 4px}
+[data-folder-form] .field{display:grid;gap:4px}
+[data-folder-extra]{margin-top:12px}
 .admstripword .ic{width:17px;height:17px;flex:none}
 .admstrip[data-state=ok] .admstripword{color:var(--ok,#2f7d4f)}
 .admstrip[data-state=warn]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--bg))}
