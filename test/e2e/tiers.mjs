@@ -206,10 +206,12 @@ try {
     check(await B.until(`${path}==='/band/leden'`), 'Bas: the notice opens Band → Leden');
     check(await B.until(`const g=document.querySelector('#joined [data-joined]');return !document.getElementById('joined').hidden&&g&&g.textContent.includes('Pien is binnen als invaller')&&!!g.querySelector('[data-refuse]')`), 'Bas: Net binnen under Wacht op jullie, with Toch weigeren');
     if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/personal-joined-390.png`);
-    await B.click('#joined [data-refuse]');
-    await B.until(`return document.querySelector('#joined [data-refuse]')?.textContent.includes('Echt weigeren')`);
-    await B.click('#joined [data-refuse]');
-    check(await B.until(`return document.getElementById('toast').textContent.includes('Pien is toch geweigerd')`), 'Toch weigeren: "Pien is toch geweigerd"');
+    // Two taps (arm, then confirm), as for every removal.
+    const armed = await B.until(`const b=document.querySelector('#joined [data-refuse]');if(!b)return false;if(!b.dataset.armed)b.click();return b.dataset.armed&&b.textContent.includes('Echt weigeren')`);
+    check(!!armed, 'Toch weigeren: the first tap asks "Echt weigeren?"', await B.ev(`return document.getElementById('joined').outerHTML.slice(0,600)`));
+    await B.click('#joined [data-refuse][data-armed]');
+    check(await B.until(`return document.getElementById('toast').textContent.includes('Pien is toch geweigerd')`), 'Toch weigeren: "Pien is toch geweigerd"',
+      [await B.ev(`return document.getElementById('toast').textContent`), await call(B, 'GET', '/api/personal-joins')]);
     check(await B.until(`return document.getElementById('joined').hidden`), 'Toch weigeren: Net binnen is empty again');
     check(await steady(async () => (await call(P, 'GET', '/api/me')).status) !== 200, 'Toch weigeren: Pien is out of the band');
     check((await call(B, 'POST', '/api/personal-joins/1/refuse')).status === 409, 'Toch weigeren: refusing a member who did not come in that way is refused');
