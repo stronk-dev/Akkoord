@@ -368,7 +368,7 @@ On one box with Docker Compose an optional helper service updates Akkoord when y
       - akkoord
 ```
 
-The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides (find the number with `akkoord admin list -admins`):
+The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides. When the server has one admin, that admin taps *Ik beslis over updates* in Beheer once the helper runs (after confirming it is them; the audit log records it). With more than one admin, choose on the server (find the number with `akkoord admin list -admins`):
 
 ```sh
 docker compose up -d

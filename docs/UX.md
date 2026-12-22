@@ -412,6 +412,9 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
 - **One box with Compose** (R19 on a NAS or VPS, at home in a quiet week):
   with the update helper running next to the app, the same card names the
   running release and lets the designated admin type a version and *Ophalen*.
+  When nobody is designated yet and the server has one admin, that admin
+  taps *Ik beslis over updates* (confirming it is them first); with more
+  admins the card names the server command instead.
   The helper fetches only that tag (or the one the operator pinned), and the
   offer shows the admin notes of every version between the running and the
   offered one, *Actie nodig* first in mind; the English developer notes

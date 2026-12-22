@@ -20,6 +20,10 @@ func (s *server) adminUpdate(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "invalid update request")
 			return
 		}
+		// Taking the decision is a security change: confirm it is you.
+		if request.Action == "claim" && !s.fresh(w, r) {
+			return
+		}
 	} else {
 		request.Action = "status"
 	}
@@ -37,6 +41,10 @@ func (s *server) adminUpdate(w http.ResponseWriter, r *http.Request) {
 	default:
 		if r.Method == http.MethodPost {
 			s.adminViewChanged()
+		}
+		if st, ok := v.(store.UpdateStatus); ok {
+			st.Backup = s.updateBackup(r.Context())
+			v = st
 		}
 		writeJSON(w, 200, v)
 	}
@@ -112,4 +120,17 @@ func (s *server) updateActivity() string {
 	}
 	s.streams.mu.RUnlock()
 	return state
+}
+
+// updateBackup is the backup state the update card's hint follows, read with
+// every status so it changes once a backup is made: ok, stale or none.
+func (s *server) updateBackup(ctx context.Context) string {
+	b := s.backupTruth(ctx)
+	switch {
+	case !b.Configured:
+		return "none"
+	case b.Stale:
+		return "stale"
+	}
+	return "ok"
 }
