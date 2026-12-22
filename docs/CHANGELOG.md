@@ -28,8 +28,9 @@ What bands see in the app is not listed here.
   expects every original (and checks placed photo, video and card copies by
   their digest). A run that cannot read one still makes its snapshot and
   reports `originals_away`. A photo or video original without a placed copy
-  gets its SHA-256 recorded by the first backup that copies it (migration
-  0203, `media_digests`), so Hersteltest checks it from the next snapshot on. The backup engine now works on slots (one run
+  gets its SHA-256 recorded just before the first backup's snapshot
+  (migration 0203, `media_digests`), so Hersteltest checks it from that
+  first backup on. The backup engine now works on slots (one run
   state, check and manifest per destination) and object-store targets, so
   more destinations (S3, more copies) are configuration later.
 - The recovery sheet: once a backup is set up, the Back-up card offers the
