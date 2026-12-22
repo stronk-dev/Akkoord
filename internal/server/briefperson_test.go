@@ -44,6 +44,10 @@ func TestPersonalBriefLink(t *testing.T) {
 	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "20:30", "place": "De Zaal",
 		"note": "geheimpje van de band", "setlist": sl.ID, "details": details}, &ev), 201)
 	want(t, a.do("PUT", "/api/planner/events/"+itoa(ev.ID)+"/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "bas", Member: vid}, {Role: "drums", Member: qid}, {Role: "gitaar"}}}, nil), 200)
+	// The open guitar part reads as a part without players, never null (the gig page draws it).
+	if code, body, _ := a.raw("GET", "/api/songroles?event="+itoa(ev.ID), nil, nil); code != 200 || strings.Contains(string(body), `"players":null`) {
+		t.Fatalf("song roles with an open part = %d %s", code, body)
+	}
 	// Two fees on this gig: each person sees only their own.
 	for _, f := range [][2]int64{{vid, 7500}, {qid, 9900}} {
 		if _, err := st.DB.Exec(`INSERT INTO event_invaller_fees(event_id,member_id,fee) VALUES(?,?,?)`, ev.ID, f[0], f[1]); err != nil {
