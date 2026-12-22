@@ -133,6 +133,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
  .links{column-gap:18px;row-gap:2px}
  .fans{display:block;margin-block:32px 16px}.fans svg{width:28px;height:28px;margin-bottom:8px}
  .foot{font-size:13px;column-gap:12px}
+ .rel a{display:inline-flex;align-items:center;min-height:44px}
 }
 </style></head>
 <body>

@@ -138,7 +138,7 @@ async function run() {
     ['Planner', '/planner', `return !!document.querySelector('.view.active .pp, .view.active .pday')`],
     ['Agenda → Geweest', '/agenda/geweest', active],
     ['Overleg → Inbox', '/overleg/inbox', `return !!document.querySelector('#vTalk .tkside .tch')&&(document.querySelector('#vTalk')?.innerText.length??0)>40`],
-    ['Nieuw kanaal', '/overleg/nieuw', `return !!document.querySelector('#vTalk main input, #vTalk input[type=text]')`],
+    ['Nieuw kanaal', '/overleg/nieuw', `return !!document.querySelector('#tNew input')`],
     ['Ik → Instellingen', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')&&!!document.getElementById('ikFilter')`],
     ['Ik → Instellingen, een groep', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')`,
       async () => { await p.ev(`document.querySelector('.view.active a[data-jump]:not(.sgback):not([data-jump=""])')?.click()`); await p.until(`return !!document.querySelector('.view.active .sgback')?.offsetWidth`, 4000) }],

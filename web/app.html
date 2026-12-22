@@ -2444,18 +2444,28 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
      own (the faces in the top bar). */
   html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])){min-height:44px}
   html body :is(button,a.btn,[role=button],[role=tab]){min-width:44px}
-  /* Components whose own rules outweigh the line above, and links that are a row's target (O22). */
+  /* Components whose own rules outweigh the line above, and links that are a row's target (O22).
+     The list holds id selectors, so it outweighs every class rule of a component. */
   html body :is(.litems .t,.litems button.key,.litems .slotTempo,.sRecs .sr-a .sm,#vReh .jlinks button,#vReh .jlinks .btn,
-    #rTopic,#vReh .rnote input,.rnedit input,#noticeBar button,#shutdownBar button,.cvtools .cvtb,#bpUrl a,.ovlinks a,.rsp-back,
-    .plbandline,#mkLibrary,.admsubs a,.admpager a,.admjump,.admfind :is(input,select,button),.admwrap :is(button,select,input:not([type=checkbox],[type=radio])),
-    .bpedit,nav.row.small a,#plDigest){min-height:44px}
-  html body :is(.litems button.key,.litems .slotTempo,.cvtools .cvtb){min-width:44px}
-  html body :is(#bpUrl a,.rsp-back,.plbandline,#mkLibrary,.bpedit,nav.row.small a,#plDigest){display:inline-flex;align-items:center}
+    #rTopic,#vReh .rnote input,.rnedit input,#noticeBar button,#shutdownBar button,.cvtools .cvtb,.cv .cvtb,.cvbar .cvtb,#bpUrl a,.bpbar a,
+    .ovlinks a,.rsp-back,.plbandline,#mkLibrary,.admsubs a,.admpager a,.admjump,.admfind :is(input,select,button),
+    .admwrap :is(button,select,input:not([type=checkbox],[type=radio])),.bpedit,nav.row.small a,#plDigest,a.btn.sm,
+    .form :is(input,select,textarea):not([type=checkbox],[type=radio]),.field-pair :is(input,select),.form .actions button,
+    .tkmain .tkpanel .actions button,.tkmain>header .tkacts button,#snForm :is(input,button,select),
+    .re-f :is(input,select):not([type=checkbox]),.pllegend .plexpl summary,#plProposeBox summary,.malb-h button,#lsFresh a,.scinst :is(select,input),
+    input[type=range]){min-height:44px}
+  html body :is(.litems button.key,.litems .slotTempo,.cvtools .cvtb,#lMain .litems .lmeta .key,.tkmain>header .tkacts button,.plcard .grow>a){min-width:44px}
+  html body :is(#bpUrl a,.bpbar a,.rsp-back,.plbandline,#mkLibrary,.bpedit,nav.row.small a,#plDigest,#lsFresh a){display:inline-flex;align-items:center}
+  /* A check box or radio's label row, where a component's rule made it smaller. */
+  html body :is(.form .check,.tkmain .tkpanel label.check,#admPlein .check,#admAbout .check,.guidefilters label,label.catData,
+    .admwrap label:has(>input[type=checkbox])){min-height:44px;align-items:center}
+  /* A take's row on a song's recordings: five 44 px actions. */
+  html body .sRecs .sr-a{grid-template-columns:repeat(5,44px)}
   /* A running order on a phone: key, tempo and duration side by side, each a 44 px target. */
   html body #lMain .litems .lmeta{grid-template-columns:auto auto auto;align-items:center}
   html body #lMain .litems .lmeta .key{grid-column:auto}
   /* Text links that name a row's song, plein or day grow their hit area without moving the line. */
-  html body :is(#vReh .rtitle a,.plcard .grow>a,a.small,p.small>a,.rdaytakes a){padding-block:13px;margin-block:-13px;display:inline-block}
+  html body :is(#vReh .rtitle a,.plcard .grow>a,a.small,p.small>a,.rdaytakes a,#vAfspraak .afset a,.rl-when>a){padding-block:14px;margin-block:-14px;display:inline-block}
   html body #vReh .rtitle a{min-width:44px}
   /* Comments on a recording: the lane is 44 px and so is each marker; the avatar keeps its size. */
   html body .rcl{height:44px}
