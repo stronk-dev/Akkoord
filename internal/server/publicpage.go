@@ -225,6 +225,15 @@ func nlDate(day string) string {
 	return fmt.Sprintf("%s %d %s %d", nlDays[d.Weekday()], d.Day(), nlMonths[d.Month()-1], d.Year())
 }
 
+// nlShortDate: "di 22 dec", for a button that must stay on one line.
+func nlShortDate(day string) string {
+	d, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return day
+	}
+	return fmt.Sprintf("%s %d %s", nlDays[d.Weekday()], d.Day(), nlMon[d.Month()-1])
+}
+
 func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	ws, p, ok := s.publicBand(w, r)
 	if !ok {

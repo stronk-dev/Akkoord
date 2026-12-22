@@ -79,6 +79,12 @@ try{
   check(!!stream.id,'authorized public broadcast',stream);
   if(!stream.id)throw Error('broadcast creation failed');
   check(await owner.until(`return (await (await fetch('/api/live/streams/${stream.id}')).json()).state==='live'`,23000),'real signal before listing');
+  // E28: a band's night stays on the band page; the public musician page of
+  // the member who streams it does not link it.
+  check((await call(owner,'PUT','/api/me/muzikantkaart',{on:true,name:'Testpersoon',instruments:['zang'],region:'amsterdam'})).status===200&&
+    (await call(owner,'PUT','/api/me/muzikantkaart/public',{on:true})).status===200,'the streaming member has a public musician page');
+  const mine=await fetch(base+'/muzikant/'+sql('SELECT public_slug FROM musician_cards WHERE account_id=(SELECT min(id) FROM accounts)'));
+  check(mine.ok&&!(await mine.text()).includes('/kijken/'),'the band night is not on the member’s musician page');
   if(poster)check(await visitor.until(`return location.pathname==='${poster}'&&!!document.querySelector('#watch')?.offsetWidth&&!window.edges.length`,14000),'first signal turns the open poster into a player at the same link, without autoplay');
   let path;
   for(const [w,h,from] of [[390,844,band],[1440,900,'/uitagenda']]){

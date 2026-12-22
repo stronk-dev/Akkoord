@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"html/template"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,7 @@ type musicianPageView struct {
 	Releases                                []pubReleaseView
 	Posts                                   []musicianPost
 	Bands                                   []musicianLink
+	Streams, Replays                        []publicLiveRow // Nu live and Komend; Eerder live
 }
 type musicianPost struct{ Path, Body, Day, Release, Title string }
 type musicianLink struct{ Path, Name string }
@@ -165,6 +167,9 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 	}
 	feed := suffix == "/feed.rss"
 	pid := r.PathValue("pid")
+	if !feed && pid == "" {
+		page.Streams, page.Replays = s.musicianLive(ctx, owner)
+	}
 	var postID int64
 	if pid != "" {
 		var err error
@@ -253,6 +258,58 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// musicianLive: the musician's own public streams for their page (P0-35).
+// Nu live and Terugkijken come from the same audience-checked rows as the
+// band page; a home stream links the card's one watch link while it runs,
+// each public replay its own key, a night the musician hosts the night's
+// watch link. Band nights stay on the band's page.
+func (s *server) musicianLive(ctx context.Context, owner int64) (now, replays []publicLiveRow) {
+	if s.publicOff {
+		return nil, nil
+	}
+	c, err := s.st.Frameworks(ctx)
+	if err != nil || !c.Ready() {
+		return nil, nil
+	}
+	agenda := !s.st.PublicAgendaOff(ctx)
+	rows, err := s.st.PublicCardLive(ctx, owner, agenda)
+	if err != nil {
+		return nil, nil
+	}
+	card := s.st.CardWatchKey(ctx, owner)
+	for _, r := range rows {
+		row := projectLive(r)
+		switch {
+		case row.Event != 0:
+			row.Link = s.st.NightWatchKey(ctx, row.Event)
+		case !row.Replay:
+			row.Link = card
+		}
+		if !row.Replay {
+			now = append(now, row)
+			continue
+		}
+		if row.Date != "" {
+			row.Date = nlDate(row.Date)
+		}
+		// One button per night: its watch link shows the newest replay.
+		if !slices.ContainsFunc(replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+			replays = append(replays, row)
+		}
+	}
+	if agenda {
+		for _, row := range s.watchPlans(ctx, store.SceneLiveScope{Hosted: owner}, 0) {
+			if row.Band == 0 && row.Host == owner && row.Link != "" {
+				if row.Date != "" {
+					row.Short, row.Date = nlShortDate(row.Date), nlDate(row.Date)
+				}
+				now = append(now, row)
+			}
+		}
+	}
+	return now, replays
+}
+
 func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTarget, bool) {
 	if len(parts) == 2 {
 		owner, card, _, ok := s.publicMusician(ctx, parts[1])
@@ -300,13 +357,15 @@ h1 a{text-decoration:none}header img{border-radius:50%;width:116px;height:116px;
 article{border-top:1px solid var(--line);padding:16px 0}article p,header p{white-space:pre-wrap}
 .track{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center}
 .track div{margin:0}.track audio{grid-column:1/-1}
+.live{display:flex;flex-wrap:wrap;gap:10px}.live .btn{max-width:100%}.live .ds{display:none}.live .dl{display:block}
 footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);padding-top:16px;grid-column:1/-1}
-@media(max-width:680px){main{grid-template-columns:1fr}}
+@media(max-width:680px){main{grid-template-columns:1fr}.live .ds{display:inline}.live .dl{display:none}}
 </style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
-{{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}</header>
-<div>{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
+{{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}
+{{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>Komende stream{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}Nu live kijken{{end}}</a>{{end}}</nav>{{end}}</header>
+<div>{{if .Replays}}<section id="eerderlive"><h2>Eerder live</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">Terugkijken{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
 {{if .Posts}}<section><h2>Berichten</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">Luister naar {{.Title}}</a></p>{{end}}

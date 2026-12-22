@@ -1265,7 +1265,17 @@ fixed the first time. It shows the card's name, instruments, region and genres, 
 public releases (eigen werk only) and public posts, `feed.rss`, and a *Muzikant? Log in* link. It
 never shows the availability text, the photo unless *Foto op de openbare pagina* is ticked
 (separate from *Foto tonen*), or a band unless the band was ticked on the card and its own public
-page is on (then it links there). `noindex, nofollow` until *vindbaar voor zoekmachines*. Off
+page is on (then it links there). The musician's own public streams show there too (P0-35):
+*Nu live kijken* under the card's one watch link while an Openbaar home stream runs, *Komende
+stream* for a public night the musician hosts without a band (its own watch link), and *Eerder
+live* with *Terugkijken · {day}* per public replay. Each entry is derived on every request from
+the same audience-checked rows as the band page and the agenda; nothing is kept up by hand, so an
+ended stream, a withdrawn replay or an expired term simply drops off. A band's night stays on the
+band's page and never on a member's. With the page on, the card's watch link and its preview carry
+the card's name; without it, only an Openbaar stream and its public replay carry it (the musician
+chose Openbaar for that stream; the name only, nothing else from the card), and the idle link names
+nobody. On a phone *Komende stream* reads a short day on one line (*di 22 dec · 20:00*), on a wide
+screen the full date. `noindex, nofollow` until *vindbaar voor zoekmachines*. Off
 with `-public-pages=false` or `akkoord admin set musician_pages off` (404; the switch refuses
 with 403 `{refused: server}`). Deleting the account or switching the card off takes the page down
 at once.

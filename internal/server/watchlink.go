@@ -136,7 +136,9 @@ func (s *server) resolveWatch(r *http.Request, l store.WatchLink) (watchResolved
 		return v, false
 	}
 	v.Host, v.State = l.Account, watchIdle
-	if p := s.st.CardPage(ctx, l.Account); p.On && s.st.CardChannelVisible(ctx, 0, l.Account) || acct != 0 && s.st.CardChannelVisible(ctx, acct, l.Account) {
+	// Before going live the preview names the musician as their public
+	// page does (P0-35); signed in, whoever may see the card reads its name.
+	if v.Title = s.publicCardName(ctx, l.Account); v.Title == "" && acct != 0 && s.st.CardChannelVisible(ctx, acct, l.Account) {
 		v.Title = card.Name
 	}
 	return v, true

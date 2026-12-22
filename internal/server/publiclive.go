@@ -20,6 +20,7 @@ type publicLiveRow struct {
 	Host          int64  `json:"-"`
 	Scheduled     int64  `json:"-"`
 	Start         string `json:"-"`
+	Short         string `json:"-"` // a short day for a phone button ("di 22 dec")
 	Part          string `json:"-"`
 	Stopped       int64  `json:"stopped,omitempty"`
 	Started       int64  `json:"started,omitempty"`
@@ -102,6 +103,7 @@ func (s *server) publicLiveRows(ctx context.Context, workspace, event int64) []p
 	}
 	out := make([]publicLiveRow, 0, len(rows))
 	for _, r := range rows {
+		s.nameHomeStream(ctx, &r)
 		row := projectLive(r)
 		if row.Event != 0 {
 			row.Link = s.st.NightWatchKey(ctx, row.Event)
@@ -118,6 +120,29 @@ func (r publicLiveRow) Href() string {
 		return "/kijken/" + r.Link
 	}
 	return "/kijken/" + r.Key
+}
+
+// nameHomeStream: a public home stream carries the musician's card name.
+// A stream that is in these rows is Openbaar by the musician's own choice,
+// so it (and its public replay) carries the card's name even without a
+// public page; nothing else from the card (P0-35).
+func (s *server) nameHomeStream(ctx context.Context, v *store.PublicLive) {
+	if v.Event != 0 || v.Workspace != 0 || v.Media != 0 || v.Owner == 0 || !s.st.CardChannelVisible(ctx, 0, v.Owner) {
+		return
+	}
+	if c, err := s.st.Card(ctx, v.Owner); err == nil && c.On && c.Name != "" {
+		v.Title = c.Name
+	}
+}
+
+// publicCardName: the name on the account's public musician page, or "".
+func (s *server) publicCardName(ctx context.Context, acct int64) string {
+	if p := s.st.CardPage(ctx, acct); p.On && p.Slug != "" {
+		if owner, card, _, ok := s.publicMusician(ctx, p.Slug); ok && owner == acct {
+			return card.Name
+		}
+	}
+	return ""
 }
 
 func projectLive(v store.PublicLive) publicLiveRow {
@@ -184,6 +209,7 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 		return zero, c, false
 	}
 	v := rows[0]
+	s.nameHomeStream(ctx, &v)
 	if v.Media != 0 {
 		if acct != 0 && (s.st.ReleaseBlocked(ctx, v.Workspace, acct) || s.st.BlockedBy(ctx, v.Owner, acct) || s.st.BlockedBy(ctx, acct, v.Owner) || s.st.BlockedBy(ctx, v.Uploader, acct) || s.st.BlockedBy(ctx, acct, v.Uploader)) {
 			return zero, c, false

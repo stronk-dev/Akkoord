@@ -586,6 +586,47 @@ try {
     check(/Wolvenband · Afgelopen/.test(await ogTitle()), 'the Afgelopen preview names the band and the state', await ogTitle());
     await inApp('the Afgelopen page says it is over and links the band page', `return document.querySelector('.tag')?.textContent==='Afgelopen'&&!!document.querySelector('a[data-page][href="/p/${slug}"]')?.offsetWidth`);
   }
+  // E28: a public Muzikantkaart's one watch link names the musician in its
+  // preview before going live, while live and after; a fan in a chat app
+  // opens it in the in-app browser. The card name is public on her page.
+  check((await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Merel Avond', instruments: ['zang'], region: 'utrecht' })).status === 200 &&
+    (await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: true })).status === 200, 'a Muzikantkaart with a public page');
+  const cardLink = (await call(A, 'GET', '/api/live/options')).j?.watch;
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(cardLink || ''), 'the card has its one watch link', cardLink);
+  if (cardLink) {
+    const cardTitle = async () => metaTags((await fetchAs(BASE, cardLink, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
+    await previews('the card watch link before going live', cardLink);
+    check(await cardTitle() === 'Merel Avond · Nu niet live', 'before going live the preview names the musician', await cardTitle());
+    const home = (await call(A, 'POST', '/api/live/streams', { audience: 'public', rights: true, chat: true, record: false })).j;
+    check(await A.until(`return (await (await fetch('/api/live/streams/${home?.id}')).json()).state==='live'`, 25000), 'the home stream is live, Openbaar');
+    await previews('the card watch link while live', cardLink);
+    check(await cardTitle() === 'Merel Avond · Nu live', 'the Nu live preview names the musician', await cardTitle());
+    for (const [app, ua] of Object.entries(IN_APP)) {
+      const V = await newPage(BASE);
+      await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+      await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
+      await V.size(390, 844);
+      await plain(V, BASE + cardLink);
+      check(await V.until(`return !!document.querySelector('#watch')?.offsetWidth&&document.querySelector('h1')?.textContent.includes('Merel Avond')`, 8000), `${app}: the card link plays under the musician's name`, await V.ev(`return document.body.innerText.slice(0,300)`));
+      check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the card stream page fits the phone`);
+    }
+    check((await call(A, 'POST', `/api/live/streams/${home?.id}/stop`, {})).status === 200, 'the musician stops');
+    check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link turns back to Nu niet live');
+    check(await cardTitle() === 'Merel Avond · Nu niet live', 'after the stream the preview still names the musician', await cardTitle());
+    // Without a public page, an Openbaar stream still names the musician in
+    // the preview while it runs (her choice for that stream), the name only.
+    check((await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: false })).status === 200, 'the public musician page off');
+    check(!(await cardTitle()).includes('Merel'), 'without a public page the idle preview names nobody', await cardTitle());
+    const open = (await call(A, 'POST', '/api/live/streams', { audience: 'public', rights: true, chat: true, record: false })).j;
+    check(await A.until(`return (await (await fetch('/api/live/streams/${open?.id}')).json()).state==='live'`, 25000), 'Openbaar again, without a public page');
+    await previews('the card watch link live without a public page', cardLink);
+    check(await cardTitle() === 'Merel Avond · Nu live', 'an Openbaar stream names the musician without a public page', await cardTitle());
+    const page = (await fetchAs(BASE, cardLink, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text;
+    check(!page.includes('/muzikant/') && !/utrecht/i.test(page), 'the preview carries the name only, nothing else from the card');
+    check((await call(A, 'POST', `/api/live/streams/${open?.id}/stop`, {})).status === 200, 'the musician stops again');
+    check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link is idle again');
+    check(!(await cardTitle()).includes('Merel'), 'after the stream, without a public page, the preview names nobody', await cardTitle());
+  }
   // ---------- 7. the outer ring from the outsider's first tap (O09) ----------
   // The artefacts behind reach's crew-link, org-geen-bemiddelaar, fam-kijken and docent-binnen.
   // crew-link: a friend at the door gets the task's link in WhatsApp (E15's one gig link).
