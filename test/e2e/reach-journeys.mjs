@@ -1054,6 +1054,12 @@ export const JOURNEYS = c => {
     // I20 F10: the chapter list stays in Ik's footer (Hulp, F18, opens the same list).
     J('lid-rondleiding', 'lid', 'rare', 'phone', 'Open the tour later: the chapter list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Rondleiding starten',
       steps: [...ik, tap('#ikTour')], goal: '#tourBook [data-chapter=akkoord]' }),
+    // I20 F15: the role chapters. A stand-in finds Invallen first in Voor jou; a quiet
+    // member finds Het hoognodige under Per rol.
+    J('inv-rondleiding', 'invaller', 'once', 'phone', 'The tour for a stand-in: my leerlijst, the gig, their version, the night', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Rondleiding starten → Voor jou → Invallen',
+      steps: [...ik, tap('#ikTour')], goal: '#tourBook [data-list=voor-jou] [data-chapter=invallen]' }),
+    J('stil-hoognodige', 'lid', 'rare', 'phone', 'Only the essentials: say if I come, the set on paper, the dates in my own calendar', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Ik → Rondleiding starten → Per rol → Het hoognodige',
+      steps: [...ik, tap('#ikTour'), tap({ t: 'Per rol', in: '#tourBook', sel: 'summary' })], goal: '#tourBook [data-chapter=hoognodige]' }),
     J('lid-report', 'lid', 'rare', 'desk', 'Report a problem to the admin', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Probleem melden', act: true,
       steps: [...who], goal: { t: 'Probleem melden', in: '.pop', sel: '[role=menuitem],button' } }),
     // A musician without a band chooses the public space and its introduction topic before writing. Entering Scene alone must not put them straight into a public composer.

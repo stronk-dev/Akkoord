@@ -193,9 +193,26 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
   const jamItem = { ...ex, vb: 'vb-jam-row', id: EX.jam, rev: 1, scene_rev: 1, band: 0, band_name: w('tourmock.host'), day: d.friday, part: 'avond', start: '20:00', plan_kind: 'jam',
     state: 'bevestigd', visibility: 'scene', effective: 'scene', kind: 'jam', region: '', blurb: jam.title, venue: w('tourmock.venue'), approval: false, guest_cap: 0, play_cap: 7,
     rules: '', share_lyrics: false, votes_locked: false, level: '', followed: false, faces: jam.people.slice(0, 3).map(p => ({ name: p.name })) };
+  // The same jam as its own page, seen by its host (scene.ts Page, acting): Openbaar and
+  // Delen, the sign-ups, the pool, the night list and Nog eens spelen? (chapter 18, F15).
+  const signups = jam.people.map((p, i) => ({ id: EX.jam + 10 + i, member: 0, name: p.name, band: '', category: 'meespelen', instrument: p.instrument, status: 'going', show_name: true }));
+  const poolSongs = [[EX.kortjakje, 'Kortjakje', 'C'], [EX.susanna, 'Oh Susanna', 'G'], [EX.zomerregen, SONGS[0].title, 'Am']] as const;
+  const slot = (inst: string, i: number) => ({ instrument: inst, player: 0, name: jam.people[i].name });
+  const jamPage = { ...ex, vb: 'vb-jam-page', host: true, acting: true, followed: false, public_agenda: true, can_play: false,
+    profile: { name: w('tourmock.host'), band: '', tier: 'geen' },
+    event: { ...jamItem, band: 0, band_name: w('tourmock.host'), visibility: 'hub', effective: 'hub', public: true, venue: w('tourmock.venueName'), city: w('tourmock.city'),
+      address: '', level: 'all', blurb: w('tourmock.jamBlurb') },
+    people: jam.people.map(p => ({ name: p.name, band: '', category: 'meespelen', instrument: p.instrument })),
+    rsvps: signups,
+    instruments: ['gitaar', 'bas', 'drums', 'zang', 'toetsen'].map(i => ({ instrument: i, cap: 0, full: false })),
+    pool: poolSongs.map(([id, title, key], i) => ({ id: EX.jam + 20 + i, title, key, band: '', from_host: true, has_song: false, added: true, original: false, votes: 3 - i, mine: false })),
+    lineup: [[0, 2, 3, 4], [1, 2, 3, 5], [0, 2, 3, 6]].map((who, r) => ({ song: poolSongs[r][0], title: poolSongs[r][1], votes: 3 - r,
+      slots: who.map(i => slot(jam.people[i].instrument, i)) })),
+    takes: [], walkins: [],
+    samen: { open: true, closes: d.friday, people: [0, 2].map(i => ({ member: EX.jam + 30 + i, name: jam.people[i].name, band: '', instrument: jam.people[i].instrument, ticked: false, mutual: false })) } };
   const card = { ...ex, vb: 'vb-card', instruments: [w('tourmock.partGuitar'), w('tourmock.partVocals')], city: w('tourmock.city'), seeking: w('tourmock.seekingBand') };
 
-  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
+  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, jamPage, card,
     work: [{ ...ex, vb: 'vb-work-nachtbus', id: EX.work + 1, song: EX.nachtbus, section: w('tourmock.chorus'), note: '', pos: 1, created: at },
       { ...ex, vb: 'vb-work-fietsen', id: EX.work + 2, song: EX.fietsen, section: w('tourmock.bridge'), note: w('tourmock.slower'), pos: 2, created: at },
       { ...ex, vb: 'vb-work-zomerregen', id: EX.work + 3, song: EX.zomerregen, section: '', note: '', pos: 3, created: at }] };

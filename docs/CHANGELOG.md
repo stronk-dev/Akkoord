@@ -7,7 +7,7 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
-  shown, done_at) and `help_seen` (account, place), provisionally 0241; `GET /api/me/tour` (progress,
+  shown, done_at) and `help_seen` (account, place), provisionally 0236 (renumber after master at integration); `GET /api/me/tour` (progress,
   the paused step and the chapters for the person's role in order) and `PUT /api/me/tour`
   (`{chapter, step, shown}` to pause, `{chapter, done}`, `{help}`). Both tables are in
   *Mijn gegevens downloaden* as `rondleiding.json` and go with the account. The per-device
@@ -16,6 +16,7 @@ What bands see in the app is not listed here.
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
 - This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
+- Tour chapters per role (I20 F15): Invallen, Het hoognodige, Aanhang, Een avond organiseren, Zonder band and Een server beheren, in each role's order. `GET /api/me/tour` and `PUT /api/me/tour` are now open to every tier and to accounts without a band; `GET /api/me/tour?place=scene` puts Een avond organiseren first for someone without a band, and the answer carries `host_event` (the account's next evening of its own, not cancelled) so that chapter shows it instead of the example. Starting Het hoognodige alone makes it the whole Voor jou list (derived from progress, no stored choice). No migration. Browser test `rondleidingrollen`; reach journeys `inv-rondleiding` and `stil-hoognodige`.
 - Tour examples (I20, F11): `web/src/app/tourmock.ts` fills empty places with *Voorbeeld* examples only while a tour chapter runs and refuses every write in the page meanwhile; no migration, route or flag. The bundler (`internal/webbuild`) now loads `.txt` song files as text, keeping only their sections. Browser test `rondleidingvoorbeeld`.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's

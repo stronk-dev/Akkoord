@@ -17,7 +17,7 @@ import './tour/index.ts';
 
 type Route = (active?: () => boolean) => Promise<void>;
 interface Progress { chapter: string; step?: number; done_at?: number }
-interface TourState { chapters: Progress[]; resume: { chapter: string; step: number; shown: number } | null; help_seen: string[]; for_you: string[] }
+interface TourState { chapters: Progress[]; resume: { chapter: string; step: number; shown: number } | null; help_seen: string[]; for_you: string[]; host_event?: number }
 
 let routeFn: Route = async () => {};
 let state: TourState | null = null;
@@ -32,7 +32,8 @@ const PUT = (body: object, keepalive = false) => fetch('/api/me/tour', { method:
 
 async function load(): Promise<TourState> {
   try {
-    const r = await fetch('/api/me/tour', { credentials: 'same-origin' });
+    // Opened in Scene without a band: Een avond organiseren comes first (§4.11).
+    const r = await fetch('/api/me/tour' + (here().startsWith('/scene') ? '?place=scene' : ''), { credentials: 'same-origin' });
     if (r.ok) state = await r.json();
   } catch { /* offline: what we had */ }
   return state ?? empty();
@@ -52,7 +53,9 @@ function role(): Role {
   if (tier === 'lid' || tier === 'invaller' || tier === 'aanhang') return tier;
   return app.me?.admin ? 'beheerder' : 'geen';
 }
-const mine = () => chapters().filter(c => c.chapter.roles.includes(role()));
+/** The chapters this person may open: those of their role, and a server's
+ *  chapter for an admin who also plays in a band (F15). */
+const mine = () => chapters().filter(c => c.chapter.roles.includes(role()) || !!app.me?.admin && c.chapter.roles.includes('beheerder'));
 const eligible = () => !!app.me && mine().length > 0;
 
 /** The Begin hier tile's button (today.ts). */
@@ -394,6 +397,8 @@ export async function startTour(id: string, from = 0, opener: HTMLElement | null
   run = { ch, member: owner(), opener: opener ?? prev?.opener ?? null, present: ch.steps.map(() => true), i: from, tried: false, busy: false,
     leaving: '', next: '', root, card, ring: 0, timers: [], poll: 0, inerted: prev?.inerted ?? [], described: null };
   root.dataset.chapter = id;
+  // Het hoognodige: large letters, a thick edge, one button per step (F15).
+  root.classList.toggle('simple', !!ch.simple);
   delete root.dataset.ready;
   if (!root.isConnected) document.body.append(root);
   inert(true);

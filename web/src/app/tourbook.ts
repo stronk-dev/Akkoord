@@ -40,7 +40,9 @@ export interface Step {
 /** Nu echt: the real action that ends the chapter (§2.2), without examples. */
 export interface RealAction { label: string /* nl.json key of the action; the card puts tour.cardReal around it */; run: () => void | Promise<void>; skipIf?: () => boolean }
 
-export interface Chapter { id: string; /** nl.json key of its name */ name: string; steps: Step[]; mock?: MockNeed[]; roles: Role[]; end?: RealAction }
+export interface Chapter { id: string; /** nl.json key of its name */ name: string; steps: Step[]; mock?: MockNeed[]; roles: Role[]; end?: RealAction;
+  /** Het hoognodige (§3 ch. 16): letters of at least 18 px, a thick edge instead of the ring, one button per step. */
+  simple?: boolean }
 
 /** All chapters in the book order (design §3): id, number, domain and icon.
  *  The name is the chapter's own key (Chapter.name). Only registered chapters

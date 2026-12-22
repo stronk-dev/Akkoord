@@ -1209,6 +1209,12 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #appTour .tcFoot [data-next]{margin-left:auto}
 #appTour [data-later]{border:0;background:transparent;text-decoration:underline;color:var(--ink);padding:0 4px;margin-right:-4px}
 #appTour[data-looking] .tcFoot{visibility:hidden}
+/* Het hoognodige (I20 F15, §3 ch. 16): large letters, a thick edge instead of the ring, one button per step. */
+#appTour.simple .tourCard,#appTour.simple p,#appTour.simple #tourCount,#appTour.simple .tsText,#appTour.simple button{font-size:19px}
+#appTour.simple h2{font-size:24px}
+#appTour.simple [data-prev],#appTour.simple [data-later],#appTour.simple [data-nextch]{display:none!important}
+#appTour.simple .tourRing{border-width:8px;border-radius:6px;box-shadow:0 0 0 2px #fff;transition:none}
+#appTour.simple .tcFoot [data-next],#appTour.simple .tcEnd button{flex:1;min-height:56px}
 @media(min-width:701px){
   #appTour .tourStrip{position:absolute;inset:var(--safe-y) var(--safe-r) auto var(--safe-l);display:flex;align-items:center;gap:12px;box-sizing:border-box;height:48px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);pointer-events:auto;font-size:14px;font-weight:600}
   #appTour.stripLow .tourStrip{inset:auto var(--safe-r) var(--safe-end) var(--safe-l);border-bottom:0;border-top:1px solid var(--line)}

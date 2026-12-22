@@ -18,6 +18,7 @@ import { app, here, on, owner } from './core.ts';
 import { t, locale } from './i18n.ts';
 import { buildMock, EX, EX_BASE, isExampleId, MOCK_NEEDS, type MockNeed, type MockSet } from './tourmockdata.ts';
 import { SONG_TEXTS } from './tourmocksongs.ts';
+import { hooks } from './tourbook.ts';
 
 export type { MockNeed };
 export { MOCK_NEEDS };
@@ -171,6 +172,8 @@ function local(path: string, q: URLSearchParams): Response {
   if (path === `/api/setlists/${EX.set}`) return json(m.set);
   if ((r = /^\/api\/planner\/events\/(\d+)$/.exec(path))) { const e = [m.rehearsal, m.gig].find(x => x.id === +r![1]); if (e) return json(e) }
   if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake].find(y => y.id === +r![1]); if (x) return json(x) }
+  // The example evening's own page (chapter 18): its host's view, answered here.
+  if (path === `/api/scene/events/${EX.jam}`) return json(m.jamPage);
   if (path === `/api/convs/${EX.topic}` || path === `/api/threads/${EX.topic}`) return json({ thread: m.topic, conv: m.topic, messages: [], more: false });
   // Anything else about an example: nothing to show, and nothing was asked of the server.
   return json({ error: t('tourmock.blocked'), example: true }, 404);
@@ -321,6 +324,9 @@ function css() {
 export function initTourMock(route: () => Promise<void> | void) {
   redraw = route;
   install();
+  // The engine (tour.ts): a chapter's examples begin with it and end with it, however it stops.
+  hooks.begin.push(c => { if (c.mock?.length) startExamples(c.mock) });
+  hooks.end.push(c => { if (c.mock?.length) void endExamples() });
   // Signed out or another member in this tab: the examples go at once.
   on('me', () => { if (examplesOn() && (!app.me || owner() !== who)) void endExamples() });
   addEventListener('pagehide', () => endQuiet());
