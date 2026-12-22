@@ -112,10 +112,6 @@ var personalRoutes = []string{
 	"POST /api/band/leave",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
-	// E-mail (mail_http.go): the account's own address, its confirmation link
-	// and mail choices, in every tier: the way back in and the security
-	// notices need a confirmed address (DESIGN §10.15).
-	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -135,8 +131,9 @@ var homeRoutes = []string{
 	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
 	"POST /api/live/streams/{id}/ingest", "POST /api/live/streams/{id}/moments", "POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
 	"GET /api/me/videos/{id}/public", "DELETE /api/live/streams/{id}/replay",
-	// Terugkijken (livereplay.go): each handler checks the stream's audience as the person.
-	"GET /api/live/events/{id}/replays", "GET /api/live/streams/{id}/archive", "GET /api/live/streams/{id}/archive/file", "PUT /api/live/streams/{id}/archive",
+	// Camera links (camera.go): the organiser of a scene evening hands the camera to a helper.
+	"GET /api/live/events/{id}/cameras", "POST /api/live/events/{id}/cameras", "DELETE /api/live/events/{id}/cameras/{cam}",
+	"POST /api/live/events/{id}/cameras/{cam}/device", "POST /api/live/streams/{id}/hint",
 	"GET /api/me/videos/{id}/clips", "POST /api/me/videos/{id}/clips",
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
@@ -184,9 +181,8 @@ var homeRoutes = []string{
 	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
 	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
 	// Gesprekken (gesprekken.go): the list, and a conversation or message
-	// only of the account's own Gesprek (homeConv). The counts behind their
-	// dots, as the person: no band, so no band channel, topic or song counts.
-	"GET /api/gesprekken", "GET /api/convs/counts",
+	// only of the account's own Gesprek (homeConv).
+	"GET /api/gesprekken",
 	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
 	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
 	// Releases (releases.go): a band's releases and a release page, as the
