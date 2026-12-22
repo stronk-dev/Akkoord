@@ -168,7 +168,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
  album AS (
    SELECT m.day,coalesce(x.part,m.part) part,coalesce(x.ev,m.event_id) ev,sum(m.kind='photo') photos,sum(m.kind='video') videos
    FROM media m LEFT JOIN matched x ON m.event_id=0 AND x.day=m.day AND x.raw=m.part
-   WHERE m.workspace_id=?1 AND (m.uploader_id=?2 OR (m.shared_at>0 AND m.state='ready' AND m.warn=''))
+   WHERE m.workspace_id=?1 AND m.day!='' AND (m.uploader_id=?2 OR (m.shared_at>0 AND m.state='ready' AND m.warn=''))
    GROUP BY 1,2,3
  ),
  nights AS (

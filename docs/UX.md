@@ -227,7 +227,7 @@ moderators (R17), musicians across bands (R10, R6).
 
 **Measured by.**
 
-- **3.1 Kletsen** · `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-channel-rename`, `lid-announce`
+- **3.1 Kletsen** · `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-channel-rename`, `lid-announce`, `lid-foto-in-gesprek`
 - **3.2 Bespreken** · `lid-topic`, `lid-change-deadline`, `lid-wat-is-open`, `lid-vote`
 - **3.3 Bijblijven** · `lid-first`, `lid-waits`, `lid-missed`, `lid-missed-topic`, `lid-missed-take`,
   `lid-gone`, `lid-inbox`, `lid-search`, `lid-search-phone`, `lid-mute-channel`, `lid-scene-open`, `nob-voorjou`,
@@ -3599,6 +3599,7 @@ chrome stays line icons; emoji are only what members type or react with.
 | Link unfurls / embeds | yes | yes | yes | yes | onebox | yes | cards (live, privacy-checked), via *Delen…* or a pasted app link |
 | Replies | threads (side panel) | inline quote-reply + threads | inline quote-reply | inline quote-reply + threads | flat topic, "in reply to" | nested one level | inline quote-reply; a subject is its own conversation |
 | Phone: list → conversation, composer above the keyboard | yes | yes | yes | yes | yes | yes | yes |
+| Photos, files, voice messages | yes | yes | yes (hold to record) | yes | uploads | uploads | photo/video and file buttons and a microphone in a band's own conversations; tap to record, tap to stop or send |
 
 **One reply model: inline quote-replies, a subject is its own topic.**
 Overleg is small and chat-like (a band, maybe two), and everything that is a
@@ -3614,6 +3615,24 @@ means *Onderwerp* (a new topic conversation). The data model stays one level
 under the waveform is the recording's conversation; an answer to a timed
 comment hangs under it there (an annotation, like a comment on a document),
 and the same messages show as quote-replies anywhere they appear as chat.
+
+**Attachments (J08).** The moment: after the rehearsal, case closed, a
+phone in one hand, a member wants the band to have the photo of the
+whiteboard and a 30-second voice note of the riff without opening the group
+app. In a band's own conversation (a channel, a private one, a thread at a
+song, a date, a set or a take) the composer has *Foto of video toevoegen*
+(the phone offers camera or gallery), *Bestand toevoegen* and a microphone.
+Picked files show as chips above the composer (remove with ×); a voice
+message is tap to record, then *Stoppen* (listen, then send with the text) or
+*Versturen*. Paste and drag also add files. Up to ten per message. Sending
+draws my bubble at once with its progress; without a connection it says
+*Wacht op verbinding* and goes by itself once online, also after a reload
+(the outbox on this device). The others see photos as a grid (tap: the
+album's viewer), a voice message as a player with its length, a file as a
+row with name and size that downloads. Not in a 1-on-1, a space, a plein or
+a channel post: their readers are outside the band. Aanhang read what is
+posted for them and send none. Who keeps it up: nobody has to; an
+attachment lives as long as its message, an unsent upload goes after a week.
 
 **Keyboard.** In the composer: Enter, Shift+Enter, ↑ (edit last), Esc,
 Ctrl/⌘+B/I/E/K, Ctrl/⌘+Shift+X; Tab moves to the toolbar. The message list

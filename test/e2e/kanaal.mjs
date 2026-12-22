@@ -137,6 +137,9 @@ try {
   check(await O.until(`return document.getElementById('knClosed')&&!document.getElementById('knReplyForm')`, 8000), 'another band can no longer reply');
   const refused = await O.ev(req('POST', `/api/convs/${post}/messages`, { text: 'toch nog even' }));
   check(refused.status === 403 && refused.j?.replies_off, 'and the server refuses it', refused);
+  // J08: a band's channel post is read outside the band: no attachments there.
+  const noAttach = await A.ev(req('POST', `/api/convs/${post}/attachments`, { name: 'x.jpg', size: 10, client_key: 'k1' }));
+  check(noAttach.status === 400 || noAttach.status === 404, 'no photo or file on a channel post', noAttach);
   await A.send('Page.bringToFront');
   await A.go('/scene/bands/1');
   await A.until(`return document.querySelector('#knLog summary')`, 8000);

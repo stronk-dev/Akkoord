@@ -1,3 +1,4 @@
+import { lastAttachText } from './convattach.ts';
 import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
@@ -312,7 +313,7 @@ async function showInbox(main: HTMLElement) {
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
         audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
-        by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
+        by:c.last_by, who:c.last_member, body:c.last_body || lastAttachText(c.last_attach), icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
       ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
       // Keep general discussion links, but don't repeat the same post as a plein preview.
@@ -321,7 +322,7 @@ async function showInbox(main: HTMLElement) {
         group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
         audience:[t.decision?decisionLabel(t):uiText('rail.band'),t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
-        by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
+        by:t.last_by, who:t.last_member, body:t.last_body || lastAttachText(t.last_attach), icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
     const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];

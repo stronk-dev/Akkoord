@@ -85,6 +85,35 @@ const CSS = `
 .cvac button.on{background:var(--bg);color:var(--ink);border-color:var(--sup);outline:1px solid var(--sup)}
 .cvac .e{font-size:17px}
 .cvctx{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cvatt{display:grid;gap:6px;margin-top:4px;max-width:460px}
+.cvatt-g{display:grid;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cvatt-g.n1{grid-template-columns:minmax(0,1fr);max-width:320px}
+.cvatt-t{position:relative;display:grid;place-items:center;aspect-ratio:4/3;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);min-height:44px;cursor:zoom-in}
+.cvatt-t img{width:100%;height:100%;object-fit:cover;display:block}
+.cvatt-t.wait{cursor:default;gap:4px;color:var(--mut);align-content:center}
+.cvatt-play{position:absolute;inset:auto;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:rgb(0 0 0 / .55);color:#fff}
+.cvvoice{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:22px;padding:4px 10px 4px 12px;background:var(--card);min-width:0}
+.cvvoice audio{flex:1;min-width:0;height:36px}
+.cvvoice .small{font-variant-numeric:tabular-nums;color:var(--mut)}
+.cvfile{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);color:inherit;text-decoration:none;min-height:44px;min-width:0}
+.cvfile:hover{border-color:var(--sup)}
+.cvfile .cvfn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.cvfile .small{color:var(--mut);white-space:nowrap}
+.cvchip.cvpick img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex:none}
+.cvchip.cvpick audio{height:30px;max-width:180px}
+.cvchip.cvrec{border-color:#e03131;padding:2px 4px 2px 10px;flex-wrap:wrap}
+.cvchip.cvrec>span{white-space:normal}
+.cvrecdot{width:10px;height:10px;border-radius:50%;background:#e03131;animation:cvrec 1s steps(2) infinite}
+@keyframes cvrec{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.cvrecdot{animation:none}}
+.cvrect{font-variant-numeric:tabular-nums}
+.cvf.drop .cvbox{box-shadow:0 0 0 2px var(--sup)}
+.cvmic{flex:none;align-self:end;min-width:40px;min-height:40px}
+.cvout{opacity:.92}
+.cvout-l{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 0}
+.cvout-b{display:inline-block;width:120px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.cvout-b i{display:block;height:100%;background:var(--sup)}
+.cvout.failed .cvout-e{color:#e03131}
 .cvchip{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 9px;max-width:100%}
 .cvchip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cvchip button.lnk{display:grid;place-items:center;flex:none;min-width:32px;min-height:32px;padding:0;font-size:18px;border-radius:50%}

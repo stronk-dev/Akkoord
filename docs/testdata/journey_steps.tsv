@@ -14,7 +14,7 @@
 2.7	Terugkijken	lid-stats lid-kroniek
 2.8	Bijhouden	leider-name leider-plan leider-export
 2.9	Wisselen en stoppen	leider-remove lid-leave inv-leave leider-rest leider-handover leider-end leider-wake nabestaand-first
-3.1	Kletsen	lid-chat lid-chat-news aan-chat lid-channel-rename lid-announce
+3.1	Kletsen	lid-chat lid-chat-news aan-chat lid-channel-rename lid-announce lid-foto-in-gesprek
 3.2	Bespreken	lid-topic lid-change-deadline lid-wat-is-open lid-vote
 3.3	Bijblijven	lid-first lid-waits lid-missed lid-missed-topic lid-missed-take lid-gone lid-inbox lid-search lid-search-phone lid-mute-channel lid-scene-open nob-voorjou inv-voorjou leider-voorjou nob-day1 lid-prikbord-replies lid-notice-on-song
 3.4	Eén op één	lid-dm lid-ask-bandmate inv-dm-notice

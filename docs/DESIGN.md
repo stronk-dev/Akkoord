@@ -2128,6 +2128,28 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   uploader or a helper, and a stored card of one renders as gone for everyone;
   a published take as itself (no chapter card of a take); chapters of a
   recording shared with the band as a whole.
+- **Attachments** (J08; migration 0230). A photo, video, voice
+  message or file sent with a message is a `media` row of the band with
+  `conversation_id` (and `message_id` once sent), uploaded with the media
+  chunk protocol after `POST /api/convs/{id}/attachments {name, size, type,
+  voice?, duration?, client_key}`, then named in `POST …/messages
+  {attachments: [ids]}` (≤ 10; text optional). Photos and videos take the
+  album's ingest: location removed on the app host first (§9b, `mclean`),
+  then placed like any media original. A voice message is the browser's
+  recording (WebM/Opus, MP4/AAC with its metadata boxes blanked, Ogg). A file
+  is any other document (≤ 100 MB), always served as a download and never
+  placed on a machine or bucket (it may hold song text; `store.mediaPlacedSQL`).
+  Only in a band's own conversations (band, internal, aanhang, private and
+  anchored threads); lids and invallers send, aanhang reads. Readers: the
+  uploader until sent; then exactly `CanSeeConversation`, while the message
+  stands (not deleted, not hidden by a moderator, not from someone the
+  viewer blocked; `server.seesAttachment`). Never in an album, the loose
+  videos, the band export or a share; the person's own export lists them in
+  `fotos-en-videos.json` with their conversation and message. A processing
+  update pings only the conversation's readers. Notices, push and mail carry
+  no part of it. Deleting the message or conversation deletes the files; an
+  unsent upload goes after a week. The band media quota counts them.
+  Conversation lists carry `last_attach` (the kind) for the preview line.
 - **Spaces between bands** (`spaces`, `space_bands`, `space_invites`,
   `space_items`). A space has channels like a band. A band joins through an
   invite link (`/ruimte/<token>`, single use, 14 days, stored hashed) that a

@@ -29,7 +29,7 @@ export interface Thread {
   setlist?: number; setlist_name?: string; event?: number; event_day?: string; event_kind?: string; item?: string;
   recording?: number; recording_name?: string; // a take's (or band recording's) comments
   artist?: string; link?: string;
-  created_by: number; creator: string; created_at: number; last_at: number; last_by?: string; last_body?: string;
+  created_by: number; creator: string; created_at: number; last_at: number; last_by?: string; last_body?: string; last_attach?: string;
   messages: number; unread: number;
   closed_at?: number; closer?: string; outcome?: 'applied' | 'closed';
   votes?: Vote[]; members?: number; result?: Result; waiting?: Voter[];
