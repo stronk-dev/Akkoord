@@ -243,6 +243,13 @@ try {
   await landing(L); await settled(L);
   check(await L.until(`${shown('lnd-door-fan')}&&document.querySelector('#lnd-door-fan a#lndFanAgenda')?.getAttribute('href')==='/uitagenda'`) && !(await L.ev(shown('lndFanListen'))) && !(await L.ev(shown('lndListen'))),
     'fan door: Je bent fan, with the Uitagenda; Luisteren only while that page is on', await L.ev(`return document.getElementById('lnd-door-fan')?.outerHTML.slice(0,300)`));
+  // The heading fits a door that needs no account; the line about invitations sits with the account doors only.
+  check(await L.ev(`const h=document.getElementById('lnd-erbij-h')?.textContent,lead=[...document.querySelectorAll('#lnd-erbij .lead')].find(e=>e.textContent.includes('geen open aanmelding')),acc=lead?.closest('[data-doors]'),free=document.getElementById('lnd-door-fan').closest('[data-doors]');return h==='Zo kom je binnen'&&acc?.dataset.doors==='account'&&!!acc.querySelector('#lnd-door-1')&&free?.dataset.doors==='free'&&!free.contains(lead)&&!free.textContent.includes('via iemand')`),
+    'Erbij komen: Zo kom je binnen, the invitation line only over the account doors', await L.ev(`return document.getElementById('lnd-erbij')?.outerHTML.slice(0,600)`));
+  // At 1440 no door sits alone on its row.
+  await L.size(1440, 900);
+  const alone = `const ds=[...document.querySelectorAll('#lnd-erbij .dr')].filter(d=>!d.hidden&&d.getClientRects().length),top=d=>Math.round(d.getBoundingClientRect().top);return ds.filter(d=>!ds.some(o=>o!==d&&Math.abs(top(o)-top(d))<3)).map(d=>d.id)`;
+  check(await L.until(`return (()=>{${alone}})().length===0`), '1440: no door alone on its row', await L.ev(alone));
   // The admin names the place in Beheer → Publiek → Server en steun, and turns Luisteren on.
   await A.go('/beheer?tab=publiek&view=informatie');
   check(await A.until(`return !!document.getElementById('admHouseName')&&!!document.getElementById('admHouseIntro')`), 'Beheer: the place\'s name and intro under Server en steun');
