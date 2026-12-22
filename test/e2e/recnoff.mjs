@@ -35,7 +35,7 @@ try {
   const rec = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
   check(rec && rec.visibility === 'private' && Math.abs(rec.duration - 40) < 0.3, 'uploaded and analysed in the browser, in the own round', rec && { v: rec.visibility, d: rec.duration });
   check(rec && !rec.probed && !rec.proxy && !rec.peak_rate && !(rec.jobs?.length), 'nothing derived on the server', rec && { probed: rec.probed, proxy: rec.proxy, jobs: rec.jobs });
-  check(await A.ev(`return (await fetch('/api/recordings/${id}/peaks')).status`) === 404, 'no server peaks');
+  check(await A.ev(`const r=await fetch('/api/recordings/${id}/peaks');const j=await r.json();return r.status===200&&j.rate===0&&j.levels.length===0`), 'no server peaks: an empty answer, not an error');
   check(await A.ev(`return (await fetch('/api/recordings/${id}/render',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:'{"kind":"short"}'})).status`) === 503, 'server renders refused (503)');
   // keep everything (the analysis may have called this synthetic sound talk)
   await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();await fetch('/api/recordings/${id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},
