@@ -474,6 +474,28 @@ try {
   check(await A.until(`return !!document.querySelector('#prDone [data-id^="-"]')`),'offline completion retained');
   await A.ev(`window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
   check(await A.until(`const items=(await(await fetch('/api/practice')).json()).work.filter(w=>w.note==='Offline oefenen');return items.length===1&&items[0].done>0`),'dependent edits replay in order');
+  // A song deleted while its werklijst edit waited offline (O19): that edit is
+  // dropped, the member is told once, and the edits behind it still replay.
+  const leaving=await A.ev(post('/api/songs',{body:'Title: Verdwijnt\n'}));
+  const staying=await A.ev(post('/api/songs',{body:'Title: Blijft\n'}));
+  await A.go('/oefenen?lijst=1');
+  await A.until(`return !!document.querySelector('#prAddQ')`);
+  await A.ev(`window.workFetch=window.fetch;window.fetch=(url,...args)=>String(url).endsWith('/practice/work/sync')?Promise.reject(new TypeError('offline')):window.workFetch(url,...args)`);
+  await pickAdd(String(leaving.id),'Verdwijnt');
+  await A.type('#prAddNote','Gaat weg');
+  await A.click('#prAddGo');
+  check(await A.until(`return document.querySelector('#prWork [data-id^="-"]')?.textContent.includes('Gaat weg')`),'offline addition of a song that will leave');
+  await pickAdd(String(staying.id),'Blijft');
+  await A.type('#prAddNote','Blijft staan');
+  await A.click('#prAddGo');
+  check(await A.until(`return [...document.querySelectorAll('#prWork [data-id^="-"]')].some(e=>e.textContent.includes('Blijft staan'))`),'a second offline addition queued behind it');
+  check(await A.ev(`const r=await window.workFetch('/api/songs/${leaving.id}',{method:'DELETE',headers:{'X-Akkoord':'1'}});return r.ok`),'the song leaves the band meanwhile');
+  await A.ev(`document.activeElement?.blur();window.fetch=window.workFetch;window.dispatchEvent(new Event('online'))`);
+  check(await A.until(`return /staat niet meer in de band/.test(document.getElementById('toast')?.textContent||'')`),'the member is told the song left the band',
+    await A.ev(`return document.getElementById('toast')?.textContent`));
+  check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work;return w.some(x=>x.note==='Blijft staan'&&x.song===${staying.id})&&!w.some(x=>x.note==='Gaat weg')`),'the edit behind the dropped one still replays');
+  check(await A.until(`return !Object.keys(localStorage).some(k=>k.startsWith('akkoord.work.'))&&!document.querySelector('#prWork [data-id^="-"]')&&!document.querySelector('#prRetry')`),'the queue is empty: nothing retries on the next page',
+    await A.ev(`return Object.keys(localStorage).filter(k=>k.startsWith('akkoord.work.')).map(k=>k+'='+localStorage[k].slice(0,300))`));
   // One list (UX §4ap): the assignment is the band's group of the same list, its tick its own row.
   await A.go('/oefenen?lijst=1');
   check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
