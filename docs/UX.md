@@ -6168,8 +6168,9 @@ itself once something is there, so nobody keeps it up to date.
   proposal form, title focused. An admin reads that they run the server and
   gets *Naar de startset* first.
 - **Luisteren → Nieuw op deze server** with nothing (no genre or kind
-  filter): *Breng iets uit*, to the band page's releases for a lid, to Ik →
-  Opnames for a musician; an aanhang reads the line without an action.
+  filter): *Breng iets uit* opens the Scene header's own *Iets uitbrengen*
+  (the one release door, for a lid the band's, for a musician their own); an
+  aanhang, who has no such door, reads the line without an action.
 - **Uitagenda (in the app)** with nothing at all, or nothing this week: a
   lid of a band gets *Zet een vaste avond op*, which opens tonight's
   planning form in the Agenda, with the next steps (Zichtbaarheid: Scene,

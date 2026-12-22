@@ -362,12 +362,13 @@ export function showListening(main: HTMLElement) {
       <small class="small" role="status" data-travel-status>${offline ? uiText('uiScene.jeBentOfflineHierStaan') : uiText('uiScene.bewaarJeHeleLijstTot')}</small></div>` : '';
     const fan=part==='volg'?page.supporters?.find(s=>s.following):undefined;
     // Nothing new without a genre or kind filter: the first day (P0-44). Whoever may
-    // release gets *Breng iets uit*, for the band or for themselves.
+    // release gets *Breng iets uit*: the Scene header's own *Iets uitbrengen* (one door).
     const first = part === 'nieuw' && !offline && !page.items.length && !filters.genre && !filters.kind;
-    const maker = may('beheer') ? '/band/bandpagina#uitgaven' : owner ? '/ik/opnames#releases' : '';
+    const maker = !!document.querySelector('#vScene .rsSceneHead [data-release-start]');
     body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline,part==='eigen')).join('')}</ul>${page.before ? `<button data-listen-more>${uiText('firstday.more')}</button>` : ''}` : part==='live' ? '' : first
-      ? firstStep('lsFirst', field('region').value === 'overal' ? uiText('firstStep.releasesTitle') : liveText(sections.nieuw[1]), maker ? uiText('firstStep.releasesText') : '', maker ? [{ href: maker, label: uiText('firstStep.release'), icon: 'upload', primary: true }] : [])
+      ? firstStep('lsFirst', field('region').value === 'overal' ? uiText('firstStep.releasesTitle') : liveText(sections.nieuw[1]), maker ? uiText('firstStep.releasesText') : '', maker ? [{ data: 'release', label: uiText('firstStep.release'), icon: 'send', primary: true }] : [])
       : `<p class="small">${offline ? uiText('uiScene.nogGeenMuziekVoorOnderweg') : fan ? esc(liveText('follow.empty',{band:fan.name})) : liveText(sections[part][1])}</p>`);
+    body.querySelector<HTMLElement>('[data-first=release]')?.addEventListener('click', () => document.querySelector<HTMLElement>('#vScene .rsSceneHead [data-release-start]')?.click());
     if (travel) updateTravel(root,page);
     const next = body.querySelector<HTMLButtonElement>('[data-listen-more]');
     if (next) next.onclick = () => { next.disabled = true; void load(part, true) };
