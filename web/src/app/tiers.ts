@@ -425,11 +425,11 @@ async function sayBar3Moved() {
   if (!app.me || settings.bar3 || !['lid', 'invaller'].includes(tier()) || !matchMedia('(max-width:700px)').matches) return;
   await settingsReady(); // on a new device: the account's days first, not this device's empty ones
   if (!app.me || settings.bar3) return;
-  const now = bar3();
-  if (now === settings.bar3Shown) return;
-  const was = settings.bar3Shown || (tier() === 'lid' && SCENE_MEMO.some(k => k in account) ? 'scene' : now);
+  // What the bar showed last: recorded once something was said, else Oefenen, or the Scene for a lid who used it before E51.
+  const now = bar3(), was = settings.bar3Shown || (tier() === 'lid' && SCENE_MEMO.some(k => k in account) ? 'scene' : 'oefenen');
+  if (now === was) return;
   setSetting('bar3Shown', now);
-  if (now !== was) toast(t('rail.autoMoved', { name: t('rail.' + now), other: t('rail.' + was) }), 8000, 'nod');
+  toast(t('rail.autoMoved', { name: t('rail.' + now), other: t('rail.' + was) }), 8000, 'nod');
 }
 
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
