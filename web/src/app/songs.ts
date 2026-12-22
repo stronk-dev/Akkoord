@@ -794,7 +794,9 @@ function drawLayPrefs() {
   bar.dataset.tab = layTab;
   $('pScreenSync').hidden = !app.me || !('stageLayout' in device || 'stageScale' in device);
   for (const pane of bar.querySelectorAll<HTMLElement>('[data-lpane]')) pane.hidden = pane.dataset.lpane !== layTab;
-  if (!$('pPaperRows').firstChild) $('pPaperRows').innerHTML = paperRowsHtml('pLp');
+  // Pen and Voor wie need the signed-in member: draw the rows again once that is known.
+  const rows = $('pPaperRows'), who = `${!!app.me}${full()}`;
+  if (!rows.firstChild || rows.dataset.who !== who) { rows.innerHTML = paperRowsHtml('pLp'); rows.dataset.who = who }
   for (const b of bar.querySelectorAll<HTMLElement>('[data-lt]')) { const on = b.dataset.lt === layTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1 }
   drawPaperRows(bar);
   for (const d of document.querySelectorAll<HTMLElement>('dialog .paperrows')) drawPaperRows(d);
