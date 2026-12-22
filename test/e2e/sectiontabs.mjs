@@ -126,7 +126,7 @@ try {
     else held.push(m.params.requestId);
   };
   listeners.add(hold);
-  await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/planner?from=*' }] });
+  await p.send('Fetch.enable', { patterns: [{ urlPattern: '*planner?from=*' }] });
   await p.go('/b/wolven/planner');
   const tab = await p.until(`const el=document.querySelector('#vPlan.active #plHead [data-agseg=geweest]');
     if(!el?.offsetWidth)return;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
