@@ -136,7 +136,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
-  `lid-stage-alto`, `leider-deel-nummer`
+  `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
   `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
@@ -790,7 +790,7 @@ missing private take to an external player.
 | Oefenen | Werklijst or Oefenen | Personal practice queue or grip drills | Finish the session or leave with progress saved |
 | Samen | Start on a shared page or choose a leader | One control in the header, moved into the bottom toolbar in Podium, personal audio and layout | Stoppen, Pauzeren, Weer volgen or Loslaten |
 | Podium | Podium on a song or set | Full-screen sheet, the same player and source choice | Leave full screen to return to the sheet or set |
-| Luisteren | Setlist band-takes | Mini queue of band references, newest published take otherwise. Each row says what plays. A separate explicit action plays a provider link directly from that row | Close the player or replace its queue |
+| Luisteren | Setlist band-takes | Mini queue of band references, newest published take otherwise. With whole Spotify songs ready, one menu chooses takes first, Spotify first or takes only, and Spotify-only songs join the queue (E41). Each row says what plays. A separate explicit action plays a provider link directly from that row | Close the player or replace its queue |
 
 **Scope.** The text sets the song key. All pitch changes display tones (+½, +1, +1½). Stored steps remain semitones. Fine tuning uses cents. Set steps apply to that performance.
 Capo affects shapes. A personal sheet change does not edit band text or tune
@@ -2319,8 +2319,37 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
     *youtube.com*; the next YouTube song plays signed in, without ads. The
     choice follows the account and may be kept to one device.
 - **Luisteren on a setlist** plays the band's own takes (reference, else the
-  newest) in the mini player, labelled "Referentie-take van de band"; it never
-  plays YouTube or Spotify. The button reads *Luisteren: band-takes*, shortened to *band-takes* on narrow screens.
+  newest) in the mini player, labelled "Referentie-take van de band". It never
+  plays YouTube, and Spotify only as below. The button reads *Luisteren: band-takes*, shortened to *band-takes* on narrow screens.
+- **A set run with whole songs** (E41; the leader runs the set at rehearsal
+  from the laptop at the speaker, a member listens through it at home). When the member can
+  play whole Spotify tracks here (linked, *Hele nummers* on and granted,
+  players allowed, online) and a song of the set has a Spotify track link,
+  *Luisteren* opens one short menu, *Hoe wil je de set horen?*: *Band-takes,
+  de rest via Spotify* (first), *Spotify eerst, de rest band-takes*, *Alleen
+  band-takes*; ways that would play the same are shown once, and with no take
+  at all the one way reads *Alles via je Spotify*. Each says what it plays
+  (*2 takes · 3 hele nummers via Spotify · 1 zonder geluid*). That tap is the
+  member's own start of the run (rule 5): Spotify is asked nothing before it.
+  The run then plays song after song by itself: a whole track that ends moves
+  the queue on like a take does; a pause by the member never does, and a 30 s
+  preview (no Premium, the embed) stops at its end with the dock's line why.
+  So a song with only a Spotify track is no gap; the row says *In de rij ·
+  Spotify, heel nummer*. Two taps for the whole set at 390 and 1440
+  (`leider-set-spotify`). Without Spotify ready the menu does not appear and
+  Luisteren plays the takes at once, as before.
+- **Podium with Spotify** (E41). On a set run on Podium, on this device or
+  leading Samen, starting a song's Spotify track (the stage's play, or the
+  link in the sources) chooses Spotify for the run: each next song with a
+  Spotify track gets it ready, paused, so one tap on the stage's play starts
+  it (was: Geluid hier, source, start per song). Turning to the next song stops
+  the one that played. Picking another source, or leaving Podium, ends the
+  choice; it is kept for the page only. Podium never moves on by itself at a
+  track's end, and the followers' pages do not follow Spotify (E43).
+- **Without upkeep** nothing goes stale: which songs play from Spotify is read
+  from each song's own link at the moment of the run; a link removed since
+  makes that song stop with *Dit liedje heeft geen Spotify-nummer meer*, and
+  the choice is never stored.
 - **Meespelen met nieuwste take** on the take roll opens the chapter and
   its sheet. An untouched timing suggestion previews locally. Adjust a line
   entrance by dragging or in tenths of a second. Only the explicit personal

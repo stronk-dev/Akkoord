@@ -29,7 +29,7 @@ import { tempoKey } from '../song/tempo.ts';
 import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, barLen, type Meter } from '../music/beat.ts';
 import { audio, outputDelay, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
-import { plan, next, fallbackNote, stopsWhole, previewOffer, type Way, type Reason } from './spotifyplay.ts';
+import { plan, next, fallbackNote, stopsWhole, previewOffer, EndWatch, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
 import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
 import { aliases, runTake, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
@@ -73,6 +73,13 @@ let stageOccurrence = '', stagePreloaded = false;
 // stored: a pause, leaving Podium or following in Samen ends it, so a stale state never starts music unasked.
 let carry = false, carryWas = false, carryMedia: Source | null = null, carryGrace = 0;
 let runSlot: P.QItem | undefined;
+// A set run on Podium whose member picked a song's Spotify track (E41): the
+// next songs of the run get their own Spotify track ready the same way, so
+// the source is chosen once per run, not per song. Page memory only; picking
+// another source, or leaving Podium, ends it.
+let runWay: 'spotify' | null = null;
+// Luisteren goes on with the next song when a whole Spotify song ends.
+const endWatch = new EndWatch();
 let exercise: { song: number; bpm?: number } | undefined;
 const shownSource = () => {
   const s = setSource ?? hooks.shown();
@@ -195,7 +202,7 @@ function cancelCount() {
   count?.abort(); count = null; busy = false;
 }
 function pause() {
-  cancelCount();
+  cancelCount(); endWatch.reset();
   wantPlay = false; wantRepeat = null;
   if (mode === 'metro' && metro) { metroPos = Math.max(0, metro.time()); metro.stop(); metro = null }
   if (mode === 'media') media?.pause();
@@ -224,7 +231,7 @@ function stopAll(preserveReview=false) {
   dismissTiming();
   closeMeetikken();
   pendingStart = undefined; exercise = undefined;
-  cancelCount();
+  cancelCount(); endWatch.reset();
   loop = null;
   if (metro) { metro.stop(); metro = null }
   gen++; requestedRate=undefined; waveforms = []; activeTake = undefined; takePart = 'all';
@@ -536,6 +543,13 @@ function sync(s = shownSource()): boolean {
   return true;
 }
 function mediaLinks() { return linkSources(song.meta.link) }
+/** The song's Spotify track link as a source id (whole songs play tracks only), else ''. */
+function spotifyPick(): string {
+  const i = mediaLinks().findIndex(l => l.m.kind === 'spotify' && l.m.type === 'track');
+  return i >= 0 ? 'm' + i : '';
+}
+/** A set entry shown on Podium, where this device plays for itself or leads Samen. */
+const stageRun = () => stageOpen() && (sessionRole === 'watch' || sessionRole === 'lead') && shownSource()?.stage != null && !!shownSource()?.occurrence;
 /** This device's pick for the song, else its first link. */
 function pickId(): string {
   const p = picked(key), links = mediaLinks();
@@ -640,6 +654,10 @@ function tick() {
   }
   drawStage();
   if (!dock) return;
+  // Luisteren: a whole Spotify song that ended moves on, like a take does.
+  // The 30 s embed has no `via`: a preview never carries the run on.
+  if (runSlot?.link && mode === 'media' && media?.kind === 'spotify' && media.via
+    && endWatch.see(media.time(), media.duration(), media.playing())) { P.queueStep(1, true); return }
   const active = playing();
   setDoing('play', active);
   setDoing('sing', active && singOpen());
@@ -1050,6 +1068,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     review.cancel();
   }
   if(pick)manualSelection=true;
+  if (pick && runWay && stageRun()) runWay = null; // another source for this run: song by song again
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
   if (id === 'addlink') { awaitLink = mediaLinks().length; hooks.addLink($('dkSrc')); return }
   if (isTakePick(id)) {
@@ -1122,6 +1141,10 @@ async function choose(id: string, pick = false, part?: PartPreset) {
   const l = mediaLinks()[+id.slice(1)];
   if (!l || mediaId === id && !media?.label.endsWith('(handmatig)')) return;
   if (pick) remember(l.m.url.trim());
+  if ((pick || wantPlay) && stageRun() && l.m.kind === 'spotify' && l.m.type === 'track') {
+    // The member chose or started Spotify on a set entry: the rest of the run follows.
+    runWay = 'spotify'; stageOccurrence = shownSource()!.occurrence!;
+  }
   stopAll(); mediaId = id; draw();
   if (!embedsAllowed()) { external(l, '', true); draw(); return }
   if (!navigator.onLine) { external(l, `${uiText('uiShell.geenInternet')} ${l.label} ${uiText('uiShell.kanHierNietSpelen')}`, false); draw(); return }
@@ -1546,11 +1569,14 @@ function prepareEntry(s: Shown, slot?: P.QItem, start = false, first = false) {
     if (!slot && (!stageOpen() || !runsStage())) return;
     const take = runTake(takes, slot);
     const chosen = picked(key);
-    const source = slot ? take && specific(take)
-      : chosen ? pickId() : take ? specific(take) : pickId();
-    if (!source || source.startsWith('m')) {
-      if (slot) unavailable(uiText('uiShell.dezeTakeIsNietMeer'));
-      else drawStage(); // No automatic contact with a provider.
+    // Whole songs through Spotify only where the member chose them for this
+    // run: a Luisteren entry from Spotify, or a Podium run picked as such.
+    const whole = slot?.link || !slot && runWay === 'spotify' ? spotifyPick() : '';
+    const source = slot?.link ? whole : slot ? take && specific(take)
+      : whole || (chosen ? pickId() : take ? specific(take) : pickId());
+    if (!source || source.startsWith('m') && source !== whole) {
+      if (slot) unavailable(uiText(slot.link ? 'listenRun.gone' : 'uiShell.dezeTakeIsNietMeer'));
+      else drawStage(); // No automatic contact with a provider unless the run chose it.
       return;
     }
     if (!dock) {
@@ -1609,7 +1635,7 @@ export async function playLink(url: string) {
 export function closeDock() { if (dock) P.closePlayer() }
 function unmount() {
   if (!dock) return;
-  setSource = null; runSlot = undefined; stagePreloaded = false;
+  setSource = null; runSlot = undefined; stagePreloaded = false; runWay = null;
   tempoScope='';bpmSet=false;taps=[];pendingTempo=undefined;
   stageAudio(false);
   rack.remove();
@@ -1804,7 +1830,7 @@ export const stageSource = () => {
  * player may continue on the setlist, without the temporary stage shift. */
 export function leaveStageRun() {
   const entry = stageOccurrence && hooks.shown();
-  stageOccurrence = ''; carryReset();
+  stageOccurrence = ''; carryReset(); runWay = null;
   if (!runsStage()) return;
   if (stagePreloaded && !playing()) closeDock();
   else if (entry && dock && !$('vSongs').matches('.active.has-song')) {
