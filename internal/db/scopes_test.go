@@ -71,6 +71,7 @@ var bandChildren = map[string]bandKey{
 	"crew_guests":           {"job_id", "crew_jobs", "id"},
 	"capture_requests":      {"member_id", "members", "id"},
 	"recording_tuning":      {"recording_id", "recordings", "id"},
+	"media_digests":         {"media_id", "media", "id"},
 	"alignment_pending":     {"recording_id", "recordings", "id"},
 	"work_receipts":         {"member_id", "members", "id"},
 	"agreement_votes":       {"agreement_id", "band_agreements", "id"},
