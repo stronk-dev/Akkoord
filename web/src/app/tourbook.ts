@@ -91,4 +91,4 @@ export const anchors: Record<string, () => HTMLElement[]> = {};
  *  (fill the gaps), end after it stops in any way (clear and redraw).
  *  The engine's own progress requests (PUT /api/me/tour) are the only
  *  writes during a chapter; the mutation guard lets them through. */
-export const hooks: { begin: ((c: Chapter) => void | Promise<void>)[]; end: ((c: Chapter) => void)[] } = { begin: [], end: [] };
+export const hooks: { begin: ((c: Chapter) => void | Promise<void>)[]; end: ((c: Chapter) => void | Promise<void>)[] } = { begin: [], end: [] };

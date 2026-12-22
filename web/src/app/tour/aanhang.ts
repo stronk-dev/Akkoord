@@ -13,7 +13,8 @@ anchors['fan-gigs'] = () => gigs().length
   ? els('#vToday.active #tGigs', '#vToday.active #jdTodo [data-rsvp]').slice(0, 2)
   : els('#vAgenda.active [data-vb], #vPlan.active [data-vb]').slice(0, 1);
 anchors['fan-shared'] = () => els('#vRec.active [data-vb]', '#vRec.active .rl-t').slice(0, 1);
-anchors['fan-talk'] = () => els('#vTalk.active a.tch[data-conv]:not([data-direct])').slice(0, 1);
+// Their channel when the band made one; else the Inbox where their talk lands, else Overleg in the bar.
+anchors['fan-talk'] = () => [els('#vTalk.active a.tch[data-conv]:not([data-direct])'), els('#vTalk.active a.tch[href$="/overleg/inbox"]'), els('nav.rail a[data-nav=overleg]')].find(l => l.length)?.slice(0, 1) ?? [];
 
 register({
   id: 'aanhang',

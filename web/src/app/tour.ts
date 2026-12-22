@@ -421,8 +421,7 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  for (const f of hooks.end) f(r.ch);
-  if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
+  if (how === 'next') { void ends(r.ch); void startTour(r.next, 0, r.opener, true); return }
   // Pop our history entry: the app routes back to where the chapter began.
   history.back();
 }
@@ -437,17 +436,27 @@ function teardown(r: Run) {
   if (run === r) run = null;
 }
 
+/** The chapter's end hooks (the examples go, F11), once the page is back where it began. */
+const ends = (c: Chapter) => Promise.all(hooks.end.map(f => f(c))).catch(() => {});
+/** Clearing examples may reload the page (tourmock.ts): the opener gets focus back after it. */
+const FOCUS = 'akkoord.tourFocus';
+
 async function after(r: Run) {
   teardown(r);
-  if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
+  // Nu echt: the real page first, then the examples go (a reload, if one is needed, stays there).
   if (r.leaving === 'real' && r.ch.end) {
     await routeFn();
     await r.ch.end.run();
+    await ends(r.ch);
     return;
   }
+  const o = r.opener;
+  try { if (o?.id) sessionStorage.setItem(FOCUS, o.id) } catch { /* private mode */ }
+  await ends(r.ch);
+  try { sessionStorage.removeItem(FOCUS) } catch { /* private mode */ }
+  if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   await frame();
   // The page may have been drawn anew: the same control, by id or as Begin hier.
-  const o = r.opener;
   const back = o?.isConnected ? o : o?.id ? document.getElementById(o.id) : o?.hasAttribute('data-tour-start') ? document.querySelector<HTMLElement>('[data-tour-start]') : null;
   back?.focus({ preventScroll: true });
 }
@@ -464,6 +473,10 @@ function migrate() {
 export function initTour(route: Route) {
   routeFn = route;
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
+  // Back from a reload that cleared the examples: focus where the chapter was opened.
+  let refocus = '';
+  try { refocus = sessionStorage.getItem(FOCUS) ?? ''; sessionStorage.removeItem(FOCUS) } catch { /* private mode */ }
+  if (refocus) void (async () => { for (let i = 0; i < 40; i++) { const e = document.getElementById(refocus); if (e?.getClientRects().length) { e.focus({ preventScroll: true }); return } await wait(100) } })();
   on('me', () => {
     if (replay) replay.hidden = !eligible();
     if (app.me) migrate();
@@ -494,7 +507,7 @@ export function initTour(route: Route) {
   addEventListener('popstate', () => {
     const r = run;
     if (!r) return;
-    if (!r.leaving) { r.leaving = 'pause'; for (const f of hooks.end) f(r.ch); void save(pauseAt(r)) }
+    if (!r.leaving) { r.leaving = 'pause'; void save(pauseAt(r)) }
     void after(r);
   });
   // A link or the address bar: the step is kept as Later verder.
