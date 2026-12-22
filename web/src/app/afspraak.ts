@@ -14,7 +14,7 @@ import { announceButton, gigSheet } from './gigannounce.ts';
 import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
-import { mountKom, refreshKom } from './planner.ts';
+import { mountKom, refreshKom, openKomSheet } from './planner.ts';
 import { directAgreement, organiserSet } from './booking.ts';
 import { CARD_CSS } from './afspraken.ts';
 import { bandCard } from './boekbaar.ts';
@@ -256,7 +256,10 @@ function draw() {
   redrawCues = undefined;
   const strip = v.querySelector<HTMLElement>('.afcues');
   if (strip) mountCues(strip, e, sheet, takes);
+  // The group chat's link (?kom=1, E11) answers in one tap: the day sheet, Kom je?'s one home (I09), opens over the page once.
+  if (new URLSearchParams(location.search).has('kom') && blocks.includes('kom') && full() && komOpened !== e.id) { komOpened = e.id; void openKomSheet(e.id, e.day) }
 }
+let komOpened = 0;
 
 function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDraaiboek>, takes?: ReturnType<typeof drawTakes>) {
   const cues = dayLines({ ...e.details, set_start: e.details?.set_start || e.start }, null)

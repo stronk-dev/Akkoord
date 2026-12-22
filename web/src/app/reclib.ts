@@ -952,6 +952,13 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   }, () => tr('rail.opnames'), { sheet: true });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    // Video's (I09): the band's videos as a view of the library, in every mode.
+    if (t.closest('#rlVideo')) {
+      const u = new URL(location.href);
+      if (videosOn()) u.searchParams.delete('weergave'); else u.searchParams.set('weergave', 'video');
+      history.replaceState(history.state, '', u.pathname + u.search);
+      drawLibrary(); return;
+    }
     if (o.mode === 'liedjes') {
       const choice = t.closest<HTMLElement>('[data-oscope],[data-opage],[data-oretry]');
       if (choice) {
@@ -990,12 +997,6 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       if (lf.dataset.lf === 'close') { filtersOpen = false; el.classList.remove('rl-fopen'); el.querySelector('#rlFiltBtn')?.setAttribute('aria-expanded', 'false') }
       if (lf.dataset.lf === 'clear') { Object.assign(o, { song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', soort: '' }); q = ''; saveOpts(); const i = el.querySelector<HTMLInputElement>('#rlQ'); if (i) i.value = ''; refreshFilters(); void reloadLibrary() }
       return;
-    }
-    if (t.closest('#rlVideo')) {
-      const u = new URL(location.href);
-      if (videosOn()) u.searchParams.delete('weergave'); else u.searchParams.set('weergave', 'video');
-      history.replaceState(history.state, '', u.pathname + u.search);
-      drawLibrary(); return;
     }
     if (t.closest('#rlFiltBtn')) { filtersOpen = !filtersOpen; el.classList.toggle('rl-fopen', filtersOpen); t.closest('#rlFiltBtn')!.setAttribute('aria-expanded', String(filtersOpen)); return }
     if (t.closest('[data-arch]')) { archOpen = !archOpen; if (archOpen && !archLoaded) void loadArchive(); drawArchive(); return }

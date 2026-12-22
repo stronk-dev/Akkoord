@@ -173,7 +173,7 @@ try {
   const notice = `[...document.querySelectorAll('#inspB .ntl [data-n]')].find(n=>n.textContent.includes('Takes beoordelen (3)'))`;
   check(await B.until(`return !!${notice}`), 'the bell invites Bas to judge three takes');
   await B.ev(`${notice}.click()`);
-  check(await B.until(pressed(0)) && await B.ev(`return location.pathname.endsWith('${night}')&&
+  check(await B.until(pressed(0)) && await B.ev(`return location.pathname.endsWith('${night.split('?')[0]}')&&
     document.getElementById('judge').textContent.includes('Strak na de brug')`),
     'Bas starts independently at the first run with Anna’s note');
   await waitButton(B, '#judge [data-jrate="1"]');

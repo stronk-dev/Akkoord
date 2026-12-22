@@ -156,7 +156,7 @@ async function route(following?:()=>boolean) {
   // page stays for a recording without one, for editing (/bewerken) and the judging round (?beoordelen=1),
   // for aanhang, who have no appointment page, and for a link to one moment or one publisher's group
   // in its recordings (?rec, ?t, ?groep, ?deel=opnames: the recordings side by side). An old link lands on the evening.
-  if (night && !edit && app.me && full() && !['beoordelen', 'rec', 't', 'groep'].some(k => new URLSearchParams(location.search).has(k)) && new URLSearchParams(location.search).get('deel') !== 'opnames') {
+  if (v === 'opnames' && night && !edit && app.me && full() && !['beoordelen', 'rec', 't', 'groep'].some(k => new URLSearchParams(location.search).has(k)) && new URLSearchParams(location.search).get('deel') !== 'opnames') {
     const event = parseNight(night)?.event;
     const deel = new URLSearchParams(location.search).get('deel') ?? '';
     const to = deel === 'plan' ? afspraakPath(event ?? 0) : ['afronden', 'kosten', 'gespeeld'].includes(deel) ? afspraakPath(event ?? 0, 'erna') + '#afronden' : afspraakPath(event ?? 0, 'erna') + location.hash;

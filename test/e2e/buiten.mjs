@@ -157,9 +157,11 @@ try {
   await previews('the shared date link', datePath);
   // Lars taps it in the group chat, signed in: the rehearsal with Kom je? on top.
   await plain(L, dateURL);
-  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('[data-ans=kan]')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
+  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('.afkomline')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
     'signed in, the shared date opens the rehearsal with Kom je? on top', await L.ev(`return location.pathname+location.search`));
-  await L.click('#vAfspraak [data-b=kom] [data-ans=kan]');
+  // I09: the link opens the day sheet over the page, Kom je?'s one home.
+  await L.until(`return !!document.querySelector('#inspB .plkom [data-ans=kan]')`, 8000);
+  await L.click('#inspB .plkom [data-ans=kan]');
   const larsAnswer = async () => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(250)) { const a = sql(`SELECT answer FROM availability WHERE member_id=(SELECT id FROM members WHERE display_name='Lars') AND day='${REH}' AND part='avond'`); if (a) return a } return '' };
   check(await larsAnswer() === 'kan', 'Lars answers Kan from the link in one tap');
   {
