@@ -1188,6 +1188,13 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), tap('#scNight summary')],
       trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [tap('#scNight summary')]},
       goal: '#scNight[open] .nightrows' }),
+    // P0-41 (leader 22 Dec 2026): someone walks in without signing up; the host puts them on the list.
+    J('host-binnenloper', 'leider', 'monthly', 'phone', 'On the night, put someone who walked in on the list so they play in the rotation', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
+      home: 'Scene → Uitagenda → Open jam → Avondlijst → Binnenlopers',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), tap('#scNight summary')],
+      trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [tap('#scNight summary')]},
+      goal: '#scNight[open] #scWalkForm input[name=wname]' }),
     J('host-jam-repeat', 'leider', 'rare', 'desk', 'Plan a regular jam at home and check the dates before saving', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6,
       home: 'Scene → Agenda → Open jam → Organiseren → Herhalen',

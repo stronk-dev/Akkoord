@@ -269,7 +269,7 @@ visitor and audience (2.18).
   `aan-rsvp`, `aan-unfollow`, `vis-fan`
 - **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
-- **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
+- **4.5 De scene** · `host-jam-night`, `host-binnenloper`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
   `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
   `leider-support`
