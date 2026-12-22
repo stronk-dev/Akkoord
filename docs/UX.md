@@ -188,7 +188,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
   `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
-  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
+  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
@@ -273,11 +273,11 @@ visitor and audience (2.18).
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`, `lid-kijklink-maken`, `fam-kijklink`
 - **4.4 Volgen** · `lid-nu-live`, `lid-band-live`, `lid-terugkijken`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
-  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
+  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`
 - **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
   `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
-  `leider-support`
+  `leider-support`, `muzikant-avond-meespelen`, `host-avond-openbaar`
 - **4.6 Melden** · `vis-report`
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,

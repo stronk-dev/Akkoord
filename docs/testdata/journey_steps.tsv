@@ -10,7 +10,7 @@
 2.3	Wie speelt wat	leider-tier leider-band-lineup lid-members lid-roles leider-leerlijst inv-until leider-until
 2.4	Plannen	leider-rehearsal-repeat lid-weekly-answer lid-availability-range lid-next lid-answer lid-day-who lid-which inv-answer inv-which inv-begin-answer inv-plan inv-own-edit leider-who-open leider-complete lid-date-page leider-date-prep lid-wie-speelt leider-date-lineup leider-score leider-invite-date leider-remind leider-confirm leider-confirm-date lid-still-right lid-plan lid-gear lid-bring inv-room leider-room leider-venue passief-antwoord-push stil-antwoord-mail leider-answer-for leider-delen-groepsapp
 2.5	Optreden regelen	lid-gigpack inv-gig leider-ready-day leider-crew aan-crew lid-crewtasks leider-findsub engineer-inputs leider-plot-gig leider-podiumplan leider-direct-terms lid-organiser-set inv-podiumplan leider-podiumfill leider-ready geluid-first geluid-often inv-one-gig leider-player-brief inv-confirm-gig lid-gig-gear leider-live-mods crew-link leider-delen-optreden
-2.6	Geld	lid-pot lid-pot-glance lid-fund-en leider-fund-de leider-pot-behind lid-pot-owe inv-fee lid-wbw-add lid-gigkosten lid-pot-kosten-check lid-balance
+2.6	Geld	lid-pot lid-pot-glance lid-fund-en leider-fund-de leider-pot-behind lid-pot-owe inv-fee lid-wbw-add lid-gigkosten lid-pot-kosten-check lid-balance leider-afrekenen
 2.7	Terugkijken	lid-stats lid-kroniek
 2.8	Bijhouden	leider-name leider-plan leider-export
 2.9	Wisselen en stoppen	leider-remove lid-leave inv-leave leider-rest leider-handover leider-end leider-wake nabestaand-first
@@ -23,8 +23,8 @@
 4.1	Laten zien	leider-bandpage leider-bandphoto muzikant-waar-spelen vis-post vis-gig
 4.2	Uitbrengen	leider-audience leider-release-choose leider-release leider-release-bestand leider-release-plan lid-release-live-take leider-release-concept leider-release-bewerken lid-premiere lid-premiere-video leider-geheime-link vis-geheime-link vis-instagram lid-tijdreactie leider-releases lid-cijfers lid-delen-insta leider-post
 4.3	Aanhang	aan-next aan-listen aan-luisteren-bus aan-binnenkort aan-niet-volgen aan-onderweg aan-event-nonames aan-rsvp aan-unfollow vis-fan lid-kijklink-maken fam-kijklink
-4.4	Volgen	lid-nu-live lid-band-live lid-terugkijken lid-luisteren lid-aanraden nieuw-ontdekken nob-demo nob-demo-openbaar vis-ics lid-follow oud-often leider-promo fam-kijken
-4.5	De scene	host-jam-night host-jam-repeat vis-uitagenda vis-share lid-scene lid-event-names lid-spelen-week lid-spelen-vanavond lid-vaste-avond doc-beginners host-person-jam band-support-reply inv-wilspelen lid-prikbord lid-prikbord-bord leider-support
+4.4	Volgen	lid-nu-live lid-band-live lid-terugkijken lid-luisteren lid-aanraden nieuw-ontdekken nob-demo nob-demo-openbaar vis-ics lid-follow oud-often leider-promo fam-kijken leider-live-delen fan-kijklink-vooraf
+4.5	De scene	host-jam-night host-jam-repeat vis-uitagenda vis-share lid-scene lid-event-names lid-spelen-week lid-spelen-vanavond lid-vaste-avond doc-beginners host-person-jam band-support-reply inv-wilspelen lid-prikbord lid-prikbord-bord leider-support muzikant-avond-meespelen host-avond-openbaar
 4.6	Melden	vis-report
 5.1	Bij een band komen	nob-join nob-join-via-invite visitor-second-band lid-invite-musician
 5.2	Gevonden worden	nob-card nob-card-delete nob-prikbord nob-invallerlijst lid-musician lid-card-instrument
