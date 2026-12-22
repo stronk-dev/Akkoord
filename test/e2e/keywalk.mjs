@@ -6,6 +6,8 @@
 //     its tabIndex is 0 or more (a tabindex="-1" item of a roving group, a
 //     tablist or a menu, is reached with the arrow keys, not with Tab);
 //   - a radio group is one stop (the arrow keys move inside it);
+//   - a control inside a closed <details> (content-visibility: hidden) or
+//     any other hidden subtree is no stop until it is opened;
 //   - a control with stops of its own (a date or time field's parts, an
 //     audio or video player's buttons, an iframe) keeps document.activeElement
 //     on itself while Tab moves inside it, so a repeat of the element that
@@ -17,9 +19,10 @@
 // Marks the expected stops with data-kw (a stable key) and returns them.
 export const KEYWALK_EXPECT = (scope) => String.raw`
 const scope=${scope ? `document.querySelector(${JSON.stringify(scope)})||document.body` : `document.querySelector('.view.active')||document.body`};
-const shown=e=>{if(!e||!e.isConnected)return false;if(!e.getClientRects().length)return false;const s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'&&!e.closest('[hidden],[inert]')};
+const shown=e=>{if(!e||!e.isConnected)return false;if(!e.getClientRects().length)return false;if(e.checkVisibility&&!e.checkVisibility({visibilityProperty:true}))return false;const s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'&&!e.closest('[hidden],[inert]')};
 const desc=e=>{const t=(e.getAttribute('aria-label')||e.innerText||e.value||e.getAttribute('placeholder')||e.name||'').replace(/\s+/g,' ').trim().slice(0,40);
-  return e.tagName.toLowerCase()+(e.type&&e.tagName==='INPUT'?'['+e.type+']':'')+(e.id?'#'+e.id:'')+(e.name&&!e.id?'[name='+e.name+']':'')+(t?' "'+t+'"':'')};
+  const c=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'';const at=e.parentElement?.closest('[id]');
+  return e.tagName.toLowerCase()+(e.type&&e.tagName==='INPUT'?'['+e.type+']':'')+(e.id?'#'+e.id:c)+(e.name&&!e.id?'[name='+e.name+']':'')+(t?' "'+t+'"':'')+(at&&!e.id?' in #'+at.id:'')};
 const cand=[...document.querySelectorAll('a[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable=true],[tabindex]')];
 const out=[];const groups=new Map();let n=0;
 for(const e of cand){
