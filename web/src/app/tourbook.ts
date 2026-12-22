@@ -35,8 +35,6 @@ export interface Step {
   then?: string;
   /** Words filled into the text, read from the screen (e.g. the real tab names). */
   vars?: () => Record<string, string | number>;
-  /** Leaving the step in any direction: undo what the try opened (a sound, a full screen). */
-  after?: () => void;
 }
 
 /** Nu echt: the real action that ends the chapter (§2.2), without examples. */
@@ -91,4 +89,4 @@ export const anchors: Record<string, () => HTMLElement[]> = {};
  *  (fill the gaps), end after it stops in any way (clear and redraw).
  *  The engine's own progress requests (PUT /api/me/tour) are the only
  *  writes during a chapter; the mutation guard lets them through. */
-export const hooks: { begin: ((c: Chapter) => void | Promise<void>)[]; end: ((c: Chapter) => void | boolean | Promise<void | boolean>)[] } = { begin: [], end: [] };
+export const hooks: { begin: ((c: Chapter) => void | Promise<void>)[]; end: ((c: Chapter) => void)[] } = { begin: [], end: [] };

@@ -63,7 +63,7 @@ try {
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
   check(kinds.split(',').sort().join(',') === 'datum:true,events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
-  check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Geld'), 'labels: mentions and DMs, invaller and availability, changed gigs, Geld', labels);
+  check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
   // E23: the own band going live falls under the gig and rehearsal row, on by default.
   check(await L.ev(`return document.querySelector('[data-ntrow=events] .ntk')?.textContent.includes('Ook als je band live gaat')`), 'the events row says it also tells when your band goes live');
@@ -208,12 +208,9 @@ try {
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
   check(await L.until(`return window.__notes.some(n=>n.path?.includes('?event=${event.id}')&&n.actions?.length===2)`, 8000), 'the new date asked Lars at once on this device, Datumvragen on by default, with Kan and Kan niet', await notes(L));
   await follow(slot);
-  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je? line; the answer is
-  // given on the day sheet it opens (I09: one home for Kom je?).
-  check(await L.until(`return !!document.querySelector('#vAfspraak .afkomline[data-ev="${event.id}"]')`), 'slot reminder opens the right event');
-  await L.click(`#vAfspraak .afkomline[data-ev="${event.id}"]`);
-  await L.until(`return !!document.querySelector('#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]')`);
-  await L.click(`#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]`);
+  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je?.
+  check(await L.until(`return !!document.querySelector('#vAfspraak .plkom[data-ev="${event.id}"] [data-ans=misschien]')`), 'slot reminder opens the right event');
+  await L.click('#vAfspraak .plkom [data-ans=misschien]');
   check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'an answer clears the reminder');
 
   await L.go('/ik/instellingen');

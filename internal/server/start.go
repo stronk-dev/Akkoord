@@ -93,7 +93,6 @@ type startTodo struct {
 	} `json:"vote,omitempty"`
 	Ask  *startAsk  `json:"ask,omitempty"`
 	RSVP *startRSVP `json:"rsvp,omitempty"`
-	rec  int64      // begin_take: the recording it is about (Gemist may show the same one)
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -158,20 +157,6 @@ type startMissed struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
 }
-
-// startCoach: one band where the person is a coach (DESIGN §10.2 "Coach";
-// the widget "coach", UX §4af): what is new since they last looked (the
-// band's Gemist), the newest new take, and the band's next date.
-type startCoach struct {
-	Slug  string `json:"slug"`
-	Band  string `json:"band"`
-	New   int    `json:"new"`
-	Take  int64  `json:"take,omitempty"`
-	Day   string `json:"day,omitempty"`
-	Start string `json:"start,omitempty"`
-	Kind  string `json:"kind,omitempty"`
-	Event int64  `json:"event,omitempty"`
-}
 type startOut struct {
 	Shape    string            `json:"shape"`
 	Context  string            `json:"context"`
@@ -192,8 +177,6 @@ type startOut struct {
 	} `json:"channel,omitempty"`
 	Home   *startHome    `json:"home,omitempty"`
 	Missed []startMissed `json:"missed"`
-	// Coaching (DESIGN §10.2 "Coach"): the bands where the person coaches.
-	Coach []startCoach `json:"coach,omitempty"`
 	// Begin hier (startbegin.go): a newcomer's first-week rows, or a
 	// founder's setup rows, for the tab's band; and "Zo staat de band ervoor"
 	// for someone who has no roles there yet (Gemist would read empty).
@@ -211,15 +194,12 @@ type startOut struct {
 	Loops []*startLoop `json:"-"`
 
 	missedHere int              // Gemist in the tab's band
-	agenda     []store.MyEvent  // the account's coming dates (the coach rows' next date)
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
 	chats      []startChat      // unread senders and message counts before channel folding
 	attention  bool             // the server needs its admin now
 	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
 	live       []startLive      // Nu live: band streams running now that the person may watch
-	night      *startNight      // Net geweest: the tab band's last evening (startonehome.go)
-	money      *startMoney      // Geld: the viewer's open balance after a gig (startonehome.go)
 }
 
 // startLive: one band stream running now (LIVE.md, The band's own members).
@@ -369,7 +349,6 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				if len(o.Next) < 3 {
 					o.Next = append(o.Next, e)
 				}
-				o.agenda = append(o.agenda, e)
 				if d := startDays(e.Day, now); d < ribbonDays {
 					o.Ribbon = append(o.Ribbon, startDay{MyEvent: e, Mark: ribbonMark(e)})
 				}
@@ -391,23 +370,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			var c struct {
 				Items []struct{ Recording int64 } `json:"items"`
 			}
-			defer func() { // after Gemist was read: the coach's row of this band
-				if !b.Coach || b.Tier != store.TierInvaller {
-					return
-				}
-				row := startCoach{Slug: b.Slug, Band: b.Name, New: len(c.Items)}
-				for _, it := range c.Items {
-					if it.Recording != 0 {
-						row.Take = it.Recording
-						break
-					}
-				}
-				o.Coach = append(o.Coach, row)
-			}()
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
 				s.startBegin(rc, b, o, now)
-				s.startOneHome(rc, b, o, now)
 				if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 					o.missedHere = len(c.Items)
 				}
@@ -423,9 +388,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if o.Begin != nil {
-					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool {
-						return r.Kind == "begin_take" && shown[fmt.Sprintf("/opnames/%d", r.rec)]
-					})
+					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool { return r.Kind == "begin_take" && shown[r.Href] })
 				}
 			}
 		}})
@@ -471,7 +434,6 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	coachRows(&out, now)
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {
 		s.sub(r, tab, "/api/bands", nil)
@@ -540,20 +502,12 @@ func (o *startOut) merge(p *startOut) {
 		o.BandState = p.BandState
 	}
 	o.Missed = append(o.Missed, p.Missed...)
-	o.Coach = append(o.Coach, p.Coach...)
-	o.agenda = append(o.agenda, p.agenda...)
 	o.Loops = append(o.Loops, p.Loops...)
 	o.missedHere += p.missedHere
 	o.chatRows = append(o.chatRows, p.chatRows...)
 	o.chats = append(o.chats, p.chats...)
 	o.attention = o.attention || p.attention
 	o.live = append(o.live, p.live...)
-	if o.night == nil {
-		o.night = p.night
-	}
-	if o.money == nil {
-		o.money = p.money
-	}
 }
 
 // startLive: the band streams running now, of the bands the person belongs
@@ -1012,7 +966,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
-	if !b.Coach && s.startNoRoles(r, b.Member, now) { // a coach plays no part (tierrules.go bezetting)
+	if s.startNoRoles(r, b.Member, now) {
 		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
 	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
@@ -1186,9 +1140,8 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	var threads []startThread
 	if s.sub(r, b.Slug, "/api/threads", &threads) == http.StatusOK {
 		for _, t := range threads {
-			open, voted := t.open(), t.voted(b.Member) || b.Coach // a coach never votes (tierrules.go stemmen): nothing waits on them
+			open, voted := t.open(), t.voted(b.Member)
 			if p, ok := t.proposal(b.Member); ok {
-				p.Voted = p.Voted || b.Coach
 				out.proposals = append(out.proposals, p)
 			}
 			if open && !voted {
@@ -1423,7 +1376,6 @@ type startNewTakes struct {
 	Count  int      `json:"count"`
 	Titles []string `json:"titles"`
 	Latest int64    `json:"latest,omitempty"`
-	Night  string   `json:"night,omitempty"` // the newest one's evening (I09: the tile points to the evening)
 }
 
 // startUnread adds a band's unread recordings to Nieuw om te horen, through
@@ -1446,9 +1398,6 @@ func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
 	for _, u := range unread.Latest {
 		if out.NewTakes.Latest == 0 {
 			out.NewTakes.Latest = u.ID
-			if u.Day != "" {
-				out.NewTakes.Night = fmt.Sprintf("n%s_%s_%d", u.Day, u.Part, u.Event)
-			}
 		}
 		if b.Tier == store.TierAanhang {
 			continue // aanhang's start page names no songs (UX §4ad)
@@ -1610,31 +1559,4 @@ func (s *server) startSummary(out *startOut, now time.Time, nameOf func(string) 
 		return map[string]string{"text": lead + " " + waits, "kind": kind}
 	}
 	return map[string]string{"text": waits, "kind": kind}
-}
-
-// coachRows gives each coached band its next date and orders the rows: the
-// nearest date first, bands without one after, then by name.
-func coachRows(out *startOut, now time.Time) {
-	for i := range out.Coach {
-		c := &out.Coach[i]
-		for _, e := range out.agenda {
-			if e.Slug == c.Slug && e.Source == "" {
-				c.Day, c.Start, c.Kind, c.Event = e.Day, e.Start, e.Kind, e.ID
-				break
-			}
-		}
-	}
-	sort.SliceStable(out.Coach, func(i, j int) bool {
-		a, b := out.Coach[i], out.Coach[j]
-		if (a.Day == "") != (b.Day == "") {
-			return a.Day != ""
-		}
-		if a.Day != b.Day {
-			return a.Day < b.Day
-		}
-		if a.Start != b.Start { // the earlier slot of the same evening first
-			return a.Start < b.Start
-		}
-		return a.Band < b.Band
-	})
 }
