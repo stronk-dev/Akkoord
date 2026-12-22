@@ -122,7 +122,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
-  `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `leider-lead-section`, `leider-point`,
+  `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
@@ -7030,7 +7030,8 @@ Each row on Setlijsten has a 24 px outline with duration, tempo, status and brea
 keyboard running the set. Song 3 is a semitone down for this gig; the take
 of song 5 is 30 cents flat.
 - *Podium:* a set entry prepares its permitted source paused. A tap starts
-  it with the chosen count-in. A turn resets the clock and temporary shift,
+  it with the chosen count-in; with Bladeren on, once it has played, each
+  next song's source starts by itself with the count-in (§4aq, E34). A turn resets the clock and temporary shift,
   even for a repeated song. A break stops the old source. A remote turn
   in Samen leaves local playback alone.
 - *Luisteren:* without opening the stage, the same player starts the first
@@ -7503,7 +7504,19 @@ section about to play (1.5 s ahead); in Scrollen the sheet glides along with
 it; leading in Samen it turns the band's chunk, and followers move as with a
 turn by hand (the cue carries the section that plays). At the end of a song
 in a set the next song comes up and starts by itself after 8 s (a toast
-counts it in); the pedal starts it at once. Pressing is a correction, never a
+counts it in); the pedal starts it at once. **The set's audio comes along
+(E34).** Once a recording or embed has played on Podium in this run (alone,
+or on the device that leads Samen; followers read along and play nothing
+unless they play along themselves) and was not paused by hand, its own end counts as the end of the song, and when the
+next song starts its prepared source starts too, with the chosen count-in
+(the toast says "de muziek telt af"); the sheet's clock starts with the
+music, which then leads it. A source still loading may join within 3 s;
+after that, or with no recording or link at all, the stage says so in one
+line and the sheet goes on by its own clock, never waiting for the audio
+(the source stays paused for a tap). Nothing is kept: a pause by hand,
+leaving Podium or following in Samen ends it, so a stale state never starts
+music unasked. Zero taps between songs after the first play (reach
+`lid-set-door`, `tempo.mjs`). Pressing is a correction, never a
 requirement: while Bladeren runs, a turn (pedal, arrow, tap on the side) is
 one section forward or back and re-anchors the clock; a press that shows the
 clock was slow or fast moves its speed halfway towards the player's (not in

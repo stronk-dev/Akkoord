@@ -1921,6 +1921,13 @@ export const JOURNEYS = c => {
       prep: c.stageFresh, steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true })],
       alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true })]],
       goal: '#stage .ak-b.ak-now' }),
+    // E34: Bladeren and the set's audio start together. After the first play nothing is pressed: the band's
+    // recording of song 1 ends, the next song comes up, and after the wait its take starts with the count-in.
+    // One path only: each pass waits for the take's end and the 8 s between songs (reach's 100 s watchdog).
+    J('lid-set-door', 'lid', 'weekly', 'phone', 'Run the set with its recordings and Bladeren, no tap between songs', { stageCheck:'setdoor', moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0,
+      home: 'Setlijst → Podium → Bladeren and play once; each next song and its music start together',
+      prep: c.stageFresh, steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true }), tap('#stageSrc:not([hidden]) [data-ss=play][data-on=false]', { pre: true })],
+      goal: '#stageSrc:not([hidden]) [data-ss=play][data-on=true]' }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).
