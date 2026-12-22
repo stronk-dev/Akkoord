@@ -277,10 +277,13 @@ var oudLidRoutes = []string{
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks",
 	"GET /api/media/{id}", "GET /api/media/{id}/file", "GET /api/video/{id}/play",
 	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
-	// The gone page's "Openen in …" and an old link without /b/ (bands.go):
-	// account-wide, it names only a band of theirs where they may see it.
-	"GET /api/bands/resolve",
 }
+
+// resolveRoutes: which of my bands has this object (bands.go), for the gone
+// page's "Openen in …" and an old link without /b/: account-wide, it names
+// only a band of theirs where they may see it, else 404; never a refusal of
+// the tier (oud-lid, wacht; bandlessRoutes for no band at all).
+var resolveRoutes = []string{"GET /api/bands/resolve"}
 
 // restGate: changes a resting or read-only band still takes: waking it,
 // whether it shows in the directory meanwhile, and asking the operator for
@@ -312,10 +315,10 @@ var (
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are
 	// the account's own, whatever its tier anywhere, and in no band at all.
-	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes)
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
 	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
+	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
 	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, personalCrewRoutes)

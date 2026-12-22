@@ -9,7 +9,8 @@ What bands see in the app is not listed here.
 - `GET /api/recordings/{id}/peaks` answers 200 `{rate: 0, levels: []}` for a
   recording without server waveform levels (was 404 `no peaks`); a block
   request (`?spp=`) still answers 404 then. `GET /api/bands/resolve` now
-  answers a former member (from the band they left) and someone in no band
+  answers a former member (from the band they left), someone waiting for
+  approval and someone in no band
   like anyone else: the band of theirs that has the object, or 404, instead
   of 403. The app no longer asks the member list, the songs and setlists, the
   free Wie betaalde wat cost or the card's Prikbord of a tier the server
