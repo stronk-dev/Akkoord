@@ -116,7 +116,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
-  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `drummer-click`,
+  `leider-lesbrief`, `leider-oefenlijst`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`
