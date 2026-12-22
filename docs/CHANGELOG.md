@@ -384,6 +384,29 @@ What bands see in the app is not listed here.
   `/p/{slug}/avond/{key}/{n}/verzoek` and `/toestemming/{code}`. Off with
   `-public-pages=false`, a plan without public pages, or the page's block.
 
+- The address for machines: `-machines-advertise` (`AKKOORD_MACHINES_ADVERTISE`)
+  or Beheer → Machines → *Adres voor machines* (`PUT /api/admin/machines/advertise
+  {addrs}`, audited as `machines_advertise`; 409 when the flag fixed it) sets
+  the private address join codes and the listener certificate carry when it
+  is not where the listener binds, so an app in Docker links a machine on
+  another host through a published port without `network_mode: host`. Same
+  limits as `-machines-listen`; a bare ip takes the listener's port.
+  `GET /api/admin/machines`, `/overview` and `/reach` add `bound` and
+  `advertise {addrs, fixed, container}`; reach rows carry `advertised`. New
+  server settings `machines_advertise` and `machines_advertise_fixed`; no
+  migration. Linked machines follow a changed address: the control reply
+  carries `addrs` (what a new code would) and the machine saves them in its
+  link under the same CA pin, dialling them first.
+- A machine on another network. `akkoord machine -check` dials the app's
+  machine listener with the join code (left unused) or the saved link and
+  prints one line per address; it announces itself on the listener's new
+  `POST /m/v1/reach`. `GET /api/admin/machines/reach` names each listener
+  address's network and dials it from the app; `GET /api/admin/machine-checks/{check}`
+  says whether a check arrived (`POST /api/admin/machines/codes` also returns
+  `check` and `host_network`). Machine toevoegen shows both and the test line.
+  `-machines-listen` refuses Tailscale's `100.64.0.0/10` with a pointer to the
+  tailnet's IPv6 address. deploy/machine/README.md, *On another network*: LAN,
+  WireGuard, Tailscale and Docker network recipes. No migration.
 - A machine is added without a checkout. Dockerfile stages `machine` and
   `machine-cuda` (`akkoord machine -state /state`, uid 65532, no port); the
   image workflow publishes `ghcr.io/stronk-dev/akkoord-machine:vX` and

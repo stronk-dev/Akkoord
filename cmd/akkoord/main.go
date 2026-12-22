@@ -64,6 +64,7 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
+		machinesAdvertise := flag.String("machines-advertise", os.Getenv("AKKOORD_MACHINES_ADVERTISE"), "optional address machines dial when it is not the listener's own (an app in Docker behind a published port): comma-separated ip[:port], private like the listener; fixes Beheer's setting")
 		// Retired: Partijen follow each band's plan and the machines' duties.
 		// An old unit file that still passes it starts anyway.
 		flag.Func("stems-workspace", "retired and ignored (Partijen follow each band's plan)", func(string) error {
@@ -143,6 +144,14 @@ func main() {
 				slog.Error("invalid machine listener", "err", e)
 				os.Exit(1)
 			}
+			machineAdv, e := machine.ParseAdvertise(*machinesAdvertise, 0)
+			if e != nil {
+				slog.Error("invalid machine address", "err", e)
+				os.Exit(1)
+			}
+			if len(machineAdv) > 0 && len(machineAddrs) == 0 {
+				slog.Warn("-machines-advertise without -machines-listen: the machine listener stays off")
+			}
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
 			}
@@ -187,7 +196,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, fwOpt, spotifyStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn)
 		}
 	}
 	if err != nil {

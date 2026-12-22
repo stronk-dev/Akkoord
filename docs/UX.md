@@ -384,7 +384,7 @@ plein moderator for escalation (2.17), providers (2.22).
 - **7.2 Toelaten** · `adm-admission`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`,
   `adm-plan`, `adm-mediator`, `adm-call-request`, `nabestaand-often`
 - **7.3 Bewaken** · `adm-attention`, `adm-find`, `adm-frameworks`, `adm-live-plan`, `adm-spotify`, `adm-no-band`, `adm-health`,
-  `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`,
+  `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-machine-reach`, `adm-video-placement`, `adm-video-delivery`,
   `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `lid-report`, `adm-call-backup`, `adm-call-disk`,
   `adm-call-machine`, `machine-first`
 - **7.4 Modereren** · `adm-reports`, `adm-plein`, `adm-call-report`, `minder-report`
@@ -4045,9 +4045,37 @@ ffmpeg can run. *Sporen* is unticked and disabled: "Kan niet: geen
 Sporen-model op deze server. Een machine met een videokaart kan het."
 *Machine toevoegen* sits in the page header. When the machine listener is
 off, the button stays available and opens the explanation, not a code:
-"Koppelen staat uit. Zet `AKKOORD_MACHINES_LISTEN` (een privé adres) en
-deploy opnieuw." No empty role cards, no *Opslag van opnames* block, no
+"Koppelen staat uit. Zet `AKKOORD_MACHINES_LISTEN` (of `-machines-listen`)
+op een privé-adres van deze server, … en start Akkoord opnieuw." It names a
+LAN, WireGuard or Tailscale address for a machine elsewhere and assumes no
+deploy script. No empty role cards, no *Opslag van opnames* block, no
 *Wat draait waar*.
+
+**J1b. A machine on another network (P0-54).** *Machine toevoegen* → name
+→ below the install line, *Bereikbaar vanaf die machine?* lists each
+listener address with its network and "antwoordt" (tested from this
+server), a loopback-only listener explains how a machine elsewhere gets in,
+and a test line runs `akkoord machine -check` on that machine with the code,
+which stays valid. When the check arrives the block says *Test gehoord om
+14:02 vanaf 10.8.0.2 via 10.8.0.1:42090*. Nothing heard and the test says
+`fail`: the recipe in deploy/machine/README.md, *On another network*.
+
+**J1c. An app in Docker, a machine on another host (persona R19; E66
+follow-up).** Under the listener line, *Adres voor machines: het adres van
+de koppelpoort zelf* opens to say where the listener binds (in a container:
+the container's address, which another host cannot reach), how to publish
+the port on a private host address, the limits and that linked machines
+pick up a changed address within seconds (one that was off then and cannot
+reach the old address needs a new code). In a container without one it is open with
+"alleen een machine in hetzelfde Docker-netwerk kan nu koppelen". The
+operator enters `10.8.0.1:42090` → *Opslaan* → the summary and the listener
+line name it; a Tailscale IPv4 address is refused with the tailnet IPv6
+pointer, a public address or a name as not allowed. *Machine toevoegen*
+then lists that address as *adres voor machines*; the machine's test passes
+on it and *Test gehoord … via* names the container address. *Wissen* goes
+back. With `-machines-advertise` the section shows it as fixed, without a
+field. Nobody maintains it: a stale address shows in the summary and the
+test on the machine says `fail`; nothing changes by itself.
 
 **J2. Adding a GPU box.** *Machine toevoegen* → name *gpu-doos* → code and
 the install lines (unchanged). When gpu-doos reports in, the dialog shows

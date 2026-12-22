@@ -8,10 +8,14 @@
 // Deze server while no machine can take the kind asks first. A pause shows
 // in the summary with what happens meanwhile; Overzicht shows the same line.
 // Sizes are decimal and say "vrij op schijf". The old role cards, "Wat
-// draait waar" and "Gekoppelde machines" are gone. 1440 and 390 px.
+// draait waar" and "Gekoppelde machines" are gone. A machine on another
+// network (E66): Machine toevoegen names each listener address by its
+// network and checks it answers; `akkoord machine -check`, run with the
+// code, reaches it without using the code, and the dialog hears it; an
+// expired code is reached and refused. 1440 and 390 px.
 // usage: node test/e2e/machines.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { fakeMachine } from './fakemachine.mjs';
 const [base, invite, bin, db] = process.argv.slice(2);
@@ -213,5 +217,54 @@ try {
   check(await p.ev(`return !/[KMGT]iB/.test(document.getElementById('admWrap').textContent)`), 'Server status in decimal units too');
   await p.ev(`document.querySelector('#admWrap [data-tab=inrichten]').click()`);
   check(await p.until(`return !!document.querySelector('#admIndex')&&!document.querySelector('#admJobs,#admStorage')`),'Inrichten opens the catalogue without a duplicate queue');
+
+  // ---- J6 (E66): a machine on another network, tested before the code is used ----
+  // The dialog names each listener address by its network and dials it
+  // itself; the line it shows runs `akkoord machine -check` on that machine
+  // with the code, which stays unused, and the dialog hears the check.
+  await p.go('/beheer?tab=machines');
+  await p.until(`return !!document.querySelector('[data-machine-add]:enabled')`, 10000);
+  await p.click('[data-machine-add]');
+  await p.until(`return !!document.querySelector('#admMachineDlg[open] [name=name]')`);
+  await p.type('#admMachineDlg [name=name]', 'studio');
+  await p.click('#admMachineDlg [data-make]');
+  const code = await p.until(`return document.querySelector('#admMachineDlg [data-copy-text=code]')?.textContent`);
+  const port = +new URL(base).port + 3;
+  const reachRow = `#admMachineDlg [data-reach] [data-reach-addrs] li[data-addr="127.0.0.1:${port}"]`;
+  check(await p.until(`const l=document.querySelector('${reachRow}');return l?.dataset.kind==='loopback'&&l.dataset.ok==='1'&&l.textContent.includes('alleen deze server zelf')&&l.textContent.includes('antwoordt')`, 10000),
+    'the listener address: this server only, and it answers here', await p.ev(`return document.querySelector('#admMachineDlg [data-reach]')?.textContent`));
+  check(await p.ev(`return document.querySelector('#admMachineDlg [data-reach-hint]').hidden&&document.querySelector('#admMachineDlg [data-loopback]')?.textContent.includes('WireGuard')`),
+    'loopback only: the dialog says how a machine elsewhere gets in (WireGuard, Tailscale or a LAN address), no failure');
+  const checkText = await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=check]')?.textContent`);
+  check(new RegExp(`^docker run --rm --network host -e AKKOORD_MACHINE_CODE=${code} ghcr\\.io/stronk-dev/akkoord-machine:(latest|v[0-9.]+) -check$`).test(checkText || ''),
+    'the test line: the code, the machine image, -check, removed afterwards', checkText);
+  const binText = await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=checkbin]')?.textContent`);
+  check((binText || '').endsWith(`AKKOORD_MACHINE_CODE=${code} ./akkoord machine -check`), 'without Docker: the same test with the release binary', binText);
+  check(await p.ev(`return document.querySelector('#admMachineDlg [data-heard]').textContent.startsWith('Nog geen test gehoord')`), 'before the test: nothing heard yet, and what a fail means');
+  if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await sleep(200); await p.ev(`document.querySelector('#admMachineDlg [data-reach]').scrollIntoView({block:'start'})`); await p.shot(`${shots}/machines-reach-before-${w}.png`) }
+  await p.size(1440, 900);
+  // On that machine: the binary in machine mode with -check (what both lines run).
+  const run = spawnSync(bin, ['machine', '-check', '-join', '/nonexistent/join'], { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, encoding: 'utf8', timeout: 20000 });
+  check(run.status === 0 && run.stdout.includes(`ok   127.0.0.1:${port}: reached the app; the code is for "studio"`) && !run.stdout.includes(code) && !run.stderr.includes(code),
+    'the check reaches the listener with the code and never prints it', run.stdout + run.stderr);
+  check(await p.until(`const h=document.querySelector('#admMachineDlg [data-heard]');return h.dataset.heardFrom==='127.0.0.1'&&h.textContent.includes('via 127.0.0.1:${port}')&&h.textContent.includes('die machine bereikt deze server')`, 10000),
+    'the dialog hears the test: when, from where, on which address', await p.ev(`return document.querySelector('#admMachineDlg [data-heard]').textContent`));
+  check(sql(`SELECT used_at FROM machine_codes WHERE name='studio'`) === '0', 'the code is still unused after the test');
+  await p.click('#admMachineDlg [data-reach-test]');
+  check(await p.until(`return document.querySelector('${reachRow}')?.dataset.ok==='1'`, 10000), 'Opnieuw testen redraws the addresses');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h);
+    await sleep(200);
+    check(await p.ev(`const d=document.getElementById('admMachineDlg');const r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1&&
+      [...d.querySelectorAll('[data-reach] button,[data-reach] code,[data-reach] li')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=r.right+1})`), `the reach block fits at ${w}px`);
+    if (shots) { await p.ev(`document.querySelector('#admMachineDlg [data-heard]').scrollIntoView({block:'center'})`); await p.shot(`${shots}/machines-reach-heard-${w}.png`) }
+  }
+  await p.size(1440, 900);
+  await p.click('#admMachineDlg [data-close]');
+  // An expired code: the test reaches the app and says the code is no use.
+  const old = execFileSync(bin, ['admin', 'machine', 'code', '-name', 'zolder', '-ttl', '1s', '-data', db], { encoding: 'utf8' }).trim();
+  await sleep(2100);
+  const stale = spawnSync(bin, ['machine', '-check', '-join', '/nonexistent/join'], { env: { ...process.env, AKKOORD_MACHINE_CODE: old }, encoding: 'utf8', timeout: 20000 });
+  check(stale.status !== 0 && stale.stdout.includes('used, expired or unknown'), 'an expired code: reached, refused, a new code is the way', stale.stdout + stale.stderr);
   finish();
 } catch (e) { finish(e) } finally { machine?.stop() }

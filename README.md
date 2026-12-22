@@ -228,6 +228,8 @@ docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http
 
 compose.yaml has HTTPS with Caddy and database backups with Litestream ready to switch on. [SELFHOST.md](SELFHOST.md#with-docker) explains them, and the alternatives.
 
+Linking a [machine](deploy/machine/README.md) on another host to the app in Docker needs no host network: publish the machine listener's port on a private address of the host and set that address as the address for machines (Beheer → Machines, or `AKKOORD_MACHINES_ADVERTISE`). [SELFHOST.md](SELFHOST.md#linking-machines-to-an-app-in-docker) has the lines.
+
 **Run it for your band:** [SELFHOST.md](SELFHOST.md) covers the reverse proxy and HTTPS, passkeys, backups (Litestream plus the recordings and media folders), upgrades, the optional ffmpeg, and Docker.
 
 ## Documentation

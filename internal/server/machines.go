@@ -13,7 +13,7 @@ package server
 //
 // On the machine listener (never the public one; machine.Path*):
 //
-//	POST /m/v1/enroll   {secret, csr, offers}   the only route without a client certificate
+//	POST /m/v1/enroll   {secret, csr, offers}   without a client certificate, as is /m/v1/reach (machinereach.go)
 //	POST /m/v1/control  offers → duties, renew  heartbeat
 //	POST /m/v1/renew    {csr} → cert            a new certificate, no restart
 
@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -51,14 +52,17 @@ type machineLink struct {
 	s       *server
 	ca      *machine.CA
 	addrs   []netip.AddrPort // as bound (port 0 resolved)
+	adv     advertised       // the address for machines (machineadvertise.go)
 	err     string           // why the listener is not open
 	servers []*http.Server
 	limits  *attempts
+	heard   reachLog // what `akkoord machine -check` announced (machinereach.go)
 
 	clientTTL, renewBefore time.Duration
 
 	mu     sync.Mutex
 	cert   *tls.Certificate
+	certIP string // the addresses cert names
 	conns  map[net.Conn]string
 	byID   map[string]map[net.Conn]bool
 	hubs   map[string]*vaultlink.Hub // objects lanes by machine id
@@ -89,7 +93,7 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 	if ttl > machine.MaxCodeTTL {
 		return "", "", 0, errors.New("a join code lasts at most 24 hours")
 	}
-	addrs := st.MachinesListen(ctx)
+	addrs := st.MachineCodeAddrs(ctx)
 	if len(addrs) == 0 {
 		return "", "", 0, errMachinesOff
 	}
@@ -108,11 +112,12 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 	return j.String(), cleaned, expires, nil
 }
 
-// RepointCode is the AKP1 code for the addresses the running app listens
-// on: machines enrolled with an earlier address take it after a restore
-// onto another host (`akkoord machine repoint`). It holds no secret.
+// RepointCode is the AKP1 code for the addresses machines dial now (the
+// address for machines when one is set, else the listener's own): machines
+// enrolled with an earlier address take it after a restore onto another
+// host (`akkoord machine repoint`). It holds no secret.
 func RepointCode(ctx context.Context, st *store.Store) (string, error) {
-	addrs := st.MachinesListen(ctx)
+	addrs := st.MachineCodeAddrs(ctx)
 	if len(addrs) == 0 {
 		return "", errMachinesOff
 	}
@@ -183,6 +188,7 @@ func (s *server) startMachines() {
 	if err := s.st.SetMachinesListen(ctx, l.addrs); err != nil {
 		slog.Error("machine listener: recording its addresses failed", "err", err)
 	}
+	l.loadAdvertise(ctx)
 	if len(lns) == 0 {
 		return
 	}
@@ -208,6 +214,7 @@ func (s *server) startMachines() {
 	cfg.ClientCAs.AddCert(ca.Cert)
 	mux := http.NewServeMux()
 	mux.HandleFunc(machine.PathEnroll, l.limits.limit(l.enroll))
+	mux.HandleFunc(machine.PathReach, l.limits.limit(l.reach))
 	mux.HandleFunc(machine.PathControl, l.authed(l.control))
 	mux.HandleFunc(machine.PathRenew, l.authed(l.renew))
 	mux.HandleFunc(machine.PathJobs, l.authed(l.jobs))
@@ -247,12 +254,14 @@ func (l *machineLink) listenerCert(*tls.ClientHelloInfo) (*tls.Certificate, erro
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.s.now()
-	if l.cert == nil || l.cert.Leaf.NotAfter.Sub(now) < 7*24*time.Hour {
-		c, err := l.ca.ListenerCert(l.addrs, now)
+	names := l.certAddrs()
+	key := fmt.Sprint(names)
+	if l.cert == nil || l.certIP != key || l.cert.Leaf.NotAfter.Sub(now) < 7*24*time.Hour {
+		c, err := l.ca.ListenerCert(names, now)
 		if err != nil {
 			return nil, err
 		}
-		l.cert = c
+		l.cert, l.certIP = c, key
 	}
 	return l.cert, nil
 }
@@ -437,7 +446,7 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
 	duties, vault, backups := l.s.controlDuties(m.ID)
-	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second), Addrs: addrStrings(l.codeAddrs())})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {
@@ -545,9 +554,7 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 	state := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
-		for _, a := range l.addrs {
-			listen = append(listen, a.String())
-		}
+		listen = l.listenView()
 		state = "on"
 		if l.err != "" && len(l.addrs) == 0 {
 			state = "failed"
@@ -576,8 +583,8 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 	}
 	// What this server can take: whether recordings may live on a machine.
 	storage := s.vault != nil && s.vault.storage != nil
-	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "machines": out, "storage": storage,
-		"catalogue": s.catalogueWhere(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(),
+		"machines": out, "storage": storage, "catalogue": s.catalogueWhere(r.Context())})
 }
 
 func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
@@ -604,13 +611,17 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 	default:
 		s.adminChanged()
-		loopback := true
-		for _, a := range s.machines.addrs {
+		// The default Docker bridge reaches a private IPv4 address only: a
+		// listener on loopback or IPv6 alone (a tailnet) needs the host's
+		// network in the docker run line (machinereach.go).
+		loopback, hostNet := true, true
+		for _, a := range s.machines.codeAddrs() {
 			loopback = loopback && a.Addr().IsLoopback()
+			hostNet = hostNet && (a.Addr().IsLoopback() || a.Addr().Is6())
 		}
 		img := machineInstall(version.Version)
 		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp,
-			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback})
+			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback, "host_network": hostNet, "check": codeCheck(code)})
 	}
 }
 

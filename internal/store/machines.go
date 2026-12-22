@@ -190,6 +190,70 @@ func (s *Store) MachinesMoved(ctx context.Context) (MachinesMove, bool, error) {
 	return mv, len(mv.Waiting) > 0, rows.Err()
 }
 
+// MachinesAdvertiseKey is the address for machines an admin set in Beheer;
+// MachinesAdvertiseFixedKey the one the running app was started with
+// (-machines-advertise), which wins. Either replaces the listener's own
+// addresses in join codes (deploy/machine/README.md "Docker").
+const (
+	MachinesAdvertiseKey      = "machines_advertise"
+	MachinesAdvertiseFixedKey = "machines_advertise_fixed"
+)
+
+func addrList(v string) []netip.AddrPort {
+	var out []netip.AddrPort
+	for _, f := range strings.Split(v, ",") {
+		if a, err := netip.ParseAddrPort(strings.TrimSpace(f)); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func addrText(addrs []netip.AddrPort) string {
+	var f []string
+	for _, a := range addrs {
+		f = append(f, a.String())
+	}
+	return strings.Join(f, ",")
+}
+
+// MachinesAdvertise is the address for machines in force and whether the
+// server's flag fixed it; none means the listener's own addresses.
+func (s *Store) MachinesAdvertise(ctx context.Context) (addrs []netip.AddrPort, fixed bool) {
+	if a := addrList(s.Setting(ctx, MachinesAdvertiseFixedKey)); len(a) > 0 {
+		return a, true
+	}
+	return addrList(s.Setting(ctx, MachinesAdvertiseKey)), false
+}
+
+// SetMachinesAdvertise keeps the admin's address for machines (none clears it).
+func (s *Store) SetMachinesAdvertise(ctx context.Context, a Actor, addrs []netip.AddrPort) error {
+	v := addrText(addrs)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := s.setSetting(ctx, tx, MachinesAdvertiseKey, v); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "machines_advertise", v, "")
+	})
+}
+
+// SetMachinesAdvertiseFixed records the running app's -machines-advertise.
+func (s *Store) SetMachinesAdvertiseFixed(ctx context.Context, addrs []netip.AddrPort) error {
+	return s.setSetting(ctx, nil, MachinesAdvertiseFixedKey, addrText(addrs))
+}
+
+// MachineCodeAddrs are the addresses a join code carries: the address for
+// machines when one is set, else the listener's own.
+func (s *Store) MachineCodeAddrs(ctx context.Context) []netip.AddrPort {
+	if len(s.MachinesListen(ctx)) == 0 {
+		return nil
+	}
+	if a, _ := s.MachinesAdvertise(ctx); len(a) > 0 {
+		return a
+	}
+	return s.MachinesListen(ctx)
+}
+
 // CreateMachineCode keeps a new join code's hash for a proposed name. The
 // code itself is never stored or logged.
 func (s *Store) CreateMachineCode(ctx context.Context, a Actor, name, hash string, ttl time.Duration) (string, int64, error) {
@@ -222,6 +286,21 @@ func (s *Store) CreateMachineCode(ctx context.Context, a Actor, name, hash strin
 		return "", 0, err
 	}
 	return name, exp, tx.Commit()
+}
+
+// MachineCodeState is a join code by its hash: the name it was made for,
+// and whether it can still enroll (unused and unexpired). ok is false for
+// an unknown hash.
+func (s *Store) MachineCodeState(ctx context.Context, hash string) (name string, open, ok bool, err error) {
+	var used, exp int64
+	err = s.DB.QueryRowContext(ctx, `SELECT name, used_at, expires_at FROM machine_codes WHERE hash = ?`, hash).Scan(&name, &used, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, false, nil
+	}
+	if err != nil {
+		return "", false, false, err
+	}
+	return name, used == 0 && exp > s.clock(), true, nil
 }
 
 // Enrollment is what the link hands the registry when a machine presents a

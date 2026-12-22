@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { binaryLine, containerName, dockerLine, folderOK } from './machineinstall.ts';
+import { binaryLine, checkLine, containerName, dockerLine, folderOK } from './machineinstall.ts';
 
 const from = { code: 'AKM1-AAAAA-BBBBB', name: 'NAS van Kim', image: 'ghcr.io/stronk-dev/akkoord-machine:v2026.12.22',
   image_cuda: 'ghcr.io/stronk-dev/akkoord-machine:v2026.12.22-cuda', binary: 'https://example.org/akkoord-linux-amd64', loopback: false };
@@ -38,4 +38,16 @@ test('container names are safe for docker', () => {
 test('without Docker: download the release binary and run machine mode', () => {
   assert.equal(binaryLine(from, { folder: '/srv/akkoord', gpu: false }),
     'curl -fLo akkoord https://example.org/akkoord-linux-amd64 && chmod +x akkoord && AKKOORD_MACHINE_CODE=AKM1-AAAAA-BBBBB ./akkoord machine -state ~/.akkoord-machine -join ~/.akkoord-machine/join -spaces /srv/akkoord');
+});
+
+test('the reachability test: the code, the image, -check; nothing kept, the host network only for loopback', () => {
+  assert.equal(checkLine(from, true), 'docker run --rm -e AKKOORD_MACHINE_CODE=AKM1-AAAAA-BBBBB ghcr.io/stronk-dev/akkoord-machine:v2026.12.22 -check');
+  assert.equal(checkLine({ ...from, loopback: true }, true), 'docker run --rm --network host -e AKKOORD_MACHINE_CODE=AKM1-AAAAA-BBBBB ghcr.io/stronk-dev/akkoord-machine:v2026.12.22 -check');
+  assert.equal(checkLine(from, false), 'curl -fLo akkoord https://example.org/akkoord-linux-amd64 && chmod +x akkoord && AKKOORD_MACHINE_CODE=AKM1-AAAAA-BBBBB ./akkoord machine -check');
+});
+
+test('a listener on a tailnet IPv6 address alone: the host network, as the default bridge has no IPv6', () => {
+  const t = { ...from, host_network: true };
+  assert.match(dockerLine(t, { folder: '', gpu: false }), /--restart unless-stopped --network host -e /);
+  assert.match(checkLine(t, true), /^docker run --rm --network host -e /);
 });
