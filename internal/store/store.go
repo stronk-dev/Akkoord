@@ -226,7 +226,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 			return m, false, err
 		}
 	}
-	s.touchOpened(ctx, m.ID, opened)
+	s.touchOpened(ctx, m.ID, m.Workspace.ID, opened)
 	if !lastWS.Valid || lastWS.Int64 != m.Workspace.ID {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET last_ws = ? WHERE token_hash = ?`, m.Workspace.ID, h)
 	}

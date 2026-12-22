@@ -1722,12 +1722,19 @@ screen, list or badge: the notice points at the card.
    leaves every bell by itself. Six quiet weeks later the band hears once
    more.
 
+The six weeks count only while the band uses Akkoord. After a summer break
+or any stretch where nobody opened the band, the clock starts again when
+someone opens it, so coming back from a pause never fills the bell. Ruben's
+own data download names the days such a notice went out about him, never
+who got it.
+
 **States.** Before six weeks: nothing. The notice: once per quiet spell, per
 lid. The card from the notice: the box; the same card opened any other way:
 no box. After an action: the tier or the end date shows on the card as
 usual; the box stays until the card closes. When the member is back, gone,
-In memoriam, aanhang or an invaller past the end date: no notice. The member
-never sees any of it, on any screen.
+In memoriam, aanhang or an invaller past the end date: no notice. Back from
+a whole-band pause: no notice until six weeks of use. The member never sees
+any of it on any screen; only their own data download lists the days.
 
 ## 4m. The band page, the public band page and the Muzikantkaart (built Dec 2026)
 

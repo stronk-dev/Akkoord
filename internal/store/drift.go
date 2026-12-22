@@ -36,12 +36,25 @@ import (
 //   - a message, a song revision or an uploaded recording;
 //   - joining the band (members.created_at).
 //
+// The clock runs only while the band is in use (BandPause, used_since).
+// Each spell told is kept as a day in quiet_told, which the member's own
+// export shows (bands.json, quiet_notices), never who was told.
+//
 // Not counted: an invaller whose end date passed (they are aanhang or
 // oud-lid from the next day), aanhang and anyone waiting to get in, a
 // member In memoriam, and bands that rest or are read-only.
 
 // DriftAfter is how long a member is quiet before the other lids hear of it.
+// It counts only while the band is in use (leader, 22 Dec 2026): when nobody
+// opened the band for BandPause, the next opening starts a new stretch of
+// use (workspaces.used_since), and a quiet spell is counted from the later of
+// the member's last sign of life and that start. A summer break, a band
+// between projects or a server that was off tells nobody about anybody.
 const DriftAfter = 42 * 24 * time.Hour
+
+// BandPause: how long nobody opened a band before it counts as a whole-band
+// pause. Two weeks: longer than a weekly rhythm with one week skipped.
+const BandPause = 14 * 24 * time.Hour
 
 // memberActiveSQL: the last sign of life of member row m in its band (unix s).
 const memberActiveSQL = `max(m.created_at, coalesce(m.opened_at, 0),
@@ -78,9 +91,11 @@ func (s *Store) RemindQuiet(ctx context.Context) ([]int64, error) {
 	cutoff := now.Add(-DriftAfter).Unix()
 	// The cheap columns first: someone who joined or opened the band within
 	// the window is no candidate, whatever else they did.
+	// A band back from a pause within the window has nobody quiet yet.
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.workspace_id, `+memberActiveSQL+`, coalesce(m.drift_noticed_at, 0)
  FROM members m JOIN workspaces w ON w.id = m.workspace_id
- WHERE `+driftSubject+` AND m.created_at < ? AND coalesce(m.opened_at, 0) < ?`, now.Format(time.DateOnly), cutoff, cutoff)
+ WHERE `+driftSubject+` AND m.created_at < ? AND coalesce(m.opened_at, 0) < ? AND coalesce(w.used_since, 0) < ?`,
+		now.Format(time.DateOnly), cutoff, cutoff, cutoff)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +141,11 @@ func (s *Store) RemindQuiet(ctx context.Context) ([]int64, error) {
 			if len(told) == 0 {
 				return nil // nobody to tell yet
 			}
-			_, err = tx.ExecContext(ctx, `UPDATE members SET drift_noticed_at = ? WHERE id = ?`, now.Unix(), q.id)
+			if _, err = tx.ExecContext(ctx, `UPDATE members SET drift_noticed_at = ? WHERE id = ?`, now.Unix(), q.id); err != nil {
+				return err
+			}
+			// The member's own export says that (and when) the lids were told.
+			_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO quiet_told(member_id, day) VALUES (?, ?)`, q.id, now.Format(time.DateOnly))
 			return err
 		})
 		if err != nil {
@@ -165,10 +184,17 @@ func (s *Store) currentQuietNotice(ctx context.Context, m Member, tier string, n
 	return true
 }
 
-// touchOpened stamps that member id opened their band, at most daily
-// (opened is the stamp read with the session, so no write when it is fresh).
-func (s *Store) touchOpened(ctx context.Context, id, opened int64) {
-	if t := s.clock(); t-opened > 86400 {
-		s.DB.ExecContext(ctx, `UPDATE members SET opened_at = ? WHERE id = ?`, t, id)
+// touchOpened stamps that member id opened their band ws, at most daily
+// (opened is the stamp read with the session, so no write when it is fresh),
+// and that the band is in use: after BandPause without anyone opening it, a
+// new stretch of use starts (used_since, read by RemindQuiet).
+func (s *Store) touchOpened(ctx context.Context, id, ws, opened int64) {
+	t := s.clock()
+	if t-opened <= 86400 {
+		return
 	}
+	s.DB.ExecContext(ctx, `UPDATE members SET opened_at = ? WHERE id = ?`, t, id)
+	// SET reads the old used_at, so the pause is judged before the stamp.
+	s.DB.ExecContext(ctx, `UPDATE workspaces SET used_since = CASE WHEN coalesce(used_at, 0) < ? THEN ? ELSE used_since END, used_at = ? WHERE id = ?`,
+		t-int64(BandPause/time.Second), t, t, ws)
 }

@@ -12,6 +12,8 @@
 //     six weeks; Piet answered a date by mail. Anna gets one quiet notice about
 //     Sanne (no push, never to Sanne), it opens Sanne's card with Vraag hoe het
 //     gaat, Invaller maken and Einddatum geven, and leaves once Sanne answers.
+//     A whole-band pause tells nobody: the six weeks start when Wolven is
+//     opened again. Sanne's own export names the day, never who was told.
 // Phone (390) and desktop (1440) layouts of the list and the dialog.
 // usage: node test/e2e/inactive.mjs <baseURL> <invite> <direct1> <direct2> <akkoord binary> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -68,6 +70,14 @@ try {
   // Sanne has not answered or opened anything in Wolven for three years. Piet neither opened it, but answered
   // a date by the link in a mail today: that counts. Anna (lid, using the band) gets one quiet notice.
   const wolven = sql(`SELECT workspace_id FROM members WHERE id=${anna.id}`);
+  // The six weeks count only while the band is in use: after a whole-band pause (nobody opened Wolven for
+  // three years), Anna opens it again. The clock starts from there, so a sweep tells her nothing yet.
+  sql(`UPDATE members SET opened_at=${old} WHERE workspace_id=${wolven}; UPDATE workspaces SET used_at=${old}, used_since=NULL WHERE id=${wolven}`);
+  await call(A, 'GET', '/api/me');
+  check(Number(sql(`SELECT coalesce(used_since,0) FROM workspaces WHERE id=${wolven}`)) > old, 'Anna opening Wolven after the pause starts the clock again');
+  await sleep(65000); // one minute sweep
+  check(((await call(A, 'GET', '/api/notices')).j || []).every(n => n.kind !== 'stil'), 'back from a whole-band pause: no quiet notice');
+  sql(`UPDATE workspaces SET used_since=${old} WHERE id=${wolven}`); // the band has been in use all along
   sql(`UPDATE members SET opened_at=${old}, created_at=${old} WHERE workspace_id=${wolven} AND id IN (${sanne.id},${piet.id});
     INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (${wolven}, ${piet.id}, date('now','+9 days'), 'avond', 'kan', unixepoch(), unixepoch())`);
   const quiet = async p => ((await call(p, 'GET', '/api/notices')).j || []).filter(n => n.kind === 'stil');
@@ -129,6 +139,22 @@ try {
   sql(`INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (${wolven}, ${sanne.id}, date('now','+9 days'), 'avond', 'kan', unixepoch(), unixepoch())`);
   check((await quiet(A)).length === 0, 'Sanne answered: the notice is gone');
   sql(`DELETE FROM availability WHERE member_id=${sanne.id}`);
+  // Sanne's own export says a quiet notice went out about her: the day only, never who got it.
+  await S.go('/');
+  const bands = await S.ev(`const b=new Uint8Array(await (await fetch('/api/account/export')).arrayBuffer());const v=new DataView(b.buffer);
+    let e=b.length-22;while(e>0&&v.getUint32(e,true)!==0x06054b50)e--;let p=v.getUint32(e+16,true);
+    for(let i=0;i<v.getUint16(e+10,true);i++){const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),off=v.getUint32(p+42,true);
+      const name=new TextDecoder().decode(b.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;if(name!=='bands.json')continue;
+      const s=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);let d=b.subarray(s,s+cs);
+      if(m===8)d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      return JSON.parse(new TextDecoder().decode(d))}return null`);
+  const today = new Date(), todayDay = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const wrow = (bands || []).find(r => r.band === 'Wolven');
+  check(wrow?.quiet_notices === todayDay && !JSON.stringify(wrow).includes('Anna'), 'her export: a quiet notice went out about her today, not to whom', wrow);
+  check((bands || []).filter(r => r.band !== 'Wolven').every(r => !r.quiet_notices), 'no quiet notice in her own band', bands);
+  await S.go('/privacy');
+  await sleep(500);
+  sql(`UPDATE sessions SET last_seen_at=${old}, seen=NULL WHERE account_id=${sanne.account}; UPDATE members SET opened_at=${old} WHERE account_id=${sanne.account}`);
   sql(`UPDATE members SET tier='lid' WHERE id=${sanne.id}`);
   await A.size(1440, 900);
   await A.go('/beheer?tab=mensen&view=accounts&category=inactive');

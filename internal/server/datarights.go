@@ -123,7 +123,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        (alleen naam en datums), je apparaten (alleen het
                        soort browser en datums) en je instellingen.
   bands.json           je bands: naam, soort (lid, invaller, aanhang),
-                       instrument, rollen, wanneer je erbij kwam of wegging.
+                       instrument, rollen, wanneer je erbij kwam of wegging,
+                       wanneer je de band laatst opende en op welke dagen
+                       de andere leden een melding kregen dat je stil was
+                       geworden (niet wie).
   liedjes.json         elke versie van een liedje die jij opsloeg, met het
                        bestand onder liedjes/<band>/<titel>/<versie>.txt.
   berichten.json       de berichten die jij schreef in Overleg.
