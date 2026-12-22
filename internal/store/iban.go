@@ -133,3 +133,33 @@ func (s *Store) WbwPayTo(ctx context.Context, acct int64, v *WbwView) {
 		}
 	}
 }
+
+// IBANAudience: per band of acct, who sees acct's number in an open Pot and
+// so should read it again when it changes (the live refresh). The receiver's
+// own member (their ask), the payer of each open transfer to them and, when
+// the pot pays them, every lid of that band. Wie betaalde wat is not here:
+// its page has no live refresh of its own.
+func (s *Store) IBANAudience(ctx context.Context, acct int64) (map[int64][]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT m.workspace_id, m.id FROM members m WHERE m.account_id = ? AND m.removed_at IS NULL
+		UNION
+		SELECT st.workspace_id, st.from_member FROM settlements st JOIN members m ON m.id = st.to_member
+		 WHERE m.account_id = ? AND st.state = 'open' AND st.from_member > 0
+		UNION
+		SELECT l.workspace_id, l.id FROM settlements st JOIN members m ON m.id = st.to_member
+		  JOIN members l ON l.workspace_id = st.workspace_id AND l.removed_at IS NULL AND l.tier IN ('lid', '')
+		 WHERE m.account_id = ? AND st.state = 'open' AND st.from_member = 0`, acct, acct, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]int64{}
+	for rows.Next() {
+		var ws, id int64
+		if err := rows.Scan(&ws, &id); err != nil {
+			return nil, err
+		}
+		out[ws] = append(out[ws], id)
+	}
+	return out, rows.Err()
+}

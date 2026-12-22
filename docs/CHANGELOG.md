@@ -17,6 +17,10 @@ What bands see in the app is not listed here.
   the person's own export (`bank_account`), never in a band export; cleared
   on account deletion; kept when accounts are linked. One line on the
   privacy page template.
+- An open Pot shows the receiver's account number as soon as they add,
+  change or remove it, without a reload: the live `pot` event goes only to
+  the receiver and to whoever pays them an open transfer (every lid when the
+  pot pays); it carries no number.
 
 - Verrekenen in Band → Pot: one running balance per person per band (the
   pot's ledger, the band's own Wie betaalde wat and transfers marked

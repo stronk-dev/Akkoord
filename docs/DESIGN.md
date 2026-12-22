@@ -2546,7 +2546,13 @@ day part in the planner, and a lid adjusts that.
   *Kopieer*; no link to a payment service. A receiver who is owed an open
   transfer and has no number sees *Zet je rekeningnummer erbij* (`ask_iban`);
   a payer whose receiver has none sees *{naam} heeft geen rekeningnummer
-  ingevuld. Vraag het even.* The person's own export has it
+  ingevuld. Vraag het even.* When the receiver adds, changes or removes
+  it, an open Pot follows without a reload: a `pot` *changed* event (no
+  number in it) goes only to the receiver's own pages and to whoever would
+  see the number, the payer of each open transfer to them and every lid when
+  the pot pays them (`store.IBANAudience`); each page reads its Pot again.
+  Wie betaalde wat has no live refresh and shows it on the next open. The
+  person's own export has it
   (`bank_account`); deleting the account clears it; linking accounts keeps
   the one into which is linked, or takes the other's. When nobody keeps it
   up: it is the person's own statement, shown as typed with their name, and
