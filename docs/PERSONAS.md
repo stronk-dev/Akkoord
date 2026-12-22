@@ -404,6 +404,7 @@ outside services, and outside contributors.
    - Day-one rights during probation: *Beschikbaar*, replying to a *Gezocht*, the invallerlijst and saved searches; contact requests and invites after probation (DESIGN §10.5).
    - `/muzikant/{slug}` with releases and posts when she switches it on; *Iets uitbrengen* without a band; home streams (DESIGN §7.0.5, docs/LIVE.md).
    - Open jams and *Nog eens samen spelen?* (DESIGN §7.0.2, `samen.go`).
+   - A band of one or two: *Band aanvragen* → *Solo of duo*, with rules and words that read right for one person and hired players as invallers (band leader's decision, 22 Dec 2026; E95). Still no open sign-up.
 6. **Gaps.**
    1. The Muzikantkaart asks her instrument once and splits its jobs by moment. Missing.
    2. Public home streams on her musician page. Designed.

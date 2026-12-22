@@ -190,7 +190,7 @@ func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today 
 	askFrom, askTo, _ := AskWindow(today)
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier,
 		CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.id, 0) ELSE 0 END, CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.name, '') ELSE '' END,
-		m.tier IN ('lid', 'invaller') AND `+strings.Replace(askOpen, "a.member_id = ?", "a.member_id = m.id", 1)+`
+		m.tier IN ('lid', 'invaller') AND `+strings.NewReplacer("a.member_id = ?", "a.member_id = m.id", "sm.id = ?", "sm.id = m.id").Replace(askOpen)+`
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
 		LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id

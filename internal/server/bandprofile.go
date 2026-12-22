@@ -70,6 +70,7 @@ func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 		Name      *string `json:"name"`
 		Bio       *string `json:"bio"`
 		SecondLid *bool   `json:"second_lid"` // "Een tweede lid keurt goed"; off may answer 202 {pending}
+		Kind      *string `json:"kind"`       // band or solo (Solo of duo, E95)
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -86,7 +87,18 @@ func (s *server) patchBand(w http.ResponseWriter, r *http.Request) {
 		b := cleanBio(*req.Bio, 600)
 		req.Bio = &b
 	}
+	if req.Kind != nil && (*req.Kind == "" || !store.ValidBandKind(*req.Kind)) {
+		writeErr(w, http.StatusBadRequest, "unknown kind")
+		return
+	}
 	ws := member(r).Workspace.ID
+	if req.Kind != nil {
+		if err := s.st.SetBandKind(r.Context(), ws, *req.Kind); err != nil {
+			serverErr(w, err)
+			return
+		}
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "band"})
+	}
 	if err := s.st.UpdateBand(r.Context(), ws, req.Name, req.Bio); err != nil {
 		serverErr(w, err)
 		return

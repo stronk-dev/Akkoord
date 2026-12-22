@@ -63,7 +63,26 @@ export interface Asks { asked?: Iterable<number>; subs?: string[] }
 const norm = (r: string) => r.trim().toLowerCase();
 const meets = (role: string, inst: string) => role === inst || listOf(role, [inst]).length > 0 || listOf(inst, [role]).length > 0;
 
-export function coverage(members: QMember[], answerOf: (id: number) => Answer | undefined, required: string[], asks: Asks = {}): Coverage {
+/** A band of one (E95): the id of the band's only lid, else 0. Anyone
+ *  without the invaller tier is a lid, as in coverage(). */
+export function soleLid(members: { id: number; tier?: string }[]): number {
+  const lids = members.filter(m => m.tier !== 'invaller');
+  return lids.length === 1 ? lids[0].id : 0;
+}
+/** The only lid is the band: her date counts as covered (kan) until she
+ *  answers otherwise herself. Nobody asks her (store askOpen); a hired
+ *  invaller asked for the date is still waited for. */
+export function withSoleLid(members: { id: number; tier?: string }[], answerOf: (id: number) => Answer | undefined): (id: number) => Answer | undefined {
+  const one = soleLid(members);
+  return one ? id => answerOf(id) ?? (id === one ? 'kan' : undefined) : answerOf;
+}
+/** The count rule a band decides by, from its active lids (E95): one lid
+ *  decides alone, two need both, more need a majority. The words follow it. */
+export type LidRule = 'alone' | 'both' | 'majority';
+export const lidRule = (lids: number): LidRule => lids === 1 ? 'alone' : lids === 2 ? 'both' : 'majority';
+
+export function coverage(members: QMember[], answerOf0: (id: number) => Answer | undefined, required: string[], asks: Asks = {}): Coverage {
+  const answerOf = withSoleLid(members, answerOf0);
   const asked = new Set(asks.asked ?? []), subs = (asks.subs ?? []).map(norm).filter(Boolean);
   const expected = (m: QMember) => m.tier !== 'invaller' || asked.has(m.id);
   const by: Coverage['by'] = { kan: [], misschien: [], niet: [], geen: [] };

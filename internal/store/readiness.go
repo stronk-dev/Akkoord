@@ -161,6 +161,12 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 			answered[a.Member] = false
 		}
 	}
+	// A band of one (E95): her date counts as covered until she answers
+	// otherwise herself (quorum.ts withSoleLid; nobody asks her, askOpen).
+	if one := SoleLid(ms); one != 0 && !answered[one] {
+		answered[one], answer[one] = true, "kan"
+		out.Avail.Kan++
+	}
 	for id := range player {
 		if !answered[id] && expected[id] {
 			out.Avail.Open++

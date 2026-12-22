@@ -151,3 +151,49 @@ test('required roles: an unasked invaller who can still covers a role', () => {
   assert.equal(c.green, true);
   assert.deepEqual(c.by.geen.map(m => m.name), ['Bas']); // Wim was not asked, so he is not waited for
 });
+
+// A band of one, and a duo (E95).
+import { soleLid, withSoleLid, lidRule } from './quorum.ts';
+import { lineupCoverage } from './lineuppure.ts';
+
+test('a band of one: her unanswered date counts as covered, her own answer still counts', () => {
+  const solo: QMember[] = [{ id: 1, name: 'Lotte', roles: ['zang', 'gitaar'] }];
+  assert.equal(soleLid(solo), 1);
+  const open = coverage(solo, ans({}), []);
+  assert.equal(open.green, true);
+  assert.equal(countLabel(open), '1/1');
+  assert.equal(coverage(solo, ans({ 1: 'niet' }), []).green, false);
+  assert.equal(coverage(solo, ans({ 1: 'misschien' }), []).green, false);
+  assert.equal(coverage(solo, ans({}), ['zang']).green, true);
+});
+
+test('a band of one with a hired invaller: the invaller asked for the date is still waited for', () => {
+  const solo: QMember[] = [{ id: 1, name: 'Lotte', roles: ['zang'] }, { id: 9, name: 'Vera', roles: ['gitaar'], tier: 'invaller' }];
+  assert.equal(soleLid(solo), 1);
+  assert.equal(coverage(solo, ans({}), [], { asked: [9] }).green, false);
+  assert.equal(coverage(solo, ans({ 9: 'kan' }), [], { asked: [9] }).green, true);
+  assert.equal(coverage(solo, ans({}), ['zang', 'gitaar']).green, false);
+  assert.equal(coverage(solo, ans({ 9: 'kan' }), ['zang', 'gitaar']).green, true);
+});
+
+test('a duo: both lids are asked, as in any band', () => {
+  const duo: QMember[] = [{ id: 1, name: 'Bas', roles: ['gitaar'] }, { id: 2, name: 'Noor', roles: ['zang'] }];
+  assert.equal(soleLid(duo), 0);
+  assert.equal(coverage(duo, ans({ 1: 'kan' }), []).green, false);
+  assert.equal(coverage(duo, ans({ 1: 'kan', 2: 'kan' }), []).green, true);
+  assert.equal(withSoleLid(duo, ans({}))(1), undefined);
+});
+
+test('a band of one in a line-up: her part is played unless she says otherwise', () => {
+  const solo = [{ id: 1, name: 'Lotte', roles: ['zang'], tier: 'lid' }];
+  const slots = [{ role: 'zang', member: 1 }];
+  assert.equal(lineupCoverage(solo, ans({}), slots).green, true);
+  assert.equal(lineupCoverage(solo, ans({ 1: 'niet' }), slots).green, false);
+});
+
+test('the count rule follows the lids: alone, both, a majority', () => {
+  assert.equal(lidRule(1), 'alone');
+  assert.equal(lidRule(2), 'both');
+  assert.equal(lidRule(3), 'majority');
+  assert.equal(lidRule(0), 'majority');
+});

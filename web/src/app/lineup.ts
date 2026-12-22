@@ -24,6 +24,7 @@ import { previewHtml } from './preview.ts';
 //     a resting band, the Kroniek and Wekken.
 import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may, offTip } from './core.ts';
 import { icon } from './icons.ts';
+import { lidRule } from './quorum.ts';
 import { instSelect, instValue, instStyle, wireInst, OTHER } from './instpick.ts';
 import { sparkBars, monthName } from './minibars.ts';
 
@@ -34,7 +35,7 @@ interface LearnItem { item?: number; song: number; title: string; key?: string; 
 interface LearnList { id: number; member: number; name: string; made_by?: string; event?: number; event_day?: string; event_place?: string; share: boolean; total: number; done?: number; items?: LearnItem[] }
 interface Agreement { id: number; version: number; body: string; by: string; at: number; accepted_at?: number; result: 'aangenomen' | 'open' | 'verworpen'; votes: { name: string; choice: 'ja' | 'nee' }[]; mine?: 'ja' | 'nee' }
 interface Agreements { current: Agreement | null; draft: Agreement | null; latest: number; lids: number; versions: Agreement[] }
-interface RestState { resting: boolean; since?: number; hidden: boolean; votes: string[]; need: number; mine: boolean; can_vote: boolean; blocked?: boolean }
+interface RestState { resting: boolean; since?: number; hidden: boolean; votes: string[]; need: number; mine: boolean; can_vote: boolean; blocked?: boolean; /** active lids (E95): the words say alleen at 1, allebei at 2 */ lids?: number }
 interface Chron { day: string; kind: string; text: string; args?: string[] }
 
 // Interpolate original values once. Names, titles and places can contain any punctuation.
@@ -94,7 +95,7 @@ Repeteren
 export async function startDeparture(member: number, name: string) {
   const r = await api<Departure>('POST', '/api/departures', { member });
   if (!r.ok) {
-    toast(r.j?.last_lid ? uiText('uiAgenda.deBandHoudtMinstensEen')
+    toast(r.j?.last_lid ? (app.me?.band_lids === 1 ? uiText('small.leaveAlone') : uiText('uiAgenda.deBandHoudtMinstensEen'))
       : r.status === 400 ? `${name} ${uiText('uiAgenda.isGeenLidOfInvaller')}` : r.j?.done ? `${name} ${uiText('uiAgenda.heeftAlAfscheidGenomen')}` : uiText('uiAgenda.startenLukteNiet'), 6000, 'shake');
     return;
   }
@@ -283,7 +284,9 @@ export async function afsprakenPane(box: HTMLElement) {
   const a = r.j, lid = may('beheer');
   const votes = (x: Agreement) => x.votes.length ? x.votes.map(v => `${esc(v.name)}: ${v.choice}`).join(' · ') : uiText('uiAgenda.nogNiemand');
   const result = (x: Agreement) => x.result === 'aangenomen' ? 'aangenomen' : x.result === 'verworpen' ? 'verworpen' : uiText('uiAgenda.stemmenLoopt');
-  box.innerHTML = `<p class="small">${uiText('uiAgenda.afsprakenOverDeNaamOpnames')}</p>
+  // A band of one or a duo (E95): the rule in words that fit, from the lids now.
+  const rule = lidRule(a.lids);
+  box.innerHTML = `<p class="small" id="agRule" data-rule="${rule}">${rule === 'alone' ? uiText('small.agreeAlone') : rule === 'both' ? uiText('small.agreeBoth') : uiText('uiAgenda.afsprakenOverDeNaamOpnames')}</p>
     ${a.current ? `<section class="lnagree" id="agCurrent"><h4>${uiText('uiAgenda.geldtNuVersie')} ${a.current.version}</h4><pre class="lnbody">${esc(a.current.body)}</pre>
       <p class="small">${uiText('uiLiedjes.voorgesteldDoor')} ${esc(a.current.by)}, aangenomen ${msDay(a.current.accepted_at!)}.</p></section>` : `<p id="agNone">${uiText('uiAgenda.nogGeenAfsprakenDieGelden')}</p>`}
     ${a.draft ? `<section class="lnagree" id="agDraft"><h4>${uiText('firstday.version')} ${a.draft.version}: ${result(a.draft)}</h4><pre class="lnbody">${esc(a.draft.body)}</pre>
@@ -390,7 +393,7 @@ function kronCss() {
 export async function rustPane(box: HTMLElement) {
   const r = await api<RestState>('GET', '/api/rust', undefined, true);
   if (!r.ok) { box.innerHTML = ''; return }
-  const s = r.j, lid = may('beheer');
+  const s = r.j, lid = may('beheer'), rule = lidRule(s.lids ?? 0);
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} ${uiText('copy.required')})` : `${uiText('uiAgenda.nogNiemand2')}${s.need} ${uiText('copy.required')})`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
   box.innerHTML = `<h3>${s.resting ? uiText('copy.resting') : uiText('bandset.rest')}</h3>
@@ -398,9 +401,9 @@ export async function rustPane(box: HTMLElement) {
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> ${uiText('uiAgenda.zichtbaarBlijvenInDeBandgids')}</label>` : ''}
       <p class="small">${uiText('uiAgenda.wekken')} ${votes}${uiText('uiAgenda.tweeLedenVanToenOf')}</p>
       ${s.can_vote ? `<div class="row"><button class="pri" id="wakeBtn"${s.mine ? ' disabled' : ''}>${icon('play')} ${s.mine ? uiText('uiAgenda.jeWiltWekken') : uiText('uiAgenda.bandWekken')}</button></div>` : ''}`
-    : `<p class="small">${uiText('uiAgenda.stoptDeBandDanWordt')}</p>
-      ${s.blocked ? `<p class="small">${uiText('uiAgenda.deBandIsNuAl')}</p>` : `<p class="small" id="rustVotes">${uiText('uiAgenda.willenRusten')} ${votes}.</p>
-      ${lid ? `<div class="row"><button id="restBtn">${icon('pause')} ${s.mine ? uiText('uiAgenda.stemIntrekken') : uiText('uiAgenda.ikWilDeBandLaten')}</button></div>` : ''}`}`}`;
+    : `<p class="small" id="rustRule" data-rule="${rule}">${rule === 'alone' ? uiText('small.restAlone') : rule === 'both' ? uiText('small.restBoth') : uiText('uiAgenda.stoptDeBandDanWordt')}</p>
+      ${s.blocked ? `<p class="small">${uiText('uiAgenda.deBandIsNuAl')}</p>` : `${rule === 'alone' ? '' : `<p class="small" id="rustVotes">${uiText('uiAgenda.willenRusten')} ${votes}.</p>`}
+      ${lid ? `<div class="row"><button id="restBtn">${icon('pause')} ${s.mine ? uiText('uiAgenda.stemIntrekken') : rule === 'alone' ? uiText('small.restAloneBtn') : uiText('uiAgenda.ikWilDeBandLaten')}</button></div>` : ''}`}`}`;
   box.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!t) return;

@@ -407,9 +407,14 @@ func AskWindow(today string) (from, to string, err error) {
 // rehearsal or gig e (any state but geschrapt) in AskWindow, for whose day
 // part the member has no answer yet. The bar badge (OpenAsks), Straks
 // (MyEvent.Waits) and Begin hier (BeginFacts.Ask) all use it; the answer
-// itself is given on the day sheet only. Parameters: from, to, member id.
+// itself is given on the day sheet only. A band's only lid is never asked
+// (E95): she is the band, and the date counts as covered unless she answers
+// otherwise herself (quorum.ts); a hired invaller still is. Parameters:
+// from, to, member id, member id.
 const askOpen = `e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
-		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)`
+		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part)
+		AND NOT EXISTS (SELECT 1 FROM members sm WHERE sm.id = ? AND sm.tier = 'lid' AND NOT EXISTS (SELECT 1 FROM members so
+			WHERE so.workspace_id = sm.workspace_id AND so.id <> sm.id AND so.removed_at IS NULL AND so.tier = 'lid'))`
 
 // OpenAsk is one day part that needs the member's answer: the first event of
 // that day part (by start), for the line "Nog jouw antwoord" and Volgende.
@@ -433,7 +438,7 @@ func (s *Store) OpenAsks(ctx context.Context, m Member, today string) ([]OpenAsk
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, e.state, coalesce(e.start, '') FROM events e
 		WHERE e.workspace_id = ? AND `+askOpen+`
 		ORDER BY e.day, CASE e.part WHEN 'ochtend' THEN 0 WHEN 'middag' THEN 1 ELSE 2 END, e.start, e.id`,
-		m.Workspace.ID, from, to, m.ID)
+		m.Workspace.ID, from, to, m.ID, m.ID)
 	if err != nil {
 		return nil, err
 	}
