@@ -252,7 +252,7 @@ try {
     document.querySelector('${line}.isref')&&document.querySelectorAll('#sRecs .sr-t.isref').length===1`),
     'only the chosen chapter of a shared whole is flagged');
   await listen(B, set, whole.id, chapter.start);
-  await B.go('/opnames/sessie/' + whole.night);
+  await B.go('/opnames/sessie/' + whole.night + '?deel=opnames'); // the recordings side by side (I09: a plain link lands on the evening)
   await waitButton(B, '#rnHead [data-judge-night]');
   check(await B.until(`return document.querySelectorAll('#judge[open] [data-jtake]').length===2`),
     'both shared chapters are eligible before publication');
