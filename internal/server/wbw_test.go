@@ -175,6 +175,14 @@ func TestWieBetaaldeWat(t *testing.T) {
 			t.Fatalf("in band: %+v", e)
 		}
 	}
+	// A Betaling between Kees and Sanne, who share the jam's pizza (a cost
+	// outside Koperkapel), settles that here and leaves the band's stand.
+	var kp store.WbwPayment
+	want(t, kees.do("POST", "/api/wbw/payments", map[string]any{"other": S, "i_pay": true, "amount": 1600}, &kp), 201)
+	if kov, kb := wbwBal(t, kees); kb[S] != 0 || len(kov.Bands) != 1 || kov.Bands[0].Balance != 2500 {
+		t.Fatalf("Kees after paying for the pizza: %v %+v", kb, kov.Bands)
+	}
+	want(t, kees.do("DELETE", "/api/wbw/payments/"+itoa(kp.ID), nil, nil), 200)
 
 	// ---- edits: payer or creator only, on the current rev, logged ----
 	pizza["rev"] = x.Rev

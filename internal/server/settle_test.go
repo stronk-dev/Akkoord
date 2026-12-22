@@ -38,8 +38,16 @@ func TestVerrekenen(t *testing.T) {
 	// The outing: Sanne paid € 36 pizza for Noor, Bram and herself (Ik → Wie betaalde wat, no evening).
 	want(t, sc.do("POST", "/api/wbw/expenses", map[string]any{"description": "Pizza", "amount": 3600, "payer": sanne, "mode": "weights", "parts": parts(noor, 2, bram, 2, sanne, 2)}, nil), 201)
 
+	// Bram paid Sanne € 5 towards the pizza (a Betaling between two band
+	// people with no cost outside the band): it counts in the band.
+	want(t, bc.do("POST", "/api/wbw/payments", map[string]any{"other": sanne, "i_pay": true, "amount": 500}, nil), 201)
 	var p store.Pot
 	want(t, nc.do("GET", "/api/pot?year="+year, nil, &p), 200)
+	if b := balances(p); b[sanne] != 9400-500 || b[bram] != 8800+500 {
+		t.Fatalf("the band's own Betaling = %v", b)
+	}
+	st.DB.Exec(`DELETE FROM wbw_payments`)
+	want(t, nc.do("GET", "/api/pot?year="+year, nil, freshPot(&p)), 200)
 	b := balances(p)
 	// Gage net 27000: Vera 6000, then 7000 each. Noor holds 30000.
 	// Noor 7000 − 30000 − 1200 = −24200; Bram 7000 + 3000 − 1200 = 8800;

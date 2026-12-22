@@ -1068,9 +1068,50 @@ func (s *Store) WbwOverview(ctx context.Context, acct, threshold int64) (WbwView
 			}
 		}
 	}
+	// A Betaling between two people of one band counts in that band, unless
+	// the two share a cost outside it: then it settles that, here.
+	shared := map[int64]map[int64]bool{} // other account → bands of shared costs (0: outside any band)
+	for _, x := range xs {
+		if x.Deleted {
+			continue
+		}
+		ms := []int64{x.Payer.Member}
+		accts := []int64{x.payerAcct}
+		for _, p := range x.Parts {
+			ms = append(ms, p.Member)
+			accts = append(accts, p.Account)
+		}
+		ws := int64(0)
+		if inBand(ms...) {
+			ws = hats[x.Payer.Member]
+		}
+		for _, a := range accts {
+			if a != acct {
+				if shared[a] == nil {
+					shared[a] = map[int64]bool{}
+				}
+				shared[a][ws] = true
+			}
+		}
+	}
+	payInBand := func(p WbwPayment) bool {
+		if !inBand(p.From.Member, p.To.Member) {
+			return false
+		}
+		other := p.From.Account
+		if p.FromMe {
+			other = p.To.Account
+		}
+		for ws := range shared[other] {
+			if ws != hats[p.From.Member] {
+				return false
+			}
+		}
+		return true
+	}
 	for _, p := range pays {
 		d := p.Amount
-		if !p.counts() || inBand(p.From.Member, p.To.Member) {
+		if !p.counts() || payInBand(p) {
 			d = 0
 		}
 		if p.FromMe {

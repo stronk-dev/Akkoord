@@ -2484,7 +2484,9 @@ day part in the planner, and a lid adjusts that.
 - **The balance.** Per member (and the pot, key 0): the ledger's balance
   above, plus the band's own Wie betaalde wat (§10.7: an expense whose payer
   and every participant are band people, lid, invaller or a removed member,
-  never aanhang or wacht; a Betaling between two band people that counts),
+  never aanhang or wacht; a Betaling between two band people that counts,
+  unless the two share a cost outside this band, which it then settles in
+  §10.7),
   plus the transfers marked Betaald. It runs on across gigs (gage with an
   invaller's fixed fee, K49), costs (K44, room rent, shared costs) and
   outings, and across years. It is derived on every read (`pot.Running`),
@@ -2675,7 +2677,7 @@ as.
 participant owes the payer their part. Except the band's own money (E52,
 22 Dec 2026): an expense whose payer and participants are all band people of
 one band (lid, invaller or removed, not aanhang), and a Betaling between two
-of them, count in that band's running balance (§10.6, Verrekenen) and not
+of them who share no cost outside that band, count in that band's running balance (§10.6, Verrekenen) and not
 here; the overview lists the viewer's stand per band (`bands`, non-zero, lid
 or invaller now) with a link to that band's Pot, the total includes them, and
 the red flag and its suggestions look only at the rest. Such an expense

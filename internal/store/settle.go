@@ -101,8 +101,16 @@ func (s *Store) bandBooks(ctx context.Context, ws int64) (spent []pot.Spent, pay
 		}
 		return out, rows.Err()
 	}
-	if pays, err = moves(`SELECT from_member, to_member, amount FROM wbw_payments
-		WHERE deleted_at IS NULL AND state <> 'klopt_niet' AND from_member IN (`+bandPeople+`) AND to_member IN (`+bandPeople+`)`, ws, ws); err != nil {
+	// A Betaling between two band people counts here unless the two share a
+	// cost outside this band (a jam with another band, an aanhang at the
+	// table): then it settles that, between them in Wie betaalde wat.
+	if pays, err = moves(`WITH bp AS (`+bandPeople+`)
+		SELECT p.from_member, p.to_member, p.amount FROM wbw_payments p
+		WHERE p.deleted_at IS NULL AND p.state <> 'klopt_niet' AND p.from_member IN (SELECT id FROM bp) AND p.to_member IN (SELECT id FROM bp)
+		  AND NOT EXISTS (SELECT 1 FROM wbw_expenses e WHERE e.deleted_at IS NULL
+		    AND (e.payer_account = p.from_account OR e.id IN (SELECT expense_id FROM wbw_parts WHERE account_id = p.from_account))
+		    AND (e.payer_account = p.to_account OR e.id IN (SELECT expense_id FROM wbw_parts WHERE account_id = p.to_account))
+		    AND (e.payer NOT IN (SELECT id FROM bp) OR EXISTS (SELECT 1 FROM wbw_parts q WHERE q.expense_id = e.id AND q.member_id NOT IN (SELECT id FROM bp))))`, ws); err != nil {
 		return nil, nil, nil, err
 	}
 	paid, err = moves(`SELECT from_member, to_member, amount FROM settlements WHERE workspace_id = ? AND state = 'betaald'`, ws)
