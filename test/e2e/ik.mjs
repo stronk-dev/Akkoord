@@ -1,11 +1,14 @@
-// Browser test of Ik → Instellingen with structure (U40a, UX §4ad): Bram is
-// lid of De Wolven and of Koperkapel. Instellingen is one page of ten groups
-// with a jump list and a filter; every setting is one row (label, value,
-// Wijzigen). Privacy and Account are groups, their old URLs open them. The
-// bell ends with "Meldingen instellen"; Meldingen holds one reminders switch
-// per band. Ingrijpend lists a leave row per band (another band's switches
-// there first) and Account verwijderen last. On a phone each group is a page
-// of its own. Ik → Overzicht (U40c, /ik) is Bram as a person: his bands
+// Browser test of Ik → Instellingen with structure (U40a, UX §4ad, P0-30): Bram
+// is lid of De Wolven and of Koperkapel. Instellingen has four tabs (Dit
+// apparaat, Ik als muzikant, Account en veiligheid, Ingrijpend), each a few
+// groups with a jump list beside them from a laptop up, and one filter over
+// all of them; every setting is one row (label, value, Wijzigen). The avatar
+// menu lists every Ik tab, the four settings tabs included. Privacy and
+// Account are groups, their old URLs open their tab. The bell ends with
+// "Meldingen instellen"; Meldingen holds one reminders switch per band.
+// Ingrijpend lists a leave row per band (another band's switches there
+// first) and Account verwijderen last. On a phone a tab shows its groups
+// whole, under the four tabs. Ik → Overzicht (U40c, /ik) is Bram as a person: his bands
 // with his roles and an invaller's end date, the account state and one line
 // to Vandaag, a row for gig tasks; Jij in {band} (/ik/profiel) holds the profile.
 // usage: node test/e2e/ik.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db>   (see runner.mjs)
@@ -27,41 +30,67 @@ try {
   await A.age16(); await A.click('#inbA .pri');
   check(await A.until(`return location.pathname.startsWith('/b/koperkapel/')`), 'setup: Bram is in Koperkapel too');
 
-  // ---------- one page, ten groups ----------
+  // ---------- four tabs ----------
   await A.size(1440, 900);
   await A.go('/b/de-wolven/ik/instellingen');
-  check(await A.until(`return document.querySelectorAll('#ikJump a').length===10`), 'Instellingen: a jump list of ten groups');
+  const setTabs = `return [...document.querySelectorAll('#ikSetTabs a')].filter(a=>a.offsetWidth>0).map(a=>a.textContent.trim()).join(' | ')`;
+  const onTab = `return document.querySelector('#ikSetTabs a.on')?.dataset.settab`;
+  const inTab = `return [...document.querySelectorAll('#ikGroups .sgroup')].filter(g=>g.offsetWidth>0).map(g=>g.dataset.group).join()`;
+  check(await A.until(`return document.querySelectorAll('#ikSetTabs a').length===4`), 'Instellingen: four tabs');
+  check(await A.ev(setTabs) === 'Dit apparaat | Ik als muzikant | Account en veiligheid | Ingrijpend', 'the tabs in the decided order', await A.ev(setTabs));
+  check(await A.ev(onTab) === 'apparaat' && await A.ev(inTab) === 'weergave,meldingen,luisteren,dit-apparaat', 'Dit apparaat first: Weergave, Meldingen, Luisteren, App en offline', await A.ev(inTab));
+  check(await A.ev(`return [...document.querySelectorAll('#ikJump a')].filter(a=>a.offsetWidth>0).map(a=>a.dataset.jump).join()==='weergave,meldingen,luisteren,dit-apparaat'`), '1440: the jump list names the tab\'s groups');
+  check(await A.ev(`const r=document.querySelector('[data-row="f-theme"]');return r.offsetWidth>0&&!r.querySelector('.sred').hidden&&document.querySelector('[data-row="f-theme"] [data-set=theme][data-v=dark]').offsetWidth>0`), 'Thema: its choice open at the top of Dit apparaat');
+  await A.click('[data-set=theme][data-v=dark]');
+  check(await A.until(`return document.querySelector('[data-row="f-theme"] .srv').textContent==='Donker'`), 'Thema: Donker in one tap');
+  await A.click('[data-set=theme][data-v=auto]');
+  await A.click('#ikSetTabs a[data-settab=muzikant]');
+  check(await A.until(`return location.hash==='#muzikant'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='muzikant'`), 'Ik als muzikant: its own address, lit');
+  check(await A.until(inTab.replace('return ', 'const v=(()=>{') + `})();return v==='jij,muziek'`), 'Ik als muzikant: Jij in De Wolven, Grepen en akkoorden', await A.ev(inTab));
+  check(await A.ev(`return document.querySelector('[data-row="f-lefty"] [data-set=lefty][data-v=true]')?.offsetWidth>0`), 'Ik als muzikant: Linkshandig is one tap');
+  await A.click('#ikSetTabs a[data-settab=veilig]');
+  check(await A.until(inTab.replace('return ', 'const v=(()=>{') + `})();return v==='account,apparaten,privacy,gegevens'&&document.getElementById('aExport')?.offsetWidth>0`), 'Account en veiligheid: Account, Apparaten, Privacy, Je gegevens; Downloaden in view of the tab', await A.ev(inTab));
+  await A.click('#ikSetTabs a[data-settab=ingrijpend]');
+  check(await A.until(inTab.replace('return ', 'const v=(()=>{') + `})();return v==='ingrijpend'`), 'Ingrijpend: only its own group');
+  await A.go('/b/de-wolven/ik/instellingen#gegevens');
+  check(await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.querySelector('[data-group=gegevens]').offsetWidth>0`), 'an old group address opens the tab that holds it');
+  await A.go('/b/de-wolven/ik/instellingen#apparaat');
+  await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`);
   const tabs = await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`);
   check(tabs === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'Ik: six tabs (Uitnodigen: SC08), Overzicht first, no Profiel, Privacy or Account tab', tabs);
   check(await A.ev(`const nav=document.getElementById('ikJump').getBoundingClientRect();
     const row=[...document.querySelectorAll('#ikSet .srhead')].find(e=>e.offsetWidth)?.getBoundingClientRect();
     return row && row.left>=nav.right && row.width>=800 && row.right<=innerWidth+1`),
     'settings leave room for both the jump list and the active label, value and edit action');
-  const groups = await A.ev(`return [...document.querySelectorAll('#ikJump a')].map(a=>a.querySelector('.jt').textContent).join(' | ')`);
-  check(groups === 'Jij in De Wolven | Weergave en muziek | Luisteren en diensten | Meldingen instellen | Privacy | Account | Apparaten | Dit apparaat | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
-  check(await A.ev(`const r=document.querySelector('[data-row="f-theme"]');return r.querySelector('.srlab').textContent==='Thema'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
-  await A.click('[data-unfold="f-theme"]');
-  check(await A.until(`return !document.querySelector('[data-row="f-theme"] .sred').hidden&&!!document.querySelector('[data-set=theme][data-v=dark]').offsetWidth`), 'Wijzigen unfolds the control under the row');
-  await A.click('[data-set=theme][data-v=dark]');
-  check(await A.until(`const r=document.querySelector('[data-row="f-theme"]');return r.querySelector('.srv').textContent==='Donker'&&!r.querySelector('.sred').hidden`), 'a change shows in the value; the row stays open');
+  const groups = await A.ev(`return [...document.querySelectorAll('#ikGroups .sgroup>.sgh>span')].map(a=>a.textContent).join(' | ')`);
+  check(groups === 'Weergave | Meldingen instellen | Luisteren en diensten | App, offline en pedaal | Jij in De Wolven | Grepen en akkoorden | Account | Apparaten | Privacy | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
+  check(await A.ev(`const r=document.querySelector('[data-row="f-stageLight"]');return r.querySelector('.srlab').textContent==='Podiumlicht'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
+  await A.click('[data-unfold="f-stageLight"]');
+  check(await A.until(`return !document.querySelector('[data-row="f-stageLight"] .sred').hidden&&!!document.querySelector('[data-set=stageLight][data-v=amber]').offsetWidth`), 'Wijzigen unfolds the control under the row');
+  await A.click('[data-set=stageLight][data-v=amber]');
+  check(await A.until(`const r=document.querySelector('[data-row="f-stageLight"]');return r.querySelector('.srv').textContent==='Amber'&&!r.querySelector('.sred').hidden`), 'a change shows in the value; the row stays open');
+  await A.click('[data-set=stageLight][data-v=auto]');
+  await A.click('#ikSetTabs a[data-settab=muzikant]');
+  await A.until(`return document.getElementById('ikProfile')?.offsetWidth>0`);
   check(await A.ev(`const p=document.querySelector('#ikProfile > .small');return p?.textContent.includes('In Koperkapel heb je een eigen naam, foto en rollen')&&!!p.querySelector('a[href="/b/koperkapel/ik/instellingen#jij"]')`), 'Jij in De Wolven: points to the own profile in Koperkapel');
-  check(await A.ev(`return document.querySelector('[data-group=jij]').getBoundingClientRect().top<document.querySelector('[data-group=weergave]').getBoundingClientRect().top`), 'Jij in De Wolven comes first');
+  check(await A.ev(`return document.querySelector('[data-group=jij]').getBoundingClientRect().top<document.querySelector('[data-group=muziek]').getBoundingClientRect().top`), 'Jij in De Wolven comes first in Ik als muzikant');
   check(await fits(A), '1440: no sideways scroll');
   await shot(A, 'instellingen-1440');
 
   // ---------- the filter ----------
   await A.ev(typeFilter('wachtwoord'));
   check(await A.until(`const v=[...document.querySelectorAll('#ikGroups .srow')].filter(r=>r.offsetWidth>0).map(r=>r.dataset.row);return v.includes('signin')&&!v.includes('f-theme')&&v`), 'filter "wachtwoord": Inloggen zonder dit apparaat, not Thema');
-  check(await A.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].filter(g=>g.offsetWidth>0).map(g=>g.dataset.group).join()==='account'`), 'filter: only the matching group, its heading kept');
+  check(await A.ev(`return [...document.querySelectorAll('#ikGroups .sgroup')].filter(g=>g.offsetWidth>0).map(g=>g.dataset.group).join()==='account'`), 'filter: across the tabs, only the matching group, its heading kept');
   await shot(A, 'filter-1440');
   await A.ev(typeFilter('zzqx'));
   check(await A.until(`const n=document.getElementById('ikNoHit');return n.offsetWidth>0&&n.textContent.includes('Geen instelling gevonden')&&n.textContent.includes('Zoek in heel Akkoord')`), 'filter, nothing found: one line and Zoek in heel Akkoord');
   await A.ev(`document.getElementById('ikFilter').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  check(await A.until(`return document.getElementById('ikFilter').value===''&&document.getElementById('ikNoHit').hidden&&document.querySelector('[data-row="f-theme"]').offsetWidth>0`), 'Esc clears the filter');
+  check(await A.until(`return document.getElementById('ikFilter').value===''&&document.getElementById('ikNoHit').hidden&&document.querySelector('[data-row="f-lefty"]').offsetWidth>0&&!document.querySelector('[data-row="f-theme"]').offsetWidth`), 'Esc clears the filter, back in the same tab');
+  await A.click('#ikSetTabs a[data-settab=apparaat]');
 
   // ---------- the jump list ----------
   await A.click('#ikJump a[data-jump=meldingen]');
-  check(await A.until(`return location.hash==='#meldingen'&&location.pathname==='/b/de-wolven/ik/instellingen'&&document.querySelector('#ikJump a.on')?.dataset.jump==='meldingen'`), 'jump: sets /ik/instellingen#meldingen and lights the group');
+  check(await A.until(`return location.hash==='#meldingen'&&location.pathname==='/b/de-wolven/ik/instellingen'&&document.querySelector('#ikJump a.on')?.dataset.jump==='meldingen'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`), 'jump: sets /ik/instellingen#meldingen and lights the group, in Dit apparaat');
   check(await A.until(`const r=document.querySelector('[data-group=meldingen]').getBoundingClientRect();return r.top>=-2&&r.top<200`), 'jump: Meldingen scrolled into view');
 
   // ---------- Meldingen: reminders per band ----------
@@ -90,13 +119,13 @@ try {
   await A.click('#noticeBtn');
   check(await A.until(`const settings=document.getElementById('ntSettings');return settings?.textContent.trim()==='Meldingen instellen' && settings.getAttribute('href')==='/ik/instellingen#meldingen'`), 'bell: Meldingen instellen at its foot');
   await A.click('#ntSettings');
-  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&location.hash==='#meldingen'&&!document.getElementById('ikSettings').hidden&&document.getElementById('insp').hidden`), 'bell → Ik → Instellingen → Meldingen');
+  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&location.hash==='#meldingen'&&!document.getElementById('ikSettings').hidden&&document.getElementById('insp').hidden&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'&&document.querySelector('[data-group=meldingen]').offsetWidth>0`), 'bell → Ik → Instellingen → Dit apparaat → Meldingen');
 
   // ---------- old URLs open their groups ----------
   await A.go('/b/de-wolven/ik/privacy');
-  check(await A.until(`return !!document.getElementById('pvOpen')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&document.querySelector('#ikJump a.on')?.dataset.jump==='privacy'`), '/ik/privacy: Instellingen at Privacy');
+  check(await A.until(`return !!document.getElementById('pvOpen')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&document.querySelector('#ikJump a.on')?.dataset.jump==='privacy'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'`), '/ik/privacy: Account en veiligheid at Privacy');
   await A.go('/b/de-wolven/ik/account');
-  check(await A.until(`return !!document.querySelector('#ikAccount #personal')&&document.querySelector('#ikJump a.on')?.dataset.jump==='account'`), '/ik/account: Instellingen at Account');
+  check(await A.until(`return !!document.querySelector('#ikAccount #personal')&&document.querySelector('#ikJump a.on')?.dataset.jump==='account'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'`), '/ik/account: Account en veiligheid at Account');
   check(await A.until(`return /Nog niet gemaakt/.test(document.getElementById('phraseVal')?.textContent||'')`), 'Herstelcode row: Nog niet gemaakt');
   check(await A.ev(`return !document.querySelector('[data-adm=go]')&&![...document.querySelectorAll('#ikSettings button')].some(b=>b.textContent.includes('Naar Beheer'))`), 'no Naar Beheer in Account');
 
@@ -105,33 +134,55 @@ try {
   check(danger === 'Uit De Wolven vertrekken… | Uit Koperkapel vertrekken… | Account verwijderen…', 'Ingrijpend: a leave row per band, Account verwijderen last', danger);
   check(await A.ev(`return document.querySelector('[data-group=ingrijpend] .sgi').textContent.startsWith('Dingen die je niet zomaar terugdraait')&&document.querySelector('[data-row=delete] .srv').textContent.includes('niet over één band')`), 'Ingrijpend: its intro and "niet over één band"');
   check(await A.ev(`return document.querySelector('[data-row=leave-koperkapel] .srv').textContent.includes('Akkoord gaat eerst naar Koperkapel')`), 'another band\'s row says it switches first');
-  await A.ev(`document.querySelector('#ikJump a[data-jump=ingrijpend]').click()`);
+  await A.click('#ikSetTabs a[data-settab=ingrijpend]');
   await shot(A, 'ingrijpend-1440');
   await A.click('[data-leave=koperkapel]');
   check(await A.until(`return location.pathname==='/b/koperkapel/ik/instellingen'&&location.hash==='#ingrijpend'&&!location.search.includes('vertrek')`, 10000), 'leave Koperkapel: switches to Koperkapel, at Ingrijpend');
   check(await A.until(`return !!document.getElementById('depPanel')&&document.getElementById('inspT')?.textContent==='Ik vertrek'`, 8000), 'leave Koperkapel: the Vertrek opens, as from Leden');
   await A.ev(`document.getElementById('inspX').click()`);
 
-  // ---------- a phone: each group a page of its own ----------
+  // ---------- a phone: the four tabs, each tab's groups whole ----------
   await A.size(390, 844);
   await A.go('/b/de-wolven/ik/instellingen');
-  check(await A.until(`return document.querySelectorAll('#ikJump a').length===10&&document.getElementById('ikJump').offsetWidth>0&&document.querySelector('#ikGroups .sgroup')?.offsetWidth===0`), '390: the list of groups');
-  check(await A.ev(`const a=document.querySelector('#ikJump a[data-jump=jij]');return a.getBoundingClientRect().height>=44&&a.querySelector('.js').textContent.startsWith('Bram')`), '390: a group with its summary, at least 44 px');
+  check(await A.until(`const t=[...document.querySelectorAll('#ikSetTabs a')];return t.length===4&&t.every(a=>{const r=a.getBoundingClientRect();return a.offsetWidth>0&&r.height>=44&&r.left>=0&&r.right<=innerWidth})`), '390: the four tabs in view, each at least 44 px');
+  check(await A.ev(inTab) === 'weergave,meldingen,luisteren,dit-apparaat' && await A.ev(`return !document.getElementById('ikJump').offsetWidth&&![...document.querySelectorAll('.sgback')].some(b=>b.offsetWidth)`), '390: Dit apparaat shows its groups whole, no list of groups, no group back', await A.ev(inTab));
+  check(await A.ev(`return document.querySelector('[data-row="f-theme"] [data-set=theme][data-v=dark]').getBoundingClientRect().bottom<=innerHeight`), '390: the theme choice above the fold');
+  check(await A.ev(`return document.getElementById('ikBack').offsetWidth>0`), '390: "‹ Ik" is the one way back');
   check(await fits(A), '390: no sideways scroll');
-  await shot(A, 'groups-390');
-  await A.click('#ikJump a[data-jump=meldingen]');
-  check(await A.until(`return location.hash==='#meldingen'&&document.querySelector('[data-group=meldingen]').offsetWidth>0&&document.querySelector('[data-group=weergave]').offsetWidth===0&&document.getElementById('ikJump').offsetWidth===0`), '390: Meldingen opens as its own page');
-  check(await A.ev(`return document.querySelector('[data-group=meldingen] .sgback').offsetWidth>0`), '390: with a way back to the list');
+  await shot(A, 'apparaat-390');
+  await A.click('#ikSetTabs a[data-settab=veilig]');
+  check(await A.until(`return location.hash==='#veilig'&&document.getElementById('aExport')?.offsetWidth>0&&document.querySelector('[data-group=account]').offsetWidth>0`), '390: Account en veiligheid with Downloaden');
+  check(await fits(A), '390: Account en veiligheid fits');
+  await shot(A, 'veilig-390');
+  await A.go('/b/de-wolven/ik/instellingen#meldingen');
+  check(await A.until(`const r=document.querySelector('[data-group=meldingen]')?.getBoundingClientRect();return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'&&r&&r.top>=-2&&r.top<240`), '390: #meldingen opens Dit apparaat at Meldingen');
   check(await fits(A), '390: Meldingen fits');
   await shot(A, 'meldingen-390');
-  await A.click('[data-group=meldingen] .sgback');
-  check(await A.until(`return document.getElementById('ikJump').offsetWidth>0&&!location.hash`), '390: back to the list of groups');
   await A.ev(typeFilter('thema'));
   check(await A.until(`const r=document.querySelector('[data-row="f-theme"]');return r.offsetWidth>0&&r.closest('.sgroup').querySelector('.sgh').offsetWidth>0`), '390: the filter searches every group and names it');
   await shot(A, 'filter-390');
   await A.ev(typeFilter(''));
   await A.go('/b/de-wolven/ik/account');
-  check(await A.until(`return document.getElementById('ikAccount').offsetWidth>0&&document.getElementById('ikJump').offsetWidth===0`), '390: /ik/account opens the Account group');
+  check(await A.until(`return document.getElementById('ikAccount').offsetWidth>0&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'`), '390: /ik/account opens Account en veiligheid');
+
+  // ---------- the avatar menu lists every Ik tab ----------
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await A.go('/b/de-wolven/liedjes');
+    await A.click('#whoBtn');
+    const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
+    check(JSON.stringify(rows) === JSON.stringify(['Bram · 2 bands', 'Agenda', 'Wie betaalde wat', 'Muzikantkaart', 'Uitnodigen', 'Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Uitloggen']), `${w}: the avatar menu lists every Ik tab, the four settings tabs under Instellingen`, rows);
+    check(await A.ev(`const h=document.querySelector('[role=menu] .ctxh');return h?.textContent==='Instellingen'&&h.nextElementSibling?.textContent.includes('Dit apparaat')`), `${w}: Instellingen heads its four tabs`);
+    check(await A.ev(`const m=document.querySelector('[role=menu]').getBoundingClientRect();return m.top>=0&&m.bottom<=innerHeight`), `${w}: the menu fits the screen`);
+    await shot(A, 'avatar-' + w);
+    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Account en veiligheid')).click()`);
+    check(await A.until(`return location.pathname==='/b/de-wolven/ik/instellingen'&&location.hash==='#veilig'&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.getElementById('aExport')?.offsetWidth>0`), `${w}: Account en veiligheid from the avatar, Downloaden in view`);
+    await A.click('#whoBtn');
+    await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
+    await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Wie betaalde wat')).click()`);
+    check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'`), `${w}: Wie betaalde wat in one tap from the avatar`);
+  }
+  await A.size(390, 844);
 
   // ---------- Ik → Overzicht: Bram as a person ----------
   // Karel makes Bram an invaller in Koperkapel until twelve days from now, then aanhang.
@@ -239,9 +290,8 @@ try {
     await sleep(300);
     check(await fits(A), `${w}px: ${path.split('/').pop()} fits`);
   }
-  // In a group of Instellingen the group's own back leads; "‹ Ik" steps aside so there is one way back.
-  await A.click('#ikJump a[data-jump=weergave]');
-  check(await A.until(`return document.getElementById('ikSet').dataset.at==='weergave'&&!document.getElementById('ikBack').offsetWidth`), '360: inside a settings group only the group\'s back');
+  // Instellingen's tabs fit 360 as well; "‹ Ik" stays the one way back.
+  check(await A.ev(`return [...document.querySelectorAll('#ikSetTabs a')].every(a=>a.offsetWidth>0&&a.getBoundingClientRect().right<=innerWidth)&&document.getElementById('ikBack').offsetWidth>0&&![...document.querySelectorAll('.sgback')].some(b=>b.offsetWidth)`), '360: the four tabs fit, one way back');
   await A.size(1440, 900); await A.go('/b/de-wolven/ik');
   check(await A.until(`return document.getElementById('ikTabs').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!document.getElementById('ikBack').offsetWidth`), '1440: the tabs stay, no list or back row');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }

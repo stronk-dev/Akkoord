@@ -45,17 +45,16 @@ try {
   // the rest of Ik is its rail item.
   await A.click('#whoBtn');
   let items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check(['Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Account)/.test(t)), 'ik-menu: settings, report, what is new, sign out (no profile or privacy)', items);
+  check(['Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Account)(?! en veiligheid)/.test(t)), 'ik-menu: the four settings tabs, report, what is new, sign out (no profile or privacy)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings .ikinst select')`), 'ik-menu: Instellingen is its own page');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Ik als muzikant')).click()`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&document.querySelector('#ikSettings .ikinst select')?.offsetWidth>0`), 'ik-menu: Ik als muzikant opens Instellingen at the instrument');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
   check((items||[]).some(t => t.startsWith('Probleem melden')), 'ik-menu: right click opens it too', items);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
-  await A.click('#ikJump [data-jump=account]');
-  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: one settings entry, then Account opens recovery');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account en veiligheid')).click()`);
+  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&document.getElementById('ikAccount').offsetWidth>0`), 'ik-menu: Account en veiligheid opens recovery');
   await A.click('nav.rail a[data-nav=ik]');
   await A.until(`return !!document.querySelector('#ikTabs a[data-tab=instellingen]')&&document.getElementById('vIk').classList.contains('active')`);
   check(await A.ev(`return !document.querySelector('#ikTabs a[data-tab=account],#ikTabs a[data-tab=privacy]')`), 'ik: no Account or Privacy tab (groups of Instellingen)');
@@ -544,11 +543,11 @@ try {
   await D.send('Page.bringToFront');
   await D.size(390, 844);
   await D.go('/ik/instellingen');
-  await D.click('#ikJump a[data-jump=weergave]');
   const screenFromSettings = async page => {
-    check(await page.until(`return document.querySelector('#ikWeergave a[data-blad]')?.checkVisibility() &&
-      !document.querySelector('#ikWeergave [data-field=stageScale], #ikWeergave [data-field=stageLayout]')`), 'settings offers one link for sheet and stage layout');
-    await page.click('#ikWeergave a[data-blad]');
+    await page.click('#ikSetTabs a[data-settab=muzikant]'); // the sheet link lives in Ik als muzikant (P0-30)
+    check(await page.until(`return document.querySelector('#ikMuziek a[data-blad]')?.checkVisibility() &&
+      !document.querySelector('#ikSettings [data-field=stageScale], #ikSettings [data-field=stageLayout]')`), 'settings offers one link for sheet and stage layout');
+    await page.click('#ikMuziek a[data-blad]');
     check(await page.until(`return pTabScreen.getAttribute('aria-selected')==='true' && pLpScreen.checkVisibility() &&
       document.querySelector('#pLpScreen [data-pv=stageScale]')?.checkVisibility() && !location.search.includes('opmaak')`), 'the link opens Opmaak on Dit scherm');
   };

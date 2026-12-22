@@ -83,8 +83,12 @@ const pleinen = [nav('scene'), tap('#scTabs a[data-tab=pleinen]')];
 const utrechtPlein = T('Utrecht', { in: '#plAll', sel: '.plcard a' });
 // A known question can be found again by title even after its unread dot is gone.
 const bassQuestion = [tap('#srchBtn'), type('#srch input', 'Snaren voor de bas', { enter: true })];
-// Ik → Instellingen: a group from the jump list, then a folded row's Wijzigen.
-const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
+// Ik → Instellingen in four tabs (P0-30): the avatar menu opens the tab that
+// holds the group, then a folded row's Wijzigen.
+const SET_TAB = { weergave: 'Dit apparaat', meldingen: 'Dit apparaat', luisteren: 'Dit apparaat', 'dit-apparaat': 'Dit apparaat',
+  jij: 'Ik als muzikant', muziek: 'Ik als muzikant', account: 'Account en veiligheid', apparaten: 'Account en veiligheid',
+  privacy: 'Account en veiligheid', gegevens: 'Account en veiligheid', ingrijpend: 'Ingrijpend' };
+const inst = (group, row) => [...who, menu(SET_TAB[group]), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
 const bell = { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn')] };
 // From the start page (U70): Straks links to the next event's setlist; Gemist opens a new recording on the evening strip.
@@ -629,7 +633,7 @@ export const JOURNEYS = c => {
     J('lid-notify', 'lid', 'rare', 'phone', 'What reaches me where: kinds × this device and e-mail (U67)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen instellen → Wat komt waar',
       steps: inst('meldingen'), goal: '#ntGrid',
       trigger: { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn'), tap('#ntSettings')] } }),
-    J('lid-push', 'lid', 'rare', 'phone', 'Turn on notifications on this phone', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen instellen (Aanzetten in the grid)', act: true,
+    J('lid-push', 'lid', 'rare', 'phone', 'Turn on notifications on this phone', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Dit apparaat → Meldingen instellen (Aanzetten in the grid)', act: true,
       steps: inst('meldingen'), goal: '#ntGrid [data-ntgo]' }),
     J('lid-mail', 'lid', 'rare', 'desk', 'Get notices by e-mail', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen instellen → Per e-mail',
       noPath: 'e-mail is off on this server (no relay configured), so the group is absent' }),
@@ -657,17 +661,19 @@ export const JOURNEYS = c => {
       steps: inst('apparaten'), goal: '[data-row=pair] [data-b=dev]' }),
     J('lid-approve-device', 'lid', 'rare', 'phone', 'I have a code on my other device. Where do I enter it?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Apparaten', act: true,
       steps: inst('apparaten'), goal: '[data-row=pair] [data-b=approve]' }),
-    J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Je gegevens', act: true,
+    J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Account en veiligheid → Je gegevens', act: true,
       steps: inst('gegevens'), goal: '#aExport' }),
     J('lid-delete', 'lid', 'rare', 'desk', 'Delete my account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend', act: true,
       steps: inst('ingrijpend'), goal: '#aDelete' }),
     J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend (also my row in Leden)', act: true,
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
     // J57: a sax player sets the instrument once, from the one list grouped by family (per band; a new band starts from it).
-    J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Instrument', act: true,
-      steps: inst('weergave', 'f-instrument'), goal: '.ikinst select[name=instrument]' }),
-    J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode or left-handed grips', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen', act: true,
-      steps: inst('weergave', 'f-lefty'), goal: '[data-set=lefty]' }),
+    J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument', act: true,
+      steps: inst('muziek', 'f-instrument'), goal: '.ikinst select[name=instrument]' }),
+    J('lid-theme', 'lid', 'rare', 'phone', 'Switch to dark mode', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Dit apparaat → Weergave → Thema', act: true,
+      steps: inst('weergave'), goal: '[data-row="f-theme"] [data-set=theme][data-v=dark]' }),
+    J('lid-lefty', 'lid', 'rare', 'phone', 'Switch to left-handed grips', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, maxTaps: 3, home: 'avatar → Ik als muzikant → Grepen en akkoorden → Hand', act: true,
+      steps: inst('muziek'), goal: '[data-row="f-lefty"] [data-set=lefty][data-v=true]' }),
     J('lid-offline', 'lid', 'rare', 'phone', 'Keep the songs on this phone for offline', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Dit apparaat',
       steps: inst('dit-apparaat'), goal: '[data-row=offline]' }),
     // P58: the pen draws on the sheet with 0 taps (pen.mjs); switching that off, or the two-finger undo, is a rare setting.
