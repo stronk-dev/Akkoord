@@ -1796,7 +1796,6 @@ export const JOURNEYS = c => {
     J('org-geen-bemiddelaar', 'bezoeker', 'rare', 'desk', 'Ask for a band for an evening on a server without a mediator: the door reaches a band (E59)', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.12', noMediator: true,
       home: '/avond → Vraag het de band (no Bemiddelaar on this server: a band to ask, or the direct agreement card)',
-      gap: 'E59: /avond takes the request with nobody to read it; no Vraag het de band without a mediator',
       start: '/uitagenda', steps: [tap('#avond')], trigger: { kind: 'the /avond link from a chat', path: '/avond', steps: [] },
       goal: '[data-ask-band], #vraag textarea' }),
     J('fam-kijken', 'bezoeker', 'rare', 'phone', "Family without an account watches the musician's non-public stream from the link in WhatsApp (I12)", {

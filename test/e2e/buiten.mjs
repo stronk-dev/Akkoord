@@ -467,7 +467,31 @@ try {
   await plain(O, BASE + '/avond');
   const door2 = await O.until(`return document.querySelector('[data-ask-band],#avForm a[href*="/p/"]')?'band':document.querySelector('#avForm')?'form':''`, 10000);
   check(!!door2, 'the /avond link opens the organiser\'s door signed out', await O.ev(`return document.body.innerText.slice(0,200)`));
-  G(door2 === 'band', 'without a mediator the /avond door leads to a band to ask, not a request nobody reads', 'E59', door2);
+  check(door2 === 'band', 'without a mediator the /avond door leads to a band to ask, not a request nobody reads (E59)', door2);
+  check(await O.ev(`const a=document.querySelector('#avDoor [data-ask-band]');return !document.getElementById('avForm')&&a?.closest('li')?.textContent.includes('Wolvenband')&&a.getAttribute('href')==='/p/${slug}#vraag'&&!!document.querySelector('#avDoor [data-q=other]')`), 'the door names the band, links its Vraag het de band, and a direct agreement code still opens');
+  const refusedAvond = await fetch(BASE + '/api/avond', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1' }, body: JSON.stringify({ kind: 'feest' }) });
+  check(refusedAvond.status === 409, 'and the API takes no request nobody would read', refusedAvond.status);
+  await O.ev(`document.querySelector('#avDoor [data-ask-band]').click()`);
+  check(await O.until(`return location.pathname==='/p/${slug}'&&!!document.querySelector('#vraag textarea')&&!document.querySelector('a#avond')`, 10000), 'one tap from the chat link: the band\'s own question form, no door to a mediator');
+  // Vraag deze muzikant (E59): Lars has a public musician page; an organiser asks from it; what reaches
+  // Lars outside the app is a mail that says a question came in, never who asked or what.
+  sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Lars')");
+  await call(L, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Lars Solo', instruments: ['gitaar'], region: 'amsterdam', bands: [] });
+  const lp = (await call(L, 'PUT', '/api/me/muzikantkaart/public', { on: true })).j;
+  check(lp?.public_url?.startsWith('/muzikant/') && lp.settings?.ask, 'Lars: a public musician page with Vraag deze muzikant', lp);
+  await plain(O, BASE + lp.public_url + '#vraag');
+  check(await O.until(`return !!document.querySelector('#askForm textarea')`, 8000), 'the musician page opens at its question form, signed out');
+  await O.ev(`const f=document.getElementById('askForm');f.elements.name.value='Olga Organisator';f.elements.contact.value='olga@voorbeeld.nl';f.elements.period.value='zaterdag 14 maart';f.elements.body.value='Speel je solo op ons buurtfeest?'`);
+  await sleep(4500);
+  await O.ev(`document.getElementById('askForm').requestSubmit()`);
+  check(await O.until(`return !!document.getElementById('askSent')`, 10000), 'Verstuurd');
+  const cardAsk = await mailTo('lars@', m => /muzikantenpagina/i.test(m.subject + m.text), 20000);
+  check(!!cardAsk, 'Lars gets a mail that a question came in through his page', mails().map(m => m.subject));
+  if (cardAsk) {
+    check(!mailHeaderProblems(cardAsk, BASE).length && !brandProblems(cardAsk, BASE).length, 'the question mail has a link home, one-click unsubscribe and no outside images', [...mailHeaderProblems(cardAsk, BASE), ...brandProblems(cardAsk, BASE)]);
+    check(!leaks(cardAsk.subject + cardAsk.text + cardAsk.html, ['Olga', 'olga@voorbeeld.nl', 'buurtfeest', '14 maart']).length, 'the mail carries nothing of the visitor: no name, address or question', cardAsk.text);
+    check(mailLinks(cardAsk, BASE).some(u => u.includes('/ik/muzikantkaart')), 'its link opens the question at the Muzikantkaart', mailLinks(cardAsk, BASE));
+  }
 
   // fam-kijken: a lid shares tonight's stream for the band only with the family in WhatsApp.
   if (stream?.id) await call(A, 'POST', `/api/live/streams/${stream.id}/stop`, {});
