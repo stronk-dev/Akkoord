@@ -271,5 +271,28 @@ try {
   check(one.ok && execFileSync('sqlite3', [DB, "SELECT count(*) FROM mail_follows WHERE lower(address)='fan@voorbeeld.nl'"], { encoding: 'utf8' }).trim() === '0', 'one click from the mail program deletes the address', one.status);
   await A.size(390, 844);
   check(await countIs(0), 'the band sees 0 followers at 390 px');
+
+  // ---------- the band's own switch: "Fans kunnen ons volgen per e-mail" ----------
+  const followSwitch = `#bpFollowBlk input[data-show="follow"]`;
+  const switchSaved = on => A.until(`const c=document.querySelector('${followSwitch}');if(!c||c.disabled||c.checked!==${on})return false;
+    return fetch('/api/band/page').then(r=>r.json()).then(d=>d.page.public.follow===${on})`, 10000);
+  check(await A.ev(`const c=document.querySelector('${followSwitch}');return !!c&&c.checked&&c.closest('label').offsetWidth>0
+    &&c.closest('label').textContent.includes('Fans kunnen ons volgen per e-mail')&&document.documentElement.scrollWidth<=390`), 'at 390 px Bandpagina has the switch Fans kunnen ons volgen per e-mail, on by default');
+  await A.ev(`document.querySelector('${followSwitch}').click()`);
+  check(await switchSaved(false), 'one tap at 390 px switches it off for the band');
+  check(await A.until(`const n=document.querySelector('#bpFollowBlk [data-follow-off]');return !!n&&n.offsetWidth>0`), 'the block says the form is off and who follows keeps following');
+  if (SHOTS) { await A.ev(`document.getElementById('bpFollowBlk').scrollIntoView()`); await A.shot(join(SHOTS, 'follow-switch-off-390.png')) }
+  await F.send('Page.navigate', { url: BASE + '/p/' + slug });
+  check(await F.until(`return document.readyState==='complete'&&!!document.querySelector('h1')&&!document.getElementById('volgForm')&&!document.getElementById('volgJump')`, 8000), 'the fan no longer sees Volg per e-mail on the band page');
+  const refused = await fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan2%40voorbeeld.nl' });
+  check(refused.status === 404, 'a posted form is refused while the band said no', refused.status);
+  await A.size(1440, 1000);
+  await A.go('/band/bandpagina');
+  check(await A.until(`const c=document.querySelector('${followSwitch}');return !!c&&!c.checked&&c.closest('label').offsetWidth>0`, 10000), 'at 1440 px the switch shows off');
+  if (SHOTS) { await A.ev(`document.getElementById('bpFollowBlk').scrollIntoView()`); await A.shot(join(SHOTS, 'follow-switch-off-1440.png')) }
+  await A.ev(`document.querySelector('${followSwitch}').click()`);
+  check(await switchSaved(true), 'at 1440 px the band switches it on again');
+  await F.send('Page.navigate', { url: BASE + '/p/' + slug });
+  check(await F.until(`return document.readyState==='complete'&&!!document.getElementById('volgForm')&&!!document.getElementById('volgJump')`, 8000), 'the form is back on the band page');
   finish();
 } catch (e) { finish(e) }

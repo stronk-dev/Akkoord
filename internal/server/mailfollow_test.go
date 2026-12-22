@@ -232,3 +232,90 @@ func TestMailFollowUnconfirmedSwept(t *testing.T) {
 		t.Fatal("an unconfirmed follow outlived a day")
 	}
 }
+
+// A band switches Volgen per e-mail off in Band → Bandpagina ("Fans kunnen
+// ons volgen per e-mail", on by default while the server's use is on): the
+// form leaves its public page and releases, the route refuses, no follow
+// mail goes; whoever already follows stays and hears again once it is on.
+// A client that does not send the switch keeps the band's choice.
+func TestMailFollowBandSwitch(t *testing.T) {
+	e := setupMail(t, nil, nil)
+	ctx := context.Background()
+	ws, _ := e.st.CreateWorkspace(ctx, "De Wolven")
+	anna := joined(t, e.ts, e.st, ws, "Anna")
+	makeAdmin(t, e.st, anna)
+	if _, err := e.st.DB.Exec("UPDATE accounts SET probation_off=unixepoch() WHERE id=?", account(anna)); err != nil {
+		t.Fatal(err)
+	}
+	e.relayOn(t, anna, "smtp.example.org", 587, "starttls")
+	var st struct{ Rev int64 }
+	want(t, anna.do("GET", "/api/admin/mail", nil, &st), 200)
+	want(t, anna.do("PUT", "/api/admin/mail", map[string]any{"rev": st.Rev, "fans": true}, nil), 200)
+	type pageDoc struct {
+		Public struct {
+			Slug   string
+			Follow *bool `json:"follow"`
+		} `json:"public"`
+	}
+	var page pageDoc
+	want(t, anna.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "gigs": true}}, &page), 200)
+	slug := page.Public.Slug
+	if page.Public.Follow == nil || !*page.Public.Follow {
+		t.Fatalf("follow is not on by default: %+v", page.Public)
+	}
+	gig := func(days int, place string) {
+		t.Helper()
+		var ev struct{ ID int64 }
+		day := time.Now().AddDate(0, 0, days).Format(time.DateOnly)
+		want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "start": "20:30", "place": place}, &ev), 201)
+		want(t, anna.do("PUT", "/api/band/page/gigs/"+itoa(ev.ID), map[string]any{"public": true}, nil), 204)
+	}
+	// A confirmed follower.
+	tok, _, err := e.st.BeginMailFollow(ctx, ws, "fan@example.org", "nl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := newClient(t, e.ts.URL).form("/m/volg/"+tok, nil, url.Values{"soort": {"ja"}}); code != 200 {
+		t.Fatalf("confirm = %d", code)
+	}
+
+	// The band switches it off.
+	want(t, anna.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "gigs": true, "follow": false}}, &page), 200)
+	if page.Public.Follow == nil || *page.Public.Follow {
+		t.Fatalf("follow still on: %+v", page.Public)
+	}
+	if _, body, _ := pubGet(t, e.ts.URL+"/p/"+slug, nil); strings.Contains(body, `id="volgForm"`) || strings.Contains(body, `id="volgJump"`) {
+		t.Fatal("the follow form shows while the band switched it off")
+	}
+	if code, _ := followPost(t, e.ts.URL, "/p/"+slug+"/volgen", "nieuw@example.org", nil); code != 404 {
+		t.Fatalf("follow while the band said no = %d", code)
+	}
+	// An older client without the switch keeps the band's choice.
+	want(t, anna.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "gigs": true}}, &page), 200)
+	if page.Public.Follow == nil || *page.Public.Follow {
+		t.Fatal("a save without the switch turned it back on")
+	}
+	e.m.wait = 0
+	n := len(e.box.all())
+	gig(12, "Het Nieuwe Podium")
+	time.Sleep(1100 * time.Millisecond)
+	e.m.round(ctx)
+	time.Sleep(100 * time.Millisecond)
+	if got := len(e.box.all()); got != n {
+		t.Fatalf("a follow mail went while the band switched it off: %+v", e.box.all()[n:])
+	}
+	if c := e.st.MailFollowCount(ctx, ws); c != 1 {
+		t.Fatalf("the follower went when the band switched it off: %d", c)
+	}
+
+	// On again: the form is back and the follower hears what is new.
+	want(t, anna.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "gigs": true, "follow": true}}, &page), 200)
+	if _, body, _ := pubGet(t, e.ts.URL+"/p/"+slug, nil); !strings.Contains(body, `id="volgForm"`) {
+		t.Fatal("no follow form after switching it on again")
+	}
+	e.m.round(ctx)
+	ms := e.box.wait(t, n+1)
+	if !strings.Contains(ms[n].msg.Body, "Het Nieuwe Podium") {
+		t.Fatalf("news after switching on: %+v", ms[n].msg)
+	}
+}
