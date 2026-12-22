@@ -454,6 +454,12 @@ try {
   await A.send('Page.bringToFront');
   await A.click('#dkPlay');
   check(await A.until("return (await (await fetch('/fake-spotify/player')).json()).playing"),'one local Connect output while leading');
+  // The leader's hint names Apparaat kiezen and its button opens that list in the dock.
+  check(await A.until(`const b=dkNote.querySelector('[data-a=sp-pick]');return !dkNote.hidden&&!!b&&dkNote.textContent.includes(${JSON.stringify('Apparaat kiezen')})&&!dkNote.textContent.includes('Controleer je speaker')`),'leading: the speaker hint points to Apparaat kiezen with a button', await text(A,'#dkNote'));
+  await A.click('#dkNote [data-a=sp-pick]');
+  check(await A.until("return document.querySelector('#dkMedia [data-a=sp-devs]')?.getAttribute('aria-expanded')==='true'&&!!document.querySelector('#spDevs [data-sp-devs-state=list] [data-sp-dev]')",8000),'leading: the hint button opens the live device list', await text(A,'#dkMedia'));
+  await A.click('#spDevs [data-a=sp-devs-close]');
+  check(await A.until("return document.getElementById('spDevs')?.hidden===true&&document.querySelector('#dkMedia [data-a=sp-devs]')?.getAttribute('aria-expanded')==='false'"),'leading: Sluiten folds the list again');
   const wire=await call(A,'GET','/api/live/sessions');
   check(wire.status===200&&!/Testtelefoon|1111111111AAAAAAAAAAAA|position_ms|access_token|spotify/i.test(JSON.stringify(wire.j)),'no device, playback position, track or account escapes via Samen');
   check(await B.ev("return !playbackRequests.length&&!document.querySelector('#dkMedia iframe,#plAudio')&&![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'follower has neither a player nor a control request');
