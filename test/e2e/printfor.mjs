@@ -91,10 +91,10 @@ try {
   const opts = await L.until("const s=document.querySelector('#pLpPaper select[data-pwho]');return s&&!s.closest('[data-pwhorow]').hidden&&s.options.length===2&&[...s.options].map(o=>o.textContent)", 6000);
   check(opts && opts[0] === 'Mij' && opts[1] === 'Henk', 'Voor wie lists me and Henk', opts);
   const mine = await L.ev("const pg=document.querySelector('#pages .ak-page');return {w:pg.style.width, chord:pg.querySelector('.ak-c')?.dataset.c, text:pg.textContent}");
-  check(mine.w !== '612.00pt' && mine.chord === 'C' && gitaar(mine.text) && !bas(mine.text), 'for me: my A4, the song key, my guitar staff', mine);
+  check(parseFloat(mine.w) !== 612 && mine.chord === 'C' && gitaar(mine.text) && !bas(mine.text), 'for me: my A4, the song key, my guitar staff', mine);
   await L.type('#pLpPaper select[data-pwho]', String(henk));
   const prev = await L.until(`const h=document.querySelector('#pLpPaper [data-pwhohint]');const pg=document.querySelector('#pages .ak-page');
-    if(!h||h.hidden||!pg||pg.style.width!=='612.00pt')return;
+    if(!h||h.hidden||!pg||parseFloat(pg.style.width)!==612)return;
     return {hint:h.textContent, w:pg.style.width, chord:pg.querySelector('.ak-c')?.dataset.c, text:pg.textContent, holes:pg.querySelectorAll('.ak-holes i').length,
       punch:document.querySelector('#pLpPaper [data-ps=punch].on')?.dataset.v, paper:document.querySelector('#pLpPaper [data-ps=paper].on')?.dataset.v, size:document.querySelector('#pLpPaper [data-pv=textSize]')?.textContent,
       info:pInfo.textContent, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.l), pen:document.querySelector('#pLpPaper [id$=inkPrint] small')?.textContent}`, 8000);
@@ -112,7 +112,7 @@ try {
   await L.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#pLayBar [data-ly=print]').click()");
   const one1 = await L.until(`if(!window.__printed)return;${printed}`, 6000);
   const w1 = one1 && one1.songs.Wals;
-  check(one1 && one1.pages.every(w => w === '612.00pt') && w1 && w1.chords[0] === 'D' && bas(w1.text) && !gitaar(w1.text), 'Afdrukken prints Wals for Henk: Letter, his key, his bass staff', one1);
+  check(one1 && one1.pages.every(w => parseFloat(w) === 612) && w1 && w1.chords[0] === 'D' && bas(w1.text) && !gitaar(w1.text), 'Afdrukken prints Wals for Henk: Letter, his key, his bass staff', one1);
   check(one1 && one1.ink.some(x => x.id === 'band' + walsId) && one1.ink.every(x => x.l === '0'), 'only the band\'s ink prints, not Lena\'s or Henk\'s own', one1 && one1.ink);
   check(await L.ev("return document.getElementById('pageRule')?.textContent") === '@page{size:letter portrait;margin:0}', '@page follows Henk\'s Letter');
   const henkAfter = (await api(H, 'GET', '/api/me/settings')).j.settings;
@@ -120,7 +120,7 @@ try {
   check(JSON.stringify(await L.ev("return JSON.parse(localStorage.getItem('akkoord.settings')||'{}')")) === JSON.stringify(myAcct), 'my settings are unchanged', myAcct);
   // Back to me: my sheet, my ink layers.
   await L.type('#pLpPaper select[data-pwho]', '');
-  const back = await L.until("const pg=document.querySelector('#pages .ak-page');if(!pg||pg.style.width==='612.00pt'||!document.querySelector('#pLpPaper [data-pwhohint]').hidden)return;return {chord:pg.querySelector('.ak-c')?.dataset.c, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.id)}", 6000);
+  const back = await L.until("const pg=document.querySelector('#pages .ak-page');if(!pg||parseFloat(pg.style.width)===612||!document.querySelector('#pLpPaper [data-pwhohint]').hidden)return;return {chord:pg.querySelector('.ak-c')?.dataset.c, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.id)}", 6000);
   check(back && back.chord === 'C' && back.ink.includes('lena' + walsId), 'Mij again: my key and my own ink back', back);
 
   // A failed load says so and stays with me.
@@ -140,14 +140,15 @@ try {
     const sel = await L.until("const s=document.querySelector('dialog[open] #setPaper select[data-pwho]');return s&&!s.closest('[data-pwhorow]').hidden&&s.options.length===2&&s.value===''", 6000);
     check(sel, `set ${vw}: the set print dialog has Voor wie, starting at me`);
     await L.type('dialog[open] #setPaper select[data-pwho]', String(henk));
-    const dlg = await L.until("const h=document.querySelector('dialog[open] #setPaper [data-pwhohint]');if(!h||h.hidden)return;return {hint:h.textContent, paper:document.querySelector('dialog[open] #setPaper [data-ps=paper].on')?.dataset.v, punch:document.querySelector('dialog[open] #setPaper [data-ps=punch].on')?.dataset.v}", 6000);
+    const dlg = await L.until("const h=document.querySelector('dialog[open] #setPaper [data-pwhohint]');if(!h||h.hidden)return;return {hint:h.textContent, paper:document.querySelector('dialog[open] #setPaper [data-ps=paper].on')?.dataset.v, punch:document.querySelector('dialog[open] #setPaper [data-ps=punch].on')?.dataset.v, mineNote:document.querySelector('dialog[open] #setPaper').parentElement.querySelector(':scope > .small')?.hidden}", 6000);
     check(dlg && /Henk/.test(dlg.hint) && dlg.paper === 'letter' && dlg.punch === '4', `set ${vw}: the dialog shows Henk's paper`, dlg);
+    check(dlg && dlg.mineNote === true, `set ${vw}: the line about my own paper gives way to the line about Henk's`, dlg);
     await L.ev("document.querySelector('dialog[open] [data-pwhohint]').scrollIntoView({block:'center'})");
     await shot(L, `set-dialog-${vw}`);
     await L.click('dialog[open] .pri');
     const s = await L.until(`if(!window.__printed)return;${printed}`, 8000);
     check(s && /Voor Henk/.test(s.cover) && /capo 3/.test(s.cover), `set ${vw}: the running order says it is for Henk, with his capo`, s && s.cover);
-    check(s && s.pages.length && s.pages.every(w => w === '612.00pt'), `set ${vw}: every page on Henk's Letter`, s && s.pages);
+    check(s && s.pages.length && s.pages.every(w => parseFloat(w) === 612), `set ${vw}: every page on Henk's Letter`, s && s.pages);
     check(s && s.songs.Wals?.chords[0] === 'C' && s.songs.Ronde?.chords[0] === 'A', `set ${vw}: the gig's key for every song, with Henk's capo 3 shapes on Ronde`, s && s.songs);
     check(s && Object.values(s.songs).every(x => bas(x.text) && !gitaar(x.text)), `set ${vw}: Henk's bass staff on every song, not the guitar`, s && Object.keys(s.songs));
     check(s && s.ink.length >= 2 && s.ink.every(x => x.l === '0'), `set ${vw}: only the band's ink, never Lena's or Henk's own`, s && s.ink);
@@ -160,7 +161,7 @@ try {
   check(await L.until("const s=document.querySelector('dialog[open] #setPaper select[data-pwho]');return s&&s.value===''", 6000), 'the next set print starts at me');
   await L.click('dialog[open] .pri');
   const m = await L.until(`if(!window.__printed)return;${printed}`, 8000);
-  check(m && !/Voor/.test(m.cover) && m.pages.every(w => w !== '612.00pt') && m.songs.Ronde?.chords[0] === 'C' && Object.values(m.songs).every(x => gitaar(x.text) && !bas(x.text)) && m.ink.some(x => x.l === String(lena)),
+  check(m && !/Voor/.test(m.cover) && m.pages.every(w => parseFloat(w) !== 612) && m.songs.Ronde?.chords[0] === 'C' && Object.values(m.songs).every(x => gitaar(x.text) && !bas(x.text)) && m.ink.some(x => x.l === String(lena)),
     'for me: my paper, the band\'s key and capo, my guitar staff and my own ink', m);
   finish();
 } catch (e) { finish(e) }

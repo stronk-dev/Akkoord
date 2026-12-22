@@ -854,6 +854,9 @@ function drawWhoHint(root: HTMLElement, who: PrintPerson | null) {
   const h = root.querySelector<HTMLElement>('[data-pwhohint]');
   if (!h) return;
   h.hidden = !who;
+  // "Voor jou, op al je apparaten" is about my own paper: the line above says whose applies.
+  const note = root.closest('dialog') ? root.parentElement?.querySelector<HTMLElement>(':scope > .small') : $('pLpPaper').querySelector<HTMLElement>(':scope > .lsub');
+  if (note) note.hidden = !!who;
   if (!who) return;
   const own = ['paper', 'margin', 'punch', 'duplex', 'textSize'].some(k => k in who.settings);
   h.textContent = tr('chart.printForHint', { name: who.name }) + (own ? '' : ' ' + tr('chart.printForDefault', { name: who.name }));
