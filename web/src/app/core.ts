@@ -839,10 +839,11 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
     // A late scroll can arrive after a tap, or scroll messages under a sticky
     // header. A panel that grows above a row makes the browser scroll to keep
     // the row in place (scroll anchoring). Keep the menu while its trigger or
-    // row stays at the same spot: the person did not scroll.
+    // row stays at the same spot (anchoring rounds to a device pixel): the
+    // person did not scroll.
     if (openedAt && origin?.isConnected && target instanceof Node && target.contains(origin)) {
       const now = origin.getBoundingClientRect();
-      if (now.top === openedAt.top && now.left === openedAt.left) return;
+      if (Math.abs(now.top - openedAt.top) < 1.5 && Math.abs(now.left - openedAt.left) < 1.5) return;
     }
     // A neighbouring panel can finish laying out while the menu is open.
     if (!anchor || !(target instanceof Node) || target.contains(anchor) || !anchor.isConnected) close();
