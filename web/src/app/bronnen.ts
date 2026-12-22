@@ -98,7 +98,7 @@ function linkText(url: string) {
   return (m?.kind === 'youtube' ? `${uiText('uiLiedjes.video')} ` : `${uiText('uiLiedjes.nummer')} `) + (m?.id || String(deezerID(url) || ''));
 }
 const viewURL = (s: Pick<Suggestion, 'slot' | 'value'>) => s.slot === 'musicbrainz' ? mbLink(s.value) : isLinkSlot(s.slot) || s.slot === 'cover' ? s.value : '';
-/** Bekijk ↗, or for a Spotify track Spotify's own attribution: its icon and Openen in Spotify (E87). */
+/** Bekijk ↗, or for a Spotify track Spotify's own attribution: its icon and Openen in Spotify (O28). */
 const viewLink = (slot: SlotId, view: string) => !view ? '' : slot === 'spotify' && spotifyItemURL(view) ? spotifyOpen(view, 'icon')
   : `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>`;
 
@@ -218,7 +218,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
           <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? uiText('uiLiedjes.voorbeeldBekijken') : uiText('invite.link')}</button>
           ${viewLink(o.slot, view)}</li>`;
       }).join('');
-      // Spotify's results are Spotify's content: its logo above them (E87).
+      // Spotify's results are Spotify's content: its logo above them (O28).
       const attr = el.querySelector<HTMLElement>('[data-sp-attr]');
       if (attr) attr.hidden = !hits.length;
     } finally { go.disabled = !!go.dataset.out }

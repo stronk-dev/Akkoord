@@ -233,7 +233,7 @@ try {
   const ticks = await A.ev(`return Object.fromEntries([...document.querySelectorAll('#imChoices input[data-slot]')].map(i=>[i.dataset.slot,i.checked]))`);
   check(ticks.musicbrainz === true && ticks.deezer === true && ticks.spotify === false, 'zeker is ticked, waarschijnlijk is not', ticks);
   check(await A.ev(`const i=calls.find(c=>c.ids);return !!i && JSON.stringify(i.ids)==='{"mbid":"${MBID}"}'`), 'the pick is followed by an id lookup only', await A.ev('return calls'));
-  // A Spotify suggestion is Spotify's content: its logo and Openen in Spotify (E87).
+  // A Spotify suggestion is Spotify's content: its logo and Openen in Spotify (O28).
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h); await sleep(150);
     await A.ev(`document.querySelector('#imChoices .bron[data-slot=spotify]')?.scrollIntoView({block:'center'})`);

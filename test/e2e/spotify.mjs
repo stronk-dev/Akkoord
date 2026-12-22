@@ -14,7 +14,7 @@
 // this browser; Op mijn Spotify-app without an open Spotify says so with
 // Spotify openen, then plays on the woken device; no Premium falls back to the
 // embed with one line why.
-// Spotify's attribution (E87, Developer Policy II.4.1, II.5): the saved
+// Spotify's attribution (O28, Developer Policy II.4.1, II.5): the saved
 // playlist, a Spotify search in Bronnen and the dock while whole songs play
 // carry the official logo (self-hosted) and Openen in Spotify; while a track
 // plays the dock also names it as Spotify does. No new host is asked.

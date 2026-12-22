@@ -139,7 +139,7 @@ try {
   await sleep(200);
   check(await A.ev(`return calls.length===0`), 'and asks nothing until Start');
   // Spotify finds Havenlicht: the cell shows Spotify's result with the Spotify
-  // logo and Openen in Spotify (E87, Developer Policy II.4.1, II.5).
+  // logo and Openen in Spotify (O28, Developer Policy II.4.1, II.5).
   await A.ev(`const f=window.fetch;window.fetch=async (url,opt)=>{if(url==='/api/song-lookup'&&opt?.method==='POST'&&JSON.parse(opt.body).service==='spotify')
     return Response.json({results:[{title:'Havenlicht',artist:'Voorbeeld',album:'Kades',duration:190,source:'Spotify',spotify:'https://open.spotify.com/track/7777777777DDDDDDDDDDDD'}]});return f(url,opt)}`);
   await A.click('#bulkSources [data-start]');
