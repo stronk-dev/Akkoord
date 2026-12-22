@@ -126,10 +126,13 @@ try {
   await network(A, true);
   await write(A, 'kabel van de bas vervangen');
   check(await A.until(`const l=${lineWith('kabel van de bas')};return !!l&&l.textContent.includes('nog niet verstuurd')&&!document.querySelector('#pad .padOff').hidden`), 'offline: nog niet verstuurd, and the bar says it stays on this device');
+  // A reload without a connection: the app keeps no band data offline unless the
+  // member chose that, so it may not open the band; the line stays on the device.
+  await A.go('/');
+  check((await queued(A)).filter(b => b.includes('kabel van de bas')).length === 1, 'offline: the line survives a reload, on this device', await queued(A));
+  await network(A, false);
   await A.go('/');
   await A.click('#padBtn');
-  check(await A.until(`return !!${lineWith('kabel van de bas')}`), 'offline: the line survives a reload');
-  await network(A, false);
   check(await A.until(`const l=${lineWith('kabel van de bas')};return !!l&&!l.textContent.includes('nog niet verstuurd')`, 10000), 'online again: the line is sent');
   check(await bSees('kabel van de bas'), 'and is saved on the server once');
   check((await api(A, 'GET', '/api/pad/night/' + night)).j.lines.filter(l => l.body.includes('kabel van de bas')).length === 1, 'never twice');
@@ -156,6 +159,14 @@ try {
   check(await A.until(`return !document.querySelector('dialog[open]')&&!!document.querySelector('[data-b=out]')`) && (await A.until(`return !!(await fetch('/api/me')).ok`, 3000) || true), 'Annuleren: still signed in');
   await network(A, false);
   check(await A.until(`return (await (await fetch('/api/pad/night/${night}')).json()).lines.some(l=>l.body.includes('setlijst printen'))`, 10000), 'back online: the line is sent after all');
+
+  // ---- a line the server refuses for good leaves the queue, with its text to copy ----
+  await A.ev(`const k=Object.keys(localStorage).find(k=>k.startsWith('akkoord.pad.draft.')).replace('.draft.','.queue.');
+    localStorage.setItem(k,JSON.stringify([{client:'e2e-refused-1',night:'geen-avond',scope:'me',body:'refrein in D, niet in E',at:Date.now()},{client:'e2e-after-1',night:'${night}',scope:'me',body:'daarna gewoon verstuurd',at:Date.now()}]));
+    dispatchEvent(new Event('online'))`);
+  check(await A.until(`return [...document.querySelectorAll('.toast,#toast,[role=status]')].some(t=>t.textContent.includes('refrein in D, niet in E')&&t.textContent.includes('Tekst kopiëren'))`, 8000), 'refused: the notice says so and carries the line with a copy button',
+    await A.ev(`return [...document.querySelectorAll('.toast,#toast,[role=status]')].map(t=>t.textContent.trim().slice(0,160))`));
+  check(await A.until(`return (await (await fetch('/api/pad/night/${night}')).json()).lines.some(l=>l.body==='daarna gewoon verstuurd')`, 8000) && !(await queued(A)).length, 'refused: the next line is still sent and the queue is empty', await queued(A));
 
   // ---- the evening's page: Bandkladblok and Mijn kladblok, apart ----
   await A.ev(`document.querySelector('#pad [data-scope=me]').click()`);
