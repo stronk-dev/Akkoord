@@ -17,7 +17,6 @@ import { bindDemo } from './demo.ts';
 
 import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
-import { firstStep } from './firststep.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
 import { settingsReady } from './prefs.ts';
@@ -95,7 +94,6 @@ const MK_CSS = `
   .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
 }
 .mpchannel{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere;align-content:start}
-.mkqs{list-style:none;margin:0;padding:0;display:grid;gap:10px}.mkqs li{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}.mkqs p{margin:0;white-space:pre-wrap}.mkqs button{justify-self:start}
 @container (max-width:759px){.mplayout:has(#mpChannel [data-channel-play]) #mpChannel{order:-1}}
 .mpchannel h3,.mpchannel p{margin:0}
 .mpchannel :is(button,.btn){min-height:44px}
@@ -158,10 +156,7 @@ export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
   if (!el.isConnected) return;
   if (!r.ok) { el.innerHTML = `<p class="small">${tx('firstcard.listFail')}</p>`; return }
-  // First day (P0-44): nobody's card is on, so the viewer's is not either.
-  if (!r.j.length) { el.innerHTML = `<div id="mkList">${firstStep('mkFirst', tx('firstcard.empty'), tx('firstStep.cardText'), [
-    { href: '/ik/muzikantkaart', label: tx('firstStep.cardOn'), icon: 'user', primary: true },
-    { href: '/ik/uitnodigen', label: tx('firstStep.invite'), icon: 'users' }])}</div>`; return }
+  if (!r.j.length) { el.innerHTML = `<p class="small" id="mkList">${tx('firstcard.empty')}</p>`; return }
   el.innerHTML = `<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>`;
   const list = el.querySelector<HTMLElement>('#mkList')!;
   guide(el.querySelector<HTMLElement>('#mkViews')!, list, r.j, true, results => {
