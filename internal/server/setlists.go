@@ -12,7 +12,9 @@ import (
 )
 
 // SetItem is a song (Song > 0) or a break (Break). Transpose and capo apply
-// to this gig only; the song itself is not changed.
+// to this gig only; the song itself is not changed. Join marks a song that runs
+// on from the song before it: consecutive songs joined this way are one medley,
+// one slot of the set (E88); Medley is that medley's name, on its first song.
 type SetItem struct {
 	Song      int64  `json:"song,omitempty"`
 	Version   int64  `json:"version,omitempty"` // pinned to this version of the song (0: the Bandversie)
@@ -21,6 +23,8 @@ type SetItem struct {
 	BPM       *int   `json:"bpm,omitempty"`  // nil inherits the selected song version
 	Capo      *int   `json:"capo,omitempty"` // nil: the song's own capo; 0: none
 	Note      string `json:"note,omitempty"`
+	Join      bool   `json:"join,omitempty"`
+	Medley    string `json:"medley,omitempty"`
 }
 
 type setBody struct {
@@ -60,10 +64,84 @@ func (q *setReq) validate() (string, []byte, string) {
 			return "", nil, "song tempo must be 30 to 300 BPM"
 		}
 		it.Note = cleanName(it.Note, 200)
+		it.Medley = cleanName(it.Medley, 60)
 		b.Items = append(b.Items, it)
 	}
+	tidyMedleys(b.Items)
 	body, _ := json.Marshal(b)
 	return name, body, ""
+}
+
+// tidyMedleys drops the medley marks that cannot apply: a run-on at the top,
+// after a break or on a break, and a name on a song that does not start a
+// medley. A medley is derived from the order; a stale mark is never kept.
+func tidyMedleys(items []SetItem) {
+	runs := func(i int) bool {
+		return i > 0 && i < len(items) && items[i].Join && items[i].Song > 0 && items[i-1].Song > 0
+	}
+	for i := range items {
+		if items[i].Join && !runs(i) {
+			items[i].Join = false
+		}
+	}
+	for i := range items {
+		if items[i].Medley != "" && (items[i].Join || !runs(i+1)) {
+			items[i].Medley = ""
+		}
+	}
+}
+
+// setSlot is one numbered slot of a set as the brief and print read it: a
+// song, or a medley of songs played without a stop (E88). Breaks are left out.
+type setSlot struct {
+	N     int
+	Name  string // the medley's name, when it has one
+	Items []int  // indexes into the set's items
+}
+
+// setSlots numbers the song slots of a set: a medley is one slot.
+func setSlots(items []SetItem) []setSlot {
+	var out []setSlot
+	for i, it := range items {
+		if it.Song == 0 {
+			continue
+		}
+		if it.Join && i > 0 && items[i-1].Song > 0 && len(out) > 0 && out[len(out)-1].Items[len(out[len(out)-1].Items)-1] == i-1 {
+			out[len(out)-1].Items = append(out[len(out)-1].Items, i)
+			continue
+		}
+		out = append(out, setSlot{N: len(out) + 1, Name: it.Medley, Items: []int{i}})
+	}
+	return out
+}
+
+// setlistSlotTitles: one line per numbered slot of a set, for the gig brief:
+// a song's title, or "Medley · name: A → B → C" for a medley (E88). Deleted
+// songs are left out; a medley that keeps one song reads as that song.
+func (s *server) setlistSlotTitles(ctx context.Context, ws int64, sl store.Setlist) []string {
+	var b setBody
+	json.Unmarshal(sl.Body, &b)
+	var out []string
+	for _, slot := range setSlots(b.Items) {
+		var titles []string
+		for _, i := range slot.Items {
+			if d, err := s.st.Song(ctx, ws, b.Items[i].Song); err == nil {
+				titles = append(titles, d.Title)
+			}
+		}
+		switch {
+		case len(titles) == 0:
+		case len(titles) == 1:
+			out = append(out, titles[0])
+		default:
+			label := "Medley"
+			if slot.Name != "" {
+				label += " · " + slot.Name
+			}
+			out = append(out, label+": "+strings.Join(titles, " → "))
+		}
+	}
+	return out
 }
 
 func setOut(sl store.Setlist) map[string]any {
