@@ -107,7 +107,8 @@ try {
   const gig2 = await A.ev(req('POST', '/api/planner/events', { day: '2099-04-03', part: 'avond', kind: 'optreden', start: '20:30', place: 'Podium Oost' }));
   await A.go('/band/bandpagina');
   check(await A.until(`return /1 optreden niet openbaar/.test(document.getElementById('bpGigsHidden')?.textContent)&&document.querySelector('[data-bp=view][data-v=public].on')`, 8000), 'the editor says how many gigs are not public, looking as a visitor');
-  check(await A.ev(`return getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity<1&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig.j.id}"]')).opacity==='1'`), 'as a visitor, the hidden gig is dimmed');
+  // Marked, not faded: words keep AA contrast (O21), a dashed outline says it is hidden.
+  check(await A.ev(`const o=id=>getComputedStyle(document.querySelector('#bpGigs [data-gig="'+id+'"]')).outlineStyle;return o(${gig2.j.id})==='dashed'&&o(${gig.j.id})!=='dashed'`), 'as a visitor, the hidden gig is marked');
   await A.click('[data-bp=view][data-v=bands]');
   check(await A.until(`return document.querySelector('.bpview[data-view=bands]')&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity==='1'`), 'Bekijken als ingelogde bands: nothing dimmed');
   await A.click('[data-bp=view][data-v=public]');

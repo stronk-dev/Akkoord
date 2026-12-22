@@ -192,7 +192,7 @@ async function run() {
   await p.click('#sStage');
   await visible('#stageNav:not([hidden]) #stageX');
   await shot('stage');
-  check(await p.ev(`const b=document.querySelector('#stageX'),r=b.getBoundingClientRect();return r.top>=0 && r.right<=innerWidth+1 && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),'stage exit is on screen and tappable');
+  check(await p.ev(`const b=document.querySelector('#stageX'),r=b.getBoundingClientRect();return r.top>=0 && r.right<=innerWidth+1 && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),'stage exit is on screen and tappable',await p.ev(`const b=document.querySelector('#stageX'),r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {iw:innerWidth,ih:innerHeight,r:[r.left,r.top,r.right,r.bottom].map(Math.round),hit:hit&&(hit.id||hit.className||hit.localName),hitParent:hit?.parentElement?.id}`));
   await key(p,'Escape');
   check(await p.until(`return document.getElementById('stage').hidden`),'Escape exits the stage');
 }

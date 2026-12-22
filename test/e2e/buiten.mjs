@@ -388,7 +388,7 @@ try {
   check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).j?.already === true, 'the new date already asked the band: a Herinner the same day sends nothing twice');
   const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text) && m.text.includes(`event=${askEv?.id}`), 15000);
   const answerLinks = ask ? mailLinks(ask, BASE).filter(u => /\/m\/a\//.test(u)) : [];
-  check(answerLinks.length === 2 && /Kan: http\S+\/m\/a\//.test(ask.text) && /Kan niet: http\S+\/m\/a\//.test(ask.text), 'a date ask reaches the member by mail with the ask and two answer links, Kan and Kan niet', ask?.text);
+  check(answerLinks.length === 2 && /Kan: http\S+\/m\/a\//.test(ask.text) && /Kan niet: http\S+\/m\/a\//.test(ask.text), 'a date ask reaches the member by mail with the ask and two answer links, Kan and Kan niet', ask?.text ?? mails().filter(m => m.name > (moved?.name || '')).map(m => m.subject + ' | ' + m.text.slice(0, 400)));
   if (ask) {
     check(!mailHeaderProblems(ask, BASE).length, 'the ask mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(ask, BASE));
     check(!brandProblems(ask, BASE).length && answerLinks.every(u => ask.html.includes(u)), 'the HTML part carries both answer buttons, inline images only', brandProblems(ask, BASE));

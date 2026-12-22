@@ -519,6 +519,8 @@ export function initKladblok() {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'k' && e.key !== 'K')) return;
     const el = e.target as HTMLElement;
     if (el.closest('input,textarea,select,[contenteditable=""],[contenteditable=true],dialog,#vRec,[role=listbox],[role=menu]')) return;
+    // In Opnames K is the player's shuttle (J K L): the pad stays in the menu there.
+    if (document.getElementById('vRec')?.classList.contains('active')) return;
     if (!app.me || !full()) return;
     e.preventDefault();
     void openPad();
@@ -596,4 +598,6 @@ const CSS = `
 .padPage .padLines{padding:4px 10px}
 .padPage .padNoTask{color:var(--mut)}
 #stageNav #stagePad[hidden]{display:none}
+/* The narrow Podium strip is a grid of five; with Kladblok it is six, so Sluiten keeps its place in the row. */
+@media(max-width:1220px){#stageStrip:has(#stagePad:not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}}
 `;

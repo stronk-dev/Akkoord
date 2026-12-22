@@ -189,7 +189,7 @@ try {
   check(await L.ev(`return /Nooit songteksten/.test(document.getElementById('ikMail').textContent)`), 'it says mails never hold lyrics or message text');
   await L.ev(`const c=document.querySelector('#ntGrid [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Overleg switched on');
-  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 4/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 4');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 4/i.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 4');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-1440.png')) }
   await L.size(390, 844); await sleep(300);
   check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Instellingen fits at 390 px');

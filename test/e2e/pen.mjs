@@ -862,6 +862,8 @@ try {
       await p.go('/liedjes/' + id);
       await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000);
       await songAction(p, 'ink'); await sleep(200);
+      // The scribbles are on Mijn laag; the pen starts on Alleen ik (E85).
+      await p.ev(`document.querySelector('#inkBar [data-target=me]')?.click()`); await sleep(150);
       await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
       return p.until(`return document.querySelector('#inkBar [data-a=loose]')?.textContent`, 3000);
     };
