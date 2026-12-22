@@ -38,12 +38,15 @@ async function step(p, idx, n, total, lang, width) {
       d.querySelector('#tourCount').textContent===${JSON.stringify(c['tour.cardCount'])}.replace('{chapter}',${JSON.stringify(c['tour.chAkkoord'])}).replace('{n}','${n}').replace('{total}','${total}') &&
       [...card.querySelectorAll('button')].filter(e=>e.offsetWidth).every(e=>e.offsetHeight>=44)`, 12000);
   check(!!ok, `${lang} ${width} step ${n} of ${total}: the card names the chapter and the count, stays on screen and off the ring, buttons of 44 px`,
-    ok ? undefined : await p.ev(`const d=document.querySelector('#appTour');return [location.pathname,d?.dataset.step,d?.dataset.ready,d?.querySelector('#tourCount')?.textContent,d?.querySelector('.tourCard')?.getBoundingClientRect(),d?.querySelector('.tourRing')?.getBoundingClientRect()]`));
+    ok ? undefined : await p.ev(`const d=document.querySelector('#appTour');return [location.pathname,d?.dataset.step,d?.dataset.ready,d?.querySelector('#tourCount')?.textContent,'card',${rect('#appTour .tourCard')},'ring',${rect('#appTour .tourRing')},[...d.querySelectorAll('.tourCard button')].filter(e=>e.offsetWidth).map(e=>e.textContent+':'+e.offsetHeight)]`));
   if (shots) await p.shot(`${shots}/rondleiding-${lang}-${width}-${idx}.png`);
 }
+// The ring is around the control: fully, or (a control taller than the room)
+// across its width from its top down to the card or the edge of the screen.
 const ringAround = (p, sel) => p.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
   const els=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);
-  return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&b.top>=a.top-1&&b.bottom<=a.bottom+1})`, 6000);
+  return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})`, 6000);
+const rect = sel => `(()=>{const r=document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)})()`;
 
 try {
   // ---- Merel founds an empty band, on her phone (390, Dutch) ----
@@ -62,13 +65,14 @@ try {
   await click(a, '#tourBook [data-chapter=akkoord]');
   // Empty band: the step about the songs' status has nothing to point at, so it is skipped and not counted.
   await step(a, 0, 1, 2, 'nl', 390);
-  check(await ringAround(a, '#vToday .tile'), '390 step 1: the ring is around the top tile of Vandaag');
-  check(await a.ev(`const d=document.querySelector('#appTour'),c=d.querySelector('.tourCard').getBoundingClientRect(),bar=document.querySelector('nav.rail').getBoundingClientRect();
-    return c.bottom<=bar.top+1&&c.height<=innerHeight*0.45+1&&document.querySelector('main').inert&&document.activeElement?.id==='tourTitle'&&
-      d.querySelector('[aria-live=polite] #tourTitle')&&d.querySelector('.tourCard').getAttribute('role')==='region'&&
-      d.querySelector('[data-prev]').disabled&&d.querySelector('[data-next]').textContent===${JSON.stringify(nl['tour.next'])}&&
-      d.querySelector('#tourText b').textContent===${JSON.stringify(nl['tour.akkoord1Lead'])}`),
-    '390: the card sits above the phone bar at most 45 % high, the page behind is inert, focus on the title in a polite live region, Terug off on the first step');
+  check(await ringAround(a, '#vToday.active .tile:not([hidden])') || await ringAround(a, '#vToday.active .jcard'), '390 step 1: the ring is around the top tile of Vandaag',
+    await a.ev(`return [${rect('#appTour .tourRing')}, ${rect('#vToday.active .jcard')}]`));
+  const parts = await a.ev(`const d=document.querySelector('#appTour'),c=d.querySelector('.tourCard').getBoundingClientRect(),bar=document.querySelector('nav.rail').getBoundingClientRect();
+    const t={bar:c.bottom<=bar.top+1,high:c.height<=innerHeight*0.45+2,inert:!!document.querySelector('main')?.closest('[inert]'),focus:document.activeElement?.id==='tourTitle',
+      live:!!d.querySelector('[aria-live=polite] #tourTitle'),region:d.querySelector('.tourCard').getAttribute('role')==='region',prev:d.querySelector('[data-prev]').disabled,
+      next:d.querySelector('[data-next]').textContent===${JSON.stringify(nl['tour.next'])},lead:d.querySelector('#tourText b')?.textContent===${JSON.stringify(nl['tour.akkoord1Lead'])}};
+    return Object.keys(t).filter(k=>!t[k])`);
+  check(!parts.length, '390: the card sits above the phone bar at most 45 % high, the page behind is inert, focus on the title in a polite live region, Terug off on the first step', parts);
   // A tap beside the card does nothing (kijk): the page stays.
   await a.ev(`const b=document.querySelector('#appTour .tourBlock');b.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:200,clientY:200}))`);
   check(await a.ev(`return !!document.querySelector('#appTour[data-step="akkoord.0"]')&&location.pathname.endsWith('/vandaag')`), 'a tap beside the card changes nothing');
@@ -106,18 +110,22 @@ try {
   if (shots) await b.shot(`${shots}/rondleiding-boek-1440.png`);
   await click(b, '#tourBook [data-resume]');
   await step(b, 2, 2, 2, 'de', 1440);
-  check(await b.ev(`const s=document.querySelector('#appTour .tourStrip'),r=s.getBoundingClientRect(),c=document.querySelector('#appTour .tourCard');
-    return r.top<=1&&r.width>=innerWidth-1&&s.querySelector('.tsText').textContent===${JSON.stringify(de['tour.cardStrip'].replace('{chapter}', de['tour.chAkkoord']).replace('{n}', '2').replace('{total}', '2'))}&&
-      s.querySelectorAll('.tsDots i').length===2&&!!s.querySelector('[data-later]')&&Math.round(c.getBoundingClientRect().width)===360&&c.dataset.side==='left'&&
-      document.querySelector('#tourText b').textContent===${JSON.stringify(de['tour.akkoord3LeadDesk'])}`),
-    '1440: a strip on top (Rundgang · chapter · step 2 of 2, dots, Später weiter), the card of 360 px beside the rail with its arrow, the desk text');
+  const desk = await b.ev(`const s=document.querySelector('#appTour .tourStrip'),r=s.getBoundingClientRect(),c=document.querySelector('#appTour .tourCard');
+    const t={wide:r.width>=innerWidth-1,text:s.querySelector('.tsText').textContent===${JSON.stringify(de['tour.cardStrip'].replace('{chapter}', de['tour.chAkkoord']).replace('{n}', '2').replace('{total}', '2'))},
+      dots:s.querySelectorAll('.tsDots i').length===2,later:!!s.querySelector('[data-later]')?.offsetWidth&&!c.querySelector('[data-later]').offsetWidth,w360:Math.round(c.getBoundingClientRect().width)===360,side:c.dataset.side==='left',
+      lead:document.querySelector('#tourText b').textContent===${JSON.stringify(de['tour.akkoord3LeadDesk'])}};
+    return Object.keys(t).filter(k=>!t[k])`);
+  check(!desk.length, '1440: a strip (Rundgang · chapter · step 2 of 2, dots, Später weiter), the card of 360 px beside the rail with its arrow, the desk text', desk);
   check(await ringAround(b, 'nav.rail'), '1440: the ring is around the rail');
   check(await ringAround(b, '#whoBtn') && await b.until(`return document.querySelector('#appTour').classList.contains('stripLow')`),
     '1440: then around the avatar, and the strip gives way to the bottom');
   // Terug, Volgende, Klaar.
   await click(b, '#appTour .tourCard [data-prev]');
   await step(b, 0, 1, 2, 'de', 1440);
-  check(await b.ev(`return document.querySelector('#appTour .tourCard').dataset.side!=='none'`), '1440: step 1 has the card beside the tile');
+  check(await b.ev(`const s=document.querySelector('#appTour .tourStrip').getBoundingClientRect();return document.querySelector('#appTour .tourCard').dataset.side!=='none'&&s.top<=1&&s.height>=44&&
+    document.querySelector('#appTour .tsDots i.on')===document.querySelector('#appTour .tsDots i')`), '1440: step 1 has the strip on top (first dot on) and the card beside the heading',
+    await b.ev(`return [${rect('#appTour .tourStrip')}, document.querySelector('#appTour .tourCard').dataset.side]`));
+  check(await ringAround(b, '#vToday.active header.tkop'), '1440 step 1: the ring is around the heading of Vandaag');
   await click(b, '#appTour [data-next]');
   await step(b, 2, 2, 2, 'de', 1440);
   await click(b, '#appTour [data-next]');

@@ -8,13 +8,13 @@ const shown = (e: Element) => (e as HTMLElement).getClientRects().length > 0;
 const label = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
 const list = (names: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names);
 
-// Vandaag: the top tile in reading order (phone); the heading and that tile (desk).
+// Vandaag: the top tile in reading order (phone); the heading with what waits (desk).
 anchors['vandaag-top'] = () => {
   const tiles = [...document.querySelectorAll<HTMLElement>('#vToday.active .tile')].filter(shown)
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
   const kop = document.querySelector<HTMLElement>('#vToday.active header.tkop');
   const first = tiles[0] ? [tiles[0]] : [];
-  return matchMedia('(max-width:700px)').matches || !kop ? first : [kop, ...first];
+  return matchMedia('(max-width:700px)').matches || !kop ? first : [kop];
 };
 // Liedjes: the status of the top three songs.
 anchors['status'] = () => [...document.querySelectorAll<HTMLElement>('#vSongs.active #sList [data-tour~="status"]')].filter(shown).slice(0, 3);

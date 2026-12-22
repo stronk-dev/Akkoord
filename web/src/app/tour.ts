@@ -195,13 +195,11 @@ function place() {
   const names = looking ? [] : [s.anchor, ...(s.then ? [s.then] : [])];
   const box = names.length ? boxOf(resolve(names[Math.min(r.ring, names.length - 1)])) : null;
   const tryBox = !looking && s.kind === 'probeer' && s.try ? boxOf(resolve(s.try.anchor)) : null;
-  shade([box, tryBox].filter((b): b is Box => !!b));
-  ringAt(box);
   const w = innerWidth, h = innerHeight, isPhone = phone();
   const bar = document.querySelector<HTMLElement>('nav.rail')?.getBoundingClientRect();
   const head = document.querySelector<HTMLElement>('header.top')?.getBoundingClientRect();
   // The strip on top gives way when the ring is up there (the avatar).
-  r.root.classList.toggle('stripLow', !isPhone && !!box && box.top < 56);
+  r.root.classList.toggle('stripLow', !isPhone && !!box && box.top - 6 < 44);
   const strip = r.root.querySelector<HTMLElement>('.tourStrip')!.getBoundingClientRect();
   const barBox = bar ? { left: bar.left, top: bar.top, width: bar.width, height: bar.height } : null;
   // The safe area (notch, rounded corners, the keyboard): .tourSafe has its insets.
@@ -216,6 +214,19 @@ function place() {
   const p = placeCard(view, box ? { left: box.left - 6, top: box.top - 6, width: box.width + 12, height: box.height + 12 } : null, { w: card.offsetWidth, h: Math.min(body.scrollHeight, parseFloat(card.style.getPropertyValue('--tc-max'))) + 2 }, isPhone);
   Object.assign(card.style, { left: p.left + 'px', top: p.top + 'px', width: p.width + 'px' });
   card.dataset.side = p.side;
+  // A control taller than the room (a long tile, the rail): the ring keeps to
+  // the part on screen beside the card and the strip, never under them.
+  let ringBox = box;
+  if (box) {
+    const c = { left: p.left, top: p.top, width: p.width, height: card.offsetHeight };
+    let top = Math.max(box.top, view.top + 6), bottom = Math.min(box.top + box.height, view.bottom - 6);
+    if (overlaps(c, { left: box.left - 6, top: top - 6, width: box.width + 12, height: bottom - top + 12 })) {
+      if (c.top > (top + bottom) / 2) bottom = Math.min(bottom, c.top - 12); else top = Math.max(top, c.top + c.height + 12);
+    }
+    if (bottom - top >= 16) ringBox = { left: box.left, top, width: box.width, height: bottom - top };
+  }
+  shade([ringBox, tryBox].filter((b): b is Box => !!b));
+  ringAt(ringBox);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
     ? Math.max(18, Math.min(p.height - 18, box.top + box.height / 2 - p.top))
     : Math.max(18, Math.min(p.width - 18, box.left + box.width / 2 - p.left))) + 'px');

@@ -82,7 +82,7 @@ try {
   // title, Tab stays inside the tour while the page behind is inert, Enter
   // on Volgende and Terug moves, and Esc is Later verder.
   const press = async (p, k, code, vk, shift = false) => {
-    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0, ...(k === 'Enter' ? { text: '\r' } : {}) });
     await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 });
   };
   await M.go('/ik');

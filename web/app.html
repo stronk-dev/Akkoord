@@ -1207,7 +1207,7 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #appTour #tourTry{padding:8px 10px;border-radius:10px;background:var(--card)}
 #appTour button{min-height:44px}
 #appTour .tcFoot [data-next]{margin-left:auto}
-#appTour [data-later]{border:0;background:transparent;text-decoration:underline;color:var(--ink)}
+#appTour [data-later]{border:0;background:transparent;text-decoration:underline;color:var(--ink);padding:0 4px;margin-right:-4px}
 #appTour[data-looking] .tcFoot{visibility:hidden}
 @media(min-width:701px){
   #appTour .tourStrip{position:absolute;inset:var(--safe-y) var(--safe-r) auto var(--safe-l);display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);pointer-events:auto;font-size:14px;font-weight:600}
@@ -1216,6 +1216,7 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
   #appTour .tsDots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
   #appTour .tsDots i.past{background:var(--mut)}#appTour .tsDots i.on{background:var(--acc)}
   #appTour .tourCard{max-width:360px}
+  #appTour .tourCard [data-later]{display:none}
   #appTour .tourCard[data-side]:not([data-side=none])::before{content:"";position:absolute;width:14px;height:14px;background:var(--bg);border:1px solid var(--line);transform:rotate(45deg)}
   #appTour .tourCard[data-side=left]::before{left:-8px;top:calc(var(--arrow,24px) - 7px);border-top:0;border-right:0}
   #appTour .tourCard[data-side=right]::before{right:-8px;top:calc(var(--arrow,24px) - 7px);border-bottom:0;border-left:0}
