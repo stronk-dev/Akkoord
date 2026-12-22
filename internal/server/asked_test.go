@@ -28,6 +28,10 @@ func TestPlannerAsksAndReadiness(t *testing.T) {
 	if _, err := st.DB.Exec(`UPDATE events SET state = 'bevestigd' WHERE id = ?`, ev.ID); err != nil {
 		t.Fatal(err)
 	}
+	// A second lid who can: a band's only lid counts as covered (E95), and
+	// this test is about who else the date waits for.
+	b := joined(t, ts, st, ws, "Bas")
+	want(t, b.do("PUT", "/api/planner/availability", map[string]any{"day": day, "part": "avond", "answer": "kan"}, nil), 204)
 	plan := func() store.Planner {
 		var p store.Planner
 		want(t, a.do("GET", "/api/planner?from="+day+"&to="+day, nil, &p), 200)
@@ -47,7 +51,7 @@ func TestPlannerAsksAndReadiness(t *testing.T) {
 	for _, m := range p.Members {
 		tiers[m.Name] = m.Tier
 	}
-	if tiers["Anna"] != store.TierLid || tiers["Vera"] != store.TierInvaller || tiers["Wim"] != store.TierInvaller {
+	if tiers["Anna"] != store.TierLid || tiers["Bas"] != store.TierLid || tiers["Vera"] != store.TierInvaller || tiers["Wim"] != store.TierInvaller {
 		t.Fatalf("tiers = %v", tiers)
 	}
 	if len(p.Events) != 1 || len(p.Events[0].Asked) != 0 || len(p.Events[0].Subs) != 0 {
