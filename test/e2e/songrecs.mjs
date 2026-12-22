@@ -239,7 +239,8 @@ try {
     const info=l.querySelector('.source-facts'), wave=l.querySelector('.sr-wave');
     return {height:l.offsetHeight, info:info?.offsetHeight, wave:wave?.offsetHeight||0, date:!!l.querySelector('.rl-when a')};
   })`);
-  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info-r.wave<190),
+  // On a phone the five 44 px actions have a line of their own under the facts (O22): 44 px more.
+  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info-r.wave<234),
     'phone: compact dated rows with at most three lines of source details under Details', rows);
   await B.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=false)`);
   check(!ff || await B.ev(`return [...document.querySelectorAll('#sRecs .rtl .sr-timing')].every(a=>a.href.includes('uitlijnen=${whole[0]}:'))&&document.querySelectorAll('#sRecs .rtl .sr-timing').length===1`),'member sees Timing only for the editable shared round');
