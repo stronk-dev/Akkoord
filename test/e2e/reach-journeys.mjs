@@ -850,7 +850,7 @@ export const JOURNEYS = c => {
     J('leider-chunk-see', 'leider', 'weekly', 'desk', 'See where every screen ends: the numbered chunk boundaries and which screen sets the size (P54)', { home: 'Podium in Samen: a dashed line where each next chunk starts (solid with "nu" at the leader\'s chunk), "1/2 · maat: …" in the stage bar', moment: 'glance', hands: 'both', eyes: 'glance', noise: 'quiet', momentBudget: 3,
       noPath: 'needs a follower in the session; covered by followset.mjs: 0 taps, on screen as soon as Podium opens' }),
     J('lid-chunk-follow', 'invaller', 'weekly', 'phone', 'Follow on a phone in portrait while someone else leads from a tablet or laptop; look ahead without dropping out (P54)', { home: 'Samen → Volgen, then Podium; Naar nu after looking ahead', moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0,
-      noPath: 'needs a leader in the session; covered by followset.mjs: 0 taps to follow every turn, 1 tap Naar nu' }),
+      noPath: 'needs a leader in the session; covered by followset.mjs and stagepassage.mjs: 0 taps to follow every turn, a page read ahead stays until the leader reaches it (E30), 1 tap Naar nu' }),
     // P58 B9. The moment: at rehearsal, guitar on, iPad on a stand, the leader points at a bar so
     // everyone looks at the same spot on their own screen. In a Samen session the pen palette puts
     // Aanwijzen first; the stroke shows live on every screen with his name and fades.

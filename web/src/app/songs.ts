@@ -2954,11 +2954,13 @@ function leadChunks(v: View, force = false) {
   chunkSet = { song: id, chunks, code: chunkEncode(chunks), binding: screenLabel(ss[binding]), sizes, turned: same ? chunkSet!.turned : !roleRender };
   chunkCur = same ? Math.max(0, chunks.findLastIndex(c => c[0] <= keep)) : 0;
 }
-function chunkMode(): 'lead' | 'follow' | null {
+// Paused (a dropped connection, or the reader stepped away) keeps the shared breaks of the
+// song on screen: the page does not reflow, and Weer volgen finds the same lines again.
+function chunkMode(): 'lead' | 'follow' | 'paused' | null {
   if ($('stage').hidden || curEntry()?.kind === 'break') return null;
   const r = samenRole();
-  if (r === 'lead') return chunkSet?.song === chunkSong() ? 'lead' : null;
-  return r === 'follow' && chunkSet?.song === chunkSong() ? 'follow' : null;
+  if (chunkSet?.song !== chunkSong()) return null;
+  return r === 'lead' || r === 'follow' || r === 'paused' ? r : null;
 }
 export function toggleOverlap() {
   store(OVERLAP, !overlapOn());
@@ -2975,7 +2977,12 @@ export function chunkMisfit(): string | undefined {
 export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks(curView(), true); stageRender(); stageMoved(false) }
 /** Leader: the session's screens changed; before the first turn of a song the breaks follow them. */
 /** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
-export function stageRoleChanged() { if ($('stage').hidden) { clearSight(); updateSight(); return } roleRender = true; try { stageRender() } finally { roleRender = false } }
+export function stageRoleChanged() {
+  if ($('stage').hidden) { clearSight(); updateSight(); return }
+  // Weer volgen is an explicit return to the leader: a page read ahead before is let go.
+  if (samenRole() === 'follow') localTurn = undefined;
+  roleRender = true; try { stageRender() } finally { roleRender = false }
+}
 export function screensChanged() {
   if ($('stage').hidden) { updateSight(); return }
   if (chunkMode() === 'lead') updateSight();
@@ -2992,7 +2999,8 @@ function chunkStage(v: View): number {
   const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
   // Joining screens can change the breaks before the first leader turn.
   // Remember rows in the song so those layout updates keep our place.
-  const reading = !scroll && chunkMode() === 'follow' && localTurn?.song === chunkSet!.song &&
+  const m = chunkMode();
+  const reading = !scroll && (m === 'follow' || m === 'paused') && localTurn?.song === chunkSet!.song &&
     localTurn.leader === cs[chunkCur]?.[0] ? screenAt(cs, localTurn.row) : undefined;
   if (reading === undefined) localTurn = undefined;
   chunkScr = scr;
@@ -3073,11 +3081,15 @@ function chunkScroll() {
 function chunkShow() {
   localTurn = undefined;
   if (!chunkSet) return;
+  chunkMark();
+  if (scrolling) { chunkScroll(); showLabel(); return }
+  turnTo(screenAt(chunkScr, chunkCur));
+}
+/** Mark the current chunk (outline, "nu", the stage's position) without turning this device's page. */
+function chunkMark() {
   $('stage').querySelectorAll<HTMLElement>('.ak-chunk').forEach(el => el.classList.toggle('cur', chunkCur >= +el.dataset.chunk! && chunkCur <= +el.dataset.last!));
   $('stage').querySelectorAll<HTMLElement>('.ak-cut').forEach(el => el.classList.toggle('now', +el.dataset.cut! === chunkCur + 1));
   $('stage').dataset.cur = String(chunkCur);
-  if (scrolling) { chunkScroll(); showLabel(); return }
-  turnTo(screenAt(chunkScr, chunkCur));
 }
 /** A turn on this device. Leader: the next or previous screen of the leader's device, its first chunk for everyone. Follower: look ahead here, still following. */
 function chunkGo(d: number): boolean {
@@ -3090,6 +3102,7 @@ function chunkGo(d: number): boolean {
   }
   if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'instant' }); return true }
   const to = stagePage + d;
+  if (m === 'paused' && (to < 0 || to >= stagePages)) return false; // not following: past the ends is the set's next song, as alone
   if (to >= 0 && to < stagePages) {
     // Anchor inside the page. A boundary row can move onto the preceding
     // page when a joining device changes the fit by a single line.
@@ -3115,8 +3128,22 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
   const id = chunkSong(), changed = chunkSet?.song !== id || chunkSet.code !== p.chunks;
   chunkSet = { song: id, chunks: cs, code: p.chunks!, binding: '', sizes: '', turned: false };
   chunkCur = Math.max(0, Math.min(cs.length - 1, p.chunk ?? 0));
-  if (changed) stageRender()
-  else if (previous !== chunkCur) chunkShow();
+  // Reading ahead keeps Volgt (UX §4aq): a reader whose own page is past the leader keeps it
+  // while the leader's turns stay behind that page, in either direction; the leader reaching
+  // or passing it brings them along. Looking back, the leader's next turn brings them back.
+  const ahead = !scrolling && localTurn?.song === id && localTurn.row > localTurn.leader ? localTurn : undefined;
+  const leader = cs[chunkCur]?.[0] ?? 0;
+  if (changed) {
+    if (ahead && leader < ahead.row) ahead.leader = leader; else localTurn = undefined;
+    stageRender();
+    if (localTurn && stagePage <= screenAt(chunkScr, chunkCur)) { localTurn = undefined; chunkShow() }
+    return true;
+  }
+  if (previous === chunkCur) return true;
+  const mine = stagePage, theirs = screenAt(chunkScr, chunkCur);
+  if (ahead && theirs < mine) { ahead.leader = leader; chunkMark(); showLabel(); return true }
+  if (ahead && theirs === mine) { localTurn = undefined; chunkMark(); showLabel(); return true }
+  chunkShow();
   return true;
 }
 function stagePosition() {
@@ -3540,8 +3567,8 @@ function stageFollow(seq: number, progress=0) {
   const st = $('stage'), el = st.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
   if (st.hidden || !el) return;
   if (auto) autoStop();
-  if (chunkMode() && chunkSet) {
-    if (chunkMode() !== 'lead') return;
+  if (chunkMode() === 'follow') return;
+  if (chunkMode() === 'lead' && chunkSet) {
     const env = chunkEnv(curView()), us = env.us, u = us.findIndex(x => x.seq === seq - (env.seqOff ?? 0));
     const i = u < 0 ? -1 : chunkSet.chunks.findLastIndex(c => c[0] <= u);
     if (i >= 0 && i !== chunkCur) { chunkCur = i; chunkSet.turned = true; chunkShow(); stageMoved() }
