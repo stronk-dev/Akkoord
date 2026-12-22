@@ -462,3 +462,19 @@ test('dates created before sign-in follow the selected language without a reload
     }
   } finally { useLanguage('nl', null) }
 });
+
+test('a print for a bandmate speaks their language for that render only (E33)', async () => {
+  const { speech, inSpeech, lang: active, locale } = await import('./i18n.ts');
+  useLanguage('nl', null);
+  const en: Dict = { 'chart.printForCover': 'For {name}', 'context.pause': 'Pause' };
+  const de: Dict = { 'chart.printForCover': 'Für {name}' };
+  const henk = speech('de', de, en);
+  const out = inSpeech(henk, () => [t('chart.printForCover', { name: 'Henk' }), t('context.pause'), locale(), active()]);
+  assert.deepEqual(out, ['Für Henk', 'Pause', 'de-DE', 'de'], 'their catalogue, English where it lacks a key, their locale');
+  assert.equal(t('chart.printForCover', { name: 'Henk' }), 'Voor Henk', 'my own language again after');
+  assert.equal(active(), 'nl');
+  assert.throws(() => inSpeech(henk, () => { throw new Error('x') }));
+  assert.equal(t('context.pause'), 'Pauze', 'my own language again after a failure');
+  assert.equal(inSpeech(null, () => t('context.pause')), 'Pauze', 'no bandmate: mine');
+  assert.equal(inSpeech(speech('nl', null), () => t('context.pause')), 'Pauze');
+});

@@ -42,6 +42,7 @@ func TestPrintForBandmate(t *testing.T) {
 	var p struct {
 		ID         int64            `json:"id"`
 		Name       string           `json:"name"`
+		Lang       string           `json:"lang"`
 		Instrument string           `json:"instrument"`
 		Usual      []string         `json:"usual"`
 		Settings   map[string]any   `json:"settings"`
@@ -53,6 +54,11 @@ func TestPrintForBandmate(t *testing.T) {
 	if p.Name != "Henk" || p.Instrument != "trombone" || p.Settings["paper"] != "letter" || p.Settings["punch"] != "4" || p.Settings["textSize"] != "large" {
 		t.Fatalf("profile = %+v", p)
 	}
+	// The cover and labels speak Henk's own interface language (only the
+	// language code leaves the account, outside the print settings).
+	if p.Lang != "en" {
+		t.Fatalf("lang = %q, want Henk's own en", p.Lang)
+	}
 	for _, k := range []string{"theme", "lang", "hiddenNight"} {
 		if _, ok := p.Settings[k]; ok {
 			t.Fatalf("non-print setting %q left the account: %+v", k, p.Settings)
@@ -63,6 +69,14 @@ func TestPrintForBandmate(t *testing.T) {
 	}
 	if p.Usual == nil {
 		t.Fatalf("usual must be a list: %+v", p)
+	}
+	// No language chosen (automatic, from his browser) or none known: Dutch,
+	// as for notices; never the printing person's language.
+	var q struct {
+		Lang string `json:"lang"`
+	}
+	if code := lead.do("GET", fmt.Sprintf("/api/members/%d/print", meID(lead)), nil, &q); code != 200 || q.Lang != "nl" {
+		t.Fatalf("no language chosen: %d %q, want nl", code, q.Lang)
 	}
 
 	// Another band, an aanhang target, an aanhang asking, an unknown id, anonymous.
