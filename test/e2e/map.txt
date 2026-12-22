@@ -2101,3 +2101,7 @@ internal/store/answerlinks_test.go   NONE
 # ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
 internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
 internal/store/personal.go tiers bands invaller notify reach
+
+# ---- derived song status (P0-24, DESIGN §4d) ----------------------------------
+internal/store/songstatus.go    played band vandaag songs kiezen repertoire reach
+web/src/app/songstatus.ts       played songs reach
