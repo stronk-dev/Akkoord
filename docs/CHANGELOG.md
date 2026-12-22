@@ -16,7 +16,9 @@ What bands see in the app is not listed here.
   `GET /api/admin/machines`, `/overview` and `/reach` add `bound` and
   `advertise {addrs, fixed, container}`; reach rows carry `advertised`. New
   server settings `machines_advertise` and `machines_advertise_fixed`; no
-  migration.
+  migration. Linked machines follow a changed address: the control reply
+  carries `addrs` (what a new code would) and the machine saves them in its
+  link under the same CA pin, dialling them first.
 - A machine on another network. `akkoord machine -check` dials the app's
   machine listener with the join code (left unused) or the saved link and
   prints one line per address; it announces itself on the listener's new

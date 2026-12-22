@@ -272,8 +272,11 @@ Set it in **Beheer → Machines → Adres voor machines** instead of
 flag wins and Beheer then shows it as fixed. A bare address takes the
 listener's port. The same limits as the listener apply (loopback, private
 or link-local; Tailscale's `100.64.0.0/10` is refused, use the tailnet's
-IPv6 address). Machines already linked keep the address from their own
-code: when the address changes, give them a new code. Machine toevoegen's
+IPv6 address). Linked machines follow a change: the control heartbeat
+gives them the new address, which they keep in their state under the same
+CA pin and dial first, with the address that answered last behind it. A
+machine that was off during the change and can no longer reach the old
+address needs a new code. Machine toevoegen's
 reachability block then lists the address for machines; from inside the
 container it may not answer (*antwoordt hier niet*) while the machine
 reaches it, so the `-check` line on the machine is the test that counts.

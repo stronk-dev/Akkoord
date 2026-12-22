@@ -10452,7 +10452,7 @@
   "uiBeheer.advertiseOpslaan": "Speichern",
   "uiBeheer.advertiseWissen": "Löschen",
   "uiBeheer.advertiseGrenzen": "Nur eine private, Loopback- oder Link-Local-Adresse, nie eine öffentliche. Tailscale-IPv4 (100.64.0.0/10) ist gemeinsam genutzter Adressraum: Nimm die IPv6-Adresse deines Tailnets (fd7a:115c:a1e0::…).",
-  "uiBeheer.advertiseBestaand": "Bereits gekoppelte Maschinen behalten die Adresse aus ihrem eigenen Code. Ändert sich diese Adresse, gib einer solchen Maschine einen neuen Code.",
+  "uiBeheer.advertiseBestaand": "Gekoppelte Maschinen übernehmen eine geänderte Adresse innerhalb weniger Sekunden. War eine Maschine da aus und erreicht sie die alte Adresse nicht mehr, gib ihr einen neuen Code.",
   "uiBeheer.advertiseVast": "Beim Start mit {flag} ({env}) festgelegt. Ändere sie dort und starte Akkoord neu.",
   "uiBeheer.advertiseVastFout": "Diese Adresse ist mit -machines-advertise festgelegt und kann hier nicht geändert werden.",
   "uiBeheer.advertiseGedeeld": "Das ist eine Tailscale-IPv4-Adresse (gemeinsam genutzter Adressraum, nicht privat). Nimm die IPv6-Adresse deines Tailnets (fd7a:115c:a1e0::…) oder eine LAN- oder WireGuard-Adresse.",

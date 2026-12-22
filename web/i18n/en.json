@@ -10452,7 +10452,7 @@
   "uiBeheer.advertiseOpslaan": "Save",
   "uiBeheer.advertiseWissen": "Clear",
   "uiBeheer.advertiseGrenzen": "Only a private, loopback or link-local address, never a public one. Tailscale IPv4 (100.64.0.0/10) is shared address space: use your tailnet’s IPv6 address (fd7a:115c:a1e0::…).",
-  "uiBeheer.advertiseBestaand": "Machines that are already linked keep the address from their own code. If that address changes, give such a machine a new code.",
+  "uiBeheer.advertiseBestaand": "Linked machines pick up a changed address within seconds. If a machine was off at the time and can no longer reach the old address, give it a new code.",
   "uiBeheer.advertiseVast": "Fixed at start with {flag} ({env}). Change it there and restart Akkoord.",
   "uiBeheer.advertiseVastFout": "This address is fixed with -machines-advertise and cannot change here.",
   "uiBeheer.advertiseGedeeld": "That is a Tailscale IPv4 address (shared address space, not private). Use your tailnet’s IPv6 address (fd7a:115c:a1e0::…) or a LAN or WireGuard address.",

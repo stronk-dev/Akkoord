@@ -10512,7 +10512,7 @@
   "uiBeheer.advertiseOpslaan": "Enregistrer",
   "uiBeheer.advertiseWissen": "Effacer",
   "uiBeheer.advertiseGrenzen": "Uniquement une adresse privée, de bouclage ou link-local, jamais une adresse publique. L’IPv4 Tailscale (100.64.0.0/10) est un espace d’adresses partagé : utilisez l’adresse IPv6 de votre tailnet (fd7a:115c:a1e0::…).",
-  "uiBeheer.advertiseBestaand": "Les machines déjà liées gardent l’adresse de leur propre code. Si cette adresse change, donnez un nouveau code à une telle machine.",
+  "uiBeheer.advertiseBestaand": "Les machines liées reprennent une adresse modifiée en quelques secondes. Si une machine était éteinte à ce moment et n’atteint plus l’ancienne adresse, donnez-lui un nouveau code.",
   "uiBeheer.advertiseVast": "Fixée au démarrage avec {flag} ({env}). Modifiez-la là et redémarrez Akkoord.",
   "uiBeheer.advertiseVastFout": "Cette adresse est fixée avec -machines-advertise et ne peut pas changer ici.",
   "uiBeheer.advertiseGedeeld": "C’est une adresse IPv4 Tailscale (espace d’adresses partagé, non privé). Utilisez l’adresse IPv6 de votre tailnet (fd7a:115c:a1e0::…) ou une adresse LAN ou WireGuard.",

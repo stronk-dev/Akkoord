@@ -506,10 +506,16 @@ try {
     at('127.0.0.2');
   });
   const adv = `${linked} [data-advertise]`;
+  // A linked machine's saved link (state/link.json): addresses and CA pin.
+  const saved = dir => { try { return JSON.parse(readFileSync(join(dir, 'link.json'), 'utf8')) } catch { return null } };
+  const savedUntil = async (dir, ok) => { for (let i = 0; i < 80; i++) { const s = saved(dir); if (s && ok(s)) return s; await sleep(250) } return saved(dir) };
+  const nasState = nas.map['/state'];
+  const nasBefore = saved(nasState);
+  check(nasBefore?.addrs?.[0] === listenAt, 'the NAS enrolled with the listener address', JSON.stringify(nasBefore));
   check(await p.until(`return !!document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')`), 'Machines shows the address for machines, none set', await p.ev(`return document.querySelector('${linked} [data-listener]')?.innerHTML`));
   await p.ev(`document.querySelector('${adv}').open=true`);
   check(await p.ev(`const d=document.querySelector('${adv}');return d.textContent.includes('${listenAt}')&&d.textContent.includes('compose.yaml')&&d.textContent.includes('Tailscale-IPv4')&&d.textContent.includes('nieuwe code')`),
-    'it says where the listener binds, how to publish the port, the limits and what linked machines keep');
+    'it says where the listener binds, how to publish the port, the limits and that linked machines follow a change');
   const saveAdv = async v => { await p.type(`${adv} [name=advertise]`, v); await p.click(`${adv} [data-advertise-save]`) };
   await saveAdv('100.101.102.103:42090');
   check(await p.until(`const e=document.querySelector('${adv} [data-advertise-error]');return !e.hidden&&e.textContent.includes('fd7a:115c:a1e0')&&document.querySelector('${adv} [name=advertise]').getAttribute('aria-invalid')==='true'`),
@@ -521,6 +527,12 @@ try {
   check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('${published}')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${published}')`, 10000),
     'saved: the summary and the listener line name the published address');
   check(await p.ev(`return document.querySelector('${adv}').open`), 'the section stays open after saving');
+  // The NAS, linked before, follows in its next heartbeat: the published
+  // address first in its saved link, the same CA pin, no new code.
+  const nasAfter = await savedUntil(nasState, s => s.addrs?.[0] === published);
+  check(nasAfter?.addrs?.[0] === published && nasAfter.ca_sha256 === nasBefore.ca_sha256 && nasAfter.id === nasBefore.id,
+    'the linked NAS takes the published address over under the same CA pin', JSON.stringify(nasAfter));
+  check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('NAS van Kim')&&c.dataset.status==='connected')`, 10000), 'the NAS stays connected');
   await fits(p, 'with the address for machines');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${adv}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-advertise-${w}.png`) }
   await p.size(1440, 900);
@@ -548,6 +560,8 @@ try {
   await p.click(`${adv} [data-advertise-clear]`);
   check(await p.until(`return document.querySelector('${adv} summary')?.textContent.includes('het adres van de koppelpoort zelf')&&document.querySelector('${linked} [data-listen]')?.textContent.includes('${listenAt}')`, 10000), 'Wissen goes back to the listener address');
   check(sql(`SELECT count(*) FROM admin_log WHERE action='machines_advertise'`) === '2', 'saving and clearing are in the audit log');
+  const kastAfter = await savedUntil(join(kast.dir, 'state'), s => s.addrs?.[0] === listenAt);
+  check(kastAfter?.addrs?.[0] === listenAt, 'the machine linked via the published port follows back to the listener address', JSON.stringify(kastAfter));
   check(!kast.log.includes(kastCode), 'the machine never logs the code');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }

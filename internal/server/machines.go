@@ -405,7 +405,7 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
 	duties, vault, backups := l.s.controlDuties(m.ID)
-	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second), Addrs: addrStrings(l.codeAddrs())})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {

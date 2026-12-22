@@ -3895,7 +3895,8 @@ follow-up).** Under the listener line, *Adres voor machines: het adres van
 de koppelpoort zelf* opens to say where the listener binds (in a container:
 the container's address, which another host cannot reach), how to publish
 the port on a private host address, the limits and that linked machines
-keep their own code's address. In a container without one it is open with
+pick up a changed address within seconds (one that was off then and cannot
+reach the old address needs a new code). In a container without one it is open with
 "alleen een machine in hetzelfde Docker-netwerk kan nu koppelen". The
 operator enters `10.8.0.1:42090` → *Opslaan* → the summary and the listener
 line name it; a Tailscale IPv4 address is refused with the tailnet IPv6

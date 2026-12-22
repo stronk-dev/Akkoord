@@ -3,10 +3,14 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +22,14 @@ import (
 // address and copies to the listener inside the container.
 func forward(t *testing.T, to netip.AddrPort) netip.AddrPort {
 	t.Helper()
+	a, _ := forwardN(t, to)
+	return a
+}
+
+// forwardN also counts the connections it accepted.
+func forwardN(t *testing.T, to netip.AddrPort) (netip.AddrPort, *atomic.Int64) {
+	t.Helper()
+	n := &atomic.Int64{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +41,7 @@ func forward(t *testing.T, to netip.AddrPort) netip.AddrPort {
 			if err != nil {
 				return
 			}
+			n.Add(1)
 			go func() {
 				defer c.Close()
 				up, err := net.Dial("tcp", to.String())
@@ -41,7 +54,7 @@ func forward(t *testing.T, to netip.AddrPort) netip.AddrPort {
 			}()
 		}
 	}()
-	return netip.MustParseAddrPort(ln.Addr().String())
+	return netip.MustParseAddrPort(ln.Addr().String()), n
 }
 
 type advertiseView struct {
@@ -187,4 +200,54 @@ func TestMachineAdvertiseFlag(t *testing.T) {
 	if strings.Join(ips, ",") != "127.0.0.1,192.168.1.10" {
 		t.Fatalf("certificate names %v", ips)
 	}
+}
+
+// A linked machine follows a changed address for machines: the heartbeat
+// reply carries the addresses a new code would, the machine keeps them in
+// its state (the CA pin unchanged) and dials them first, so a restart
+// reaches the app at the new address without a new join code.
+func TestMachineAdvertisePush(t *testing.T) {
+	r := machineSetup(t)
+	bound := r.link.addrs[0]
+	dir := t.TempDir()
+	stop, enrolled := r.start(r.code("kelder"), dir)
+	select {
+	case <-enrolled:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no enrollment\n%s", r.logs.String())
+	}
+	addrs := func() []string {
+		b, err := os.ReadFile(filepath.Join(dir, "link.json"))
+		if err != nil {
+			return nil
+		}
+		var st struct {
+			Addrs []string `json:"addrs"`
+			CA    string   `json:"ca_sha256"`
+		}
+		json.Unmarshal(b, &st)
+		return append(st.Addrs, "ca:"+st.CA)
+	}
+	before := addrs()
+	if len(before) != 2 || before[0] != bound.String() {
+		t.Fatalf("enrolled with %v", before)
+	}
+	published, dialled := forwardN(t, bound)
+	var got machineListAdv
+	want(t, r.ad.do("PUT", "/api/admin/machines/advertise", map[string]any{"addrs": published.String()}, &got), 200)
+	r.until("the machine keeps the new address", func() bool {
+		a := addrs()
+		return len(a) > 0 && a[0] == published.String()
+	})
+	after := addrs()
+	if after[len(after)-1] != before[len(before)-1] {
+		t.Fatalf("the CA pin changed: %v → %v", before, after)
+	}
+	stop()
+
+	// Restarted, it links via the new address first.
+	n := dialled.Load()
+	stop2, _ := r.start("", dir)
+	defer stop2()
+	r.until("the machine links again via the new address", func() bool { return dialled.Load() > n })
 }

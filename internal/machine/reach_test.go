@@ -73,3 +73,24 @@ func TestParseAdvertise(t *testing.T) {
 		t.Fatalf("empty: %v %v", got, err)
 	}
 }
+
+// A heartbeat's addresses replace the machine's list only within the
+// listener's limits; the address that answered last stays as a fallback.
+func TestFollowAddrs(t *testing.T) {
+	ap := netip.MustParseAddrPort
+	cur := []netip.AddrPort{ap("172.17.0.2:42090")}
+	live := cur[0]
+	next, ok := followAddrs([]string{"192.168.1.10:42090"}, cur, live)
+	if !ok || len(next) != 2 || next[0] != ap("192.168.1.10:42090") || next[1] != live {
+		t.Fatalf("follow: %v %v", next, ok)
+	}
+	if _, ok := followAddrs([]string{"172.17.0.2:42090"}, cur, live); ok {
+		t.Fatal("unchanged list saved again")
+	}
+	for _, bad := range [][]string{nil, {"203.0.113.5:42090"}, {"100.101.102.103:42090"}, {"192.168.1.10:0"}, {"kelder:42090"}, {"192.168.1.10:42090", "8.8.8.8:42090"},
+		{"10.0.0.1:1", "10.0.0.2:1", "10.0.0.3:1", "10.0.0.4:1", "10.0.0.5:1", "10.0.0.6:1", "10.0.0.7:1", "10.0.0.8:1", "10.0.0.9:1"}} {
+		if _, ok := followAddrs(bad, cur, live); ok {
+			t.Fatalf("accepted %v", bad)
+		}
+	}
+}
