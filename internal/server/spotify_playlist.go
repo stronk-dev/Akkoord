@@ -353,7 +353,7 @@ func (s *server) spotifyFailed(w http.ResponseWriter, acct int64, err error) {
 		e = spDown
 	}
 	slog.Info("spotify call failed", "account", acct, "cause", string(e))
-	code := map[errSpotify]int{spRelink: 409, spConsent: 409, spGone: 409, spPlek: 403, spQuota: 429, spDevice: 409, spPremium: 403}[e]
+	code := map[errSpotify]int{spRelink: 409, spConsent: 409, spGone: 409, spPlek: 403, spQuota: 429, spDevice: 409, spPremium: 403, spOwner: 403, spRefused: 403}[e]
 	if code == 0 {
 		code = 502
 	}

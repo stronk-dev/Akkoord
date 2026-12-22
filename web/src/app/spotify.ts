@@ -81,17 +81,45 @@ export async function askWholeSongs(): Promise<void> {
   await startSpotifyLink('play', location.pathname);
 }
 
+/**
+ * Why Spotify refused the last link (the callback's ?spotify= value), kept
+ * for this tab until the next attempt or a link: the Diensten card says it
+ * in place, beside what the member can do next, never only in a toast.
+ */
+const WHY = ['plek', 'weigert', 'eigenaar', 'premium', 'scope', 'fout'] as const;
+type Why = typeof WHY[number];
+const WHY_KEY = 'akkoord.spotifyWhy';
+let refused: Why | null = (() => { try { const v = sessionStorage.getItem(WHY_KEY); return (WHY as readonly string[]).includes(v ?? '') ? v as Why : null } catch { return null } })();
+function setRefused(v: Why | null) {
+  refused = v;
+  try { v ? sessionStorage.setItem(WHY_KEY, v) : sessionStorage.removeItem(WHY_KEY) } catch { /* private mode */ }
+}
+const WHY_TEXT: Record<Why, string> = uiTable(() => ({
+  plek: uiText('spotifyWhy.plek'), weigert: uiText('spotifyWhy.weigert'), eigenaar: uiText('spotifyWhy.eigenaar'),
+  premium: uiText('spotifyWhy.premium'), scope: uiText('spotifyWhy.scope'), fout: uiText('spotifyWhy.fout'),
+}));
+const whyText = (v: Why) => WHY_TEXT[v];
+
 /** Back from Spotify (/ik/instellingen?spotify=…): say how it went, once. */
 export function spotifyReturn() {
   const q = new URLSearchParams(location.search), v = q.get('spotify');
   if (!v) return;
   q.delete('spotify');
   history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
-  if (v === 'plek' || v === 'vol') {
+  if ((WHY as readonly string[]).includes(v)) {
+    // Not linked, and why: the card in Diensten says it with the next step.
+    setRefused(v as Why);
+    status = null;
     if (location.hash !== '#diensten') nav('/ik/instellingen#diensten');
-    toast(t(v === 'vol' ? 'slot.full' : 'slot.hint'), 7000);
+    toast(`${uiText('spotifyWhy.heading')} ${whyText(v as Why)}`, 9000);
     return;
   }
+  if (v === 'vol') {
+    if (location.hash !== '#diensten') nav('/ik/instellingen#diensten');
+    toast(t('slot.full'), 7000);
+    return;
+  }
+  if (v === 'gekoppeld' || v === 'spelen') setRefused(null);
   const [text, mood] = RESULT[v] ?? RESULT.fout;
   toast(text, 9000, mood);
 }
@@ -105,9 +133,11 @@ export function spotifyHtml(): string {
   const share = `<details class="spshare"><summary class="small">${uiText('uiOpnames.watDeeltAkkoordMetSpotify')}</summary>
     <p class="small">${uiText('uiOpnames.alleenDeNaamVanEen')}</p></details>`;
   let body: string;
+  // A refusal from the last attempt, in place (rule: never only a toast).
+  const why = refused ? `<p role="status" class="spwhy" data-sp-why="${refused}">${icon('warn')} <span><b>${esc(uiText('spotifyWhy.heading'))}</b> ${esc(whyText(refused))}</span></p>` : '';
   if (s.state === 'linked') {
     const left = s.expires_at ? Math.ceil((s.expires_at - Date.now() / 1000) / 86400) : 99;
-    body = `<p data-sp-state="linked"><b>${uiText('uiOpnames.gekoppeld')}</b> <span class="small">sinds ${esc(day(s.linked_at))}</span></p>
+    body = `${why}<p data-sp-state="linked"><b>${uiText('uiOpnames.gekoppeld')}</b> <span class="small">sinds ${esc(day(s.linked_at))}</span></p>
       <p class="small">${uiText('uiOpnames.gebruiktVoor')} ${[s.features?.includes('playlists') ? uiText('uiOpnames.afspeellijstenMaken') : '', playGranted(s) ? uiText('uiOpnames.heleNummersAfspelen') : ''].filter(Boolean).join(' en ') || uiText('uiOpnames.nogNiets')}.</p>
       <p class="small" data-sp-play>${playGranted(s)
         ? uiText('uiOpnames.heleNummersSpelenViaJe')
@@ -117,7 +147,7 @@ export function spotifyHtml(): string {
       <div class="row"><button data-sp="unlink">${uiText('uiLiedjes.ontkoppelen')}</button><a class="small" href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">${uiText('uiOpnames.ookBijSpotifyIntrekken')} ${icon('open')}</a></div>`;
   } else {
     const full = !!s.seats && s.seats.used >= s.seats.total;
-    body = `${s.state === 'expired' ? `<p data-sp-state="expired"><b>${uiText('uiOpnames.verlopen')}</b> <span class="small">${uiText('uiLiedjes.op')} ${esc(day(s.ended_at))}${uiText('uiOpnames.spotifyVraagtElkHalfJaar')}</span></p>`
+    body = `${why}${s.state === 'expired' ? `<p data-sp-state="expired"><b>${uiText('uiOpnames.verlopen')}</b> <span class="small">${uiText('uiLiedjes.op')} ${esc(day(s.ended_at))}${uiText('uiOpnames.spotifyVraagtElkHalfJaar')}</span></p>`
         : `<p data-sp-state="none"><b>${uiText('uiLiedjes.nietGekoppeld')}</b></p>`}
       <p class="small">${uiText('uiOpnames.koppelJeEigenSpotifyOm')}</p>
       ${share}
@@ -166,7 +196,7 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
       if (r.ok) root.querySelector<HTMLButtonElement>(request ? '[data-sp=withdraw]' : '[data-sp=ask]')?.focus();
       return;
     }
-    if (b.dataset.sp === 'link') { b.disabled = true; await startSpotifyLink(); b.disabled = false; return }
+    if (b.dataset.sp === 'link') { b.disabled = true; setRefused(null); await startSpotifyLink(); b.disabled = false; return }
     if (b.dataset.sp === 'play') { await askWholeSongs(); return }
     if (b.dataset.sp === 'unlink') {
       const ok = await modal({ title: uiText('copy.unlinkSpotify'), ok: uiText('uiLiedjes.ontkoppelen'),
@@ -192,7 +222,6 @@ const MSG: Record<string, string> = uiTable(() => ({
   consent: uiText('uiOpnames.akkoordVraagtSpotifyOmAfspeellijsten'),
   gone: uiText('uiOpnames.deAfspeellijstBestaatNietMeer'),
   quota: uiText('uiOpnames.spotifyHeeftDezeServerEven'),
-  plek: uiText('uiOpnames.jeSpotifyAccountMoetEerst'),
   empty: uiText('uiOpnames.geenVanDezeLiedjesHeeft'),
 }));
 
@@ -267,12 +296,13 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     if (j?.gone) { ask(MSG.gone, uiText('uiOpnames.nieuweMaken'), () => void save(true)); return }
     if (j?.relink) { if (app.me) app.me.spotify = 'expired'; ask(MSG.relink, uiText('uiOpnames.opnieuwKoppelen'), link); return }
     if (j?.consent) { ask(MSG.consent, 'Toestemming geven', link); return }
-    out.textContent = j?.quota ? MSG.quota : j?.plek ? MSG.plek : j?.empty ? MSG.empty : res.status === 0 ? uiText('uiAgenda.geenVerbinding') : uiText('uiOpnames.geenVerbindingMetSpotifyProbeer');
+    if (j?.plek && app.me) app.me.spotify = 'none'; // the server removed the link
+    out.textContent = j?.quota ? MSG.quota : j?.plek ? uiText('spotifyWhy.plekNow') : j?.refused ? uiText('spotifyWhy.refusedNow') : j?.owner ? uiText('spotifyWhy.ownerNow') : j?.premium ? uiText('spotifyWhy.premium') : j?.empty ? MSG.empty : res.status === 0 ? uiText('uiAgenda.geenVerbinding') : uiText('uiOpnames.geenVerbindingMetSpotifyProbeer');
   };
   d.querySelector('form')!.onsubmit = e => { e.preventDefault(); if (d.querySelector('[data-sp-save]')) void save() };
   showForm();
   (d.querySelector<HTMLElement>('input[name=name]') ?? d.querySelector<HTMLElement>('.dlga .pri') ?? d.querySelector<HTMLElement>('[data-sp-close]'))?.focus();
 }
 
-const spotifyCSS = `.spcard{display:grid;gap:8px}.spcard p{margin:0}.spcard .row{align-items:center;gap:10px;flex-wrap:wrap}
+const spotifyCSS = `.spcard{display:grid;gap:8px}.spcard p{margin:0}.spwhy{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;background:var(--card);border-left:3px solid var(--warn)}.spwhy svg{flex:none;margin-top:2px}.spcard .row{align-items:center;gap:10px;flex-wrap:wrap}
 .spshare summary{cursor:pointer}.spdlg .spmissing{margin:4px 0;padding-left:20px}.spdlg form{overflow-wrap:anywhere}`;

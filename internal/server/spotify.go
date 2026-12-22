@@ -514,25 +514,49 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		back("fout")
 		return
 	}
-	// Prove the account is on the app's user list with one cheap call that
-	// needs no scope and says nothing about the person: a single catalogue
-	// track (Spotify's own example id, never a band's song). An app in
-	// development mode answers 403 for anyone the operator did not add.
-	// GET /v1/markets did this until Spotify removed it in February 2026;
-	// single-item catalogue reads stayed for development-mode apps.
+	// Prove the account may use this server's app with one cheap call
+	// that needs no scope and says nothing about the person: a single
+	// catalogue track (Spotify's own example id, never a band's song). An
+	// app in development mode answers 403 for anyone the operator did not
+	// add. GET /v1/markets did this until Spotify removed it in February
+	// 2026; single-item catalogue reads stayed for development-mode apps.
+	// Only a 200 links: a refusal never says "gekoppeld" (the member gets
+	// the reason instead), and a refused account holds no seat.
 	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/tracks/"+spotifyProbeTrack, nil)
 	req.Header.Set("Authorization", "Bearer "+t.Access)
 	code, body, err := l.http.send(req)
-	if code == 403 && strings.Contains(strings.ToLower(spotifyErrorText(body)), "regist") {
-		slog.Info("spotify link refused", "account", p.account, "reason", "not registered", "spotify", spotifyErrorText(body))
-		back("plek")
+	switch {
+	case code == 403:
+		why := spotifyRefusal(body)
+		slog.Info("spotify link refused", "account", p.account, "reason", string(why), "spotify", spotifyErrorText(body))
+		// A link Spotify refuses this account is no use: an earlier one
+		// goes too and frees its seat. Missing scope or Premium leaves an
+		// earlier link (and what it was granted) as it was.
+		if why == spPlek || why == spRefused {
+			s.spotifyForget(ctx, p.account)
+		}
+		back(spotifyLinkResult(why))
+		return
+	case code == 404:
+		// The probe itself is gone (Spotify removed the call, as it did
+		// /v1/markets): that says nothing about the account. Link, and
+		// let the first real action report what Spotify says then.
+		slog.Info("spotify link probe unavailable, linking", "account", p.account)
+	case err != nil || code != 200:
+		slog.Info("spotify link probe failed", "account", p.account, "status", code)
+		back("fout")
 		return
 	}
-	if err != nil || code != 200 {
-		// Spotify answers some development-mode apps a bare 403 here. Only
-		// its own "not registered" stops the link; anything else is logged
-		// and the first real action reports what Spotify says then.
-		slog.Info("spotify link probe refused, linking anyway", "account", p.account, "status", code, "spotify", spotifyErrorText(body))
+	// Everything asked for must have been granted; Spotify's consent is
+	// all or nothing, so anything less is a changed app or a stale grant.
+	if t.Scope != "" {
+		for _, want := range strings.Fields(p.scopes) {
+			if !hasScope(t.Scope, want) {
+				slog.Info("spotify link refused", "account", p.account, "reason", "scope")
+				back(spotifyLinkResult(spConsent))
+				return
+			}
+		}
 	}
 	if !s.spotifyRow(ctx, p.account).linked && s.spotifySeatsUsed(ctx) >= cfg.Seats {
 		back("vol")
@@ -583,7 +607,48 @@ const (
 	spPlek    errSpotify = "plek"    // the account is not on the app's user list
 	spDevice  errSpotify = "device"  // whole songs: no active Spotify device
 	spPremium errSpotify = "premium" // whole songs: Spotify asks for Premium
+	spOwner   errSpotify = "owner"   // the app's owner has no Premium: the whole app stops
+	spRefused errSpotify = "refused" // a bare 403: Spotify refuses this account for this app
 )
+
+// spotifyRefusal says why Spotify answered 403. Its user-list refusal is
+// plain text ("Check settings on developer.spotify.com/dashboard, the user
+// may not be registered.", older apps: "User not registered in the
+// Developer Dashboard"); other refusals are JSON with a message and maybe a
+// reason. A 403 that names nothing is still a refusal of this account by
+// this app, never "Spotify does not answer": the administrator can act.
+func spotifyRefusal(body []byte) errSpotify {
+	text := strings.ToLower(string(body))
+	if m := spotifyErrorText(body); m != "" {
+		text += " " + strings.ToLower(m)
+	}
+	switch {
+	case strings.Contains(text, "regist"):
+		return spPlek
+	case strings.Contains(text, "premium") && strings.Contains(text, "owner"):
+		return spOwner
+	case strings.Contains(text, "premium"):
+		return spPremium
+	case strings.Contains(text, "scope"):
+		return spConsent
+	}
+	return spRefused
+}
+
+// spotifyLinkResult is the callback's ?spotify= value for a refusal.
+func spotifyLinkResult(e errSpotify) string {
+	switch e {
+	case spPlek:
+		return "plek"
+	case spPremium:
+		return "premium"
+	case spOwner:
+		return "eigenaar"
+	case spConsent:
+		return "scope"
+	}
+	return "weigert"
+}
 
 // spotifyToken returns a fresh access token, refreshing with the sealed
 // refresh token when needed. invalid_grant ends the link.
@@ -684,18 +749,18 @@ func (s *server) spotifyCall(ctx context.Context, acct int64, method, path strin
 			}
 			tries++
 			continue
-		case code == 403 && strings.Contains(string(data), "PREMIUM_REQUIRED"):
-			return code, spPremium
 		case code == 404 && strings.Contains(string(data), "NO_ACTIVE_DEVICE"):
 			return code, spDevice
 		case code == 403:
-			if strings.Contains(strings.ToLower(string(data)), "scope") {
-				return code, spConsent
+			why := spotifyRefusal(data)
+			if why == spPlek {
+				// Off the app's user list (removed in Spotify's dashboard,
+				// or linked before Akkoord checked): the link cannot work,
+				// so it no longer says "gekoppeld" or holds a seat.
+				slog.Info("spotify link removed: not on the app's user list", "account", acct)
+				s.spotifyForget(ctx, acct)
 			}
-			if strings.Contains(strings.ToLower(string(data)), "registered") {
-				return code, spPlek
-			}
-			return code, spDown
+			return code, why
 		case code == 404:
 			return code, spGone
 		case code >= 200 && code < 300:

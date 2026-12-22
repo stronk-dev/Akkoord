@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, next, lostOutput, reasonOf, sdkReason, previewOffer, viaLine, fallbackNote, Interp, type PlayCtx } from './spotifyplay.ts';
+import { plan, next, lostOutput, reasonOf, stopsWhole, sdkReason, previewOffer, viaLine, fallbackNote, Interp, type PlayCtx } from './spotifyplay.ts';
 
 const ON: PlayCtx = { linked: true, granted: true, on: true, pref: 'auto', mobile: false, track: true };
 
@@ -23,6 +23,11 @@ test('next: SDK → Connect → embed; no Premium or consent goes straight to th
   assert.deepEqual(next(p, 'sdk', 'premium'), ['embed']);
   assert.deepEqual(next(p, 'sdk', 'consent'), ['embed']);
   assert.deepEqual(next(p, 'connect', 'relink'), ['embed']);
+  // Spotify refusing this account (off the user list, a bare 403, the app
+  // owner without Premium) stops every whole-song way: the next fails the same.
+  assert.deepEqual(next(p, 'sdk', 'plek'), ['embed']);
+  assert.deepEqual(next(p, 'sdk', 'refused'), ['embed']);
+  assert.deepEqual(next(p, 'sdk', 'owner'), ['embed']);
   assert.deepEqual(next(['embed'], 'embed', 'down'), ['embed']);
 });
 
@@ -78,4 +83,11 @@ test('Connect first reports the chosen speaker and then loses it or changes trac
   assert.equal(lostOutput('one','Speaker',{active:false}),true);
   assert.equal(lostOutput('one','Speaker',{...playing,device:'Headphones'}),true);
   assert.equal(lostOutput('one','Speaker',{...playing,track:'two'}),true);
+});
+
+test('reasonOf: a refusal is never "Spotify does not answer"', () => {
+  assert.equal(reasonOf({ error: 'refused', refused: true }, 403), 'refused');
+  assert.equal(reasonOf({ error: 'owner', owner: true }, 403), 'owner');
+  assert.equal(reasonOf({ error: 'plek', plek: true }, 403), 'plek');
+  assert.ok(stopsWhole('refused') && stopsWhole('owner') && !stopsWhole('down') && !stopsWhole('device'));
 });
