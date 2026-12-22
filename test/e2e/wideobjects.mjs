@@ -224,15 +224,16 @@ try {
   }
   await p.go('/liedjes');
   const take=takes[0];
-  // ?deel=opnames: the evening's recordings side by side (a plain night link lands on the evening, I09).
-  const night=`/opnames/sessie/n${take.day}_${take.part||''}_${take.event||0}?deel=opnames`;
+  // I09: a take of an evening is listed on that evening's page (Erna); a loose one on its night page.
+  const night=take.event?`/afspraak/${take.event}?fase=erna`:`/opnames/sessie/n${take.day}_${take.part||''}_0`;
+  const takeRows=take.event?'#vAfspraak .rdaytakes li>a':'#rnTakes .rl-t .rl-tn';
   for(const [w,h] of widths){
     await p.size(w,h);
     for(const [key,path,rows] of [
       ['song','/liedjes','#sList li button[data-k]'],
       ['set','/setlijsten','#lList li button[data-id]'],
       ['event','/agenda','#agList .agwhen'],
-      ['take',night,'#rnTakes .rl-t .rl-tn'],
+      ['take',night,takeRows],
     ]) {
       try { await backToRow(p,key,path,rows,w) }
       catch(e) { check(false,e.message) }

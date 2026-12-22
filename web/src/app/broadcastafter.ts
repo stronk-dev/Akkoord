@@ -2,7 +2,6 @@
 // conversation use the same permission checks as their ordinary destinations.
 import {api,esc,owner} from './core.ts';
 import {icon} from './icons.ts';
-import {nightHref} from './mediapure.ts';
 import {openLightbox,type MItem} from './media.ts';
 import {publicArchive} from './archivepublic.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
@@ -32,7 +31,7 @@ const style=`
 export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|undefined,status:Status|undefined,now:number){
   const who=owner(),personal=!dest.night,other=!!dest.slug;
   const prefix=other?'/b/'+dest.slug:'';
-  const night=personal?'/ik/opnames':prefix+nightHref(dest.night);
+  const night=personal?'/ik/opnames':prefix+'/opnames/sessie/'+dest.night+'?deel=opnames';
   const headline=(seconds:number)=>txt('after.title',{time:clock(seconds)});
   const viewers=status?.viewers;
   const d=sheet(headline(status?.started?now/1000-status.started:0),'page',`

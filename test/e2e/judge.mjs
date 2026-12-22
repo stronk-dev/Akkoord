@@ -252,8 +252,8 @@ try {
     document.querySelector('${line}.isref')&&document.querySelectorAll('#sRecs .sr-t.isref').length===1`),
     'only the chosen chapter of a shared whole is flagged');
   await listen(B, set, whole.id, chapter.start);
-  await B.go('/opnames/sessie/' + whole.night + '?deel=opnames'); // the recordings side by side (I09: a plain link lands on the evening)
-  await waitButton(B, '#rnHead [data-judge-night]');
+  // The judging round's own address (the evening's page has no judge button; I09).
+  await B.go('/opnames/sessie/' + whole.night + '?beoordelen=1');
   check(await B.until(`return document.querySelectorAll('#judge[open] [data-jtake]').length===2`),
     'both shared chapters are eligible before publication');
   const oldKey = await B.ev("return document.querySelector('#judge [data-jtake]').dataset.jtake");
