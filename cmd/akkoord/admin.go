@@ -99,6 +99,9 @@ Bands and plans:
   band -id N [-parts auto|request|off|inherit] [-video true|false|inherit]
              [-alignment true|false|inherit] [-live true|false|inherit] [-rev N]
   plan-delete -key KEY [-rev N]
+  usage [-month YYYY-MM] [-id N]
+                                usage per band for a month (this month by default) as CSV: members, storage,
+                                live hours and the plan history (Beheer → Plannen → Hosten voor andere bands)
 Band aanvragen:
   requests                      the queue
   approve -id N
@@ -140,6 +143,7 @@ func admin(args []string) error {
 	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
 	acct := fs.Int64("account", 0, "account id")
 	id := fs.Int64("id", 0, "band or request id")
+	month := fs.String("month", "", "usage: the month (YYYY-MM; default this month)")
 	q := fs.String("q", "", "search")
 	onlyAdmins := fs.Bool("admins", false, "only admins")
 	what := fs.String("what", "", "invites | join | bands | requests")
@@ -570,6 +574,16 @@ func admin(args []string) error {
 			*rev = p.Rev
 		}
 		return st.SavePlanAt(ctx, a, p, rev)
+	case "usage":
+		m, err := st.MonthOf(*month)
+		if err != nil {
+			return err
+		}
+		bands, err := st.HostedUsage(ctx, m, *id)
+		if err != nil {
+			return err
+		}
+		return writeUsage(os.Stdout, m, bands)
 	case "plan-delete":
 		if provided["rev"] {
 			return st.DeletePlanAt(ctx, a, *key, rev)

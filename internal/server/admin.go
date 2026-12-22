@@ -162,6 +162,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
 	s.lifecycleRoutes(h) // stopping and handing over (shutdown.go)
 	s.adminCardRoutes(h) // the second admin's card (admincard.go)
+	s.hostingRoutes(h)   // hosting for other bands: usage and templates (hosting.go)
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}

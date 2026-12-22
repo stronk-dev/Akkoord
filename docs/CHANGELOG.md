@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Hosting other bands (Beheer → Plannen → Hosten voor andere bands): `GET /api/admin/usage?month=YYYY-MM[&band=N]`
+  (per band for a calendar month: members now, joined and left, storage, live time, video at Frameworks and
+  the plan history from `capability_revisions`) and `GET /api/admin/hosting/template?kind=terms|dpa&lang=nl|en[&band=N]`
+  (terms and a processing agreement filled from the server, marked as templates). CLI `akkoord admin usage
+  [-month YYYY-MM] [-id N]` prints the usage as CSV. No migration.
 - The second admin's card (Beheer → Inrichten → Server overdragen of stoppen → Beheerderskaart):
   what lives outside the database for whoever takes the server over. `GET /api/admin/card` (the
   server's own facts: public address, data folder, backups and the last good one, the last

@@ -253,6 +253,10 @@ web/src/app/beheer.ts           updates machines machinelink jobs workerjobs cat
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/adminroute.ts       admin adminnoband jobs machines machinelink workerjobs about trust pleinen datarights plans bemiddeling spotify catworker mail backups shutdown bestanden reach
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
+web/src/app/adminhosting.ts     plans
+internal/server/hosting.go      plans
+internal/server/hosting_text.go plans
+internal/store/usage.go         plans
 web/src/app/serversetup.ts      machines admin spotify
 web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups
 web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink admin
