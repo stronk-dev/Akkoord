@@ -4,13 +4,19 @@
 // crawler opens, the app view it should land on and the roles that should
 // reach it. `{name}` placeholders are fixture ids filled in at run time; a
 // surface whose placeholder has no fixture value is recorded as skipped.
+// Extras: `redirect` judges the view only, not the landed path (an alias or a
+// page that always lands elsewhere, like /overleg on the Inbox); `mark` judges
+// by an element on the page instead of a view; `status` is the answer a
+// server page should give (404 while its feature is off).
 //
 // Roles (ROLES): admin (a lid who runs the server), leider (the founder lid),
-// lid, invaller, aanhang, crew (a crew seat, in no band), wacht (asked to join,
-// waiting), oudlid (left the band), bandless (a musician without a band),
-// signedout, public (token and share links, signed out), mediator (a lid of
-// another band with the mediator role) and crossband (a lid of another band,
-// opening band A's ids).
+// lid, invaller, aanhang, crew (a crew seat, in no band), wacht (signed in,
+// joined with a lid invite in a band where "Een tweede lid keurt goed" is on,
+// waiting for a second lid), ticket (signed out, holding a join request that
+// waits to be let in), oudlid (left the band), bandless (a musician without a
+// band), signedout, public (token and share links, signed out), mediator (a lid
+// of another band with the mediator role) and crossband (a lid of another
+// band, opening band A's ids).
 //
 // allow: who should land on the view. Members of other bands (mediator,
 // crossband) count as members for paths without an id, as they reach their own
@@ -18,7 +24,7 @@
 // by itself; the crawler scans the page for band A's private markers instead.
 // A disagreement is a finding to triage, whichever side is wrong.
 
-export const ROLES = ['admin', 'leider', 'lid', 'invaller', 'aanhang', 'crew', 'wacht', 'oudlid', 'bandless', 'signedout', 'public', 'mediator', 'crossband'];
+export const ROLES = ['admin', 'leider', 'lid', 'invaller', 'aanhang', 'crew', 'wacht', 'ticket', 'oudlid', 'bandless', 'signedout', 'public', 'mediator', 'crossband'];
 // Roles that may read band A's lyrics (rule 1). Everyone else is scanned for the sentinel lyric line.
 export const LYRIC_READERS = new Set(['admin', 'leider', 'lid', 'invaller']);
 // Roles that may see band A's private chat and notes.
@@ -30,7 +36,14 @@ const SIGNED = ['admin', 'leider', 'lid', 'invaller', 'aanhang', 'crew', 'wacht'
 const SIGNED_NOWAIT = SIGNED.filter(r => r !== 'wacht');
 const ALL = [...ROLES];
 const ADMIN = ['admin'];
-const PUBLIC = ['signedout', 'public', ...SIGNED];
+const OUT = ['signedout', 'ticket']; // signed out, with or without a join request
+const PUBLIC = [...OUT, 'public', ...SIGNED];
+// The Scene for people outside a band: the home (oud-lid, geen) reaches
+// Prikbord and Muzikanten; pleinen and their topics need a Muzikantkaart that
+// is on (store.PleinReader); aanhang reaches neither without one. In the
+// fixture only the oud-lid (Femke) and the mediator have a card on.
+const SCENE_HOME = [...FULL, 'oudlid', 'bandless', 'crew'];
+const SCENE_CARD = [...FULL, 'oudlid'];
 
 // [id, path, view element id (or null for a server page), allow, extra]
 const S = [
@@ -49,7 +62,7 @@ const S = [
   ['afspraak/erna', '/afspraak/{last}?deel=erna', 'vAfspraak', FULLA, { own: 'A' }],
   ['repetitie', '/repetitie/{rehearsal}', 'vAfspraak|vRec', FULLA, { own: 'A', redirect: true }],
   ['oefenen', '/oefenen', 'vPrac', FULL],
-  ['grepen', '/grepen', 'vGrepen', FULL],
+  ['grepen', '/grepen', 'vGrepen', [...FULL, ...OUT]], // signed out it is the chord library (login.ts OPEN)
   ['opnames', '/opnames', 'vRec', [...FULL, 'aanhang']],
   ['opnames/recording', '/opnames/{recording}', 'vRec', FULLA, { own: 'A' }],
   ['opnames/recording-edit', '/opnames/{recording}/bewerken', 'vRec', FULLA, { own: 'A' }],
@@ -58,28 +71,32 @@ const S = [
   ['opnames/liedje', '/opnames/liedje/{song}', 'vRec', FULLA, { own: 'A' }],
   ['band', '/band', 'vBand', FULL],
   ...['statistiek', 'podium', 'podiumplan', 'leden', 'leerlijst', 'afspraken', 'kroniek', 'bandpagina', 'videos', 'instellingen', 'pot', 'spullen']
-    .map(s => ['band/' + s, '/band/' + s, 'vBand', FULL]),
+    .map(s => ['band/' + s, '/band/' + s, 'vBand', FULL, ['podium', 'leerlijst', 'afspraken', 'kroniek'].includes(s) ? { redirect: true } : {}]), // aliases into Podiumplan, Leden and Overzicht
   ['ik/overzicht', '/ik', 'vIk', SIGNED],
-  ...['profiel', 'instellingen', 'account', 'agenda', 'privacy', 'muzikantkaart', 'uitnodigen', 'wiebetaaldwat', 'opnames']
+  // Instellingen (this device) and Account (Account herstellen) are open signed out too (login.ts OPEN).
+  ...['instellingen', 'account'].map(s => ['ik/' + s, '/ik/' + s, 'vIk', [...SIGNED, ...OUT]]),
+  ...['profiel', 'agenda', 'privacy', 'muzikantkaart', 'uitnodigen', 'wiebetaaldwat', 'opnames']
     .map(s => ['ik/' + s, '/ik/' + s, 'vIk', SIGNED]),
-  ['overleg/home', '/overleg', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
+  ['overleg/home', '/overleg', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew'], { redirect: true }], // always lands on the Inbox
   ['overleg/inbox', '/overleg/inbox', 'vTalk', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
   ['overleg/conv', '/overleg/{channel}', 'vTalk', FULLA, { own: 'A' }],
-  ['overleg/topics', '/overleg/onderwerpen', 'vTalk', [...FULL, 'aanhang']],
+  ['overleg/topics', '/overleg/onderwerpen', 'vTalk', FULL],
   ['overleg/newspace', '/overleg/ruimte/nieuw', 'vTalk', FULL],
   ['overleg/new', '/overleg/nieuw', 'vTalk', FULL],
   ['scene/voorjou', '/scene', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
   ['scene/luisteren', '/scene/luisteren', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
   ['scene/sceneEvent', '/scene/{jam}', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['scene/pleinen', '/scene/pleinen', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['scene/plein', '/scene/plein/{plein}', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['scene/topic', '/scene/onderwerp/{topic}', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['scene/prikbord', '/scene/prikbord', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['scene/muzikanten', '/scene/muzikanten', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
+  ['scene/pleinen', '/scene/pleinen', 'vScene', SCENE_CARD],
+  ['scene/plein', '/scene/plein/{plein}', 'vScene', SCENE_CARD],
+  ['scene/topic', '/scene/onderwerp/{topic}', 'vScene', SCENE_CARD],
+  ['scene/prikbord', '/scene/prikbord', 'vScene', SCENE_HOME],
+  ['scene/muzikanten', '/scene/muzikanten', 'vScene', SCENE_HOME],
   ['scene/muzikant', '/scene/muzikanten/{card}', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['scene/bands', '/scene/bands', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
+  ['scene/bands', '/scene/bands', 'vScene', FULL],
   ['scene/spelen', '/scene/spelen', 'vScene', [...FULL, 'aanhang', 'oudlid', 'bandless', 'crew']],
-  ['wacht', '/vandaag', 'vWait', ['wacht'], { only: ['wacht'] }],
+  ['wacht', '/vandaag', 'vWait', ['wacht'], { only: ['wacht'] }], // every band path shows the waiting page
+  // A signed-out join request sees its strip (the check number) at / and /band only.
+  ['ticket', '/band', null, ['ticket'], { only: ['ticket'], mark: '#inbox:not([hidden]) #inbT .plate' }],
   ['afscheid', '/afscheid', 'vBye', ['oudlid']],
   ['beheer', '/beheer', 'vAdmin', ADMIN],
   ...['overzicht', 'toelaten', 'bewaken', 'inrichten', 'publiek', 'bands', 'plannen', 'mensen', 'moderatie', 'machines', 'logboek']
@@ -96,8 +113,9 @@ const S = [
   ['over/afspraken', '/afspraken', 'vOver', ALL],
   ['over/nieuw', '/nieuw', 'vOver', ALL],
   ['landing', '/', 'vLanding', ['signedout', 'public']],
-  ['skeleton', '/liedjes', 'vSkel', ['signedout', 'public'], { only: ['signedout'] }],
+  ['skeleton', '/liedjes', 'vSkel', [...OUT, 'public'], { only: OUT }],
   ['gone', '/bestaat-niet-{n}', 'vGone', ALL],
+  ['gone/band', '/b/{band}/bestaat-niet-{n}', 'vGone', ALL],
   ['legacy/sessies', '/sessies', 'vAgenda', [...FULL, 'aanhang'], { redirect: true }],
   ['share-scat', '{share}', null, PUBLIC, { token: true }],
   ['share-scat/sentinel', '{sentinelShare}', null, PUBLIC, { token: true }],
@@ -107,7 +125,7 @@ const S = [
   ['server:/cookies', '/cookies', null, PUBLIC],
   ['server:/licenties', '/licenties', null, PUBLIC],
   ['server:/uitagenda', '/uitagenda', null, PUBLIC],
-  ['server:/luisteren', '/luisteren', null, PUBLIC],
+  ['server:/luisteren', '/luisteren', null, PUBLIC, { status: 404 }], // public discovery is off by default
   ['server:/melden', '/melden', null, PUBLIC],
   ['server:/p/{slug}', '/p/{slug}', null, PUBLIC],
   ['server:/p/{slug}/r/{rid}', '/p/{slug}/r/{release}', null, PUBLIC],
