@@ -742,6 +742,9 @@ async function fixture() {
   await resume('Jules');
   await must(people.Jules, 'POST', `/api/pleinen/${pl.id}/join`, { on: true });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
+  // A report about the plein waits for Finn, its moderator (mod-report, E63).
+  const pleinSpam = await must(people.Jules, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Gratis volgers via mijn kanaal' });
+  await must(people.Noor, 'POST', '/api/reports', { kind: 'message', id: pleinSpam.id, category: 'spam', note: 'Reclame in het plein' });
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   sql(`INSERT INTO band_requests(status_hash,name,band_name,region,instruments_json,note,age16_at,created_at,expires_at) VALUES(randomblob(16),'Robin','','utrecht','["basgitaar"]','Ik speel bas en zoek een groep in de buurt.',unixepoch(),unixepoch(),unixepoch()+14*86400)`);
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).

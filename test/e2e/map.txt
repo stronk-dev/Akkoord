@@ -689,6 +689,9 @@ internal/server/topics.go       pleinen tiers thuis
 internal/store/topics.go        pleinen social notify overleg gesprek
 internal/store/firstpost.go     pleinen notify
 internal/store/pleinen.go       pleinen social
+web/src/app/pleinreports.ts     pleinen
+internal/server/pleinreports.go pleinen trust admin
+internal/store/pleinreports.go  pleinen trust admin
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------

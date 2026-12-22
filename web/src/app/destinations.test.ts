@@ -45,6 +45,8 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'offer'}), '/scene/pleinen');
+  // A report waiting for a plein's moderators opens its Meldingen (pleinreports.ts).
+  assert.equal(noticePath({kind:'plein',what:'report',plein:5}), '/scene/plein/5#meldingen');
   assert.equal(noticePath({kind:'reply',conv:7,message:3,page:'/scene/plein/5'}), '/scene/plein/5#m3');
   assert.equal(noticePath({kind:'mention',conv:7,page:'/scene/plein/5'}), '/scene/plein/5');
   assert.equal(noticePath({kind:'plein',what:'admin',plein:5}), '/beheer?tab=moderatie&view=pleinen');

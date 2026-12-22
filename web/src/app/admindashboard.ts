@@ -1,6 +1,6 @@
 import { t as uiText, uiTable } from './i18n.ts';
 import { esc, type ApiRes } from './core.ts';
-import { basis, journeys, MANUAL_ADVANCED, PROXY_TEST, type Basics, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
+import { basis, journeys, publicLine, MANUAL_ADVANCED, PROXY_TEST, type Basics, type Journey, type PublicFacts, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 import { netCheck, netCheckStyle } from './netcheckview.ts';
@@ -77,12 +77,13 @@ function card(j:Journey, required:boolean) {
 }
 // Basis first; the card closes once every Basis item is on. Uitbreidingen
 // never keep it open: they are optional and say so.
-function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean) {
+function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean, pub?:PublicFacts) {
   const done=base.items.filter(i=>i.on).length, green=base.state==='aan';
   list.dataset.basis=base.state;
   list.innerHTML=`<details${(open??!green)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small" data-basis-summary>· ${green?uiText('basis.summaryDone'):uiText('basis.summary',{on:done,all:base.items.length})}</span></h3></summary>
     <p class="small">${uiText('basis.intro')}</p>
     <div class="admsetup" data-basis>${card(base,true)}</div>
+    ${pub?`<p class="small" data-public-line>${esc(publicLine(pub))} ${link(uiText('modr.publicLink'),'publiek',{focus:'admAbout'})}</p>`:''}
     <h4 id="admExtH">${uiText('basis.extensions')}</h4>
     <p class="small"><span>${uiText('basis.extensionsIntro')}</span> <span>${uiText('uiBeheer.perOnderdeelWatAanStaat')}</span></p>
     <div class="admsetup" data-extensions aria-labelledby="admExtH">${all.map(j=>card(j,false)).join('')}</div>
@@ -110,7 +111,7 @@ export async function proxyTest(chunk:number):Promise<boolean> {
   // The proxy refused the chunk (413) or cut it off: say so with an empty body.
   return !!(await send(`stream=${stream?1:0}&status=${r?.status||0}`))?.ok;
 }
-export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean};advanced?:{machines:boolean;video:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
+export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean};advanced?:{machines:boolean;video:boolean};public?:PublicFacts},adm:Fetch,ago:(s:number)=>string,after='') {
   // The weekly question first, the one-off setup below it (UX §4j, Overzicht).
   el.innerHTML=`${attentionHtml(o)}
     <p class="small" id="admSummary" role="status">${uiText('uiBeheer.serverControleren')}</p>
@@ -138,7 +139,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     basics:basics.ok?basics.j:undefined, advanced:o.advanced, parts_ready:o.ceilings.parts,
   };
   const draw=(f:SetupFacts,open?:boolean)=>{
-    setup(list,basis(f),journeys(f),open);
+    setup(list,basis(f),journeys(f),open,o.public);
     const button=list.querySelector<HTMLButtonElement>('[data-proxy-test]');
     if(button)button.onclick=async()=>{
       const line=button.nextElementSibling as HTMLElement;

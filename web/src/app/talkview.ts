@@ -3,7 +3,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
 import { answerCredit } from './releaseinfo.ts';
-import { t as tr, locale } from './i18n.ts';
+import { t as tr, tn, locale } from './i18n.ts';
 import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
@@ -931,10 +931,12 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   leerlijst: n => `<b>${n.by ? uiText('socialMsg.added', {name:esc(n.by)}) : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : uiText('socialMsg.songs', {n:n.count ?? 0})} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
   opheffen: n => `<b>${uiText('uiOverleg.opheffenVanDeBandVoorgesteld')}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}${uiText('uiOverleg.gaJeAkkoordElkLid')}`,
-  // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
+  // A plein without a moderator, a hand-over (store/pleinhandover.go), a report waiting for its moderators
+  // (store/pleinreports.go). n.state: why; n.subject: who offers it; n.count: open reports.
   plein: n => {
     const t = `<b>${esc(n.plein_title ?? uiText('uiOverleg.eenPlein2'))}</b>`;
     if (n.what === 'admin' || n.what === 'orphan') return `${t} ${uiText('uiOverleg.heeftGeenModeratorKiesEen')}`;
+    if (n.what === 'report') return esc(tn('modr.bell', n.count ?? 1, {plein: n.plein_title ?? uiText('uiOverleg.eenPlein2')}));
     if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> ${uiText('uiOverleg.wilHetBeheerVan')} ${t} ${uiText('uiOverleg.aanJouOverdragenNeemJe')}`;
     return `${uiText('uiOverleg.jijBeheertNu')} ${t}${uiText('uiOverleg.jeKuntZelfModeratorenToevoegen')}`;
   },

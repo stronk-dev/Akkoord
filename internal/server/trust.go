@@ -544,7 +544,8 @@ func (s *server) resolveReport(r *http.Request, kind string, id int64, earlier [
 // report {kind, id, category, note, context}: Melden. The snapshot is built
 // here from what the reporter can see (for a message: it and the earlier
 // messages of the same conversation the reporter picked, at most 10). The
-// admins get it in /beheer; the reported person never learns who reported.
+// admins get it in /beheer, and about a message in a plein its moderators
+// too (pleinreports.go); the reported person never learns who reported.
 func (s *server) report(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Kind     string  `json:"kind"`
@@ -574,14 +575,26 @@ func (s *server) report(w http.ResponseWriter, r *http.Request) {
 	if !s.allowPost(w, m) {
 		return
 	}
+	// Something said in a plein goes to its moderators too (pleinreports.go).
+	var plein int64
+	if req.Kind == "message" {
+		plein = s.st.PleinOfMessage(r.Context(), req.ID)
+	}
 	id, err := s.st.AddReport(r.Context(), store.Report{Kind: req.Kind, Target: req.ID, TargetLabel: t.Label, Reporter: m.DisplayName + " · " + m.Workspace.Name,
-		Category: req.Category, Note: note, Snapshot: t.Snapshot, TargetAccount: t.Account, TargetMember: t.Member, TargetWS: t.Band, ReporterAcct: m.Account})
+		Category: req.Category, Note: note, Snapshot: t.Snapshot, TargetAccount: t.Account, TargetMember: t.Member, TargetWS: t.Band, ReporterAcct: m.Account, Plein: plein})
 	if err != nil {
 		storeErr(w, err)
 		return
 	}
+	out := map[string]any{"id": id}
+	if plein != 0 {
+		if told := s.st.NotifyPleinReport(r.Context(), plein, t.Account, req.Category); len(told) > 0 {
+			out["moderators"] = true // the toast says who looks at it
+			s.pingPleinReports(r, plein)
+		}
+	}
 	s.adminChanged()
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+	writeJSON(w, http.StatusCreated, out)
 }
 
 // ---------- the moderation queue (/beheer → Meldingen) ----------
