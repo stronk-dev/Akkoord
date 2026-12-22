@@ -1653,10 +1653,16 @@ web/src/app/talkview.ts          pleinen
 internal/store/shutdown.go       shutdown admin
 internal/server/shutdown.go      shutdown admin
 internal/server/shutdown_test.go NONE
+# ---- the second admin's card (E49) ----
+internal/store/admincard.go      admin backups shutdown
+internal/store/admincard_test.go NONE
+internal/server/admincard.go     admin backups shutdown
+internal/server/admincard_test.go NONE
+web/src/app/admincard.ts         admin backups shutdown
 cmd/akkoord/shutdown_test.go     NONE
 cmd/akkoord/publicurl_test.go    NONE
 internal/server/about.go         shutdown
-web/src/app/adminlifecycle.ts    shutdown admin
+web/src/app/adminlifecycle.ts    shutdown admin backups
 web/src/app/about.ts             shutdown
 web/src/app/badges.ts            shutdown
 web/src/app/adminlists.ts        shutdown admin

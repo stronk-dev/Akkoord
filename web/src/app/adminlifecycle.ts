@@ -9,6 +9,7 @@ import { t } from './i18n.ts';
 import { esc, arm, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { link } from './adminlists.ts';
+import { cardCSS, drawCard } from './admincard.ts';
 
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 type Saved = (r: ApiRes, ok?: string) => boolean;
@@ -26,7 +27,7 @@ export const lifecycleCSS = `
 #admShutdownForm textarea{min-height:90px;font:inherit}
 #admShutdownWarn{color:var(--action)}
 #admShutdownState{font-weight:600}
-`;
+${cardCSS}`;
 
 export const longDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -54,6 +55,7 @@ const CHECKS: Record<string, [ok: string, missing: string, fix?: [string, string
   privacy: [uiText('uiBeheer.dePrivacytekstIsGeschreven'), uiText('uiBeheer.dePrivacytekstIsNogHet'), [uiText('firstscene.write'), 'publiek', { view: 'beleid' }]],
   backup: ['De back-up is recent.', uiText('uiBeheer.geenRecenteBackUpGezien')],
   public_url: [uiText('uiBeheer.hetOpenbareAdresIsIngesteld'), uiText('uiBeheer.erIsGeenOpenbaarAdres')],
+  card: [t('card.checkOk'), t('card.checkMissing')],
 }));
 
 export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, done: () => void) {
@@ -63,9 +65,11 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
   const { shutdown: sd, checks, others, promise_days: promise, today } = r.j;
   const checkRow = (c: Check) => {
     const [ok, missing, fix] = CHECKS[c.key] ?? [c.key, c.key];
-    return `<li data-check="${esc(c.key)}" data-ok="${c.ok}">${icon(c.ok ? 'check' : 'warn')}<span>${esc(c.ok ? ok : missing)}${!c.ok && fix ? ' ' + link(fix[0], fix[1] as any, fix[2]) : ''}</span></li>`;
+    const jump = c.key === 'card' && !c.ok ? ` <a href="#admCard" data-card-jump>${esc(t('card.jump'))}</a>` : '';
+    return `<li data-check="${esc(c.key)}" data-ok="${c.ok}">${icon(c.ok ? 'check' : 'warn')}<span>${esc(c.ok ? ok : missing)}${!c.ok && fix ? ' ' + link(fix[0], fix[1] as any, fix[2]) : ''}${jump}</span></li>`;
   };
   body.innerHTML = `<p class="small">${uiText('uiBeheer.tweeDingenDieJeHopelijk')} <code>akkoord admin</code> op de server.</p>
+    <section class="admcard" id="admCard" aria-live="polite"></section>
     <section class="admcard" id="admHandover"><h3>${icon('key')} ${t('terms.server')}</h3>
       <p class="small">${uiText('uiBeheer.neemtIemandAndersDeServer')}</p>
       <ul class="admchecks" id="admChecks">${checks.map(checkRow).join('')}</ul>
@@ -98,6 +102,13 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
       </form>
     </section>`;
 
+  const cardRow = (ok: boolean) => {
+    const li = body.querySelector<HTMLElement>('[data-check=card]');
+    if (li && li.dataset.ok !== String(ok)) li.outerHTML = checkRow({ key: 'card', ok });
+    const jump = body.querySelector<HTMLAnchorElement>('[data-card-jump]');
+    if (jump) jump.onclick = e => { e.preventDefault(); $in(body, '#admCard').scrollIntoView({ block: 'start' }); body.querySelector<HTMLElement>('#admCardForm textarea')?.focus({ preventScroll: true }) };
+  };
+  void drawCard($in(body, '#admCard'), adm, cardRow, Date.parse(today + 'T12:00:00') / 1000);
   $in(body, '#admSettingsExport').onclick = async () => {
     const x = await adm('GET', '/api/admin/settings-export');
     if (!x.ok) { saved(x); return }

@@ -2087,6 +2087,10 @@ export const JOURNEYS = c => {
     J('adm-stop', 'admin', 'once', 'desk', 'Stop the server per the terms: bands go read-only and download (7.6 Stoppen)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Inrichten → Server overdragen of stoppen',
       steps:[tap('#admBtn'),...admTab('inrichten'),tap('.admsubs [data-view=overdragen]')],
       goal:'#admShutdownForm:has(#admShutdownRo):has(#admShutdownFinal) #admShutdownMsg' }),
+    // The second admin takes the server over (E49, R21): what lives outside the database, on one card.
+    J('tweede-beheerder', 'admin', 'rare', 'desk', 'Take the server over as the second admin: where it runs, who pays, where the keys, backups and machines are (7.6 Overdragen)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Inrichten → Server overdragen of stoppen → Beheerderskaart',
+      steps:[tap('#admBtn'),...admTab('inrichten'),tap('.admsubs [data-view=overdragen]')],
+      goal:'#admCard[data-state]:has([data-card-fact=restore_test]):has([data-card-fact=sheet]) #admCardForm [name=host]' }),
 
     // ---------------- moments the domain audits found unmeasured (K22) ----------------
     // One link per outsider (E14): the friend found outside Akkoord opens the personal brief the band shared

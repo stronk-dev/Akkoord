@@ -17,7 +17,7 @@ import (
 // Channel logs include personal posts with no band. Release saves are
 // private to an account even when the saved recording belongs to a band.
 const globalTables = `
-recording_id_clock account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
+recording_id_clock admin_card admin_card_checks account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
 backup_files backup_objects backup_recovery conversations db_backup_requests db_backups direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_series_follows event_rsvps event_takes event_walkins fed_keys invaller_asks

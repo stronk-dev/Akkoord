@@ -376,7 +376,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional Frameworks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
 | 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. Reports about a plein go to its moderators too (Beheer keeps seeing them, its count leaves them out); the admin chooses the Café's moderators. One line under Basis names what is public and who moderates (E63). | Beheer → Moderatie (Meldingen, Pleinen → Café); Beheer → Overzicht → *Server inrichten* |
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
-| 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
+| 6. Stoppen | Shutdown per the terms; bands go read-only and download. Or hand the server over: the Beheerderskaart says what lives outside the database. | Over Akkoord; Beheer → Inrichten → Server overdragen of stoppen |
 
 **Measured by.**
 
@@ -389,7 +389,7 @@ plein moderator for escalation (2.17), providers (2.22).
   `adm-call-machine`, `machine-first`
 - **7.4 Modereren** · `adm-reports`, `adm-plein`, `adm-call-report`, `minder-report`
 - **7.5 Iedereen iets zeggen** · `adm-agenda`, `adm-policy-hosts`, `adm-broadcast`
-- **7.6 Stoppen** · `adm-stop`
+- **7.6 Stoppen** · `adm-stop`, `tweede-beheerder`
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
 invite from the operator), *A reply is reported* 4–5, *Outsider reports a
