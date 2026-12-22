@@ -101,6 +101,11 @@ internal/server/backup.go       backups
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
 internal/dbbackup/**            backups
+internal/backupdir/**           backups
+internal/server/backupfolder.go backups basis admin datarights
+internal/server/backupfolder_test.go NONE
+internal/store/backupfiles.go   backups
+cmd/akkoord/backup.go           backups
 web/src/app/adminbackup.ts      backups
 web/src/app/adminupdate.ts      updates
 internal/store/update.go        updates
