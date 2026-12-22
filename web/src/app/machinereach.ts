@@ -21,9 +21,10 @@ export const reachCSS = `
 #admMachineDlg [data-reach] h3{margin:0;font-size:15px}
 #admMachineDlg [data-reach] p{margin:0}
 #admMachineDlg [data-reach-addrs]{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-#admMachineDlg [data-reach-addrs] li{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.45}
+#admMachineDlg [data-reach-addrs] li{display:block;overflow-wrap:anywhere;font-size:14px;line-height:1.45}
 #admMachineDlg [data-reach-addrs] li[data-ok="0"]{color:var(--accent-text)}
-#admMachineDlg [data-reach-addrs] svg{flex:none;align-self:center}
+#admMachineDlg [data-reach-addrs] svg{vertical-align:-3px;margin-right:4px}
+#admMachineDlg [data-reach-addrs] code{display:inline;padding:1px 4px;user-select:text;font-size:13px}
 #admMachineDlg [data-reach-test]{justify-self:start;min-height:44px}
 #admMachineDlg [data-heard]{display:flex;gap:8px;align-items:flex-start}
 #admMachineDlg [data-heard] svg{flex:none;margin-top:2px}
