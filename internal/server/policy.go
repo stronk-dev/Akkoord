@@ -132,6 +132,7 @@ Akkoord gebruikt geen tracking. Daarom vragen we niets en tonen we geen cookieba
 
 ## Wat er op je apparaat staat
 - **Eén cookie** (ak_s): je sessie, zodat je ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
+- **De taal die je koos** (ak_lang), alleen als je onderaan een openbare pagina of in de app een taal kiest. Alleen voor deze server, 400 dagen geldig; kies je *Automatisch*, dan verdwijnt hij.
 - **Lokale opslag** (localStorage) met dingen als de band die je het laatst gebruikte, hints die je al zag en concepten van liedjes die nog niet verstuurd zijn.
 - **Op een openbare releasepagina of in een ingesloten speler**: na 30 seconden luisteren één notitie in de lokale opslag dat je die release beluisterde, zodat je maar één keer meetelt. Er gaat geen cookie of id mee.
 - **Een offline-kopie** (service worker): de app zelf, en als je *Offline bewaren* kiest de liedjes van je band, zodat ze ook zonder verbinding werken. Uitloggen haalt de bandkopieën weg.

@@ -31,6 +31,9 @@ export function negotiate(pref: string | undefined, browser: readonly string[]):
   return 'en';
 }
 
+/** The switch on a public page (the server's ak_lang cookie, internal/server/publiclang.go): a choice made in this browser. */
+export const cookieLang = (cookie: string): string => /(?:^|;\s*)ak_lang=(nl|en|de|fr)(?:;|$)/.exec(cookie)?.[1] ?? '';
+
 /** Fill `{name}` placeholders. Unknown names stay as written (a missing parameter shows, it does not vanish). */
 export function format(s: string, params?: Record<string, string | number>): string {
   if (!params) return s;

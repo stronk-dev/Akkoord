@@ -167,7 +167,7 @@ func (s *server) publicUpcomingCover(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
 	c, ok := s.publicCandidate(r.Context(), ws, id, true)
 	if err != nil || !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	s.serveAnnouncementCover(w, r, c.x)

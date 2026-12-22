@@ -15,6 +15,7 @@
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
 import { checkBriefOutside } from './briefbuiten.mjs';
+import { checkPublicLanguage } from './publang.mjs';
 import { execFileSync } from 'node:child_process';
 const [BASE, INV, DB] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
 const sql = q => execFileSync('sqlite3', [DB, '.timeout 3000', q], { encoding: 'utf8' }).trim();
@@ -66,6 +67,9 @@ try {
   check(!(await O.ev(`return !!document.querySelector('script')`)) && await O.ev(`return document.querySelector('meta[name=robots]')?.content==='noindex'`), 'no script, noindex');
   check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the brief fits a phone');
   if (SHOTS) await O.shot(SHOTS + '/brief-public-390.png');
+  check(await O.ev(`return document.documentElement.lang==='nl'&&document.querySelector('#pubLangs [aria-current]')?.textContent==='Nederlands'`), 'a Dutch browser reads it in Dutch, with the language switch in the footer');
+  // The sound engineer abroad (P0-45): the same link in their browser's language.
+  await checkPublicLanguage(newPage, BASE, url, { name: 'brief', keys: ['pub.g.times', 'pub.g.where', 'pub.g.setlist', 'pub.g.contact', 'pub.g.footBrief'], never: ['Tijden', 'Setlijst', 'Alleen lezen'], shots: SHOTS });
 
   // ---------- a second link with the catering ticked ----------
   await A.ev(`document.querySelector('#gsBrief input[name=catering]').click()`);
@@ -165,6 +169,7 @@ try {
   check(await A.until(`return /Ruben/.test(document.querySelector('${open}')?.textContent||'')`), 'the row now says the part has a briefing for Ruben', await A.ev(`return document.querySelector('${open}')?.textContent`));
   const never = ['vlinderkoorts', 'stille straat', 'maanlicht', 'geheimpje', 'Gage contant', 'Winterset', 'Anna', 'Vera Vos'];
   await checkBriefOutside(O, personal, { person: 'Ruben', role: 'gitaar', fee: '€ 50,00', title: 'Kadelicht', never }, SHOTS, 'brief-person');
+  await checkPublicLanguage(newPage, BASE, personal, { name: 'brief-person', keys: ['pub.g.times', 'pub.g.setlist'], never: ['Tijden', 'Setlijst', 'Speel je mee?'], shots: SHOTS });
 
   // The band picks a reference take after the link went out: a chapter of a
   // longer rehearsal. Until this server has cut it, the page says it is being

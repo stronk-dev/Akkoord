@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -12,9 +11,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/instruments"
-	"github.com/stronk-dev/akkoord/internal/invite"
 	"github.com/stronk-dev/akkoord/internal/store"
-	"github.com/stronk-dev/akkoord/web"
 )
 
 // One public page per night (band leader's decision of 22 Dec 2026, P0-40;
@@ -47,23 +44,7 @@ func (s *server) publicNightRoutes(mux *http.ServeMux, lim *rateLimit) {
 
 // nightLabels: the page's words per language, from the "night." keys, and
 // instrument names from the "instrument." keys of the same catalogues.
-var nightLabels = sync.OnceValue(func() map[string]map[string]string {
-	out := make(map[string]map[string]string)
-	for _, lang := range invite.Langs {
-		data, err := web.Files.ReadFile("i18n/" + lang + ".json")
-		var catalog map[string]string
-		if err != nil || json.Unmarshal(data, &catalog) != nil {
-			panic("missing night translations")
-		}
-		out[lang] = make(map[string]string)
-		for key, text := range catalog {
-			if strings.HasPrefix(key, "night.") || strings.HasPrefix(key, "instrument.") {
-				out[lang][key] = text
-			}
-		}
-	}
-	return out
-})
+func nightLabels() map[string]map[string]string { return pubCatalog() }
 
 var nightLocales = map[string]string{"nl": "nl_NL", "en": "en_GB", "de": "de_DE", "fr": "fr_FR"}
 
@@ -166,7 +147,7 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
-	h.Set("Vary", "Accept-Language, Cookie")
+	langHeaders(w, r, t.lang)
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -187,7 +168,7 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 		"signup", "ics", "more", "address", "privacy", "hostDecides", "rulesLine"} {
 		v.T[k] = t.get(k)
 	}
-	v.Door = s.publicDoor(r, "agenda") // the header links the agenda already
+	v.Door = s.publicDoor(r, "agenda", textFor(t.lang)) // the header links the agenda already
 	v.Door.AgendaLabel, v.Door.ListenLabel = t.get("agenda"), t.get("listen")
 	_, region := shownRegion(n.Region)
 	switch {
@@ -256,7 +237,7 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 	v.Desc = strings.Join(desc, " · ")
 	v.URL = base + "/uitagenda/" + id
 	v.Image = base + "/uitagenda/" + id + "/og.jpg" + s.nightCardVersion(r, n)
-	if err := nightTmpl.Execute(w, v); err != nil {
+	if err := nightTmpl.Execute(w, textFor(t.lang), v); err != nil {
 		serverErr(w, err)
 	}
 }
@@ -423,7 +404,7 @@ img{width:48px;height:48px;flex:none}a{color:var(--acct);font-weight:600}p{margi
 </style></head><body><main id="gone"><img src="/brand/akkoord-logo.svg" alt=""><div><p>{{.Line}}</p><a href="/uitagenda" id="more">{{.More}}</a></div></main></body></html>
 `))
 
-var nightTmpl = template.Must(template.New("n").Parse(`<!DOCTYPE html>
+var nightTmpl = newPubTemplate("n", `<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · Akkoord</title>
@@ -489,7 +470,7 @@ footer .house{font-weight:700;color:var(--ink)}
 h1{font-size:24px}
 .btn{width:100%;justify-content:center}
 }
-</style></head>
+`+langCSS+`</style></head>
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><a class="back" href="/uitagenda" id="agenda">{{.T.agenda}}</a>{{if not .SignedIn}}<a class="login" href="/scene/{{.ID}}" id="login">{{.T.login}}</a>{{end}}</div></header>
 <main class="wrap">
@@ -513,4 +494,4 @@ h1{font-size:24px}
 </main>
 <footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>{{.T.address}} <span class="door">{{template "door" .Door}}<a href="/privacy">{{.T.privacy}}</a></span></span></footer>
 </body></html>
-` + doorTmpl))
+`+doorTmpl)

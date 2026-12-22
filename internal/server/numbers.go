@@ -103,12 +103,12 @@ func (s *server) pubMusicianListen(w http.ResponseWriter, r *http.Request) {
 	owner, _, _, ok := s.publicMusician(ctx, r.PathValue("slug"))
 	id, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
 	if !ok || err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	c, ok := s.musicianRelease(ctx, owner, id)
 	if !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	s.pubListen(w, r, c)

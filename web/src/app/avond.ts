@@ -24,6 +24,7 @@ import { solve } from './pow.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, labelled, eveningDay, type EveningCard } from './afspraken.ts';
 import { schedule, bandWish } from './avondplan.ts';
 import { verb } from './touch.ts';
+import { languageSelect, chooseLanguage } from './language.ts';
 
 const KEY = 'akkoord.avond';
 interface Ask { slug: string; name: string; region?: string; genres?: string[]; boekbaar?: boolean }
@@ -74,6 +75,7 @@ const CSS = `
 #avDoor select{font-size:16px;min-height:44px;width:100%}
 .avdel button.danger{color:light-dark(#a11e18,#ff9789);border-color:currentColor}
 @media(max-width:700px){.avwrap{padding:8px}.avcode{font-size:19px}}
+#vAvond.active{display:block}#avLang{padding-bottom:0;justify-items:end}#avLang .langSel{display:inline-flex;align-items:center;gap:6px;color:var(--mut)}#avLang .langSel .ic{width:16px;height:16px}#avLang select{min-height:44px;font-size:16px}
 ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -83,9 +85,21 @@ const keep = (c: string) => { try { if (c) localStorage.setItem(KEY, c); else lo
 
 let work: Promise<string> | null = null, form: Form | null = null, fetched = 0;
 
+/** The page's language switch below the request (an organiser has no account; the choice stays in this browser). */
+function languageFoot() {
+  if (document.getElementById('avLang')) return;
+  const foot = document.createElement('div');
+  foot.className = 'avwrap';
+  foot.id = 'avLang';
+  foot.innerHTML = languageSelect('avLangSel');
+  $('avWrap').before(foot);
+  foot.querySelector('select')!.addEventListener('change', e => chooseLanguage((e.target as HTMLSelectElement).value));
+}
+
 export async function showAvond() {
   style();
-  document.title = 'Avond aanvragen · Akkoord';
+  document.title = uiText('landing.d4Btn') + ' · Akkoord';
+  languageFoot();
   const m = /^\/avond\/([A-Za-z0-9-]{16,24})\/?$/.exec(location.pathname.replace(/^\/b\/[a-z0-9-]+/, ''));
   if (m && /^direct-/i.test(m[1])) {
     history.replaceState(null, '', '/avond');
@@ -260,14 +274,14 @@ async function send(root: HTMLElement, code:string, retry = true) {
   } finally { if (btn.isConnected) btn.disabled = false }
 }
 
-function drawSent(root: HTMLElement, code: string, pending=false, title='Aanvragen overgenomen') {
+function drawSent(root: HTMLElement, code: string, pending=false, title=uiText('avond.takenOver')) {
   root.innerHTML = `<section><h2 id="avH">${icon('check')} ${title}</h2>
     <p>${uiText('uiAgenda.bewaarJeCodeVeiligHiermee')}</p>
     ${pending ? `<p>${uiText('uiAgenda.bevestigJeAdresViaDe')}</p>` : ''}
     <div class="avcode" id="avCode">${esc(code)}</div>
     <div class="avrow"><button data-q="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><button class="pri" data-q="status">${uiText('uiAgenda.verder')}</button></div>
     <p class="small">${uiText('uiAgenda.ditApparaatOnthoudtDeCode')} <b>${esc(location.host)}/avond</b> ${uiText('uiAgenda.omTeKijkenDeBemiddelaar')}</p></section>`;
-  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? uiText('adminMsg.copied') : 'Kopieer de code hierboven.'));
+  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? uiText('copy.codeDone') : uiText('copy.codeAbove')));
   root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
 }
 
