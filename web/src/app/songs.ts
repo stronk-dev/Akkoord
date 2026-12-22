@@ -1510,7 +1510,7 @@ function rowMeta(id: number, st: string, played: ReturnType<typeof playedSummary
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
   const rhythm = played ? rhythmSvg(playedRhythm(id), title) : '';
   const day = p ? shortDay(p.last) : '';
-  return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}" data-tip="${tr('songs.status')}${uiAttribute('uiLiedjes.tikOmTeWijzigen')}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
+  return `<span class="sl-meta"><span class="stw" data-tour="status" data-st="${esc(st)}" data-tip="${tr('songs.status')}${uiAttribute('uiLiedjes.tikOmTeWijzigen')}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
     rhythm ? `<span class="sl-played${p?.stale ? ' stale' : ''}">${rhythm}${p ? `<span title="${esc(tn('songs.playedOn', p.n, { day }))}">${esc(p.stale ? tr('songs.playedLong') : tr('songs.lastPlayed', { day }))}</span>` : ''}</span>` : ''}${
     takes ? `<span class="sl-takes" data-takes data-tip="${uiAttribute('uiLiedjes.luisterenDeTakesVanDe')}">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;

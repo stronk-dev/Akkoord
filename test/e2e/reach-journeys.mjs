@@ -1519,9 +1519,10 @@ export const JOURNEYS = c => {
       steps: [tap('#bandBtn')], goal: { t: 'Uit de aanhang', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
-    J('new-tour', 'nieuw', 'once', 'phone', 'Find the optional tour of the band workspace', {
-      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → Begin hier → Rondleiding',
-      steps: [tap('#jdBegin [data-tour-start]')], goal: '#appTour[data-step=songs] [data-next]' }),
+    // I20 F10: Rondleiding opens the chapter list; Zo werkt Akkoord starts on Vandaag.
+    J('nieuw-rondleiding', 'nieuw', 'once', 'phone', 'Start the first chapter of the tour', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Vandaag → Begin hier → Rondleiding → Zo werkt Akkoord',
+      steps: [tap('#jdBegin [data-tour-start]'), tap('#tourBook [data-chapter=akkoord]')], goal: '#appTour[data-step="akkoord.0"][data-ready] [data-next]' }),
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
