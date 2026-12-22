@@ -38,7 +38,7 @@ const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { enc
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:${JSON.stringify(JSON.stringify(body))}`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`);
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const REH = ymd(new Date(Date.now() + 16 * 864e5)), MOVED = ymd(new Date(Date.now() + 17 * 864e5)), GIG = ymd(new Date(Date.now() + 23 * 864e5)), ASK = ymd(new Date(Date.now() + 30 * 864e5));
+const REH = ymd(new Date(Date.now() + 16 * 864e5)), MOVED = ymd(new Date(Date.now() + 17 * 864e5)), GIG = ymd(new Date(Date.now() + 23 * 864e5)), ASK = ymd(new Date(Date.now() + 30 * 864e5)), JAM = ymd(new Date(Date.now() + 37 * 864e5));
 // Lyric markers (rule 1): invented words that occur nowhere in the interface.
 const LYRIC = ['vlinderkoorts', 'zilverspoor', 'nachtegaalpraat'];
 const PRIVATE = ['Anna', 'Lars', 'Geheimpje', 'Zijdeur'];
@@ -113,7 +113,8 @@ try {
   await previews('the band page', '/p/' + slug);
   await previews('the public agenda', '/uitagenda');
   // A night's own page (P0-40, E26): the link a jam host pastes in a group chat or a story.
-  const jam = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00', place: 'Zaal Geheimpje', note: 'Zijdeur open' })).j;
+  // Its own day: an evening already planned on ASK would take the date ask below.
+  const jam = (await call(A, 'POST', '/api/planner/events', { day: JAM, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00', place: 'Zaal Geheimpje', note: 'Zijdeur open' })).j;
   const jamSet = await call(A, 'PUT', `/api/scene/events/${jam.id}`, { visibility: 'hub', kind: 'jam', region: 'utrecht', address: 'Zijdeur 3', blurb: 'Open jam, iedereen welkom.', instruments: { bas: 1, drums: 0 }, public: true, rev: jam.rev, scene_rev: 0 });
   check(jamSet.status === 200, 'an open jam, Openbaar', jamSet);
   await previews("a night's own page", `/uitagenda/${jam.id}`);
@@ -376,9 +377,6 @@ try {
   }
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
   // The gig above asked the band earlier (its own ask, not part of this date's run).
-  sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`);
-  // Earlier asks from Anna stay their own: a new date within ten minutes of an unread one
-  // would join it as a run (askbundle.go) under that ask's tag, which was mailed already.
   sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`);
   const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
   // E11: a date ask shares as a question, Kun je?, with the same day, time, place and link.
