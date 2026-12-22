@@ -442,9 +442,10 @@ try {
     await S.until(`return !!document.querySelector('#inspB .plkom [data-viaok]')`);
     await S.click('#inspB .plkom [data-viaok]');
     check(await S.until(`return !document.querySelector('#inspB .plkvia')&&document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'`), 'E12: Klopt makes it her own answer');
+    // Klopt saves in the background (the button answers at once): wait for the server before the next step.
+    check(await S.until(`return (await (await fetch('/api/notices')).json()).every(n=>n.kind!=='invullen')`, 8000), 'E12: once the answer is hers the bell notice is gone');
     const again = (await call(L, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', answer: 'niet', for: sanne })).status;
     check(again === 409, 'E12: her own answer wins over a later via answer', again);
-    check((await call(S, 'GET', '/api/notices')).j.every(n => n.kind !== 'invullen'), 'E12: once the answer is hers the bell notice is gone');
     await front(L);
     await L.size(1440, 900);
     await L.go(sheet);

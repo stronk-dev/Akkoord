@@ -2716,12 +2716,19 @@ tap only. The device offers the following kinds.
   leerlijst changes and jam signups.
 - *events* covers changes to upcoming dates.
 - *wbw* covers expenses and payment confirmations.
-- *reminders* covers unanswered votes and availability questions.
+- *datum* (Kun je op een datum?, E13) covers a date ask: a new
+  appointment asking the members it waits for, and a bandmate's Herinner
+  for it. On by default (band leader's decision, 22 Dec 2026: "Datumvragen
+  standaard aan"), with Kan and Kan niet in the notice (below).
+- *reminders* covers unanswered votes.
 - *volgen* covers releases, premières and live streams by bands and
   musicians you follow. Each broadcast gets its own notice on first signal.
 - *beheer* is visible only to admins and covers the conditions in §6.4.
 
-A new device starts with *reminders* and *volgen* off. The remaining
+A new device starts with *reminders* and *volgen* off. Devices and mail
+addresses still at the old default got *datum* once (migration
+`0203_date_ask_default.sql` for the server's copies, `notify.ts` for the
+device's own); a choice made by hand stays as it was. The remaining
 available kinds start on when the user enables notifications.
 Never moment cards, the weekly digests, shares, takes or anything
 promotional: those notice kinds have no alert.
@@ -2740,6 +2747,31 @@ line in the recipient’s selected language ("Anna noemde je in Algemeen" in Dut
 `/b/{band}`. Never lyrics, never message text, never an excerpt; an
 expense's description is the one user-written word in it. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
+
+**Answer from the notice** (band leader's decision, 22 Dec 2026: "Kan en
+Kan niet in de melding"; `internal/server/askanswer.go`). A date ask (an
+availability reminder for an appointment, *reminders*) carries
+`alert.answer`: `{api: /api/b/{band}/planner/availability, day, part,
+actions: [kan, niet], done, other}` in the recipient's language. The
+service worker shows the two as notification actions; *Kan* or *Kan niet*
+sends `PUT {day, part, answer}` with that device's own session (the same
+request as Kom je? in the day sheet, so the answer is the member's own and
+replaces one a bandmate filled in), then replaces the notification with
+what it noted ("Genoteerd: je kan op 24 december (avond).") and *Toch
+anders*, which opens the day. When the request fails (signed out, offline,
+the date moved) the day opens instead. A tap on the notification itself
+opens the day sheet as before; Misschien and everything else stay there.
+Browsers without notification actions (Safari) show no buttons: a tap opens
+the day. The open tab's local notification carries the same actions. A vote
+reminder has none. **A new date asks by itself**: creating an appointment
+(a weekly series: its first date) sends the same notice as a Herinner to
+the lids and invallers it waits for (`askDate`, `store.Remind`): never the
+creator, never who already answered, an invaller nobody asked, a band whose
+reminders the person muted, or across a block; it counts as that day's
+ask, so a Herinner the same day sends nothing twice. Quiet hours and the
+mail's batching apply as to any notice. When nobody maintains it: the answer is derived from the
+ask itself; a moved or cancelled date makes the request fail and opens the
+day, so a stale button never writes a stale answer.
 
 **Direct messages, once per burst** (K50, `store.addDirectNotice`).
 Every message in a one-on-one makes a `dm` notice for the other person in
@@ -3497,7 +3529,7 @@ The account export lists the address, its choices and a count of mails per
 kind in the last 30 days; deleting the account deletes it all.
 
 **Notice mails.** Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Meldingen per e-mail*: the push kinds
-(events and requests on once confirmed; *Serverpunten* for admins only when
+(events, requests and *datum* on once confirmed; *Serverpunten* for admins only when
 ticked) and the *Weekoverzicht*. A notice
 goes by mail only if it is still unread 15 minutes after it was made (the
 open tab and push come first), at most one mail per person per 15 minutes
@@ -3510,6 +3542,25 @@ apply. Never lyrics or the text of a message. Every such mail carries
 switch one kind or all of them off (`/m/u/…`, stateless, bound to the
 account and its current address; it can only switch mail off). Three
 refused deliveries in a row mark the address as not working.
+
+**Answering a date ask from the mail** (band leader's decision, 22 Dec
+2026, P0-03; `askanswer.go`, `store/answerlinks.go`, migration
+`0202_answer_links.sql`). A date ask in a notice mail carries two buttons,
+*Kan* and *Kan niet*, and the day's link for Misschien and the rest. Each
+is a link `/m/a/{token}` bound to that member, that appointment's day part
+and that one answer; only its SHA-256 is stored; it works once, expires at
+the appointment's start (the end of its day without a start, at most 30
+days) and never signs anyone in. Opening it (GET) only shows the band, the
+question ("Kun je 24 december (avond)?"), the kind and start time (never the
+place or a note) and one button; the answer is the POST from that page
+(same origin), so a mail scanner or chat preview that fetches every link
+answers nothing. The confirmation (*Genoteerd: Kan*) has *Toch anders*:
+the other answer once more (a fresh single-use link, same binding and
+expiry) and the day in the app. A used, expired, forged link, a moved or
+cancelled date, or a member no longer in the band gets *Deze link werkt
+niet meer* with the way to the agenda. Failed attempts count against the
+per-address limit of the link pages. The pages follow the member's
+language. Expired links are swept a day later.
 
 **Weekoverzicht.** Migration 0175 extends `plein_prefs`. `GET/PUT
 /api/me/notifications` controls the account's quiet interval and the Band,

@@ -10,8 +10,9 @@
 // usage: node test/e2e/notify.mjs <baseURL> <newWolven> <directWolven> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes } from 'node:crypto';
-import { page as newPage, check, finish, sleep, browserSend } from './cdp.mjs';
+import { page as newPage, check, finish, sleep, browserSend, sessionSend, listeners } from './cdp.mjs';
 const [BASE, NEW_W, DIR_W, BIN, DB] = process.argv.slice(2);
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const SHOTS = process.env.NOTIFY_SHOTS || process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -20,7 +21,7 @@ const b64 = b => b.toString('base64url');
 const P256 = b64(createECDH('prime256v1').generateKeys()), AUTH = b64(randomBytes(16));
 // Visible and focused (headless tabs are neither), spies on notifications, a stub push manager.
 const INIT = `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'});Document.prototype.hasFocus=()=>true;
-window.__notes=[];const RealN=window.Notification;const rec=(t,o)=>window.__notes.push({title:t,body:o&&o.body,tag:o&&o.tag,path:o&&o.data&&o.data.path});
+window.__notes=[];const RealN=window.Notification;const rec=(t,o)=>window.__notes.push({title:t,body:o&&o.body,tag:o&&o.tag,path:o&&o.data&&o.data.path,actions:o&&o.actions,answer:o&&o.data&&o.data.answer});
 window.Notification=class{constructor(t,o){rec(t,o)}close(){}static get permission(){return RealN?RealN.permission:'default'}static requestPermission(){return RealN.requestPermission()}};
 if(window.ServiceWorkerRegistration)ServiceWorkerRegistration.prototype.showNotification=function(t,o){rec(t,o);return Promise.resolve()};
 if(window.PushManager){const fake={endpoint:'https://fcm.googleapis.com/fcm/send/e2e-akkoord-notify',options:{applicationServerKey:null},toJSON(){return{endpoint:this.endpoint,keys:{p256dh:'${P256}',auth:'${AUTH}'}}},unsubscribe(){window.__sub=null;return Promise.resolve(true)}};
@@ -48,7 +49,7 @@ try {
   // Wat komt waar: one grid, kinds down, channels across, "Zoals standaard" on top, unfolded.
   check(await L.ev(`const g=document.getElementById('ntGrid');const r=g?.closest('[data-row]');return r?.dataset.row==='soorten'&&!r.querySelector('.sred').hidden&&r.closest('[data-group]')?.dataset.group==='meldingen'
     &&g.querySelector('thead').textContent.includes('Dit apparaat')&&g.querySelector('tbody tr').classList.contains('ntdef')&&g.querySelector('.ntdef').textContent.includes('Zoals standaard')
-    &&g.querySelectorAll('tbody [data-ntrow]').length===7&&!!g.querySelector('.ntdef .ntstd')&&!!g.querySelector('thead [data-ntgo]')`), 'Wat komt waar: a grid in Meldingen, unfolded, Zoals standaard on top, seven kinds (Mededelingen, K51), this device off with Aanzetten');
+    &&g.querySelectorAll('tbody [data-ntrow]').length===8&&!!g.querySelector('.ntdef .ntstd')&&!!g.querySelector('thead [data-ntgo]')`), 'Wat komt waar: a grid in Meldingen, unfolded, Zoals standaard on top, eight kinds (Mededelingen, K51; Kun je op een datum?, E13), this device off with Aanzetten');
   const note = await L.until(`const t=document.getElementById('ntNote')?.textContent??'';return t.includes('pushdienst')&&t`);
   check(!!note && note.includes('Google, Mozilla of Apple') && note.includes('niet wat'), 'one sentence on the push service: encrypted, sees that, not what', note);
   check((await call(L, 'GET', '/api/push')).j?.subscribed === false, 'nothing subscribed before the switch');
@@ -59,14 +60,14 @@ try {
   await L.ev(`const c=document.getElementById('ntOn');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntGrid').dataset.devoff`), 'switched on: the device column is live');
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
-  check(kinds.split(',').sort().join(',') === 'events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
+  check(kinds.split(',').sort().join(',') === 'datum:true,events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
   check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
-  check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,wbw', 'the subscription is stored with its kinds', sub);
+  check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,datum,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
-  check(await L.until(`return /^Aan · 5 van 7/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 5 van 7 soorten');
+  check(await L.until(`return /^Aan · 6 van 8/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 6 van 8 soorten');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
 
   // The chosen interval, not the runner clock, decides whether the next mention is shown.
@@ -94,13 +95,13 @@ try {
   await L.go('/ik/instellingen');
   await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
   await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===4`), 'talk off: the subscription follows');
-  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 4/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 4');
+  check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===5`), 'talk off: the subscription follows');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 5/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 5');
   await mention('@Lars hallo?');
   await sleep(2500);
   check((await notes(L)).length === 0, 'talk off: no notification for a mention');
   await L.click('#ntGrid [data-ntstd=device]');
-  check(await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')&&j.kinds.length===5&&!!document.querySelector('#ntGrid .ntdef .ntstd')`), 'Herstel: back to the default, talk on again, the subscription follows');
+  check(await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')&&j.kinds.includes('datum')&&j.kinds.length===6&&!!document.querySelector('#ntGrid .ntdef .ntstd')`), 'Herstel: back to the default, talk on again, the subscription follows');
 
   // Phone width: the section fits.
   await L.size(390, 844);
@@ -202,7 +203,7 @@ try {
   const [slot] = await reminders();
   check(slot?.event === event.id && slot?.day === day && slot.what === 'avond', 'only a slot reminder');
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
-  check(!(await notes(L)).some(n => n.path?.includes('?event=' + event.id)), 'bell only until Lars enables reminders on this device');
+  check(await L.until(`return window.__notes.some(n=>n.path?.includes('?event=${event.id}')&&n.actions?.length===2)`, 8000), 'the new date asked Lars at once on this device, Datumvragen on by default, with Kan and Kan niet', await notes(L));
   await follow(slot);
   // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je?.
   check(await L.until(`return !!document.querySelector('#vAfspraak .plkom[data-ev="${event.id}"] [data-ans=misschien]')`), 'slot reminder opens the right event');
@@ -213,6 +214,53 @@ try {
   check(await L.until(`return !!document.querySelector('#ikReminders input:checked:enabled')`), 'per-band bell switch is on by default');
   await L.click('[data-ntkind=reminders]');
   check(await L.until(`return (await (await fetch('/api/push')).json()).kinds.includes('reminders')`), 'Lars enables reminders on this device');
+
+  // E13: a date ask answers from the notification itself, Kan or Kan niet,
+  // with this device's own session; Misschien and the rest stay in the day sheet.
+  const day2 = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
+  await L.go('/liedjes');
+  await L.ev(`window.__notes.length=0`);
+  // Datumvragen standaard aan (leader 22 Dec): the new date itself asks; a Herinner the same day adds nothing.
+  const ev2 = (await call(J, 'POST', '/api/planner/events', { day: day2, part: 'avond', kind: 'repetitie', start: '20:00' })).j;
+  const local = await L.until(`return window.__notes.find(n=>n.path?.includes('event=${ev2.id}'))`, 8000);
+  check(local?.actions?.map(a => a.title).join('|') === 'Kan|Kan niet' && /\/api\/b\/[a-z0-9-]+\/planner\/availability$/.test(local?.answer?.api || ''), 'a new date asks at once: the open tab\'s notification carries Kan and Kan niet', local);
+  check((await call(J, 'POST', '/api/reminders', { day: day2, part: 'avond', event: ev2.id })).j?.already === true, 'Herinner the same day sends nothing twice');
+  await sleep(600);
+  check((await notes(L)).filter(n => n.path?.includes('event=' + ev2.id)).length === 1, 'one notification for the new date', await notes(L));
+  const ask2 = (await reminders()).find(n => n.event === ev2.id);
+  check(ask2?.alert?.kind === 'datum' && ask2?.alert?.answer?.actions?.map(a => a.action).join('|') === 'kan|niet' && ask2.alert.answer.day === day2, 'the push alert carries the two answers for that date', ask2?.alert);
+  // The pushed message, delivered to the service worker as the push service would.
+  const regs = [];
+  const onReg = m => { if (m.method === 'ServiceWorker.workerRegistrationUpdated' && m.sessionId === L.sessionId) regs.push(...m.params.registrations) };
+  listeners.add(onReg);
+  await L.send('ServiceWorker.enable');
+  for (let i = 0; i < 20 && !regs.some(r => !r.isDeleted); i++) await sleep(150);
+  listeners.delete(onReg);
+  const reg = regs.find(r => !r.isDeleted && r.scopeURL.startsWith(BASE));
+  const { targetInfos } = await browserSend('Target.getTargets');
+  const swT = targetInfos.find(t => t.type === 'service_worker' && t.url.startsWith(BASE) && t.browserContextId === L.ctx);
+  check(!!reg && !!swT, 'the app\'s service worker is running on Lars\'s device', { reg, swT });
+  if (reg && swT && ask2?.alert) {
+    const sw = (await browserSend('Target.attachToTarget', { targetId: swT.targetId, flatten: true })).sessionId;
+    const swEv = async expr => { const r = await sessionSend(sw, 'Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value };
+    const tag = JSON.stringify(ask2.alert.tag);
+    await swEv(`for(const n of await self.registration.getNotifications())n.close()`);
+    await L.send('ServiceWorker.deliverPushMessage', { origin: new URL(BASE).origin, registrationId: reg.registrationId, data: JSON.stringify(ask2.alert) });
+    let shown = null;
+    for (let i = 0; i < 30 && !shown; i++) { shown = await swEv(`const n=(await self.registration.getNotifications({tag:${tag}}))[0];return n?{title:n.title,body:n.body,actions:n.actions.map(a=>a.action+':'+a.title)}:null`); if (!shown) await sleep(200) }
+    check(shown?.actions?.join('|') === 'kan:Kan|niet:Kan niet' && shown.title === ask2.alert.title, 'the pushed notification shows Kan and Kan niet', shown);
+    // The Kan button (the click handler's own function; no browser lets a test press a notification button).
+    const how = await swEv(`const n=(await self.registration.getNotifications({tag:${tag}}))[0];return n?await answerFromNotice(n,'kan'):'none'`);
+    const larsAns = () => sql(`SELECT coalesce((SELECT answer FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day='${day2}' AND a.part='avond' AND a.answered_by IS NULL),'')`);
+    check(how === 'answered' && larsAns() === 'kan', 'Kan in the notification: Lars can, his own answer, without opening a page', [how, larsAns()]);
+    const after = await swEv(`const n=(await self.registration.getNotifications({tag:${tag}}))[0];return n?{body:n.body,actions:n.actions.map(a=>a.title)}:null`);
+    check(/^Genoteerd: je kan op /.test(after?.body || '') && after.actions.join('|') === 'Toch anders', 'the notification then says what it noted, with Toch anders', after);
+    check(!(await reminders()).some(n => n.event === ev2.id), 'the answer clears the ask from the bell');
+    // Signed out on this device, the button cannot answer: the day opens instead.
+    const how2 = await swEv(`const d={path:'/planner/${day2.slice(0, 7)}?event=${ev2.id}',answer:{api:'/api/b/nobody-here/planner/availability',day:'${day2}',part:'avond',done:{},other:''}};return await answerFromNotice({title:'x',tag:'t',data:d},'niet')`);
+    check(how2 === 'opened' && larsAns() === 'kan', 'when the answer cannot be given, the day opens and nothing changes', [how2, larsAns()]);
+    await L.go('/liedjes');
+  }
   const prop = (await call(J, 'POST', '/api/convs', { kind: 'add', title: 'Wolken boven zee' })).j;
   await J.size(1440, 960);
   await J.go('/overleg/onderwerpen?onderwerp=' + prop.id);
