@@ -20,10 +20,8 @@ func (s *server) adminUpdate(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "invalid update request")
 			return
 		}
-		// Taking the decision is a security change: confirm it is you.
-		if request.Action == "claim" && !s.fresh(w, r) {
-			return
-		}
+		// Taking the decision (claim) needs a fresh sign-in: adminOnly
+		// asks for one on every admin route (FreshStrict).
 	} else {
 		request.Action = "status"
 	}
