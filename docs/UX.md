@@ -87,10 +87,21 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Agenda, Setlijsten, Podium |
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Agenda → Geweest and Opnames |
 
+**The status works itself out** (band leader's decision, 22 Dec 2026, P0-24;
+DESIGN §4d). Nobody has to keep it up to date: a song is *Klaar* once the
+band played it at a gig (the Gespeeld log, or a confirmed gig whose set held
+it), *Instuderen* while it is on a set and not yet played, *Uitzoeken*
+otherwise; *Suggestie* is a proposal and *Niet meer* the band's decision, and
+both stay. Anyone may still pick a status on the chip: it holds and shows as
+manual (a small pen, *Met de hand gezet door {naam}, {dag}* in the menu)
+until the facts agree or the band plays the song at a gig after the choice;
+*Weer vanzelf laten gaan* hands it back. A status nobody maintains is never
+shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
+
 **Measured by.**
 
 - **1.1 Kiezen** · `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-  `drummer-status`, `lid-loop-next`, `new-loop`
+  `drummer-status`, `lid-loop-next`, `new-loop`, `lid-status-why`
 - **1.2 Uitzoeken** · `lid-addsong`, `lid-cover-zoeken`, `lid-import-chordlist`, `lid-editsong`,
   `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
   `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`,
@@ -5619,7 +5630,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
 | `chat` | Wie schreef me | lid, invaller, aanhang, Privé without a band | Who wrote to me? | Binnenkort while unread, Nu when you are @named | card, row | hide | 1 → the channel or conversation | 3 | built |
-| `loop` | Muziek maken | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ao) |
+| `loop` | Muziek maken (moved to Band → Overzicht on 22 Dec 2026, §4ao; no longer on Vandaag) | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ao) |
 | `takes` | Nieuw om te horen | aanhang | Is there anything new to hear? | Rustig | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what is left? | Binnenkort on the day after a session | card, row | hide | 1 → each task | 3 | built |
@@ -7045,7 +7056,21 @@ last, and there the gone page says so.
 Setlijsten* is 1 tap, at 390 and at 1440. The page is above the fold at
 both widths.
 
-## 4ao. Muziek maken on Vandaag: the band's loop as a line (U96, built 20 Dec 2026)
+## 4ao. Muziek maken: the band's loop as a line (U96, built 20 Dec 2026; on Band → Overzicht since 22 Dec 2026)
+
+**Moved to Band → Overzicht (band leader's decision, 22 Dec 2026, P0-24).**
+Where the band's songs stand is the band's state, not something that waits
+for a member each day, so the tile left Vandaag. It sits on Band → Overzicht
+(`/band`, `GET /api/band/overzicht` → `loop`) right under *Klaar voor
+{dag}?*, full width at 390 and 1440, for lids and invallers, with the same
+line, stations and *Jouw volgende stap* (picked from everything it knows;
+nothing on the band page points at it twice). It shows the band of the page,
+so it has no band switcher there. On Vandaag, what waits for the member keeps
+its own widgets (Beslissen, Te doen, Leren voor, Oefen vandaag, Gemist), and a
+newcomer without roles sees *Zo staat de band ervoor* again. The leerlijst no
+longer carries *Jouw stap op het Spoor*. The statuses the line counts work
+themselves out (DESIGN §4d). What follows describes the tile as it was built;
+where it says Vandaag, read Band → Overzicht.
 
 The song loop of domain 1 (Kiezen, Uitzoeken, Oefenen, Klaar, Spelen,
 Terugluisteren) as one tile on Vandaag, so that a member sees where the

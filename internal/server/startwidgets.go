@@ -59,7 +59,6 @@ var startCatalogue = []startDecl{
 	{ID: "todo", Base: 3, Sizes: []string{"wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "chat", Base: 3, Sizes: []string{"card", "row"}, Fill: "quote", Hideable: true, Empty: "hide"},
 	{ID: "practise", Base: 3, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
-	{ID: "loop", Base: 4, Sizes: []string{"wide"}, Fill: "track", Hideable: true, Empty: "hide"},
 	{ID: "takes", Base: 4, Sizes: []string{"card", "wide"}, Hideable: true, Empty: "hide"},
 	{ID: "afscheid", Base: 4, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "missed", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
@@ -390,49 +389,9 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if f.jubilee != nil {
 		add("jubilee", uCalm, 0, f.jubilee)
 	}
-	// Muziek maken (startloop.go): one tile, the tab's band first, the other
-	// bands with activity behind its band switcher. Its call-out skips what a
-	// widget on the page already shows; Wacht op je while a band's call-out is
-	// an undated action for you, else Rustig (dated things have their own
-	// widgets: never Nu or Binnenkort). It replaces Zo staat de band ervoor.
-	present := map[string]bool{}
-	for _, w := range ws {
-		present[w.ID] = true
-	}
-	loops := keepLoops(out.Loops, f.tab, len(f.full))
-	// An invaller's Oefenen station is her leerlijst: while that is her step,
-	// one tile shows it, the leerlijst carrying the Spoor's step (UX §4ao).
-	if learn >= 0 && len(loops) > 0 && oefenenStep(loops[0], f.tab, out.Learn) {
-		l := *out.Learn
-		l.Spoor = "Oefenen"
-		ws[learn].Data = &l
-		loops = loops[1:]
-	}
-	if len(loops) > 0 {
-		u, yours, week := uCalm, false, false
-		for _, l := range loops {
-			l.Next = pickLoop(l.cands, present)
-			l.Multi = len(loops) > 1
-			if l.Next != nil && l.Next.Waits {
-				u, yours = uWaits, true
-			}
-			// A newcomer's line explains how the band works: with Begin hier it is
-			// what Akkoord asks of a newcomer this week, right under it.
-			if l.Slug == f.tab && l.Mode == "explain" {
-				yours, week = true, true
-			}
-			if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
-				l.Calm = loopAllDone(l)
-			}
-			if l.Slug == f.tab && l.Mode != "ghost" {
-				out.BandState = nil
-			}
-		}
-		first := loops[0]
-		first.Alts = loops[1:]
-		i := add("loop", u, 99, first)
-		ws[i].Mine, ws[i].week = yours, week
-	}
+	// Muziek maken (startloop.go) is not on Vandaag: the band's loop is the
+	// band's state, so it lives on Band → Overzicht (bandoverzicht.go). What
+	// waits for the member has its own widgets here (Te doen, Stemmen, Oefenen).
 	return arrange(ws, f.prefs)
 }
 
@@ -479,20 +438,6 @@ func inAppointment(next []store.MyEvent, now time.Time) bool {
 		}
 		if !now.Before(at.Add(-apptBefore)) && now.Before(at.Add(apptLength)) {
 			return true
-		}
-	}
-	return false
-}
-
-// oefenenStep: the tab band's line is an invaller's whose current step (the
-// first station that holds something of hers) is Oefenen, her leerlijst.
-func oefenenStep(l *startLoop, tab string, learn *startLearn) bool {
-	if l.Slug != tab || l.Mode != "invaller" || learn == nil || learn.Slug != l.Slug {
-		return false
-	}
-	for _, s := range l.Steps {
-		if s.Mine {
-			return s.ID == stepOefenen
 		}
 	}
 	return false

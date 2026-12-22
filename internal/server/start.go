@@ -366,10 +366,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			} else if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 				o.Missed = append(o.Missed, startMissed{b.Slug, b.Name, len(c.Items)})
 			}
-			s.startLoop(rc, b, o, now, b.Slug == tab, o.proposals)
 			if b.Slug == tab && len(c.Items) > 0 {
-				// Gemist owns the new recording. Keep the listening history
-				// in Muziek maken, but don't suggest the very same take again.
+				// Gemist owns the new recording: Begin hier does not suggest the very same take again.
 				shown := map[string]bool{}
 				for _, item := range c.Items {
 					if item.Recording != 0 {
@@ -378,9 +376,6 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				}
 				if o.Begin != nil {
 					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool { return r.Kind == "begin_take" && shown[r.Href] })
-				}
-				for _, l := range o.Loops {
-					l.cands = slices.DeleteFunc(l.cands, func(r loopNext) bool { return r.Step == stepTerug && shown[r.Href] })
 				}
 			}
 		}})
@@ -1058,38 +1053,12 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			add(t)
 		}
 	}
-	var threads []struct {
-		ID       int64  `json:"id"`
-		Kind     string `json:"kind"`
-		Title    string `json:"title"`
-		Song     int64  `json:"song"`
-		Link     string `json:"link"`
-		Closed   int64  `json:"closed_at"`
-		Outcome  string `json:"outcome"`
-		Result   string `json:"result"`
-		Decision *struct {
-			State string `json:"state"`
-		} `json:"decision"`
-		Votes []struct {
-			Member int64 `json:"member"`
-		} `json:"votes"`
-	}
+	var threads []startThread
 	if s.sub(r, b.Slug, "/api/threads", &threads) == http.StatusOK {
 		for _, t := range threads {
-			open := false
-			switch {
-			case t.Decision != nil:
-				open = t.Decision.State == "pending"
-			case t.Kind == "topic", t.Closed != 0:
-			default:
-				open = t.Result != "aangenomen" && t.Result != "verworpen"
-			}
-			voted := false
-			for _, v := range t.Votes {
-				voted = voted || v.Member == b.Member
-			}
-			if open && (t.Kind == store.KindAdd || t.Kind == store.KindDrop) {
-				out.proposals = append(out.proposals, loopProposal{ID: t.ID, Kind: t.Kind, Title: t.Title, Song: t.Song, Voted: voted})
+			open, voted := t.open(), t.voted(b.Member)
+			if p, ok := t.proposal(b.Member); ok {
+				out.proposals = append(out.proposals, p)
 			}
 			if open && !voted {
 				row := startTodo{Kind: "vote", Icon: "check", Title: "Stem: " + t.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", t.ID)}
@@ -1112,6 +1081,51 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
+}
+
+// startThread: a thread as GET /api/threads gives it.
+type startThread struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Song     int64  `json:"song"`
+	Link     string `json:"link"`
+	Closed   int64  `json:"closed_at"`
+	Outcome  string `json:"outcome"`
+	Result   string `json:"result"`
+	Decision *struct {
+		State string `json:"state"`
+	} `json:"decision"`
+	Votes []struct {
+		Member int64 `json:"member"`
+	} `json:"votes"`
+}
+
+func (t startThread) open() bool {
+	switch {
+	case t.Decision != nil:
+		return t.Decision.State == "pending"
+	case t.Kind == "topic", t.Closed != 0:
+		return false
+	}
+	return t.Result != "aangenomen" && t.Result != "verworpen"
+}
+
+func (t startThread) voted(member int64) bool {
+	for _, v := range t.Votes {
+		if v.Member == member {
+			return true
+		}
+	}
+	return false
+}
+
+// proposal: an open proposal to add or drop a song, for the loop.
+func (t startThread) proposal(member int64) (loopProposal, bool) {
+	if !t.open() || t.Kind != store.KindAdd && t.Kind != store.KindDrop {
+		return loopProposal{}, false
+	}
+	return loopProposal{ID: t.ID, Kind: t.Kind, Title: t.Title, Song: t.Song, Voted: t.voted(member)}, true
 }
 
 // startChan: a band channel as GET /api/convs?kind=channel gives it.

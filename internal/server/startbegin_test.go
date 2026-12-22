@@ -194,9 +194,9 @@ func TestStartBegin(t *testing.T) {
 	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
-	// The band has a song: Muziek maken says how the band stands (U96b), no Zo staat de band ervoor beside it.
-	if v.BandState != nil || !strings.Contains(raw, `"id":"loop"`) {
-		t.Fatalf("newcomer: the loop replaces Zo staat de band ervoor = %s", raw)
+	// Muziek maken is on Band → Overzicht (P0-24): Zo staat de band ervoor tells a newcomer without roles how the band stands.
+	if v.BandState == nil || strings.Contains(raw, `"id":"loop"`) {
+		t.Fatalf("newcomer: Zo staat de band ervoor, no loop on Vandaag = %s", raw)
 	}
 	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "" {
 		t.Fatalf("someone joined: the founder's rows are done, got %s", beginOf(t, v))

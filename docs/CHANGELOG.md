@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Derived song status (DESIGN §4d): migration 0207 `song_status_derived` (provisional number) adds
+  `songs.status_manual` and `status_manual_by`; existing songs on Oefenen or Klaar start as manual.
+  `GET /api/songs` and `GET /api/songs/{id}` sync the band's statuses on read and carry `status_from`;
+  `PATCH /api/songs/{id} {status: "auto"}` hands a status back. `GET /api/band/overzicht` carries
+  `loop` (Muziek maken); the `loop` widget left `GET /api/me/start` (Vandaag).
+
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

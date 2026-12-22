@@ -1,0 +1,56 @@
+import { t, locale } from './i18n.ts';
+// Where a song's status comes from (DESIGN §4d, *Derived status*; the
+// server's store/songstatus.go). Klaar once the band played it at a gig,
+// Instuderen while it is on a set, Uitzoeken otherwise; a member's choice on
+// the status chip overrides that and shows as manual, until the facts agree
+// or the band plays it at a gig after the choice. Pure: the status menus in
+// songs.ts add these lines, the test pins the words.
+
+/** status_from as GET /api/songs gives it (absent on Suggestie and Niet meer). */
+export interface StatusFrom {
+  kind: 'gig' | 'set' | 'none' | 'manual';
+  day?: string;
+  event?: number;
+  by?: string;
+  at?: number; // unix ms
+  auto?: string; // with manual: what Automatisch would give
+  from?: 'gig' | 'set' | 'none';
+  from_day?: string;
+}
+
+const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+
+/** The fact in a few words: "gespeeld op za 10 okt", "op de set van wo 30 dec", "nog op geen set en niet gespeeld". */
+export function whyWords(kind?: string, d?: string): string {
+  if (kind === 'gig' && d) return t('songStatus.whyGig', { day: day(d) });
+  if (kind === 'set' && d) return t('songStatus.whySet', { day: day(d) });
+  return t('songStatus.whyNone');
+}
+
+/** One line under the status choices: where this status comes from. */
+export function statusLine(f: StatusFrom | undefined): string {
+  if (!f) return '';
+  if (f.kind === 'manual') {
+    const when = f.at ? new Date(f.at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }).replace(/\./g, '') : '';
+    return f.by ? t('songStatus.manualBy', { name: f.by, day: when }) : t('songStatus.manual', { day: when });
+  }
+  return t('songStatus.derived', { why: whyWords(f.kind, f.day) });
+}
+
+/** With a manual status: what Automatisch would give ("Wordt Klaar: gespeeld op za 10 okt"). */
+export function autoHint(f: StatusFrom, name: (s: string) => string): string {
+  return t('songStatus.autoHint', { status: name(f.auto ?? 'uitzoeken'), why: whyWords(f.from, f.from_day) });
+}
+
+export const isManual = (f?: StatusFrom) => f?.kind === 'manual';
+
+/** The menu lines after the status choices: where it comes from, and, when
+ *  set by hand, the way back to automatic. run: hand the status back. */
+export function statusExtras(f: StatusFrom | undefined, name: (s: string) => string, run: () => void): { label: string; icon: string; hint?: string; run?: () => void; action?: string }[] {
+  if (!f) return [];
+  const out: { label: string; icon: string; hint?: string; run?: () => void; action?: string }[] = [
+    { label: statusLine(f), icon: isManual(f) ? 'pencil' : 'auto', hint: isManual(f) ? t('songStatus.until') : t('songStatus.rule') },
+  ];
+  if (isManual(f)) out.push({ label: t('songStatus.auto'), icon: 'auto', hint: autoHint(f, name), run, action: 'status-auto' });
+  return out;
+}

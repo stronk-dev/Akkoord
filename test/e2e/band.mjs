@@ -672,19 +672,25 @@ try {
   const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
   check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
   check(await B.ev(`return !document.getElementById('bSum')&&document.querySelectorAll('#bReady').length===1&&!!document.querySelector('#bReadyTop>#bReady')`), 'overzicht: readiness has one home, the tile first under the head (no second line in the Kop)');
-  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  // Muziek maken moved here from Vandaag (P0-24): the band's song loop, right after Klaar voor.
+  check(await B.until(`const l=document.getElementById('wLoop');return !!l&&l.dataset.mode==='full'&&l.querySelectorAll('.lpst').length===6&&[...l.querySelectorAll('.lpchip')].some(c=>c.textContent.includes('Lantaarn'))&&!/laatste bus|licht dat blijft/.test(l.textContent)`), 'overzicht: Muziek maken, the band\'s loop with its songs (never song text)');
+  check(await B.ev(`const k=document.getElementById('bReadyTop').getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return l.top>=k.bottom-1&&l.right<=innerWidth+1`), 'overzicht: Muziek maken under Klaar voor');
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'wLoop,bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Muziek maken, Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
   check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
   check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
   if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }
   await B.size(390, 844); await sleep(300);
   check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect();return r.top>=0&&r.top<innerHeight-120&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'overzicht, phone: Klaar voor is on screen without scrolling and nothing runs sideways', await B.ev(`return Math.round(document.getElementById('bReady').getBoundingClientRect().top)`));
   check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect(),l=document.getElementById('bSecs').getBoundingClientRect();return r.bottom<=l.top+1`), 'overzicht, phone: the tile sits above the section rows (U99b)');
+  check(await B.ev(`const t=document.getElementById('wLoop'),r=t.getBoundingClientRect(),d=[...t.querySelectorAll('.lpdot')].map(x=>x.getBoundingClientRect());return r.width>0&&r.right<=innerWidth+1&&t.scrollWidth<=t.clientWidth+1&&d.every((x,i)=>!i||x.top>d[i-1].top+10)`), 'overzicht, phone: Muziek maken fits, its stations run down');
+  if (process.env.E2E_SHOTS) { await B.ev(`document.getElementById('wLoop').scrollIntoView({block:'start'})`); await sleep(200); await B.shot(process.env.E2E_SHOTS + '/band-overzicht-loop-390.png'); await B.ev(`for(let a=document.getElementById('bReady');a;a=a.parentElement)a.scrollTop=0;scrollTo(0,0)`) }
   if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-390.png');
   await B.click('#bReady a.tmain');
   check(await B.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plev[data-ev="${gev.id}"]')`), 'overzicht: one tap opens the gig\'s day in the Planner', await B.ev(`return location.pathname+location.search`));
   await B.size(1280, 900);
   // The invaller's start page carries the same readiness on Straks (the gig is this week).
   const st = await api('GET', '/api/me/start');
+  check(!st.j?.widgets?.some(w => w.id === 'loop'), 'start page: no Muziek maken on Vandaag (it is on Band → Overzicht)');
   check(!!st.j?.widgets?.find(w => w.id === 'straks')?.data?.ready, 'start page: Straks carries the readiness of this week\'s gig');
   // Straks only points to the tile: one line, no figures of its own (U99b).
   await B.size(390, 844); await B.go('/vandaag');

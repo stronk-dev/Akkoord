@@ -2491,7 +2491,7 @@
   "songs.mineBackTip": "Zurück zur Tonart der Band",
   "songs.applyBand": "Für die Band übernehmen…",
   "songs.applyBandTip": "Prüfe zuerst die markierten Akkorde. Dann entscheidest du, ob die neue Tonart für die ganze Band gilt.",
-  "songs.stateTip": "Status: Wie weit ist die Band mit diesem Song? Vorschlag (eine Idee), dann Ausarbeiten (Form und Rollen), Einstudieren (die Form steht) und Fertig. Alle sehen es in der Liste.",
+  "songs.stateTip": "Status: Wie weit ist die Band mit diesem Song? Vorschlag, Ausarbeiten, Einstudieren und Fertig. Akkoord setzt ihn selbst: Einstudieren, sobald er auf einer Setlist steht, Fertig, sobald ihr ihn bei einem Auftritt gespielt habt. Wählst du selbst, bleibt deine Wahl.",
   "songs.stripTip": "Leiste mit allen Griffen dieses Songs zeigen oder ausblenden (nur auf diesem Gerät)",
   "sheetUI.peopleHere": "Jetzt in Akkoord",
   "sheetUI.install": "Öffne die App über deinen Startbildschirm.",
@@ -12767,5 +12767,17 @@
   "personal.refusedBy": "{name} hat abgelehnt.",
   "personal.joinPage": "Persönliche Einladung für {name}: Du bist sofort dabei.",
   "personal.trialSees": "Mit diesem Link ist die Aushilfe sofort dabei und sieht auch eure Songtexte, Setlisten, Termine und Bandaufnahmen. Ihr könnt 24 Stunden lang noch ablehnen; der Zugang bleibt, bis ihr ihn unter Band → Mitglieder ändert.",
-  "personal.trialCare": "Der Link ist nur für {name}: Er funktioniert einmal, 7 Tage lang. Teile ihn privat."
+  "personal.trialCare": "Der Link ist nur für {name}: Er funktioniert einmal, 7 Tage lang. Teile ihn privat.",
+  "songStatus.whyGig": "am {day} bei einem Auftritt gespielt",
+  "songStatus.whySet": "auf der Setlist für {day}",
+  "songStatus.whyNone": "noch auf keiner Setlist und nicht gespielt",
+  "songStatus.derived": "Automatisch: {why}",
+  "songStatus.manualBy": "Von Hand gesetzt von {name}, {day}",
+  "songStatus.manual": "Von Hand gesetzt, {day}",
+  "songStatus.until": "Gilt, bis ihr es wieder bei einem Auftritt spielt.",
+  "songStatus.rule": "Fertig, sobald ihr es bei einem Auftritt gespielt habt, Einstudieren, solange es auf einer Setlist steht.",
+  "songStatus.auto": "Wieder automatisch",
+  "songStatus.autoHint": "Wird {status}: {why}",
+  "songStatus.manualMark": "von Hand gesetzt",
+  "songStatus.autoDone": "Status ist wieder automatisch: {status}."
 }

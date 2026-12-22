@@ -2506,7 +2506,7 @@
   "songs.mineBackTip": "Revenir à la tonalité du groupe",
   "songs.applyBand": "Appliquer pour le groupe…",
   "songs.applyBandTip": "Vérifie d’abord les accords surlignés. Ensuite, choisis si la nouvelle tonalité s’applique à tout le groupe.",
-  "songs.stateTip": "Tout le groupe voit le statut du morceau. Après Suggestion, passe à Arrangement pour définir la structure et les rôles, puis à Apprentissage pour répéter ensemble. Choisis Prêt quand vous pouvez le jouer sur scène.",
+  "songs.stateTip": "Tout le groupe voit le statut du morceau : Suggestion, Arrangement, Apprentissage, Prêt. Akkoord le règle tout seul : Apprentissage dès qu’il est dans une setlist, Prêt dès que vous l’avez joué en concert. Si tu le choisis toi-même, ton choix reste.",
   "songs.stripTip": "Afficher ou masquer la barre avec tous les doigtés de ce morceau (seulement sur cet appareil)",
   "sheetUI.peopleHere": "En ligne sur Akkoord",
   "sheetUI.install": "Ouvre l’application depuis ton écran d’accueil.",
@@ -12836,5 +12836,17 @@
   "personal.refusedBy": "{name} a refusé.",
   "personal.joinPage": "Invitation personnelle pour {name} : tu entres tout de suite.",
   "personal.trialSees": "Avec ce lien, le remplaçant entre tout de suite et voit aussi vos paroles, setlists, agenda et enregistrements du groupe. Vous pouvez encore refuser pendant 24 heures ; cet accès reste jusqu’à ce que vous le changiez dans Groupe → Membres.",
-  "personal.trialCare": "Le lien est seulement pour {name} : il fonctionne une fois, pendant 7 jours. Partage-le en privé."
+  "personal.trialCare": "Le lien est seulement pour {name} : il fonctionne une fois, pendant 7 jours. Partage-le en privé.",
+  "songStatus.whyGig": "joué en concert le {day}",
+  "songStatus.whySet": "dans la setlist du {day}",
+  "songStatus.whyNone": "pas encore dans une setlist ni joué",
+  "songStatus.derived": "Automatique : {why}",
+  "songStatus.manualBy": "Choisi à la main par {name}, le {day}",
+  "songStatus.manual": "Choisi à la main, le {day}",
+  "songStatus.until": "Valable jusqu’à ce que vous le jouiez à nouveau en concert.",
+  "songStatus.rule": "Prêt dès que vous l’avez joué en concert, Apprentissage tant qu’il est dans une setlist.",
+  "songStatus.auto": "Revenir à l’automatique",
+  "songStatus.autoHint": "Devient {status} : {why}",
+  "songStatus.manualMark": "choisi à la main",
+  "songStatus.autoDone": "Le statut redevient automatique : {status}."
 }

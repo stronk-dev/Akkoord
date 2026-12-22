@@ -2479,7 +2479,7 @@
   "songs.mineBackTip": "Back to the band's key",
   "songs.applyBand": "Change the band’s key…",
   "songs.applyBandTip": "Preview the changes first. Check the highlighted chords before applying the new key to the whole band.",
-  "songs.stateTip": "Everyone in the band can see the song’s status. Start with Suggestion, then use Arranging to work out the structure and parts, Learning once the arrangement is set, and Ready when you can perform it.",
+  "songs.stateTip": "Everyone in the band can see the song’s status: Suggestion, Arranging, Learning, Ready. Akkoord sets it by itself: Learning once it is on a set, Ready once you played it at a gig. Pick one yourself and your choice stays.",
   "songs.stripTip": "Show or hide the chord shapes for this song on this device",
   "sheetUI.peopleHere": "In Akkoord now",
   "sheetUI.install": "Open the app from your home screen.",
@@ -12767,5 +12767,17 @@
   "personal.refusedBy": "{name} refused.",
   "personal.joinPage": "A personal invite for {name}: you are in at once.",
   "personal.trialSees": "With this link the stand-in is in at once and also sees your lyrics, setlists, calendar and band recordings. You can still refuse for 24 hours; the access stays until you change it under Band → Members.",
-  "personal.trialCare": "The link is only for {name}: it works once, for 7 days. Share it privately."
+  "personal.trialCare": "The link is only for {name}: it works once, for 7 days. Share it privately.",
+  "songStatus.whyGig": "played at a gig on {day}",
+  "songStatus.whySet": "on the set for {day}",
+  "songStatus.whyNone": "not on a set or played yet",
+  "songStatus.derived": "Automatic: {why}",
+  "songStatus.manualBy": "Set by hand by {name}, {day}",
+  "songStatus.manual": "Set by hand, {day}",
+  "songStatus.until": "Holds until you play it at a gig again.",
+  "songStatus.rule": "Ready once you played it at a gig, Learning while it is on a set.",
+  "songStatus.auto": "Back to automatic",
+  "songStatus.autoHint": "Becomes {status}: {why}",
+  "songStatus.manualMark": "set by hand",
+  "songStatus.autoDone": "Status is automatic again: {status}."
 }

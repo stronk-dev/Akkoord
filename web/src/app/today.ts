@@ -22,7 +22,6 @@ import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyLink, type Readiness } from './bandoverzicht.ts';
-import { spoor, type Loop } from './spoor.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -215,8 +214,6 @@ function quickTrim(root: ParentNode = document) {
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
   const badge = UWORD()[w.u] || undefined, d = w.data ?? {};
-  // Muziek maken (spoor.ts): one tile, the other bands behind its band switcher.
-  if (w.id === 'loop') return spoor(d as Loop, { badge, attrs });
   const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs: [attrs, t.attrs].filter(Boolean).join(' ') });
   const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
     list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');

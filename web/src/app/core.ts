@@ -862,6 +862,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
       m.classList.add('smenu');
       const statuses = opts.statuses;
       btns(m).forEach(b => {
+        if (+b.dataset.ci! >= statuses.length) return; // a line after the choices (Weer vanzelf)
         b.dataset.status = statuses[+b.dataset.ci!];
         b.setAttribute('role', 'menuitemradio');
         b.setAttribute('aria-checked', String(b.classList.contains('on')));

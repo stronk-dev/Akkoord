@@ -1,0 +1,230 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// Derived song status (DESIGN §4d, *Derived status*). A band need not keep
+// Akkoord up to date to play: the status of a song in the loop works itself
+// out from what the band did.
+//
+//   - Klaar once the band played it at a gig: a gig in the Gespeeld log
+//     (played.kind = optreden), or a confirmed gig in the past whose setlist
+//     holds the song and that has no log entry of its own (an entry, when
+//     there is one, says what was played).
+//   - Instuderen (code oefenen) while it is on a set and not played at a gig:
+//     the setlist of a date to come (not cancelled), or of a rehearsal that
+//     already took place.
+//   - Uitzoeken otherwise.
+//
+// Suggestie (an open proposal) and Niet meer (the band stopped) are decisions,
+// never derived, and derivation leaves them alone.
+//
+// A member's choice on the status chip overrides that and shows as manual
+// (songs.status_manual, _by). A manual status ends by itself when the facts
+// agree with it, or when the band plays the song at a gig after the choice:
+// so a manual status nobody maintains never stays shown against what
+// happened since.
+
+// StatusWhy says where a song's status comes from, for the status chip.
+type StatusWhy struct {
+	// Kind: gig (played at a gig on Day), set (on the set of Event on Day),
+	// manual (picked by By at At), none (nothing yet: Uitzoeken).
+	Kind  string `json:"kind"`
+	Day   string `json:"day,omitempty"`
+	Event int64  `json:"event,omitempty"`
+	By    string `json:"by,omitempty"`
+	At    int64  `json:"at,omitempty"` // unix ms
+	// Auto: the status the facts give (with Kind manual: what Automatisch would give).
+	Auto string `json:"auto,omitempty"`
+	// From: the fact behind Auto when the status is manual (gig, set or none).
+	From      string `json:"from,omitempty"`
+	FromDay   string `json:"from_day,omitempty"`
+	FromEvent int64  `json:"from_event,omitempty"`
+}
+
+// derivable: the statuses derivation moves a song between.
+func derivable(status string) bool {
+	return status == "uitzoeken" || status == "oefenen" || status == "klaar"
+}
+
+type songFact struct {
+	gigDay, setDay string
+	setEvent       int64
+	gigEvent       int64
+}
+
+// statusFacts reads, per band song (versions folded onto their song), the
+// last gig it was played at and the set it is on.
+func statusFacts(ctx context.Context, q queryer, ws int64, today string) (map[int64]*songFact, error) {
+	facts := map[int64]*songFact{}
+	of := func(id int64) *songFact {
+		f := facts[id]
+		if f == nil {
+			f = &songFact{}
+			facts[id] = f
+		}
+		return f
+	}
+	// The band row of a song or one of its versions.
+	const row = `(SELECT coalesce(v.version_of, v.id) FROM songs v WHERE v.id = %s AND v.workspace_id = ?)`
+	// Played at a gig: the Gespeeld log, then confirmed past gigs without an entry.
+	rows, err := q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "ps.song_id")+` AS song, max(p.day), coalesce(max(p.event_id), 0)
+		FROM played p JOIN played_songs ps ON ps.played_id = p.id
+		WHERE p.workspace_id = ? AND p.kind = 'optreden' AND ps.song_id > 0 AND p.day <= ?
+		GROUP BY song`, ws, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id sql.NullInt64
+		var day string
+		var ev int64
+		if err := rows.Scan(&id, &day, &ev); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if id.Valid {
+			if f := of(id.Int64); day > f.gigDay {
+				f.gigDay, f.gigEvent = day, ev
+			}
+		}
+	}
+	rows.Close()
+	// Sets: a gig in the past (no log entry) counts as played; a date to come,
+	// or a rehearsal that took place, puts the song on Instuderen.
+	rows, err = q.QueryContext(ctx, `SELECT `+fmt.Sprintf(row, "json_extract(i.value, '$.song')")+` AS song, e.id, e.day, e.kind,
+		e.day < ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id) AS played
+		FROM events e JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id, json_each(l.body_json, '$.items') i
+		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND json_extract(i.value, '$.song') > 0
+		  AND (e.day >= ? OR e.kind != 'optreden' OR (e.state = 'bevestigd' AND NOT EXISTS (SELECT 1 FROM played p WHERE p.event_id = e.id)))
+		ORDER BY e.day`, ws, today, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id sql.NullInt64
+		var ev int64
+		var day, kind string
+		var played bool
+		if err := rows.Scan(&id, &ev, &day, &kind, &played); err != nil {
+			return nil, err
+		}
+		if !id.Valid {
+			continue
+		}
+		f := of(id.Int64)
+		switch {
+		case played:
+			if day > f.gigDay {
+				f.gigDay, f.gigEvent = day, ev
+			}
+		case day >= today:
+			// The first date to come names the set.
+			if f.setDay == "" || f.setDay < today || day < f.setDay {
+				f.setDay, f.setEvent = day, ev
+			}
+		case f.setDay == "" || f.setDay < today && day > f.setDay:
+			// A rehearsal that took place, only while no date to come is known.
+			f.setDay, f.setEvent = day, ev
+		}
+	}
+	return facts, rows.Err()
+}
+
+// derive: the status the facts give, and why.
+func derive(f *songFact) (string, StatusWhy) {
+	switch {
+	case f != nil && f.gigDay != "":
+		return "klaar", StatusWhy{Kind: "gig", Day: f.gigDay, Event: f.gigEvent}
+	case f != nil && f.setDay != "":
+		return "oefenen", StatusWhy{Kind: "set", Day: f.setDay, Event: f.setEvent}
+	}
+	return "uitzoeken", StatusWhy{Kind: "none"}
+}
+
+// SyncSongStatus brings the band's derived statuses up to date (on read, like
+// the Gespeeld log: there is no background job) and returns why each song in
+// the loop has its status. today is the band's date (YYYY-MM-DD).
+func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map[int64]StatusWhy, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	facts, err := statusFacts(ctx, tx, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT s.id, s.status, coalesce(s.status_manual, 0), coalesce(m.display_name, '')
+		FROM songs s LEFT JOIN members m ON m.id = s.status_manual_by
+		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL AND s.status IN ('uitzoeken', 'oefenen', 'klaar')`, ws)
+	if err != nil {
+		return nil, err
+	}
+	type song struct {
+		id     int64
+		status string
+		manual int64
+		by     string
+	}
+	var songs []song
+	for rows.Next() {
+		var x song
+		if err := rows.Scan(&x.id, &x.status, &x.manual, &x.by); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		songs = append(songs, x)
+	}
+	rows.Close()
+	out := make(map[int64]StatusWhy, len(songs))
+	changed := false
+	for _, x := range songs {
+		f := facts[x.id]
+		auto, why := derive(f)
+		if x.manual != 0 {
+			chosen := time.UnixMilli(x.manual).Format(time.DateOnly)
+			// The facts agree, or a gig after the choice: back to derived.
+			if auto == x.status || f != nil && f.gigDay > chosen {
+				if _, err := tx.ExecContext(ctx, `UPDATE songs SET status = ?, status_manual = NULL, status_manual_by = NULL WHERE id = ?`, auto, x.id); err != nil {
+					return nil, err
+				}
+				changed = true
+				out[x.id] = why
+				continue
+			}
+			out[x.id] = StatusWhy{Kind: "manual", By: x.by, At: x.manual, Auto: auto, From: why.Kind, FromDay: why.Day, FromEvent: why.Event}
+			continue
+		}
+		if auto != x.status {
+			if _, err := tx.ExecContext(ctx, `UPDATE songs SET status = ? WHERE id = ?`, auto, x.id); err != nil {
+				return nil, err
+			}
+			changed = true
+		}
+		out[x.id] = why
+	}
+	if !changed {
+		return out, nil
+	}
+	return out, tx.Commit()
+}
+
+// SetStatusAuto hands a song's status back to derivation (the chip's
+// *Automatisch*). The caller syncs after it.
+func (s *Store) SetStatusAuto(ctx context.Context, ws, id int64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE songs SET status_manual = NULL, status_manual_by = NULL
+		WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
