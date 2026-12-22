@@ -10,6 +10,11 @@ What bands see in the app is not listed here.
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
 
+- Browser test `buiten` checks what a person receives outside the app: link
+  previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
+  lint), notice mails and their unsubscribe headers, brief and lesson links
+  without lyrics, and a public stream in an in-app browser. Known gaps print
+  `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and
