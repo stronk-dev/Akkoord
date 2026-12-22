@@ -527,7 +527,9 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		if c.Version != "" && !version.IsRelease(c.Version) || len(c.Version) > 32 {
 			return nil, ErrUpdateRequest
 		}
-		if u.Request == c.Version {
+		// Asking for what is already offered (or asked) changes nothing:
+		// the offer is there to review, or to retry.
+		if u.Request == c.Version || c.Version != "" && u.Plan != "" && u.Offer.Tag == c.Version {
 			return u.status(ctx, tx, a, now)
 		}
 		u.Request = c.Version

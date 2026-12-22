@@ -354,4 +354,7 @@ func TestUpdateRequestHelperAndAdminNotes(t *testing.T) {
 	if err != nil || len(st.AdminNotes) != 1 || !st.AdminNotes[0].Action || st.AdminNotes[0].Text["en"] != "Backup first." {
 		t.Fatalf("the notes reach Beheer without a commit (the helper knows the image): %+v %v", st, err)
 	}
+	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "request", Version: "v2031.01.02", Rev: st.Rev}}); st.Request != "" {
+		t.Fatalf("asking for the offered version records nothing: %+v", st)
+	}
 }
