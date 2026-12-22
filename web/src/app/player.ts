@@ -510,6 +510,8 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
       + `<div id="spDevs" class="sp-devs" role="group" aria-label="${esc(uiText('spDevices.title'))}"${pickerOpen ? '' : ' hidden'}></div>`;
     box.querySelector<HTMLButtonElement>('[data-a=sp-devs]')!.onclick = () => { if (pickerOpen) closePicker(); else void openPicker(false) };
   };
+  /** Rename the device in the line without touching an open list. */
+  const relabel = () => { const v = box.querySelector<HTMLElement>('[data-sp-via]'); if (v) v.textContent = viaLine('connect', device); else show() };
   const pane = () => box.querySelector<HTMLElement>('#spDevs');
   const closePicker = () => { pickerOpen = false; playAfterPick = false; show() };
   /** List the member's open Spotify apps, live. `auto`: play failed for want of a device. */
@@ -592,7 +594,7 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
         clock.poll((j.position_ms ?? 0) / 1000, !!j.playing, sent);
       }
       if (picked && !keepPick(picked, j)) picked = null; // moved in the Spotify app: follow it
-      if ((j.device ?? '') !== device) { device = j.device ?? ''; if (!pickerOpen) show() }
+      if ((j.device ?? '') !== device) { device = j.device ?? ''; relabel() }
     }
     if (clock.playing) timer = window.setTimeout(poll, 1000);
   };
@@ -603,7 +605,7 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     clock.set(clock.time(), false, 0);
     if (why === 'device') { // none active, or the picked one gone: choose where it plays
       picked = null; device = '';
-      if (playing) void openPicker(true); else show();
+      if (playing) void openPicker(true); else relabel();
     }
     else if (stopsWhole(why)) stop(why);
     else problem({ fatal: false, msg: why === 'quota' ? uiText('uiOpnames.spotifyRemtDezeServerEven') : uiText('uiOpnames.spotifyReageertNuNietProbeer') });

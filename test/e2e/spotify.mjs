@@ -390,7 +390,8 @@ try {
   check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='lap01'&&f.playing&&f.position_ms>=${before}`, 8000), 'while playing, picking Werklaptop moves the song there and it plays on', await fake(A));
   check(await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')?.textContent==='Speelt via Spotify op Werklaptop'&&dkPlay.dataset.on==='true'`, 8000), 'the dock follows the move', await via());
   await A.click('#dkPlay');
-  await A.until(`return dkPlay.dataset.on==='false'`, 6000);
+  await A.until(`return dkPlay.dataset.on==='false'&&!(await (await fetch('/fake-spotify/player')).json()).playing`, 6000);
+  await sleep(300); // the pause's own position check
 
   // Nothing active, but Spotify open on the speaker: play opens the list
   // itself, one tap plays there (two taps, no trip to the Spotify app).
@@ -409,7 +410,8 @@ try {
   await pick('Woonkamer');
   check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='spk01'&&f.playing&&f.track==='1111111111AAAAAAAAAAAA'&&dkPlay.dataset.on==='true'`, 8000), 'one tap on Woonkamer plays the song there', await fake(A));
   await A.click('#dkPlay');
-  await A.until(`return dkPlay.dataset.on==='false'`, 6000);
+  await A.until(`return dkPlay.dataset.on==='false'&&!(await (await fetch('/fake-spotify/player')).json()).playing`, 6000);
+  await sleep(300); // the pause's own position check
 
   // Empty and failing: Apparaat kiezen with nothing open, then Spotify down.
   await fake(A, '?cmd=reset');
