@@ -1265,6 +1265,11 @@ export const JOURNEYS = c => {
     J('leider-setbinder', 'leider', 'rare', 'desk', 'Set up the set print for the binder: holes and sides (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Afdrukken → Map (phone: ⋯ → Afdrukken)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, tap({ t: '^Afdrukken', sel: '[data-a=print],.pop [role=menuitem]' })],
       goal: '#setPaper [data-ps=punch][data-v="4"]' }),
+    // E33 (P0-62): the leader prints the set for a quiet member who reads from paper: their part, key, capo and paper.
+    J('leider-print-stil-lid', 'leider', 'monthly', 'desk', 'Print the set for a bandmate who reads from paper, with their part, key and paper', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.23',
+      home: 'Setlijst → Meer → Afdrukken → Voor wie (phone: ⋯ → Afdrukken)',
+      steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, tap({ t: '^Afdrukken', sel: '[data-a=print],.pop [role=menuitem]' }), pick('dialog[open] #setPaper select[data-pwho]', String(c.julesID))],
+      goal: { t: 'Jules', sel: 'dialog[open] #setPaper [data-pwhohint]' } }),
     J('leider-direct-terms', 'leider', 'rare', 'desk', 'Record what was agreed when a café called the band directly', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, act:true,
       home:'Afspraak → Afspraken met de organisator', start:`/afspraak/${c.announcedGig}`,

@@ -263,7 +263,36 @@ export const settings: Settings = layered();
 
 // ---------- the instrument I play (J57): the song's part, my band, my account ----------
 let songParts: readonly PartLite[] | null = null;
+/**
+ * Printing for a bandmate (Voor wie, E33): their member id, instrument, usual
+ * parts and print settings stand in for mine while one print or paper preview
+ * renders (asPerson). views: their own key and capo per song.
+ */
+export interface PrintPerson { id: number; name: string; instrument: string; usual: string[]; settings: Partial<Settings>; views: Map<number, { semis: number; capo: number | null }> }
+/** The settings a print takes from the person it is for: paper, fit, what shows and how chords read (store.PrintSettingKeys). */
+export const PRINT_KEYS: (keyof Settings)[] = ['paper', 'margin', 'punch', 'duplex', 'printFoot', 'setIndex', 'maxPages', 'columns', 'textSize',
+  'printAllParts', 'hideTabs', 'hideSolos', 'grips', 'capoView', 'sheetReading', 'sheetPart', 'accidentals', 'hNotation', 'lefty', 'lab', 'diaSize', 'instrument', 'chordColor', 'chordBold'];
+let stand: PrintPerson | null = null;
+/** The bandmate a print is rendering for, else null. Anything personal on a sheet
+ *  (a member's own ink layer, a private note, E85) checks this and stays off. */
+export const standIn = () => stand;
+/** Their value of a print setting: what they chose, else the default (never mine). */
+export function personSettings(p: PrintPerson): Partial<Settings> {
+  const out: Partial<Settings> = {};
+  for (const k of PRINT_KEYS) (out as Record<string, unknown>)[k] = p.settings[k] ?? DEFAULTS[k];
+  return out;
+}
+/** Render as p: their part, instrument and print settings, mine again after. fn must not wait. */
+export function asPerson<T>(p: PrintPerson | null, fn: () => T): T {
+  if (!p) return fn();
+  const keep = { ...settings }, was = stand;
+  stand = p;
+  Object.assign(settings, personSettings(p));
+  applyInst();
+  try { return fn() } finally { stand = was; Object.assign(settings, keep); applyInst() }
+}
 function instrumentProfile() {
+  if (stand) return { band: stand.instrument || undefined, usual: stand.usual, account: stand.settings.instrument as string | undefined };
   return { band: bandOver.instrument as string | undefined, usual: app.me?.usual,
     account: (device.instrument ?? account.instrument) as string | undefined };
 }
@@ -271,10 +300,10 @@ export const suggestedInstruments = () => profileInstruments(instrumentProfile()
 /** The instrument I play now: in the open song (its Bezetting), else this band's, else the account's (instrumentfor.ts). */
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
   const profile = instrumentProfile();
-  return instrumentFor(app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
+  return instrumentFor(stand?.id ?? app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
 }
 export function laneChoices(parts: readonly PartLite[] | null = songParts) {
-  return app.me && full() ? sheetParts(app.me.id, parts, instrumentProfile(), settings.sheetPart)
+  return app.me && (stand || full()) ? sheetParts(stand?.id ?? app.me.id, parts, instrumentProfile(), settings.sheetPart)
     : { mine: [], names: [], fallback: false };
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */

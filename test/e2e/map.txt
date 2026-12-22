@@ -379,7 +379,7 @@ internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
 internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
-web/src/app/ink.ts              songs lineup pen followset
+web/src/app/ink.ts              songs lineup pen followset printfor
 web/src/app/editor.ts           pen
 web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
@@ -2048,3 +2048,11 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# ---- Voor wie: print for a bandmate (E33) ----
+internal/server/printfor.go          printfor
+internal/server/printfor_test.go     NONE
+internal/store/printfor.go           printfor
+internal/store/songviews.go          printfor
+web/src/app/songs.ts                 printfor
+test/e2e/printfor.mjs                printfor

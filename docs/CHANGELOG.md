@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Voor wie in the print dialogs (E33): `GET /api/members/{id}/print` gives a lid or invaller a bandmate's name, band instrument, usual parts, own key and capo per song and only the print keys of their settings (`store.PrintSettingKeys`); `asPerson` (`core.ts`) renders Opmaak → Papier, Afdrukken and the set print as them, and `ink.ts` `layerFor` prints only the band layer for someone else. No migration. Tests: Go `TestPrintForBandmate`, e2e `printfor`.
 - Set print carries ink (E32): `printSet` tags each song's pages and `inkPrintSongs` (`ink.ts`) loads the ink of songs not yet loaded and draws it in the paper frame, honouring hidden layers. *Pen* (Aan/Uit) in Opmaak → Papier and the set print dialog is the device's Meeprinten choice (`akkoord.ink`). No migration, no API change. Tests: `pen`, `tabsheet`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
