@@ -925,6 +925,8 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   },
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
   roles: n => `<b>${esc(n.by || uiText('uiOverleg.eenBandlid2'))}</b> ${uiText('uiOverleg.heeftJeRollenAangepastBekijk')}`,
+  // An answer a bandmate filled in for you (E12, store/availabilityfor.go): who, what, which day part.
+  invullen: n => `<b>${esc(uiText('avfor.notice', { name: n.by || uiText('firstday.theBand'), answer: uiText(n.what === 'kan' ? 'agenda.can' : n.what === 'niet' ? 'agenda.cannot' : 'agenda.maybe').toLowerCase() }))}</b>${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))}${n.state === 'middag' ? ' ' + esc(uiText('agenda.afternoon').toLowerCase()) : n.state === 'avond' ? ' ' + esc(uiText('agenda.evening').toLowerCase()) : ''}` : ''}`,
   leerlijst: n => `<b>${n.by ? uiText('socialMsg.added', {name:esc(n.by)}) : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : uiText('socialMsg.songs', {n:n.count ?? 0})} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
   opheffen: n => `<b>${uiText('uiOverleg.opheffenVanDeBandVoorgesteld')}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}${uiText('uiOverleg.gaJeAkkoordElkLid')}`,
@@ -1006,7 +1008,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

@@ -8,7 +8,9 @@
 // - bevestigd: kan niet; Sanne overrides it, and puts it back;
 // - released: it clears; a rehearsal elsewhere: misschien;
 // - "Ruimte vragen" from the band page; Mijn agenda shows the clash;
-// - the phone layout.
+// - the phone layout;
+// - E12: Lars fills in Sanne's answer heard in the group chat ("via Lars"),
+//   she sees it and makes it hers; her own answer wins; never across bands.
 // usage: node test/e2e/availability.mjs <baseURL> <newWolven> <newKraaien> <directWolven> <directKraaien>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, NEW_K, DIR_W, DIR_K] = process.argv.slice(2);
@@ -276,8 +278,8 @@ try {
   await Kp.click('#inspB .plslot[data-role=drums] [data-a=findsub]');
   check(await Kp.until(`return !!document.querySelector('#inspB [data-inval] form.ivform')`, 8000), 'the slot\'s Invaller zoeken opens the ask form on that event');
   check(await Kp.ev(`return ![...document.querySelectorAll('#inspB .plwho dd')].some(x=>x.textContent.trim()==='niemand')`), 'day panel: no empty "niemand" rows');
-  const more = await Kp.ev(`const c=document.querySelector('#inspB .plpart[data-part=avond] .plev');const x=c.querySelector('.plextra');return {hidden:x.hidden,edit:!!x.querySelector('[data-a=edit]'),acts:c.querySelectorAll('.plactions>*').length}`);
-  check(more.hidden && more.edit && more.acts <= 3, 'event card: Bewerken and the rest under Meer; at most three buttons in view', more);
+  const more = await Kp.ev(`const c=document.querySelector('#inspB .plpart[data-part=avond] .plev');const x=c.querySelector('.plextra');return {hidden:x.hidden,edit:!!x.querySelector('[data-a=edit]'),acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,meer:!!c.querySelector('.plactions>.plmorebtn')}`);
+  check(more.hidden && more.edit && more.meer && more.acts <= 3, 'event card: Bewerken and the rest under Meer; at most three actions and Meer in view', more);
   await Kp.click('#inspB .plpart[data-part=avond] .plev [data-a=more]');
   check(await Kp.until(`const x=document.querySelector('#inspB .plpart[data-part=avond] .plev .plextra');return !x.hidden&&x.querySelector('[data-a=edit]').offsetWidth>0`), 'Meer unfolds Bewerken');
   if (SHOTS) {
@@ -381,6 +383,96 @@ try {
   await pressRange('[data-back]');
   await pressRange('[data-close]');
   check(!(await ownRange()).length, 'back and cancel preserve the empty days');
+
+  // ---------- E12 (UX §4ay): an answer heard in the group chat, filled in for a bandmate ----------
+  // Lars read Sanne's "ik kan" in the band's chat and fills it in on the day sheet. Sanne sees who
+  // did, in Kom je? and on Komend; her own tap makes it hers, and her own answer always wins.
+  {
+    const D = (() => { for (let k = 8; ; k++) { const x = new Date(); x.setDate(x.getDate() + k); if (iso(x) !== DAY) return iso(x) } })();
+    const ev = (await call(L, 'POST', `/api/b/${W}/planner/events`, { day: D, part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '20:00', place: 'Oefenhok' })).j;
+    const sanne = (await call(L, 'GET', `/api/b/${W}/planner?from=${D}&to=${D}`)).j.members.find(m => m.name === 'Sanne').id;
+    const sheet = `/b/${W}/planner/${D.slice(0, 7)}?event=${ev.id}`;
+    const ask = async () => (await call(S, 'GET', `/api/b/${W}/planner/open?today=${iso(new Date())}`)).j.asks.some(a => a.day === D);
+    check(await ask(), 'E12: before, the date still asks Sanne');
+    // Never across bands: Kees is in De Kraaien only.
+    const cross = [(await call(Kp, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', answer: 'kan', for: sanne })).status,
+      (await call(Kp, 'PUT', `/api/b/${K}/planner/availability`, { day: D, part: 'avond', answer: 'kan', for: sanne })).status];
+    check(cross[0] >= 400 && cross[1] === 404, 'E12: another band cannot answer for Sanne, not through its own band either', cross);
+    await front(L);
+    await L.size(390, 844);
+    await L.go(sheet);
+    const target = `#inspB .plpart[data-part=avond] .plwho [data-for="${sanne}"]`;
+    const t0 = await L.until(`const b=document.querySelector('${target}');if(!b)return false;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {h:Math.round(r.height),label:b.getAttribute('aria-label')}`);
+    check(t0 && t0.h >= 44 && t0.label === 'Invullen voor Sanne', 'E12 phone: Sanne under Nog geen antwoord is a 44 px target on the day sheet', t0);
+    await L.click(target);
+    await L.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(x=>x.textContent.trim()==='Kan')`);
+    await L.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim()==='Kan').click()`);
+    const viaL = await L.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-kan')?.nextElementSibling;return dd?.querySelector('[data-for="${sanne}"] .plvia')?.textContent.trim()`);
+    check(viaL === 'via Lars', 'E12 phone: Sanne now under Kan, marked via Lars', viaL);
+    if (SHOTS) await L.shot(`${SHOTS}/e12-lars-390.png`);
+    check(!(await ask()), 'E12: the date no longer asks Sanne (reminders and her badge stop)');
+    // The date's page reads the same answers (I09: the day sheet is where Kom je? is answered).
+    await L.go(`/b/${W}/afspraak/${ev.id}`);
+    const page = await L.until(`const k=document.querySelector('#vAfspraak [data-b=kom] .plwho');return k&&{via:k.textContent.includes('via Lars'),target:!!k.querySelector('[data-for]')}`);
+    check(page && page.via && !page.target, 'E12: the date\'s page shows "via Lars" and offers no second place to fill in', page);
+    // Sanne opens the day: Kom je? shows Kan, who filled it in, and Klopt.
+    await front(S);
+    await S.size(390, 844);
+    await S.go(sheet);
+    const mine = await S.until(`const k=document.querySelector('#inspB .plkom');const v=k?.querySelector('.plkvia');return v&&{pressed:k.querySelector('[data-ans=kan]').getAttribute('aria-pressed'),text:v.textContent.replace(/\\s+/g,' ').trim(),ok:!!v.querySelector('[data-viaok]')}`);
+    check(mine && mine.pressed === 'true' && mine.text.includes('Lars vulde dit voor je in.') && mine.ok, 'E12 phone: Sanne\'s Kom je? shows Kan, "Lars vulde dit voor je in." and Klopt', mine);
+    if (SHOTS) await S.shot(`${SHOTS}/e12-sanne-390.png`);
+    await S.go(`/b/${W}/agenda`);
+    const row = await S.until(`return document.querySelector('#agList [data-gig="${ev.id}"] .agmine')?.textContent.replace(/\\s+/g,' ').trim()`);
+    check(row?.includes('Jij: kan') && row.includes('via Lars'), 'E12: Komend says "Jij: kan · via Lars"', row);
+    // Her bell (leader, 22 Dec 2026: the bell only, no push or mail): who, what, which day; it opens her Kom je?.
+    const bellN = (await call(S, 'GET', '/api/notices')).j.filter(n => n.kind === 'invullen');
+    check(bellN.length === 1 && bellN[0].by === 'Lars' && bellN[0].what === 'kan' && bellN[0].day === D && !bellN[0].alert, 'E12: one bell notice for Sanne, never a push', bellN);
+    const larsN = (await call(L, 'GET', '/api/notices')).j.filter(n => n.kind === 'invullen');
+    check(larsN.length === 0, 'E12: only Sanne hears of it', larsN);
+    await S.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden`);
+    await S.ev(`document.getElementById('noticeBtn').click()`);
+    const bellItem = `[...document.querySelectorAll('.ntl li button')].find(b=>b.textContent.includes('Lars vulde voor je in: kan'))`;
+    const bellText = await S.until(`return ${bellItem}?.textContent.replace(/\\s+/g,' ').trim()`);
+    check(!!bellText, 'E12 phone: the bell says "Lars vulde voor je in: kan" with the day', bellText);
+    if (SHOTS) await S.shot(`${SHOTS}/e12-bell-390.png`);
+    await S.ev(`${bellItem}.click()`);
+    check(await S.until(`return location.search.includes('event=${ev.id}')&&!!document.querySelector('#inspB .plkom .plkvia')`), 'E12: the bell notice opens her Kom je? on that day');
+    await S.go(sheet);
+    await S.until(`return !!document.querySelector('#inspB .plkom [data-viaok]')`);
+    await S.click('#inspB .plkom [data-viaok]');
+    check(await S.until(`return !document.querySelector('#inspB .plkvia')&&document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'`), 'E12: Klopt makes it her own answer');
+    // Klopt saves in the background (the button answers at once): wait for the server before the next step.
+    check(await S.until(`return (await (await fetch('/api/notices')).json()).every(n=>n.kind!=='invullen')`, 8000), 'E12: once the answer is hers the bell notice is gone');
+    const again = (await call(L, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', answer: 'niet', for: sanne })).status;
+    check(again === 409, 'E12: her own answer wins over a later via answer', again);
+    await front(L);
+    await L.size(1440, 900);
+    await L.go(sheet);
+    check(await L.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-kan')&&!document.querySelector('${target}')`), 'E12 1440: once Sanne answered herself her name is no target any more');
+    // A standing weekly answer is a default, not her word for this date (leader, 22 Dec 2026): Lars may fill
+    // over it for this date only; her own clear brings the weekly answer back.
+    await call(S, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', answer: null });
+    await call(S, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', weekly: true, answer: 'kan' });
+    const sanneAt = async () => (await call(L, 'GET', `/api/b/${W}/planner?from=${D}&to=${D}`)).j.availability.find(a => a.member === sanne && a.part === 'avond' && !a.auto) || {};
+    const w0 = await sanneAt();
+    check(w0.answer === 'kan' && w0.weekly, 'E12: Sanne\'s weekly answer says kan for the date', w0);
+    await L.go(sheet);
+    check(await L.until(`return !!document.querySelector('${target}')`), 'E12 1440: under her weekly answer Sanne is a target');
+    await L.click(target);
+    await L.until(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].some(x=>x.textContent.trim()==='Kan niet')`);
+    await L.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim()==='Kan niet').click()`);
+    const viaW = await L.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-niet')?.nextElementSibling;return dd?.querySelector('[data-for="${sanne}"] .plvia')?.textContent.trim()`);
+    check(viaW === 'via Lars', 'E12 1440: Lars fills "Kan niet" over her weekly answer, for this date', viaW);
+    const w1 = await sanneAt();
+    check(w1.answer === 'niet' && !w1.weekly && w1.by_name === 'Lars', 'E12: the date says niet via Lars', w1);
+    check((await call(S, 'GET', '/api/notices')).j.some(n => n.kind === 'invullen' && n.what === 'niet'), 'E12: Sanne\'s bell says so');
+    await call(S, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', answer: null });
+    const w2 = await sanneAt();
+    check(w2.answer === 'kan' && w2.weekly && !w2.by, 'E12: her own undo brings the weekly answer back', w2);
+    await call(S, 'PUT', `/api/b/${W}/planner/availability`, { day: D, part: 'avond', weekly: true, answer: null });
+    await call(L, 'DELETE', `/api/b/${W}/planner/events/${ev.id}?rev=${ev.rev}`);
+  }
 
   // Four weekly rehearsals. One dated exception stays outside the folded run.
   const dayAfter = n => { const x = new Date(); x.setDate(x.getDate() + n); return iso(x) };

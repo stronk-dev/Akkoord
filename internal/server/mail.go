@@ -324,7 +324,7 @@ func (l noticeLanguage) mailKindLabel(kind string) string {
 	switch kind {
 	case "wbw":
 		return l.line("wbw")
-	case "events", "requests", "reminders", "talk", "mededeling", "volgen", "beheer", "digest":
+	case "events", "requests", "reminders", "datum", "talk", "mededeling", "volgen", "beheer", "digest":
 		return l.line("topic." + kind)
 	}
 	return ""
@@ -455,8 +455,18 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		subject = "Akkoord: " + p.Heading
 	}
 	for _, al := range alerts {
-		b.WriteString(al.Title + ": " + al.Body + "\n" + m.origin(st) + al.Path + "\n\n")
-		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path})
+		// A date ask answers from the mail (E13): Kan and Kan niet, each a
+		// single-use link for this person; the day in the app for the rest.
+		answers := m.askLinks(ctx, st, a.Account, al, l)
+		b.WriteString(al.Title + ": " + al.Body + "\n")
+		for _, x := range answers {
+			b.WriteString(x.Label + ": " + x.URL + "\n")
+		}
+		if len(answers) > 0 {
+			b.WriteString(l.line("ans.more") + ": ")
+		}
+		b.WriteString(m.origin(st) + al.Path + "\n\n")
+		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path, Answers: answers})
 		if !has(kinds, al.Kind) {
 			kinds = append(kinds, al.Kind)
 		}
@@ -465,6 +475,7 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		p.Action, p.Items[0].URL = &mail.Link{Label: l.line("view"), URL: p.Items[0].URL}, ""
 	} else {
 		p.Action = &mail.Link{Label: l.line("open"), URL: m.origin(st) + "/vandaag"}
+		b.WriteString(p.Action.Label + ": " + p.Action.URL + "\n") // the text says what the button does
 	}
 	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds, p, l), Unsubscribe: m.unsubLink(ctx, st, a, "alles"), Page: p}
 }

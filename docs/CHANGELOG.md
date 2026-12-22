@@ -28,6 +28,29 @@ What bands see in the app is not listed here.
   `POST /optreden/{token}/antwoord` (`answer=ja|nee`, a plain form) records
   the person's *Ik speel mee* / *Toch niet*; a confirmed outsider fills the
   part in the planner's `subs`.
+- Answer a date ask from the notice (E13, band leader's decision, 22 Dec 2026; DESIGN §10.8, §10.15). An availability reminder's alert carries `answer` (`api`, `day`, `part`, `actions` kan/niet, `done`, `other`); `web/sw.js` shows the two as notification actions and answers with `PUT /api/b/{band}/planner/availability` on the device's own session, falling back to opening the day. A date ask in a notice mail carries two single-use links, `GET /m/a/{token}` (the question, one button; changes nothing) and `POST /m/a/{token}` (same origin: records the member's own answer, offers *Toch anders*), bound to the member, day part and answer, expiring at the appointment, never a sign-in, rate-limited like the other link pages. Migration `0204_answer_links.sql` (`answer_links`, hashes only; swept a day after expiry). New notice kind `datum` for push and mail (a date ask), on by default for new devices and addresses; migration `0205_date_ask_default.sql` adds it to mail addresses and push subscriptions still at the old default. Creating an appointment (`POST /api/planner/events`; a weekly series: its first date) now sends the date ask itself through `store.Remind`, which counts as that day's Herinner.
+- An answer filled in for a bandmate tells them in the bell, and may fill over a weekly answer for one date (E12, band leader's decisions, 22 Dec 2026; UX §4ay, DESIGN §7.0.1). New notice kind `invullen` (the notices CHECK widens with migration `0203_availability_via`): "Sam vulde voor je in: kan, do 14 jan avond", one per date and day part, only for the member, never pushed or mailed, gone once the answer is theirs; it opens their Kom je?. `SetAvailabilityFor` now accepts a date whose row came from a weekly answer (weekly=1), for that date only; clearing it restores the weekly answer, and an own dated answer still returns 409. Go `TestAvailabilityForNoticeAndWeekly`; e2e `availability.mjs`, `compleet.mjs`.
+- `PUT /api/planner/availability` takes an optional `for` (a member id): a
+  lid records the answer another lid or invaller of the same band gave
+  elsewhere, one day part with an appointment that goes ahead, from
+  yesterday on (400 otherwise; 403 for aanhang and invallers,
+  404 for anyone outside the band, 409 when that member answered themselves).
+  Migration `0203_availability_via` adds `availability.answered_by` and
+  `planner_changes.by_member`; the planner returns `by` and `by_name` on such
+  answers and changes. The member's own tap, *Klopt nog* or confirming all
+  makes the answer their own.
+- Every app page carries a link preview card for chat crawlers: OpenGraph and
+  Twitter tags naming only the kind of page (a date, a set, a werklijst, a
+  take) in the crawler's Accept-Language, and one generic 1200×630 image at
+  `GET /og/akkoord.jpg`. No band, title, day, name or lyrics reach the card.
+  Delen on a date, a set, a werklijst and a take hands the OS share sheet (or
+  the clipboard) one line and a deep link; `?kom=1` on `/afspraak/{id}` puts
+  Kom je? on top.
+- Browser test `buiten` checks what a person receives outside the app: link
+  previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
+  lint), notice mails and their unsubscribe headers, brief and lesson links
+  without lyrics, and a public stream in an in-app browser. Known gaps print
+  `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

@@ -378,6 +378,7 @@ var noticePhrases = map[string][4]string{
 	"topic.events":     {"Optredens en repetities", "Gigs and rehearsals", "Auftritte und Proben", "Concerts et répétitions"},
 	"topic.requests":   {"Vragen aan jou", "Requests for you", "Anfragen an dich", "Demandes qui te concernent"},
 	"topic.reminders":  {"Herinneringen", "Reminders", "Erinnerungen", "Rappels"},
+	"topic.datum":      {"Datumvragen", "Date questions", "Terminfragen", "Questions de date"},
 	"topic.talk":       {"Overleg", "Talk", "Austausch", "Échanges"},
 	"topic.mededeling": {"Mededelingen van je band", "Band announcements", "Mitteilungen deiner Band", "Annonces de ton groupe"},
 	"wbw":              {"Wie betaalde wat", "Who paid what", "Wer hat was bezahlt", "Qui a payé quoi"},
@@ -632,4 +633,52 @@ var noticePhrases = map[string][4]string{
 		"Sanne fragt, ob du am Samstag spielen kannst",
 		"Sanne te demande si tu peux jouer samedi",
 	},
+	// Answer from the notice (E13): the buttons on a date ask (push and
+	// mail), what the notification says after the answer, and the pages of
+	// a mail answer link (/m/a/…).
+	"ans.kan":  {"Kan", "I can", "Ich kann", "Je peux"},
+	"ans.niet": {"Kan niet", "I can’t", "Ich kann nicht", "Je ne peux pas"},
+	"ans.done.kan": {
+		"Genoteerd: je kan op %s (%s).",
+		"Noted: you can make it on %s (%s).",
+		"Notiert: Du kannst am %s (%s).",
+		"C’est noté : tu peux venir le %s (%s).",
+	},
+	"ans.done.niet": {
+		"Genoteerd: je kan niet op %s (%s).",
+		"Noted: you can’t make it on %s (%s).",
+		"Notiert: Du kannst am %s (%s) nicht.",
+		"C’est noté : tu ne peux pas venir le %s (%s).",
+	},
+	"ans.other": {"Toch anders", "Change my answer", "Doch anders", "Changer ma réponse"},
+	"ans.more": {
+		"Misschien, of iets anders? Open de dag in Akkoord",
+		"Maybe, or something else? Open the day in Akkoord",
+		"Vielleicht, oder etwas anderes? Öffne den Tag in Akkoord",
+		"Peut-être, ou autre chose ? Ouvre la journée dans Akkoord",
+	},
+	"ans.ask": {"Kun je %s (%s)?", "Can you make it on %s (%s)?", "Kannst du am %s (%s)?", "Tu peux venir le %s (%s) ?"},
+	"ans.at":  {"%s om %s", "%s at %s", "%s um %s", "%s à %s"},
+	"ans.confirm": {
+		"Tik op de knop om je antwoord aan je band door te geven.",
+		"Tap the button to give your band your answer.",
+		"Tippe auf die Schaltfläche, um deiner Band zu antworten.",
+		"Touche le bouton pour donner ta réponse au groupe.",
+	},
+	"ans.private": {
+		"Deze link is alleen voor jou en werkt één keer. Je logt er niet mee in.",
+		"This link is only for you and works once. It does not sign you in.",
+		"Dieser Link ist nur für dich und funktioniert einmal. Du meldest dich damit nicht an.",
+		"Ce lien n’est que pour toi et ne fonctionne qu’une fois. Il ne te connecte pas.",
+	},
+	"ans.saved": {"Genoteerd", "Noted", "Notiert", "C’est noté"},
+	"ans.band":  {"Je band ziet je antwoord in de agenda.", "Your band sees your answer in the calendar.", "Deine Band sieht deine Antwort im Kalender.", "Ton groupe voit ta réponse dans l’agenda."},
+	"ans.gone":  {"Deze link werkt niet meer", "This link no longer works", "Dieser Link funktioniert nicht mehr", "Ce lien ne fonctionne plus"},
+	"ans.goneWhy": {
+		"Hij is al gebruikt, de afspraak is voorbij, verplaatst of geschrapt, of je speelt niet meer mee. Kijk in Akkoord wat er nu staat.",
+		"It was already used, or the date has passed, moved or been cancelled, or you are no longer in the band. Check Akkoord for what stands now.",
+		"Er wurde schon benutzt, der Termin ist vorbei, verschoben oder abgesagt, oder du spielst nicht mehr mit. Schau in Akkoord nach, was jetzt gilt.",
+		"Il a déjà servi, ou la date est passée, a changé ou a été annulée, ou tu ne fais plus partie du groupe. Regarde dans Akkoord ce qui est prévu.",
+	},
+	"ans.toAgenda": {"Naar de agenda", "Open the calendar", "Zum Kalender", "Ouvrir l’agenda"},
 }

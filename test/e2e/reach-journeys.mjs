@@ -237,6 +237,11 @@ export const JOURNEYS = c => {
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
       steps: askLine, goal: answerGoal,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
+    // E13 (leader 22 Dec, "Kan en Kan niet in de melding"): the ask answers where it arrives, outside the app.
+    J('passief-antwoord-push', 'lid', 'weekly', 'phone', 'Answer a date ask from the notification itself, without opening the app (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the notification → Kan or Kan niet (Misschien: a tap on it opens the day sheet)',
+      noPath: 'a notification button is outside any page; covered by notify.mjs: 1 tap (Kan in the pushed notification), the service worker answers with the device\'s session' }),
+    J('stil-antwoord-mail', 'lid', 'weekly', 'phone', 'Answer a date ask from the mail, signed out (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the mail → Kan or Kan niet → the question → the button (Toch anders on the confirmation)',
+      noPath: 'e-mail is off on this server (no relay configured); covered by buiten.mjs: the link in the mail, then 1 tap on the question page (a link scanner never answers)' }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie komt er?.
     J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 3, home: 'Agenda → the answer button → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plwho dd',
@@ -246,6 +251,15 @@ export const JOURNEYS = c => {
     J('lid-date-page', 'lid', 'weekly', 'phone', 'Open the next rehearsal and see what it asks: Kom je?, who comes (K47)', { home: 'the afspraak page → Vóór (Kom je? on top)', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak .plkom .plkc',
       trigger: { kind: 'push', path: `/afspraak/${c.prop}` } }),
+    // E11: the regelaar puts the date in the band's group chat: Delen on the date's page hands the share
+    // sheet one line (day, time, place, Kun je?) and a link that opens the page with Kom je? on top.
+    J('leider-delen-groepsapp', 'leider', 'weekly', 'phone', 'Put the coming date in the band\'s group chat with Kun je? and a link (E11)', { home: 'the afspraak page → Delen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2, act: true,
+      steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak.active [data-share]',
+      trigger: { kind: 'the date page', path: `/afspraak/${c.prop}`, steps: [] } }),
+    // E11 (leader 22 Dec, "Open zetten"): Delen stands open on a confirmed gig's card in the day view.
+    J('leider-delen-optreden', 'leider', 'monthly', 'phone', 'Put a confirmed gig in the group chat from the day view (E11)', { home: 'Agenda → the day → the gig card → Delen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, act: true,
+      steps: daySheet(null, c.announcedGig), goal: `#insp .plev[data-ev="${c.announcedGig}"] [data-share]`,
+      trigger: { kind: 'the day view', path: `/planner/${c.day(40).slice(0, 7)}?event=${c.announcedGig}`, steps: [] } }),
     // K47: preparing a rehearsal at the desk: its programme (until now under Opnames) on the same page.
     J('leider-date-prep', 'leider', 'weekly', 'desk', 'Prepare the coming rehearsal: the programme and what we need (K47)', { home: 'the afspraak page → Vóór → Repetitieplan', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=agenda] #rAdd' }),
@@ -1138,6 +1152,11 @@ export const JOURNEYS = c => {
     J('leider-remind', 'leider', 'weekly', 'desk', 'Nudge who has not answered for a rehearsal', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda (the day part) → Nog geen antwoord → Herinner', act: true,
       steps: [...daySheet(prop, c.prop)], goal: { t: 'Herinner', in: '#insp,.pop', sel: 'button' },
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}`, steps: [] } }),
+    // E12 (UX §4ay): the regelaar read "ik kan" from a bandmate in the group chat and fills it in on the
+    // day sheet: the name under Wie kan er? → Kan. The answer shows "via Sanne"; the bandmate can change it.
+    J('leider-answer-for', 'leider', 'weekly', 'phone', 'Fill in a bandmate\'s answer heard in the group chat, marked via {naam} (E12)', { home: 'the day sheet → Wie kan er? → the name → Kan', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, act: true,
+      steps: [...daySheet(prop, c.prop), tap('#inspB .plwho [data-for]')], goal: { t: '^Kan$', in: '.pop', sel: '[role=menuitem]' },
+      trigger: { kind: 'the date in Agenda', path: `/planner/${m}?event=${c.prop}`, steps: [tap('#inspB .plwho [data-for]')] } }),
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed from Komend's row on a phone
     // and from Maand's "Nog te bevestigen" line on the desk, never behind ⋯.
     J('leider-confirm-date', 'leider', 'weekly', 'phone', 'Confirm a proposed date in one tap', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, budget: 2, act: true,
@@ -1289,7 +1308,10 @@ export const JOURNEYS = c => {
     J('leider-rest', 'leider', 'rare', 'desk', 'Put the band to rest', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen → Ingrijpend', act: true,
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('ingrijpend')], goal: '#restBtn' }),
     J('leider-crew', 'leider', 'rare', 'desk', 'Ask a helper for the door at a gig (crew task)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Taken', act: true,
-      steps: daySheet(gigDay, c.demo.jam), goal: '#insp [data-crew-event]' }),
+      // Taken sits under the gig card's Meer since Delen took its place in view (E11, leader 22 Dec).
+      // On a phone the card's Meer is the Kom je? bar's ⋯ sheet.
+      steps: [...daySheet(gigDay, c.demo.jam), tap(`#insp .plev[data-ev="${c.demo.jam}"] .plmorebtn`, { vp: 1440 }), tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true })],
+      goal: '#insp .plextra:not([hidden]) [data-crew-event], .pop [role=menuitem][data-a=crewTasks]' }),
     J('leider-bandprofiel', 'leider', 'monthly', 'desk', 'Edit the profile shown by the guide, the booking service and the public page', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Band → Bandpagina → Bandprofiel',
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit]')], goal: '#bEdit [name=region]',

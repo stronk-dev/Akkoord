@@ -134,6 +134,8 @@ async function showBandAgenda(tick?: Set<string>) {
   const me = app.me?.id ?? 0;
   const own = (r.j.availability ?? []).filter(a => a.member === me && a.day >= today && !a.auto); // an automatic answer follows the other band
   const mine = new Map((r.j.availability ?? []).filter(a => a.member === me).map(a => [a.day + ' ' + a.part, a.answer]));
+  // A bandmate filled my answer in (E12): "Jij: kan · via Sam".
+  const via = new Map((r.j.availability ?? []).filter(a => a.member === me && a.by && !a.auto).map(a => [a.day + ' ' + a.part, a.by_name || '']));
   // Klopt nog (band leader, 20 Dec 2026; UX §4at): an answer goes stale after stale_days without a re-confirm.
   const conf = new Map(own.map(a => [a.day + ' ' + a.part, a.confirmed_at ?? 0]));
   const nowSec = r.j.now / 1000;
@@ -197,7 +199,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}#prLearnG` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
     const k = e.day + ' ' + e.part, hand = conf.has(k), old = hand && isOld(k);
     const needsAnswer = !ans && asking.has(k);
-    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
+    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${via.has(k) ? ` · <span class="agvia">${esc(t('avfor.via', { name: via.get(k) || t('firstday.theBand') }))}</span>` : ''}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
     const answer = `<a class="btn sm aganswer${needsAnswer ? ' agopen' : ''}" href="${answerPath(e.day,e.id)}" aria-label="${esc(t('agenda.answerLink') + ' ' + when)}">${needsAnswer ? icon('open') : icon('calendar')} ${esc(t(needsAnswer ? 'agenda.yourAnswer' : 'agenda.answerLink'))}</a>`;
     const still = ans && hand ? `<button type="button" class="sm agstill${old ? ' pri' : ''}" data-still="${e.day}|${e.part}|${ans}" aria-label="${esc(t('agenda.stillAria', { what: `${longDay(e.day)}, ${answerWord(ans)}` }))}">${icon('check')} ${esc(t('agenda.still'))}</button>` : '';
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed here in one tap; a confirmed one says by whom.

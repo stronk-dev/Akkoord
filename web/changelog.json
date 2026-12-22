@@ -19,6 +19,35 @@
     ]
   },
   {
+    "id": "2026-12-22-antwoord-melding",
+    "date": "2026-12-22",
+    "title": "Kan of Kan niet, meteen vanuit de melding",
+    "items": [
+      "Zet iemand een nieuwe datum in de agenda, dan krijg je meteen de vraag of je kunt. Dat staat standaard aan, ook per mail. Uitzetten kan bij Meldingen.",
+      "Vraagt je band of je op een datum kunt? In de melding op je telefoon of computer staan nu de knoppen Kan en Kan niet. Eén tik en je antwoord staat erin, zonder de app te openen. Voor Misschien tik je op de melding zelf.",
+      "Krijg je de vraag per mail? Ook daar staan Kan en Kan niet. De link is alleen voor jou en werkt één keer. Je hoeft er niet voor in te loggen. Bedenk je je, dan tik je op ‘Toch anders’."
+    ]
+  },
+  {
+    "id": "2026-12-22-invullen",
+    "date": "2026-12-22",
+    "title": "Een antwoord invullen voor een bandgenoot",
+    "items": [
+      "Laat een bandgenoot in de groepsapp weten of die kan? Open de dag in de Agenda, tik bij ‘Nog geen antwoord’ op de naam en kies Kan, Misschien of Kan niet. Het telt meteen mee, met ‘via’ en jouw naam erbij.",
+      "Heeft iemand voor jou ingevuld? Dan zie je in je meldingen wie dat deed, en met één tik ben je bij je Kom je?. Met ‘Klopt’ maak je het jouw antwoord, of je kiest zelf iets anders. Jouw eigen antwoord gaat altijd voor.",
+      "Staat er ‘Elke donderdag: kan’, maar zei iemand in de groepsapp dat het deze keer niet lukt? Dan kun je dat voor die ene datum invullen. De andere donderdagen blijven zoals ze waren."
+    ]
+  },
+  {
+    "id": "2026-12-22-groepsapp",
+    "date": "2026-12-22",
+    "title": "Een repetitie in de groepsapp zetten",
+    "items": [
+      "Tik op ‘Delen’ bij een repetitie of optreden. In de groepsapp komt één regel met de dag, de tijd, de plek en ‘Kun je?’, plus een link. Wie op de link tikt, ziet meteen ‘Kom je?’ en antwoordt met één tik.",
+      "Een setlijst, een werklijst of een take deel je op dezelfde manier."
+    ]
+  },
+  {
     "id": "2026-12-22-uitbrengen",
     "date": "2026-12-22",
     "title": "Een nummer uitbrengen, nu of later",
