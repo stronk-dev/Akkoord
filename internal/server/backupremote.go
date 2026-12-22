@@ -123,3 +123,56 @@ func (s *server) fetchOriginal(ctx context.Context, f liveFile, work string) (st
 	}
 	return tmp.Name(), done, nil
 }
+
+// recordMediaDigests records the SHA-256 of every ready photo or video
+// original on this host that has neither a placed copy nor a recorded
+// digest (media_digests), before a backup takes its snapshot. Each original
+// is read once in its life for this.
+func (s *server) recordMediaDigests(ctx context.Context, now int64) error {
+	if s.mediaLocal() == nil {
+		return nil
+	}
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT m.id,m.ext FROM media m
+ WHERE m.state='ready' AND m.ext!='' AND NOT EXISTS(SELECT 1 FROM media_copies c WHERE c.media_id=m.id)
+ AND NOT EXISTS(SELECT 1 FROM media_digests d WHERE d.media_id=m.id)`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id  int64
+		ext string
+	}
+	var todo []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.ext); err != nil {
+			rows.Close()
+			return err
+		}
+		todo = append(todo, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, it := range todo {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		name := mOrig(it.id, it.ext)
+		f, err := os.Open(s.media.Path(name))
+		if err != nil {
+			continue // not on this host: nothing to record
+		}
+		h := sha256.New()
+		n, err := io.Copy(h, f)
+		f.Close()
+		if err != nil {
+			continue
+		}
+		if err := s.st.RecordMediaDigest(ctx, it.id, name, n, hex.EncodeToString(h.Sum(nil)), now); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -27,7 +27,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -433,6 +432,11 @@ func (s *server) destOnce(ctx context.Context, t backupTarget) (string, error) {
 	if err := s.st.DB.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&schema); err != nil {
 		return "", err
 	}
+	// Digests of new media originals go in before the snapshot, so this
+	// backup's Hersteltest already checks them.
+	if err := s.recordMediaDigests(ctx, s.now().Unix()); err != nil {
+		return "", err
+	}
 	if err := dbbackup.Snapshot(ctx, s.st.DB, snap); err != nil {
 		return "", err
 	}
@@ -441,6 +445,9 @@ func (s *server) destOnce(ctx context.Context, t backupTarget) (string, error) {
 	// another) still come out in order.
 	if snaps, err := s.st.DBBackups(ctx, t.dest()); err == nil && len(snaps) > 0 && now.Unix() <= snaps[0].At {
 		now = time.Unix(snaps[0].At+1, 0)
+	}
+	if backupAfterSnapshot != nil {
+		backupAfterSnapshot()
 	}
 	away, err := s.destFiles(ctx, t, k, snap, work, now.Unix())
 	if err != nil {
@@ -580,14 +587,7 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 		if err := s.st.PutBackupFile(ctx, dest, store.BackupFile{Class: f.class, Name: f.name, Bytes: n, Mtime: f.mtime, SHA256: sum, Obj: id}); err != nil {
 			return away, err
 		}
-		if f.class == "media" {
-			if m := mediaOriginalName.FindStringSubmatch(f.name); m != nil {
-				mid, _ := strconv.ParseInt(m[1], 10, 64)
-				if err := s.st.RecordMediaDigest(ctx, mid, f.name, n, sum, now); err != nil {
-					return away, err
-				}
-			}
-		}
+
 		b.mu.Lock()
 		b.run(t.kind()).done++
 		b.run(t.kind()).bytes += f.bytes
@@ -755,8 +755,8 @@ func checkRecordings(ctx context.Context, dir string, all map[string]auditFile) 
 	return out, nil
 }
 
-// mediaOriginalName: a photo or video original in the media folder.
-var mediaOriginalName = regexp.MustCompile(`^([0-9]+)\.o\.[a-z0-9]+$`)
+// backupAfterSnapshot: a test hook between the snapshot and the copy.
+var backupAfterSnapshot func()
 
 // checkPlacedCopies: the photo and video originals and a musician's own
 // recordings that have a placed copy (and so a recorded SHA-256), against

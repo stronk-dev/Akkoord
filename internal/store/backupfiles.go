@@ -205,8 +205,8 @@ func (s *Store) BackupOrphansBefore(ctx context.Context, dest string, t int64) (
 	return out, rows.Err()
 }
 
-// RecordMediaDigest keeps the SHA-256 of a ready media original the first
-// time a backup copies it (media_digests); later calls change nothing.
+// RecordMediaDigest keeps the SHA-256 of a ready media original, recorded
+// before a backup's snapshot (media_digests); later calls change nothing.
 func (s *Store) RecordMediaDigest(ctx context.Context, id int64, name string, size int64, digest string, at int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO media_digests(media_id,name,size,digest,recorded_at)
  SELECT id,?,?,?,? FROM media WHERE id=? AND state='ready'`, name, size, digest, at, id)
