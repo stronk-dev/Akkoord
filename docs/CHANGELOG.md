@@ -10,6 +10,7 @@ What bands see in the app is not listed here.
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
   surface as each role, including a signed-out join-ticket holder and a real waiting member.
+- Batch 58 migrations are 0207 `backup_folder` and 0208 `backup_recovery`.
 - Batch 57 migrations are 0201 `availability_via`, 0202 `answer_links`, 0203 `date_ask_default`,
   0204 `brief_person`, 0205 `crew_guests` and 0206 `personal_invites`.
 - Outer-ring journeys (O09, test only): reach measures `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` from the link as it arrives in a chat. A journey whose outcome is not built yet carries `gap: '<item>: …'`: measured without a retry, printed as `GAP … (open: <item>)`, listed under `gaps` in `reach.json`, and a FAIL once it passes (`REACH_STRICT=1` fails every gap). `noMediator: true` runs a journey with the mediator role off. `buiten.mjs` §7 checks the same artefacts: the crew link's preview, page and calendar entry (`crewbuiten.mjs`), `/avond` on a server without a mediator, a band-only stream link opened signed out, and the lesson link.
@@ -132,7 +133,7 @@ What bands see in the app is not listed here.
   admin types the sheet's check code back; only then does the backup count in
   Basis, Overzicht (*Herstelblad nog niet bewaard*), the hand-over check and
   stopping the server (after a day also an operator notice `backup_sheet`), and the server never serves that key's sheet again.
-  Migration 0202 (`backup_recovery`). Routes `GET` (fresh session, 410 once
+  Migration 0208 (`backup_recovery`). Routes `GET` (fresh session, 410 once
   confirmed) and `POST /api/admin/backups/recovery`; `GET /api/admin/backups`
   gains `recovery` and `own`, `/api/admin/health` `backup.recovery`, `/api/admin`
   `attention.no_sheet`. Every backup now carries `media/.urlkey`, so a restored
@@ -147,7 +148,7 @@ What bands see in the app is not listed here.
   changed recordings and media file there under `backup.key`, reads each
   object back, checks a restore weekly (*Hersteltest*) and reports an
   unmounted, missing or full disk without writing. It counts as the backup in
-  Basis, Overzicht, the notices and the hand-over check. Migration 0201
+  Basis, Overzicht, the notices and the hand-over check. Migration 0207
   (`backup_files`, `backup_objects`; folder snapshots are `db_backups` rows
   with `machine_id` `folder`). Routes `PUT`/`DELETE /api/admin/backups/folder`,
   `POST /api/admin/backups/folder/run` and `/check`; `GET /api/admin/backups`
