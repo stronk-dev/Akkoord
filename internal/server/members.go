@@ -253,6 +253,11 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
 		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
 	s.addCardInstruments(r, m.Account, out)
+	// live_off: no Frameworks tenant on this server, so the app asks no live
+	// endpoint (they answer 404 then) and shows no live controls.
+	if c, err := s.st.Frameworks(r.Context()); err != nil || !c.On || c.Disconnecting {
+		out["live_off"] = true
+	}
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
