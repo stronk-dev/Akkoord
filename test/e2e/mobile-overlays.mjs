@@ -52,7 +52,8 @@ export async function checkOverlays(a, song) {
       check(await a.ev(`const c=document.querySelector('#appTour .tourCard').getBoundingClientRect();
         return c.top>=${t}-1&&c.left>=${l}-1&&c.right<=innerWidth-${r}+1&&c.bottom<=innerHeight-${b}+1`), `${w}×${h} the tour card stays inside the safe area`,
         await a.ev(`return document.querySelector('#appTour .tourCard').getBoundingClientRect()`));
-      await dismiss('tour','#appTour','#appTour .tourCard [data-later]');
+      // Wider than a phone (landscape) the strip holds Later verder.
+      await dismiss('tour','#appTour', w > 700 ? '#appTour .tourStrip [data-later]' : '#appTour .tourCard [data-later]');
     }
   } finally {
     await a.ev(`for(const k of ['t','r','b','l']) document.documentElement.style.removeProperty('--safe-'+k)`);
