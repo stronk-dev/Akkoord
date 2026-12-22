@@ -38,7 +38,7 @@ export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as 
 export interface Release {
   announce?: boolean;
   listeners?: { aanhang: number; followers: number };
-  told_count?: number; told_at?: number; released_at?: number;
+  told_count?: number; told_at?: number; released_at?: number; listened?: number; listen_since?: number;
   media_id?: number; video_locked?: boolean; video?: string; low_video?: string;
   comment_mode?: 'on' | 'aanhang';
   recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];

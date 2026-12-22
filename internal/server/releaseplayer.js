@@ -1,5 +1,6 @@
 // A small, isolated enhancement to native audio controls. No app bundle,
-// client storage, or automatic requests.
+// client storage, or automatic requests (the listen report is
+// releaselisten.js).
 (() => {
   const follow = document.querySelector('button#follow');
   if (follow) follow.onclick = async () => {

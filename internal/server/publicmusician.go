@@ -150,10 +150,11 @@ func (s *server) musicianPage(w http.ResponseWriter, r *http.Request, ask *publi
 			if strings.HasSuffix(suffix, "/embed") {
 				t = pubEmbedTmpl
 				h.Del("X-Frame-Options")
-				h.Set("Content-Security-Policy", publicCSP("*"))
+				h.Set("Content-Security-Policy", releaseEmbedPolicy)
 				h.Set("X-Robots-Tag", "noindex, nofollow")
 			}
 			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
+			page.ListenJS = template.JS(releaseListenJS) // a fixed embedded asset
 			if t == pubReleaseTmpl {
 				s.releasePlayer(w, r, c, &page, false)
 				page.Door = s.publicDoor(r, "")

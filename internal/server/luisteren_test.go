@@ -193,8 +193,8 @@ func TestListeningOfflineAuthority(t *testing.T) {
 		}
 	}
 	var plays int
-	if err := f.st.DB.QueryRow(`SELECT count(*) FROM release_plays WHERE release_id=?`, id).Scan(&plays); err != nil || plays != 0 {
-		t.Fatal("copy counted as a play", plays, err)
+	if err := f.st.DB.QueryRow(`SELECT coalesce(sum(people),0) FROM release_listens WHERE release_id=?`, id).Scan(&plays); err != nil || plays != 0 {
+		t.Fatal("an offline save counted as a listen", plays, err)
 	}
 	want(t, f.other.do("PUT", base+"/offline", obj{"on": false}, nil), 204)
 	if len(list(f.other)) != 0 {

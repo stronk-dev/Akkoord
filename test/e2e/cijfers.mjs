@@ -1,13 +1,14 @@
-// Browser test of the band's own numbers (DESIGN §7.0.5, U29, E17). Journey:
-// a lid wants to know who a release reached. The overview tile (on a phone,
-// the Bandpagina row) says what is out and public. Bandpagina → Releases
-// shows the anonymous follower total and says that listens are not counted
-// yet: no play or download count, no weekly bars, no "nieuw" for plays,
-// until one real listen counts once per person. A musician from another
-// band plays the file and follows (a second follower after the aanhang, who
-// follows automatically); nothing about the play reaches the band. An
-// invaller and the aanhang see no numbers and get 403 from the endpoint.
-// Screenshots at 1440 and 390.
+// Browser test of the band's own numbers (DESIGN §7.0.5, U29, E17, E83).
+// Journey: a lid wants to know who a release reached. The overview tile (on
+// a phone, the Bandpagina row) says what is out and public. Bandpagina →
+// Releases shows the anonymous follower total and, per release, the people
+// who listened, with a label that says what it counts: one real listen
+// (30 seconds, or the whole release when it is shorter) once per person. A
+// musician from another band fetches the file (two starts and a seek), seeks
+// to the end of the encore, then really listens to the first release in the
+// app's player, twice; the lid listens too. Only that one listener counts,
+// once. The lid's release page says the same. An invaller and the aanhang
+// see no numbers and get 403 from the endpoint. Screenshots at 1440 and 390.
 // usage: node test/e2e/cijfers.mjs <baseURL> <invite (new band)> <invite2 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
@@ -18,6 +19,7 @@ const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
 const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
 const PLAYCOUNT = `/afgespeeld|gedownload|beluisterd|luisterbeurt|deze week|[0-9]+ keer|\\bnieuw\\b/i`;
+const LISTENED = n => n ? (n === 1 ? '1 persoon luisterde 30 s of langer' : `${n} mensen luisterden 30 s of langer`) : 'Nog niemand luisterde 30 s of langer';
 
 // invite: as in release.mjs (tiers.mjs): Band → Leden, a link for a tier, the lid lets them in.
 async function invite(A, P, tier, name) {
@@ -110,26 +112,61 @@ try {
   await A.go('/band/bandpagina#uitgaven');
   check(await A.until(`return /1 volger\\b/.test(document.getElementById('relFollowers')?.textContent||'')&&!!document.querySelector('#bRelList [data-release="${rel.id}"]')`, 8000),
     'Releases: the aanhang already follows (1 volger)');
-  check(await A.ev(`return !document.querySelector('#relWeek,#uitgaven .relplays,#uitgaven .relbars')&&!${PLAYCOUNT}.test(document.getElementById('uitgaven').innerText.replace(/telt Akkoord nog niet[^.]*\\./,''))`),
-    'Releases shows no play count, weekly bars or activity marker', await A.ev(`return document.getElementById('uitgaven').innerText`));
+  check(await A.ev(`return !document.querySelector('#relWeek,#uitgaven .relplays,#uitgaven .relbars')&&!${PLAYCOUNT}.test(document.getElementById('uitgaven').innerText)`),
+    'Releases shows no file-request count, weekly bars or activity marker', await A.ev(`return document.getElementById('uitgaven').innerText`));
+  check(await A.ev(`return [${rel.id},${quiet.j.id}].every(id=>{const s=document.querySelector('#bRelList [data-release="'+id+'"] [data-release-status]');return s?.dataset.listened==='0'&&s.textContent.includes(${JSON.stringify(LISTENED(0))})})`),
+    'before anyone listened, each row says nobody listened 30 s or longer', await A.ev(`return [...document.querySelectorAll('#bRelList [data-release-status]')].map(s=>s.textContent)`));
 
-  // ----- a musician of another band listens and follows -----
+  // ----- a musician of another band: file requests, a seek, then a real listen -----
+  const listened = async id => (await A.ev(req('GET', `/api/releases/${id}`))).j?.listened;
   await X.send('Page.bringToFront');
   await X.go(`/scene/bands/1/r/${rel.id}`);
   const url = await X.until(`return document.querySelector('#relPage ak-preview')?.dataset.url`, 8000);
   check(!!url, 'the listener sees the release with a player');
   const st = await X.ev(`const u=${JSON.stringify(url)};const a=(await fetch(u,{headers:{Range:'bytes=0-15'}})).status,b=(await fetch(u,{headers:{Range:'bytes=0-15'}})).status,c=(await fetch(u,{headers:{Range:'bytes=20-40'}})).status;return [a,b,c]`);
   check(st.every(s => s === 206), 'two starts and a seek are served', st);
+  check(await listened(rel.id) === 0, 'file requests count no listen', await listened(rel.id));
   check((await X.ev(req('PUT', '/api/scene/follow/1', { on: true }))).status === 200, 'and follows the band');
   check((await X.ev(req('GET', '/api/band/numbers'))).j?.followers === 0, "the listener's own band numbers say nothing about band 1");
+  // The encore: play, then drag to the end. A seek is no listen.
+  await X.go(`/scene/bands/1/r/${quiet.j.id}`);
+  await X.until(`return document.querySelector('#relPage ak-preview [data-listen]')`, 8000);
+  await X.click('#relPage ak-preview [data-listen]');
+  check(await X.until(`const a=document.getElementById('recAudio');return a&&!a.paused&&a.currentTime>0&&a.duration>0`, 8000), 'the encore plays in the app player');
+  await X.ev(`const a=document.getElementById('recAudio');a.currentTime=Math.max(0,a.duration-.4);return 1`);
+  check(await X.until(`return document.getElementById('recAudio').ended||document.getElementById('recAudio').paused`, 8000), 'and reaches its end after a seek');
+  await sleep(600);
+  check(await listened(quiet.j.id) === 0, 'playing a moment and seeking to the end is no listen', await listened(quiet.j.id));
+  // The first release, all the way through: one listen.
+  await X.go(`/scene/bands/1/r/${rel.id}`);
+  await X.until(`return document.querySelector('#relPage ak-preview [data-listen]')`, 8000);
+  await X.click('#relPage ak-preview [data-listen]');
+  check(await X.until(`return document.getElementById('recAudio').currentTime>0`, 8000), 'the listener plays the release');
+  check(await A.until(`return (await (await fetch('/api/releases/${rel.id}')).json()).listened===1`, 20000), 'after the whole (short) release, one person listened', await listened(rel.id));
+  // Again, all the way: still one person.
+  await X.until(`const a=document.getElementById('recAudio');return a.ended||a.paused`, 15000);
+  await X.go(`/scene/bands/1/r/${rel.id}`);
+  await X.until(`return document.querySelector('#relPage ak-preview [data-listen]')`, 8000);
+  await X.click('#relPage ak-preview [data-listen]');
+  check(await X.until(`const a=document.getElementById('recAudio');return a.currentTime>3&&(a.ended||a.paused||a.currentTime>a.duration-1)`, 15000), 'the listener plays it through a second time');
+  await sleep(600);
+  check(await listened(rel.id) === 1, 'listening again counts the same person once', await listened(rel.id));
 
   // ----- the lid's own listening does not count -----
   await A.send('Page.bringToFront');
-  await A.ev(`await fetch(${JSON.stringify(url)},{headers:{Range:'bytes=0-15'}});return 1`);
+  await A.go(`/scene/bands/1/r/${rel.id}`);
+  await A.until(`return document.querySelector('#relPage ak-preview [data-listen]')`, 8000);
+  await A.click('#relPage ak-preview [data-listen]');
+  await A.until(`const a=document.getElementById('recAudio');return a.ended||a.paused&&a.currentTime>3`, 15000);
+  await sleep(600);
+  check(await listened(rel.id) === 1, "the band's own lid listening counts nothing", await listened(rel.id));
+  check(await A.until(`const s=document.querySelector('#relPage [data-release-status]');return s?.dataset.listened==='1'&&s.textContent.includes(${JSON.stringify(LISTENED(1))})`, 8000),
+    "the lid's release page says one person listened 30 s or longer", await A.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
+  await A.ev(`document.querySelector('#recNow [data-n=close],#recMini [data-m=x]')?.click();return 1`);
   const nums = (await A.ev(req('GET', '/api/band/numbers'))).j;
-  check(JSON.stringify(nums) === '{"followers":2}', 'the numbers are the follower total only (the aanhang and the listener), no plays', nums);
+  check(JSON.stringify(nums) === '{"followers":2}', 'the numbers are the follower total only (the aanhang and the listener)', nums);
   const ov = (await A.ev(req('GET', '/api/band/overzicht'))).j, mineRel = (await A.ev(req('GET', `/api/releases/${rel.id}`)));
-  check(ov?.releases && !('week_plays' in ov.releases) && !/plays/.test(JSON.stringify(mineRel.j)), 'the overview and the release carry no play count', [ov?.releases, mineRel.status]);
+  check(ov?.releases && !('week_plays' in ov.releases) && !/plays|Xander|Buurband/.test(JSON.stringify(mineRel.j)) && mineRel.j?.listened === 1, 'the release carries the count and never who; the overview no count', [ov?.releases, mineRel.j?.listened]);
   check(!/Xander|Buurband|account|name/i.test(JSON.stringify(nums)), 'the numbers never say who', nums);
 
   // ----- the journey from the start page, at 1440 and at 390 -----
@@ -137,8 +174,11 @@ try {
     await fromStart(A, w);
     check(await A.ev(`return /2 volgers/.test(document.getElementById('relFollowers').textContent)&&!document.getElementById('relWeek')`), `${w}: two followers, no weekly play total`);
     check(await A.ev(`return [${rel.id},${quiet.j.id}].every(id=>{const r=document.querySelector('#bRelList [data-release="'+id+'"]');return r?.offsetWidth>0&&!r.querySelector('.relplays,.relbars,[role=img]')&&!${PLAYCOUNT}.test(r.innerText)})`),
-      `${w}: neither release's row shows a play count or chart, listened to or not`);
-    check(await A.ev(`return /telt Akkoord nog niet/.test(document.getElementById('relNumsWhy').textContent)&&!/Xander/.test(document.getElementById('uitgaven').textContent)`), `${w}: says listens are not counted yet, nobody named`);
+      `${w}: neither row shows a file-request count or chart`);
+    check(await A.ev(`const s=id=>document.querySelector('#bRelList [data-release="'+id+'"] [data-release-status]');
+      return s(${rel.id})?.dataset.listened==='1'&&s(${rel.id}).textContent.includes(${JSON.stringify(LISTENED(1))})&&s(${quiet.j.id})?.textContent.includes(${JSON.stringify(LISTENED(0))})&&s(${rel.id}).getBoundingClientRect().right<=innerWidth+1`),
+      `${w}: the listened release says one person listened 30 s or longer, the encore nobody`, await A.ev(`return [...document.querySelectorAll('#bRelList [data-release-status]')].map(s=>s.textContent)`));
+    check(await A.ev(`const t=document.getElementById('relNumsWhy').textContent;return /één keer per release/.test(t)&&/30 seconden/.test(t)&&/Downloads, podcast-apps, vooraf laden, jullie eigen leden en invallers tellen niet/.test(t)&&!/Xander/.test(document.getElementById('uitgaven').textContent)`), `${w}: says what is counted and what not, nobody named`);
   }
   await A.size(1280, 900);
 
@@ -152,5 +192,11 @@ try {
   await V.go('/band/bandpagina');
   await sleep(800);
   check(await V.ev(`return document.getElementById('uitgaven')?.hidden!==false&&!document.getElementById('relNums')`), 'nor the numbers on Bandpagina');
+  for (const [P, who] of [[V, 'invaller'], [G, 'aanhang']]) {
+    await P.send('Page.bringToFront');
+    await P.go(`/scene/bands/1/r/${rel.id}`);
+    check(await P.until(`return document.getElementById('relTitle')`, 8000) && await P.ev(`return !document.querySelector('#relPage [data-release-status]')&&!/luisterde/.test(document.getElementById('relPage').innerText)`)
+      && (await P.ev(req('GET', `/api/releases/${rel.id}`))).j?.listened === undefined, `the ${who} sees no listen count on the release page`);
+  }
   finish();
 } catch (e) { finish(e) }
