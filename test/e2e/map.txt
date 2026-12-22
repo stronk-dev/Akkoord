@@ -2306,6 +2306,23 @@ internal/store/printfor.go           printfor
 internal/store/songviews.go          printfor
 web/src/app/songs.ts                 printfor
 test/e2e/printfor.mjs                printfor
+# The Scene's first day (P0-44): empty screens with their first action, the starter set of pleinen.
+web/src/app/firststep.ts        pleinen agenda luisteren profile
+web/src/app/pleinstarter.ts     pleinen admin
+internal/server/pleinstarter.go pleinen
+internal/server/publicnight.go buiten
+# What each tier's pages ask in the background (achtergrond).
+test/e2e/demo-band.mjs              achtergrond
+web/src/app/profile.ts              achtergrond
+web/src/app/wbw.ts                  achtergrond
+web/src/app/prikbord.ts             achtergrond
+web/src/app/muzikant.ts             achtergrond
+web/src/app/recordings.ts           achtergrond
+web/src/app/recpeaks.ts             achtergrond
+web/src/app/gone.ts                 achtergrond
+internal/server/recjobs.go          achtergrond
+internal/server/tiers.go            achtergrond
+
 # ---- ids that are gone or not this band's: 404, the client drops them (O20) ----
 internal/server/organiser.go    alreadygone
 internal/server/gig.go          alreadygone
