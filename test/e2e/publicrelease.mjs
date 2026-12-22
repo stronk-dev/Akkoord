@@ -9,12 +9,15 @@
 // script: a timed form, a reference code); the admin hides it in Beheer →
 // Meldingen with a reason; the code page shows the decision and the
 // release is gone. Screenshots at 1440 and 390.
-// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db> <second invite>
+// Volgen per e-mail: no form on the release page while the server has no
+// mail; once the admin switches it on, a listener follows from the release
+// page and gets the confirm mail.
+// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db> <second invite> <mail dir>
 import { clip, releaseClip } from './video-standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
-const [BASE, INV, BIN, DB, OTHER] = process.argv.slice(2);
+const [BASE, INV, BIN, DB, OTHER, MAILDIR] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
 const CHORDS = 'Cmaj7/G    F#m7b5    Bbsus4';
@@ -173,10 +176,30 @@ try {
   await V.click('#listen button');
   check(await V.until(`return player.currentTime>0 && Number(document.querySelector('#listen input')?.value)>0`),'the public waveform advances with playback');
   await V.click('#listen button');
+  // E83: one real listen, once per browser. A moment and a seek to the end
+  // are no listen; the whole (short) release is one; the browser remembers
+  // it sent one and a second listen sends nothing.
+  const listens = () => Number(sql1(`SELECT coalesce(sum(people),0) FROM release_listens WHERE release_id=${rel.id}`));
+  check(listens() === 0, 'a moment of playback and the file requests count nothing', listens());
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o)};player.currentTime=Math.max(0,player.duration-.4);await player.play();return 1`);
+  await V.until(`return player.ended||player.paused`, 8000);
+  await sleep(500);
+  check(listens() === 0 && await V.ev(`return __listens.length===0`), 'a seek to the end is no listen', listens());
+  await V.ev(`player.currentTime=0;return 1`);
+  await V.click('#listen button');
+  check(await V.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 1 && await V.ev(`return __listens.length===1&&__listens[0]===${JSON.stringify(pub + '/listen')}`), 'listening through the release on the public page counts one person', [listens(), await V.ev(`return __listens`)]);
+  await V.until(`return player.ended||player.paused`, 8000);
+  await plain(V, pub);
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o)};player.currentTime=0;await player.play();return 1`);
+  await V.until(`return player.ended||player.paused&&player.currentTime>3`, 10000);
+  await sleep(500);
+  check(listens() === 1 && await V.ev(`return __listens.length===0`), 'the same browser listening again sends nothing and counts nothing', listens());
   const B=await newPage(BASE);await B.join(OTHER,'Nova');
   sql1("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Nova')");
   await plain(B,pub);await B.click('button#follow');
   check(await B.until(`return document.querySelector('button#follow')?.getAttribute('aria-pressed')==='true'`),'a signed-in listener follows in one tap');
+  await B.click('#listen button');
+  check(await B.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 2, 'a signed-in musician of another band listening on the public page counts as a second person', listens());
   await B.go(rel.page);
   await B.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
   await B.click('#relPage [data-rel-share]');
@@ -189,6 +212,109 @@ try {
   check(dl.status === 200 && /^attachment/.test(dl.headers.get('content-disposition') ?? ''), 'visitor: Downloaden gives the file', [dl.status, dl.headers.get('content-disposition')]);
   check((await get(pub + '/audio')).status === 404, 'an unsigned audio address is a 404');
   await shot(V, 'page');
+
+  // The press kit (E98, C29): a lid switches it on in Band → Bandpagina and ticks
+  // Muziek and Contact; a programmer without an account opens it from the band
+  // page: the release and the booking line, nothing unticked, no names, printable.
+  check((await get(`/p/${slug}/perskit`)).status === 404 && !(await (await get(`/p/${slug}`)).text()).includes('/perskit'), 'press kit: off by default, no link on the band page');
+  await A.size(1280, 900);
+  await A.go('/band/bandpagina');
+  check(await A.until(`return !!document.querySelector('#bpKitBlk #bpKitOn:not(:checked)')&&!document.querySelector('#bpKitParts')`, 10000), 'press kit: the Perskit block in Bandpagina, off, no parts yet');
+  check(await A.ev(`const a=document.querySelector('#bPageTop [data-kit-jump]');return !!a&&!a.hidden&&a.offsetWidth>0&&a.getAttribute('href').endsWith('#bpKitBlk')`), 'press kit: a Perskit jump link at the top of Bandpagina');
+  await A.click('#bpKitOn');
+  check(await A.until(`return document.querySelectorAll('#bpKitParts [data-kit]').length===6&&[...document.querySelectorAll('#bpKitParts [data-kit]')].every(i=>!i.checked)&&!!document.querySelector('#bpKitUrl a[href$="/perskit"]')`, 8000), 'press kit: switched on, six parts and none ticked, the link to view and copy');
+  for (const part of ['tracks', 'contact']) {
+    await A.click(`#bpKitParts [data-kit=${part}]`);
+    await A.until(`return document.querySelector('#bpKitParts [data-kit=${part}]')?.checked&&!document.querySelector('#bpKitParts [data-kit=${part}]').disabled`, 8000);
+  }
+  await A.type('#bpKitForm [name=contact_text]', 'Boekingen: bel de band, boek@lantaarn.example');
+  await A.ev(`document.getElementById('bpKitForm').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#bpKitForm [name=contact_text]')?.value.includes('boek@lantaarn.example')&&!document.getElementById('bpKitForm').dataset.dirty`, 8000), 'press kit: the booking line is kept');
+  const kitState = await A.ev(req('GET', '/api/band/presskit'));
+  check(kitState.j?.kit?.on && kitState.j.kit.tracks && kitState.j.kit.contact && !kitState.j.kit.bio && !kitState.j.kit.photos && !kitState.j.kit.plot && !kitState.j.kit.live, 'press kit: only what was ticked is on', kitState.j);
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await A.send('Page.bringToFront');
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await A.size(w, h);
+    await sleep(300);
+    await A.ev(`document.getElementById('bpKitBlk').scrollIntoView({block:'start'})`);
+    await sleep(200);
+    check(await A.ev(fits), `press kit editor fits at ${w} ${scheme}`);
+    await A.shot(`${SHOTS}/perskit-editor-${w}-${scheme}.png`);
+    // The last control of the block can be reached and tapped.
+    check(await A.ev(`const b=document.querySelector('#bpKitForm button.pri');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=32&&!!e&&b.contains(e)`), `press kit editor: Contact bewaren reachable and tappable at ${w} ${scheme}`);
+  }
+  await A.send('Emulation.setEmulatedMedia', { features: [] });
+  await A.size(1280, 900);
+
+  await plain(V, `/p/${slug}`);
+  check(await V.until(`return !!document.querySelector('#kitLink[href$="/perskit"]')`), 'press kit: the band page links it');
+  await V.click('#kitLink');
+  await sleep(300);
+  await V.until(`return document.readyState==='complete'&&location.pathname.endsWith('/perskit')`);
+  const kit = await V.ev(`return document.body.innerText`);
+  check(await V.ev(`return !!document.querySelector('#kitTracks .rel a')&&document.querySelector('#kitTracks')?.textContent.includes('Lantaarn')&&!!document.querySelector('#kitTracks audio')&&document.getElementById('kitContactText')?.textContent.includes('boek@lantaarn.example')`), 'press kit: the visitor sees the release with a player and the booking line', kit.slice(0, 400));
+  check(await V.ev(`return !document.getElementById('kitBio')&&!document.getElementById('kitPhotos')&&!document.getElementById('kitPlot')&&!document.getElementById('kitLive')&&!document.getElementById('kitNights')`), 'press kit: unticked parts are not on the page');
+  check(!kit.includes('Anna') && !kit.includes(LYRIC) && !kit.includes('Cmaj7'), 'press kit: no member names, no song text, no chords');
+  check(await V.ev(`return document.querySelector('meta[property="og:title"]')?.content.startsWith('Perskit')&&performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin)&&!document.querySelector('script')`), 'press kit: a link preview title, no script, nothing from elsewhere');
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) for (const scheme of ['light', 'dark']) {
+    await V.send('Page.bringToFront');
+    await V.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await V.size(w, h);
+    await sleep(250);
+    await V.ev(`scrollTo(0,0)`);
+    check(await V.ev(fits), `press kit fits at ${w} ${scheme}`);
+    await V.shot(`${SHOTS}/perskit-page-${w}-${scheme}.png`);
+    check(await V.ev(`const a=document.getElementById('kitPage');a.scrollIntoView({block:'end'});const r=a.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=44&&!!e&&a.contains(e)`), `press kit: the last link (the full band page) reachable and tappable at ${w} ${scheme}`);
+    await V.shot(`${SHOTS}/perskit-page-end-${w}-${scheme}.png`);
+  }
+  // Print: no players, no buttons, the kit's address and the links written out.
+  await V.size(1000, 1300);
+  await V.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(200);
+  check(await V.ev(`const vis=e=>!!e&&getComputedStyle(e).display!=='none';return !vis(document.querySelector('#kitTracks audio'))&&!vis(document.querySelector('.foot'))&&vis(document.querySelector('.printurl'))&&getComputedStyle(document.querySelector('#kitTracks .rel a'),'::after').content.includes('/r/')`), 'press kit print: players and footer hidden, the address and the release link written out');
+  if (SHOTS) {
+    await V.shot(`${SHOTS}/perskit-print.png`);
+    const pdf = await V.send('Page.printToPDF', { printBackground: true });
+    (await import('node:fs')).writeFileSync(`${SHOTS}/perskit-print.pdf`, Buffer.from(pdf.data, 'base64'));
+  }
+  await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await V.size(1280, 900);
+  // Every part ticked, with a bio, a group photo, a logo and a stage plot: the full kit, reachable to its end.
+  await A.ev(`const H={'Content-Type':'application/json','X-Akkoord':'1'};
+    await fetch('/api/band',{method:'PATCH',headers:H,body:JSON.stringify({bio:'Wij spelen eigen liedjes over de nacht en de stad. Vier mensen, akoestisch en elektrisch.'})});
+    const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#3a6b5e';g.fillRect(0,0,640,480);g.fillStyle='#ffc071';g.beginPath();g.arc(320,240,150,0,7);g.fill();
+    const jpg=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+    await fetch('/api/band/photo',{method:'PUT',headers:{'Content-Type':'image/jpeg','X-Akkoord':'1'},body:jpg});
+    const l=document.createElement('canvas');l.width=l.height=256;const lg=l.getContext('2d');lg.fillStyle='#172523';lg.fillRect(0,0,256,256);lg.fillStyle='#ff744e';lg.font='bold 120px sans-serif';lg.fillText('L',90,170);
+    await fetch('/api/band/logo',{method:'PUT',headers:{'Content-Type':'image/png','X-Akkoord':'1'},body:await new Promise(r=>l.toBlob(r,'image/png'))});
+    await fetch('/api/planner/roles',{method:'PUT',headers:H,body:JSON.stringify({roles:['zang','gitaar']})});
+    await fetch('/api/stageplot',{method:'PUT',headers:H,body:JSON.stringify({rev:0,body:{auto:true,items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Zang',mic:'SM58'},{ch:2,src:'Akoestische gitaar',mic:'DI'}],note:'Twee monitoren, één voor zang.'}})});
+    return 1`);
+  await A.ev(req('PUT', '/api/band/presskit', { on: true, bio: true, photos: true, tracks: true, live: true, plot: true, contact: true, contact_text: 'Boekingen: bel de band, boek@lantaarn.example' }));
+  await plain(V, `/p/${slug}/perskit`);
+  check(await V.until(`return !!document.querySelector('#kitBio')&&!!document.querySelector('#kitPhotos img')&&!!document.querySelector('#kitPlot .stage')&&!!document.querySelector('#kitDownloads a[download]')`), 'press kit with every part: bio, photo and logo with downloads, the stage plot');
+  check(!(await V.ev(`return document.getElementById('kitPlot').innerText`)).includes('Anna'), 'press kit: the stage plot names roles, not Anna');
+  if (SHOTS) for (const [w, h] of [[1440, 1000], [390, 844]]) {
+    await V.send('Page.bringToFront');
+    await V.size(w, h);
+    await sleep(300);
+    await V.ev(`scrollTo(0,0)`);
+    check(await V.ev(fits), `full press kit fits at ${w}`);
+    await V.shot(`${SHOTS}/perskit-full-${w}.png`);
+    const full = await V.send('Page.getLayoutMetrics');
+    await V.size(w, Math.min(6000, Math.ceil(full.cssContentSize?.height ?? h)));
+    await sleep(300);
+    await V.shot(`${SHOTS}/perskit-full-long-${w}.png`);
+    await V.size(w, h);
+    check(await V.ev(`const a=document.getElementById('kitPage');a.scrollIntoView({block:'end'});const r=a.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=44&&!!e&&a.contains(e)`), `full press kit: the last link reachable and tappable at ${w}`);
+  }
+  await V.size(1000, 1300);
+  await V.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(200);
+  if (SHOTS) { const pdf = await V.send('Page.printToPDF', { printBackground: false }); (await import('node:fs')).writeFileSync(`${SHOTS}/perskit-full-print.pdf`, Buffer.from(pdf.data, 'base64')) }
+  await V.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await V.size(1280, 900);
 
   // The feed: an item with an enclosure that plays.
   const feed = await (await get(`/p/${slug}/feed.rss`)).text();
@@ -206,7 +332,24 @@ try {
   check(child.endsWith(pub + '/embed'), 'another page frames the player', child);
   await plain(V, pub + '/embed');
   check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&!!document.getElementById('player')`), 'the embed: title and player');
+  // E83: the embed has the same listen report; this browser already counted
+  // on the page, so it sends nothing. Without that memory it reports one,
+  // which the server takes once per address per hour.
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o).then(r=>{__listens.push(r.status);return r})};player.currentTime=0;await player.play();return 1`);
+  await V.until(`return player.ended||player.paused&&player.currentTime>3`, 10000);
+  await sleep(400);
+  check(await V.ev(`return __listens.length===0`) && listens() === 2, 'the embed in a browser that already listened sends nothing', await V.ev(`return __listens`));
+  await V.ev(`localStorage.removeItem('ak-listened:${pub}');location.reload();return 1`);
+  await sleep(400);
+  await V.until(`return document.readyState==='complete'&&!!document.getElementById('player')`);
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o).then(r=>{__listens.push(r.status);return r})};player.currentTime=0;await player.play();return 1`);
+  check(await V.until(`return __listens.length===2&&__listens[0]===${JSON.stringify(pub + '/listen')}&&__listens[1]===204&&localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 2,
+    'the embed reports a listen; the same address within the hour is not counted twice', [await V.ev(`return __listens`), listens()]);
   if (SHOTS) { await V.size(560, 152); await sleep(200); await V.shot(`${SHOTS}/publicrelease-embed.png`); await V.size(1280, 900) }
+
+  await A.send('Page.bringToFront');
+  await A.go(`/scene/bands/1/r/${rel.id}`);
+  check(await A.until(`const s=document.querySelector('#relPage [data-release-status]');return s?.dataset.listened==='2'&&s.textContent.includes('2 mensen luisterden 30 s of langer')`, 8000), "the lid's release page counts the visitor and the signed-in musician: 2 people", await A.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
 
   // ----- Melden without an account -----
   await plain(V, pub);
@@ -234,6 +377,23 @@ try {
 
   // ----- Beheer → Meldingen: the admin hides it -----
   cli('grant', '-account', sql1(`SELECT account_id FROM members WHERE display_name = 'Anna'`));
+  // ----- Volgen per e-mail on the release page -----
+  check(!(await (await get(pub)).text()).includes('id="volgForm"'), 'no Volg per e-mail on the release page while the server has no mail');
+  let relay = (await A.ev(req('GET', '/api/admin/mail'))).j;
+  await A.ev(req('PUT', '/api/admin/mail', { rev: relay?.rev ?? 0, host: 'smtp.voorbeeld.nl', port: 587, mode: 'starttls', user: 'akkoord', password: 'e2e-geheim', from: 'akkoord@voorbeeld.nl', from_name: 'Akkoord' }));
+  check((await A.ev(req('POST', '/api/admin/mail/test', { to: 'beheer@voorbeeld.nl' }))).j?.ok, 'a mail relay with a passed test mail');
+  relay = (await A.ev(req('GET', '/api/admin/mail'))).j;
+  check((await A.ev(req('PUT', '/api/admin/mail', { rev: relay?.rev, fans: true }))).j?.fans === true, 'the admin switches Volgen per e-mail on');
+  await plain(V, pub);
+  check(await V.until(`const f=document.getElementById('volgForm');return !!f&&f.getAttribute('action')===${JSON.stringify(`/p/${slug}/volgen?r=${rel?.id}`)}`), 'the release page offers Volg per e-mail');
+  await shot(V, 'follow-release');
+  await V.ev(`document.getElementById('volgAddr').value='luisteraar@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
+  check(await V.until(`return location.pathname===${JSON.stringify(pub)}&&!!document.getElementById('volgSent')`, 8000), 'sent from the release page: back on the release, asked to confirm from the mail');
+  let confirmMail = '';
+  for (const end = Date.now() + 15000; !confirmMail && Date.now() < end; await sleep(250)) {
+    try { for (const n of (await import('node:fs')).readdirSync(MAILDIR)) { const t = (await import('node:fs')).readFileSync(MAILDIR + '/' + n, 'utf8'); if (/luisteraar@voorbeeld\.nl/.test(t) && /\/m\/volg\//.test(t)) confirmMail = t } } catch { }
+  }
+  check(!!confirmMail && /Openband|Lantaarn|volgen/i.test(confirmMail), 'the listener gets a confirm mail');
   // The host can list public releases together. A visitor uses either the
   // signed player or the feed, then both lose the item after moderation.
   check((await get('/luisteren')).status === 404 && (await get('/luisteren/feed.rss')).status === 404, 'public discovery starts off');

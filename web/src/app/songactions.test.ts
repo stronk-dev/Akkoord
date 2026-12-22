@@ -17,7 +17,7 @@ test('the row menu starts with status, then Spelen, the loop steps, share and ma
     'prepare: edit sources fill roles',
     'practise: along practice learn train tune',
     'share: link',
-    'manage: merge versions',
+    'manage: tags merge versions',
   ]);
 });
 
@@ -56,12 +56,12 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
   const g = songGroups('page', { lid: false, plays: playsFrom([]), status: 'klaar', has: id => id !== 'train' });
   assert.deepEqual(ids(g), [
     'play: setlist print played',
-    'prepare: sources ink lyrics',
+    'prepare: sources ink mynotes lyrics',
     'practise: practice tune',
     'together: talk merge',
     'versions: versions',
     'share: link copyto scat space toband chordpro',
-    'manage: del',
+    'manage: tags del',
   ]);
 });
 
@@ -101,4 +101,18 @@ test('song and recording labels refresh on language changes while source values 
       assert.equal(readImport('Am G F C').title, UNTITLED_IMPORT);
     }
   } finally { useLanguage('nl', null) }
+});
+
+test('a read-only band (S38): the row and page menus keep reading, playing and sharing, never a change', () => {
+  const row = songGroups('row', { lid: true, plays: playsFrom(['gitaar']), status: 'suggestie', readonly: true });
+  assert.deepEqual(ids(row), [
+    'play: stage print',
+    'prepare: sources roles',
+    'practise: along train tune',
+    'share: link',
+    'manage: versions',
+  ]);
+  const page = songGroups('page', { lid: true, plays: playsFrom(['zang']), readonly: true }).flatMap(g => [...g.acts, ...g.more].map(a => a.id));
+  for (const id of page) assert.ok(!['ink', 'lyrics', 'del', 'setlist', 'tags', 'learn', 'practice', 'scat', 'copyto'].includes(id), id);
+  assert.ok(page.includes('print') && page.includes('link'));
 });

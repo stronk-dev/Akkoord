@@ -2,6 +2,7 @@
 // print tree, including off-screen pages that a screenshot would miss.
 import { readFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
+import { clipped, wrapped, widths } from './labels.mjs';
 const [base, invite] = process.argv.slice(2);
 const sizes = [[1440,900], [1024,768], [390,844]];
 const staff = Array.from('eBGDAE', (s,i) => s+'|'+('--'+i+'--3--5---').repeat(6)+'|').join('\n');
@@ -138,6 +139,33 @@ try {
     {name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-color-scheme',value:theme}]});
   const bass = {title:'Na achten'};
   bass.id = await post('/api/songs',{body:'Title: '+bass.title+'\n\n[Intro]\nC  Am\nBas:\nG|------|------|\nD|------|------|\nA|-3----|-0----|\nE|----3-|----0-|'});
+  // E31. Pen and highlighter marks on the band layer, in the four pen colours as stored.
+  // On a dark stage (and the screen sheet in the dark theme) they recolour when drawn,
+  // and print keeps the colours as stored.
+  const inkPens = ['#1d1a17','#c0392b','#2f5fa7','#2e8b57'];
+  const inkStrokes = [...inkPens.map((color,i)=>({id:'e31p'+i, tool:'pen', color, w:0.12, s:'Intro', o:0, k:'', p:[[1,0.6+i*0.5],[9,0.7+i*0.5]]})),
+    {id:'e31h', tool:'hl', color:'#f5c400', w:0.8, s:'Intro', o:0, k:'', p:[[1,1.2],[11,1.2]]}];
+  await p.ev(`const r=await fetch('/api/ink/${bass.id}/0',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+    body:JSON.stringify({base:0,strokes:${JSON.stringify(inkStrokes)}})});if(!r.ok)throw Error(await r.text())`);
+  // The ink of a page as drawn: each pen's contrast with the page, and the highlighter's
+  // composite (its colour, opacity and blend over the paper) against the bare paper.
+  const inkOn = sel => p.ev(`const page=[...document.querySelectorAll('${sel}')].find(x=>x.querySelector('svg.ak-ink path[data-id]')&&(x.getClientRects().length||x.closest('#print')));
+      if(!page) return null;
+      const rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+      const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+      const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+      const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+      const bg=rgb(getComputedStyle(page).backgroundColor||'rgb(255,255,255)'), paper=bg.length===3&&!/rgba\\(0, 0, 0, 0\\)/.test(getComputedStyle(page).backgroundColor)?bg:[255,255,255];
+      const paths=[...page.querySelectorAll('svg.ak-ink path[data-id]')];
+      const pens=paths.filter(x=>!x.dataset.id.startsWith('e31h')), hl=paths.find(x=>x.dataset.id==='e31h');
+      const kept=paths.every(x=>{const c=rgb(getComputedStyle(x).stroke), h=hex(x.getAttribute('stroke'));return c.every((v,i)=>v===h[i])});
+      let hlc=null, blend=null, alpha=null;
+      if(hl){const cs=getComputedStyle(hl);blend=cs.mixBlendMode;alpha=+cs.opacity;const c=rgb(cs.stroke).map(v=>v/255), b=paper.map(v=>v/255);
+        const mixed=c.map((v,i)=>blend==='multiply'?v*b[i]:blend==='screen'?v+b[i]-v*b[i]:v);
+        hlc=+ratio(lum(mixed.map((v,i)=>255*(b[i]+alpha*(v-b[i])))),lum(paper)).toFixed(2)}
+      return {n:paths.length, paper, kept, blend, alpha, hl:hlc,
+        pen:+Math.min(...pens.map(x=>ratio(lum(rgb(getComputedStyle(x).stroke)),lum(paper)))).toFixed(2),
+        strokes:paths.map(x=>getComputedStyle(x).stroke)}`);
   async function stageContrast(w,light,automatic=false) {
     const label=(automatic?'automatic ':'chosen ')+light+' at '+w;
     const data=await p.ev(`const sheet=document.querySelector('#stage .ak-page:not([hidden])');
@@ -159,6 +187,9 @@ try {
     check(data.light===light && data.bg===0 && data.filter==='none' &&
       data.frets>=4.5 && data.names>=4.5 && data.bars>=3 && data.strings>=3 && data.grips>=3,
       'bass tab and grip diagrams contrast with black on Podium, '+label,data);
+    const ink = await inkOn('#stage .ak-page:not([hidden])');
+    check(ink && ink.n===5 && ink.pen>=4.5 && ink.hl>=1.8 && ink.blend!=='multiply',
+      'pen ink reads at 4.5:1 or more and the highlighter shows on Podium, '+label, ink);
     await shot('bass-'+w+'-'+(automatic?'auto':light));
   }
   // A typed staff is drawn: string lines, frets, bars across the staff and
@@ -204,6 +235,12 @@ try {
     for(const [w,h] of [[1440,900],[390,844]]) {
       await resize(w,h);
       await open(bass);
+      // The screen sheet: in the dark theme the ink recolours like on Podium, in the light one it is drawn as stored.
+      const sheetInk = await p.until(`return !!document.querySelector('#pages.screen .ak-page svg.ak-ink path[data-id]')`, 4000) && await inkOn('#pages.screen .ak-page');
+      if(automatic) check(sheetInk && sheetInk.n===5 && sheetInk.pen>=4.5 && sheetInk.hl>=1.8,
+        'pen ink reads at 4.5:1 or more and the highlighter shows on the dark screen sheet at '+w, sheetInk);
+      else check(sheetInk && sheetInk.n===5 && sheetInk.kept && sheetInk.blend==='multiply',
+        'on the light screen sheet the ink keeps its stored colours at '+w, sheetInk);
       await p.click('#sStage');
       await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-sf')");
       if(automatic) await stageContrast(w,'dark',true);
@@ -222,6 +259,26 @@ try {
       await p.click('#stageX');
       await p.until("return document.getElementById('stage').hidden");
     }
+  }
+  // E31. Printed with ink (Tekenen -> Lagen -> Meeprinten) while the screen is dark:
+  // the paper keeps the ink as stored, the highlighter multiplied into the paper.
+  {
+    await media('dark');
+    await open(bass);
+    await p.click('#pInk');
+    await p.until("return !document.getElementById('inkBar').hidden");
+    await p.ev("document.querySelector('#inkBar details.layers summary').click()");
+    await p.until("return !!document.querySelector('#inkBar [data-print]')?.offsetWidth");
+    await p.ev("const c=document.querySelector('#inkBar [data-print]');if(!c.checked)c.click()");
+    await p.ev("document.querySelector('#inkBar [data-a=close]')?.click()");
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    await p.until("return !!document.querySelector('#print .ak-page svg.ak-ink path[data-id]')", 4000);
+    await p.send('Emulation.setEmulatedMedia',{media:'print',features:[{name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-color-scheme',value:'dark'}]});
+    const printed = await inkOn('#print .ak-page');
+    await p.send('Emulation.setEmulatedMedia',{media:'',features:[{name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-color-scheme',value:'light'}]});
+    check(printed && printed.n===5 && printed.kept && printed.blend==='multiply',
+      'print keeps the ink as stored, also from a dark screen', printed);
+    await media('light');
   }
 
   // P48. A staff with bars only at its ends cannot wrap, so a narrow column
@@ -758,9 +815,11 @@ try {
       const rects=controls.map(e=>e.getBoundingClientRect());
       const fits=rects.every((r,i)=>r.left>=0 && r.right<=innerWidth+1 && r.height>=36 && rects.every((b,j)=>i===j||b.right<=r.left+1||b.left>=r.right-1));
       return stageStrip.scrollWidth<=stageStrip.clientWidth+1 && fits && stagePrev.disabled && !stageSkip.disabled &&
-        (innerWidth<=1220 ? controls.map(e=>e.id).join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
+        (innerWidth<=1220 ? controls.map(e=>e.id).filter(id=>id!=='stagePad').join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
                          : !stageMore.offsetWidth&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0)`),
       'set bar shows complete, distinct buttons at '+w);
+    { const cut=await p.ev(clipped('#stageStrip')); check(cut.length===0,'set bar at '+w+': no label cut off (S37)',cut);
+      if(cut.length) for(const part of (await p.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths '+w+': '+part.trim()); }
     await shot('set-'+w);
     if(w<=1220) {
       check(await p.ev("return !!stageMore.offsetWidth && !stageTune.offsetWidth"),'secondary controls use More at '+w);
@@ -768,8 +827,10 @@ try {
       check(await p.ev(`return !!stageTune.offsetWidth && !!stageLay.offsetWidth && stageTools.scrollWidth<=stageTools.clientWidth+1 &&
         stageTools.getBoundingClientRect().bottom<=stageX.getBoundingClientRect().top+1 &&
         stageTools.dataset.overlay==='menu' && stageLockBtn.getBoundingClientRect().bottom<=stageSongTools.getBoundingClientRect().top &&
-        [...stageTools.querySelectorAll('h3')].map(e=>e.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap'`),
+        [...stageTools.querySelectorAll('section:not(#stageSwap) h3')].map(e=>e.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap' &&
+        (stageSwap.hidden || stageSwap.getBoundingClientRect().bottom<=stageLockBtn.getBoundingClientRect().top+1)`),
         'More groups all tools above the fixed bar at '+w);
+      { const wrap=await p.ev(wrapped('#stageTools')),cut=await p.ev(clipped('#stageTools')); check(!wrap.length&&!cut.length,'More: every label on one line and whole at '+w+' (S37)',{wrap,cut}); }
       if(w===390) {
         const before=await p.text('#stageScale');
         const account=await p.ev(`const {stageScale,stageLayout}=JSON.parse(localStorage.getItem('akkoord.settings')||'{}');return JSON.stringify([stageScale,stageLayout])`);

@@ -58,7 +58,9 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/scene/events/{id}/votes", s.auth(s.jamVote))
 	mux.Handle("PUT /api/scene/events/{id}/takes", s.auth(s.putEventTake))
 	mux.Handle("GET /api/scene/events/{id}/takes/{rid}/audio", s.auth(s.eventTakeAudio))
-	s.samenRoutes(mux) // "Nog eens spelen?" (samen.go)
+	s.samenRoutes(mux)      // "Nog eens spelen?" (samen.go)
+	s.walkInRoutes(mux)     // walk-ins on a jam's night list (walkins.go)
+	s.nightPlaceRoutes(mux) // the jam board's places (nightplaces.go)
 }
 
 // sceneView: an event as one viewer sees it.
@@ -122,6 +124,15 @@ func (s *server) personalHost(w http.ResponseWriter, r *http.Request) (sceneView
 		return v, false
 	}
 	return v, true
+}
+
+// personalPublic: may the signed-in host of a night without a band mark it
+// Openbaar? The server's public agenda and the basis plan decide, as for a
+// band; the public agenda lists it only while its host is out of probation
+// (store openbaar), so a host in probation is not offered the tick.
+func (s *server) personalPublic(r *http.Request) bool {
+	acct := member(r).Account
+	return s.publicAgendaOn(r) && s.st.MayPublic(r.Context(), 0) && s.st.ProbationUntil(r.Context(), acct) == 0 && s.st.FrozenUntil(r.Context(), acct) == 0
 }
 
 func (s *server) canOrganize(r *http.Request) prikCan {
@@ -327,7 +338,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
 	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
-	writeJSON(w, http.StatusOK, map[string]any{"organize": s.canOrganize(r), "organizer": s.st.PersonName(r.Context(), m.Account), "items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
+	writeJSON(w, http.StatusOK, map[string]any{"organize": s.canOrganize(r), "organizer": s.st.PersonName(r.Context(), m.Account), "public_agenda": s.personalPublic(r), "items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
 }
 
 func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
@@ -405,6 +416,12 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	tier, _ := s.st.MemberTier(ctx, m)
 	personal := e.Band == 0
 	owner := personal && v.host
+	// A person's night is only said to be on the public agenda while it is
+	// listed there (its host out of probation, the plan, the server switch):
+	// a stored tick that no longer holds is never shown as fact.
+	if personal && e.Public && e.State == "bevestigd" && !(s.publicAgendaOn(r) && s.st.PublicLiveEvent(ctx, e.ID)) {
+		e.Public = false
+	}
 	player := store.Full(tier) || tier == store.TierHome && s.st.Musician(ctx, m.Account)
 	if tier == store.TierHome {
 		m.DisplayName = s.st.PersonName(ctx, m.Account)
@@ -436,6 +453,13 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			}
 			out["announcement"], out["last_announcement"] = current, last
 		}
+	}
+	if owner {
+		// A night hosted by a person may be Openbaar too (leader 22 Dec
+		// 2026, P0-37): offered when the server and the basis plan allow it.
+		out["public_agenda"] = s.personalPublic(r)
+	} else if personal && s.coHost(ctx, e, m.Account) {
+		out["cohost"] = true // its host named you: you may start the night's stream
 	}
 	if v.acting || owner {
 		if e.Kind == "jam" { // the jam-oproep (invaller.go): which instruments were called; never who was asked
@@ -501,6 +525,23 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	out["people"] = people
 	if host {
 		out["rsvps"] = rs
+		if e.Kind == "jam" && (v.acting || owner) {
+			// Walk-ins (walkins.go): only the night's hosts see them.
+			walkins, err := s.st.WalkIns(ctx, e.ID)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			out["walkins"] = walkins
+			out["walkin_invite"] = s.walkInInvite(r, m.Account)
+			// The board's places set by hand (nightplaces.go): the hosts only.
+			places, err := s.st.NightPlaces(ctx, e.ID)
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			out["places"] = places
+		}
 	}
 	if e.Kind == "jam" {
 		js, err := s.st.JamInstruments(ctx, e.ID)
@@ -644,7 +685,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Address = cleanName(in.Address, 200)
-	if personal || !s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band) {
+	if personal && !s.personalPublic(r) || !personal && (!s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band)) {
 		in.Public = nil // not offered: keep what was stored (it is not listed anyway)
 	}
 	var okText bool
@@ -676,7 +717,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Instruments = clean
 	}
-	if in.MonthlyCount != 0 && (in.MonthlyCount < 2 || in.MonthlyCount > 12 || in.Kind != "jam" || v.e.State == "geschrapt" || req.Rev == nil || req.SceneRev == nil) {
+	if in.MonthlyCount != 0 && (in.MonthlyCount < 2 || in.MonthlyCount > 12 || in.Kind != "jam" || v.e.State == "geschrapt" || in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil)) {
 		writeErr(w, 400, "invalid series")
 		return
 	}
@@ -724,7 +765,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Venue = cleanName(in.Venue, 100)
 		in.City = cleanName(in.City, 80)
-		if (in.Kind != "jam" && in.Kind != "open") || in.ShareLyrics || in.MonthlyCount != 0 || in.Visibility != store.VisHub || in.Venue == "" || in.City == "" || in.Region == "" || day < s.now().Format(time.DateOnly) && !in.Cancel || create && in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil) {
+		if (in.Kind != "jam" && in.Kind != "open") || in.ShareLyrics || in.Visibility != store.VisHub || in.Venue == "" || in.City == "" || in.Region == "" || day < s.now().Format(time.DateOnly) && !in.Cancel || create && in.Cancel || !create && (req.Rev == nil || req.SceneRev == nil) {
 			writeErr(w, 400, "invalid evening")
 			return
 		}

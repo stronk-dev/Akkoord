@@ -60,7 +60,7 @@ type Media struct {
 	Night            Night   `json:"night"`
 	Uploader         int64   `json:"uploader"`
 	UploadedBy       string  `json:"uploaded_by"`
-	Kind             string  `json:"kind"`  // photo | video ('' until the first chunk named it)
+	Kind             string  `json:"kind"`  // photo | video | voice | file ('' until the first chunk named it; voice and file: attachments only)
 	State            string  `json:"state"` // uploading | processing | ready | failed
 	SharedAt         int64   `json:"shared_at,omitempty"`
 	Name             string  `json:"name"`
@@ -84,6 +84,10 @@ type Media struct {
 	Warn             string  `json:"warn,omitempty"`
 	Error            string  `json:"error,omitempty"`
 	CreatedAt        int64   `json:"created_at"`
+	// Conv and Message: an attachment of a conversation (attachments.go);
+	// Message is 0 until it is sent. Readers follow the conversation.
+	Conv    int64 `json:"conv,omitempty"`
+	Message int64 `json:"message,omitempty"`
 }
 
 const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id, coalesce(m.uploader_id, 0), coalesce(u.display_name, ''),
@@ -92,14 +96,15 @@ const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id,
  coalesce(m.song_id,0),m.card_video,CASE WHEN m.card_video THEN EXISTS(SELECT 1 FROM card_recordings c WHERE c.media_id=m.id AND shown_on IS NOT NULL) ELSE 0 END
 	,coalesce((SELECT f.expires_at FROM fw_objects f WHERE f.media_id=m.id AND f.only_copy AND f.video_role='original' AND f.state='ready'),0)
  ,coalesce(m.source_stream,0),coalesce(m.source_moment,0),m.source_part,coalesce(m.session_recording,0),coalesce((SELECT encoder FROM live_streams WHERE id=m.source_stream),0),
- EXISTS(SELECT 1 FROM live_streams l WHERE l.id=m.source_stream AND m.source_moment IS NULL AND l.state='ended' AND l.audience='public' AND l.rights AND (l.replay='always' OR l.replay='30d' AND l.replay_until>unixepoch()))
+ EXISTS(SELECT 1 FROM live_streams l WHERE l.id=m.source_stream AND m.source_moment IS NULL AND l.state='ended' AND l.audience='public' AND l.rights AND (l.replay='always' OR l.replay='30d' AND l.replay_until>unixepoch())),
+ coalesce(m.conversation_id,0),coalesce(m.message_id,0)
  FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
 
 func scanMedia(sc interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := sc.Scan(&m.ID, &m.Workspace, &m.Night.Day, &m.Night.Part, &m.Night.Event, &m.Uploader, &m.UploadedBy,
 		&m.Kind, &m.State, &m.SharedAt, &m.Name, &m.Ext, &m.Mime, &m.Size, &m.Received, &m.SHA, &m.ClientKey,
-		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry, &m.SourceStream, &m.SourceMoment, &m.SourcePart, &m.SessionRecording, &m.SourceEncoder, &m.HasReplay)
+		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry, &m.SourceStream, &m.SourceMoment, &m.SourcePart, &m.SessionRecording, &m.SourceEncoder, &m.HasReplay, &m.Conv, &m.Message)
 	return m, err
 }
 
@@ -134,9 +139,9 @@ func (s *Store) ValidEvent(ctx context.Context, ws, event int64) bool {
 func (s *Store) CreateMedia(ctx context.Context, m Media) (Media, error) {
 	at := nowMS()
 	err := s.DB.QueryRowContext(ctx, `INSERT INTO media(workspace_id, day, part, event_id, uploader_id, kind, name, ext, mime, size,
-		sha256, client_key, taken_at, taken_src, created_at, updated_at,song_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+		sha256, client_key, taken_at, taken_src, created_at, updated_at,song_id,conversation_id,duration) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
 		m.Workspace, m.Night.Day, m.Night.Part, m.Night.Event, m.Uploader, m.Kind, m.Name, m.Ext, m.Mime, m.Size,
-		m.SHA, m.ClientKey, m.TakenAt, m.TakenSrc, at, at, nullable(m.Song)).Scan(&m.ID)
+		m.SHA, m.ClientKey, m.TakenAt, m.TakenSrc, at, at, nullable(m.Song), nullable(m.Conv), m.Duration).Scan(&m.ID)
 	if err != nil {
 		return m, err
 	}
@@ -174,7 +179,7 @@ func (s *Store) MediaByClientKey(ctx context.Context, ws, uploader int64, key st
 // MediaBySHA lists the band's complete rows with these bytes (the caller
 // keeps those the uploader may see).
 func (s *Store) MediaBySHA(ctx context.Context, ws int64, sha string) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.sha256 = ? AND m.state != 'uploading' ORDER BY m.id`, ws, sha)
+	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.sha256 = ? AND m.state != 'uploading' AND m.conversation_id IS NULL ORDER BY m.id`, ws, sha)
 }
 
 // NightMedia lists every row of one night, oldest capture first.
@@ -253,7 +258,7 @@ func (s *Store) ShareMedia(ctx context.Context, ws, uploader int64, ids []int64)
 	at := nowMS()
 	for _, id := range ids {
 		res, err := s.DB.ExecContext(ctx, `UPDATE media SET shared_at = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND uploader_id = ?
-			AND shared_at IS NULL AND state = 'ready' AND warn = ''`, at, at, id, ws, uploader)
+			AND shared_at IS NULL AND state = 'ready' AND warn = '' AND conversation_id IS NULL`, at, at, id, ws, uploader)
 		if err != nil {
 			return out, err
 		}

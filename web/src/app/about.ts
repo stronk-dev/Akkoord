@@ -38,25 +38,25 @@ const CSS = `
 .ovlinks{display:flex;gap:8px;flex-wrap:wrap}
 .ovlinks a{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);font-weight:600;min-height:40px;box-sizing:border-box}
 .ovlinks a:hover{border-color:var(--accent-text)}
-.ovlinks a.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.ovlinks a.pri{background:var(--action);border-color:var(--action);color:#fff}
 .ovlist{margin:0;padding-left:20px;display:grid;gap:4px}
 .ovpromises{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .ovpromises li{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}
 .ovpromises li .ic{color:var(--accent-text);margin-top:2px}
 .ovnews article{display:grid;gap:4px;padding:10px 0;border-top:1px solid var(--line)}
 .ovnews article:first-of-type{border-top:0;padding-top:0}
-.ovpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--acc);color:#fff;margin-left:6px;vertical-align:middle}
+.ovpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--action);color:#fff;margin-left:6px;vertical-align:middle}
 #topBars{position:fixed;z-index:58;top:calc(var(--safe-top,0px) + 8px);left:50%;transform:translateX(-50%);display:grid;gap:6px;width:max-content;max-width:min(640px,calc(100vw - 24px));pointer-events:none}
 #topBars>div{pointer-events:auto;display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600;font-size:14px}
 #topBars>div[hidden]{display:none}
 #topBars span{flex:1;min-width:0;overflow-wrap:anywhere}
-#noticeBar{background:var(--acc);color:#fff}
+#noticeBar{background:var(--action);color:#fff}
 #shutdownBar{background:var(--ink);color:var(--bg)}
 #shutdownBar button{background:transparent;color:var(--bg);border-color:transparent;min-height:32px;padding:4px}
-#shutdownBar button.pri{background:var(--acc);border-color:var(--acc);color:#fff;padding:4px 10px}
+#shutdownBar button.pri{background:var(--action);border-color:var(--action);color:#fff;padding:4px 10px}
 #noticeBar button{background:transparent;color:#fff;border-color:transparent;min-height:32px;padding:4px}
 #reloadBar,#newsCard{background:var(--ink);color:var(--bg)}
-#reloadBar button.pri,#newsCard button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#reloadBar button.pri,#newsCard button.pri{background:var(--action);border-color:var(--action);color:#fff}
 #reloadBar button:not(.pri),#newsCard button:not(.pri){background:transparent;color:var(--bg);border-color:transparent}
 .admabout textarea{min-height:150px;font:inherit}
 `;
@@ -67,8 +67,8 @@ const store = (k: string, v: string | null) => { try { if (v === null) localStor
 const stored = (k: string) => { try { return localStorage.getItem(k) } catch { return null } };
 const outLink = (href: string, label: string, ic = 'open', cls = '') => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${cls ? ` class="${cls}"` : ''}>${icon(ic)} ${esc(label)}</a>`;
 const longDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
-/** Text the operator typed: escaped; http(s) addresses become links. */
-const linkify = (t: string) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+/** Text the operator typed: escaped; http(s) addresses become links (also the landing's FAQ). */
+export const linkify = (t: string) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 /** Plain text with "- " lines as a list. */
 function textBlock(t: string) {
   const out: string[] = [];
@@ -282,7 +282,7 @@ export function initAbout() {
 
 // ---------- /beheer → Over deze server ----------
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
-interface AdminAbout { about: { operator_name: string; operator_contact: string; support_mode: '' | 'hidden' | 'custom'; support_links: Link[]; shutdown_terms: string }; default_support: Link[]; default_shutdown: string; notice: Broadcast | null }
+interface AdminAbout { about: { operator_name: string; operator_contact: string; support_mode: '' | 'hidden' | 'custom'; support_links: Link[]; shutdown_terms: string }; default_support: Link[]; default_shutdown: string; notice: Broadcast | null; house?: { name: string; intro: string } }
 
 const localInput = (unix: number) => { const d = new Date(unix * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) };
 
@@ -292,6 +292,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
   if (!body.isConnected) return;
   if (!r.ok) { body.innerHTML = `<section><p>${uiText('firstday.load')}</p></section>`; return }
   const { about: a, default_support: defs, default_shutdown: defText, notice } = r.j;
+  const house = r.j.house ?? { name: '', intro: '' };
   const links = [...a.support_links, { label: '', url: '' }, { label: '', url: '' }].slice(0, Math.max(2, a.support_links.length));
   body.innerHTML = `<div class="admabout">
     <form class="admcard form" id="admNotice"><h3>${icon('bell')} ${uiText('uiLanding.mededeling')}</h3>
@@ -302,6 +303,12 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       </div>
       <div class="admrow"><button class="pri sm" id="admNoticeSave">${uiText('firstmovie.confirm')}</button><button type="button" class="sm" id="admNoticeClear"${notice ? '' : ' disabled'}>${uiText('firstbook.remove')}</button>
         <span class="small" role="status">${notice ? uiText('uiLanding.nuZichtbaar') : uiText('uiLanding.erStaatNuNiets')}</span></div>
+    </form>
+    <form class="admcard form" id="admHouse"><h3>${icon('globe')} ${uiText('uiLanding.huisH')}</h3>
+      <p class="small">${uiText('uiLanding.huisP')}</p>
+      <div class="field"><label class="small" for="admHouseName">${uiText('uiLanding.huisNaam')}</label><input id="admHouseName" name="name" maxlength="60" value="${esc(house.name)}" placeholder="${uiAttribute('uiLanding.huisNaamPh')}"></div>
+      <div class="field"><label class="small" for="admHouseIntro">${uiText('uiLanding.huisIntro')}</label><textarea id="admHouseIntro" name="intro" maxlength="300" rows="3" placeholder="${uiAttribute('uiLanding.huisIntroPh')}">${esc(house.intro)}</textarea></div>
+      <div class="actions"><button class="pri sm" id="admHouseSave">${uiText('firstday.save')}</button><a href="/uitagenda" target="_blank" rel="noopener" class="small" id="admHouseAgenda">${uiText('uiLanding.huisBekijken')}</a><a href="/scene" target="_blank" rel="noopener" class="small" id="admHouseScene">${uiText('uiLanding.huisScene')}</a></div>
     </form>
     <form class="admcard form" id="admAbout"><h3>${icon('info')} ${uiText('uiLanding.overDezeServer')}</h3>
       <p class="small">${labelText('runband.about')}</p>
@@ -324,7 +331,12 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       <textarea id="admShutdown" name="shutdown_terms" maxlength="3000" aria-label="${uiAttribute('uiLanding.alsHetStopt')}">${esc(a.shutdown_terms)}</textarea>
       <div class="actions"><button class="pri sm" id="admAboutSave">${uiText('firstday.save')}</button><button type="button" class="sm" id="admShutdownReset">${uiText('uiLanding.standaardtekstTerugzetten')}</button><a href="/over" class="small">${uiText('uiLanding.overAkkoordBekijken')}</a></div>
     </form></div>`;
-  const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout');
+  const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout'), hf = $<HTMLFormElement>('admHouse');
+  hf.onsubmit = async e => {
+    e.preventDefault();
+    const name = $<HTMLInputElement>('admHouseName').value.trim(), intro = $<HTMLTextAreaElement>('admHouseIntro').value.trim();
+    saved(await adm('PUT', '/api/admin/public-house', { name, intro }), name ? uiText('uiLanding.huisSaved', { name }) : uiText('uiLanding.huisCleared'));
+  };
   const sendNotice = async (message: string, until: number) => {
     if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) {
       if (!message) for (const i of nf.querySelectorAll('input')) i.value = '';

@@ -157,13 +157,148 @@ try {
   const months = await S.ev(`const m=document.getElementById('potMonths');return m&&{t:m.textContent.replace(/\\s+/g,' '),jan:!!m.querySelector('g[data-month="${YEAR}-01"] .in')&&!!m.querySelector('g[data-month="${YEAR}-01"] .out'),label:m.querySelector('svg').getAttribute('aria-label')}`);
   check(months && months.jan && months.t.includes('In € 300,00') && months.t.includes('Saldo') && months.label.startsWith('Per maand: jan in € 300,00'), 'Per maand: January in and out as bars, in words too', months);
   const link = await S.ev(`return [...document.querySelectorAll('#potList > li')].find(l=>l.textContent.includes('Gage'))?.querySelector('a[data-pot-event]')?.getAttribute('href')??''`);
-  check(link.startsWith(`/opnames/sessie/n${DAY}_avond_${ev.id}`), 'gage: linked to its gig', link);
+  check(link === `/afspraak/${ev.id}?fase=erna`, 'gage: linked to its gig, the evening (I09)', link);
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await S.size(w, h); await sleep(400); await S.ev(`document.querySelector('#potBal')?.scrollIntoView({block:'start'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/u66-pot-${w}.png`) }
   await S.size(1440, 900);
 
   // Eva (lid) sees the same; nothing for another band.
   await openPot(E);
   check((await bal(E, eva)).includes('krijgt nog € 60,80'), 'Eva sees her balance');
+
+  // ---------- Verrekenen (E52): one running balance, the fewest transfers, Betaald by who receives ----------
+  // Bas only plays this gig: an invaller. After the gig Eva paid € 24 of pizza for Sanne, Bas and herself
+  // (Ik → Wie betaalde wat, no evening): the band's own outing counts in the same balance as the gage.
+  check((await call(S, 'PUT', `/api/members/${bas}/tier`, { tier: 'invaller' })).status < 300, 'verrekenen setup: Bas is an invaller');
+  const pizza = await call(E, 'POST', '/api/wbw/expenses', { description: 'Pizza na het optreden', amount: 2400, payer: eva, mode: 'weights', parts: [sanne, eva, bas].map(member => ({ member, weight: 2 })) });
+  check(pizza.status === 201, 'verrekenen setup: Eva paid the pizza', pizza);
+  await openPot(S);
+  check(await S.until(`return document.querySelector('#potBal li[data-m="${eva}"]')?.textContent.includes('krijgt nog € 76,80')`), 'one balance: Eva gets her € 60,80 share and € 16,00 of the pizza', await bal(S, eva));
+  check((await bal(S, sanne)).includes('€ 129,60') && (await bal(S, bas)).includes('krijgt nog € 52,80'), 'one balance: Sanne holds € 129,60, Bas gets € 52,80', [await bal(S, sanne), await bal(S, bas)]);
+  check(await S.until(`return !!document.querySelector('#potSettle #potSettleGo')`), 'Verrekenen: one button on the Pot');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await S.click('#potSettle [data-p=stgo]');
+    const sug = await S.until(`const l=[...document.querySelectorAll('#potSuggest li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim());return l.length&&l`);
+    check(JSON.stringify(sug) === JSON.stringify(['Jij maakt € 76,80 over aan Eva', 'Jij maakt € 52,80 over aan Bas']), `Verrekenen at ${w}: the fewest transfers, in words`, sug);
+    check(await S.ev(`const c=document.getElementById('potSettle');return c.scrollWidth<=c.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&!c.querySelector('a[href^="http"]')&&!/iban|tikkie|betaalverzoek/i.test(c.textContent)&&!!c.querySelector('[data-p=stsend]')&&!!c.querySelector('[data-p=strun]')`), `Verrekenen at ${w}: fits, send or let it run on, no payment link`);
+    if (process.env.E2E_SHOTS) { await S.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/e52-verrekenen-${w}.png`) }
+    await S.click('#potSettle [data-p=strun]');
+    check(await S.until(`return !document.querySelector('#potSuggest')&&!!document.querySelector('#potSettleGo')&&!document.querySelector('#potOpen')`), `Laat doorlopen at ${w}: nothing is sent, the balance runs on`);
+  }
+  check((await call(S, 'GET', `/api/pot?year=${YEAR}`)).j.money.open.length === 0, 'Laat doorlopen: no transfer was stored');
+  await S.click('#potSettle [data-p=stgo]');
+  await S.click('#potSettle [data-p=stsend]');
+  const sent = await S.until(`const l=[...document.querySelectorAll('#potOpen li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim());return l.length===2&&l`);
+  check(sent && sent[0].includes('Jij maakt € 76,80 over aan Eva') && sent[0].includes('wacht tot Eva Betaald zet'), 'sent: each transfer waits for its receiver', sent);
+  check(await S.ev(`return !document.querySelector('#potOpen [data-p=stpaid]')`), 'sent: Sanne, who pays, cannot mark it Betaald');
+  check((await bal(S, eva)).includes('krijgt nog € 76,80'), 'sent: a transfer does not count before Betaald');
+
+  // ---------- E53: an optional own account number, shown only to who owes ----------
+  // Eva is owed € 76,80 and has no number yet: her Pot asks; the link opens Ik → Instellingen → Jij → Rekeningnummer.
+  // She types a wrong digit (the check says so), corrects it and saves. Sanne, who pays, then sees the number with
+  // Kopieer, the amount and a description; Bas has none, so Sanne sees that; Bas and Jan never see Eva's number.
+  const EVA_IBAN = 'NL91 ABNA 0417 1643 00';
+  check(!JSON.stringify((await call(S, 'GET', `/api/pot?year=${YEAR}`)).j).includes('NL91'), 'E53 red-first guard: no number anywhere before Eva adds one');
+  await openPot(E);
+  check(await E.until(`return !!document.querySelector('#potSettle .payask a[href="/ik/profiel#prIban"]')&&!document.querySelector('#potSettle .paybox')`), 'E53 Eva, owed and without a number: the Pot asks for it, no block for her');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await E.size(w, h);
+    await E.go('/band/pot');
+    await E.until(`return !!document.querySelector('#potSettle .payask a')`, 15000);
+    await E.click('#potSettle .payask a');
+    check(await E.until(`const i=document.getElementById('prIbanNr');return location.pathname.endsWith('/ik/profiel')&&i&&!i.disabled&&i.getClientRects().length>0`, 10000), `E53 at ${w}: the ask opens the Rekeningnummer row, ready to type`);
+    check(await E.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&/Alleen wie jou geld schuldig is/.test(document.querySelector('[data-row="jij-iban"]').textContent)`), `E53 at ${w}: the row fits and says who sees it`);
+    if (process.env.E2E_SHOTS) { await E.ev(`document.querySelector('[data-row="jij-iban"]').scrollIntoView({block:'center'})`); await sleep(250); await E.shot(`${process.env.E2E_SHOTS}/e53-rekeningnummer-${w}.png`) }
+  }
+  await E.type('#prIbanNr', 'NL91 ABNA 0417 1643 01');
+  check(await E.until(`return /klopt niet/.test(document.getElementById('prIbanMsg').textContent)&&document.getElementById('prIbanNr').getAttribute('aria-invalid')==='true'`), 'E53 a wrong digit: "klopt niet" as it is typed');
+  await E.ev(`document.getElementById('prIban').requestSubmit()`);
+  await sleep(400);
+  check((await call(E, 'GET', '/api/me/rekening')).j.iban === '', 'E53 a wrong number is not saved');
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: 'NL91ABNA0417164301' })).status === 400, 'E53 the server refuses it too (mod 97)');
+  await E.type('#prIbanNr', 'nl91abna0417164300');
+  check(await E.until(`return document.getElementById('prIbanMsg').textContent.trim()==='Klopt.'`), 'E53 the right number: Klopt');
+  // Sanne has her Pot open while Eva saves: it follows without a reload (the live channel tells only who pays Eva).
+  await S.size(1440, 900);
+  await openPot(S);
+  const evaLi = `[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'))`;
+  check(await S.until(`return !!${evaLi}?.querySelector('.paynone')`, 10000), 'E53 live: Sanne\'s open Pot says Eva has no number yet');
+  await S.ev(`window.__e53live=1`);
+  await E.type('#prIbanName', 'E. Jansen');
+  await E.ev(`document.getElementById('prIban').requestSubmit()`);
+  check(await E.until(`return document.getElementById('prIbanVal')?.textContent.includes('${EVA_IBAN}')&&document.getElementById('prIbanVal').textContent.includes('E. Jansen')`), 'E53 saved: the row shows the number grouped, with the name');
+  check(await S.until(`return window.__e53live===1&&${evaLi}?.querySelector('.paybox')?.textContent.includes('${EVA_IBAN}')`, 10000), 'E53 live: Eva adds her number, Sanne\'s open Pot shows it without a reload');
+  const OTHER_IBAN = 'DE89 3704 0044 0532 0130 00';
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: OTHER_IBAN, name: 'E. Jansen' })).status === 200, 'E53 live: Eva changes her number');
+  check(await S.until(`const b=${evaLi}?.querySelector('.paybox')?.textContent??'';return window.__e53live===1&&b.includes('${OTHER_IBAN}')&&!b.includes('${EVA_IBAN}')`, 10000), 'E53 live: Sanne\'s open Pot shows the changed number without a reload');
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: EVA_IBAN, name: 'E. Jansen' })).status === 200, 'E53 live: Eva puts the first number back');
+  check(await S.until(`return window.__e53live===1&&${evaLi}?.querySelector('.paybox')?.textContent.includes('${EVA_IBAN}')`, 10000), 'E53 live: and Sanne\'s Pot follows again');
+  // Sanne pays: the number, the holder, the amount and the description, each with Kopieer.
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await openPot(S);
+    const box = await S.until(`const li=[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'));const b=li?.querySelector('.paybox');return b&&{t:b.textContent.replace(/\\s+/g,' '),copies:[...b.querySelectorAll('[data-copy]')].map(x=>x.dataset.copy),link:!!b.querySelector('a'),fits:document.documentElement.scrollWidth<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1}`, 10000);
+    check(box && box.t.includes(EVA_IBAN) && box.t.includes('E. Jansen') && box.t.includes('€ 76,80') && box.t.includes('Verrekening De Wolven') && !box.link && box.fits, `E53 Sanne at ${w}: Eva's number, holder, amount and description, no link, fits`, box);
+    check(JSON.stringify(box?.copies) === JSON.stringify(['NL91ABNA0417164300', '76,80', 'Verrekening De Wolven']), `E53 Sanne at ${w}: Kopieer copies the number, the amount and the description`, box?.copies);
+    check(await S.ev(`return [...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Bas'))?.textContent.includes('Bas heeft geen rekeningnummer ingevuld')`), `E53 Sanne at ${w}: Bas has none, so she asks him`);
+    if (process.env.E2E_SHOTS) { await S.ev(`document.getElementById('potOpen').scrollIntoView({block:'center'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/e53-betalen-${w}.png`) }
+  }
+  const copied = await S.ev(`let got='';const c=navigator.clipboard,prior=c.writeText;c.writeText=async v=>{got=v};try{document.querySelector('#potOpen .paybox [data-copy]').click();await new Promise(r=>setTimeout(r,200))}finally{c.writeText=prior}return got`);
+  check(copied === 'NL91ABNA0417164300', 'E53 Kopieer puts the number on the clipboard', copied);
+  check(await S.until(`return /Gekopieerd: rekeningnummer/.test(document.getElementById('toast')?.textContent??document.body.textContent)`), 'E53 Kopieer says what it copied');
+  await S.size(1440, 900);
+  // Nobody else: Bas (invaller, receives), Jan (lid, not in it); not Eva herself in her Pot.
+  for (const [p, who] of [[B, 'Bas'], [J, 'Jan']]) {
+    const r = await call(p, 'GET', `/api/pot?year=${YEAR}`);
+    check(!JSON.stringify(r.j ?? {}).includes('NL91ABNA') && !JSON.stringify(r.j ?? {}).includes('NL91 ABNA'), `E53 ${who} never gets Eva's number`);
+  }
+  await openPot(E);
+  check(await E.until(`return document.querySelector('#potOpen li')?.textContent.includes('Sanne maakt € 76,80 aan je over')&&!document.querySelector('#potSettle .paybox')&&!document.querySelector('#potSettle .payask')`), 'E53 Eva, the receiver: no block and no ask once she has a number');
+  // Eva receives: Betaald, and she is square.
+  await openPot(E);
+  check(await E.until(`return document.querySelector('#potOpen li')?.textContent.includes('Sanne maakt € 76,80 aan je over')&&!!document.querySelector('#potOpen [data-p=stpaid]')`), 'Eva: her transfer with Betaald');
+  if (process.env.E2E_SHOTS) { await E.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await E.shot(`${process.env.E2E_SHOTS}/e52-betaald-1440.png`) }
+  await E.click('#potOpen [data-p=stpaid]');
+  check(await E.until(`return !document.querySelector('#potBal li[data-m="${eva}"]')&&[...document.querySelectorAll('#potOpen li')].length===1`), 'Eva: Betaald, she is square; Bas\'s transfer still waits');
+  // Bas, the invaller, on his phone: only his own line, from Sanne, and his own Betaald.
+  // His bell, push and mail line: the band and a fixed line, no amount; a tap opens the band's Pot.
+  const sentNotice = ((await call(B, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-wbw' && n.what === 'verrekenen');
+  check(sentNotice?.alert?.kind === 'wbw' && sentNotice.alert.title === 'Verrekenen' && sentNotice.alert.body === 'De Wolven verrekent: er staat een overboeking met jou klaar' && /^\/b\/[^/]+\/band\/geld$/.test(sentNotice.alert.path) && !/€|\d/.test(sentNotice.alert.body), 'Bas: a bell notice that a transfer is coming, its own push and mail line without the amount, to Geld', sentNotice);
+  await B.size(390, 844);
+  await B.go('/ik');
+  await B.click('#noticeBtn');
+  check(await B.until(`return !!document.querySelector('.ntl [data-n="${sentNotice?.id}"]')`), 'Bas: the Verrekenen notice is in his bell');
+  await B.click(`.ntl [data-n="${sentNotice?.id}"]`);
+  check(await B.until(`return location.pathname.endsWith('/band/geld')&&!!document.querySelector('#potOpen li')`, 15000), 'Bas: a tap on the notice opens the Pot with his transfer', await B.ev(`return location.pathname`));
+  const bv = await B.until(`const l=[...document.querySelectorAll('#potOpen li')];return l.length&&{n:l.length,t:l[0].textContent.replace(/\\s+/g,' '),pay:!!l[0].querySelector('[data-p=stpaid]'),del:!!document.querySelector('#potSettle [data-p=stdel]'),go:!!document.querySelector('#potSettleGo')}`);
+  check(bv && bv.n === 1 && bv.t.includes('Sanne maakt € 52,80 aan je over') && bv.pay && !bv.del && !bv.go, 'Bas (invaller): only his own transfer, Betaald, nothing else', bv);
+  if (process.env.E2E_SHOTS) { await B.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await B.shot(`${process.env.E2E_SHOTS}/e52-invaller-390.png`) }
+  await B.click('#potOpen [data-p=stpaid]');
+  check(await B.until(`return !document.querySelector('#potOpen')&&!document.querySelector('#potBal li[data-m="${bas}"]')`), 'Bas: Betaald, square');
+  const paidNotice = ((await call(S, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-wbw' && n.what === 'betaald');
+  check(paidNotice?.alert?.body === 'De Wolven zette je overboeking op Betaald' && /^\/b\/[^/]+\/band\/geld$/.test(paidNotice.alert.path), 'Sanne: a Betaald notice with its own push and mail line, to Geld', paidNotice);
+  await openPot(S);
+  check(await S.until(`return !document.querySelector('#potBal li[data-m]:not([data-m="0"])')&&!document.querySelector('#potSettleGo')&&document.querySelectorAll('#potSettle .potpaid li').length===2`), 'everyone square: no Verrekenen, two transfers under Eerder betaald');
+  check(!(await call(B, 'POST', '/api/pot/verrekenen', { transfers: [] })).status.toString().startsWith('2'), 'an invaller cannot send transfers');
+  // In Ik → Wie betaalde wat the pizza counts in De Wolven, not between Eva and Sanne.
+  await E.go('/ik/wiebetaaldwat');
+  check(await E.until(`return [...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Pizza na het optreden')&&x.querySelector('[data-inband]')?.textContent.includes('De Wolven'))`, 10000), 'Ik → Wie betaalde wat: the pizza counts in De Wolven');
+  check(await E.ev(`return !document.querySelector('#wbwPeople li[data-m="${sanne}"]')`), 'Ik → Wie betaalde wat: no second balance with Sanne');
+  // Invalwerk (E92): Bas keeps his own dep ledger in Ik, never in the band's Pot. Wie betaalde wat points there.
+  check(await E.ev(`return !!document.querySelector('#wbwDeps a[href$="/ik/invalwerk"]')`), 'Ik → Wie betaalde wat ends with the way to Invalwerk');
+  const before = (await call(S, 'GET', `/api/pot?year=${YEAR}`)).j;
+  await B.go('/ik/invalwerk');
+  await B.until(`return !!document.querySelector('#ikDeps [data-dp=new]')`, 10000);
+  await B.click('#ikDeps [data-dp=new]');
+  await B.until(`return !!document.querySelector('#dpForm [name=day]')`);
+  await B.ev(`const f=document.getElementById('dpForm');f.elements.day.value='${DAY}';f.elements.band.value='Bruiloftsband Noord';f.elements.fee.value='95';f.elements.note.value='Contant gekregen';f.elements.paid.checked=true;f.requestSubmit()`);
+  check(await B.until(`const r=document.querySelector('#dpPaid .dprow');return r&&r.textContent.includes('Bruiloftsband Noord')&&r.textContent.includes('€ 95,00')&&r.querySelector('[data-dp=paid][aria-pressed=true]')`), 'Bas (390): a job off Akkoord, already paid, in his own Invalwerk');
+  check(await B.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'Bas (390): Invalwerk fits');
+  const after = (await call(S, 'GET', `/api/pot?year=${YEAR}`)).j;
+  check(after.entries.length === before.entries.length && JSON.stringify(after.balances) === JSON.stringify(before.balances) && !JSON.stringify(after).includes('Bruiloftsband'),
+    'the band\'s Pot is unchanged: a dep\'s own job or Betaald is never a Pot entry or balance');
+  check(((await call(S, 'GET', '/api/me/invalwerk')).j?.jobs ?? [1]).length === 0, 'Sanne (lid) sees only her own Invalwerk, empty');
+  await S.size(1440, 900);
   // Done with Jan, Eva and Bas: their tabs go, so their live streams don't hold the browser's connections to the server.
   for (const p of [J, E, B]) await p.closeTab();
   const kp = (await call(K, 'GET', `/api/pot?year=${YEAR}`)).j;
@@ -257,5 +392,28 @@ try {
   await openPot(S);
   check(await S.until(`return !!document.querySelector('#potRooms .roomRent')&&!document.querySelector('#potRooms .roomBook,#potRooms .potbook')`),'rent stays in the Pot without a second calendar');
   if (process.env.SHOTS) { await S.size(1280, 1600); await sleep(300); await S.shot(`${process.env.SHOTS}/pot.png`) }
+
+  // ---------- I09: one home for money ----------
+  // The old address lands on Band → Geld; the tab says Geld.
+  check(await S.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/band/geld'&&document.querySelector('#bTabs a[data-tab=pot].on')?.textContent.trim()==='Geld'`), 'Band → Pot became Band → Geld; /band/pot lands there');
+  // A gig yesterday, strings Jan paid for: Vandaag says Geld for a while, the gig page has Gage en kosten.
+  const yday = new Date(Date.now() - 864e5), YDAY = `${yday.getFullYear()}-${String(yday.getMonth()+1).padStart(2,'0')}-${String(yday.getDate()).padStart(2,'0')}`;
+  const late = (await call(S, 'POST', '/api/planner/events', { day: YDAY, part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'Café De Maan' })).j;
+  check((await call(S, 'POST', '/api/pot/entries', { kind: 'kosten', category: 'gear', day: YDAY, event: late.id, amount: 2000, holder: jan, description: 'Snaren', split: 'equal',
+    shares: [sanne, jan, eva, bas].map(m => ({ member: m, weight: 1 })) })).status === 201, 'the strings for last night');
+  const Jn = await page({ browserContextId: J.ctx }); // Jan's first tab closed above; his sign-in stays
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await Jn.size(w, h);
+    await Jn.go('/vandaag');
+    check(await Jn.until(`const a=document.querySelector('#tStraks #tMoney');return !!a&&/jij krijgt nog/.test(a.textContent)&&a.getAttribute('href').endsWith('/band/geld')`, 12000), `Vandaag: one Geld line after the gig, to Band → Geld (${w})`,
+      await Jn.ev(`return document.getElementById('tStraks')?.textContent`));
+    await Jn.go(`/afspraak/${late.id}?fase=erna`);
+    check(await Jn.until(`const g=document.querySelector('#vAfspraak [data-b=geld]');return !!g&&g.textContent.includes('Snaren')&&g.textContent.includes('20,00')&&!!g.querySelector('#afGeld[href*="/band/geld?gage=${late.id}"]')`, 12000), `the gig page: Gage en kosten with its lines (${w})`);
+    if (process.env.SHOTS) await Jn.shot(`${process.env.SHOTS}/geld-gig-${w}.png`);
+    // Ik → Geld: per band your stand, a tap opens that band's Geld.
+    await Jn.go('/ik/wiebetaaldwat');
+    check(await Jn.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/ik/geld'&&!!document.querySelector('#ikGeldBands li[data-band] a[href$="/band/geld"]')&&/jij krijgt nog/.test(document.getElementById('ikGeldBands').textContent)`, 12000), `Ik → Geld: your stand per band (${w})`);
+    if (process.env.SHOTS) await Jn.shot(`${process.env.SHOTS}/geld-ik-${w}.png`);
+  }
   finish();
 } catch (e) { finish(e) }

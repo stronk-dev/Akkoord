@@ -17,6 +17,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -73,5 +74,16 @@ func (s *server) personalCalendar(w http.ResponseWriter, r *http.Request, tok st
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `inline; filename="akkoord.ics"`)
-	w.Write([]byte(icsCalendar("Akkoord · mijn agenda", r.Host, bands)))
+	base := s.baseURL(r)
+	w.Write([]byte(icsCalendar("Akkoord · mijn agenda", r.Host, bands, func(fb store.FeedBand, e store.Event) string {
+		switch {
+		case fb.UID == "inval": // an invalbeurt: Ik → Agenda lists it
+			return base + "/ik/agenda"
+		case fb.Label != "": // a scene event the person goes to
+			return base + "/scene/" + strconv.FormatInt(e.ID, 10)
+		case fb.Tier == store.TierAanhang: // aanhang reads the planner, not the date page
+			return base + bandPath(fb.Slug, "/planner/"+e.Day[:min(7, len(e.Day))]+"?event="+strconv.FormatInt(e.ID, 10))
+		}
+		return base + bandPath(fb.Slug, "/afspraak/"+strconv.FormatInt(e.ID, 10))
+	})))
 }

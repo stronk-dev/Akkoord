@@ -5,6 +5,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // decides what this member may see. Keyboard first: type, ↓/↑ through the
 // results, Enter opens one in the app, Esc closes.
 
+import { helpDetails } from './help.ts';
 import { $, esc, api, app, on, may, owner, musician, homeOnly } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
@@ -28,7 +29,7 @@ const head = (): Record<string, [string, string]> => ({
 
 const CSS = `
 #srchBtn{background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-left:auto;margin-right:2px}
-#admBtn{position:relative;background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-left:auto;margin-right:2px}#admBtn .ic{width:22px;height:22px}#admBtn[aria-current=page]{color:var(--acc)}#admBtn .nb{position:absolute;top:-2px;right:-4px;border-radius:10px;min-width:17px;line-height:17px;font-size:11px;background:var(--acc);color:#fff;text-align:center;padding:0 3px}#admBtn:not([hidden])~#srchBtn,#admBtn:not([hidden])~#noticeBtn,#admBtn:not([hidden])~#who{margin-left:0}
+#admBtn{position:relative;background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-left:auto;margin-right:2px}#admBtn .ic{width:22px;height:22px}#admBtn[aria-current=page]{color:var(--acc)}#admBtn .nb{position:absolute;top:-2px;right:-4px;border-radius:10px;min-width:17px;line-height:17px;font-size:11px;background:var(--action);color:#fff;text-align:center;padding:0 3px}#admBtn:not([hidden])~#srchBtn,#admBtn:not([hidden])~#noticeBtn,#admBtn:not([hidden])~#who{margin-left:0}
 #srchBtn .ic{width:22px;height:22px}#srchBtn:not([hidden])~#noticeBtn{margin-left:0}#srchBtn:not([hidden])~#who{margin-left:0}
 #srch{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:flex-start;padding:10vh 12px 12px}
 #srch[hidden]{display:none}
@@ -148,7 +149,7 @@ async function run() {
 function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
   inp.removeAttribute('aria-activedescendant');
-  if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>`; return }
+  if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>${helpDetails('zoeken')}`; return }
   if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
   // A song you looked for and the band does not have yet: propose it from here (one route, kiezen.ts).
   const known = res.groups.some(g => g.kind === 'song' && g.hits.some(h => !h.href.startsWith('/b/') && h.title.trim().toLowerCase() === res.q.toLowerCase()));

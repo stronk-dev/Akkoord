@@ -19,7 +19,8 @@ import { briefSection } from './brief.ts';
 
 export interface Details { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string; contact?: string; phone?: string;
   address?: string; parking?: string; catering?: string; notes?: string }
-interface Ev { id: number; day: string; part: string; kind: string; state?: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string; details?: Details }
+interface Ev { id: number; day: string; part: string; kind: string; state?: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string; details?: Details;
+  bill?: { with: string; other?: string; state: string } }
 
 const TIMES: [keyof Details, string][] = uiTable(() => ([['load_in', uiText('firstday.arrive')], ['soundcheck', uiText('chart.soundcheck')], ['doors', uiText('firstday.doors')], ['set_start', uiText('firstday.setStart')], ['curfew', uiText('chart.curfew')]]));
 const TEXTS: [keyof Details, string, string, number][] = uiTable(() => ([
@@ -84,7 +85,9 @@ async function sheetBody(ev: Ev) {
   const d = ev.details ?? {}, start = d.set_start || ev.start || '';
   const set = ev.setlist ? await loadSet(ev.setlist) : null;
   const p = set ? mkPlan(set.ins) : null;
-  const lines = dayLines({ ...d, set_start: start }, p);
+  // One evening, two bands (E80): the other band's set in the same timeline.
+  const other = ev.bill?.other && ev.bill.state !== 'afgezegd' && ev.bill.state !== 'afgelast' ? { name: ev.bill.with, set: ev.bill.other } : undefined;
+  const lines = dayLines({ ...d, set_start: start }, p, other);
   const over = p && start ? overCurfew(start, d.curfew, p) : null;
   const band = app.me?.workspace.name ?? '';
   let songNo = 0;
@@ -125,10 +128,12 @@ export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
   const { body, set, start, band, plan } = await sheetBody(ev);
   if (!host.isConnected || owner() !== who) return;
   host.innerHTML = `<h3>${icon('list')} ${uiText('firstday.run')}</h3>${body}
-    <div class="row"><button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
+    <div class="row"><button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${ev.kind === 'optreden' ? `<button class="sm" data-g="brief" aria-haspopup="dialog" data-tip="${uiAttribute('onehome.briefTip')}">${icon('link')} ${uiText('onehome.brief')}</button>` : ''}${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
   host.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
     if (a === 'print') printSheet(ev, band, body);
+    // Brief (I09): the crew's read-only link, in the same sheet the day sheet's ⋯ used to open.
+    if (a === 'brief') void openDaySheet(ev).then(() => document.getElementById('gsBrief')?.scrollIntoView({ block: 'start' }));
     if (a === 'stage' && set) stageSet(ev, set, start);
   };
   return set?.entries.map((item, i) => ({ song: item.kind === 'song' ? item.id : undefined, seconds: plan?.items[i].dur ?? 0 }));

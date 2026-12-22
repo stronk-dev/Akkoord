@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, breakSeconds, clockAt, dayLines, clock, clockText, overCurfew, GUESS } from './settimes.ts';
+import { plan, breakSeconds, clockAt, dayLines, clock, clockText, overCurfew, localClock, GUESS } from './settimes.ts';
 
 const S = (title: string, seconds: number) => ({ song: true as const, title, seconds });
 const B = (note?: string) => ({ song: false as const, note });
@@ -63,4 +63,17 @@ test('the set clock: time to the break, over and under the plan', () => {
   // After the break: to the end.
   c = clock(p, 3, t0 + 1_320_000, t0 + 1_320_000, t0);
   assert.equal(clockText(c), 'nog 5 min tot het einde · op schema');
+});
+
+test('the gig\'s clock times in the reader\'s locale', () => {
+  assert.equal(localClock('18:00', 'nl-NL'), '18:00');
+  assert.equal(localClock('9:05', 'de-DE'), '09:05');
+  assert.match(localClock('18:00', 'en-US'), /^06:00\s?PM$/i);
+  assert.equal(localClock('', 'nl-NL'), '');
+  assert.equal(localClock('25:00', 'nl-NL'), '');
+});
+
+test('a shared evening: the other band sorts into the timeline (E80)', () => {
+  assert.deepEqual(dayLines({ load_in: '18:00', doors: '20:00', set_start: '21:30', curfew: '23:00' }, null, { name: 'Zoutwater', set: '20:30–21:15' }).map(l => [l.at, l.what, l.sub ?? '']),
+    [['18:00', 'Laden', ''], ['20:00', 'Deuren open', ''], ['20:30', 'Zoutwater', '20:30–21:15'], ['21:30', 'Aanvang', ''], ['23:00', 'Uiterlijk klaar', '']]);
 });

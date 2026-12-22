@@ -55,11 +55,11 @@ const objects = {
   song: { path:'liedjes', target:'#vSongs.active.has-song #pages .ak-b', body:'.song', pane:'#pages', rows:'#pages .ak-ly', panel:'#inspB #sRecs' },
   take: { path:'opnames', target:'#vRec.active #rnRec #rCanvas', body:'.recm', pane:'.recm', rows:'#rnRec .rwave,#rCms .rcms>li', panel:'#inspB .ntl' },
   event: { path:'afspraak', target:'#vAfspraak.active [data-b=overleg] [data-topic]', body:'.afwrap', pane:'#vAfspraak', rows:'#afPanel .afb:not(:empty)', panel:'#inspB .tknew' },
-  set: { path:'setlijsten', target:'#vSets.active #lItems [data-i]', body:'#lMain', pane:'.setl', rows:'#lItems>li[data-i]', panel:'#inspB [data-topic]' },
+  set: { path:'setlijsten', target:'#vSets.active #lItems [data-i]', body:'#lMain', pane:'.setl', rows:'#lItems>li[data-i],#lItems>li.lset', panel:'#inspB [data-topic]' },
 };
 async function navigate(p,path,target) {
   await p.ev(`history.pushState(null,'',${JSON.stringify(path)});dispatchEvent(new PopStateEvent('popstate'))`);
-  if(!await p.until(`return location.pathname.endsWith(${JSON.stringify(path)})&&!!document.querySelector(${JSON.stringify(target)})?.offsetWidth`)){
+  if(!await p.until(`return location.pathname.endsWith(${JSON.stringify(path.split('?')[0])})&&!!document.querySelector(${JSON.stringify(target)})?.offsetWidth`)){
     throw Error('Missing '+target+' at '+path);
   }
   await paint(p);
@@ -155,7 +155,7 @@ async function frames(p,scenario,key,dock,panel) {
     }
     if(width===1440&&!panel&&scenario.density==='typical'&&dock==='none'){
       if(key==='event')check(data.notePairs>=2,'practice actions and notes share a line on wide programmes',data);
-      if(key==='set')check(data.visible>=7,'a wide set shows at least seven ordered entries with artist and key',data);
+      if(key==='set')check(data.visible>=7,'a wide set shows at least seven ordered entries (songs, breaks and E89 set lines)',data);
     }
     if(dir&&((width===1440||width===390)&&scenario.density==='typical'||panel&&dock==='expanded'&&scenario.density==='busy'&&[1366,1920,320].includes(width))) {
       frame.shot='wideobject-'+label+'.png';
@@ -194,11 +194,11 @@ async function backToRow(p,key,from,selector,width) {
   const before=await p.ev(read+'return point()');
   if(!before?.hit)throw Error('Row unavailable '+key+' '+width+' '+JSON.stringify(before));
   for(const type of ['mousePressed','mouseReleased'])await p.send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,x:before.x,y:before.y});
-  if(!await p.until(`return !!document.querySelector(${JSON.stringify(objects[key].target)})?.offsetWidth&&!location.pathname.endsWith('${from}')`))
+  if(!await p.until(`return !!document.querySelector(${JSON.stringify(objects[key].target)})?.offsetWidth&&!location.pathname.endsWith('${from.split('?')[0]}')`))
     throw Error('Row did not open '+key+' at '+width+' '+await p.ev('return location.pathname'));
   const detail=await p.ev('return location.pathname');
   await p.ev('history.back()');
-  if(!await p.until(`return location.pathname.endsWith('${from}')&&!!document.querySelector('${selector}')?.offsetWidth`))
+  if(!await p.until(`return location.pathname.endsWith('${from.split('?')[0]}')&&!!document.querySelector('${selector}')?.offsetWidth`))
     throw Error('Back did not return '+key+' at '+width);
   await sleep(225);
   const after=await p.ev(read+'return point()');
@@ -224,14 +224,16 @@ try {
   }
   await p.go('/liedjes');
   const take=takes[0];
-  const night=`/opnames/sessie/n${take.day}_${take.part||''}_${take.event||0}`;
+  // The take's Sessie pill: its night page with its publisher's group (I09: a plain night link lands on the evening).
+  const night=`/opnames/sessie/n${take.day}_${take.part||''}_${take.event||0}`+(take.batch?`?groep=${take.batch}`:'');
+  const takeRows='#rnTakes .rl-t .rl-tn';
   for(const [w,h] of widths){
     await p.size(w,h);
     for(const [key,path,rows] of [
       ['song','/liedjes','#sList li button[data-k]'],
       ['set','/setlijsten','#lList li button[data-id]'],
       ['event','/agenda','#agList .agwhen'],
-      ['take',night,'#rnTakes .rl-t .rl-tn'],
+      ['take',night,takeRows],
     ]) {
       try { await backToRow(p,key,path,rows,w) }
       catch(e) { check(false,e.message) }

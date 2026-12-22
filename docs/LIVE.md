@@ -21,13 +21,29 @@ playback grants. Only the public grant permits anonymous requests.
 - `POST /streams` starts or prepares a stream. Pass `event` for a confirmed
   date in the jam window. Its band comes exclusively from the event.
   A band member can publish for their own band and the organiser can
-  publish a personal scene evening. An open jam or rehearsal requires
+  publish a personal scene evening, as can the one co-host that organiser
+  named (below). A named helper without an account can publish that event
+  through a camera link (see *Camera link*). An open jam or rehearsal requires
   `notice: true` at start. The audience can narrow the date's settings.
   At home, the default is `hub`. Other options are `followers`, `band`
   with the ID of a band the musician plays in, or `public`.
 - `public` requires permission on the plan and server, an account out of
   probation and `rights: true`. A public event also has to qualify for the
-  public agenda. A private trial (`trial: true`) disables recording, chat
+  public agenda; a personal scene evening qualifies once its host ticked
+  Openbaar (DESIGN §7.0.3, band leader's decision of 22 Dec 2026, P0-37).
+- **Co-host of a personal scene evening.** In the evening's live settings
+  the host may name one co-host among the people signed up as going
+  (`cohost`: their answer id; `0` clears it; absent keeps it). The options
+  list them for the host only (`cohosts`, `cohost`), by answer id and name,
+  never an account id. The co-host sees `is_cohost`, finds the evening among
+  today's start choices and on its page, and may start the stream as the
+  host could, Openbaar included under the same rights tick and probation;
+  only the host saves the settings (403 otherwise). The stream, its
+  recording and its live hours are the co-host's own, as for any personal
+  stream. When the co-host signs off, the right lapses at once: a running
+  stream ends and a public replay of theirs is no longer served; nobody has
+  to remove them. The host may stop a public replay
+  that the co-host streamed. Migration `live_settings.cohost`. A private trial (`trial: true`) disables recording, chat
   and discovery. Only the publisher can watch it.
 - Recording defaults off. `record: true` requires video capability.
   `session: true` requests a band session recording. `replay` describes
@@ -80,6 +96,24 @@ Unfollowing or blocking retracts the notice. It expires on stop.
 The optional `volgen` device and email settings govern delivery, including
 quiet hours. The alert contains only the card name, a fixed line and
 `/live/{id}`. This link opens the ordinary player, which checks access again.
+
+### The band's own members
+
+A band's stream also reaches the host band's own lids and invallers,
+who need not follow their own band. They get the same notice at the
+same first signal, once even when they also follow, under the `events`
+setting (on by default for a device and for e-mail) instead of `volgen`,
+with the same fixed line and `/live/{id}`. Blocks, the player audience
+and membership are checked again for the bell and every delivery;
+leaving the band or the stream's end expires it, as for a follower.
+
+While the stream runs, Vandaag shows a *Nu live* tile for each band
+stream the person may watch from a band they belong to (lid, invaller
+or aanhang) or follow, with *Kijken* to `/live/{id}`. The streamer does
+not see their own. Nobody maintains it: the tile is derived from the
+stream's state only and goes when the stream stops or ends; the page
+refreshes on the same notice change. A stream that drops without a stop
+stays *Nu live* only while the server still counts it as interrupted.
 
 ### Finding a performance in Scene
 
@@ -177,6 +211,41 @@ place for a retry. The ordinary recording jobs handle placement, listening
 copies and Partijen. Moving the video later leaves its audio in the original
 band. Deleting a recording never queues an automatic replacement.
 
+## Camera link
+
+A lid who may go live at an event, or the organiser of a scene evening,
+hands one night's camera to a named helper without an account (DESIGN §13,
+*Camera link*). The stream counts as the maker's: the maker's plan,
+probation, rights tick, tray and chat.
+
+- `GET /api/live/events/{id}/cameras` lists the night's links for anyone who
+  may go live there: state (`shared`, `paired`, `live`, `stopped`,
+  `revoked`), the device label, who withdrew or released it, and for the
+  maker only the viewer count. It also returns what a new link would carry.
+- `POST /api/live/events/{id}/cameras` with `person`, `contact`, `rights` and
+  `notice` makes a link (201 with `url`, shown once). Live must be on for
+  the event; a public night needs the maker's rights tick and no
+  probation. At a gig it is the person's personal brief link; a new link
+  for the same name replaces the old one.
+- `DELETE /api/live/events/{id}/cameras/{cam}` withdraws it: a running
+  stream stops at once and the brief goes too.
+  `POST …/cameras/{cam}/device` (*Andere telefoon toestaan*) stops the
+  stream and forgets the device.
+- `POST /api/live/streams/{id}/hint` with one of `geluid`, `scheef`,
+  `dichterbij`, `ver`, `goed`: a lid who may watch sends a fixed hint to
+  the camera, at most one per ten seconds per band.
+
+The helper's routes take no session (a signed-in browser gains nothing)
+and need `X-Akkoord: 1` on POST: `POST /optreden/{token}/camera/pair`
+binds the link to the device (409 for another one);
+`…/camera/start` with `encoder` creates the stream and returns the key
+once; `…/camera/ingest` resolves an edge for that key (`WHIP`, or `RTMP`/
+`SRT` for an encoder); `…/camera/live` takes a prepared encoder live;
+`GET …/camera/status` returns the phase (`before`, `window`, `after`,
+`ingetrokken`, `verlopen`), the device, the stream state, the viewer count
+and recent hints; `…/camera/stop` stops. Starts are paced per link. The
+key is never stored or logged; every stop replaces it.
+
 ## Limits and failure handling
 
 A reservation prevents simultaneous starts for the same person, event or
@@ -248,7 +317,8 @@ failure category, never download links or provider errors.
 The app host uses ffmpeg to join the chapters without re-encoding and
 strips metadata. The resulting original enters the usual video jobs,
 quotas and storage policy. Band events deliver to the publisher's private
-tray on that date. Personal broadcasts deliver to their own recordings
+tray on that date, and the stream's audience in the band can watch it
+back (below). Personal broadcasts deliver to their own recordings
 with display on the musician card off. Sharing the broadcast does not
 publish this video. Without ffmpeg and ffprobe, the original chapters
 remain separate, local, private downloads. They cannot be shared.
@@ -266,6 +336,48 @@ confirmed placement and all pending cuts that need those chapters. With
 replay, the requested DVR retention is 30 days or indefinite, subject to
 the tenant limit. Replay permission never grants access to the private
 tray. Disconnecting is blocked while a recording awaits placement.
+
+### Watching back within the band
+
+A recorded band night's stream can be watched back at once by whoever
+could watch it within the band: lids and invallers for every audience,
+aanhang when the audience was the band and its aanhang or wider. The whole
+archived video stays the streamer's private tray item; this is the one
+exception to the tray rule (DESIGN §9b, *Visibility*). The afspraak's Live
+row shows *Terugkijken* for each recorded stream once its video is ready,
+and a line while it is on its way. The ended `/live/{id}` loads the video
+into the same player and tries to start it.
+
+- `GET /api/live/events/{id}/replays` lists the night's finished recorded
+  streams the caller may know about: `{stream, started, stopped, state}`.
+- `GET /api/live/streams/{id}/archive` returns `state`: `ready`, `pending`
+  (still archiving or processing), `off` (withdrawn) or `none` (no video,
+  deleted or moved). The streamer also gets `members` and `audience`.
+  `GET /api/live/streams/{id}` carries the same object as `archive`.
+- `GET /api/live/streams/{id}/archive/file?v=s|z|p` plays the listening
+  copy, the 480p copy or the poster, inline and `private, no-store`. The
+  original, its id and its clips stay with the tray.
+- `PUT /api/live/streams/{id}/archive {members}` is the streamer's switch
+  (*Intrekken*, *Weer aanzetten*) on the stop screen and the ended player;
+  migration 0223 keeps it in `live_streams.members_replay`, on by default.
+
+*Terugkijken klaar*: as soon as the whole video is ready (the archive
+queue's placing pass), each person who may watch it back gets one notice:
+the bell row, and a push or e-mail under the `events` setting (on by
+default), with the fixed line "{band}: de livestream is terug te kijken"
+in their language and `/live/{id}`; never a title, note or chat. It
+replaces the stream's live notice in that person's bell (a new notice, so
+push and mail send it), once per stream and person; the streamer gets none. Withdrawn before it was ready, nobody is
+told until *Weer aanzetten*, which tells them then. The bell, its count and
+every delivery recheck `mayReplayArchive` and the video's state, so
+withdrawing, deleting, moving it or leaving the band hides it.
+
+Every request repeats the stream's audience check, blocks, removal from
+the night and the band's video capability; nothing is kept up to date by
+hand. Hub, public and signed-out viewers get only a public replay. A
+personal home stream is not part of this. `go test ./internal/server -run
+TestArchiveMembersReplay` covers who gets what, `-run
+TestArchiveReplayNotice` who is told.
 
 ### Make a clip later
 
@@ -327,11 +439,38 @@ readable. `enable` reopens it. `slow` limits each account to one post per
 30 seconds in the room. `normal` returns to the usual anti-spam limit.
 Removed messages still count toward the interval.
 
+- At a stream of a band every lid of that band moderates its chat
+  (AGENTS rule 5, band leader's decision 22 Dec 2026), on top of the streamer,
+  the organiser and the moderators below and outside their cap of three: they
+  change the pace, remove, mute and block like a moderator, but do not switch
+  the chat off or appoint. Invallers and aanhang do not, and no moderator
+  can mute or block a lid. Leaving the band ends it at once.
 - The streamer and event organiser manage the room. `assign` takes a
   visible message ID, checks that the author can still watch and participate,
-  and appoints up to three additional moderators. A viewer can volunteer
+  and appoints an additional moderator. A viewer can volunteer
   by posting in the chat. `unassign` takes the assignment ID. No one can
   infer who else is watching from the list of candidates.
+- **Moderators before the show.** In the night's *Live instellen* (and in the
+  *Live gaan* sheet) whoever may stream that night picks up to three people
+  who look after the chat, so the band can play. The candidates are people
+  the picker already sees: members of the night's band of every tier but
+  *wacht* (aanhang included, so a partner, friend or roadie can do it; a
+  missing friend is invited as aanhang), people who signed up for the night
+  with their name shown, and at a person's night the organiser's bandmates.
+  A candidate who cannot watch at the chosen audience is shown so and cannot
+  be picked. `GET /api/live/options?event=` lists them by membership ID
+  (never an account ID); `PUT /api/live/events/{id}/moderators` with
+  `{"members":[…]}` replaces the picks and saves at once, apart from the
+  settings, so a change never stops a running stream. The picks moderate
+  every stream of that night from its first second, also before anyone
+  wrote. Nothing is taken away: the streamer and organiser keep managing, the
+  band's lids keep moderating,
+  and the picks and the appointments from a chat line share one cap of
+  three. The manager sees the picks in the chat menu, marked as chosen
+  before the show. A pick is checked again on every request and lapses by
+  itself when its membership or sign-up ends, the person is blocked or
+  frozen; nobody has to clean it up. Picks are stored in
+  `live_event_moderators` and go with the event.
 - Moderators can change the pace, `remove` a line for everyone, `mute` its
   author for ten minutes or `block` new posts at this host's broadcasts.
   Blocks leave playback alone. The host can lift them in *Ik → Instellingen
@@ -356,12 +495,113 @@ synthetic media boundary in `live-rtc.mjs` with the playback journey.
 
 ## Watching without signing in
 
-When a public event has a confirmed public broadcast, the band's page and
-the agenda offer a poster at `/kijken/agenda/{event}`. It counts down to the
-announced start if a time is known. Guests can sign in to follow the band.
-*Herinner me* uses the same follow action as the Scene. The poster checks
-the current audience and opens the player at the first public signal.
-This step grants no playback and does not start the video.
+### One watch link per night and per card
+
+Every night gets one watch link, `/kijken/{key}`, the moment Live is
+switched on for it, and every shown musician card has one for its home
+streams (table `watch_links`, migration 0220). The key only locates the
+night or card and never changes, so a link posted in a group app before
+the night still works during and after it. Each request derives what the
+link shows from the streams themselves, with the stream's own audience
+check; nobody keeps a state up to date by hand:
+
+- *Komend*: Live is on and the night has not started. A countdown to the
+  announced start, *Herinner me* and *Volgen* (signed in), and a reload at
+  the first signal. A night hosted by a person has the same poster, and
+  *Volgen* follows the host's card, also while a co-host streams.
+- *Nu live*: the public player of the current stream on the same address
+  (the page's player uses the stream's own key underneath). A stream for
+  the band or its aanhang opens the signed-in player `/live/{id}` for
+  whoever belongs to that audience.
+- *Terugkijken*: the newest public replay of the night.
+- *Afgelopen*: nothing to watch back. The page says so and links the
+  public band or musician page and a public release made from the stream.
+- A card that is not live says *Nu niet live* and reloads when it goes live.
+
+The musician's public page `/muzikant/{slug}` lists their own public
+streams (P0-35): *Nu live kijken* under the card's watch link while an
+Openbaar home stream runs, *Komende stream* for a public night they host
+without a band, under the night's watch link, and *Eerder live* with one
+*Terugkijken* per public replay under its own key. A home stream is still
+never mixed into the agenda or a band page, and a band's night never shows
+on a member's page. While the card has a public page, its watch link and
+preview carry the card's name before, during and after a stream. Without
+one, an Openbaar stream and its public replay still carry the card's name
+(the musician chose Openbaar for that stream; the name only, nothing else
+from the card); the idle link shows a signed-out visitor and a crawler no
+name.
+
+A night that is not public asks a signed-out visitor to sign in, without
+the band's name; signed in, only its audience sees it. A public night
+taken off the agenda answers 404. `GET /api/kijken/{key}/status` returns
+`{state, path}` for the poster's reload; `GET` and `POST /play` under
+`/api/kijken/{key}` accept the watch key and answer for the stream it
+shows. The page carries OpenGraph and Twitter tags (the band or host and
+the state) with T69's landscape card at `/kijken/kaart/{key}`, around the
+band's published logo or the plain card.
+
+*Link delen* sits on the night's Live block, on the streamer screen and
+on the after page: the phone's share sheet, else the clipboard.
+`GET /api/live/options` returns `watch` (the night's link once Live is on,
+or the card's), and `GET /api/live/streams/{id}` returns `link`. The old
+poster address `/kijken/agenda/{event}` redirects to the night's link.
+
+### Kijklinks
+
+A kijklink (I12, migration 0224, table `kijklinks`) is an unlisted audience
+for one night, or for one home stream, besides the stream's own audience.
+Whoever may stream the night (a lid of the band, the host or co-host of a
+personal night) makes one while Live is on and the audience is not Openbaar;
+at home the streamer makes one on the running or prepared stream, or in the
+start panel before the stream exists: such a link waits (`home_account`) and
+the streamer's next home stream that is not a trial takes it at its first
+signal. A trial has none.
+
+- `GET /api/live/events/{id}/kijklinks` lists the links that work now
+  (`id`, `label`, `by`, `term`, `until`); `POST` with `label` (a name only
+  the band sees, up to 60 characters) and `term` (`night`, `7d`, `30d`,
+  default `7d`) returns 201 with `path`, `/kijken/{token}`, once; `DELETE
+  …/kijklinks/{ref}` revokes it. The same under `/api/live/streams/{id}` for
+  a home stream, and under `/api/live/home/kijklinks` for the waiting links
+  of one's next home stream (while one may go live at home). `GET
+  /api/live/options?event=` adds `kijk`, the count, when this person may make
+  them.
+- The server keeps the token's SHA-256 only. `until_at` is the morning after
+  the night at 06:00 local (`night`), or the end of the 7th or 30th day after
+  it; a trigger moves it with the night's date. A home stream counts from the
+  day the link was made.
+- `/kijken/{token}` is the watch page of the night's link, with its own
+  states: *Komend* (the countdown, *Zet in mijn agenda* from
+  `/kijken/ics/{token}`, no follow or reminder), the live player, *Terugkijken*
+  while the link lasts and a recording exists (never for `night`),
+  *Afgelopen*, *Dit optreden wordt niet uitgezonden* (cancelled or Live off),
+  *Er was geen uitzending* (after 06:00 the next morning), and *Deze link werkt
+  niet meer* (revoked or expired, 410, without the band's name). The preview
+  card reads "{band} live · {date}, {start}": no venue, setlist, label or
+  names. `GET`, `POST /play`, `/status` and `/chat` under `/api/kijken/{token}`
+  answer as for a public stream, after the same check on every request: the
+  link works, the stream is not a trial and its streamer may still stream it
+  as set up; a signed-in viewer must not block or be blocked by the host. No
+  rights tick, no probation rule of the viewer, no viewer cap.
+- The chat reads along with names; writing needs an account (leader 22 Dec).
+  Without one the page offers *Inloggen* (`/live/k-{token}`, back to the
+  link). Signed in, the page writes with `POST /api/kijken/{token}/chat`
+  `{body}` while the link plays the live stream, also for someone outside
+  the stream's audience; `GET …/chat` adds `write`, `muted` and `wait`. The
+  band mutes or blocks such a writer as any other (never makes them a
+  moderator). The signed-in chat returns `kijk: true` while links work, and
+  writers on both sides see that kijklinks read along.
+- The link sheet says that with a 7- or 30-day link the recording stays at
+  Frameworks until the link stops.
+- A recording that the band kept without a public replay stays at the video
+  service, after the archive is in place, as long as a 7- or 30-day link of
+  that night works; once none does (revoked or expired) the next connector
+  tick deletes it (`ReleaseKijkHolds`). The archive in the tray is unchanged.
+
+The band's page and the agenda link a night by its watch link, one button
+per night. The poster checks the current audience and opens the player at
+the first public signal. This step grants no playback and does not start
+the video.
 
 The public band page and agenda link to `/kijken/{key}` for an eligible
 performance. Both pages remain script-free. Opening a link checks current

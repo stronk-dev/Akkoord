@@ -39,6 +39,11 @@ try {
   check(song.status === 201, 'a song with lyrics', song);
   const gig = await A.ev(req('POST', '/api/planner/events', { day: '2099-03-14', part: 'avond', kind: 'optreden', start: '21:00', place: 'Café De Kroeg', note: 'Geheime notitie' }));
   check(gig.j?.state === 'bevestigd', 'a confirmed gig', gig);
+  // E53: Anna's own account number, which only someone who owes her may ever see: never on a public page,
+  // her Muzikantkaart or the member list (checked below).
+  const IBAN = await A.ev(req('PUT', '/api/me/rekening', { iban: 'NL91 ABNA 0417 1643 00', name: 'A. Kuipers' }));
+  check(IBAN.status === 200 && IBAN.j?.iban === 'NL91 ABNA 0417 1643 00', 'E53 Anna adds her account number', IBAN);
+  const noIban = t => !/NL91\s?ABNA|A\. Kuipers/.test(t);
   const src = await A.ev(`${MAKE_WAV}
     let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie',day:'${DAY}',part:'avond',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
@@ -107,7 +112,8 @@ try {
   const gig2 = await A.ev(req('POST', '/api/planner/events', { day: '2099-04-03', part: 'avond', kind: 'optreden', start: '20:30', place: 'Podium Oost' }));
   await A.go('/band/bandpagina');
   check(await A.until(`return /1 optreden niet openbaar/.test(document.getElementById('bpGigsHidden')?.textContent)&&document.querySelector('[data-bp=view][data-v=public].on')`, 8000), 'the editor says how many gigs are not public, looking as a visitor');
-  check(await A.ev(`return getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity<1&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig.j.id}"]')).opacity==='1'`), 'as a visitor, the hidden gig is dimmed');
+  // Marked, not faded: words keep AA contrast (O21), a dashed outline says it is hidden.
+  check(await A.ev(`const o=id=>getComputedStyle(document.querySelector('#bpGigs [data-gig="'+id+'"]')).outlineStyle;return o(${gig2.j.id})==='dashed'&&o(${gig.j.id})!=='dashed'`), 'as a visitor, the hidden gig is marked');
   await A.click('[data-bp=view][data-v=bands]');
   check(await A.until(`return document.querySelector('.bpview[data-view=bands]')&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity==='1'`), 'Bekijken als ingelogde bands: nothing dimmed');
   await A.click('[data-bp=view][data-v=public]');
@@ -159,7 +165,9 @@ try {
   check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /21:00/.test(pageText) && !/Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
   check(await V.ev(`return !!document.querySelector('a[href="https://open.spotify.com/artist/abc"]')&&/Muzikant\\? Log in/.test(document.body.textContent)&&document.querySelector('meta[name=robots]')?.content.includes('noindex')&&!!document.querySelector('meta[property="og:title"]')`), 'the Spotify link, "Muzikant? Log in", noindex and OpenGraph tags');
   check(await V.ev(`return !document.querySelector('form:not(#askForm), [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang #fanJoin')?.getAttribute('href')?.startsWith('/aanhang/')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'Aanhang worden as the only way in, initials, no unpublished links');
-  check(await V.ev(`const i=document.getElementById('bandPhoto');return !!i&&i.complete&&i.naturalWidth>0&&i.src.includes('/photo?v=')&&document.querySelector('meta[property="og:image"]').content.includes('/photo?v=')`), 'the group photo is the hero next to the initials, and the share preview');
+  check(await V.ev(`const i=document.getElementById('bandPhoto');return !!i&&i.complete&&i.naturalWidth>0&&i.src.includes('/photo?v=')&&document.querySelector('meta[property="og:image"]').content.includes('/og.jpg?v=photo-')`), 'the group photo is the hero next to the initials, and the share preview card');
+  // The card a chat app shows (O10): the group photo cropped to a 1200×630 JPEG.
+  check(await V.ev(`const r=await fetch(document.querySelector('meta[property="og:image"]').content);const b=await r.blob();const i=await createImageBitmap(b);return r.ok&&b.type==='image/jpeg'&&i.width===1200&&i.height===630&&b.size<600*1024`), 'the share card is the group photo as a 1200×630 JPEG');
   check(await V.ev(`return document.querySelector('meta[property="og:image"]').content.startsWith(location.origin+'/')&&document.querySelector('meta[property="og:description"]').content.includes('folk uit de polder')`),'local share preview uses public information');
   for (const w of [1440,390]) {
     await V.size(w,w===390?844:1000);
@@ -190,6 +198,7 @@ try {
   await visit(V, url);
   const html = await V.ev(`return await (await fetch(location.href)).text()`);
   check(!html.includes(LYRIC) && !html.includes('geheime regel') && !html.includes('Geheime notitie') && !html.includes('Anna') && !html.includes('Bas'), 'the raw HTML has no lyrics, notes or member names');
+  check(noIban(html), 'E53 the public band page has no account number');
   await V.send('Page.bringToFront');
   const started = await V.ev(`const a=document.querySelector('audio');if(!a)return 'no audio';try{return await Promise.race([a.play().then(()=>true),new Promise(r=>setTimeout(()=>r(a.paused?'play() pending':true),5000))])}catch(e){return String(e)}`);
   const played = started === true && await V.until(`const a=document.querySelector('audio');return a.currentTime>0.3&&!a.error`, 8000);
@@ -315,7 +324,7 @@ try {
   await A.click('#rMain [data-a=bpdel]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.length===0&&!document.getElementById('rBandPage')`), 'Van de bandpagina halen: off the page');
   // Wie hoort dit?: Bandpagina is a step of the ladder; it asks first, naming who can hear it.
-  await A.until(`return document.querySelector('#rMain .rladder [data-step=bandpagina]:not([disabled])')`);
+  await A.until(`return document.querySelector('#rMain .rladder [data-step=bandpagina]:not([disabled],[aria-disabled=true])')`);
   await A.click('#rMain [data-step=bandpagina]');
   check(await A.until(`return document.getElementById('ladAsk')?.open&&/ingelogde bands op jullie bandpagina/.test(ladAsk.textContent)&&/de aanhang/.test(ladAsk.textContent)`), 'the ladder asks before the band page and names who can hear it');
   await A.click('#ladAsk [data-lad=ok]');
@@ -387,6 +396,8 @@ try {
   check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='gids'&&document.querySelector('#scGuide a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page under Gids → Muzikanten');
   check(await X.ev(`const l=document.querySelector('#mpPage .mklevels li');return l&&/bas/.test(l.textContent)&&/Speelt op podia · tweede stem/.test(l.textContent)&&!/\\d/.test(l.textContent)`), 'her page: the level in words with her own line, no number');
   check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
+  check(noIban(await X.ev(`return document.body.innerHTML`)) && noIban(JSON.stringify((await X.ev(req('GET', '/api/muzikanten'))).j ?? '')), 'E53 her Muzikantkaart and the Gids never show her account number');
+  check(noIban(JSON.stringify((await B.ev(req('GET', '/api/members'))).j)) && noIban(JSON.stringify((await B.ev(req('GET', '/api/pot'))).j ?? '')), 'E53 a band mate who owes her nothing never gets it');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }
   await X.size(1280, 900);
   check(await X.ev(`return !document.querySelector('#mpPage [data-coffee]')`), 'new musician: coffee is unavailable on probation');

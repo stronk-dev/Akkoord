@@ -20,6 +20,8 @@ func (s *server) adminUpdate(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "invalid update request")
 			return
 		}
+		// Taking the decision (claim) needs a fresh sign-in: adminOnly
+		// asks for one on every admin route (FreshStrict).
 	} else {
 		request.Action = "status"
 	}
@@ -37,6 +39,10 @@ func (s *server) adminUpdate(w http.ResponseWriter, r *http.Request) {
 	default:
 		if r.Method == http.MethodPost {
 			s.adminViewChanged()
+		}
+		if st, ok := v.(store.UpdateStatus); ok {
+			st.Backup = s.updateBackup(r.Context())
+			v = st
 		}
 		writeJSON(w, 200, v)
 	}
@@ -79,7 +85,7 @@ func (s *server) updateActivity() string {
 	}
 	if b := s.backups; b != nil {
 		b.mu.Lock()
-		running := b.running
+		running := b.running || b.anyBusy()
 		b.mu.Unlock()
 		if running {
 			return "work"
@@ -112,4 +118,17 @@ func (s *server) updateActivity() string {
 	}
 	s.streams.mu.RUnlock()
 	return state
+}
+
+// updateBackup is the backup state the update card's hint follows, read with
+// every status so it changes once a backup is made: ok, stale or none.
+func (s *server) updateBackup(ctx context.Context) string {
+	b := s.backupTruth(ctx)
+	switch {
+	case !b.Configured:
+		return "none"
+	case b.Stale:
+		return "stale"
+	}
+	return "ok"
 }

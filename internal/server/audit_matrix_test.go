@@ -493,7 +493,7 @@ func (a *auditRun) one(rt auditRoute, p *auditPrincipal, path, variant string, c
 		row.Verdict, row.Severity, row.Note = "gate-bypass", "high", "the tier gates refuse this route, yet it answered 2xx"
 	}
 	if p.Name == "cross-band" && mutating(rt.Method) && auditHasWild(rt.Pattern) && res.status >= 200 && res.status < 300 &&
-		!gateHas(homeGate, httptest.NewRequest(rt.Method, path, nil)) {
+		!gateHas(homeGate, httptest.NewRequest(rt.Method, path, nil)) && !auditRelationRoutes[rt.key()] {
 		row.Verdict, row.Severity, row.Note = "cross-band-2xx", "low", "a lid of band B got 2xx with band A's id; band A's view did not change (a no-op answered as success?)"
 		if getPath == "" {
 			row.Severity, row.Note = "medium", "a lid of band B got 2xx with band A's id; no read route to compare (review)"

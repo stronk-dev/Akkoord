@@ -45,17 +45,16 @@ try {
   // the rest of Ik is its rail item.
   await A.click('#whoBtn');
   let items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
-  check(['Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Account)/.test(t)), 'ik-menu: settings, report, what is new, sign out (no profile or privacy)', items);
+  check(['Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Account)(?! en veiligheid)/.test(t)), 'ik-menu: the four settings tabs, report, what is new, sign out (no profile or privacy)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikSettings .ikinst select')`), 'ik-menu: Instellingen is its own page');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Ik als muzikant')).click()`);
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&document.querySelector('#ikSettings [data-field=instrument]')?.offsetWidth>0`), 'ik-menu: Ik als muzikant opens Instellingen at the instrument');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);
   check((items||[]).some(t => t.startsWith('Probleem melden')), 'ik-menu: right click opens it too', items);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Instellingen')).click()`);
-  await A.click('#ikJump [data-jump=account]');
-  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: one settings entry, then Account opens recovery');
+  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account en veiligheid')).click()`);
+  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!!document.querySelector('#ikAccount #personal')&&document.getElementById('ikAccount').offsetWidth>0`), 'ik-menu: Account en veiligheid opens recovery');
   await A.click('nav.rail a[data-nav=ik]');
   await A.until(`return !!document.querySelector('#ikTabs a[data-tab=instellingen]')&&document.getElementById('vIk').classList.contains('active')`);
   check(await A.ev(`return !document.querySelector('#ikTabs a[data-tab=account],#ikTabs a[data-tab=privacy]')`), 'ik: no Account or Privacy tab (groups of Instellingen)');
@@ -117,6 +116,31 @@ try {
   check(await B.until(`return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&[...document.querySelectorAll('#inbA button')].some(b=>b.textContent==='Verzoek intrekken')`), 'approval: reopening Akkoord shows the waiting request', await B.ev(`return document.getElementById('inbT')?.textContent`));
   // It stays until a lid decides (J38): no end time, the day it was asked, and the lid's list says so too.
   check(await B.ev(`const t=document.getElementById('inbT').textContent;return /tot een lid beslist/.test(t)&&/Gevraagd op/.test(t)&&!/Geldig tot/.test(t)`), 'approval: the request waits until someone decides', await B.ev(`return document.getElementById('inbT')?.textContent`));
+  // A set link a bandmate posted in the group chat, opened while the request waits (J36): the strip with the
+  // four digits and Verzoek intrekken stays above the Inloggen dialog, usable (not under a modal), and
+  // withdrawing works from there. A second asker, so Bas's request goes on below.
+  {
+    const D = await page(), setLink = '/b/' + invite.split('/')[0] + '/setlijsten/3';
+    await D.size(390, 844);
+    await D.go('/i/' + invite);
+    await D.until(`return !document.getElementById('inbName').hidden`);
+    await D.type('#inbName', 'Daan'); await D.age16(); await D.click('#inbA .pri');
+    const pin2 = await D.until(`return document.querySelector('#inbT .plate')?.textContent`);
+    const up = `const i=document.getElementById('inbox'),d=document.getElementById('loginCard'),b=[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Verzoek intrekken');if(!b||i.hidden||!d?.open||d.hidden)return false;const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return document.querySelector('#inbT .plate')?.textContent===${JSON.stringify(pin2)}&&/aanvraag bij .+ wacht/.test(document.getElementById('inbPending')?.textContent||'')&&!document.querySelector(':modal')&&!b.closest('[inert]')&&(hit===b||b.contains(hit))&&i.getBoundingClientRect().bottom<=d.getBoundingClientRect().top+1&&!!d.querySelector('#loginForm')&&document.getElementById('vSkel').classList.contains('active')&&location.pathname===${JSON.stringify(setLink)}`;
+    const seen = () => D.ev(`const d=document.getElementById('loginCard');return [location.pathname,document.getElementById('inbox').hidden,document.getElementById('inbT')?.textContent,d?.open,d?.matches(':modal'),document.getElementById('inbox').getBoundingClientRect().bottom,d?.getBoundingClientRect().top]`);
+    await D.go(setLink);
+    check(/^\d{4}$/.test(pin2) && await D.until(up), 'approval: a set link at 390 shows the waiting strip above the Inloggen dialog', await seen());
+    const OUT = process.env.E2E_SHOTS || SHOTS;
+    if (OUT) await D.shot(`${OUT}/wacht-setlink-390.png`);
+    await D.size(1440, 900);
+    await D.go(setLink);
+    check(await D.until(up), 'approval: a set link at 1440 shows the waiting strip above the Inloggen dialog', await seen());
+    if (OUT) await D.shot(`${OUT}/wacht-setlink-1440.png`);
+    await D.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Verzoek intrekken')?.click()`);
+    check(await D.until(`const d=document.getElementById('loginCard');return document.getElementById('inbox').hidden&&d?.open&&d.matches(':modal')&&!localStorage.getItem('akkoord.pending')&&location.pathname===${JSON.stringify(setLink)}`), 'approval: Verzoek intrekken from a set link withdraws, the dialog stays', await seen());
+    check(await A.until(`const r=await (await fetch('/api/requests')).text();return r.includes(${JSON.stringify(pin)})&&!r.includes(${JSON.stringify(pin2)})`), 'approval: the withdrawn request is gone from the lid\'s list', await A.ev(`return (await (await fetch('/api/requests')).text()).slice(0,300)`));
+    await D.close?.();
+  }
   await A.send('Page.bringToFront');
   await A.pull();
   check(await A.until(`return document.querySelector('#requests .plate')?.textContent===${JSON.stringify(pin)}`), 'approval: numbers match', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), document.getElementById('requests')?.outerHTML.slice(0,300), (await (await fetch('/api/requests')).text()).slice(0,300), document.querySelector('.view.active')?.id]`));
@@ -146,7 +170,7 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='overzicht'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='overzicht,leden,bandpagina,videos,pot,podium,spullen,instellingen'`), 'band: eight tabs, Overzicht / Leden / Bandpagina / Videos / Pot / Podium / Spullen / Instellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='overzicht'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='overzicht,leden,bandpagina,pot,podium,spullen,instellingen'`), 'band: seven tabs, Overzicht / Leden / Bandpagina / Geld / Podium / Spullen / Instellingen (I09: Video\'s live in Opnames)', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
   // The band tabs (16 Dec): never cut off from 701 px. At each width every tab is wholly inside the bar, or the bar
   // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
   const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
@@ -159,7 +183,7 @@ try {
     for (const t of ['/band/instellingen', '/band/spullen', '/band']) {
       await B.go(t);
       const f = await tabsFit(w);
-      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: eight tabs, none cut off at ${w}px (${t})`, f);
+      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: seven tabs, none cut off at ${w}px (${t})`, f);
       if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-' + t.split('/').pop()}.png`);
     }
   }
@@ -178,7 +202,7 @@ try {
       return {strip:document.getElementById('bTabs').offsetWidth,rows:rows.map(r=>r.dataset.tab).join(),sums:rows.map(r=>r.dataset.tab+': '+sum(r.dataset.tab)),
         h:Math.min(...rows.map(r=>r.offsetHeight)),back:!!document.getElementById('bBack')?.offsetWidth,head:!!document.querySelector('#bBand .bhead')?.offsetWidth,
         tiles:[...document.querySelectorAll('#bProf .tgrid>.tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
-    check(l && l.strip === 0 && l.rows === 'leden,bandpagina,videos,pot,podium,spullen,instellingen' && l.h >= 44 && !l.back && l.head && /^leden: \d+ (lid|leden)/.test(l.sums[0]),
+    check(l && l.strip === 0 && l.rows === 'leden,bandpagina,pot,podium,spullen,instellingen' && l.h >= 44 && !l.back && l.head && /^leden: \d+ (lid|leden)/.test(l.sums[0]),
       `band ${w}px: a section list instead of the tab strip, a live line per row, rows of 44 px or more`, l);
     check(l && !/bRelTile|bPlanTile/.test(l.tiles), `band ${w}px: the tiles the list already answers (Releases, Plan en opslag) step aside`, l?.tiles);
     { const x = await B.ev(sideways); check(x === true, `band ${w}px: /band scrolls nowhere sideways`, x) }
@@ -190,7 +214,7 @@ try {
   { const x = await B.ev(sideways); check(x === true, 'band 390px: Spullen scrolls nowhere sideways', x) }
   await B.click('#bBack a');
   check(await B.until(`return ${JSON.stringify('/band')}===location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')&&document.getElementById('bSecs')?.offsetWidth>0`), 'band 390px: ‹ Band returns to the list');
-  for (const t of ['/band/leden', '/band/instellingen', '/band/pot', '/band/podium', '/band/bandpagina']) {
+  for (const t of ['/band/leden', '/band/instellingen', '/band/geld', '/band/podium', '/band/bandpagina']) {
     await B.size(360, 780); await B.go(t);
     const d = await B.until(`return document.getElementById('bBack')?.offsetWidth>0&&!document.getElementById('bSecs').offsetWidth?document.querySelector('#bBack h2')?.textContent:null`, 8000);
     check(!!d, `band 360px: the deep link ${t} opens the section directly, with its back row`, d);
@@ -256,7 +280,7 @@ try {
   await B.ev(`[...document.querySelectorAll('#bLeden .members [data-person]')].find(b=>b.textContent.includes('Anna')).click()`);
   const crd = await B.until(`const b=document.getElementById('inspB');if(!b.querySelector('.mcardp'))return null;
     return {title:document.getElementById('inspT').textContent,tiers:b.querySelectorAll('[data-tier-seg] [data-tier]').length,rm:!!b.querySelector('[data-rm]'),leave:[...b.querySelectorAll('[data-ci]')].some(x=>x.textContent.includes('Anna vertrekt')),fits:b.scrollWidth<=b.clientWidth+1}`);
-  check(crd && crd.title === 'Anna' && crd.tiers === 3 && crd.rm && crd.leave && crd.fits, 'leden (390): the row opens the card with Soort lid, Anna vertrekt… and Uit de band halen', crd);
+  check(crd && crd.title === 'Anna' && crd.tiers === 4 && crd.rm && crd.leave && crd.fits, 'leden (390): the row opens the card with Soort lid, Anna vertrekt… and Uit de band halen', crd);
   await B.ev(`document.getElementById('inspX').click()`);
   await B.go('/band/instellingen');
   const set = await B.until(`const j=[...document.querySelectorAll('#bJump a')];if(!j.length)return null;return {jump:j.filter(a=>a.offsetParent).map(a=>a.dataset.jump).join(),groups:[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).length,fits:${fitsNow}}`);
@@ -298,8 +322,11 @@ try {
   await A.send('Page.bringToFront');
   await A.go('/planner/' + day.slice(0, 7));
   check(await A.until(`return document.querySelectorAll('.pday').length>=28&&document.querySelector('[data-nav=planner]').classList.contains('on')`), 'planner: month grid');
+  // A tap opens the day; the answer is a choice there (G23).
   await A.click(cell);
-  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.length===1&&p.availability[0].answer==='kan'`), 'planner: tap = kan');
+  await A.until(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`);
+  await A.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
+  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.length===1&&p.availability[0].answer==='kan'`), 'planner: tap the day, Kan = kan');
   await B.send('Page.bringToFront');
   await B.go('/planner/' + day.slice(0, 7));
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='1/2'`), 'planner: B sees that A can', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.textContent`));
@@ -309,20 +336,21 @@ try {
   // arrows and one folded Rollen en beschikbaarheid line (Statistiek lives in Band,
   // the agenda link in Ik → Agenda). Hints follow the pointer. On a phone the
   // Agenda strip (Komend · Maand · Setlijsten, U85) sits above it: navigation
-  // between places, not a planner control, so it is not counted.
+  // between places, not a planner control, so it is not counted. A lid also
+  // has Delen beside Meerdere dagen (G18: Datum prikken).
   check(await B.ev(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: a first visit shows no change list', await B.ev(`return document.querySelector('.plchg')?.textContent`));
-  const plCount = `const g=document.getElementById('plGrid').getBoundingClientRect().top;return [...document.querySelectorAll('#vPlan :is(button,a[href],summary,input,select)')].filter(e=>!e.closest('.agseg')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=g+1}).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,20))`;
+  const plCount = `const g=document.getElementById('plGrid').getBoundingClientRect().top;return [...document.querySelectorAll('#vPlan :is(button,a[href],summary,input,select)')].filter(e=>!e.closest('.agseg,.helpbox')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=g+1}).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,20))`;
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
-    check(c.length === 6 && c.includes('Meerdere dagen') && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
+    check(c.length === 7 && c.includes('Meerdere dagen') && c.includes('Delen') && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
   }
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
   await pointer(false);
-  check(await B.until(`const l=document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'';return l.includes('tik nog eens')&&!/rechtsklik/i.test(l+document.querySelector('.dn').dataset.tip)`), 'planner, touch: "tik nog eens", no right-click hint', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')`));
+  check(await B.until(`const l=document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'';return l.includes('Tik voor de dag en je antwoord')&&!/rechtsklik/i.test(l+document.querySelector('.dn').dataset.tip)`), 'planner, touch: "Tik voor de dag en je antwoord", no right-click hint', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')`));
   await pointer(true);
-  check(await B.until(`return (document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'').includes('rechtsklik voor het vorige')`), 'planner, mouse: right-click stays a shortcut');
+  check(await B.until(`return (document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'').includes('Klik voor de dag en je antwoord')`), 'planner, mouse: a click opens the day and the answer (G23)');
   await B.ev(`window.matchMedia=window.__mm`);
   await A.send('Page.bringToFront');
   // Roles live in the profile (header name); the planner shows them read-only.
@@ -418,9 +446,10 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden&&!document.querySelector('.pday.sel,.pop.ctx')`), 'planner: right-click deselects the day without leaving a menu over the grid');
   const cell2 = `.pday[data-day="${day}"] .pp[data-part=middag]`;
   await right(A, cell2);
-  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.some(a=>a.part==='middag'&&a.answer==='niet')`), 'planner: right-click on a day part = previous answer');
-  await A.click(cell2);
-  check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return !p.availability.some(a=>a.part==='middag')`), 'planner: and a tap undoes it');
+  await sleep(400);
+  check(await A.ev(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return !p.availability.some(a=>a.part==='middag')`), 'planner: right-click on a day part leaves the answer (G23)');
+  await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await A.until(`return !document.querySelector('.pop.ctx')`);
   await A.click(`.pday[data-day="${day}"] .dn`);
   await A.until(`return !!document.querySelector('.pday.sel')`);
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
@@ -428,7 +457,9 @@ try {
   await B.send('Page.bringToFront'); await B.pull();
   check(await B.until(`const c=document.querySelector(${JSON.stringify(cell)});return c.classList.contains('ok')&&c.querySelector('.evb')?.textContent.includes('Optreden 20:30')`), 'planner: B sees green and the gig', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.outerHTML.slice(0,300)`));
   await B.click(cell);
-  check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps, 2/2');
+  await B.until(`return !!document.querySelector('#inspB .plkom[data-part=avond] [data-ans=kan]')`);
+  await B.click('#inspB .plkom[data-part=avond] [data-ans=kan]');
+  check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps the day, Kan in Kom je?, 2/2');
   await B.ev(`document.querySelector('#plLegend .plexpl').open=true`); // the band's link sits under Uitleg (U80)
   await B.click('#plLegend [data-a=feed]'); await B.click('#inspB [data-f=new]');
   const feed = await B.until(`return document.getElementById('plFeedUrl')?.value`);
@@ -544,11 +575,11 @@ try {
   await D.send('Page.bringToFront');
   await D.size(390, 844);
   await D.go('/ik/instellingen');
-  await D.click('#ikJump a[data-jump=weergave]');
   const screenFromSettings = async page => {
-    check(await page.until(`return document.querySelector('#ikWeergave a[data-blad]')?.checkVisibility() &&
-      !document.querySelector('#ikWeergave [data-field=stageScale], #ikWeergave [data-field=stageLayout]')`), 'settings offers one link for sheet and stage layout');
-    await page.click('#ikWeergave a[data-blad]');
+    await page.click('#ikSetTabs a[data-settab=muzikant]'); // the sheet link lives in Ik als muzikant (P0-30)
+    check(await page.until(`return document.querySelector('#ikMuziek a[data-blad]')?.checkVisibility() &&
+      !document.querySelector('#ikSettings [data-field=stageScale], #ikSettings [data-field=stageLayout]')`), 'settings offers one link for sheet and stage layout');
+    await page.click('#ikMuziek a[data-blad]');
     check(await page.until(`return pTabScreen.getAttribute('aria-selected')==='true' && pLpScreen.checkVisibility() &&
       document.querySelector('#pLpScreen [data-pv=stageScale]')?.checkVisibility() && !location.search.includes('opmaak')`), 'the link opens Opmaak on Dit scherm');
   };
@@ -656,8 +687,9 @@ try {
   await B.click('#inspB [data-rm]'); await B.click('#inspB [data-rm]');
   check(await D.until(`return (await fetch('/api/me')).status===401`), 'remove member: their devices are logged out');
 
-  // ---------- Band → Overzicht: Klaar voor {dag}? (U45) ----------
-  // Bas leads the band now (the gig two days out comes before Café de Zon). From /band, one look answers "is the band ready for the gig?" and one tap opens the day.
+  // ---------- Klaar voor {dag}? on the gig itself (U45, I09: one home per question) ----------
+  // Bas leads the band now (the gig two days out comes before Café de Zon). The gig's own page answers
+  // "is the band ready for the gig?" on top; Band → Overzicht and Straks only point there, one line each.
   await B.send('Page.bringToFront'); await B.size(1440, 1000);
   const api = (method, path, body) => B.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
   const s1 = (await api('POST', '/api/songs', { body: 'Title: Nachtbus\n\n[Couplet]\nde laatste bus rijdt door\n' })).j.id;
@@ -670,28 +702,38 @@ try {
   await api('PUT', '/api/planner/availability', { day: gday, part: 'avond', answer: 'kan' });
   await B.go('/band');
   const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
-  check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
-  check(await B.ev(`return !document.getElementById('bSum')&&document.querySelectorAll('#bReady').length===1&&!!document.querySelector('#bReadyTop>#bReady')`), 'overzicht: readiness has one home, the tile first under the head (no second line in the Kop)');
-  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Volgende optreden/.test(t)&&t.includes('1 van 2 klaar')`), 'overzicht: one line "Volgende optreden: {dag} · 1 van 2 klaar"', await B.ev(ready));
+  check(await B.ev(`const t=document.getElementById('bReady');return !!t&&!t.querySelector('.brrows')&&!/Lantaarn|1 kan/.test(t.textContent)`), 'overzicht: no set, songs or answers of its own: they sit on the gig (I09)', await B.ev(ready));
+  check(await B.ev(`return document.querySelector('#bReady a')?.getAttribute('href')?.endsWith('/afspraak/${gev.id}')`), 'overzicht: the line opens the gig page', await B.ev(`return document.querySelector('#bReady a')?.getAttribute('href')`));
+  // Muziek maken moved here from Vandaag (P0-24): the band's song loop, under the pointer to the gig.
+  check(await B.until(`const l=document.getElementById('wLoop');return !!l&&/^(full|explain)$/.test(l.dataset.mode)&&l.querySelectorAll('.lpst').length===6&&[...l.querySelectorAll('.lpchip')].some(c=>c.textContent.includes('Lantaarn'))&&!/laatste bus|licht dat blijft/.test(l.textContent)`), 'overzicht: Muziek maken, the band\'s loop with its songs (never song text)');
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'wLoop,bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after the pointer: Muziek maken, Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
   check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
-  check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
   if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }
-  await B.size(390, 844); await sleep(300);
-  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect();return r.top>=0&&r.top<innerHeight-120&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'overzicht, phone: Klaar voor is on screen without scrolling and nothing runs sideways', await B.ev(`return Math.round(document.getElementById('bReady').getBoundingClientRect().top)`));
-  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect(),l=document.getElementById('bSecs').getBoundingClientRect();return r.bottom<=l.top+1`), 'overzicht, phone: the tile sits above the section rows (U99b)');
-  if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-390.png');
-  await B.click('#bReady a.tmain');
-  check(await B.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plev[data-ev="${gev.id}"]')`), 'overzicht: one tap opens the gig\'s day in the Planner', await B.ev(`return location.pathname+location.search`));
+  await B.size(390, 844); await B.go('/band'); await B.until(`return !!document.getElementById('wLoop')`);
+  check(await B.ev(`const t=document.getElementById('wLoop'),r=t.getBoundingClientRect(),d=[...t.querySelectorAll('.lpdot')].map(x=>x.getBoundingClientRect());return r.width>0&&r.right<=innerWidth+1&&t.scrollWidth<=t.clientWidth+1&&d.every((x,i)=>!i||x.top>d[i-1].top+10)`), 'overzicht, phone: Muziek maken fits, its stations run down');
+  for (const [w, h] of [[1440, 1000], [390, 844]]) {
+    await B.size(w, h); await B.go('/band'); await B.until(`return !!document.querySelector('#bReady a')`);
+    await B.click('#bReady a');
+    const block = '#vAfspraak [data-b=klaar]';
+    check(await B.until(`return location.pathname.endsWith('/afspraak/${gev.id}')&&/Klaar voor/.test(document.querySelector('${block}')?.textContent||'')`), `${w}: one tap opens the gig with Klaar voor on top`, await B.ev(`return location.pathname+location.search`));
+    check(await B.until(`const t=document.querySelector('${block}')?.textContent.replace(/\\s+/g,' ')||'';return t.includes('1 van 2')&&t.includes('Lantaarn')&&t.includes('1 kan')`), `${w}: the gig's Klaar voor: the set, the open song and the answers`, await B.ev(`return document.querySelector('${block}')?.textContent.replace(/\\s+/g,' ')`));
+    check(!(await B.ev(`return /Bas|Anna/.test(document.querySelector('${block}').textContent)`)), `${w}: band totals only, no names in Klaar voor`);
+    check(await B.ev(`const b=document.querySelector('${block}'),r=b.getBoundingClientRect(),all=[...document.querySelectorAll('#vAfspraak .afb:not([hidden])')].filter(x=>x.offsetHeight);
+      return r.top>=0&&r.top<innerHeight-120&&document.documentElement.scrollWidth<=innerWidth+1&&all.every(x=>x===b||x.getBoundingClientRect().top>=r.top-1)`), `${w}: Klaar voor is the first block, on screen, nothing sideways`,
+      await B.ev(`return [...document.querySelectorAll('#vAfspraak .afb')].filter(x=>x.offsetHeight).map(x=>x.dataset.b+':'+Math.round(x.getBoundingClientRect().top)).join()`));
+    if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + `/i09-gig-klaar-${w}.png`);
+  }
   await B.size(1280, 900);
-  // The invaller's start page carries the same readiness on Straks (the gig is this week).
   const st = await api('GET', '/api/me/start');
+  check(!st.j?.widgets?.some(w => w.id === 'loop'), 'start page: no Muziek maken on Vandaag (it is on Band → Overzicht)');
   check(!!st.j?.widgets?.find(w => w.id === 'straks')?.data?.ready, 'start page: Straks carries the readiness of this week\'s gig');
-  // Straks only points to the tile: one line, no figures of its own (U99b).
+  // Straks only points to the gig: one line, no figures of its own.
   await B.size(390, 844); await B.go('/vandaag');
   check(await B.until(`const a=document.querySelector('#tStraks #tReady');return a&&/^Klaar voor .+\\? 1 van 2$/.test(a.textContent.trim())`), 'start page: Straks has one line "Klaar voor {dag}? 1 van 2" and nothing more', await B.ev(`return document.getElementById('tStraks')?.textContent.replace(/\\s+/g,' ')`));
   check(!(await B.ev(`return /kunnen|taak open|liedjes ·/.test(document.getElementById('tStraks').textContent)`)), 'start page: no answers or tasks in Straks');
   await B.click('#tStraks #tReady');
-  check(await B.until(`return /\\/band$/.test(location.pathname)&&!!document.getElementById('bReady')&&document.getElementById('bReady').getBoundingClientRect().top<innerHeight-120`), 'start page: one tap opens the tile on Band → Overzicht, in view', await B.ev(`return location.pathname+location.hash`));
+  check(await B.until(`return location.pathname.endsWith('/afspraak/${gev.id}')&&!!document.querySelector('#vAfspraak [data-b=klaar]')`), 'start page: one tap opens Klaar voor on the gig', await B.ev(`return location.pathname+location.hash`));
   await B.size(1280, 900);
   finish();
 } catch (e) {

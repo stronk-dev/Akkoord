@@ -340,3 +340,22 @@ for (const mode of ['native','compose']) test('operator handover with '+mode+' a
   assert.equal(readFileSync(join(root,'machine','unit'),'utf8'),'operator override');
   assert.equal((await update(root,'local',[],adapter())).targets[2].state,'disabled');
 });
+
+test('format 2 bundles carry verified admin notes with a Dutch text',async t=>{
+  const {ref,manifest,seal}=fixture(t);
+  const admin={version:tag,notes:[{version:tag,text:{nl:'Niets te doen.'}}]};
+  const sums=()=>writeFileSync(join(ref.dir,'SHA256SUMS'),Object.entries(manifest.files).map(([name,value])=>value+'  '+name+'\n').join(''));
+  const put=notes=>{
+    const text=JSON.stringify(notes);
+    writeFileSync(join(ref.dir,'admin.json'),text);
+    manifest.files['admin.json']=hash(text);
+    sums();
+  };
+  manifest.format=2;
+  put(admin);
+  assert.deepEqual(verifyCandidate(seal()),manifest);
+  put({...admin,notes:[{version:tag,text:{en:'English only.'}}]});
+  assert.throws(()=>verifyCandidate(seal()),/unverified|Dutch/);
+  rmSync(join(ref.dir,'admin.json'));delete manifest.files['admin.json'];sums();
+  assert.throws(()=>verifyCandidate(seal()),/unverified/);
+});

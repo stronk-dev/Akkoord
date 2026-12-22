@@ -4,7 +4,8 @@
 // subscription (pushManager is stubbed: headless has no push service). Joris
 // mentions him: the open tab shows a local notification (Notification and
 // showNotification are spied), not for the page he is looking at, and not for
-// a kind he switched off. Ik → Instellingen → Apparaten lists the device. The admin switches
+// a kind he switched off. A Stil geworden notice (a bandmate quiet for six
+// weeks) stays in the bell and never notifies. Ik → Instellingen → Apparaten lists the device. The admin switches
 // push off with the CLI: the setting says "Uitgezet door de beheerder", the
 // subscription is gone, local notifications still come.
 // usage: node test/e2e/notify.mjs <baseURL> <newWolven> <directWolven> <bin> <db>   (see runner.mjs)
@@ -62,8 +63,10 @@ try {
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
   check(kinds.split(',').sort().join(',') === 'datum:true,events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
-  check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
+  check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Geld'), 'labels: mentions and DMs, invaller and availability, changed gigs, Geld', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
+  // E23: the own band going live falls under the gig and rehearsal row, on by default.
+  check(await L.ev(`return document.querySelector('[data-ntrow=events] .ntk')?.textContent.includes('Ook als je band live gaat')`), 'the events row says it also tells when your band goes live');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
   check(!!sub && sub.kinds.join(',') === 'talk,mededeling,requests,events,datum,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
@@ -107,7 +110,7 @@ try {
   await L.size(390, 844);
   await L.go('/ik/instellingen#meldingen');
   await L.until(`return !!document.getElementById('ntOn')`);
-  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth`), 'phone: #meldingen opens the group as its own page');
+  check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`), 'phone: #meldingen opens Dit apparaat at Meldingen');
   await L.ev(`document.getElementById('ntGrid').scrollIntoView()`);
   check(await L.ev(`const g=document.getElementById('ntGrid').getBoundingClientRect();return g.right<=innerWidth+1&&g.width>300`), 'phone: the grid fits the width');
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-390.png`) }
@@ -205,9 +208,12 @@ try {
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
   check(await L.until(`return window.__notes.some(n=>n.path?.includes('?event=${event.id}')&&n.actions?.length===2)`, 8000), 'the new date asked Lars at once on this device, Datumvragen on by default, with Kan and Kan niet', await notes(L));
   await follow(slot);
-  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je?.
-  check(await L.until(`return !!document.querySelector('#vAfspraak .plkom[data-ev="${event.id}"] [data-ans=misschien]')`), 'slot reminder opens the right event');
-  await L.click('#vAfspraak .plkom [data-ans=misschien]');
+  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je? line; the answer is
+  // given on the day sheet it opens (I09: one home for Kom je?).
+  check(await L.until(`return !!document.querySelector('#vAfspraak .afkomline[data-ev="${event.id}"]')`), 'slot reminder opens the right event');
+  await L.click(`#vAfspraak .afkomline[data-ev="${event.id}"]`);
+  await L.until(`return !!document.querySelector('#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]')`);
+  await L.click(`#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]`);
   check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'an answer clears the reminder');
 
   await L.go('/ik/instellingen');
@@ -295,6 +301,23 @@ try {
   const another = (await call(J, 'POST', '/api/convs', { kind: 'add', title: 'Vuurvlieg' })).j;
   const muted = await call(J, 'POST', '/api/reminders', { conv: another.id });
   check(muted.status === 200 && (await reminders()).length === 0, 'per-band opt-out silences even device-enabled reminders');
+  // Stil geworden (DESIGN §10.2f): Joris shows no sign of life in the band for two months. Lars has one quiet
+  // notice in his bell, and it never becomes a notification: not in the open tab, never pushed.
+  await L.go('/liedjes');
+  await L.ev(`window.__notes.length=0`);
+  const joris = (await call(J, 'GET', '/api/me')).j.id;
+  await J.go('/privacy'); // a page without script: Joris's device stays quiet from here
+  await sleep(2000); // what the page sent on its way out has landed
+  const longAgo = Math.floor(Date.now() / 1000) - 60 * 86400;
+  sql(`UPDATE members SET opened_at=${longAgo}, created_at=${longAgo} WHERE id=${joris}; UPDATE messages SET created_at=${longAgo}000 WHERE author_id=${joris};
+    UPDATE availability SET confirmed_at=${longAgo} WHERE member_id=${joris}; UPDATE weekly_answers SET updated_at=${longAgo} WHERE member_id=${joris};
+    UPDATE revisions SET created_at=${longAgo} WHERE author_id=${joris}; UPDATE recordings SET created_at=${longAgo} WHERE uploaded_by=${joris};
+    UPDATE workspaces SET used_since=${longAgo} WHERE id=(SELECT workspace_id FROM members WHERE id=${joris})`); // his song proposals too; the band in use all along
+  const stil = await L.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='stil');return n||false`, 75000);
+  check(stil && stil.subject === 'Joris' && !stil.alert, 'Joris went quiet: the notice is in Lars\'s bell, without an alert to push or mail',
+    stil || sql(`SELECT id, display_name, tier, opened_at, created_at, drift_noticed_at, (SELECT max(created_at) FROM messages WHERE author_id=members.id), (SELECT max(confirmed_at) FROM availability WHERE member_id=members.id AND weekly=0), (SELECT max(created_at) FROM revisions WHERE author_id=members.id) FROM members`));
+  await sleep(2000);
+  check(!(await notes(L)).length, 'and no notification on the open tab', await notes(L));
   void lars;
   finish();
 } catch (e) { finish(e) }

@@ -65,7 +65,7 @@ try {
   const target = await a.until(`const b=document.querySelector('${face}');if(!b)return false;const r=b.getBoundingClientRect();return {h:Math.round(r.height),w:Math.round(r.width),label:b.getAttribute('aria-label'),hint:document.querySelector('#inspB .plpart[data-part=avond] .plforhint')?.textContent??''}`);
   check(target && target.h >= 44 && target.w >= 44 && target.label === 'Invullen voor Vera' && target.hint.includes('groepsapp'), 'phone: Vera under Nog geen antwoord is a 44 px target, Invullen voor Vera, with one line why', target);
   check(!(await a.ev(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plwho [data-for="${ids.Pim}"]')`)), 'phone: Pim answered himself, his name is not a target');
-  check(!(await a.ev(`return !!document.querySelector('#inspB .plpart[data-part=middag] [data-for]')`)), 'phone: an afternoon without an appointment asks nobody, so nobody is filled in there');
+  check(await a.ev(`return !!document.querySelector('#inspB .plpart[data-part=middag] [data-for="${ids.Pim}"]')`), 'phone: on an afternoon without an appointment Pim (no answer there) can be filled in too (G23: a round of open dates)', await a.ev(`return document.querySelector('#inspB .plpart[data-part=middag] .plwho')?.outerHTML.slice(0,400)`));
   await a.click(face);
   const sheet = await a.until(`const m=document.querySelector('.pop.ctx');return m&&{head:m.textContent.includes('Wat zei Vera?'),items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())}`);
   check(sheet && sheet.head && sheet.items.join('|') === 'Kan|Misschien|Kan niet', 'phone: Wat zei Vera? Kan, Misschien, Kan niet', sheet);

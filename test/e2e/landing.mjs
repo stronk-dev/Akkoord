@@ -6,7 +6,9 @@
 // requested from another origin, nothing overflows sideways. Server facts:
 // the next public gigs appear with a seeded public gig and the block goes
 // away without one; Band aanvragen follows the requests pause; the operator's
-// name shows once set. Door 2 leads to the musician-invite explanation.
+// name shows once set. The FAQ names the groups Akkoord does not serve yet and
+// invites them to talk only when the operator set a contact. The musician door leads to the musician-invite explanation;
+// the fan door to the public pages, with the place's name (P0-45).
 // Motion only without prefers-reduced-motion.
 // usage: node test/e2e/landing.mjs <baseURL> <invite> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -74,6 +76,12 @@ try {
       check(await L.until(`return !document.querySelector('#vLanding [data-sec].on')`, 3000), `${tag}: back at the top, no chip is lit`);
       const over = await L.ev(`const v=document.getElementById('vLanding');const wide=[...v.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1&&!e.closest('.chips,.chipsM,.term')}).slice(0,5).map(e=>e.className||e.tagName);return {doc:document.documentElement.scrollWidth-innerWidth,view:v.scrollWidth-v.clientWidth,wide}`);
       check(over.doc <= 1 && over.view <= 1 && over.wide.length === 0, `${tag}: no horizontal overflow`, over);
+      // Groups not served yet (E99): said plainly, a small group may start as a band, no route without a contact.
+      const groups = `const d=document.getElementById('lnd-q-groepen');if(!d)return 'missing';d.open=true;d.scrollIntoView({block:'center',behavior:'instant'});
+        const t=d.textContent,r=d.getBoundingClientRect(),talk=document.getElementById('lndGroupsTalk'),q=d.querySelector('summary').textContent;
+        const out={inFaq:!!d.closest('#lnd-vragen .faq'),q,miss:['akkoorden boven de tekst','harmonie','fanfare','orkest','koren','rooster','klanten','dweilorkest'].filter(x=>!t.includes(x)),talk:talk?talk.hidden:'none',fit:r.left>=0&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1};d.open=false;return out`;
+      const g = await L.ev(groups);
+      check(g.inFaq && /koor/.test(g.q) && g.miss.length === 0 && g.talk === true && g.fit, `${tag}: the FAQ says which groups Akkoord does not serve yet, without a route while no contact is set`, g);
       if (SHOTS) {
         for (const s of ['top', 'lnd-doet', 'lnd-erbij', 'lnd-afspraken']) {
           await L.ev(`const v=document.getElementById('vLanding');${s === 'top' ? "v.scrollTo({top:0,behavior:'instant'})" : `document.getElementById('${s}').scrollIntoView({block:'start',behavior:'instant'})`}`);
@@ -188,10 +196,10 @@ try {
   check(await L.ev(`return ['.playhead','.wave u','.lanes .ph2'].every(s=>getComputedStyle(document.querySelector('#vLanding '+s)).animationName==='none')`), 'motion: nothing moves with prefers-reduced-motion');
   await L.send('Emulation.setEmulatedMedia', { features: [] });
 
-  // ---------- door 2: the musician-invite explanation ----------
+  // ---------- the musician door: the musician-invite explanation ----------
   await L.ev(`document.getElementById('lnd-erbij').scrollIntoView({block:'start'})`);
   await L.click('#lndMusician');
-  check(await L.until(`const q=document.getElementById('lnd-q-muzikant'),r=q.getBoundingClientRect();return q.open&&r.top>=0&&r.top<innerHeight&&q.textContent.includes('Uitnodigen')&&q.textContent.includes('14 dagen')&&q.textContent.includes('zonder band')`), 'door 2: "Hoe werkt dat?" opens the musician-invite explanation');
+  check(await L.until(`const q=document.getElementById('lnd-q-muzikant'),r=q.getBoundingClientRect();return q.open&&r.top>=0&&r.top<innerHeight&&q.textContent.includes('Uitnodigen')&&q.textContent.includes('14 dagen')&&q.textContent.includes('zonder band')`), 'musician door: "Hoe werkt dat?" opens the musician-invite explanation');
   check(await L.ev(`return location.pathname==='/'&&!location.hash`), 'an anchor scrolls the page and leaves the address alone');
   // The hero's second door and a deep link.
   await L.ev(`document.getElementById('vLanding').scrollTop=0`);
@@ -218,6 +226,17 @@ try {
   await landing(L); await settled(L);
   check(await L.until(`return document.getElementById('lndOp')?.textContent.includes('Kees Beheer')&&!document.getElementById('lndOp').hidden&&document.getElementById('lndOpErbij').textContent.includes('Kees Beheer')`), 'the operator\'s name in the footer and at Erbij komen');
   check(await L.ev(shown('lndAanvraag')), 'requests open again: Band aanvragen is back');
+  // The groups entry (E99): a name alone gives no route; a contact does, linked like on Over Akkoord; cleared, gone.
+  const talk = `const d=document.getElementById('lnd-q-groepen');d.open=true;const e=document.getElementById('lndGroupsTalk'),a=e?.querySelector('a');return {shown:!!e&&!e.hidden&&e.getClientRects().length>0,text:e?.textContent,href:a?.getAttribute('href'),blank:a?.target==='_blank'&&/noopener/.test(a.rel),inside:!!e&&d.contains(e),fit:d.scrollWidth<=d.clientWidth+1}`;
+  check(!(await L.ev(talk)).shown, 'groups entry: the operator\'s name alone offers no route');
+  check((await call(A, 'PUT', '/api/admin/about', { ...about, operator_name: 'Kees Beheer', operator_contact: 'Mail of bel via https://kelder.example/contact' })).status < 300, 'setup: the admin sets a contact');
+  await landing(L); await settled(L);
+  const tk = await L.until(`const r=(()=>{${talk}})();return r.shown&&r`);
+  check(tk && tk.inside && /beheerder/.test(tk.text) && tk.text.includes('Mail of bel via') && tk.href === 'https://kelder.example/contact' && tk.blank && tk.fit, 'groups entry: with a contact, the invitation to talk and the linked contact', tk || await L.ev(talk));
+  if (SHOTS) for (const w of [390, 1440]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`const d=document.getElementById('lnd-q-groepen');d.open=true;d.scrollIntoView({block:'start',behavior:'instant'})`); await sleep(300); await L.shot(`${SHOTS}/landing-${w}-groepen.png`) }
+  check((await call(A, 'PUT', '/api/admin/about', { ...about, operator_name: 'Kees Beheer', operator_contact: '' })).status < 300, 'setup: the contact is cleared');
+  await landing(L); await settled(L);
+  check(!(await L.ev(talk)).shown, 'groups entry: contact cleared, the route goes with it');
 
   // ---------- server facts: the next public gigs ----------
   check(!(await L.ev(shown('lndGigs'))), 'no public gigs: no gigs block (never an empty list)');
@@ -237,6 +256,50 @@ try {
   await landing(L); await settled(L);
   check(await L.until(`return document.getElementById('lndUit')?.hidden===true`), 'public agenda off: no Uitagenda link');
   admin('set', 'public_agenda', 'on');
+
+  // ---------- the fan door (P0-45): the public pages, linked, with the place's name ----------
+  await landing(L); await settled(L);
+  check(await L.until(`${shown('lnd-door-fan')}&&document.querySelector('#lnd-door-fan a#lndFanAgenda')?.getAttribute('href')==='/uitagenda'`) && !(await L.ev(shown('lndFanListen'))) && !(await L.ev(shown('lndListen'))),
+    'fan door: Je bent fan, with the Uitagenda; Luisteren only while that page is on', await L.ev(`return document.getElementById('lnd-door-fan')?.outerHTML.slice(0,300)`));
+  // The heading fits a door that needs no account; the line about invitations sits with the account doors only.
+  check(await L.ev(`const h=document.getElementById('lnd-erbij-h')?.textContent,lead=[...document.querySelectorAll('#lnd-erbij .lead')].find(e=>e.textContent.includes('geen open aanmelding')),acc=lead?.closest('[data-doors]'),free=document.getElementById('lnd-door-fan').closest('[data-doors]');return h==='Zo kom je binnen'&&acc?.dataset.doors==='account'&&!!acc.querySelector('#lnd-door-1')&&free?.dataset.doors==='free'&&!free.contains(lead)&&!free.textContent.includes('via iemand')`),
+    'Erbij komen: Zo kom je binnen, the invitation line only over the account doors', await L.ev(`return document.getElementById('lnd-erbij')?.outerHTML.slice(0,600)`));
+  // At 1440 no door sits alone on its row.
+  await L.size(1440, 900);
+  const alone = `const ds=[...document.querySelectorAll('#lnd-erbij .dr')].filter(d=>!d.hidden&&d.getClientRects().length),top=d=>Math.round(d.getBoundingClientRect().top);return ds.filter(d=>!ds.some(o=>o!==d&&Math.abs(top(o)-top(d))<3)).map(d=>d.id)`;
+  check(await L.until(`return (()=>{${alone}})().length===0`), '1440: no door alone on its row', await L.ev(alone));
+  // The admin names the place in Beheer → Publiek → Server en steun, and turns Luisteren on.
+  await A.go('/beheer?tab=publiek&view=informatie');
+  check(await A.until(`return !!document.getElementById('admHouseName')&&!!document.getElementById('admHouseIntro')`), 'Beheer: the place\'s name and intro under Server en steun');
+  await A.ev(`document.getElementById('admHouseName').value='Poppodium De Kelder';document.getElementById('admHouseIntro').value='Elke donderdag een open jam.';document.getElementById('admHouse').requestSubmit()`);
+  check(await A.until(`return (await (await fetch('/api/about')).json()).public?.name==='Poppodium De Kelder'`), 'Beheer: the name is saved');
+  check((await call(A, 'PUT', '/api/admin/public-discover', { on: true })).status === 204, 'setup: Luisteren on');
+  await landing(L); await settled(L);
+  check(await L.until(`${shown('lndFanListen')}&&document.getElementById('lndHouse')?.textContent.includes('Poppodium De Kelder: Elke donderdag')`) && await L.ev(shown('lndListen')), 'fan door: Luisteren, and the place\'s name and intro');
+  if (SHOTS) for (const w of [1440, 390]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`document.getElementById('lnd-door-fan').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(700); await L.ev(`document.getElementById('lnd-door-fan').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(300); await L.shot(`${SHOTS}/landing-${w}-fandoor.png`) }
+  await L.size(1440, 900);
+  await L.ev(`document.getElementById('lndFanAgenda').click()`);
+  check(await L.until(`return location.pathname==='/uitagenda'&&document.querySelector('h1')?.textContent==='Uitagenda van Poppodium De Kelder'&&document.getElementById('houseIntro')?.textContent.includes('open jam')`, 8000), 'fan door → the Uitagenda, carrying the place\'s name and intro');
+  check(await L.ev(`return !!document.querySelector('a#toListen[href="/luisteren"]')&&!!document.querySelector('footer a#doorListen[href="/luisteren"]')&&!document.getElementById('doorAgenda')`), 'Uitagenda: links Luisteren (never itself)');
+  await L.ev(`document.getElementById('toListen').click()`);
+  check(await L.until(`return location.pathname==='/luisteren'&&document.getElementById('house')?.textContent==='Poppodium De Kelder'&&!!document.querySelector('a#toAgenda[href="/uitagenda"]')&&!document.getElementById('doorListen')`, 8000), 'Uitagenda → Luisteren, which links back');
+  // Signed out on the Scene: the place's door, not a login wall.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await L.size(w, h);
+    await L.go('/scene');
+    check(await L.until(`return document.getElementById('scDoorH')?.textContent==='De Scene van Poppodium De Kelder'`) && await L.ev(`const d=document.getElementById('loginCard');return (!d||!d.open)&&!!document.querySelector('#scDoor a#scDoorAgenda[href="/uitagenda"]')&&!!document.querySelector('#scDoor a#scDoorListen[href="/luisteren"]')&&document.getElementById('scDoorLead').textContent.includes('open jam')&&document.documentElement.scrollWidth<=innerWidth+1`),
+      `signed-out /scene at ${w}: the place's door (Uitagenda, Luisteren), no dialog, nothing overflows`);
+    if (SHOTS) await L.shot(`${SHOTS}/scene-door-${w}.png`);
+  }
+  await L.click('#scDoorLogin');
+  check(await L.until(`const d=document.getElementById('loginCard');return !!d&&d.open&&!!document.getElementById('loginCode')`), 'signed-out Scene: Inloggen opens the dialog');
+  for (const type of ['rawKeyDown', 'keyUp']) await L.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  check(await L.until(`return !document.getElementById('loginCard').open&&!!document.getElementById('scDoor')`), 'Esc closes it again over the door');
+  await L.size(1440, 900);
+  // Nobody keeps it up: an empty name gives the pages back their own words.
+  check((await call(A, 'PUT', '/api/admin/public-house', { name: '', intro: '' })).status === 204 && (await call(A, 'PUT', '/api/admin/public-discover', { on: false })).status === 204, 'setup: name cleared, Luisteren off');
+  await landing(L); await settled(L);
+  check(await L.until(`return document.getElementById('lndHouse')?.hidden===true`) && !(await L.ev(shown('lndFanListen'))), 'no name: no line; Luisteren off: no link');
 
   // ---------- a deep link to a section ----------
   await L.go('/afspraken');

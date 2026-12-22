@@ -1,4 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
+import { beginMark } from './beginhier.ts';
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
@@ -17,10 +18,12 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
-import { hostNight } from './hostnight.ts';
+import { $, esc, api, app, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
+import { hostNight, type WalkIn, type WalkInInvite } from './hostnight.ts';
+import type { Place } from './jamboard.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { volHtml } from './listen.ts';
 import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
@@ -29,6 +32,7 @@ import { costsSlot, fillCosts } from './wbw.ts';
 import { samenHtml, samenClick, playedHint, type Samen } from './samen.ts';
 import { jamCallHtml, jamCall, type JamCall } from './invaller.ts';
 import { instSelect, instValue, instStyle, wireInst, showInst } from './instpick.ts';
+import { withHelpItem } from './objectpage.ts';
 
 export type SceneRoute = { kind: 'scene' } | { kind: 'sceneEvent'; id: number };
 
@@ -55,8 +59,10 @@ interface Page extends LiveNotice {
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; audience?: boolean; people: Person[]; rsvps?: RSVP[];
   instruments?: Inst[]; pool?: Pool[]; pool_knows?: Knows; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
+  walkins?: WalkIn[]; walkin_invite?: WalkInInvite; places?: Place[]; // walk-ins and the board's places (hostnight.ts), the host only
   samen?: Samen; // Jam follow-up (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
+  cohost?: boolean; // a night hosted by a person: its host named you co-host, so you may start its stream
   // The jam-oproep (invaller.ts), the acting host only: what was called, what may be, the weekly dates.
   calls?: JamCall[]; call_instruments?: string[]; call_can?: { ok: boolean; code?: string; message?: string }; call_limits?: { dates: string[]; dates_max: number; last_minute: boolean };
 }
@@ -121,7 +127,7 @@ const CSS = `
   #scPeriods button{font-size:13px}
 }
 
-.scfilter button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.scfilter button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .sclist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .sclist li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
 .sclist li>a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 12px;color:inherit;text-decoration:none;min-width:0}
@@ -139,12 +145,11 @@ const CSS = `
 @media(max-width:700px){
   #scAgenda .scph,.tkmain>header .scph{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px}
   #scFilt[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-  #scInfoBtn[aria-expanded=true]{background:var(--sel,var(--line))}
-  .tkmain:has(#scInfoBtn[aria-expanded=false]) #scIntro,#scLinks,#scRegionL,#scAgenda #scViews .rmtools{display:none}
+  #scLinks,#scRegionL,#scAgenda #scViews .rmtools{display:none}
 }
 @media(max-width:560px){.sclist li{grid-template-columns:1fr}.sctacts{flex-direction:row;justify-content:flex-end;padding:0 12px 10px}}
 .scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
-.scpill.going{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.scpill.going{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 .scfacts{display:grid;gap:4px}
 .scinsts{list-style:none;margin:4px 0;padding:0;display:grid;gap:6px}.scinst{display:grid;grid-template-columns:minmax(0,1fr) 6.5em auto;gap:6px;align-items:center}.scinst input[name=jcap]{min-width:0}
 .scsec{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);display:grid;gap:8px}
@@ -160,7 +165,7 @@ const CSS = `
   .scpool li+li{border-top:1px solid var(--line);margin-top:5px;padding-top:9px}
   .scpool li button{min-height:38px}
 }
-.scvote[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.scvote[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .sclineup{width:100%;border-collapse:collapse;font-size:14px}
 .sclineup td,.sclineup th{border-top:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 .sccancel{background:#c92a2a;color:#fff;border-radius:10px;padding:6px 10px}
@@ -263,12 +268,51 @@ function tileActs(i: Item) {
   if (i.kind !== 'gig' && tier() !== 'aanhang' && musician()) return `<a class="btn sm" href="/scene/${i.id}#meespelen">${uiText('firstsub.join')}</a>`;
   return `<button class="sm" data-come="${i.id}">${icon('check')} ${uiText('uiScene.ikKom')}</button>`;
 }
+/** An empty week (P0-44): *Zet een vaste avond op* opens the one Vaste avond form
+ *  (host, date, who sees it and Herhalen in one sheet, E60 review); a band's lid may host
+ *  it as the band or as themselves, anyone else as themselves, who may also organise one night. */
+function firstNight(title: string) {
+  const series = { href: '/scene/spelen?vaste-avond=1', label: uiText('firstStep.series'), icon: 'repeat' as const, primary: true };
+  return may('beheer')
+    ? firstStep('scFirst', title, uiText('firstStep.seriesText'), [series])
+    : firstStep('scFirst', title, uiText('firstStep.soloText'), [series, { href: '/scene/spelen?organiseren=1', label: uiText('uiScene.eenAvondOrganiseren'), icon: 'plus' }]);
+}
+/** The one Vaste avond form (`/scene/spelen?vaste-avond=1`). A lid of a band chooses the band
+ *  or themselves as host (switching keeps the date and the text); anyone else hosts as
+ *  themselves. Who may not organise yet (no name, probation, frozen) reads why under the
+ *  choice. The three-step path (Agenda, Zichtbaarheid, Herhalen) stays. */
+async function showSeriesNew(main: HTMLElement, j: { organize: { ok: boolean; message?: string }; organizer: string; today: string; local: string }) {
+  await loadRegions();
+  if (!main.isConnected) return;
+  const me = app.me;
+  const vaste: Vaste = { band: me && tier() === 'lid' && may('beheer') && me.workspace?.id ? me.workspace.name : undefined, self: j.organizer || me?.name || '' };
+  document.title = `${uiText('uiScene.vasteAvondTitel')} · Akkoord`;
+  const draw = (host: 'band' | 'self', keep?: FormData) => {
+    const band = host === 'band' && !!vaste.band;
+    const event: Ev = { id:0, rev:0, scene_rev:0, band: band ? me!.workspace.id : 0, band_name: band ? vaste.band! : j.organizer, day:j.today, part:'avond', start:'20:00', plan_kind:'optreden', state:'bevestigd',
+      visibility:'hub', effective:'hub', kind:'jam', region:j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
+    main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>${uiText('uiScene.vasteAvondTitel')}</h2></header>
+      <div class="tkpanel scwrap" id="scSeriesNew">${band || j.organize.ok ? hostHtml({event}, vaste) : `<section class="scsec">${hostChoice(vaste, false)}<p id="scWhy">${esc(j.organize.message ?? '')}</p></section>`}</div>`;
+    const f = main.querySelector<HTMLFormElement>('#scHost');
+    main.querySelectorAll<HTMLInputElement>('#scSeriesNew [name=host]').forEach(x => x.addEventListener('change', () => draw(x.value === 'band' ? 'band' : 'self', f ? new FormData(f) : keep)));
+    if (!f) return;
+    if (keep) for (const n of ['day', 'part', 'start', 'region', 'level', 'blurb', 'address', 'rules', 'guest_cap', 'monthly_count']) {
+      const el = f.elements.namedItem(n) as HTMLInputElement | null, v = keep.get(n);
+      if (el && typeof v === 'string' && v) el.value = v;
+    }
+    wireHost(f);
+    f.onsubmit = ev => { ev.preventDefault(); void saveVaste(f, event) };
+  };
+  draw(vaste.band ? 'band' : 'self');
+}
+
 async function showAgenda(main: HTMLElement) {
   document.title = liveText('landing.ss1H') + ' · ' + liveText('rail.scene') + ' · Akkoord';
-  const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
+  const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; public_agenda?: boolean; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
   if (!main.isConnected) return;
   if (!r.ok) { main.innerHTML = `<p class="tkpanel">${uiText('uiScene.deAvondenKondenNietWorden')}</p>`; return }
   const {items, regions, today} = r.j;
+  if (new URLSearchParams(location.search).has('vaste-avond')) return showSeriesNew(main, r.j);
   if (new URLSearchParams(location.search).has('organiseren')) {
     const {organize, organizer} = r.j;
     await loadRegions();
@@ -277,7 +321,7 @@ async function showAgenda(main: HTMLElement) {
       visibility:'hub', effective:'hub', kind:'jam', region:r.j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
     document.title = uiText('uiScene.eenAvondOrganiserenAkkoord');
     main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>${uiText('uiScene.eenAvondOrganiseren')}</h2></header>
-      <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
+      <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event, public_agenda: r.j.public_agenda}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
     const f = main.querySelector<HTMLFormElement>('#scHost');
     if (f) {
       wireHost(f);
@@ -329,8 +373,9 @@ async function showAgenda(main: HTMLElement) {
         return `<h3 tabindex="-1" id="scDay-${day}">${esc(title)}</h3><ul class="sclist">${events.map(tile).join('')}</ul>`;
       });
       const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
-      if (later >= 0) groups.splice(later,0,`${later ? '' : `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>`}<h2>${uiText('uiScene.later')}</h2>`);
-      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
+      const filtered = !!(levelFilter || kindFilter || genreFilter || matchOnly); // a region is the account's own default, not a search
+      if (later >= 0) groups.splice(later,0,`${later ? '' : filtered ? `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>` : firstNight(uiText('uiScene.dezeWeekNietsGevonden'))}<h2>${uiText('uiScene.later')}</h2>`);
+      wrap.querySelector('#scList')!.innerHTML = groups.join('') || (!items.length && !filtered ? firstNight(uiText('firstStep.nightsTitle')) : '') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
       drawLive();
     }, { memo: 'agendaView' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === levelFilter));
@@ -338,14 +383,14 @@ async function showAgenda(main: HTMLElement) {
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-period]')) b.setAttribute('aria-pressed', String(b.dataset.period === period));
     wrap.querySelector('[data-gap]')?.setAttribute('aria-pressed', String(matchOnly));
   };
-  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.filterWeergaveEnRegio')}" data-tip="${uiAttribute('uiScene.filterLijstOfKaartEn')}">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="${liveText('publish.how')}" data-tip="${liveText('publish.how')}">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.meerMijnAgendaOpenbareUitagenda')}">${icon('dots')}</button></header>
+  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.filterWeergaveEnRegio')}" data-tip="${uiAttribute('uiScene.filterLijstOfKaartEn')}">${icon('sliders')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.meerMijnAgendaOpenbareUitagenda')}">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
-      <div class="scOptions"><p class="small" id="scIntro">${uiText('uiScene.ontdekOptredensOpenJamsEn')}</p>
+      <div class="scOptions">
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">${uiText('agenda.mine')}</a>${musician() ? `<a href="/scene/spelen/wil-spelen/nieuw">${uiText('uiScene.wilSpelenPlaatsen')}</a>` : ''}<a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareUitagenda')}</a></nav>
       <div id="scPeriods" role="group" aria-label="${uiAttribute('firstcard.when')}">
         <button data-period="tonight">${uiText('uiScene.vanavond')}</button><button data-period="week">${uiText('agenda.thisWeek')}</button><button data-period="series">${uiText('uiScene.vasteAvonden')}</button>
       </div>
-      <nav class="scfind" aria-label="${uiAttribute('uiScene.oproepen')}">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} ${uiText('uiScene.gezochtVoorEenAvond')}</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} ${uiText('uiScene.wilSpelen')}</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} ${uiText('uiScene.eenAvondOrganiseren')}</a></nav>
+      <nav class="scfind" aria-label="${uiAttribute('uiScene.oproepen')}">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} ${uiText('uiScene.gezochtVoorEenAvond')}</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} ${uiText('uiScene.wilSpelen')}</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} ${uiText('uiScene.eenAvondOrganiseren')}</a><a class="btn sm" id="scVaste" href="/scene/spelen?vaste-avond=1">${icon('repeat')} ${uiText('uiScene.vasteAvondTitel')}</a></nav>
       <div class="scfilter" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">
         <button class="sm" id="scResetRegion" type="button" hidden></button>
         ${matches.length ? `<button type="button" class="sm" data-gap>${uiText('uiScene.plekVoor')} ${matches.length === 1 ? esc(matches[0]) : uiText('uiScene.mijnInstrument')}</button>` : ''}
@@ -360,9 +405,9 @@ async function showAgenda(main: HTMLElement) {
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
   const drawLive=mountAgendaLive(wrap);
-  const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
-  info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
-  more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), liveText('landing.ss1H'), 'end', { sheet: true });
+  // One way to the explanation (F24, UX §4n2): Hoe werkt dit? in the head when it fits, else in this ⋯.
+  const more = main.querySelector<HTMLElement>('#scMore')!;
+  more.onclick = () => menu(more, withHelpItem([...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() }))), liveText('landing.ss1H'), 'end', { sheet: true });
   const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
@@ -461,10 +506,10 @@ async function showEvent(main: HTMLElement, id: number) {
       <span class="sp"></span>${p.host || !e.band ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${liveText(p.followed ? 'publish.bandUnfollow' : 'publish.bandFollow')}">${icon(p.followed ? 'check' : 'star')} ${liveText(p.followed ? 'publish.following' : e.series ? 'publish.bandFollow' : 'publish.follow')}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? `<p class="sccancel">${uiText('uiScene.afgelast')}</p>` : ''}
-      ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
+      ${p.acting && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">${uiText('firstday.planner')}</a>` : p.acting || p.mine?.status === 'going' ? `<a href="/ik/agenda">${uiText('agenda.mine')}</a>` : ''}</div>
-        ${p.acting?'<div class="row bc-event" data-host-live hidden></div>':''}
+        ${p.acting||p.cohost?'<div class="row bc-event" data-host-live hidden></div>':''}
         <div class="row bc-event" data-watch-live hidden></div>
         ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> ${uiText('uiScene.georganiseerdDoor')} ${esc(e.band_name)}</div>` : ''}
         ${e.kind !== 'gig' ? `<div id="scLevelText">${esc(levels[e.level])}</div>` : ''}
@@ -472,7 +517,7 @@ async function showEvent(main: HTMLElement, id: number) {
         ${e.series ? `<div id="scSeries">${uiText('uiScene.vasteAvond')} ${esc(monthlyLabel(e.series))}. ${p.acting ? uiText('uiScene.wijzigingenGeldenAlleenVoorDeze') : uiText('uiScene.meldJePerDatumAan')} ${seriesButton(e, p.host)}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>${uiText('uiScene.adres')}</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} ${uiText('uiScene.regio')} <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">${uiText('uiScene.hetAdresZieJeAls')}</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>` : ''}</div>`}
+        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda/${e.id}" target="_blank" rel="noopener">uitagenda</a></span> <button class="sm" data-share-night>${icon('share')} ${uiText('night.share')}</button>` : ''}</div>`}
       </div>
       ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
@@ -485,12 +530,13 @@ async function showEvent(main: HTMLElement, id: number) {
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
   mountEventLive(wrap.querySelector<HTMLElement>('[data-watch-live]')!,e.id,p.acting);
-  if(p.acting)void mountLive(wrap.querySelector<HTMLElement>('[data-host-live]')!,{
+  if(p.acting||p.cohost)void mountLive(wrap.querySelector<HTMLElement>('[data-host-live]')!,{
     id:e.id,day:e.day,part:e.part,kind:e.plan_kind||e.kind,state:e.state,place:e.venue||e.band_name,
-  },p.acting);
+  });
   const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
   if (night) {
-    hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? []);
+    hostNight(night, id, p.instruments ?? [], p.lineup ?? [], p.rsvps ?? [],
+      { list: p.walkins ?? [], invite: p.walkin_invite, places: p.places, host: e.band_name, redraw });
     night.open = !!nightOpen;
   }
   const fresh = wrap.querySelector<HTMLFormElement>('#scHost');
@@ -504,6 +550,14 @@ async function showEvent(main: HTMLElement, id: number) {
   }
   wrap.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(id, redraw));
   if (firstVisit && p.announcement && new URLSearchParams(location.search).has('aankondigen')) void gigSheet(id, redraw);
+  // The night's own public page (P0-40): the link a host shares in a group chat or a story.
+  const shareNight = wrap.querySelector<HTMLButtonElement>('[data-share-night]');
+  if (shareNight) shareNight.onclick = async () => {
+    const url = location.origin + '/uitagenda/' + e.id;
+    if (p.acting && !e.band) beginMark('share'); // Begin hier for an organiser: Deel de link
+    if (navigator.share) { try { await navigator.share({ url }); return } catch (err) { if ((err as Error).name === 'AbortError') return } }
+    toast(await copy(url) ? uiText('context.copied') : url);
+  };
   const visibility = wrap.querySelector<HTMLButtonElement>('[data-to-host]');
   if (visibility) visibility.onclick = () => {
     wrap.querySelector('#scHostSec')?.scrollIntoView({block:'start'});
@@ -606,35 +660,45 @@ function takesHtml(p: Page) {
 }
 
 type HostPage = Pick<Page,'event'|'instruments'|'rsvps'|'candidate_takes'|'takes'|'public_agenda'|'page_gig'>;
-function hostHtml(p: HostPage) {
+/** The one Vaste avond form (E60 review): who may host it. band: the band's name when
+ *  this profile may set a band event's audience (a lid); self: the organiser's own name.
+ *  Both: a choice at the top of the sheet. */
+interface Vaste { band?: string; self: string }
+const hostChoice = (v: Vaste, band: boolean) => v.band ? `<fieldset class="field" data-host><legend>${uiText('uiScene.wieOrganiseert')}</legend><div class="checks">
+        <label class="check"><input type="radio" name="host" value="band"${band ? ' checked' : ''}> ${esc(uiText('uiScene.alsBand', { name: v.band }))}</label>
+        <label class="check"><input type="radio" name="host" value="self"${band ? '' : ' checked'}> ${esc(uiText('uiScene.alsIkzelf', { name: v.self }))}</label></div></fieldset>` : '';
+function hostHtml(p: HostPage, vaste?: Vaste) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = p.instruments ?? [];
   const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? uiText('uiScene.wachtOpJullie') : uiText('uiScene.afgemeldDoorJullie'))}${x.show_name ? '' : ` ${uiText('uiScene.naamVerborgenVoorAnderen')}`}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">${uiText('uiScene.goedkeuren')}</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">${uiText('uiScene.afmelden')}</button>` : ''}</span></li>`;
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
   // invaller of the band still sees and handles the Aanmeldingen.
-  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} ${e.id ? uiText('firstday.organise') : uiText('uiScene.nieuweAvond')}</h3>
+  return `<section class="scsec" id="scHostSec"><h3>${icon(vaste ? 'repeat' : 'sliders')} ${vaste ? uiText('uiScene.vasteAvondTitel') : e.id ? uiText('firstday.organise') : uiText('uiScene.nieuweAvond')}</h3>
     ${e.band && !may('beheer') ? `<p class="small" id="scLidOnly">${uiText('uiScene.wieDitZietEnDe')}</p>` : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>${uiText('uiScene.deAfspraakIsIntussenGewijzigd')} <a href="/scene/${e.id}" target="_blank" rel="noopener">${uiText('uiScene.bekijkDeHuidigeVersie')}</a> of <button type="button" class="sm">${uiText('uiScene.verwerpMijnInvoerEnHerlaad')}</button></div>
+      ${vaste ? `<p class="small">${uiText('uiScene.vasteAvondUitleg')}</p>` : ''}
+      ${vaste ? hostChoice(vaste, !!e.band) : ''}
       ${!e.band ? `<p>${liveText('publish.eventBy', { name: '<b>'+esc(e.band_name)+'</b>' })}</p>
         <div class="field-pair"><label class="field">${uiText('uiScene.naamVanDeZaal')} <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
-          <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
+          <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>
+        ${publicHtml(p)}` :
         `<fieldset class="field" data-visibility><legend>${uiText('uiScene.wieZietDitInAkkoord')}</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ` <span class="small">${uiText('uiScene.eerstBevestigenInDeAgenda')}</span>` : ''}</label>`).join('')}
       </div>${publicHtml(p)}</fieldset>`}
       <div class="field-pair" id="scWhen"><label class="field">${uiText('setlist.date')} <input name="day" type="date" required${e.id ? '' : ` min="${esc(e.day)}"`} value="${esc(e.day)}"></label>
         <label class="field">${uiText('firstday.part')} <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
         <label class="field">${uiText('firstday.starts')} <input name="start" type="time" value="${esc(e.start)}"></label></div>
-      <p class="small">${uiText('uiScene.verschuifJeDeDatumOf')}</p>
+      ${e.id ? `<p class="small">${uiText('uiScene.verschuifJeDeDatumOf')}</p>` : ''}
       <div class="field-pair">
-        <label class="field"><span>${uiText('firstday.type')}</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>${uiText('firstday.type')}</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => vaste ? k === 'jam' : e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field"><span>${uiText('firstsub.region')}</span><select name="region"${e.band ? '' : ' required'}>${regionOptions(e.region)}</select></label>
       </div>
       <label data-kinds="jam open" class="field">${uiText('uiOpnames.niveau')} <select name="level">${levelOptions(e.level)}</select></label>
-      ${!e.band || e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
-        <label class="field">${uiText('uiLiedjes.herhalen')} <select name="monthly_count" aria-describedby="scDates">
-          <option value="0">${uiText('uiScene.alleenDezeDatum')}</option>
-          ${Array.from({length:11}, (_, i) => `<option value="${i+2}">${uiText('uiScene.maandelijks')} ${i+2} avonden in totaal</option>`).join('')}
+      ${e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
+        <label class="field">${uiText('uiLiedjes.herhalen')} <select name="monthly_count" aria-describedby="scDates"${vaste ? ' required' : ''}>
+          ${vaste ? '' : `<option value="0">${uiText('uiScene.alleenDezeDatum')}</option>`}
+          ${Array.from({length:11}, (_, i) => `<option value="${i+2}"${vaste && i+2 === 6 ? ' selected' : ''}>${uiText('uiScene.maandelijks')} ${uiText('uiScene.avondenInTotaal', { n: i+2 })}</option>`).join('')}
         </select></label>
         <p class="small" id="scDates" aria-live="polite"></p>
       </div>`}
@@ -650,7 +714,7 @@ function hostHtml(p: HostPage) {
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> ${uiText('uiScene.aanmeldingenGoedkeuren')}</label>
       ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> ${uiText('uiScene.tekstDelenMetDeelnemers')} <span class="small">${uiText('uiScene.alleenEigenNummersAlleenOp')}</span></label>
       <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> ${uiText('uiScene.stemmenSluiten')}</label>` : ''}
-      <div class="actions"><button class="pri" type="submit">${e.id ? uiText('firstcard.save') : uiText('firstchannel.post')}</button>${e.id && !e.band ? `<button id="scCancelNight" type="submit">${uiText('uiScene.avondAfgelasten')}</button>` : ''}</div>
+      <div class="actions"><button class="pri" type="submit">${vaste ? uiText('uiScene.vasteAvondOpzetten') : e.id ? uiText('firstcard.save') : uiText('firstchannel.post')}</button>${e.id && !e.band ? `<button id="scCancelNight" type="submit">${uiText('uiScene.avondAfgelasten')}</button>` : ''}</div>
     </form>`}
     ${!e.id ? '' : `<h3>${icon('people')} ${uiText('uiScene.aanmeldingen')}</h3>
     <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || `<li class="small">${uiText('uiScene.nogNiemand')}</li>`}</ul>`}
@@ -664,9 +728,11 @@ function hostHtml(p: HostPage) {
 function publicHtml(p: HostPage) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
+  // A night hosted by a person (no band): its host's name is shown where a
+  // band's would be, never the venue, the address or who comes.
   return `${p.page_gig ? `<p class="small" id="scPageGig">${uiText('uiScene.ookOpenbaarViaDe')} <a href="/band/bandpagina">bandpagina</a>${uiText('uiScene.pasDaarDePublicatieAan')}</p>` : ''}
     <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
-      <span class="small">${uiText('uiScene.ookZichtbaarVoorMensenZonder')} <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> ${uiText('uiScene.vanDezeServerMetSoort')}</span></span></label>
+      <span class="small">${uiText('uiScene.ookZichtbaarVoorMensenZonder')} <a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareAgenda')}</a> ${uiText(e.band ? 'uiScene.vanDezeServerMetSoort' : 'uiScene.vanDezeServerPersoon')}</span></span></label>
     </div>`;
 }
 
@@ -704,6 +770,7 @@ async function click(e: MouseEvent) {
   switch (b.dataset.sc) {
     case 'share': {
       const url = `${location.origin}/scene/${p.event.id}`;
+      if (p.acting && !p.event.band) beginMark('share');
       if (await copy(url)) toast(uiText('context.copied'));
       else await modal({title:uiText('uiScene.kopieerDezeLink'),field:{label:uiText('uiScene.linkVoorWieIsIngelogd'),value:url},ok:uiText('firstcard.close')});
       return;
@@ -801,15 +868,15 @@ function wireHost(form: HTMLFormElement) {
   });
 }
 
-async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
+/** The host form's settings as the server takes them; null after a toast when a jam has no instrument. */
+function hostBody(f: HTMLFormElement, event: Ev, cancel: boolean): Record<string, unknown> | null {
   const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
   const checked = (n: string) => !!(f.elements.namedItem(n) as HTMLInputElement | null)?.checked;
-  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok: uiText('copy.cancelEvent')})) return;
   kindFields(f);
   const instruments: Record<string, number> = Object.create(null);
   if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {
     const k = instValue(li.querySelector<HTMLSelectElement>('select[data-inst]'), 'part'), n = +(li.querySelector<HTMLInputElement>('[name=jcap]')!.value || 0);
-    if (n > 100) { toast('Maximaal 100 per instrument.'); return }
+    if (n > 100) { toast('Maximaal 100 per instrument.'); return null }
     if (k) instruments[k] = Math.max(0, n || 0);
   }
   const body: Record<string, unknown> = {
@@ -821,10 +888,44 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
     day: val('day'), part: val('part'), start: val('start'),
   };
   if (body.kind === 'jam') {
-    if (!Object.keys(instruments).length) { toast(uiText('uiScene.kiesMinstensEenInstrument')); return }
+    if (!Object.keys(instruments).length) { toast(uiText('uiScene.kiesMinstensEenInstrument')); return null }
     body.instruments = instruments;
     if (+val('monthly_count')) body.monthly_count = +val('monthly_count');
   } else { body.share_lyrics = false; body.votes_locked = false }
+  return body;
+}
+
+/** Vaste avond opzetten: a band's first date is planned in its Agenda and gets its scene
+ *  side with Herhalen right after (a date the scene side refuses is taken back); a host
+ *  without a band sends it all at once. Then the first date opens. */
+async function saveVaste(f: HTMLFormElement, event: Ev) {
+  const body = hostBody(f, event, false);
+  const save = f.querySelector<HTMLButtonElement>('.pri[type=submit]')!;
+  if (!body || save.disabled) return;
+  save.disabled = true;
+  let id = 0;
+  if (event.band) {
+    const plan = await api<{ id: number; rev: number }>('POST', '/api/planner/events', { day: body.day, part: body.part, start: body.start, kind: 'optreden' });
+    if (plan.ok) {
+      const r = await api('PUT', `/api/scene/events/${plan.j.id}`, { ...body, rev: plan.j.rev, scene_rev: 0 });
+      if (r.ok) id = plan.j.id;
+      else { await api('DELETE', `/api/planner/events/${plan.j.id}`); failed(r) }
+    } else failed(plan);
+  } else {
+    const r = await api<{ id: number }>('POST', '/api/scene/avonden', body);
+    if (r.ok) id = r.j.id; else failed(r);
+  }
+  save.disabled = false;
+  if (!id) return;
+  toast(uiText('uiScene.avondenGezet', { n: Number(body.monthly_count) }), 3000, 'nod');
+  history.replaceState(null, '', '/scene/' + id);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+
+async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
+  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok: uiText('copy.cancelEvent')})) return;
+  const body = hostBody(f, event, cancel);
+  if (!body) return;
   const moved = body.day !== event.day || body.part !== event.part || body.start !== event.start;
   const path = event.band ? evPath() : '/api/scene/avonden' + (event.id ? '/' + event.id : '');
   const save = f.querySelector<HTMLButtonElement>('.pri[type=submit]')!;
@@ -840,7 +941,7 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
   }
   if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
   delete f.dataset.dirty;
-  toast(cancel ? uiText('uiScene.avondAfgelast') : body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? uiText('uiScene.bewaardWieZichAanmelddeHoort') : uiText('firstsub.saved'), 3000, 'nod');
+  toast(cancel ? uiText('uiScene.avondAfgelast') : body.monthly_count ? uiText('uiScene.avondenGezet', { n: Number(body.monthly_count) }) : moved ? uiText('uiScene.bewaardWieZichAanmelddeHoort') : uiText('firstsub.saved'), 3000, 'nod');
   redraw();
 }
 

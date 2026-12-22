@@ -91,6 +91,10 @@ export async function page(BASE, opts = {}) {
   // device said "Later" lately. Scripts that test something else start as if it did;
   // page(BASE, { secondWay: true }) gets the sheet (signin.mjs).
   if (!opts.secondWay) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.getItem('akkoord.secondWayLater')||localStorage.setItem('akkoord.secondWayLater',String(Date.now()))}catch(e){}` }, sessionId);
+  // Hoe werkt dit? (help.ts) opens by itself on a new account's first visit of each place.
+  // Scripts that test something else start on a device that asked for quiet (the button
+  // and the short card on an empty place stay); page(BASE, { help: true }) gets the real first visit (uitleg.mjs).
+  if (!opts.help) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('akkoord.helpQuiet','1')}catch(e){}` }, sessionId);
   const p = {
     ctx: browserContextId,
     newTab: () => page(BASE, { browserContextId }),

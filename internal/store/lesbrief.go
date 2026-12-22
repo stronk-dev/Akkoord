@@ -57,6 +57,8 @@ type LessonBrief struct {
 	ConsentBy string       `json:"consent_by,omitempty"` // who ticked "ouders gaven toestemming"
 	ConsentAt int64        `json:"consent_at,omitempty"`
 	By        string       `json:"by"`
+	ByMember  int64        `json:"-"`             // the member who made it
+	Own       bool         `json:"own,omitempty"` // set by the server: made by the asking member
 	CreatedAt int64        `json:"created_at"`
 	// Grips: the lesson-key grips of transposed songs, from the teacher's
 	// browser (server/lesbrief.go checks their shape).
@@ -72,9 +74,9 @@ type LessonBrief struct {
 	// Check: the setlist changed under an assignment (set by the server):
 	// the page hides it and the panel asks to check the list.
 	Check bool `json:"check,omitempty"`
-	// Mine: the member asking made it (only the maker adds recordings).
-	Mine      bool  `json:"mine,omitempty"`
-	CreatedBy int64 `json:"-"`
+	// Mine: the member asking made it (only the maker adds recordings; set
+	// with Own from ByMember).
+	Mine bool `json:"mine,omitempty"`
 }
 
 // LessonUpdate changes an existing link's practice list and, when SetTakes,
@@ -214,15 +216,16 @@ const lessonBriefCols = `l.ref, l.setlist_id, l.times, l.place, l.scat, l.grips_
 func scanLessonBrief(row interface{ Scan(...any) error }) (LessonBrief, error) {
 	var b LessonBrief
 	var grips string
-	err := row.Scan(&b.Ref, &b.Setlist, &b.Times, &b.Place, &b.Scat, &grips, &b.ReportID, &b.Expires, &b.ConsentBy, &b.ConsentAt, &b.By, &b.CreatedAt, &b.For, &b.PracticeAt, &b.PracticeRev, &b.CreatedBy)
+	err := row.Scan(&b.Ref, &b.Setlist, &b.Times, &b.Place, &b.Scat, &grips, &b.ReportID, &b.Expires, &b.ConsentBy, &b.ConsentAt, &b.By, &b.CreatedAt, &b.For, &b.PracticeAt, &b.PracticeRev, &b.ByMember)
 	b.Grips = json.RawMessage(grips)
 	return b, err
 }
 
 // SetLessonGrips replaces the lesson-key grips of a Lesbrief link
 // ("Lesbrief bijwerken" after the setlist's keys changed).
-func (s *Store) SetLessonGrips(ctx context.Context, ws, setlist int64, ref string, grips []byte) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE lesson_brief_links SET grips_json = ? WHERE workspace_id = ? AND setlist_id = ? AND ref = ?`, string(grips), ws, setlist, ref)
+// by: only a link that member made (a coach's own), 0 for any.
+func (s *Store) SetLessonGrips(ctx context.Context, ws, setlist int64, ref string, grips []byte, by int64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE lesson_brief_links SET grips_json = ? WHERE workspace_id = ? AND setlist_id = ? AND ref = ? AND (?5 = 0 OR created_by = ?5)`, string(grips), ws, setlist, ref, by)
 	if err != nil {
 		return err
 	}
@@ -426,9 +429,10 @@ func (s *Store) LessonBriefs(ctx context.Context, ws, setlist int64) ([]LessonBr
 	return out, nil
 }
 
-// RevokeLessonBrief deletes a Lesbrief link of one setlist.
-func (s *Store) RevokeLessonBrief(ctx context.Context, ws, setlist int64, ref string) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM lesson_brief_links WHERE workspace_id = ? AND setlist_id = ? AND ref = ?`, ws, setlist, ref)
+// RevokeLessonBrief deletes a Lesbrief link of one setlist; by: only a link
+// that member made (a coach's own), 0 for any.
+func (s *Store) RevokeLessonBrief(ctx context.Context, ws, setlist int64, ref string, by int64) error {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM lesson_brief_links WHERE workspace_id = ? AND setlist_id = ? AND ref = ? AND (?4 = 0 OR created_by = ?4)`, ws, setlist, ref, by)
 	if err != nil {
 		return err
 	}

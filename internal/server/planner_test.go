@@ -191,7 +191,7 @@ func TestPlannerEventsAndFeed(t *testing.T) {
 	code, ct, body := get(feed.Path)
 	start := strings.ReplaceAll(day, "-", "") + "T203000"
 	if code != 200 || !strings.HasPrefix(ct, "text/calendar") || !strings.Contains(body, "BEGIN:VCALENDAR\r\n") ||
-		!strings.Contains(body, "DTSTART:"+start) || !strings.Contains(body, `LOCATION:Café de Zon\, Utrecht`) ||
+		!strings.Contains(body, "DTSTART;TZID=Europe/Amsterdam:"+start) || !strings.Contains(body, `LOCATION:Café de Zon\, Utrecht`) ||
 		!strings.Contains(body, "SUMMARY:Repetitie · De Band") || !strings.Contains(body, `DESCRIPTION:Setlijst: Kerst\nSoundcheck 19:00`) {
 		t.Fatalf("ics = %d %s\n%s", code, ct, body)
 	}
@@ -229,7 +229,7 @@ func TestPlannerEventsAndFeed(t *testing.T) {
 
 func TestICSFolding(t *testing.T) {
 	long := strings.Repeat("é", 60)
-	out := ics("B", "h", []store.Event{{ID: 1, Day: "2026-12-20", Part: "middag", Kind: "repetitie", Note: long, Rev: 1}}, time.Now())
+	out := ics("B", "h", []store.Event{{ID: 1, Day: "2026-12-20", Part: "middag", Kind: "repetitie", Note: long, Rev: 1}}, nil)
 	for _, l := range strings.Split(out, "\r\n") {
 		if len(l) > 75 {
 			t.Fatalf("line longer than 75 octets: %q", l)
@@ -641,5 +641,33 @@ func TestPlannerOpenAsks(t *testing.T) {
 	}
 	if code := b.do("GET", "/api/planner/open?today=gisteren", nil, nil); code != 400 {
 		t.Fatalf("bad today = %d", code)
+	}
+}
+
+// Calendar entries carry their zone (a phone in another zone shows the right
+// hour), an end (the set's end, or three hours) and a URL back to the page.
+func TestICSZonedWithURL(t *testing.T) {
+	evs := []store.Event{
+		{ID: 1, Day: "2027-01-14", Part: "avond", Kind: "optreden", Start: "20:30", Place: "De Kroeg", Rev: 1, Details: &store.GigDetails{SetEnd: "00:30"}},
+		{ID: 2, Day: "2027-07-01", Part: "avond", Kind: "repetitie", Start: "19:30", Rev: 1},
+		{ID: 3, Day: "2027-07-02", Part: "middag", Kind: "repetitie", Rev: 1},
+	}
+	out := ics("B", "h", evs, func(e store.Event) string { return "https://akkoord.example/b/b/afspraak/" + itoa(e.ID) })
+	for _, want := range []string{
+		"BEGIN:VTIMEZONE\r\nTZID:Europe/Amsterdam\r\n", "TZNAME:CEST", "TZNAME:CET", "END:VTIMEZONE",
+		"DTSTART;TZID=Europe/Amsterdam:20270114T203000\r\nDTEND;TZID=Europe/Amsterdam:20270115T003000\r\n",
+		"DTSTART;TZID=Europe/Amsterdam:20270701T193000\r\nDTEND;TZID=Europe/Amsterdam:20270701T223000\r\n",
+		"DTSTART;VALUE=DATE:20270702\r\nDTEND;VALUE=DATE:20270703\r\n",
+		"URL:https://akkoord.example/b/b/afspraak/1\r\n", "URL:https://akkoord.example/b/b/afspraak/3\r\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "\r\nDURATION:") || strings.Contains(out, "DTSTART:2027") {
+		t.Errorf("floating time or DURATION:\n%s", out)
+	}
+	if strings.Index(out, "END:VTIMEZONE") > strings.Index(out, "BEGIN:VEVENT") {
+		t.Error("VTIMEZONE after the first VEVENT")
 	}
 }

@@ -68,7 +68,7 @@ async function run() {
       check(sizes.length===n && sizes.every(([w,h,r])=>w>0 && Math.abs(w-h)<1 && (r==='50%' || parseFloat(r)>=w/2)),`${width} ${path} initials are round ${JSON.stringify(sizes)}`);
     }
     // The night page itself ("Alle opnames van de avond"; K27, 20 Dec: the evenings are in Agenda → Geweest).
-    await p.go('/opnames/sessie/'+night);
+    await p.go('/opnames/sessie/'+night+'?deel=opnames'); // I09: a plain night link lands on the evening
     // On a phone the object header (U90) stands in for the night's head block.
     await visible(width===390 ? '#vRec .rnight>.objhead' : '#rnHead .rl-night');
     check(!/nog geen takes/i.test(await p.text(width===390 ? '#vRec .rnight>.objhead' : '#rnHead')),'shared chapters are not described as an empty session');
@@ -121,8 +121,8 @@ async function run() {
     await focus(input);
     check(await nativeMenu(input),'composer keeps the native edit menu');
     await p.type(input,'Hoi @Ju');
-    await visible('#tConv .cvac:not([hidden]) [data-acpick]');
-    if (width===390) await p.click('#tConv .cvac [data-acpick]');
+    await visible('#tConv .mfpick:not([hidden]) [data-mfpick]');
+    if (width===390) await p.click('#tConv .mfpick [data-mfpick]');
     else await enter();
     check(await p.ev(`return ${q(input)}.value.trim()==='Hoi @Jules'`),'chat mention picks Jules');
     await p.type(input,'');
@@ -148,7 +148,9 @@ async function run() {
   await key(p,'Escape');
   await focus(answer);
   await shot('planner');
-  check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}.dataset.mine!=='kan'`),'planner keeps reverse answer on right click');
+  const mineWas = await p.ev(`return ${q(answer)}.dataset.mine`);
+  check(!await nativeMenu(answer) && await p.ev(`return ${q(answer)}.dataset.mine`) === mineWas,'planner: a right click on a day part never changes the answer (G23)');
+  if (await p.ev(`return !!document.querySelector('.pop.ctx')`)) await key(p,'Escape');
   await p.click(answer);
   await visible(cell+' .dn');
   await p.click(cell+' .dn');
@@ -192,7 +194,7 @@ async function run() {
   await p.click('#sStage');
   await visible('#stageNav:not([hidden]) #stageX');
   await shot('stage');
-  check(await p.ev(`const b=document.querySelector('#stageX'),r=b.getBoundingClientRect();return r.top>=0 && r.right<=innerWidth+1 && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),'stage exit is on screen and tappable');
+  check(await p.ev(`const b=document.querySelector('#stageX'),r=b.getBoundingClientRect();return r.top>=0 && r.right<=innerWidth+1 && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),'stage exit is on screen and tappable',await p.ev(`const b=document.querySelector('#stageX'),r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {iw:innerWidth,ih:innerHeight,r:[r.left,r.top,r.right,r.bottom].map(Math.round),hit:hit&&(hit.id||hit.className||hit.localName),hitParent:hit?.parentElement?.id}`));
   await key(p,'Escape');
   check(await p.until(`return document.getElementById('stage').hidden`),'Escape exits the stage');
 }

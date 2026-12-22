@@ -260,13 +260,16 @@ func (s *Store) CancelDeparture(ctx context.Context, ws, id int64) error {
 
 // Takeaway is what a leaver takes along: their ink of the songs they chose
 // "take" for (strokes anchored to section names; never the song's text) and
-// their werklijst notes. Song titles name them.
+// their werklijst notes. Song titles name them. Their own private ink and
+// own kanttekeningen always go along (OwnNotesLeft, ownnotes.go): nobody
+// else ever read them, so there is nothing to choose.
 type Takeaway struct {
 	Band      string         `json:"band"`
 	Member    string         `json:"member"`
 	At        int64          `json:"at"`
 	Ink       []TakeawayInk  `json:"ink"`
 	Werklijst []TakeawayWork `json:"werklijst"`
+	OwnNotesLeft
 }
 
 // TakeawayInk is one song's layer.
@@ -347,7 +350,12 @@ func (s *Store) takeaway(ctx context.Context, q queryer, ws, id int64) (Takeaway
 		}
 		t.Werklijst = append(t.Werklijst, it)
 	}
-	return t, rows.Err()
+	if err := rows.Err(); err != nil {
+		return t, err
+	}
+	rows.Close()
+	t.OwnNotesLeft, err = ownNotesOf(ctx, q, member)
+	return t, err
 }
 
 // FinishDeparture applies the choices and makes the member oud-lid:
@@ -417,6 +425,11 @@ func (s *Store) finishTx(ctx context.Context, tx *sql.Tx, ws, id, member int64, 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM ink WHERE song_id = ? AND layer = ?`, it.Song, member); err != nil {
 			return err
 		}
+	}
+	// Their own notes go with them first (in the takeaway and their own
+	// export), then leave the band.
+	if take.OwnNotesLeft, err = s.leaveOwnNotesTx(ctx, tx, member); err != nil {
+		return err
 	}
 	tb, _ := json.Marshal(take)
 	res, err := tx.ExecContext(ctx, `UPDATE departures SET done_at = ?, takeaway = ?, prev_tier = ? WHERE id = ? AND done_at IS NULL`, nowMS(), string(tb), tier, id)
@@ -520,7 +533,7 @@ func (s *Store) FarewellOf(ctx context.Context, m Member) (Farewell, error) {
 		f.Recordings = append(f.Recordings, r)
 	}
 	rows.Close()
-	rows, err = s.DB.QueryContext(ctx, `SELECT id, name, kind, day FROM media WHERE workspace_id = ? AND uploader_id = ? AND state = 'ready' ORDER BY day DESC, id DESC`, m.Workspace.ID, m.ID)
+	rows, err = s.DB.QueryContext(ctx, `SELECT id, name, kind, day FROM media WHERE workspace_id = ? AND uploader_id = ? AND state = 'ready' AND conversation_id IS NULL ORDER BY day DESC, id DESC`, m.Workspace.ID, m.ID)
 	if err != nil {
 		return f, err
 	}
@@ -570,6 +583,8 @@ type LearnList struct {
 	Done        *int        `json:"done,omitempty"` // the count; for the band only when shared
 	Items       []LearnItem `json:"items,omitempty"`
 	CreatedAt   int64       `json:"created_at"`
+	Setlist     int64       `json:"setlist,omitempty"` // the event's set (E91), for links in its keys
+	Changed     bool        `json:"changed,omitempty"` // the set changed since: Bijwerken (E91)
 }
 
 // LearnItem is one song to learn, with what helps. Item is its row in the
@@ -582,7 +597,14 @@ type LearnItem struct {
 	Done      bool   `json:"done"`
 	Part      int64  `json:"part,omitempty"`       // the kept layer (member id) to learn from
 	PartLabel string `json:"part_label,omitempty"` // "Partij van Sanne (drums)"
-	Reference int64  `json:"reference,omitempty"`  // the song's reference take (song_refs)
+	Reference int64  `json:"reference,omitempty"`  // the reference take (song_refs): the slot's version's, else the song's
+	// The slot in the set (E91, learngig.go), derived at every read.
+	InSet       bool   `json:"in_set"`                 // on the event's set or a coming gig's
+	SetNo       int    `json:"set_no,omitempty"`       // which set, only when the night has more than one
+	SlotKey     string `json:"slot_key,omitempty"`     // the key the set plays it in
+	Capo        int    `json:"capo,omitempty"`         // the slot's capo
+	Version     int64  `json:"version,omitempty"`      // the version the set plays
+	VersionName string `json:"version_name,omitempty"` // its name
 }
 
 // ErrNoSet: there is no setlist to learn from.
@@ -654,7 +676,10 @@ func (s *Store) LearnSongs(ctx context.Context, ws int64, today string) (songs [
 // remake keeps the list (and whether its progress is shared) and every song
 // that stays on it, with its tick; songs no longer on the set go, unless
 // they were ticked off, which stay as history under Klaar.
-func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecessor int64) (LearnList, error) {
+//
+// event (E91): make it from that one event's set only, in set order over
+// every set; 0 reads the coming gigs as above.
+func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecessor, event int64) (LearnList, error) {
 	ws := by.Workspace.ID
 	var tier string
 	err := s.DB.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, member, ws).Scan(&tier)
@@ -673,7 +698,12 @@ func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecesso
 			return LearnList{}, ErrNotFound
 		}
 	}
-	songs, event, err := s.LearnSongs(ctx, ws, time.Now().Format("2006-01-02"))
+	var songs []int64
+	if event != 0 {
+		songs, err = s.LearnSongsOfEvent(ctx, ws, event)
+	} else {
+		songs, event, err = s.LearnSongs(ctx, ws, time.Now().Format("2006-01-02"))
+	}
 	if err != nil {
 		return LearnList{}, err
 	}
@@ -852,6 +882,7 @@ func (s *Store) LearnListOf(ctx context.Context, ws, member int64) (LearnList, e
 		s.DB.QueryRowContext(ctx, `SELECT member_id, label FROM band_parts WHERE song_id = ? AND (?2 = 0 OR member_id = ?2) ORDER BY kept_at DESC LIMIT 1`,
 			it.Song, l.Predecessor).Scan(&it.Part, &it.PartLabel)
 	}
+	s.addSlots(ctx, ws, &l, time.Now().Format(time.DateOnly))
 	return l, nil
 }
 
@@ -887,13 +918,20 @@ func (s *Store) ShareLearn(ctx context.Context, ws, member int64, on bool) error
 
 // DeleteLearnList drops member's list: its open songs leave the member's
 // one list; what they ticked off stays under Klaar (the FK detaches it).
+// ErrNotFound when the band has no list for that member.
 func (s *Store) DeleteLearnList(ctx context.Context, ws, member int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM work_items WHERE done_at IS NULL AND learn_list = (SELECT id FROM learn_lists WHERE workspace_id = ? AND member_id = ?)`, ws, member); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM learn_lists WHERE workspace_id = ? AND member_id = ?`, ws, member)
-		return err
+		res, err := tx.ExecContext(ctx, `DELETE FROM learn_lists WHERE workspace_id = ? AND member_id = ?`, ws, member)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
 	})
 }
 
@@ -923,7 +961,15 @@ func (s *Store) LearnLists(ctx context.Context, m Member) ([]LearnList, error) {
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	today := time.Now().Format(time.DateOnly)
+	for i := range out {
+		out[i].Changed = s.learnChanged(ctx, m.Workspace.ID, out[i], today)
+	}
+	return out, nil
 }
 
 // LearnSongOwners: per song, whose Leerlijst it is on (display names, in
@@ -962,6 +1008,7 @@ type RestState struct {
 	Hidden  bool     `json:"hidden"`          // resting and not in the band directory
 	Votes   []string `json:"votes"`           // who voted (to rest, or to wake when resting)
 	Need    int      `json:"need"`            // votes needed
+	Lids    int      `json:"lids"`            // active lids now (not resting): the words say "alleen" at 1, "allebei" at 2 (E95)
 	Mine    bool     `json:"mine"`            // m voted
 	CanVote bool     `json:"can_vote"`
 	Blocked bool     `json:"blocked,omitempty"` // read-only for another reason (the admin, the plan)
@@ -1053,6 +1100,7 @@ func (s *Store) RestStateOf(ctx context.Context, m Member) (RestState, error) {
 			return st, err
 		}
 		st.Need = restNeed(len(eligible))
+		st.Lids = len(eligible)
 		st.Blocked = BandStatusClosed(s.BandStatusOf(ctx, ws))
 	}
 	ids, names, err := restVoters(ctx, s.DB, ws, kind, eligible)

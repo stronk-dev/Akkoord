@@ -33,6 +33,20 @@ try {
   check(await state('Niet geverifieerd')&&!await privacy(),'an unverified tenant is never ready');
   await connect('valid-token-test');
   check(await state('Aan')&&await privacy(),'verified connection adds the disclosure');
+  // Video en live says where live is on and leads to that plan's switch.
+  const plan=()=>execFileSync('sqlite3',[db,"SELECT live FROM plans WHERE key='basis'"],{encoding:'utf8'}).trim();
+  check(plan()==='0'&&await a.until(`const b=document.querySelector('#fwLivePlans');return b?.innerText.includes('Live staat bij geen enkel plan aan')&&b.innerText.includes('Muzikantkaart')&&!!b.querySelector('[data-live-plan=basis]')`),'with live off in every plan, Video en live says so and offers each plan');
+  if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/connector-liveplans-1440.png');
+  await a.click('#fwLivePlans [data-live-plan=basis]');
+  check(await a.until(`const f=document.querySelector('#admBasis');return location.search.includes('tab=plannen')&&f?.classList.contains('admfocus')&&document.activeElement===f.querySelector('[name=live]')`,8000),'the link opens the basis plan with its Live switch focused');
+  if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/plans-live-focus-1440.png');
+  await a.click('#admBasis [name=live]');
+  await a.click('#admBasis button[type=submit]');
+  check(await a.until(`return (await (await fetch('/api/admin')).json()).plans.find(p=>p.key==='basis')?.live===true`,8000),'the admin switches live on for basis there');
+  await a.go('/beheer?tab=inrichten&view=video');
+  await state('Aan');
+  check(await a.until(`const b=document.querySelector('#fwLivePlans');return b?.innerText.includes('Live staat aan bij: Basis')&&b.querySelector('[data-live-plan=basis]').innerText.includes('Aan')`),'Video en live now names the plan with live on');
+  check(await a.ev(`return !document.querySelector('#admFW').innerText.includes('reserved')`),'no reserved-for-later wording');
   const status=()=>a.ev(`return await (await fetch('/api/admin/frameworks')).json()`);
   const first=await status();
   check(first.ready&&first.tier==='Free'&&first.video_days===30&&!/PRIVATE KEY|valid-token-test/.test(JSON.stringify(first)),'tier and retention without secrets');

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/songfacts"
 )
 
 // SongMeta is the cached metadata of a song's head revision.
@@ -91,7 +93,10 @@ type SongInfo struct {
 	UpdatedBy  string `json:"updated_by"`
 	VoicingRef *int64 `json:"voicing_sheet_id"`
 	Status     string `json:"status"`
-	Archived   int64  `json:"archived_at,omitempty"` // unix seconds; out of the repertoire
+	// StatusFrom: where the status comes from (songstatus.go), set by the
+	// song routes after SyncSongStatus; nil on Suggestie and Niet meer.
+	StatusFrom *StatusWhy `json:"status_from,omitempty"`
+	Archived   int64      `json:"archived_at,omitempty"` // unix seconds; out of the repertoire
 	// A copy from another band: its name then and when (display only, no link).
 	Origin   string `json:"origin,omitempty"`
 	OriginAt int64  `json:"origin_at,omitempty"`
@@ -107,6 +112,12 @@ type SongInfo struct {
 	VersionOf   int64  `json:"version_of,omitempty"`
 	VersionName string `json:"version_name,omitempty"`
 	VersionOld  int64  `json:"version_old,omitempty"`
+	// What the repertoire filters read (E87, migration song_tags): tempo
+	// (bpm) and length (seconds) of the head text, 0 when it has none, and
+	// the band's labels (lists only; never in the text, no revision).
+	Tempo    int      `json:"tempo"`
+	Duration int      `json:"duration"`
+	Tags     []string `json:"tags,omitempty"`
 }
 
 type SongDoc struct {
@@ -127,12 +138,12 @@ const songCols = `s.id, s.title, s.artist, s.work, s.makers, s.key, s.capo, s.he
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
 	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0), s.sample IS NOT NULL,
 	CASE WHEN s.band_row IS NULL THEN 0 ELSE (SELECT count(*) FROM songs v WHERE v.version_of = s.id AND v.deleted_at IS NULL AND v.version_old IS NULL) END,
-	coalesce(s.band_row, 0), coalesce(s.version_of, 0), s.version_name, coalesce(s.version_old, 0)`
+	coalesce(s.band_row, 0), coalesce(s.version_of, 0), s.version_name, coalesce(s.version_old, 0), s.tempo, s.duration`
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
 	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Work, &s.Makers, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt, &s.Sample,
-		&s.Versions, &s.BandVersion, &s.VersionOf, &s.VersionName, &s.VersionOld}, extra...)...)
+		&s.Versions, &s.BandVersion, &s.VersionOf, &s.VersionName, &s.VersionOld, &s.Tempo, &s.Duration}, extra...)...)
 	return s, err
 }
 
@@ -163,7 +174,11 @@ func (s *Store) songList(ctx context.Context, workspaceID int64, where string, a
 		}
 		out = append(out, si)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, s.withTags(ctx, workspaceID, out)
 }
 
 func (s *Store) Song(ctx context.Context, workspaceID, id int64) (SongDoc, error) {
@@ -178,6 +193,12 @@ func (s *Store) Song(ctx context.Context, workspaceID, id int64) (SongDoc, error
 		return d, err
 	}
 	d.SongInfo = si
+	// The band's labels (E87) are the song's; a version row has none of its own.
+	if si.VersionOf == 0 {
+		if d.Tags, err = s.tagsOf(ctx, si.ID); err != nil {
+			return d, err
+		}
+	}
 	if si.VoicingRef != nil {
 		if sh, err := s.Sheet(ctx, workspaceID, *si.VoicingRef); err == nil {
 			d.Sheet = &sh
@@ -200,7 +221,9 @@ type queryExec interface {
 
 // setStatus keeps nietmeer and archived_at together: nietmeer stamps
 // archived_at and remembers the status before it (status_before); any other
-// status clears archived_at. It returns the status the song had.
+// status clears archived_at. The status it sets is the band's decision or the
+// facts (songstatus.go), never a member's manual choice: that is
+// ChangeSongStatus. It returns the status the song had.
 func setStatus(ctx context.Context, q queryExec, ws, id int64, status string) (string, error) {
 	var prev string
 	err := q.QueryRowContext(ctx, `SELECT status FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws, id).Scan(&prev)
@@ -213,7 +236,7 @@ func setStatus(ctx context.Context, q queryExec, ws, id int64, status string) (s
 	_, err = q.ExecContext(ctx, `UPDATE songs SET
 		status_before = CASE WHEN ?1 = 'nietmeer' AND status != 'nietmeer' THEN status ELSE status_before END,
 		archived_at = CASE WHEN ?1 = 'nietmeer' THEN coalesce(archived_at, ?4) ELSE NULL END,
-		status = ?1
+		status = ?1, status_manual = NULL, status_manual_by = NULL
 		WHERE workspace_id = ?2 AND id = ?3`, status, ws, id, now())
 	return prev, err
 }
@@ -293,8 +316,9 @@ func writeRevision(ctx context.Context, tx *sql.Tx, songID int64, parent *int64,
 
 func setHead(ctx context.Context, tx *sql.Tx, songID, rid int64, body string, t int64) error {
 	m := ExtractMeta(body)
-	_, err := tx.ExecContext(ctx, `UPDATE songs SET head_revision_id = ?, title = ?, artist = ?, key = ?, capo = ?, updated_at = ? WHERE id = ?`,
-		rid, m.Title, m.Artist, m.Key, m.Capo, t, songID)
+	tempo, duration := songfacts.Facts(body)
+	_, err := tx.ExecContext(ctx, `UPDATE songs SET head_revision_id = ?, title = ?, artist = ?, key = ?, capo = ?, tempo = ?, duration = ?, updated_at = ? WHERE id = ?`,
+		rid, m.Title, m.Artist, m.Key, m.Capo, tempo, duration, t, songID)
 	if err != nil {
 		return err
 	}
@@ -305,7 +329,7 @@ func setHead(ctx context.Context, tx *sql.Tx, songID, rid int64, body string, t 
 // grips and cached metadata (migration 0049), in the same transaction.
 func syncBand(ctx context.Context, tx *sql.Tx, row int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE songs SET head_revision_id = v.head_revision_id, voicing_sheet_id = v.voicing_sheet_id,
-		title = v.title, artist = v.artist, key = v.key, capo = v.capo, updated_at = max(songs.updated_at, v.updated_at)
+		title = v.title, artist = v.artist, key = v.key, capo = v.capo, tempo = v.tempo, duration = v.duration, updated_at = max(songs.updated_at, v.updated_at)
 		FROM songs v WHERE v.id = ? AND songs.band_row = v.id`, row)
 	return err
 }

@@ -8,6 +8,7 @@ import {mountSceneLive} from './scenelive.ts';
 import { keepTravel, travelReady, travelList, travelSource } from './travel.ts';
 import { api, esc, homeOnly, may, musician, onCtx, settings, setSetting } from './core.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { recommend, recButton, recLines } from './recommend.ts';
 import { releaseStatus } from './releasedone.ts';
 import { listenUpcoming } from './releaseupcoming.ts';
@@ -87,7 +88,7 @@ function row(x: ListenItem, list = false, offline = false, ownList = false) {
     ${play}
     <button data-ls-options aria-expanded="false" aria-label="${uiAttribute('uiScene.meerVoor')} ${esc(x.title)}">⋯</button>
     ${recLines(x)}
-    ${inline ? `${releaseStatus(x)}<div class="lsmanage">${manage}${share}</div>` : ''}
+    ${inline ? `${releaseStatus(x, false)}<div class="lsmanage">${manage}${share}</div>` : ''}
     <div class="lsoptions" hidden>${keep}${saveButton(x)}${recButton(x)}${inline ? '' : manage + share}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }
@@ -360,7 +361,14 @@ export function showListening(main: HTMLElement) {
       <button data-travel-play hidden></button>
       <small class="small" role="status" data-travel-status>${offline ? uiText('uiScene.jeBentOfflineHierStaan') : uiText('uiScene.bewaarJeHeleLijstTot')}</small></div>` : '';
     const fan=part==='volg'?page.supporters?.find(s=>s.following):undefined;
-    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline,part==='eigen')).join('')}</ul>${page.before ? `<button data-listen-more>${uiText('firstday.more')}</button>` : ''}` : part==='live' ? '' : `<p class="small">${offline ? uiText('uiScene.nogGeenMuziekVoorOnderweg') : fan ? esc(liveText('follow.empty',{band:fan.name})) : liveText(sections[part][1])}</p>`);
+    // Nothing new without a genre or kind filter: the first day (P0-44). Whoever may
+    // release gets *Breng iets uit*: the Scene header's own *Iets uitbrengen* (one door).
+    const first = part === 'nieuw' && !offline && !page.items.length && !filters.genre && !filters.kind;
+    const maker = !!document.querySelector('#vScene .rsSceneHead [data-release-start]');
+    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline,part==='eigen')).join('')}</ul>${page.before ? `<button data-listen-more>${uiText('firstday.more')}</button>` : ''}` : part==='live' ? '' : first
+      ? firstStep('lsFirst', field('region').value === 'overal' ? uiText('firstStep.releasesTitle') : liveText(sections.nieuw[1]), maker ? uiText('firstStep.releasesText') : '', maker ? [{ data: 'release', label: uiText('firstStep.release'), icon: 'send', primary: true }] : [])
+      : `<p class="small">${offline ? uiText('uiScene.nogGeenMuziekVoorOnderweg') : fan ? esc(liveText('follow.empty',{band:fan.name})) : liveText(sections[part][1])}</p>`);
+    body.querySelector<HTMLElement>('[data-first=release]')?.addEventListener('click', () => document.querySelector<HTMLElement>('#vScene .rsSceneHead [data-release-start]')?.click());
     if (travel) updateTravel(root,page);
     const next = body.querySelector<HTMLButtonElement>('[data-listen-more]');
     if (next) next.onclick = () => { next.disabled = true; void load(part, true) };

@@ -174,8 +174,11 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 	case "approval":
 		tier := l.line("member")
-		if n.Tier == store.TierInvaller {
+		switch n.Tier {
+		case store.TierInvaller:
 			tier = l.line("sub")
+		case store.TierCoach: // an invaller as coach (DESIGN §10.2 "Coach")
+			tier = l.line("coach")
 		}
 		if n.OneLid {
 			a.Body = l.line("oneApproval", n.Subject)
@@ -199,6 +202,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			switch n.Tier {
 			case store.TierInvaller:
 				tier = l.line("sub")
+			case store.TierCoach:
+				tier = l.line("coach")
 			case store.TierAanhang:
 				tier = l.line("entourage")
 			}
@@ -234,18 +239,35 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		// The day itself (UX §4ad): ?event= below opens the event's day
 		// sheet; a deleted event (no id left) opens the day it was on.
-		a.Kind, a.Path = "events", "/planner/"+n.Day[:min(7, len(n.Day))]
+		day := n.Day
+		if n.What == "moved" && n.NewDay != "" {
+			day = n.NewDay // the month the event is in now
+		}
+		a.Kind, a.Path = "events", "/planner/"+day[:min(7, len(day))]
 		if n.Event == 0 && n.Day != "" {
 			a.Path += "?dag=" + n.Day
 		}
 		a.Body = l.line(key, l.day(n.Day))
 		switch n.What {
-		case "cancelled", "moved":
+		case "moved":
+			// Say where it is now (outside the app the reader has no planner
+			// at hand): the new day, the time or day part, and the place.
+			if n.NewDay != "" {
+				a.Body = l.line("movedTo", a.Body, l.when(n.NewDay, n.NewStart, n.NewPart, n.NewPlace))
+			} else {
+				a.Body = l.line(n.What, a.Body)
+			}
+		case "cancelled":
 			a.Body = l.line(n.What, a.Body)
 		case "changed":
 			a.Body = l.line("change", a.Body)
 		case "playing", "notplaying": // a personal brief's answer (E14)
 			a.Body = l.line(n.What, n.Subject, a.Body)
+		default:
+			if strings.HasPrefix(n.What, "samen") && n.Event != 0 { // one evening, two bands (doublebill.go)
+				a.Body = l.line(n.What, a.Body)
+				a.Path = "/afspraak/" + strconv.FormatInt(n.Event, 10) + "?afspraken=1"
+			}
 		}
 		if n.By != "" {
 			a.Body += l.line("who", n.By)
@@ -309,7 +331,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Body, a.Path = "requests", l.line("dissolve"), "/band/instellingen#opheffen"
 	case "plein":
 		// A plein without a moderator, or offered to you (store/pleinhandover.go):
-		// only a name, the plein's name and the path. "assigned" stays in the bell.
+		// only a name, the plein's name and the path. "assigned" and "report"
+		// (a report for its moderators, store/pleinreports.go) stay in the bell.
 		title, plein := clip(n.PleinTitle, 60), store.PleinPage(n.Plein)
 		switch n.What {
 		case "orphan":
@@ -335,6 +358,14 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Never the expense's description: no user-written text goes through
 		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
+		if n.What == "verrekenen" || n.What == "betaald" {
+			// Verrekenen (DESIGN §10.6): the band and a fixed line, never the
+			// amount, a name or a note; it opens that band's Pot.
+			a.Title, a.Body, a.Path = l.line("settle"), n.Band+" "+l.line("settle."+n.What), "/band/geld"
+			if n.HomeSlug != "" {
+				a.Path = "/b/" + n.HomeSlug + a.Path
+			}
+		}
 	case "scene-prikbord":
 		// Saved-search matches are quiet: a bell notice, never a push
 		// (SOCIAL §8, Decision 4). The rest falls under "requests". Never the
@@ -352,6 +383,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		switch {
 		case n.Kind == "scene-live" && n.What == "broadcast":
 			a.Body = l.line("broadcast", a.Title)
+		case n.Kind == "scene-live" && n.What == "replay":
+			a.Body = l.line("replay", a.Title)
 		case n.Kind == "scene-live":
 			a.Body = l.line("premiere", n.Band)
 		case n.Kind == "scene-rec":
@@ -363,6 +396,12 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Body = l.line("new", n.Band)
 		}
+		// The person's own band going live (LIVE.md, The band's own
+		// members) and its stream ready to watch back (Terugkijken klaar):
+		// "events", on by default, not a follow.
+		if n.Kind == "scene-live" && (n.What == "broadcast" && n.OwnBand || n.What == "replay") {
+			a.Kind = "events"
+		}
 		switch {
 		case n.Page != "":
 			a.Path = n.Page
@@ -371,6 +410,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Path = "/scene/muzikanten"
 		}
+	case "scene-vraag":
+		// Vraag deze muzikant (musicianquestion.go): only that a question came
+		// in, never the visitor's name, contact or words.
+		a.Kind, a.Body, a.Path = "requests", l.line("cardQuestion"), "/ik/muzikantkaart#mkVragen"
 	case "scene-server":
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the

@@ -94,6 +94,19 @@ test('a master with an estimated height keeps only the rows it fills', () => {
   assert.deepEqual(describe(layout(ws, 'phone')), ['straks c1+4 r1+3 l', 'mediation c1+4 r4+2 m', 'account c1+4 r6+2 m', 'quick c1+4 r8+1 strip']);
 });
 
+test('a list as the master keeps only the rows its rows fill, beside a taller stack', () => {
+  // Te doen with one row beside Voor jou with two: Te doen takes 2 rows, not
+  // the 3 of the stack, and Snel fills the row under it (no tall empty tile).
+  const ws: TileIn[] = [
+    { id: 'decide', u: 3, b: 2, d: 99, mine: true, fill: 'rows', n: { rows: 1 } },
+    { id: 'account', u: 3, b: 6, d: 99, mine: true, fill: 'rows', n: { rows: 2 } },
+    { id: 'straks', u: 2, b: 2, d: 2, px: 247 },
+    { id: 'chat', u: 2, b: 3, d: 99, fill: 'quote' },
+    { id: 'quick', u: 4, b: 8, d: 99, fill: 'buttons', quick: true },
+  ];
+  assert.deepEqual(describe(layout(ws, 'desk')), ['decide c1+7 r1+2 l', 'account c8+5 r1+3 l', 'quick c1+7 r3+1 strip', 'straks c1+6 r4+3 l', 'chat c7+6 r4+3 l']);
+});
+
 test('the ribbon owns the coming days: Daarna repeats none of them', () => {
   const now = new Date('2026-12-19T10:00'), at = (n: number) => { const d = new Date('2026-12-19T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) };
   assert.deepEqual([0, 6, 7, 13, 14, 40].map(n => ribbonSide(at(n), now)), ['ribbon', 'ribbon', 'phone', 'phone', 'both', 'both']);

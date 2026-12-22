@@ -146,75 +146,22 @@ func TestLoopShapes(t *testing.T) {
 	}
 }
 
-func TestLoopWidgetUrgency(t *testing.T) {
-	// Waiting for you while the call-out is an undated action, else quiet; never Nu or Binnenkort.
+// Muziek maken is the band's state (P0-24): it lives on Band → Overzicht,
+// never on Vandaag, and Zo staat de band ervoor stays for someone without roles.
+func TestLoopNotOnVandaag(t *testing.T) {
 	f := startFacts{now: loopNow, tab: "de-wolven"}
-	waits := buildLoop(bram())
-	out := &startOut{Shape: "full", Loops: []*startLoop{waits}}
-	ws := composeWidgets(out, f)
-	var lw *startWidget
-	for i := range ws {
-		if ws[i].ID == "loop" {
-			lw = &ws[i]
+	o := &startOut{Shape: "full", Loops: []*startLoop{buildLoop(bram())}, BandState: &startBandState{}}
+	for _, w := range composeWidgets(o, f) {
+		if strings.HasPrefix(w.ID, "loop") {
+			t.Fatalf("the loop is on Vandaag: %+v", w)
 		}
 	}
-	if lw == nil || lw.U != uWaits || waits.Next == nil || waits.Next.Step != stepKiezen {
-		t.Fatalf("waits: %+v %+v", lw, waits.Next)
-	}
-	calm := bram()
-	calm.Proposals, calm.OpenParts = nil, nil
-	two := f
-	two.full = []store.MyBand{{Slug: "de-wolven"}, {Slug: "koperkapel"}}
-	busy := func() *startLoop { x := bram(); x.Slug, x.Band = "koperkapel", "Koperkapel"; return buildLoop(x) }
-	loops := func(ws []startWidget) (ids []string, l *startLoop) {
-		for _, w := range ws {
-			if strings.HasPrefix(w.ID, "loop") {
-				ids = append(ids, w.ID)
-				l = w.Data.(*startLoop)
-			}
-		}
-		return
-	}
-	// Two active bands: one tile, the tab's band first, the other behind the switcher; Wacht op je if either waits.
-	ws = composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{busy(), buildLoop(calm)}}, two)
-	ids, l := loops(ws)
-	if strings.Join(ids, ",") != "loop" || l.Slug != "de-wolven" || len(l.Alts) != 1 || l.Alts[0].Slug != "koperkapel" || !l.Multi {
-		t.Fatalf("two bands, one tile: %v %+v", ids, l)
-	}
-	for _, w := range ws {
-		if w.ID == "loop" && w.U != uWaits {
-			t.Fatalf("Koperkapel's vote waits, so the tile does: %+v", w)
-		}
-	}
-	// An empty second band is left out; the ghost stays when it is your only band or one you just founded.
-	ghost := func(founded bool) *startLoop {
-		g := buildLoop(&loopFacts{Slug: "koperkapel", Band: "Koperkapel", Tier: store.TierLid, Now: loopNow})
-		g.founded = founded
-		return g
-	}
-	_, l = loops(composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{ghost(false), buildLoop(calm)}}, two))
-	if l == nil || l.Slug != "de-wolven" || len(l.Alts) != 0 || l.Multi {
-		t.Fatalf("empty second band shown: %+v", l)
-	}
-	_, l = loops(composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{ghost(true), buildLoop(calm)}}, two))
-	if l == nil || len(l.Alts) != 1 || l.Alts[0].Mode != "ghost" {
-		t.Fatalf("a band you just founded keeps its ghost line: %+v", l)
-	}
-	one := f
-	one.tab, one.full = "koperkapel", []store.MyBand{{Slug: "koperkapel"}}
-	_, l = loops(composeWidgets(&startOut{Shape: "full", Loops: []*startLoop{ghost(false)}}, one))
-	if l == nil || l.Mode != "ghost" {
-		t.Fatalf("the only band keeps its ghost line: %+v", l)
-	}
-	// The loop replaces Zo staat de band ervoor.
-	o := &startOut{Shape: "full", Loops: []*startLoop{buildLoop(calm)}, BandState: &startBandState{}}
-	composeWidgets(o, f)
-	if o.BandState != nil {
-		t.Fatal("Zo staat de band ervoor stays beside the loop")
+	if o.BandState == nil {
+		t.Fatal("Zo staat de band ervoor went without a loop beside it")
 	}
 }
 
-func loopOf(t *testing.T, v startView) *struct {
+type bandLoopView struct {
 	Mode  string
 	Steps []struct {
 		ID, Hint, Href string
@@ -222,29 +169,23 @@ func loopOf(t *testing.T, v startView) *struct {
 	}
 	Next *struct{ Step, Title, Href string }
 	Calm *struct{ Title string }
-} {
-	t.Helper()
-	for _, w := range v.Widgets {
-		if w.ID == "loop" {
-			var l struct {
-				Mode  string
-				Steps []struct {
-					ID, Hint, Href string
-					Count          int
-				}
-				Next *struct{ Step, Title, Href string }
-				Calm *struct{ Title string }
-			}
-			if err := json.Unmarshal(w.Data, &l); err != nil {
-				t.Fatal(err)
-			}
-			return &l
-		}
-	}
-	return nil
 }
 
-// Muziek maken through the real routes: a lid gets six steps from the band's
+// loopOf: the band's loop on Band → Overzicht (nil when refused or absent).
+func loopOf(t *testing.T, c *client, slug string) (*bandLoopView, string) {
+	t.Helper()
+	var raw json.RawMessage
+	if c.do("GET", "/api/b/"+slug+"/band/overzicht", nil, &raw) != 200 {
+		return nil, string(raw)
+	}
+	var v struct{ Loop *bandLoopView }
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v.Loop, string(raw)
+}
+
+// Muziek maken on Band → Overzicht through the real routes: a lid gets six steps from the band's
 // songs, an invaller three, aanhang none, an empty band the ghost line; titles
 // and counts only, never song text.
 func TestStartLoopRoutes(t *testing.T) {
@@ -265,28 +206,24 @@ func TestStartLoopRoutes(t *testing.T) {
 	anna.do("POST", "/api/setlists", map[string]any{"name": "Winter", "items": []any{map[string]any{"song": song}}}, &sl)
 	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": time.Now().AddDate(0, 0, 5).Format("2006-01-02"), "part": "avond", "kind": "optreden", "place": "Café De Ruif", "setlist": sl.ID}, nil), 201)
 
-	a, raw := startOf(t, anna, sEen)
-	l := loopOf(t, a)
+	l, raw := loopOf(t, anna, sEen)
 	if l == nil || l.Mode != "full" || len(l.Steps) != 6 || l.Steps[3].ID != "klaar" || l.Steps[3].Count != 1 || l.Steps[4].Href != "/setlijsten/"+itoa(sl.ID) {
 		t.Fatalf("lid loop: %+v in %s", l, raw)
 	}
 	if strings.Contains(raw, "laatste bus") || strings.Contains(raw, "zout op de lippen") {
-		t.Fatalf("song text on the start page: %s", raw)
+		t.Fatalf("song text in the band overview: %s", raw)
 	}
-	b, raw := startOf(t, bram, sEen)
-	if l := loopOf(t, b); l == nil || l.Mode != "invaller" || len(l.Steps) != 3 || l.Steps[0].ID != "oefenen" {
+	if a, raw := startOf(t, anna, sEen); func() bool { _, ok := a.widget("loop"); return ok }() {
+		t.Fatalf("the loop is still on Vandaag: %s", raw)
+	}
+	if l, raw := loopOf(t, bram, sEen); l == nil || l.Mode != "invaller" || len(l.Steps) != 3 || l.Steps[0].ID != "oefenen" {
 		t.Fatalf("invaller loop: %+v in %s", l, raw)
 	}
-	j, raw := startOf(t, joris, sEen)
-	if loopOf(t, j) != nil {
+	if l, raw := loopOf(t, joris, sEen); l != nil {
 		t.Fatalf("aanhang got a loop: %s", raw)
 	}
-	k, raw := startOf(t, kees, sTwee)
-	if l := loopOf(t, k); l == nil || l.Mode != "ghost" || l.Next != nil || l.Calm == nil || l.Steps[0].Count != 0 {
+	if l, raw := loopOf(t, kees, sTwee); l == nil || l.Mode != "ghost" || l.Next != nil || l.Calm == nil || l.Steps[0].Count != 0 {
 		t.Fatalf("empty band: %+v in %s", l, raw)
-	}
-	if u, _ := k.widget("loop"); u != uCalm {
-		t.Fatalf("the ghost line is quiet: %d", u)
 	}
 }
 
@@ -320,17 +257,17 @@ func TestStartYoursFirst(t *testing.T) {
 	}
 	soon := []store.MyEvent{{Day: day(2), Kind: "repetitie", Slug: "de-wolven"}}
 
-	// Bram: his vote waits in Muziek maken; Straks (answered, in two days) only informs.
-	if got := order(&startOut{Shape: "full", Next: soon, Loops: []*startLoop{buildLoop(bram())}}); got != "loop,straks" {
-		t.Fatalf("lid, the loop waits: %s", got)
+	// Bram: Straks (answered, in two days) only informs.
+	if got := order(&startOut{Shape: "full", Next: soon}); got != "straks" {
+		t.Fatalf("lid: %s", got)
 	}
-	// Beslissen on the page: the vote is there, the loop points at his open part; both above Straks.
+	// Beslissen on the page: the vote is there, above Straks.
 	vote := []startTodo{{Kind: "vote", Group: "de-wolven", Title: "Stem: Koffie om drie"}}
-	if got := order(&startOut{Shape: "full", Next: soon, Todo: vote, Loops: []*startLoop{buildLoop(bram())}}); got != "decide,loop,straks" {
+	if got := order(&startOut{Shape: "full", Next: soon, Todo: vote}); got != "decide,straks" {
 		t.Fatalf("lid with Beslissen: %s", got)
 	}
 	// Gemist with news is yours to read; without news it is not there at all.
-	if got := order(&startOut{Shape: "full", Next: soon, missedHere: 3, Loops: []*startLoop{buildLoop(bram())}}); got != "loop,missed,straks" {
+	if got := order(&startOut{Shape: "full", Next: soon, missedHere: 3}); got != "missed,straks" {
 		t.Fatalf("Gemist with news: %s", got)
 	}
 	for _, w := range composeWidgets(&startOut{Shape: "full", Next: soon, missedHere: 3}, f) {
@@ -338,19 +275,11 @@ func TestStartYoursFirst(t *testing.T) {
 			t.Fatalf("Gemist with news: %+v", w)
 		}
 	}
-	// Straks asking your answer is yours, above a waiting loop step (Binnenkort before Wacht op je).
+	// Straks asking your answer is yours.
 	ask := []store.MyEvent{{Day: day(2), Kind: "repetitie", Slug: "de-wolven", Waits: true}}
-	if got := order(&startOut{Shape: "full", Next: ask, Loops: []*startLoop{buildLoop(bram())}}); got != "straks,loop" {
+	if got := order(&startOut{Shape: "full", Next: ask}); got != "straks" {
 		t.Fatalf("Straks asks: %s", got)
 	}
-	// A quiet loop (nothing waits) is not yours: it stays under Straks and the rest.
-	calm := bram()
-	calm.Proposals, calm.OpenParts = nil, nil
-	ws := composeWidgets(&startOut{Shape: "full", Next: soon, Loops: []*startLoop{buildLoop(calm)}}, f)
-	if ws[0].ID != "straks" || ws[1].ID != "loop" || ws[1].Mine {
-		t.Fatalf("quiet loop: %+v", ws)
-	}
-
 	// Vera, invaller: her leerlijst and her next step in the line are both hers;
 	// the leerlijst (Binnenkort, a date) first, and Nu when the gig is near.
 	vera := func() *startLoop {
@@ -358,49 +287,31 @@ func TestStartYoursFirst(t *testing.T) {
 			Learn:  &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater"}, {Song: 22, Title: "Avondrood"}}},
 			Unread: 1, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}})
 	}
-	// While Oefenen is her step, the leerlijst is that station: one tile, carrying the
-	// Spoor's step, and no line beside it for the same list (UX §4ao).
 	learn := &startLearn{Slug: "de-wolven", Day: day(6), Total: 2}
 	if got := order(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{vera()}}); got != "learn,straks" {
 		t.Fatalf("invaller: %s", got)
-	}
-	for _, w := range composeWidgets(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{vera()}}, f) {
-		if l, ok := w.Data.(*startLearn); w.ID == "learn" && (!ok || l.Spoor != "Oefenen") {
-			t.Fatalf("invaller: the leerlijst carries the step: %+v", w.Data)
-		}
-	}
-	if learn.Spoor != "" {
-		t.Fatalf("the page's own leerlijst stays as it was: %+v", learn)
 	}
 	near := &startLearn{Slug: "de-wolven", Day: day(2), Total: 2}
 	if got := order(&startOut{Shape: "full", Next: soon, Learn: near, Loops: []*startLoop{vera()}}); got != "learn,straks" {
 		t.Fatalf("invaller, gig near: %s", got)
 	}
-	// All learned: her step moves on (Terugluisteren), the line is back under the leerlijst.
-	learned := func() *startLoop {
-		return buildLoop(&loopFacts{Slug: "de-wolven", Band: "De Wolven", Tier: store.TierInvaller, Songs: loopBand(), Gig: loopGigFacts(), Now: loopNow,
-			Learn:  &startLearn{Items: []startLearnItem{{Song: 21, Title: "Zoutwater", Done: true}}},
-			Unread: 1, Latest: []store.UnreadRecording{{ID: 913, Day: "2026-12-17"}}, TakeOfMine: &store.LoopTake{ID: 913, Song: 21, Day: "2026-12-17"}})
-	}
-	if got := order(&startOut{Shape: "full", Next: soon, Learn: learn, Loops: []*startLoop{learned()}}); !strings.Contains(got, "loop") {
-		t.Fatalf("invaller, all learned: %s", got)
-	}
-
 	// Kees, new: Begin hier asks his answer (so Straks does not ask it twice) and the
-	// line explains how the band works: his week, above the vote and Straks.
+	// rest of his week comes above the vote and Straks.
 	kf := bram()
 	kf.Newcomer, kf.Proposals, kf.OpenParts = true, nil, nil
-	begin := &startBegin{Kind: "newcomer", Slug: "de-wolven", Band: "De Wolven", Rows: []startTodo{{Kind: "begin_planner", Group: "de-wolven", Title: "Repetitie · nog jouw antwoord"}}}
-	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
+	begin := &startBegin{Kind: "lid", New: true, Open: 1, Total: 1, Slug: "de-wolven", Band: "De Wolven", Rows: []startTodo{{Kind: "begin_planner", Group: "de-wolven", Title: "Zeg of je komt: repetitie", Details: &startDetails{Day: ask[0].Day}}}}
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,decide,straks" {
 		t.Fatalf("newcomer: %s", got)
 	}
-	// His recovery phrase waits too: part of that first week, before the line.
+	// His recovery phrase is a row of Begin hier (Zorg dat je er altijd in komt), not a second tile.
 	recKees := append([]startTodo{{Kind: "recovery", Title: "Bewaar je herstelcode"}}, vote...)
-	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
+	withWay := *begin
+	withWay.Rows = append(append([]startTodo{}, begin.Rows...), startTodo{Kind: "recovery", Title: "Zorg dat je er altijd in komt"})
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: &withWay, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,decide,straks" {
 		t.Fatalf("newcomer with the recovery phrase: %s", got)
 	}
-	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
-	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {
+	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too.
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,decide,straks" {
 		t.Fatalf("newcomer with a leerlijst: %s", got)
 	}
 

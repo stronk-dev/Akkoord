@@ -28,7 +28,7 @@ test('one path per appointment, the phase optional', () => {
 
 test('before a rehearsal: Kom je? first, then the programme and what we need', () => {
   assert.deepEqual(blocksFor('repetitie', 'voor'), ['kom', 'agenda', 'needs', 'set', 'overleg']);
-  assert.deepEqual(blocksFor('optreden', 'voor'), ['kom', 'set', 'draaiboek', 'needs', 'overleg']);
+  assert.deepEqual(blocksFor('optreden', 'voor'), ['klaar', 'kom', 'set', 'draaiboek', 'podium', 'crew', 'needs', 'overleg']);
 });
 
 test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agenda', () => {
@@ -48,6 +48,15 @@ test('afterwards: the avondstrook, the takes, one Afronden and the thread; never
     assert.ok(!b.includes('kom'));
   }
   assert.ok(blocksFor('repetitie', 'erna').includes('agenda'), 'the summary and Doorschuiven live in the agenda');
+});
+
+test('the kladblok is at the evening on the day and afterwards, never before or when cancelled', () => {
+  for (const kind of ['repetitie', 'optreden', 'studio']) {
+    assert.ok(blocksFor(kind, 'dag').includes('kladblok'));
+    assert.deepEqual(blocksFor(kind, 'erna').filter(b => b === 'afronden' || b === 'kladblok'), ['afronden', 'kladblok'], 'right after Afronden');
+    assert.ok(!blocksFor(kind, 'voor').includes('kladblok'));
+    assert.ok(!blocksFor(kind, 'erna', 'geschrapt').includes('kladblok'));
+  }
 });
 
 test('every phase ends with the thread', () => {

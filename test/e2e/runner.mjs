@@ -36,7 +36,27 @@ process.chdir(ROOT);
 // ---------------------------------------------------------------------------
 const JOBS = {
   identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
-  tour:           { est: 16, setup: c => [c.newBand('Oever'), c.direct(1)] },
+  rondleiding:    { est: 40, setup: c => [c.newBand('Oever'), c.direct(1)] },
+  // The tour's examples (F11): an empty band, a second member who adds songs, the database to search.
+  rondleidingvoorbeeld: { est: 45, setup: c => [c.newBand('Leegband'), c.direct(1), c.db] },
+  // The tour's music chapters (F12): an empty band (examples) and a full band (real, the sample songs).
+  rondleidingmuziek: { est: 300, setup: c => [c.newBand('Leegmuziek'), c.newBand('Volmuziek')] },
+  rondleidingband: { est: 60, setup: c => [c.newBand('Leegband'), c.newBand('Volband')] },
+  rondleidingbuiten: { est: 60, setup: c => [c.newBand('Polderband'), c.direct(1)] },
+  // The tour shows only the real app (F22): an empty band walks every chapter; a band with three songs walks Samen kiezen.
+  rondleidingecht: { est: 420, timeout: 1500, setup: c => [c.newBand('Leegecht'), c.newBand('Volecht')] },
+  // Hoe werkt dit? in one consistent spot per place (F22): every place at 390 and 1440, light and dark.
+  uitlegkijk: { est: 240, timeout: 1200, setup: c => [c.newBand('Kijkband')] },
+  // The tour per role (F15): a founder and five others (stand-in, lid, aanhang, one without a band, an admin without a band).
+  rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
+  // Begin hier per role (UX §4ad): Anna founds, Kees joins as lid, Ivo becomes invaller then aanhang (by sqlite3).
+  // The first time per persona (F19): Noor's empty band, Anna's full band (she invites the others by personal link), the CLI for an admin.
+  eerstekeer:     { est: 150, setup: c => [c.newBand('Noorband'), c.newBand('De Wolven'), c.bin, c.db] },
+  // Claiming a seat of an imported band (V12): seats by sqlite3, the operator's claim-seat, a lid's link, Toch weigeren.
+  plekovername:   { est: 40, setup: c => [c.newBand('Avondrood'), c.bin, c.db] },
+  meenemen:       { est: 40, setup: c => [c.newBand('Avondrood'), c.bin, c.db] },
+  beginhier:      { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db] },
+  hulp:           { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
@@ -68,11 +88,16 @@ const JOBS = {
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
+  // The evening's kladblok (E81): two leden live, a third who becomes invaller and aanhang by sqlite3, and Anna's second band.
+  kladblok:        { est: 40, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db, c.newBand('Koperkapel')] },
   bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.db] },
   invaldatum:      { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   wideobjects:    { est: 155, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  keyboard:       { est: 25, setup: c => [c.newBand('Toetsband'), c.direct(1), c.bin, c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  // A medley as one slot (E88): the row toggle, print, Podium with Bladeren, the briefs signed out.
+  setlists:       { est: 20, setup: c => [c.newBand('Coverband')] },
   setphone:       { est: 25, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
@@ -84,7 +109,11 @@ const JOBS = {
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
+  // Tagging someone while typing (F25): the @ picker and the in-field highlight in Overleg and a recording comment.
+  noemen:         { est: 30,  setup: c => [c.newBand('Noemband'), c.direct(1)] },
   kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
+  // E87: a coverband's 300 songs, filtered by key, tempo and label at 390 and 1440.
+  repfilter:      { est: 40,  setup: c => [c.newBand('Kermisband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },
   sources:        { est: 10,  setup: c => [c.newBand('Bronnenband'), c.direct(1)] },
   bulksources:    { est: 8,   setup: c => [c.newBand('Aanvulband')] },
@@ -103,8 +132,9 @@ const JOBS = {
   aanvullentake:  { est: 15, setup: c => [c.newBand('Telband')] },
   aanvullentools: { est: 30, setup: c => [c.newBand('Gereedschapband')] },
   aanvullentab:   { est: 30, setup: c => [c.newBand('Tabband')] },
-  kant:           { est: 8,  setup: c => [c.newBand('Kantlijnband')] },
-  pen:            { est: 10, setup: c => [c.newBand('Potloodband')] },
+  kant:           { est: 9,  setup: c => [c.newBand('Kantlijnband'), c.direct(1)] },
+  pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
+  printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
@@ -127,15 +157,23 @@ const JOBS = {
   luisterenoffline: { est: 27, setup: c => [c.newBand('Nachtbus'), c.direct(1)] },
   luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders'), c.bin, c.db] },
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
-  publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht')] },
+  // Own work or cover after the upgrade: a band's releases written at schema 0194 (workupgrade.sql), upgraded by this binary.
+  workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
+  publicrelease:  { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht'), c.db + '.mail'] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
+  // Moving a band (V10): this server is the old one; the script starts the new one at port+13 and runs `akkoord move-band` on both.
+  verhuizen:      { est: 90, setup: c => [c.newBand('De Lantaarns'), c.bin, c.db, c.addr] },
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
+  // Datum prikken with one group link (G18): Jo organises, Pim and Noor are lids.
+  prik:           { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   // Small media limits (8 MB a file; the band's quota through an admin plan in
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
+  // Photos of the night on the public band page: Anna and Bas lids, Ivo invaller (DESIGN §6.6).
+  publicphotos:   { est: 40, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
   videostandalone: { est: 13, setup: c => [c.newBand('Beeldband'),c.direct(1)] },
   frameworksvideo: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videoplacement: { est: 30, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
@@ -155,10 +193,14 @@ const JOBS = {
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },
   repertoire:     { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
+  // Hoe werkt dit? per place (help.ts): Anna's and Ada's new bands, Bas by a direct link into Anna's.
+  uitleg:         { est: 45,  setup: c => [c.newBand('Uitlegband'), c.direct(1), c.newBand('Breedband'), c.bin, c.db] },
   moments:        { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'); return [w, k, u, c.bin, c.db] } },
   samenspelen:    { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
+  // One public page per night with Ik wil meespelen (P0-40): Lars also admits musicians (CLI grant).
+  avondpagina:    { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
   agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
-  mijnagenda:     { est: 12,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
+  mijnagenda:     { est: 12,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db, c.direct(1)] } },
   ik:             { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
   // Browser notifications: the CLI switches push off (admin).
   notify:         { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db] },
@@ -166,23 +208,31 @@ const JOBS = {
   mail:           { est: 40,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   mailrecover:    { est: 30,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   // Outside the app (O08): previews, share lines, .ics, mail (.eml sink) and a public stream (synthetic video service).
-  buiten:         { est: 60, server: c => ['-fake-smtp-dir', c.db + '.mail', '-fake-frameworks'], setup: c => [c.newBand('Wolvenband'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
+  buiten:         { est: 60, server: c => ['-fake-smtp-dir', c.db + '.mail', '-fake-frameworks', '-fake-spotify'], setup: c => [c.newBand('Wolvenband'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
-  versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
-  // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
+  versions:       { est: 40,  setup: c => [c.newBand('Versieband'), c.direct(1)] },
+  // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS R8, R10, M2).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
+  contrast:       { est: 90,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  // What each tier's pages ask in the background (no ffmpeg: recordings without server waveform levels).
+  achtergrond:    { est: 240, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   // The start page per role (Kees becomes admin and Vera bemiddelaar by the CLI).
-  vandaag:        { est: 60,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
+  // A backup stamp (the script touches it) so a quiet day has nothing waiting for the admin (E57).
+  vandaag:        { est: 60,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op leerlijst van… (Vera becomes invaller by sqlite3).
   leren:          { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
+  // Deleting what is already gone (O20): a song, setlist, collectie and leerlijst removed elsewhere answer 404, the app drops them.
+  alreadygone:    { est: 25,  setup: c => [c.newBand('Dubbelband')] },
   // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space;
   // a 1-on-1 (probation lifted by the CLI) that Anna keeps in no band.
+  // A read-only band offers no create or edit controls (S38): the CLI pauses it (admin, then plan) and lifts it.
+  alleenlezen:    { est: 70,  setup: c => [c.newBand('Pauzeband'), c.bin, c.db, c.direct(1)] },
   bandclose:      { est: 120, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.bin, c.db] },
   // Recordings without a band (ownership step 5): rows detached and moved with sqlite3; Femke leaves as aanhang.
   ownrec:         { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
@@ -205,24 +255,39 @@ const JOBS = {
   machines:       { est: 15, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-catalogue-worker'], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // The machine link on a loopback port; the script starts real `akkoord machine` processes.
   machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
-  updates:        { est: 9, setup: c => [c.newBand('De Schakel'), c.bin, c.db] },
+  // Vervangen door: two real machines; the originals move from one to the other.
+  machinereplace: { est: 40, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Vervangband'), c.bin, c.db] },
+  // The last part stops this server and runs the app in a disposable Docker
+  // engine (fakedocker.mjs) with the Compose update helper (E47).
+  updates:        { est: 200, timeout: 900, env: c => ({ SERVER_PID: String(c.serverPid) }), server: ['-fake-version-check', 'v2099.01.01,v2031.01.01'], setup: c => [c.newBand('De Schakel'), c.bin, c.db, c.addr] },
   // A real `akkoord machine -store` holds database backups (M04).
-  backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
+  // The fake S3 bucket (<db>.s3) is a third backup target (E86).
+  backups:        { est: 27, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
   livepublic: { est: 35, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondklok'), c.bin, c.db] },
+  kijklink: { est: 50, server: ['-fake-frameworks'], setup: c => [c.newBand('De Wolven'), c.bin, c.db, c.newBand('De Buren')] },
+  // A night hosted by a person: Openbaar on /uitagenda, a co-host streams it (P0-37).
+  hostlive: { est: 40, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondhuis'), c.direct(1), c.bin, c.db] },
   livearchive: { est: 68, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'), c.direct(1), c.bin, c.db] },
   livechat: { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Chatband'), c.direct(1), c.direct(1), c.bin, c.db] },
   live: { est: 39, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'),c.direct(1),c.bin,c.db] },
+  // A lid hands the camera to a helper without an account (E78): Sam, Kees and Noor in De Wolven.
+  cameralink: { est: 80, server: ['-fake-frameworks'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
   frameworksadmin: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('De Poolster'), c.bin, c.db] },
   spotify:        { est: 32, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db, c.direct(1)] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  // A band of one and a duo (E95): Band aanvragen → Solo of duo, approved by the admin (CLI grant, sqlite3 for low proof-of-work bits).
+  aanvraag:       { est: 30,  setup: c => [c.newBand('Wolven'), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
-  wideforms:      { est: 125, setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },
+  // A machine listener, so Beheer shows Machines (hidden on one box since E18) and its forms are measured too.
+  wideforms:      { est: 125, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },
+  // Restarts its server behind a local reverse proxy (public address, backup stamp, trusted proxy).
+  basis:          { est: 25,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Wolven'), c.bin, c.db, c.addr] },
   adminnoband:    { est: 15,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
@@ -232,6 +297,7 @@ const JOBS = {
   trust:          { est: 40,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.direct(1), c.bin, c.db] } },
   gesprek:        { est: 30,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.bin, c.db] } },
   prikbord:       { est: 35,  setup: c => { const w = c.newBand('Wolven'), v = c.newBand('Vlaam'); return [w, v, c.bin, c.db] } },
+  avondsamen:     { est: 45, setup: c => { const w = c.newBand('De Wolven'), z = c.newBand('Zoutwater'); return [w, z, c.direct(1), c.bin, c.db] } },
   pleinen:        { est: 30,  setup: c => { const w = c.newBand('De Wolven'), s = c.direct(1), k = c.newBand('Koperkapel'); return [w, s, k, c.bin, c.db] } },
   // A backup stamp file (the script ages it) for the Server panel; Bas becomes admin by the CLI.
   datarights:     { est: 30,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => [c.newBand('Wolven'), c.direct(1), c.db + '.stamp', c.bin, c.db] },
@@ -243,7 +309,8 @@ const JOBS = {
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
   // The platform audit's crawler (audit-crawl.mjs): long by design, so it runs only when named (--only auditcrawl) and passes at once otherwise.
   auditcrawl:     { est: 2, timeout: 5000, env: () => ({ AUDIT_SELECTED: process.argv.some((a, i) => process.argv[i - 1] === '--only' && a.split(',').includes('auditcrawl')) ? '1' : '' }), server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-fake-frameworks', '-fake-spotify', '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband'), c.newBand('Leegband'), c.newBand('Wegwerpband')] },
-  reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
+  // A machine listener, as an operator with machines has: without one Machines stays out of sight (E18).
+  reach:          { est: 240, timeout: 1500, server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -286,6 +353,12 @@ async function runOne(name, lane, slot, tag = '') {
     bin: BIN, db, base, addr, serverPid: 0,
     newBand: name => cli('-new-workspace', name),
     direct: w => cli('-direct', '-workspace-id', String(w)),
+    // Data written before a migration: test/e2e/<name>.sql on a database at
+    // schema version upto; the first CLI call or start then upgrades it.
+    legacy: (upto, name) => {
+      execFileSync('go', ['run', './test/e2e/olddb', '-data', db, '-upto', String(upto)], { input: readFileSync(`test/e2e/${name}.sql`), stdio: 'pipe' });
+      return db;
+    },
   };
   const res = { name: id, lane, ok: 0, fail: 0, status: 'fail', secs: 0, note: '' };
   let server, script;
@@ -395,7 +468,7 @@ async function main() {
       const name = 'reach-' + (i + 1);
       shards.push(name);
       JOBS[name] = { ...JOBS.reach, script: 'reach',
-        server: batch.some(j => j.liveNow) ? [...JOBS.reach.server, '-fake-frameworks'] : JOBS.reach.server,
+        server: batch.some(j => j.liveNow) ? c => [...JOBS.reach.server(c), '-fake-frameworks'] : JOBS.reach.server,
         env: c => ({
         REACH_SHARD: name, REACH_ONLY: batch.map(j => j.id).join(','), REACH_SERVER: String(c.serverPid),
         REACH_OUT: process.env.REACH_OUT || process.env.E2E_SHOTS || join(LOGS, 'reach'),

@@ -1,5 +1,7 @@
 import { t as uiText } from './i18n.ts';
 import { t as tx } from './i18n.ts';
+import { showSceneDoor } from './scenedoor.ts';
+import { openLogin } from './login.ts';
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
 // Tabs Voor jou | Luisteren | Pleinen | Prikbord | Uitagenda | Gids over one pane:
@@ -163,6 +165,9 @@ const CSS = `
 .guidefilters select{flex:1 1 135px;min-width:0;max-width:100%;min-height:44px}
 .guidefilters .check,.guidefilters button{min-height:44px;display:inline-flex;align-items:center;gap:6px}
 .guidefilters button{margin-left:auto}
+.guidefilters .guidefree{min-height:44px;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.guidefilters .guidefree input{min-height:44px;color:var(--ink);min-width:0}
+.mkfree b{font-weight:600;color:var(--ink)}
 .guideboard.tkcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
 .guideboard.tkcards>li{align-items:flex-start;padding:14px;border-top:3px solid var(--acc)}
 .guideboard .mkcard{flex-wrap:wrap}
@@ -189,6 +194,9 @@ const CSS = `
 }
 .guideboard.tkcards>li .acts{flex-basis:100%;align-self:end;justify-content:flex-start}
 .guideboard.tkcards>li .grow{flex-basis:145px}
+/* A desk: a Scene page's own head is as tall as its 44 px controls whether Hoe werkt dit? stands at its end or
+   not, so the page never shifts between Scene pages when the button comes or goes (F23). */
+@media (min-width:701px){#vScene #scMain>header::after{content:"";flex:none;width:0;height:44px}}
 @media (max-width:700px){
   .scpage{padding:8px 10px 32px;gap:8px}
   #vScene .tkmain>header{padding-bottom:6px}
@@ -198,6 +206,8 @@ const CSS = `
   #vScene #mkList .mkcard .acts{padding-inline-start:0;margin-inline-start:0}
   #mkViews .guidefilters{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:2px 6px}
   #mkViews .guidefilters select{padding-inline:6px}
+  #mkViews .guidefilters .guidefree{grid-column:1/-1;order:1}
+  #mkViews .guidefilters .guidefree input{flex:1}
   #tDir .tknsb{display:block;max-width:100%;overflow-wrap:anywhere}
   #plAll .plcard .grow{flex-basis:144px}
   #plAll h3,#plAll .plkind{margin-block:4px}
@@ -243,7 +253,7 @@ export async function showSceneView() {
   convCss(); css();
   const v = $('vScene');
   document.title = tx('rail.scene') + ' · Akkoord';
-  if (!app.me) { v.innerHTML = `<div class="scpage"><p>${uiText('copy.sceneLogin')}</p></div>`; return }
+  if (!app.me) { await showSceneDoor(v, openLogin); return } // signed out: the place's public door (scenedoor.ts)
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><div class="rsSceneHead"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav>${may('beheer')||musician()||homeOnly()?`<button type="button" class="pri" data-release-start>${icon('send')}<span class="rsLbl"> ${uiText('rs.start')}</span></button>`:''}</div><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }

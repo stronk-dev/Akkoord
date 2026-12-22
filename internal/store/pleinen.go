@@ -78,6 +78,9 @@ type Plein struct {
 	LastBody  string `json:"last_body,omitempty"`
 	Moderator bool   `json:"moderator,omitempty"` // may hide and set slow mode
 	Manager   bool   `json:"manager,omitempty"`   // may choose the moderators
+	// Reports: open reports this moderator may answer (pleinreports.go);
+	// moderators only, never anyone else.
+	Reports int `json:"reports,omitempty"`
 	// An open plein with no remaining moderators needs admin attention.
 	Orphan    bool   `json:"orphan,omitempty"`
 	OrphanWhy string `json:"orphan_why,omitempty"`
@@ -364,6 +367,9 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 	s.pleinActivity(ctx, m, p)
 	p.Moderator = s.IsPleinModerator(ctx, m.Account, p.ID)
 	p.Manager = p.Moderator && (p.Kind != "cafe" || s.IsAdmin(ctx, m.Account))
+	if p.Moderator {
+		p.Reports = s.OpenPleinReports(ctx, p.ID, m.Account)
+	}
 	s.offerFlags(ctx, m, p)
 }
 
@@ -552,13 +558,19 @@ func addModerator(ctx context.Context, tx *sql.Tx, id, profile int64) (string, e
 	return name, err
 }
 
-// SetPleinModerators atomically replaces the roster with one to five distinct people.
+// SetPleinModerators atomically replaces the roster with one to five
+// distinct people. The Café may have none: beheer moderates it then, and
+// only an admin chooses its moderators (server/pleinreports.go).
 func (s *Store) SetPleinModerators(ctx context.Context, a Actor, id int64, members []int64) (Plein, error) {
 	p, err := s.PleinByID(ctx, id)
 	if err != nil {
 		return p, err
 	}
-	if len(members) < 1 || len(members) > 5 {
+	least := 1
+	if p.Kind == "cafe" {
+		least = 0
+	}
+	if len(members) < least || len(members) > 5 {
 		return p, ErrPlein
 	}
 	names := []string{}

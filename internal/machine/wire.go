@@ -30,6 +30,56 @@ type Offers struct {
 	Spaces     []Space        `json:"spaces,omitempty"`
 	Folders    []FolderStatus `json:"folders,omitempty"`
 	Processing Processing     `json:"processing"`
+	// Ready: a GPU host's readiness (Beheer → Machines → Details). nil on a
+	// machine that is no GPU host and has no Partijen runtime, and on
+	// older machines.
+	Ready *Ready `json:"ready,omitempty"`
+}
+
+// Ready is what the GPU journey needs to see, measured on the machine and
+// refreshed while it is linked: the NVIDIA driver and the CUDA it supports,
+// per card the free NVENC sessions and why video or Partijen would wait now,
+// and which Partijen models are in place. Operational data only: no card
+// UUIDs, processes, paths or anything of a band.
+type Ready struct {
+	At int64 `json:"at"`
+	// NVIDIA: ok, missing (no nvidia-smi: no driver, or a container
+	// started without --gpus all), failed (it did not answer), off
+	// (-devices cpu).
+	NVIDIA     string      `json:"nvidia"`
+	Driver     string      `json:"driver,omitempty"`
+	CUDA       string      `json:"cuda,omitempty"`
+	NVENCLimit int         `json:"nvenc_limit,omitempty"`
+	GPUs       []ReadyGPU  `json:"gpus"`
+	Parts      *ReadyParts `json:"parts,omitempty"`
+}
+
+// ReadyGPU is one card. NVENCUsed -1: the driver does not count sessions.
+// Video and Parts are the yield reasons ("" can start now).
+type ReadyGPU struct {
+	Index     int    `json:"index"`
+	Name      string `json:"name,omitempty"`
+	Busy      int    `json:"busy"`
+	Encode    int    `json:"encode"`
+	Decode    int    `json:"decode"`
+	Free      int    `json:"free"` // MiB
+	NVENCUsed int    `json:"nvenc_used"`
+	Video     string `json:"video"`
+	Parts     string `json:"parts"`
+}
+
+// ReadyParts: the Partijen runtime on this host (script, interpreter, the
+// model files by name).
+type ReadyParts struct {
+	Script bool         `json:"script"`
+	Python bool         `json:"python"`
+	Models []ReadyModel `json:"models"`
+}
+
+// ReadyModel is one separator model file and whether it is in place.
+type ReadyModel struct {
+	Name string `json:"name"`
+	OK   bool   `json:"ok"`
 }
 
 // Pool is a folder the host made available (-store, -catalogue). Beheer
@@ -64,7 +114,9 @@ type Check struct {
 // such as "class:recordings" or "job:peaks"); a machine never acts on its
 // own idea of its duties. Vault is the id its store must carry while it
 // holds recordings; Backups the id its backups folder must carry while it
-// holds database backups.
+// holds database backups. Addrs are the addresses a new join code would
+// carry: a linked machine follows a changed address for machines with
+// them, under the same CA pin (an older machine ignores the field).
 type ControlReply struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
@@ -74,6 +126,7 @@ type ControlReply struct {
 	Renew     bool     `json:"renew"`
 	Folders   []Folder `json:"folders,omitempty"`
 	Heartbeat int      `json:"heartbeat_s"`
+	Addrs     []string `json:"addrs,omitempty"`
 }
 
 // RenewRequest asks for a new certificate for a fresh key.

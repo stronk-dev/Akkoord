@@ -36,3 +36,22 @@ func TestVideoCapacity(t *testing.T) {
 		}
 	}
 }
+
+// A real machine always waits from 50 % host CPU. Only the test knob moves
+// that point up, for a test host whose load comes from other suites.
+func TestCPUBusyThreshold(t *testing.T) {
+	for v, want := range map[string]int{"": 50, "0": 50, "40": 50, "50": 50, "x": 50, "102": 50, "80": 80, "101": 101} {
+		if got := testCPUBusy(v); got != want {
+			t.Errorf("testCPUBusy(%q) = %d, want %d", v, got, want)
+		}
+	}
+	busy := reading{ID: "cpu", uuid: "cpu", busy: 90, known: true, free: 16384}
+	if busy.veto() != "busy" || videoCapacity([]reading{busy}, 1).CPU {
+		t.Fatal("90 % CPU must wait by default")
+	}
+	defer func(old int) { cpuBusyAt = old }(cpuBusyAt)
+	cpuBusyAt = 101
+	if busy.veto() != "" || !videoCapacity([]reading{busy}, 1).CPU {
+		t.Fatal("the test knob lets a loaded test host run its jobs")
+	}
+}

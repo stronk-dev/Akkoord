@@ -1,5 +1,6 @@
-import {$,api,app,on,owner,modal,toast} from './core.ts';
-import {txt,path,mark,clip,type Status} from './broadcastcontrols.ts';
+import {$,api,app,esc,on,owner,modal,toast} from './core.ts';
+import {icon} from './icons.ts';
+import {txt,path,mark,clip,shareButton,wireShare,type Status,type Archive} from './broadcastcontrols.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
 import {clock,mediaPositionURL,partAt,type Part} from './broadcastpure.ts';
 import {connectPeer} from './broadcastrtc.ts';
@@ -8,10 +9,14 @@ import {beginFollow,closePlayer,following,tickFollow,updateFollow,type PlayAlong
 import {fmtTime} from './i18n.ts';
 import {followButton} from './volgen.ts';
 import {BROADCAST_CSS} from './broadcaststyle.ts';
+import {cameraStrip} from './broadcastcamera.ts';
 
 type ViewerStatus=Status&{
+  archive?:Archive;
+  camera?:string; can_hint?:boolean;
   follow?:{kind:'card'|'band',id:number,following:boolean};
   watch?:string; stopped?:number; until?:number;
+  set_paused?:string; // a shared evening: this band's set is not streamed to you
 };
 type Grant=Status&{parts?:Part[];url:string;token:string;expires:number};
 let viewing:ReturnType<typeof viewer>|undefined;
@@ -32,7 +37,7 @@ function viewer(id:number){
   const root=$('vLive'),url=path(id),who=owner();
   root.innerHTML=`<div class="bc-stage">
     <article class="bc-main">
-      <div class="row"><h2></h2><span data-channel hidden></span><button data-emergency hidden>${txt('livepub.stop')}</button></div>
+      <div class="row"><h2></h2><span data-channel hidden></span><span data-share></span><button data-emergency hidden>${txt('livepub.stop')}</button></div>
       <div class="bc-screen"><video playsinline></video><span data-cover role="status"></span></div>
       <div data-controls hidden>
         <div class="row"><button data-play></button><button data-unmute>${txt('live.sound')}</button>
@@ -47,7 +52,7 @@ function viewer(id:number){
         <p data-off class="small">${txt('live.cannotSeek')}</p>
         <div data-moments class="row"><button data-mark>${txt('live.mark')}</button><button data-clip>${txt('live.clip')}</button></div>
       </div>
-      <div><p data-title class="small"></p><span data-after></span></div>
+      <div><p data-title class="small"></p><div data-camera hidden></div><span data-after class="row"></span><p data-members class="small" hidden></p></div>
     </article>
     <aside class="bc-chat"></aside>
   </div>`;
@@ -69,8 +74,8 @@ function viewer(id:number){
       emergency.hidden=true;stopMedia();message('live.ended');
     }finally{emergency.disabled=false}
   };
-  const message=(key:string)=>{get('[data-cover]').textContent=key?txt(key):''};
-  let hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
+  const message=(key:string,params?:Record<string,string|number>)=>{get('[data-cover]').textContent=key?txt(key,params):''};
+  let sawLive=false,hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
   let status:Status|undefined,grant:Grant|undefined,chat:(()=>void)|undefined;
   let offset=0,anchor=0,startTime=0,part=0,pausedAt=0,retryAt=0,timer=0,current=new AbortController();
   let deadline=0;
@@ -220,6 +225,75 @@ function viewer(id:number){
   btn('mark').onclick=()=>{if(status?.moments)void mark(status,position()*1000,btn('mark'))};
   btn('clip').onclick=()=>{if(status?.moments)clip(status,position()*1000)};
   const tick=window.setInterval(draw,1000);
+  // Terugkijken (P0-34): the night's recorded stream for whoever could watch
+  // it within the band, played from the streamer's tray through the stream's
+  // own route while the video stays there. The streamer can withdraw it.
+  function archive(a:Archive){
+    const after=get('[data-after]'),line=get('[data-members]');
+    if(a.state==='ready'){
+      get('[data-cover]').textContent=(a.stopped?txt('live.endedAt',{time:fmtTime(a.stopped)})+' · ':'')+txt('live.replayReady');
+      if(a.poster&&!video.src)video.poster=url+'/archive/file?v=p';
+      if(!after.querySelector('[data-archive]')){
+        // Opened to watch back: load it at once and try to start it; where
+        // the browser holds back sound, the Terugkijken button starts it.
+        // A viewer who watched it live is not surprised by a restart: the
+        // button waits for them.
+        const b=document.createElement('button');
+        b.className='pri';b.dataset.archive='';b.innerHTML=icon('play')+' '+esc(txt('livefeed.replay'));
+        const start=()=>{
+          b.hidden=true;
+          if(!video.getAttribute('src')){
+            stopMedia();
+            video.controls=true;video.muted=false;video.classList.remove('bc-hidden');
+            video.src=url+'/archive/file?v='+(a.low&&matchMedia('(max-width: 700px)').matches?'z':'s');
+            video.onplaying=()=>{b.hidden=true;message('')};
+          }
+          void video.play().catch(()=>{b.hidden=false});
+        };
+        b.onclick=start;
+        after.prepend(b);
+        if(!sawLive)start();
+      }
+    }
+    if(a.members===undefined){line.hidden=true;return}
+    // The streamer's own switch; the video stays in their tray either way.
+    line.hidden=false;
+    line.innerHTML=`${esc(txt(a.members?(a.audience==='band'?'live.replayBand':'live.replayAanhang'):'live.replayWithdrawn'))} <button type="button" class="sm" data-members-switch>${esc(txt(a.members?'live.replayWithdraw':'live.replayRestore'))}</button>`;
+    const b=line.querySelector<HTMLButtonElement>('button')!;
+    b.onclick=async()=>{
+      b.disabled=true;
+      const r=await api<Archive>('PUT',url+'/archive',{members:!a.members},true);
+      if(dead)return;
+      if(!r.ok){b.disabled=false;toast(txt('live.replaySwitchFailed'));return}
+      toast(txt(r.j.members?'live.replayRestored':'live.replayWithdrawnToast'));
+      archive(r.j);
+    };
+  }
+  // A finished stream: public replay, the band's Terugkijken, still on its
+  // way, withdrawn or nothing. Derived from the server on every poll.
+  function finished(s:ViewerStatus|undefined,a:Archive|undefined){
+    const replay=s?.watch&&/^\/kijken\/[0-9a-f]{32}$/.test(s.watch);
+    if(s&&replay&&s.stopped){
+      const days=Math.ceil(((s.until||0)-s.now/1000)/86400);
+      const term=!s.until?txt('live.kept'):days<=1?txt('live.lastDay'):txt('live.untilDays',{n:days});
+      get('[data-cover]').textContent=txt('live.endedAt',{time:fmtTime(s.stopped)})+' · '+term;
+      const link=document.createElement('a');
+      link.href=s.watch!;link.dataset.replay='';link.className='btn pri';link.textContent=txt('livefeed.replay');
+      get('[data-after]').replaceChildren(link);
+      if(a)archive({...a,state:'none'});
+      return true;
+    }
+    if(a?.state==='ready'){archive(a);return true}
+    if(a)archive(a);
+    if(a?.state==='pending'){message('live.endedRecorded');timer=window.setTimeout(poll,10000);return false}
+    if(a?.state==='off'){message('live.replayOff');return true}
+    if(a?.state==='none'&&!s?.watch){message('live.ended');if(s?.state!=='stopping')return true}
+    else message(s?.record&&!replay?'live.endedRecorded':'live.ended');
+    if(s&&(s.state==='stopping'||s.audience==='public'&&s.record)&&finishing++<10){
+      timer=window.setTimeout(poll,3000);return false;
+    }
+    return true;
+  }
   async function poll(){
     clearTimeout(timer);
     if(dead||ended)return;
@@ -229,40 +303,43 @@ function viewer(id:number){
     if(!r.ok){
       stopMedia();get('[data-controls]').hidden=true;
       if([401,403,404].includes(r.status)){
+        // The live connector may be off by now: a local archive still plays.
+        const a=r.status===404?await api<Archive>('GET',url+'/archive',undefined,true):undefined;
+        if(dead)return;
+        if(a?.ok&&!hidden){
+          get('h2').textContent=txt('livefeed.replay');
+          if(finished(undefined,a.j))ended=true;
+          return;
+        }
         ended=true;chat?.();message('live.deniedWatch');if(hidden)destroy();return;
       }
       message(navigator.onLine?'live.watchDown':'live.offline');timer=window.setTimeout(poll,60000);return;
     }
     const s=status=r.j;offset=s.now-Date.now();
     get('h2').textContent=title();
+    // Link delen (P0-32): the night's or card's one watch link, also here.
+    const share=get('[data-share]');
+    if(s.link&&!s.trial&&!share.firstChild){share.innerHTML=shareButton(s.link);wireShare(share,title())}
     channel.hidden=!s.follow;
     const activeFollow=channel.querySelector('button');
     if(s.follow&&!activeFollow?.disabled&&activeFollow?.getAttribute('aria-pressed')!==String(s.follow.following)){
       channel.innerHTML=followButton(s.follow.kind,s.follow.id,s.follow.following,title());
     }
     emergency.hidden=!s.can_stop||s.state==='ended'||s.state==='stopping';
-    get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),s.started?txt('live.since',{time:fmtTime(s.started)}):''].join(' · ');
+    const over=['ended','stopping'].includes(s.state)&&!!s.stopped;
+    get('[data-title]').textContent=[txt(s.audience),txt(s.record?(over?'live.recorded':'live.recording'):'live.offShort'),over?txt('live.endedAt',{time:fmtTime(s.stopped!)}):s.started?txt('live.since',{time:fmtTime(s.started)}):''].join(' · ');
+    cameraStrip(get('[data-camera]'),id,s.camera,!!s.can_hint&&s.state==='live');
     chat??=mountBroadcastChat(get('.bc-chat'),id,!!s.owner,s.chat);
     get('[data-controls]').hidden=s.state!=='live';
+    if(!['ended','stopping'].includes(s.state))sawLive=true;
     if(['ended','stopping'].includes(s.state)){
       stopMedia();
       if(hidden){destroy();return}
-      const replay=s.watch&&/^\/kijken\/[0-9a-f]{32}$/.test(s.watch);
-      message(s.record&&!replay?'live.endedRecorded':'live.ended');
-      if(replay&&s.stopped){
-        const days=Math.ceil(((s.until||0)-s.now/1000)/86400);
-        const term=!s.until?txt('live.kept'):days<=1?txt('live.lastDay'):txt('live.untilDays',{n:days});
-        get('[data-cover]').textContent=txt('live.endedAt',{time:fmtTime(s.stopped)})+' · '+term;
-        const link=document.createElement('a');
-        link.href=s.watch!;link.dataset.replay='';link.className='btn pri';link.textContent=txt('livefeed.replay');
-        get('[data-after]').replaceChildren(link);
-      }else if((s.state==='stopping'||s.audience==='public'&&s.record)&&finishing++<10){
-        timer=window.setTimeout(poll,3000);return;
-      }
-      ended=true;
+      if(finished(s,s.archive))ended=true;
       return;
     }
-    if(s.state!=='live'){stopMedia();message(s.state==='interrupted'?'live.interrupted':'live.upcoming')}
+    if(s.set_paused){stopMedia();grant=undefined;get('[data-controls]').hidden=true;message('live.setPaused',{band:s.set_paused==='-'?txt('live.otherBand'):s.set_paused})}
+    else if(s.state!=='live'){stopMedia();message(s.state==='interrupted'?'live.interrupted':'live.upcoming')}
     else if(!connecting&&Date.now()>=retryAt&&(!grant||grant.expires<=edge()+25)){
       if(following()!==control){beginFollow(control);updateFollow(title(),0,[])}
       void tune(grant&&s.record?position():undefined);

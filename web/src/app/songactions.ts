@@ -44,6 +44,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'fill', label: uiText('cover.fill'), hint: uiText('uiLiedjes.ontbrekendeAkkoordenOfTekstLaten'), icon: 'fill', where: ['row'] },
     { id: 'roles', label: uiText('firstday.standing'), hint: uiText('uiLiedjes.wieSpeeltEnZingtWat'), icon: 'users', where: ['row'] },
     { id: 'ink', label: uiText('uiLiedjes.tekenenOpHetBlad'), icon: 'pencil', where: ['page'] },
+    { id: 'mynotes', label: uiText('ownNotes.myNotes'), hint: uiText('ownNotes.onlyYouSee'), icon: 'lock', where: ['page'] },
     { id: 'lyrics', label: uiText('copy.import'), icon: 'upload', where: ['page'] },
   ] },
   // Step 3 (Oefenen): at home, and someone else's leerlijst.
@@ -78,6 +79,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'chordpro', label: 'ChordPro', icon: 'file', where: ['page'] },
   ] },
   { id: 'manage', label: uiText('firstday.manage'), acts: [
+    { id: 'tags', label: uiText('songtags.menu'), hint: uiText('songtags.menuHint'), icon: 'tag', where: ['row', 'page'] },
     { id: 'merge', label: uiText('uiLiedjes.samenvoegenMet'), hint: uiText('uiLiedjes.tweeKeerHetzelfdeLiedjeIn'), icon: 'merge', where: ['row'] },
     { id: 'versions', label: uiText('uiLiedjes.versies'), icon: 'layers', where: ['row'] },
     { id: 'del', label: uiText('uiLiedjes.liedjeVerwijderen'), icon: 'x', danger: true, where: ['page'] },
@@ -119,12 +121,16 @@ export interface Shown { id: GroupId; label: string; acts: SongAct[]; more: Song
  *  (stepOrder), then Delen and Beheren. Per group the
  *  acts shown and the ones under Meer. has(id) says whether an action applies
  *  to this song now (no Grepen oefenen without chords); empty groups go. */
-export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean }): Shown[] {
+/** Actions that change the band (S38): a read-only band's song offers none of
+ *  them. Sources and versions stay: they open panels that also read. */
+export const BAND_WRITE_ACTS: ReadonlySet<string> = new Set(['st:suggestie', 'st:uitzoeken', 'st:oefenen', 'st:klaar', 'st:nietmeer',
+  'edit', 'fill', 'ink', 'mynotes', 'lyrics', 'practice', 'learn', 'setlist', 'merge', 'release', 'copyto', 'scat', 'space', 'toband', 'tags', 'del']);
+export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean; readonly?: boolean }): Shown[] {
   const order: GroupId[] = where === 'page' ? ['play', 'prepare', 'practise', 'together', 'versions', 'share', 'manage'] : ['status', ...stepOrder(o.status), 'share', 'manage'];
   const out: Shown[] = [];
   for (const id of order) {
     const g = SONG_GROUPS.find(x => x.id === id)!;
-    const all = g.acts.filter(a => a.where.includes(where) && (!a.lid || o.lid) && (o.has?.(a.id) ?? true));
+    const all = g.acts.filter(a => a.where.includes(where) && (!a.lid || o.lid) && !(o.readonly && BAND_WRITE_ACTS.has(a.id)) && (o.has?.(a.id) ?? true));
     const acts = all.filter(a => !folded(a, o.plays)), more = all.filter(a => folded(a, o.plays));
     if (acts.length || more.length) out.push({ id: g.id, label: g.label, acts, more });
   }

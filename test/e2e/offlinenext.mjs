@@ -127,7 +127,7 @@ try {
   await net(true);
   await A.go(`/setlijsten/${set.id}`);
   check(await A.ev(`try{${range}}catch{return false}`)===false,'offline: keeping the set does not keep a private recording');
-  check(await A.until(`return document.querySelectorAll('#lItems li').length===3&&document.getElementById('lItems').textContent.includes('Tweede ronde')`, 10000), 'offline: the next gig\'s setlist opens', await A.ev(`return document.getElementById('lMain')?.textContent.slice(0,200)`));
+  check(await A.until(`return document.querySelectorAll('#lItems li:not(.lset)').length===3&&document.getElementById('lItems').textContent.includes('Tweede ronde')`, 10000), 'offline: the next gig\'s setlist opens', await A.ev(`return document.getElementById('lMain')?.textContent.slice(0,200)`));
   check(await A.until(`return !document.getElementById('net').hidden`), 'offline: the Offline pill shows');
   check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.textContent.includes('Offline beschikbaar')`, 8000), 'offline: the badge says Offline beschikbaar',
     await A.ev(`return document.querySelector('#lMain [data-off]')?.outerHTML`));

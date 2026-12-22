@@ -63,6 +63,14 @@ func crewRoleName(role string) string {
 	return "Taak"
 }
 
+// crewRole: the task's name in the page's language.
+func (t pubText) crewRole(role string) string {
+	if _, ok := crewRoleNames[role]; ok {
+		return t.T("pub.crew." + role)
+	}
+	return t.T("pub.crew.task")
+}
+
 // crewLinkByToken resolves a task's invite token to an open task: the gig
 // is a confirmed gig and not yet over (store.CrewExpiry).
 func crewLinkByToken(ctx context.Context, db crewQuery, token string) (crewLink, error) {
@@ -99,6 +107,10 @@ func crewLinkByToken(ctx context.Context, db crewQuery, token string) (crewLink,
 func (s *server) gigLink(w http.ResponseWriter, r *http.Request) {
 	tok := r.PathValue("token")
 	if tok != "" && len(tok) <= 64 {
+		// A camera link (camera.go), also one riding on a personal brief.
+		if s.cameraPage(w, r, tok) {
+			return
+		}
 		ctx := r.Context()
 		c, err := crewLinkByToken(ctx, s.st.DB, tok)
 		if err == nil {
@@ -119,12 +131,15 @@ func (s *server) gigLink(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			io.WriteString(w, plotPage(ws.Name, b, p.UpdatedAt))
+			io.WriteString(w, plotPage(s.publicText(w, r), r, ws.Name, b, p.UpdatedAt))
 			return
 		}
 		if !errors.Is(err, store.ErrNotFound) {
 			briefHeaders(w)
 			serverErr(w, err)
+			return
+		}
+		if s.billVenue(w, r, tok) {
 			return
 		}
 	}
@@ -141,12 +156,15 @@ func (s *server) gigLinkICS(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
 			h.Set("Content-Type", "text/calendar; charset=utf-8")
 			h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
-			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}))
+			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}, nil))
 			return
 		}
 		if !errors.Is(err, store.ErrNotFound) {
 			briefHeaders(w)
 			serverErr(w, err)
+			return
+		}
+		if s.billVenueICS(w, r, tok) {
 			return
 		}
 	}
@@ -161,7 +179,7 @@ func (s *server) oldPlotLink(w http.ResponseWriter, r *http.Request) {
 	tok := r.PathValue("token")
 	if tok == "" || len(tok) > 64 {
 		briefHeaders(w)
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	http.Redirect(w, r, "/optreden/"+url.PathEscape(tok), http.StatusPermanentRedirect)
@@ -186,7 +204,7 @@ func (s *server) claimCrewLink(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if tok == "" || len(tok) > 64 || r.ParseForm() != nil {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	action, name := r.PostForm.Get("action"), cleanName(r.PostForm.Get("name"), 60)
@@ -203,7 +221,7 @@ func (s *server) claimCrewLink(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	c, err := crewLinkByToken(ctx, tx, tok)
 	if errors.Is(err, store.ErrNotFound) {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	if err != nil {
@@ -268,8 +286,9 @@ func (s *server) crewLinkPage(w http.ResponseWriter, r *http.Request, c crewLink
 	tok := r.PathValue("token")
 	base := "/optreden/" + url.PathEscape(tok)
 	e := html.EscapeString
-	role := crewRoleName(c.Role)
-	day := nlDate(c.Ev.Day)
+	t := s.publicText(w, r)
+	role := t.crewRole(c.Role)
+	day := t.Long(c.Ev.Day)
 	mine := c.Guest != ""
 	var plot *plotBody
 	var titles []string
@@ -294,10 +313,10 @@ func (s *server) crewLinkPage(w http.ResponseWriter, r *http.Request, c crewLink
 		}
 	}
 	var sb strings.Builder
-	title := "Optreden · " + c.Band + " · " + day
-	desc := "Taak: " + role + ". Tijden, plaats en wat de band van je vraagt."
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
-	sb.WriteString(`<meta property="og:type" content="website"><meta property="og:site_name" content="Akkoord"><meta property="og:title" content="` + e(title) + `"><meta property="og:description" content="` + e(desc) + `"><meta name="description" content="` + e(desc) + `">`)
+	title := t.T("pub.p.gig") + " · " + c.Band + " · " + day
+	desc := t.T("pub.crew.desc", "task", role)
+	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(linkCardMeta(s.baseURL(r), title, desc))
 	sb.WriteString(`<title>` + e(title) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0;overflow-wrap:anywhere}
 a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}ol{padding-left:1.4em}
@@ -307,12 +326,12 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .claim input{font:inherit;min-height:44px;padding:0 10px;border:1px solid #bdb8b1;border-radius:8px;box-sizing:border-box;width:100%}
 button,.cal{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;text-decoration:none;font-weight:650;cursor:pointer;box-sizing:border-box}
 button.pri{background:#141210;color:#fff;border-color:#141210}.cal{margin:4px 0 8px}.app{color:#6b645c;font-size:14px}
-</style></head><body>`)
-	sb.WriteString(`<h1>Optreden · ` + e(c.Band) + `</h1><p class="sub">` + e(day))
+` + langCSS + `</style></head><body>`)
+	sb.WriteString(`<h1>` + e(t.T("pub.p.gig")) + ` · ` + e(c.Band) + `</h1><p class="sub">` + e(day))
 	if c.Ev.Place != "" {
 		sb.WriteString(` · ` + e(c.Ev.Place))
 	}
-	sb.WriteString(`</p><p class="task">Jouw taak: <b class="role">` + e(role) + `</b>`)
+	sb.WriteString(`</p><p class="task">` + e(t.T("pub.crew.yourTask")) + ` <b class="role">` + e(role) + `</b>`)
 	if mine {
 		sb.WriteString(` · <b class="who">` + e(c.Guest) + `</b>`)
 	}
@@ -323,18 +342,18 @@ button.pri{background:#141210;color:#fff;border-color:#141210}.cal{margin:4px 0 
 	switch msg {
 	case "ja":
 		if mine {
-			sb.WriteString(`<p class="msg" role="status">Genoteerd: de band ziet dat jij dit doet.</p>`)
+			sb.WriteString(`<p class="msg" role="status">` + e(t.T("pub.crew.msgYes")) + `</p>`)
 		}
 	case "af":
 		if !mine {
-			sb.WriteString(`<p class="msg" role="status">Afgemeld. De band ziet dat de taak weer open is.</p>`)
+			sb.WriteString(`<p class="msg" role="status">` + e(t.T("pub.crew.msgOff")) + `</p>`)
 		}
 	case "bezet":
-		sb.WriteString(`<p class="msg warn" role="alert">Iemand anders heeft deze taak net op zich genomen.</p>`)
+		sb.WriteString(`<p class="msg warn" role="alert">` + e(t.T("pub.crew.msgTaken")) + `</p>`)
 	case "naam":
-		sb.WriteString(`<p class="msg warn" role="alert">Vul je naam in.</p>`)
+		sb.WriteString(`<p class="msg warn" role="alert">` + e(t.T("pub.ask.name")) + `</p>`)
 	case "dicht":
-		sb.WriteString(`<p class="msg warn" role="alert">Deze band neemt op dit moment geen aanmeldingen aan.</p>`)
+		sb.WriteString(`<p class="msg warn" role="alert">` + e(t.T("pub.crew.msgClosed")) + `</p>`)
 	}
 	d := store.GigDetails{}
 	if c.Ev.Details != nil {
@@ -344,50 +363,50 @@ button.pri{background:#141210;color:#fff;border-color:#141210}.cal{margin:4px 0 
 		d.SetStart = c.Ev.Start
 	}
 	var times []string
-	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Einde set", d.SetEnd}, {"Uiterlijk klaar", d.Curfew}} {
+	for _, x := range [][2]string{{t.T("pub.g.load"), d.LoadIn}, {t.T("pub.g.soundcheck"), d.Soundcheck}, {t.T("pub.g.doors"), d.Doors}, {t.T("pub.g.setStart"), d.SetStart}, {t.T("pub.g.setEnd"), d.SetEnd}, {t.T("pub.g.curfew"), d.Curfew}} {
 		if x[1] != "" {
 			times = append(times, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
 	}
 	if len(times) > 0 {
-		sb.WriteString(`<h2>Tijden</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
+		sb.WriteString(`<h2>` + t.T("pub.g.times") + `</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
 	}
 	var facts []string
-	for _, x := range [][2]string{{"Plaats", c.Ev.Place}, {"Adres", d.Address}, {"Parkeren", d.Parking}} {
+	for _, x := range [][2]string{{t.T("pub.g.place"), c.Ev.Place}, {t.T("pub.g.address"), d.Address}, {t.T("pub.g.parking"), d.Parking}} {
 		if x[1] != "" {
 			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
 	}
 	if mine && c.Contact != "" {
-		facts = append(facts, `<dt>Contact</dt><dd class="contact">`+e(c.Contact)+`</dd>`)
+		facts = append(facts, `<dt>`+t.T("pub.g.contact")+`</dt><dd class="contact">`+e(c.Contact)+`</dd>`)
 	}
 	if len(facts) > 0 {
-		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+		sb.WriteString(`<h2>` + t.T("pub.g.where") + `</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
 	}
-	sb.WriteString(`<a class="cal" href="` + e(base+"/agenda.ics") + `">In je agenda zetten</a>`)
+	sb.WriteString(`<a class="cal" href="` + e(base+"/agenda.ics") + `">` + t.T("pub.g.ics") + `</a>`)
 	switch {
 	case mine:
 		if len(titles) > 0 {
-			sb.WriteString(`<h2>Setlijst</h2><ol class="set">`)
-			for _, t := range titles {
-				sb.WriteString(`<li>` + e(t) + `</li>`)
+			sb.WriteString(`<h2>` + t.T("pub.g.setlist") + `</h2><ol class="set">`)
+			for _, x := range titles {
+				sb.WriteString(`<li>` + e(x) + `</li>`)
 			}
 			sb.WriteString(`</ol>`)
 		}
 		if plot != nil {
-			sb.WriteString(`<h2>Podiumplan</h2>` + plotSection(*plot))
+			sb.WriteString(`<h2>` + t.T("pub.g.plot") + `</h2>` + plotSection(t, *plot))
 		}
-		sb.WriteString(`<h2>Toch niet?</h2><form method="post" action="` + e(base) + `" class="claim"><input type="hidden" name="action" value="withdraw"><button>Ik kan toch niet</button></form>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.crew.withdrawH")) + `</h2><form method="post" action="` + e(base) + `" class="claim"><input type="hidden" name="action" value="withdraw"><button>` + e(t.T("pub.crew.withdraw")) + `</button></form>`)
 	case c.Taken:
-		sb.WriteString(`<p class="msg warn">Deze taak is al vergeven. Vraag de band als je toch wilt helpen.</p>`)
+		sb.WriteString(`<p class="msg warn">` + e(t.T("pub.crew.given")) + `</p>`)
 	default:
-		sb.WriteString(`<h2>Doe je mee?</h2><form method="post" action="` + e(base) + `" class="claim" id="claim"><input type="hidden" name="action" value="claim">
-<label for="name">Je naam<input id="name" name="name" maxlength="60" autocomplete="name" required></label>
-<button class="pri">Ik doe dit</button></form>
-<p class="app">Je hebt geen account nodig. Daarna zie je hier het contact en wat de band voor deze taak klaarzette. Heb je Akkoord al? <a href="/ik#crew=` + e(tok) + `">Meld je aan in de app</a>.</p>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.crew.joinH")) + `</h2><form method="post" action="` + e(base) + `" class="claim" id="claim"><input type="hidden" name="action" value="claim">
+<label for="name">` + e(t.T("pub.p.askName")) + `<input id="name" name="name" maxlength="60" autocomplete="name" required></label>
+<button class="pri">` + e(t.T("pub.crew.claim")) + `</button></form>
+<p class="app">` + e(t.T("pub.crew.noAccount")) + ` <a href="/ik#crew=` + e(tok) + `">` + e(t.T("pub.crew.inApp")) + `</a>.</p>`)
 	}
 	until := time.Unix(store.CrewExpiry(c.Ev.Day), 0).Format("2006-01-02")
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. Deze link is voor jou; hij werkt tot ` + e(nlDate(until)) + ` 12:00 en de band kan hem eerder intrekken.</p></body></html>`)
+	sb.WriteString(`<p class="foot">` + e(t.T("pub.crew.foot", "until", t.Long(until))) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, sb.String())
 }

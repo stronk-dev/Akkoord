@@ -62,6 +62,11 @@ type PotBalance struct {
 	Member  int64  `json:"member"`
 	Name    string `json:"name"`
 	Balance int64  `json:"balance"`
+	// Of Balance (the running balance, Verrekenen): what the band's own Wie
+	// betaalde wat and the transfers marked Betaald add to the pot's ledger.
+	// Absent in the year summary.
+	Wbw  int64 `json:"wbw,omitempty"`
+	Paid int64 `json:"paid,omitempty"`
 }
 
 // PotSummary is one year in short (the treasurer, a tax return).
@@ -96,6 +101,7 @@ type Pot struct {
 	Proposals    []SharedCost     `json:"proposals"`
 	Summary      *PotSummary      `json:"summary,omitempty"`
 	Limited      bool             `json:"limited,omitempty"` // an invaller's view: only their own lines
+	Money        BandMoney        `json:"money"`                // Verrekenen: suggestion, open and paid transfers
 }
 
 var potCats = map[string][]string{
@@ -278,8 +284,14 @@ func (s *Store) PotView(ctx context.Context, m Member, year string) (Pot, error)
 		}
 		p.Entries = append(p.Entries, e)
 	}
+	// One running balance per person (Verrekenen): the ledger plus the
+	// band's own Wie betaalde wat and the transfers marked Betaald.
+	run, err := s.bandRunning(ctx, ws, r)
+	if err != nil {
+		return p, err
+	}
 	keys := []int64{}
-	for k := range r.Balance {
+	for k := range run.Balance {
 		keys = append(keys, k)
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
@@ -287,15 +299,22 @@ func (s *Store) PotView(ctx context.Context, m Member, year string) (Pot, error)
 		if !lid && k != m.ID {
 			continue
 		}
-		p.Balances = append(p.Balances, PotBalance{Member: k, Name: p.Names[k], Balance: r.Balance[k]})
+		p.Balances = append(p.Balances, PotBalance{Member: k, Name: p.Names[k], Balance: run.Balance[k], Wbw: run.Wbw[k], Paid: run.Paid[k]})
+	}
+	if p.Money, err = s.bandMoney(ctx, m, lid, run, p.Names); err != nil {
+		return p, err
 	}
 	if !lid {
 		p.Limited = true
-		p.Names = map[int64]string{m.ID: p.Names[m.ID]}
+		names := map[int64]string{m.ID: p.Names[m.ID]}
+		for _, x := range append(append([]Settlement{}, p.Money.Open...), p.Money.Paid...) {
+			names[x.From], names[x.To] = x.FromName, x.ToName
+		}
+		p.Names = names
 		return p, nil
 	}
-	p.Kas = r.Held[pot.PotKey]
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') ORDER BY id`, ws)
+	p.Kas = run.Kas
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0 ORDER BY id`, ws)
 	if err != nil {
 		return p, err
 	}

@@ -36,7 +36,7 @@ try {
   // A mention through the autocomplete, with a link.
   await A.until(`return !!document.querySelector('#tConv .cvf textarea')`);
   await A.type('#tConv .cvf textarea', 'Hoi @Ba');
-  check(await A.until(`return document.querySelector('#tConv .cvac:not([hidden]) [data-acpick]')?.textContent.includes('Bas')`), 'mention: autocomplete offers Bas');
+  check(await A.until(`return document.querySelector('#tConv .mfpick:not([hidden]) [data-mfpick]')?.textContent.includes('Bas')`), 'mention: autocomplete offers Bas');
   await A.ev(`document.querySelector('#tConv .cvf textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
   check(await A.ev(`return document.querySelector('#tConv .cvf textarea').value`) === 'Hoi @Bas ', 'mention: Enter picks the name');
   await A.type('#tConv .cvf textarea', 'Hoi @Bas kom je zaterdag? https://example.com/plan <b>x</b>');

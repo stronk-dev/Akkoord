@@ -55,11 +55,27 @@ func TestAvailabilityForBandmate(t *testing.T) {
 	want(t, put(sam, forBody(fanID, "kan")), 404)
 	want(t, put(sam, map[string]any{"day": day, "part": "avond", "answer": "kan", "for": noorID, "weekly": true}), 400)
 	want(t, put(sam, forBody(noorID, "ja")), 400)
-	want(t, put(sam, map[string]any{"day": day, "part": "middag", "answer": "kan", "for": noorID}), 400) // nothing asks that afternoon
 	want(t, put(sam, map[string]any{"day": time.Now().AddDate(0, 0, -3).Format(time.DateOnly), "part": "avond", "answer": "kan", "for": noorID}), 400)
 	if a := get(sam, noorID); a.Answer != "" {
 		t.Fatalf("a refused request still answered: %+v", a)
 	}
+	// An open day part without an appointment (a round of dates, G23): a lid
+	// marks what the bandmate said in the chat there too, and takes it back.
+	want(t, put(sam, map[string]any{"day": day, "part": "middag", "answer": "kan", "for": noorID}), 204)
+	var mid store.Availability
+	{
+		var p store.Planner
+		want(t, sam.do("GET", "/api/planner?from="+day+"&to="+day, nil, &p), 200)
+		for _, a := range p.Availability {
+			if a.Member == noorID && a.Part == "middag" {
+				mid = a
+			}
+		}
+	}
+	if mid.Answer != "kan" || mid.By == 0 {
+		t.Fatalf("a via answer on an open afternoon = %+v", mid)
+	}
+	want(t, put(sam, map[string]any{"day": day, "part": "middag", "answer": nil, "for": noorID}), 204)
 	// "for" oneself is the ordinary own answer.
 	want(t, put(finn, forBody(finnID, "misschien")), 204)
 	if a := get(sam, finnID); a.Answer != "misschien" || a.By != 0 {

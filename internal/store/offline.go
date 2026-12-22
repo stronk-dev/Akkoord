@@ -4,7 +4,9 @@ import "context"
 
 // OfflineHead is the lightweight index for a refresh. Include version rows
 // because changing a non-band version leaves the parent song's rev alone.
-// Ink also has an independent revision per layer.
+// Ink also has an independent revision per layer. The member's own private
+// layer and own margin notes add a stamp of their own ("p:", "m:"): only in
+// that member's index, so nobody learns that another keeps any.
 type OfflineHead struct {
 	ID     int64  `json:"id"`
 	Rev    int64  `json:"rev"`
@@ -14,16 +16,19 @@ type OfflineHead struct {
 	Timing int64  `json:"timing,omitempty"`
 }
 
-func (s *Store) OfflineHeads(ctx context.Context, ws int64) ([]OfflineHead, error) {
+func (s *Store) OfflineHeads(ctx context.Context, ws, member int64) ([]OfflineHead, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.head_revision_id, coalesce(s.version_of,0), s.version_old IS NOT NULL,
-        coalesce((SELECT group_concat(layer || ':' || rev, ',' ORDER BY layer) FROM ink WHERE song_id=s.id),'')
+        coalesce((SELECT group_concat(x, ',') FROM (
+          SELECT layer || ':' || rev x FROM (SELECT layer, rev FROM ink WHERE song_id=s.id ORDER BY layer)
+          UNION ALL SELECT 'p:' || rev FROM ink_private WHERE song_id=s.id AND member_id=?2
+          UNION ALL SELECT 'm:' || count(*) || '.' || sum(rev) || '.' || max(updated_at) FROM margin_notes WHERE song_id=s.id AND member_id=?2 HAVING count(*) > 0)),'')
         ,coalesce((SELECT max(a.id) FROM song_alignment_revisions a LEFT JOIN recordings r ON r.id=a.recording_id
           WHERE a.workspace_id=s.workspace_id AND a.song_id=coalesce(s.version_of,s.id)
           AND a.private_member_id IS NULL AND (a.recording_id IS NULL OR r.visibility='band')
           AND coalesce(a.version_id,0)=CASE WHEN s.version_of IS NULL THEN coalesce(s.band_row,0) ELSE s.id END),0)
-        FROM songs s WHERE s.workspace_id=? AND s.deleted_at IS NULL
+        FROM songs s WHERE s.workspace_id=?1 AND s.deleted_at IS NULL
           AND (s.version_of IS NULL OR EXISTS (SELECT 1 FROM songs p WHERE p.id=s.version_of AND p.workspace_id=s.workspace_id AND p.deleted_at IS NULL))
-        ORDER BY s.id`, ws)
+        ORDER BY s.id`, ws, member)
 	if err != nil {
 		return nil, err
 	}

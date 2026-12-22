@@ -9,7 +9,8 @@ package server
 //   - a member reported something;
 //   - no backup is set up (after a day), or the backup is stale;
 //   - a disk is more than 80% full;
-//   - a machine with a duty has been out of contact for machineOfflineNotice.
+//   - a machine with a duty has been out of contact for machineOfflineNotice;
+//   - the optional version check found a newer release (versioncheck.go).
 //
 // One notice per condition until it is resolved (store.SyncOps): a second
 // request while the first waits adds nothing; once the queue is empty the
@@ -56,6 +57,11 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 		out = append(out, store.OpsCondition{Key: "backup_none", What: "backup_none", After: backupNoneNotice})
 	case "stale":
 		out = append(out, store.OpsCondition{Key: "backup_stale", What: "backup_stale"})
+	case "sheet":
+		// A backup runs, but nobody kept the recovery sheet (E20). Like no
+		// backup at all, it waits a day: the admin who just set it up is on
+		// the card. Confirming the sheet resolves it.
+		out = append(out, store.OpsCondition{Key: "backup_sheet", What: "backup_sheet", After: backupNoneNotice})
 	}
 	disks := s.fullDisks
 	if s.opsDisks != nil { // tests
@@ -73,6 +79,9 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 			after = machineOfflineNotice
 		}
 		out = append(out, store.OpsCondition{Key: "machine:" + m.ID, What: "machine", Label: m.Name, After: max(after, 0)})
+	}
+	if c, ok := s.versionCondition(ctx); ok {
+		out = append(out, c)
 	}
 	return out, nil
 }
@@ -136,6 +145,8 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 		return l.line("backup_none"), "/beheer?tab=bewaken&focus=admBackup"
 	case "backup_stale":
 		return l.line("backup_stale"), "/beheer?tab=bewaken&focus=admBackup"
+	case "backup_sheet":
+		return l.line("backup_sheet"), "/beheer?tab=bewaken&focus=admBackup&row=recovery"
 	case "disk":
 		d := l.line("storage")
 		switch label {
@@ -151,6 +162,8 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 			name = l.line("machine")
 		}
 		return l.line("offline", clip(name, 40)), "/beheer?tab=machines&focus=admMachSummary"
+	case "version":
+		return l.line("version", clip(label, 20)), "/beheer?tab=bewaken&focus=admVersionCheck"
 	}
 	return "", ""
 }

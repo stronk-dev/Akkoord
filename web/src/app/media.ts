@@ -15,8 +15,9 @@ import { icon } from './icons.ts';
 import { videoPlayback } from './videoplay.ts';
 import { onLive } from './live.ts';
 import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
-import { preferLowVideo, type VideoConnection, nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
+import { preferLowVideo, type VideoConnection, nightKey, nightHref, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
 import { verb } from './touch.ts';
+import { bindPublic, loadPub, forgetPubs, pubBadge, pubButton, pubLine, pubLightbox, pubClick, PUB_CSS } from './mediapublic.ts';
 
 export { nightKey, isTonight };
 
@@ -62,6 +63,7 @@ async function loadAlbum(key: string, quiet = true) {
   const r = await api<Album>('GET', `/api/media?night=${encodeURIComponent(key)}`, undefined, quiet);
   if (r.ok) albums.set(key, r.j); else albums.delete(key);
   drawAlbums(key);
+  if (r.ok && r.j.items.some(it => it.kind === 'photo')) void loadPub(key); // photos of the night on the band page (mediapublic.ts)
 }
 export async function loadNights(force = false) {
   if (nights && !force && nightsFor === owner()) return nights;
@@ -116,6 +118,7 @@ function tile(it: MItem, tray: boolean, key: string) {
       ${t ? `<img src="${esc(t)}" alt="" loading="lazy" decoding="async">` : `<span class="mph">${icon(it.kind === 'video' ? 'video' : 'image')}</span>`}
       ${it.kind === 'video' ? `<span class="mdur">${icon('play')}${it.duration ? ' ' + clock(it.duration) : ''}</span>` : ''}
       ${busy ? `<span class="mbusy small"${step ? ` data-tip="${esc(step.tip)}"` : ''}>${esc(busy)}</span>` : ''}
+      ${!tray && it.kind === 'photo' ? pubBadge(key, it.id) : ''}
     </button>
     ${videoExpiry(it)}
     ${retry ? `<button class="sm mretry" data-m="retry" data-id="${it.id}" data-tip="${esc(step!.name)} ${uiAttribute('uiOpnames.opnieuwLatenMakenHetOrigineel')}">${icon('auto')} ${uiText('learn.retry')}</button>` : ''}
@@ -129,8 +132,10 @@ function albumInner(a: Album) {
   return `<header class="malb-h">
       <h3>${icon('camera')} ${uiText('uiOpnames.fotoSEnVideoS')}${n ? ` <span class="small">(${n})</span>` : ''}</h3>
       ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="${uiAttribute(photoOnly?'musicMsg.pickPhotos':'musicMsg.pickMedia')}">${icon('upload')} ${photoOnly?uiText('uiOpnames.fotoSToevoegen'):uiText('uiOpnames.fotoSVideoSToevoegen')}</button>` : ''}
+      ${pubButton(key, a.items.some(it => it.kind === 'photo'))}
       ${a.can_manage ? `<label class="chk small maanh" data-tip="${uiAttribute('uiOpnames.deHeleAvondOokLaten')}"><input type="checkbox" data-m="aanhang" data-night="${esc(key)}"${a.night.aanhang ? ' checked' : ''}> ${uiText('uiOpnames.ookVoorAanhang')}${a.night.aanhang && a.night.aanhang_by ? ` <span class="small">${uiText('uiOpnames.aangezetDoor')} ${esc(a.night.aanhang_by)})</span>` : ''}</label>` : ''}
     </header>
+    ${pubLine(key)}
     ${full() && photoOnly?`<p class="small">${esc(blockedVideo)}</p>`:''}
     ${q?.warn ? `<p class="rnote small">${icon('warn')} ${uiText('copy.mediaQuota')} ${fmtBytes(q.used)} ${uiText('uiAgenda.van')} ${fmtBytes(q.max ?? 0)}.</p>` : ''}
     ${a.tray.length ? `<div class="mtray" data-night="${esc(key)}">
@@ -152,7 +157,7 @@ function chipInner(key: string) {
   const addLabel=videoAllowed(key)?uiText('uiOpnames.fotoSVideoSToevoegen'):uiText('uiOpnames.fotoSToevoegen');
   const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="${addLabel}" data-tip="${addLabel} ${uiAttribute('uiOpnames.aanDezeAvond')}">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
-  return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${uiText(n.count === 1 ? 'musicMsg.photo' : 'musicMsg.photos',{n:n.count})}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
+  return `<button class="sm mchip-c" data-m="go" data-href="${esc(nightHref(key, full()))}" data-tip="${uiText(n.count === 1 ? 'musicMsg.photo' : 'musicMsg.photos',{n:n.count})}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
 }
 /** The night's cover for the library's grid card and night page (the slot library v2 left for it). */
 export function coverHtml(key: string) {
@@ -169,7 +174,7 @@ export function fillChips(root: ParentNode = document) {
 export function cardMediaHtml(c: { media?: string[]; media_count?: number; night?: string }) {
   if (!c.media?.length || !c.night) return '';
   const more = (c.media_count ?? 0) - c.media.length;
-  return `<a class="cvmedia" href="/opnames/sessie/${esc(c.night)}" aria-label="${c.media_count} ${uiAttribute('uiOpnames.fotoSEnVideoS2')}">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
+  return `<a class="cvmedia" href="${esc(nightHref(c.night, full()))}" aria-label="${c.media_count} ${uiAttribute('uiOpnames.fotoSEnVideoS2')}">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
 }
 
 // ---------- the album page (/opnames/album/{key}) ----------
@@ -470,7 +475,7 @@ function drawLb() {
     ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="${uiAttribute('uiOpnames.vorige')}">${icon('left')}</button>` : ''}
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="${uiAttribute('uiOpnames.volgende')}">${icon('right')}</button>` : ''}
     <footer class="mlb-f"><span class="small">${footLine(it)}${videoExpiry(it)}${low ? '<span data-low-copy> · ≤ 480p</span>' : ''}</span>
-      <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
+      <span class="mlb-a">${acts}</span>${it.shared_at && it.kind === 'photo' && lbKey ? `<div class="mlb-pub" data-night="${esc(lbKey)}">${pubLightbox(lbKey, it.id)}</div>` : ''}${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
   bindArchive(lb.querySelector<HTMLElement>('.mlb-a')!, it, normal, () => { lb?.close(); changed(lbKey) });
   const video = lb.querySelector('video');
   if (video) {
@@ -650,6 +655,13 @@ function onClick(e: MouseEvent) {
   const t = e.target as HTMLElement;
   const mm = t.closest<HTMLElement>('[data-mm]');
   if (mm) { e.preventDefault(); e.stopPropagation(); void openMark(+mm.dataset.rec!, +mm.dataset.mm!); return }
+  const pm = t.closest<HTMLElement>('[data-pubm]');
+  if (pm) {
+    const key = pm.closest<HTMLElement>('[data-night]')?.dataset.night ?? pm.dataset.night ?? '', al = albums.get(key);
+    const thumbs = () => al && al !== 'loading' ? al.items.filter(it => it.kind === 'photo').map(it => ({ id: it.id, src: srcOf(it.src.t), label: `${uiText('set.photo')} ${uiText('uiAgenda.van')} ${it.uploaded_by || ''}, ${when(it.taken_at)}` })) : [];
+    if (pubClick(pm, key, thumbs, nightLabel(key, true), () => { if (lb?.open && lbKey === key) drawLb() })) { e.preventDefault(); e.stopPropagation() }
+    return;
+  }
   const b = t.closest<HTMLElement>('[data-m]');
   if (!b || b.tagName === 'INPUT' || b.tagName === 'FORM') return;
   const m = b.dataset.m!, { key, a } = albumOf(b);
@@ -774,7 +786,7 @@ const MEDIA_CSS = `
 .mlb-stage[data-kind=video]~.mlb-f{position:static;max-height:48dvh;overflow:auto;overscroll-behavior:contain}
 .mlb-f .small{color:#ccc}.mlb-a{display:flex;flex-wrap:wrap;gap:6px}
 .mlb-files{flex-basis:100%}.mlb-files .rfiles{max-width:none;max-height:45vh;overflow:auto;border-color:#444}.mlb-files .rfiles-w{color:#aaa}
-.mlb-a .btn,.mlb-a button{background:#2a2a2a;color:#fff;border-color:#444}.mlb-a .pri{background:var(--acc);color:#fff}
+.mlb-a .btn,.mlb-a button{background:#2a2a2a;color:#fff;border-color:#444}.mlb-a .pri{background:var(--action);color:#fff}
 .mlb a.btn{display:inline-flex;gap:4px;align-items:center;text-decoration:none;border:1px solid #444;border-radius:8px;padding:0 10px;min-height:32px;font-size:13px}
 @media (max-width:700px){.mlb-nav{display:none}.mlb-stage{inset:0 0 96px 0}.mlb-f{min-height:96px}}
 .rcl .mmk{position:absolute;top:2px;transform:translateX(-50%);height:24px;width:24px;padding:0;border:2px solid var(--bg);border-radius:6px;background:var(--card);overflow:hidden;display:grid;place-items:center;cursor:zoom-in;z-index:1}
@@ -785,7 +797,8 @@ const MEDIA_CSS = `
 
 export function initMedia() {
   if (document.getElementById('mediaCss')) return;
-  document.head.append(Object.assign(document.createElement('style'), { id: 'mediaCss', textContent: MEDIA_CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'mediaCss', textContent: MEDIA_CSS + PUB_CSS }));
+  bindPublic(key => { drawAlbums(key); if (lb?.open && lbKey === key) drawLb() });
   bindFilesPanels();
   document.addEventListener('click', onClick, true);
   document.addEventListener('change', onChange);
@@ -800,7 +813,7 @@ export function initMedia() {
     changed(k);
     marks.clear(); for (const f of markSubs) f();
   });
-  on('me', () => { albums.clear(); marks.clear(); nights = null; ups.length = 0; drawPanel() });
+  on('me', () => { albums.clear(); forgetPubs(); marks.clear(); nights = null; ups.length = 0; drawPanel() });
   // Uploads interrupted by a reload: say how to continue (the same file picks up where it stopped).
   const p = pend();
   if (p.length) setTimeout(() => toast(`${p.length} ${p.length === 1 ? 'upload is' : uiText('uiOpnames.uploadsZijn')} ${uiText('uiOpnames.onderbrokenKiesDezelfdeBestandenOpnieuw')}`, 8000), 3000);

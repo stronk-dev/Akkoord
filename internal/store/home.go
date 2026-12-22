@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// A home without a band (docs/PERSONAS.md §2.6, DESIGN §10.2): the
+// A home without a band (docs/PERSONAS.md R10, DESIGN §10.2): the
 // Muzikantkaart, the Prikbord, the invallerlijst, Gesprekken and the
 // pleinen open to everyone belong to the account, not to the open band's
 // tier. Anyone the server ever let in keeps them (U32 choice 3): an account
@@ -196,7 +196,7 @@ func (s *Store) RequestAanhang(ctx context.Context, ws int64, name, note string,
 	if err := copyAvatar(ctx, tx, acct, member); err != nil {
 		return "", 0, err
 	}
-	req, err := askTier(ctx, tx, ws, member, TierAanhang, 0, true)
+	req, err := askTier(ctx, tx, ws, member, TierAanhang, false, 0, true)
 	if err != nil {
 		return "", 0, err
 	}

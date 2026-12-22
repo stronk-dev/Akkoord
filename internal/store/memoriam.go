@@ -151,6 +151,10 @@ func (s *Store) setMemoriam(ctx context.Context, tx *sql.Tx, by Member, id int64
 			return err
 		}
 	}
+	// Their own notes go to their own export (put back by an undo), then leave the band.
+	if _, err := s.leaveOwnNotesTx(ctx, tx, member); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`DELETE FROM tier_requests WHERE member_id = ?`,
 		`DELETE FROM departures WHERE member_id = ? AND done_at IS NULL`,
@@ -205,6 +209,9 @@ func (s *Store) UndoMemoriam(ctx context.Context, acct, id int64) (member, ws in
 			if _, err := tx.ExecContext(ctx, `DELETE FROM band_parts WHERE member_id = ? AND kept_at >= ?`, member, setAt.Int64*1000); err != nil {
 				return err
 			}
+		}
+		if err := restoreOwnNotesTx(ctx, tx, member, setAt.Int64); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM memoriam WHERE id = ?`, id); err != nil {
 			return err

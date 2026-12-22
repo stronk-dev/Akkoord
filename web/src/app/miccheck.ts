@@ -160,7 +160,7 @@ export function chooseInput(): Promise<MediaStream|null> {
       URL.revokeObjectURL(url); url = '';
     }
     audio.hidden = discard.hidden = true;
-    test.textContent = 'Proef opnemen · 10 s';
+    test.textContent = uiText('uiOpnames.proefOpnemen10S');
     controls();
   }
   function endSample() {
@@ -306,7 +306,7 @@ export function chooseInput(): Promise<MediaStream|null> {
     timeout = window.setTimeout(()=>{
       if (!done && !checked) { checked = true; space.textContent = uiText('uiOpnames.vrijeRuimteOnbekendControleerJe'); controls() }
     },2000);
-    void checkSpace(space).catch(()=>{space.textContent='Vrije ruimte onbekend.'}).finally(()=>{
+    void checkSpace(space).catch(()=>{space.textContent=uiText('uiBeheer.vrijeRuimteOnbekend')}).finally(()=>{
       clearTimeout(timeout); checked = true; controls();
     });
     void connect();

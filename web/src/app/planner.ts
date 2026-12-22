@@ -1,3 +1,4 @@
+import { billLabel } from './doublebill.ts';
 import { delen, shareButton } from './delen.ts';
 import { dateLine } from './delenpure.ts';
 import { t as uiText } from './i18n.ts';
@@ -5,13 +6,14 @@ import { elapsed as ago, eventName, eventState, partName } from './firstday.ts';
 import { openAvailabilityRange } from './availabilityrange.ts';
 import { roomSummary } from './potrooms.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
-import { crewButton, openCrew } from './crew.ts';
+import { openCrew } from './crew.ts';
 import { showGone, isGone } from './gone.ts';
 import { roleIcon } from './roleicon.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { discuss, refreshTalk } from './overleg.ts';
 import { agendaAnswerPath, eventPath, nextAgendaAsk, type AgendaAsk } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
+import { loadRounds, roundsHtml, bindRounds, openPrik } from './prik.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
 // avond) whether they can; a part turns green (Compleet) when every part of
 // its line-up is played (K47 step 2, lineuppure.ts): the date's own line-up,
@@ -24,7 +26,7 @@ import { afspraakPath } from './afspraakpure.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, band, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, onCtx, contextSelection, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, band, tier, emit, toast, undoToast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, onCtx, contextSelection, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
@@ -42,16 +44,16 @@ import { avatar, avatarStack, rememberAvatars } from './avatar.ts';
 import { openProfile } from './profile.ts';
 import {
   type Answer, type Part, type QMember, PARTS,
-  nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective,
-} from './quorum.ts';
+  coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
 import { finePointer } from './touch.ts';
+import { addDays, mondayOf, parseWeek, weekDays } from './weekpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
@@ -74,6 +76,10 @@ interface SetInfo { id: number; name: string; date: string; items?: { song?: num
 interface Learn { event?: number; items: { song: number; done: boolean }[] }
 
 let month = isoLocal(new Date()).slice(0, 7);
+/** The Monday of the week view (G23); '' while Maand shows. The month then is the Monday's: its grid holds the whole week. */
+let week = '';
+/** Week: the bandmate a lid fills in for (G23, I21 path 3); 0 = myself. */
+let forWho = 0;
 const empty = (): Plan => ({ members: [], required: [], lineup: [], lineup_set: false, availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
 let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
@@ -150,10 +156,41 @@ const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day ===
  *  touch the hints say what a finger does instead (touch.ts, shared). */
 const mouse = finePointer;
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString(locale(), o);
+/** "4 – 10 jan. 2027": the week in the reader's locale. */
+const weekTitle = (mon: string) => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(new Date(mon + 'T12:00'), new Date(addDays(mon, 6) + 'T12:00'));
 
 // Quiet cells, my answer's word, the folded changes line, role slots, the
 // non-responders' faces and the event card's Meer (after app.html's planner rules).
 const CSS = `
+/* The week view (G23): seven days, Monday first; per day part the appointment, the answers and my three buttons. */
+#plGrid.plweekv{display:block}
+.plwk{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.plwd{display:grid;grid-template-columns:minmax(96px,130px) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.plwd.today{border-color:color-mix(in srgb,var(--action) 60%,var(--line));box-shadow:inset 3px 0 0 var(--action)}
+.plwd.sel{outline:2px solid var(--action);outline-offset:1px}
+.plwd.past{background:transparent}.plwd.past .plwh,.plwd.past .plwdn{color:var(--mut)}
+.plwdn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px;min-width:44px;background:none;border:0;padding:4px 6px;margin:-4px -6px;text-align:start;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
+.plwdn:hover,.plwdn:focus-visible{background:var(--hover,#8881)}
+.plwdn b{text-transform:capitalize;font-size:15px}
+.plwtoday{font-size:12px;color:var(--accent-text);font-weight:700}
+.plwp{display:grid;gap:6px;min-width:0;align-content:start}
+.plwh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0;min-height:22px}
+.plwpn{font-weight:700}
+.plwc{color:var(--mut)}.plwp.ok .plwc{color:inherit;font-weight:600}
+.plwp .evb.lg.ev-optreden:not(.st-voorstel){background:var(--action)}
+.plwmine{display:inline-flex;align-items:center;gap:4px}.plwmine .ic{width:14px;height:14px}
+#vPlan:has(#plGrid.plweekv) :is(.plchips,.plrolesd){display:none}
+.plwfor{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 8px}
+.plwfor select{min-height:44px;margin-inline-start:6px}
+.plwfor.on{position:sticky;top:0;z-index:2;justify-content:space-between;padding:8px 12px;border-radius:12px;background:var(--action);color:#fff;font-weight:600}
+.plwfor.on .ic{color:inherit}.plwfor.on button{min-height:40px}
+.plwk.forwho .plwd{border-color:color-mix(in srgb,var(--action) 45%,var(--line))}
+.plwask{color:var(--accent-text);font-weight:600;display:inline-flex;align-items:center;gap:4px}.plwask .ic{width:14px;height:14px}
+.plwp.asks .plwans button:not(.on){border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
+.plwvia{color:var(--mut);display:inline-flex;align-items:center;gap:4px}.plwvia .ic{width:13px;height:13px}
+.plwopen{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0;color:var(--mut)}
+.plwopen button{min-height:36px}
+@media (max-width:700px){.plwforhint{display:none}.plwk{gap:6px}.plwd{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.plwdn{flex-direction:row;align-items:baseline;gap:6px;min-height:36px}}
 .plweekly summary,.plform label.plrepeat{min-height:44px;cursor:pointer;line-height:1.55;padding-block:10px}
 .plweekly .seg button{min-height:44px;min-width:0;white-space:normal;padding-inline:6px}
 .plform label.plrepeat{display:flex;gap:8px;align-items:center;padding:0}
@@ -162,9 +199,9 @@ const CSS = `
 .plpreview div{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
 .plpreview div+div{border-top:1px solid var(--line)}
 /* Quiet until someone answered; my own answer as icon and word. */
-.pp.quiet .pn{opacity:.6}.pp .me:empty{display:none}
+.pp.quiet .pn{color:var(--mut)}.pp .me:empty{display:none}
 .pp.quiet:not(.has-ev,.new,.chg,.stale,[data-mine=kan],[data-mine=misschien],[data-mine=niet]){border-color:transparent;background:color-mix(in srgb,var(--line) 32%,transparent)}
-.pp[data-mine] .pn{font-weight:600}.pp[data-mine=kan] .pn{color:#2f9e44}.pp[data-mine=misschien] .pn{color:#9a7300}.pp[data-mine=niet] .pn{color:var(--accent-text)}
+.pp[data-mine] .pn{font-weight:600}.pp[data-mine=kan] .pn{color:var(--ok)}.pp[data-mine=misschien] .pn{color:var(--maybe)}.pp[data-mine=niet] .pn{color:var(--accent-text)}
 .pp.ok[data-mine] .pn{color:#fff}.pp[data-mine=""] .pn{font-weight:400;color:var(--mut)}
 .pp:not(.ok):hover{border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
 .pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:1}
@@ -188,7 +225,7 @@ const CSS = `
 .pldecide .pldc{margin:0;font-size:14.5px}
 .pldecide .plmoves{gap:6px;flex-wrap:wrap}
 .pldecide .plmoves .pri{min-width:120px}
-@media (max-width:700px){.plchgs .plsince{display:none}.plrec span:nth-child(n+3){display:none}.pldecide .plmoves button{min-height:40px}}
+@media (max-width:700px){.plchgs .plsince{display:none}.plchg summary{padding:0}.plrec span:nth-child(n+3){display:none}.pldecide .plmoves button{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.plchg summary::before{transition:none}}
 .plfaces{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.plfaces .pname{flex-direction:column;gap:1px;font-size:11.5px;color:var(--mut);max-width:64px;text-align:center}
 .plfaces .plfn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:64px}
@@ -231,7 +268,7 @@ const CSS = `
 .plknext[data-band-link]{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:center}
 .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
-.plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.plkans button.on[data-ans=kan]{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #inspB .plday.kom-middag>.plpart[data-part=middag]>:is(.plmine,.plviamine),#inspB .plday.kom-avond>.plpart[data-part=avond]>:is(.plmine,.plviamine){display:none}
@@ -247,8 +284,8 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 @media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf,#inspB .plkc [data-remind]{display:none}}
 /* On a phone, Komend and the day sheet carry Bevestigen; the month keeps its room. */
 @media (max-width:700px){#plConfirm{display:none!important}}
-.plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:#2f9e44}
-.plconfirm .plk{font-weight:600}.plconfirm>.ic{color:#2f9e44}
+.plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:var(--ok)}
+.plconfirm .plk{font-weight:600}.plconfirm>.ic{color:var(--ok)}
 .plkc:has([data-remind]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}.plkc [data-remind]{margin-inline-start:auto;min-height:40px}
 @media (max-width:700px){
   /* One place for management: nothing of it inline on the sheet. */
@@ -271,7 +308,7 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 async function load(visit = false) {
   if (!app.me) return;
   const days = monthGrid(month), seq = ++loadSeq;
-  const r = await api<Plan>('GET', `/api/planner?from=${days[0]}&to=${days[days.length - 1]}${visit ? '&seen=1' : ''}`);
+  const [r] = await Promise.all([api<Plan>('GET', `/api/planner?from=${days[0]}&to=${days[days.length - 1]}${visit ? '&seen=1' : ''}`), loadRounds()]);
   if (seq !== loadSeq || !r.ok) return;
   plan = r.j;
   skew = plan.now - Date.now();
@@ -282,7 +319,7 @@ async function load(visit = false) {
   const seen = new Set(unseen.map(c => `${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`));
   unseen = unseen.concat(plan.changes.filter(c => c.at > lastSeen && !seen.has(`${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`))).sort((a, b) => b.at - a.at);
   answers.clear(); confirmed.clear(); autos.clear(); vias.clear();
-  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by_name || tr('firstday.theBand')) }
+  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by < 0 ? tr('prik.viaGroup') : a.by_name || tr('firstday.theBand')) }
 }
 
 // ---------- bar badge: the day parts that still need my answer (tiers.ts askBadge) ----------
@@ -299,7 +336,7 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   const k = key(me(), day, part), before = answers.get(k);
   const round = activeRound();
   const current = round?.event.day === day && round.event.part === part ? round : null;
-  if (current?.saving) return;
+  if (current?.saving) return false;
   if (current) current.saving = true;
   const beforeC = confirmed.get(k);
   const beforeAuto = autos.get(k);
@@ -325,25 +362,43 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
     drawGrid(); if (openDay === day) drawDay();
     toast(tr('firstday.online'), 5000, 'shake');
   }
+  return r.ok;
+}
+/** What Ongedaan maken puts back: my own dated answer; a standing weekly or an
+ *  automatic answer comes back by clearing the dated one. */
+function restoreOf(day: string, part: Part): Answer | undefined {
+  const row = plan.availability.find(x => x.member === me() && x.day === day && x.part === part);
+  return row && !row.weekly && !row.auto ? row.answer : undefined;
+}
+/** My own answer, chosen on purpose (G23): save it, then one toast that says
+ *  what changed with Ongedaan maken, so a wrong tap is one tap back. */
+async function answerUndo(day: string, ps: Part[], a: Answer | undefined) {
+  const back = ps.map(p => ({ p, a: restoreOf(day, p) }));
+  const ok = (await Promise.all(ps.map(p => setAnswer(day, p, a)))).every(Boolean);
+  if (!ok) return;
+  const label = tr('agenda.answerChanged', { day: fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' }), part: ps.length > 1 ? tr('firstday.allDay').toLowerCase() : partName(ps[0]).toLowerCase(), answer: a ? answerLabels()[a].toLowerCase() : tr('firstday.openAns').toLowerCase() });
+  undoToast(label, async () => { for (const b of back) await setAnswer(day, b.p, b.a) });
 }
 
 // ---------- header + roles ----------
 function drawHead() {
   const [y, m] = month.split('-').map(Number);
-  const title = new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+  const title = week ? weekTitle(week) : new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
   const mine = myRoles();
-  withAgendaTabs($('plHead'), agendaTabs('maand'), `
+  const prev = week ? tr('agenda.prevWeek') : tr('firstday.prev'), next = week ? tr('agenda.nextWeek') : tr('firstday.nextMonth');
+  withAgendaTabs($('plHead'), agendaTabs(week ? 'week' : 'maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><button class="sm" data-a="range">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+      <div class="plconf">${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
-      <button data-a="prev" aria-label="${esc(tr('firstday.prev'))}" data-tip="${esc(tr('firstday.prev'))}">${icon('left')}</button>
-      <button data-a="today" data-tip="${esc(tr('firstday.reset'))}">${tr('agenda.today')}</button>
-      <button data-a="next" aria-label="${esc(tr('firstday.nextMonth'))}" data-tip="${esc(tr('firstday.nextMonth'))}">${icon('right')}</button>
+      <button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
+      <button data-a="today" data-tip="${esc(week ? tr('agenda.thisWeek') : tr('firstday.reset'))}">${tr('agenda.today')}</button>
+      <button data-a="next" aria-label="${esc(next)}" data-tip="${esc(next)}">${icon('right')}</button>
     </div>
     <nav class="plask" id="plAsk" aria-label="${esc(tr('agenda.asksLabel'))}" hidden></nav>
     <nav class="plask plconfirm" id="plConfirm" aria-label="${esc(tr('firstday.toConfirm'))}" hidden></nav>
+    <div id="plPrik">${roundsHtml()}</div>
     <details class="plrolesd"${rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>${tr('firstday.schedule')}</b> <span class="small plmyroles">${tr('firstday.you')} ${mine.length ? esc(mine.join(', ')) : tr('firstday.noRoles')}</span></summary>
     <div class="plroles"><a class="row plbandline" href="/band/leden#bezetting">${icon('people')} ${tr('firstday.who')} ${icon('right')}</a></div></details>${notesHtml()}`);
   // The band's own calendar link is a lid's (lidOnly); the tier can change while the page lives.
@@ -354,6 +409,7 @@ function drawHead() {
  *  asks for an answer and I have none yet, with the parts that ask. */
 function askDays() {
   if (!plan.members.some(m => m.id === me())) return []; // aanhang: nobody asks them
+  if (soleLid(plan.members) === me()) return []; // a band of one: she is the band (E95, store askOpen)
   const from = today();
   return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt')) })).filter(x => x.parts.length);
 }
@@ -471,6 +527,8 @@ function partCell(day: string, part: Part) {
     ${ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}</button>`;
 }
 function drawGrid() {
+  $('plGrid').classList.toggle('plweekv', !!week);
+  if (week) { drawWeek(); return }
   const days = monthGrid(month), today = isoLocal(new Date());
   // Keep the keyboard on the cell it was on: a tap redraws the grid.
   const had = document.activeElement?.closest<HTMLElement>('#plGrid .pp, #plGrid .dn');
@@ -484,6 +542,58 @@ function drawGrid() {
   drawAsk(); drawConfirm();
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
+// ---------- the week view (G23) ----------
+/** Seven days, Monday first; per day part the appointment, how the answers
+ *  stand and my answer as three labelled buttons (the Kom je? buttons). The
+ *  date opens the day sheet. A past day shows my answer as a word. */
+function drawWeek() {
+  const g = $('plGrid'), t = today();
+  const had = document.activeElement?.closest<HTMLElement>('#plGrid [data-ans], #plGrid [data-a=day]');
+  const back = had ? `.plwd[data-day="${had.closest<HTMLElement>('[data-day]')!.dataset.day}"] ${had.dataset.ans !== undefined ? `[data-part="${had.closest<HTMLElement>('[data-part]')!.dataset.part}"] [data-ans="${had.dataset.ans}"]` : '[data-a=day]'}` : '';
+  const who = forWho ? plan.members.find(m => m.id === forWho) : undefined;
+  if (forWho && !who) forWho = 0;
+  const others = tier() === 'lid' ? plan.members.filter(m => m.id !== me() && m.tier !== 'aanhang') : [];
+  const strip = who
+    ? `<div class="plwfor on" role="status"><span>${icon('people')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm pri" data-a="forme">${icon('check')} ${tr('agenda.fillDone')}</button></div>`
+    : others.length ? `<div class="plwfor"><label class="small">${tr('agenda.fillForLabel')} <select data-a="forwho"><option value="0">${tr('agenda.fillMe')}</option>${others.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><span class="small plwforhint">${esc(tr('avfor.hint'))}</span></div>` : '';
+  g.innerHTML = `${strip}<ol class="plwk${who ? ' forwho' : ''}" aria-label="${esc(weekTitle(week))}">${weekDays(week).map(d => `<li class="plwd${d === t ? ' today' : ''}${d < t ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
+    <button type="button" class="plwdn" data-a="day" aria-label="${esc(fmtDay(d))}: ${esc(tr('firstday.details'))}"><b>${esc(fmtDay(d, { weekday: 'short' }).replace('.', ''))}</b> <span>${esc(fmtDay(d, { day: 'numeric', month: 'short' }))}</span>${d === t ? ` <span class="plwtoday">${tr('agenda.today')}</span>` : ''}</button>
+    ${PARTS.map(p => weekPart(d, p, d < t)).join('')}</li>`).join('')}</ol>`;
+  markRecordingDays(g);
+  drawAsk(); drawConfirm();
+  if (back) g.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
+}
+function weekPart(d: string, p: Part, past: boolean) {
+  const subject = forWho || me(), k = key(subject, d, p), who = plan.members.find(m => m.id === subject);
+  const c = cov(d, p), mine = answers.get(k), evs = eventsOf(d, p), ev = evs[0];
+  const isAuto = !!autos.get(k)?.auto, counted = c.can > 0 || c.maybe > 0 || c.no > 0;
+  const live = !!liveEvent(d, p) && !past, member = plan.members.some(m => m.id === me());
+  // Who has not answered, on a part with an appointment; a lid's name button fills in for them.
+  const open = live && !forWho ? (c.by.geen as PMember[]).filter(m => m.id !== me()) : [];
+  const asks = live && !forWho && member && !answers.has(key(me(), d, p));
+  const via = vias.get(k);
+  const own = !!forWho && !past && !mayAnswerFor(forWho, d, p);
+  const evb = ev ? `<span class="evb lg ev-${ev.kind} st-${ev.state}">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
+  const answer = past || own
+    ? `<span class="plwmine small">${own && mine ? `${esc(tr('agenda.ownAnswer', { name: who?.name ?? '' }))} ` : ''}${mine ? `${icon(ANSWER_IC[mine])} ${esc(answerLabels()[mine])}` : ''}</span>`
+    : `<div class="plkans plwans" role="group" aria-label="${esc(`${fmtDay(d)}, ${tr('firstday.yourReply', { part: partName(p).toLowerCase() })}`)}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}${mine === a && isAuto ? ' auto' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>`;
+  return `<div class="plwp${c.green ? ' ok' : ''}${asks ? ' asks' : ''}" data-part="${p}"><div class="plwh"><span class="plwpn">${esc(parts()[p])}</span>${evb}${counted || ev ? `<span class="plwc small">${esc(decideCounts(c))}</span>` : ''}</div>${asks ? `<span class="plwask small">${icon('open')} ${tr('agenda.yourAnswerAsked')}</span>` : ''}${answer}${via && mine ? `<span class="plwvia small">${icon('people')} ${esc(tr('avfor.via', { name: via }))}</span>` : ''}${open.length ? `<p class="plwopen small"><span>${tr('agenda.noAnswerYet')}</span> ${open.map(m => tier() === 'lid' ? `<button type="button" class="sm" data-forwho="${m.id}" aria-label="${esc(tr('avfor.fillFor', { name: m.name }))}">${esc(m.name)}</button>` : `<span>${esc(m.name)}</span>`).join(' ')}</p>` : ''}</div>`;
+}
+/** Fill in the week for a bandmate (id) or for myself (0); the strip on top says whose week it is. */
+function setForWho(id: number) {
+  forWho = id; drawWeek();
+  const g = $('plGrid');
+  if (id) { g.querySelector<HTMLElement>('.plwfor [data-a=forme]')?.focus({ preventScroll: true }); g.querySelector('.plwfor')?.scrollIntoView({ block: 'nearest' }) }
+  else g.querySelector<HTMLElement>('.plwfor select')?.focus({ preventScroll: true });
+}
+function goWeek(mon: string) {
+  week = mon; month = mon.slice(0, 7);
+  history.pushState(null, '', `/planner/week/${mon}`);
+  closeInspector();
+  drawAll();
+  load().then(drawAll);
+}
+
 /** Arrow keys move between day parts like the grid reads: left and right a
  *  day, up and down a part (avond above the next week's middag). Space or
  *  Enter on a part cycles my answer (it is a button). */
@@ -539,11 +649,11 @@ function viaNote(id: number, day: string, part: Part) {
   return by ? ` <span class="plvia">${icon('people')} ${esc(tr('avfor.via', { name: by }))}</span>` : '';
 }
 /** Voor een bandgenoot invullen (E12, UX §4ay): a lid fills in what another
- *  lid or invaller said elsewhere, for an appointment that goes ahead, from
- *  today on (where Kom je? asks), unless that member answered
+ *  lid or invaller said elsewhere, on any day part from today on (G23: also
+ *  a round of open dates without an appointment), unless that member answered
  *  themselves (their own answer always wins; store.SetAvailabilityFor). */
 function mayAnswerFor(id: number, day: string, part: Part) {
-  if (tier() !== 'lid' || id === me() || day < today() || !liveEvent(day, part) || !plan.members.some(m => m.id === id)) return false;
+  if (tier() !== 'lid' || id === me() || day < today() || !plan.members.some(m => m.id === id)) return false;
   const k = key(id, day, part);
   // A standing weekly answer is a default, not their word for this date (leader, 22 Dec 2026).
   return !answers.has(k) || vias.has(k) || plan.availability.some(a => a.member === id && a.day === day && a.part === part && a.weekly && !a.auto);
@@ -558,11 +668,13 @@ function answerForMenu(at: HTMLElement, day: string, part: Part, id: number) {
   if (now && vias.has(key(id, day, part))) items.push({ label: tr('avfor.clear'), icon: 'x', run: () => void answerFor(day, part, m, undefined) });
   menu(at, items, tr('avfor.fillFor', { name: m.name }), 'start', { sheet: true });
 }
-async function answerFor(day: string, part: Part, m: PMember, a: Answer | undefined) {
+async function answerFor(day: string, part: Part, m: PMember, a: Answer | undefined, undoing = false) {
+  // What Ongedaan maken puts back: the earlier via answer; else clearing (a standing weekly answer returns).
+  const k = key(m.id, day, part), back = vias.has(k) ? answers.get(k) : undefined;
   const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null, for: m.id }, true);
   if (r.status === 409) toast(tr('avfor.own', { name: m.name }), 5000, 'shake');
   else if (!r.ok) toast(tr('avfor.failed'), 5000, 'shake');
-  else toast(a ? tr('avfor.saved', { name: m.name, answer: answerLabels()[a].toLowerCase() }) : tr('avfor.cleared', { name: m.name }), 4000, 'nod');
+  else if (!undoing) undoToast(`${fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' })} · ${partName(part).toLowerCase()}: ${a ? tr('avfor.saved', { name: m.name, answer: answerLabels()[a].toLowerCase() }) : tr('avfor.cleared', { name: m.name })}`, () => answerFor(day, part, m, back, true));
   await load(); drawAll(); refreshBadge();
   if (komHost?.isConnected) drawKom();
   document.querySelector<HTMLElement>(`#inspB .plpart[data-part="${part}"] [data-for="${m.id}"]`)?.focus({ preventScroll: true });
@@ -595,7 +707,7 @@ const SLOT_IC: Record<SlotState['state'], string> = { optioneel:'open', speelt: 
  *  substitute fills it. Whoever may manage the event adjusts the line-up
  *  for that date only. */
 function slotStrip(day: string, part: Part, ev?: Ev) {
-  const c = cov(day, part), ask = ev && invalFor(ev, today()), edit = !!ev && mayManage(ev);
+  const c = cov(day, part), ask = ev && invalFor(ev, today()), edit = !!ev && mayManage(ev) && may('bezetting');
   const editBtn = edit ? `<button class="sm pllineup" data-a="lineup" data-id="${ev!.id}" data-tip="${esc(tr('firstday.lineTip', { kind:eventName(ev!.kind).toLowerCase() }))}">${icon('people')} ${tr('firstday.lineEdit')}</button>` : '';
   // Without any named part (nobody set an instrument) Wie kan er? says it all.
   if (!c.slots.length || (!c.slots.some(s => s.role) && !ev?.lineup_own)) return editBtn ? `<p class="plslotsf">${editBtn}</p>` : '';
@@ -635,7 +747,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
 /** Ik neem over: an open part I play (one of my roles), including a voice alongside an instrument. */
 function takeable(x: SlotState, slots: SlotState[]): boolean {
   const mine = plan.members.find(m => m.id === me());
-  if (!mine || !may('muziek') || x.member === me()) return false;
+  if (!mine || !may('bezetting') || x.member === me()) return false; // a coach takes no part (DESIGN §10.2 "Coach")
   if (!vocal(x.role) && slots.some(s => !vocal(s.role) && s.role && (s.by ?? s.member) === me())) return false;
   return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
 }
@@ -718,9 +830,10 @@ function partHtml(day: string, part: Part) {
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
+      ${e.bill ? `<div class="small plbill" data-bill="${e.bill.id}">${icon('users')} <b>${esc(billLabel(e.bill) || tr('bill.off'))}</b>${e.bill.other && billLabel(e.bill) ? ` · ${esc(tr('bill.otherSet', { band: e.bill.with, set: e.bill.other }))}` : ''} · <a href="${afspraakPath(e.id)}?afspraken=1">${tr('bill.card')}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">${tr('firstday.book')}</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([e.kind === 'optreden' && crewButton(e) ? uiText('uiBand.taken') : '', manage(e) ? tr('firstday.edit') : '', e.kind === 'optreden' ? tr('firstday.run') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
-      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${e.kind === 'optreden' ? crewButton(e) : ''}${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="${esc(tr('firstday.runHint'))}">${icon('list')} ${tr('firstday.run')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${tr('firstday.delete')}</button>` : ''}</div>
+      <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
+      <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} ${tr('firstday.edit')}</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} ${tr('rail.overleg')}</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="${esc(tr('firstday.visibilityTip'))}">${icon('globe')} ${e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility')}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="${esc(tr('firstday.clearPlan'))}">${tr('firstday.delete')}</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">${tr('firstday.by')} ${esc(e.created_by)}</span>` : ''}</div>
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -839,7 +952,7 @@ function komHtml(e: Ev, ask: boolean) {
   return `<div class="plkom" data-part="${e.part}" data-ev="${e.id}" role="group" aria-label="${esc(ask ? `${tr('agenda.answerLink')} ${what}, ${when}` : `${what}, ${when}`)}">
     <div class="plkh"><span class="plkt">${ask ? `<b>${tr('agenda.answerLink')}${round ? ' · ' + esc(app.me?.workspace.name) : ''}</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} ${esc(tr('agenda.confirmedBy', { name:e.state_by }))}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="${esc(tr('firstday.moreDay'))}" data-tip="${esc(tr('firstday.moreTip'))}">${icon('dots')}</button>` : ''}</div>
-    ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
+    ${ask ? `<div class="plkans" data-tour="komje">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
     ${ask && mine ? viaMine(e.day, e.part, 'plkvia') : ''}
     ${round ? roundNext(round) : ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="${esc(tr('firstday.go'))}">${icon('check')} ${tr('agenda.confirm')}</button>` : ''}
@@ -912,9 +1025,8 @@ function manageItems(d: string): CtxItem[] {
     group(tr('firstday.people'), people);
     const arrange: CtxItem[] = [];
     if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: tr('firstday.book'), icon: 'calendar', run: () => nav(`${afspraakPath(e.id)}#oefenruimte`) });
-    if (e.kind === 'optreden') arrange.push({ label: tr('firstday.run'), hint: tr('firstday.runTip'), icon: 'list', run: () => openDaySheet(e) });
-    // Taken (crew tasks) lives under the card's Meer on the desk; on a phone the card's Meer is this sheet.
-    if (e.kind === 'optreden' && crewButton(e)) arrange.push({ label: uiText('uiBand.taken'), icon: 'people', action: 'crewTasks', run: () => document.querySelector<HTMLElement>(`#inspB [data-crew-event="${e.id}"]`)?.click() });
+    // Draaiboek and Taken (crew) live on the gig's own page (I09, one home per
+    // question): the card's Afspraak openen leads there.
     arrange.push({ label: tr('rail.overleg'), icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility'), hint: tr('firstday.placeHint'), icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group(tr('firstday.arrange'), arrange);
@@ -941,7 +1053,8 @@ function drawDay() {
   b.innerHTML = `<div class="plday${kom ? ' haskom' : ''}${ask ? ` kom-ask kom-${kom!.part}` : ''}">
     <div class="row plallday"><span class="small" data-tip="${esc(tr('firstday.allDayTip'))}">${tr('firstday.allDay')}</span>
       <div class="seg plmine" role="group" aria-label="${esc(tr('firstday.allDay'))}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${answerLabels()[a]}</button>`).join('')}<button data-all="" aria-label="${esc(tr('firstday.erase'))}" data-tip="${esc(tr('firstday.clearDay'))}">${icon('open')}</button></div></div>
-    ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+    ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section>
+    ${app.me ? `<div class="row plrangeday"><button type="button" class="sm" data-a="range" data-day="${d}">${icon('calendar')} ${tr('onehome.moreDays')}</button></div>` : ''}</div>`;
   void roomSummary(b,d);
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   // A link lands on the actual appointment before availability and other
@@ -966,6 +1079,7 @@ function drawDay() {
   if (keep) b.querySelector<HTMLElement>(`.plkom ${keep}`)?.focus({ preventScroll: true });
   dayRecordings($('plRecs'), d);
   fillInval(b);
+  if (komHost?.isConnected && !komHost.contains(b)) drawKom();
   void fillNeedsChips(b);
   if (editing) {
     // Don't open the phone keyboard over the form before a field is selected.
@@ -1012,6 +1126,14 @@ function openDayPanel(d: string) {
   document.querySelector(`.pday[data-day="${d}"]`)?.classList.add('sel');
   drawDay();
 }
+/** The part that was clicked in Maand, in view in the day sheet with its answer under the hand. */
+function showPart(p: Part) {
+  const kom = document.querySelector<HTMLElement>(`#inspB .plkom[data-part="${p}"]`);
+  const sec = document.querySelector<HTMLElement>(`#inspB .plday .plpart[data-part="${p}"]`);
+  if (!kom) sec?.scrollIntoView({ block: 'nearest' });
+  const first = kom?.querySelector<HTMLElement>('[data-ans]') ?? sec?.querySelector<HTMLElement>('.plmine [data-ans]');
+  first?.focus({ preventScroll: true });
+}
 async function loadSetlists() {
   const r = await api<SetInfo[]>('GET', '/api/setlists');
   if (r.ok) setlists = r.j;
@@ -1019,7 +1141,7 @@ async function loadSetlists() {
 async function loadLearn() {
   learn = null;
   if (!app.me || (!may('beheer') && tier() !== 'invaller')) return;
-  const r = await api<Learn>('GET', '/api/leerlijst', undefined, true); // 404: no list
+  const r = await api<Learn | null>('GET', '/api/leerlijst', undefined, true); // null: no list
   if (r.ok) learn = r.j;
 }
 
@@ -1118,11 +1240,20 @@ function drawAll() {
   if (openDay) drawDay();
 }
 
-export async function showPlanner(m: string | null, following?:()=>boolean) {
-  personalRound = null;
-  const want = parseMonth(m) ?? month;
-  if (want !== month) { month = want; openDay = null }
-  if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
+export async function showPlanner(m: string | null, following?:()=>boolean, wk?: string | null) {
+  personalRound = null; forWho = 0;
+  if (wk !== undefined) {
+    // The week view (/planner/week[/YYYY-MM-DD]): this week unless the route names a day.
+    const mon = parseWeek(wk) ?? mondayOf(today());
+    if (mon !== week) openDay = null;
+    week = mon; month = mon.slice(0, 7);
+  } else {
+    if (week) openDay = null;
+    week = '';
+    const want = parseMonth(m) ?? month;
+    if (want !== month) { month = want; openDay = null }
+    if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
+  }
   drawAll();
   const url = location.href, q = new URLSearchParams(location.search);
   const target = Number(q.get('event'));
@@ -1204,39 +1335,54 @@ export function initPlanner() {
   $('plHead').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
-    if (a === 'prev') go(addMonths(month, -1));
-    if (a === 'next') go(addMonths(month, 1));
-    if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
+    if (a === 'prev') { if (week) goWeek(addDays(week, -7)); else go(addMonths(month, -1)) }
+    if (a === 'next') { if (week) goWeek(addDays(week, 7)); else go(addMonths(month, 1)) }
+    if (a === 'today') { if (week) goWeek(mondayOf(today())); else go(isoLocal(new Date()).slice(0, 7)) }
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
     if (a === 'range') openAvailabilityRange(month === today().slice(0, 7) ? today() : month + '-01', me(), async () => {
       await load(); drawAll(); void askBadge(); void refreshTalk();
     });
     if (a === 'profile') openProfile();
+    if (a === 'prik') void openPrik(month, () => { void load().then(drawAll) });
     const ce = t.closest<HTMLElement>('[data-confirm-ev]')?.dataset.confirmEv;
     if (ce) { const ev = plan.events.find(x => x.id === +ce); if (ev) { (t.closest('button') as HTMLButtonElement).disabled = true; void moveEvent(ev, 'bevestigd') } return }
     const ad = t.closest<HTMLElement>('[data-askday]')?.dataset.askday;
     if (ad) { jumpToAsk(ad); return }
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
-    if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
+    if (gd) { if (week && !weekDays(week).includes(gd)) { goWeek(mondayOf(gd)); setTimeout(() => openDayPanel(gd), 0) } else if (!week && gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
     if (a === 'bandlineup') void openBandLineup();
   });
   $('plGrid').addEventListener('click', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
+    // Week: a name under Nog geen antwoord fills in for that bandmate; Klaar is myself again.
+    const fw = t.closest<HTMLElement>('[data-forwho]');
+    if (fw) { setForWho(+fw.dataset.forwho!); return }
+    if (t.closest('#plGrid [data-a=forme]')) { setForWho(0); return }
     if (!day) return;
+    // The week view: an answer is one of three labelled buttons, with Ongedaan maken.
+    const wa = t.closest<HTMLElement>('.plwans [data-ans]');
+    if (wa) {
+      const p = wa.closest<HTMLElement>('[data-part]')!.dataset.part as Part, a = wa.dataset.ans as Answer;
+      const m = forWho ? plan.members.find(x => x.id === forWho) : undefined, now = answers.get(key(forWho || me(), day, p)) === a ? undefined : a;
+      if (m) void answerFor(day, p, m, now); else void answerUndo(day, [p], now);
+      return;
+    }
+    if (week && !t.closest('[data-a=day]')) return;
+    // A click or tap never changes an answer (G23; on a phone since U87): it
+    // opens the day, where the answer is a choice, on the part that was hit.
     const pp = t.closest<HTMLElement>('.pp');
-    // On a phone a tap never cycles an answer: the day opens with Kom je? on top (U87).
-    if (pp && !phoneWidth()) { const p = pp.dataset.part as Part; setAnswer(day, p, nextAnswer(answers.get(key(me(), day, p)))); return }
     openDayPanel(day);
+    if (pp) showPart(pp.dataset.part as Part);
   });
   $('plGrid').addEventListener('keydown', gridKey);
+  $('plGrid').addEventListener('change', e => { const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-a=forwho]'); if (sel) setForWho(+sel.value) });
+  bindRounds($('plHead'), () => { void load().then(drawAll) });
   // A mouse right click steps back on a part and closes the selected day.
   // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
     if (byPress(e as PointerEvent) || contextSelection(t)) return;
-    const pp = t.closest<HTMLElement>('.pp');
-    if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
     if (openDay && (!day || day === openDay)) { e.preventDefault(); closeInspector() }
   });
   onCtx($('plGrid'), target => {
@@ -1279,12 +1425,13 @@ function dayClick(e: MouseEvent) {
   if (forB) { answerForMenu(forB, d, forB.closest<HTMLElement>('[data-part]')!.dataset.part as Part, +forB.dataset.for!); return }
   const viaOk = t.closest<HTMLElement>('[data-viaok]');
   if (viaOk) { void setAnswer(d, viaOk.dataset.viaok as Part, viaOk.dataset.ansOf as Answer); return }
+  // Every own answer in the sheet offers Ongedaan maken (G23).
   const all = t.closest<HTMLElement>('[data-all]');
-  if (all) { for (const p of PARTS) setAnswer(d, p, (all.dataset.all || undefined) as Answer | undefined); return }
+  if (all) { void answerUndo(d, [...PARTS], (all.dataset.all || undefined) as Answer | undefined); return }
   const kom = t.closest<HTMLElement>('.plkom [data-ans]');
-  if (kom) { const a = kom.dataset.ans as Answer, p = kom.closest<HTMLElement>('[data-part]')!.dataset.part as Part; setAnswer(d, p, kom.getAttribute('aria-pressed') === 'true' ? undefined : a); return }
+  if (kom) { const a = kom.dataset.ans as Answer, p = kom.closest<HTMLElement>('[data-part]')!.dataset.part as Part; void answerUndo(d, [p], kom.getAttribute('aria-pressed') === 'true' ? undefined : a); return }
   const ans = t.closest<HTMLElement>('[data-ans]');
-  if (ans) { setAnswer(d, ans.closest<HTMLElement>('[data-part]')!.dataset.part as Part, (ans.dataset.ans || undefined) as Answer | undefined); return }
+  if (ans) { void answerUndo(d, [ans.closest<HTMLElement>('[data-part]')!.dataset.part as Part], (ans.dataset.ans || undefined) as Answer | undefined); return }
   const kind = t.closest<HTMLElement>('[data-kind]');
   if (kind && editing) { editing.ev.kind = kind.dataset.kind as Ev['kind']; kind.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === kind)); const db = document.querySelector<HTMLElement>('#plForm .pldb'); if (db) db.hidden = editing.ev.kind !== 'optreden'; void previewWeekly(kind.closest('form')!); return }
   const st = t.closest<HTMLElement>('[data-state]');
@@ -1315,6 +1462,8 @@ function dayClick(e: MouseEvent) {
     case 'cancel': editing = null; drawDay(); break;
     case 'discuss': if (ev) void discuss('event', ev.id, ev.kind + ' · ' + ev.day); break;
     case 'sheet': if (ev) openDaySheet(ev); break;
+    // Meer dagen tegelijk: a series of answers (a holiday) from the day sheet, the home of Kom je? (I09).
+    case 'range': openAvailabilityRange(b.dataset.day ?? d, me(), async () => { await load(); drawAll(); void askBadge(); void refreshTalk(); drawKom() }); break;
     case 'state': if (ev) {
       const to = b.dataset.to as EvState;
       if (ev.kind==='optreden' && ev.state==='bevestigd') arm(b, to==='optie'?tr('firstday.reroll'):tr('firstday.tasks'), () => moveEvent(ev, to));
@@ -1360,7 +1509,7 @@ function bindLive() {
   on('me', () => {
     personalRound = null;
     plan = empty(); answers.clear(); confirmed.clear(); unseen = []; lastSeen = Number.MAX_SAFE_INTEGER;
-    if ($('vPlan').classList.contains('active')) showPlanner(month); else refreshBadge();
+    if ($('vPlan').classList.contains('active')) showPlanner(month, undefined, week || undefined); else refreshBadge();
   });
   setInterval(() => { if (!document.hidden) refreshBadge() }, 30000);
   // Pick up the others' answers when coming back to the tab.
@@ -1408,7 +1557,7 @@ function drawKom() {
   if (!e) { host.hidden = komLoaded; host.innerHTML = komLoaded ? '' : `<p class="small">${tr('common.loading')}</p>`; return }
   host.hidden = false;
   const c = cov(e.day, e.part), live = e.state !== 'geschrapt';
-  host.innerHTML = `${komHtml(e, komAsks(e))}
+  host.innerHTML = `${live ? komLine(e) : ''}
     ${learnLine(e)}
     ${live ? slotStrip(e.day, e.part, e) : ''}
     <h4 class="plwhoh">${tr('firstday.whoCan')}</h4>${whoHtml(e.day, e.part)}
@@ -1416,15 +1565,37 @@ function drawKom() {
   fillInval(host);
   void markBriefs(host, e.id);
 }
+/** Kom je? on the afspraak page (I09): you answer on the day sheet only. The
+ *  page says how you and the band stand in one line; a tap opens the sheet
+ *  over the page, and the line follows the answer. */
+function komLine(e: Ev) {
+  const mine = answers.get(key(me(), e.day, e.part)), c = cov(e.day, e.part), ask = komAsks(e);
+  const you = mine ? tr('onehome.you', { answer: answerLabels()[mine].toLowerCase() }) : ask ? tr('agenda.answerLink') : '';
+  return `<button type="button" class="afkomline${ask && !mine ? ' ask' : ''}" data-a="openday" data-ev="${e.id}" aria-haspopup="dialog"${mine ? ` data-mine="${mine}"` : ''}>
+    <span class="grow">${you ? `<b>${esc(you)}</b> · ` : ''}<span>${esc(decideCounts(c))}</span></span>
+    <span class="afkomgo">${esc(mine || !ask ? tr('onehome.change') : tr('onehome.answer'))} ${icon('right')}</span></button>`;
+}
+/** The day sheet over the current page, on appointment id's Kom je? (I09):
+ *  Vandaag's question line and the afspraak page open it here, in place. */
+export async function openKomSheet(id: number, day: string) {
+  if (day.slice(0, 7) !== month || !plan.events.some(x => x.id === id)) {
+    month = day.slice(0, 7); openDay = null;
+    await Promise.all([load(), loadLearn(), loadSetlists()]);
+  }
+  openDayPanel(day);
+  const kom = document.querySelector<HTMLElement>(`#inspB .plkom[data-ev="${id}"]`) ?? document.querySelector<HTMLElement>(`#inspB .plev[data-ev="${id}"]`);
+  if (kom) { kom.tabIndex = -1; kom.focus({ preventScroll: true }); kom.scrollIntoView({ block: 'start' }) }
+}
 function komClick(ev: MouseEvent) {
   const t = ev.target as HTMLElement, e = plan.events.find(x => x.id === komId);
   if (!e || t.closest('[data-inval]')) return;
+  if (t.closest('[data-a=openday]')) { void openKomSheet(e.id, e.day); return }
   const viaOk = t.closest<HTMLElement>('[data-viaok]');
   if (viaOk) { void setAnswer(e.day, e.part, viaOk.dataset.ansOf as Answer).then(drawKom); return }
   const ans = t.closest<HTMLElement>('.plkom [data-ans]');
   if (ans) {
     const a = ans.dataset.ans as Answer;
-    void setAnswer(e.day, e.part, answers.get(key(me(), e.day, e.part)) === a ? undefined : a).then(drawKom);
+    void answerUndo(e.day, [e.part], answers.get(key(me(), e.day, e.part)) === a ? undefined : a).then(drawKom);
     drawKom(); komHost?.querySelector<HTMLElement>(`.plkom [data-ans="${a}"]`)?.focus({ preventScroll: true });
     return;
   }

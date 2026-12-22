@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 func TestUpdateAdmission(t *testing.T) {
@@ -276,5 +277,154 @@ func TestUpdateSwitchDeadline(t *testing.T) {
 	now = now.Add(time.Second)
 	if err := s.AdmitActivity(ctx, "recording"); err != nil {
 		t.Fatal("expired gate blocked a recording", err)
+	}
+}
+
+// The Compose helper's request, its reports and the admin notes of an offer.
+func TestUpdateRequestHelperAndAdminNotes(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := jobFixture(t)
+	now := time.Date(2031, 1, 1, 23, 10, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	run := func(a Actor, c UpdateCommand) (UpdateStatus, error) {
+		v, err := s.Update(ctx, a, c)
+		st, _ := v.(UpdateStatus)
+		return st, err
+	}
+	var admin int64
+	if err := s.DB.QueryRow(`INSERT INTO accounts DEFAULT VALUES RETURNING id`).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	s.DB.Exec(`UPDATE accounts SET admin_at=1 WHERE id=?`, admin)
+	web := Actor{Account: admin}
+	// Only the designated admin may ask for a release.
+	if _, err := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "request", Version: "v2031.01.02"}}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an undesignated admin cannot ask: %v", err)
+	}
+	st, _ := run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "designate"}, Account: admin})
+	if _, err := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "request", Version: "latest", Rev: st.Rev}}); !errors.Is(err, ErrUpdateRequest) {
+		t.Fatalf("only a release tag: %v", err)
+	}
+	st, err := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "request", Version: "v2031.01.02", Rev: st.Rev}})
+	if err != nil || st.Request != "v2031.01.02" {
+		t.Fatalf("the request is recorded: %+v %v", st, err)
+	}
+	// A helper report keeps the revision, so an open confirmation stays valid.
+	rev := st.Rev
+	st, err = run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "pulling", Running: "v2031.01.01"}})
+	if err != nil || st.Rev != rev || st.Helper == nil || !st.Helper.Connected || st.Helper.Step != "pulling" || st.Request == "" {
+		t.Fatalf("the helper is seen: %+v %v", st, err)
+	}
+	if _, err := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "idle"}}); err == nil {
+		t.Fatal("the browser cannot pose as the helper")
+	}
+	if _, err := run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "idle", Problem: "anything"}}); !errors.Is(err, ErrUpdateRequest) {
+		t.Fatalf("only known problems: %v", err)
+	}
+	// A problem with the asked release answers the request.
+	st, _ = run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "idle", Problem: "pull", Tag: "v2031.01.02"}})
+	if st.Request != "" || st.Helper.Problem != "pull" {
+		t.Fatalf("the request is answered: %+v", st)
+	}
+	now = now.Add(3 * time.Minute)
+	if st, _ = run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Helper.Connected || st.Helper.Ago != 180 {
+		t.Fatalf("a helper not heard from for two minutes is not connected: %+v", st.Helper)
+	}
+	// Offers: admin notes up to the offered tag, Dutch required, bounded.
+	offer := UpdateOffer{Installation: "compose", Tag: "v2031.01.02", Manifest: strings.Repeat("b", 64), Artifact: strings.Repeat("c", 64),
+		Targets: []string{"app"}, Expires: now.Add(time.Hour).Unix(), Newer: true}
+	note := func(v, nl string) version.AdminNote {
+		return version.AdminNote{Version: v, Text: map[string]string{"nl": nl}}
+	}
+	for _, bad := range [][]version.AdminNote{
+		{note("v2031.01.03", "Later dan het aanbod.")},
+		{note("v2031.01.02", "")},
+		{note("Onuitgebracht", "Geen versie.")},
+		{note("v2031.01.02", strings.Repeat("x", version.MaxNoteRunes+1))},
+		{{Version: "v2031.01.02", Text: map[string]string{"nl": "x", "es": "y"}}},
+	} {
+		o := offer
+		o.AdminNotes = bad
+		if _, err := run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "publish"}, UpdateOffer: o}); !errors.Is(err, ErrUpdateRequest) {
+			t.Fatalf("%+v is refused: %v", bad, err)
+		}
+	}
+	offer.AdminNotes = []version.AdminNote{{Version: "v2031.01.02", Action: true, Text: map[string]string{"nl": "Eerst de back-up.", "en": "Backup first."}}}
+	st, err = run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "publish"}, UpdateOffer: offer})
+	if err != nil || len(st.AdminNotes) != 1 || !st.AdminNotes[0].Action || st.AdminNotes[0].Text["en"] != "Backup first." {
+		t.Fatalf("the notes reach Beheer without a commit (the helper knows the image): %+v %v", st, err)
+	}
+	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "request", Version: "v2031.01.02", Rev: st.Rev}}); st.Request != "" {
+		t.Fatalf("asking for the offered version records nothing: %+v", st)
+	}
+}
+
+func TestUpdateClaimOnlyAdmin(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := jobFixture(t)
+	now := time.Date(2031, 1, 1, 23, 10, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	run := func(a Actor, c UpdateCommand) (UpdateStatus, error) {
+		v, err := s.Update(ctx, a, c)
+		st, _ := v.(UpdateStatus)
+		return st, err
+	}
+	newAdmin := func() int64 {
+		var id int64
+		if err := s.DB.QueryRow(`INSERT INTO accounts(admin_at) VALUES (1) RETURNING id`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	one := newAdmin()
+	web := Actor{Account: one, Name: "Robin"}
+	claim := func(a Actor, rev int64) (UpdateStatus, error) {
+		return run(a, UpdateCommand{UpdateRequest: UpdateRequest{Action: "claim", Rev: rev}})
+	}
+	// Without a helper nothing is offered and nothing can be claimed.
+	st, _ := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}})
+	if st.Claim != "" {
+		t.Fatalf("no helper, no claim: %+v", st)
+	}
+	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no claim without a helper: %v", err)
+	}
+	run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "idle", Running: "v2031.01.01"}})
+	// Two admins: only the server command chooses.
+	two := newAdmin()
+	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "cli" {
+		t.Fatalf("two admins: the command: %+v", st)
+	}
+	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("two admins cannot claim in Beheer: %v", err)
+	}
+	s.DB.Exec(`UPDATE accounts SET admin_at=NULL WHERE id=?`, two)
+	// The only admin may, on the current revision, once; audited.
+	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "self" || st.Designated {
+		t.Fatalf("the only admin is offered it: %+v", st)
+	}
+	if _, err := claim(web, st.Rev+1); !errors.Is(err, ErrStale) {
+		t.Fatalf("a stale revision: %v", err)
+	}
+	st, err := claim(web, st.Rev)
+	if err != nil || !st.Designated || st.Claim != "" || st.Auto {
+		t.Fatalf("designated: %+v %v", st, err)
+	}
+	var n int
+	s.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action='update_claim' AND actor=?`, one).Scan(&n)
+	if n != 1 {
+		t.Fatalf("audit lines: %d", n)
+	}
+	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("claiming again changes nothing: %v", err)
+	}
+	if _, err := claim(CLI, st.Rev); err == nil {
+		t.Fatal("the CLI designates, it does not claim")
+	}
+	// A designated admin stays designated when a second admin arrives;
+	// the second one is not offered to claim.
+	other := newAdmin()
+	if st, _ = run(Actor{Account: other}, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "" || st.Designated {
+		t.Fatalf("someone is designated: nothing to claim: %+v", st)
 	}
 }

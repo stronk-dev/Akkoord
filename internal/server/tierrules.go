@@ -26,10 +26,29 @@ import (
 //   - bandagenda: the band's calendar feed (band ics). The invaller's own
 //     feed is Ik → Agenda (/api/me/agenda/feed), an account route.
 //   - beheer: everything else that manages the band.
+//
+// A coach (band leader's decision C25, 22 Dec 2026; DESIGN §10.2 "Coach")
+// is an invaller with a label: a coach across bands, adults only, who reads
+// the band's songs, sets and shared recordings and comments, but never
+// votes, sees no money and changes no line-up. Three rules are split out of
+// the invaller's musical access for that, each an invaller's and not a
+// coach's:
+//   - stemmen: voting on proposals, Kiezen and decisions;
+//   - geld: the band's pot (the invaller's own lines and Betaald) and the
+//     gage proposals; Wie betaalde wat stays the person's at an evening
+//     they went to, and a coach is never a candidate on the band's side;
+//   - bezetting: usual roles, a song's Bezetting and a date's line-up.
+//
+// oefenruimte is not a coach's either. One rule goes the other way: lesbrief
+// is not an invaller's but is a coach's (a coach teaches; band leader's
+// decision, 23 Dec 2026). coachGate holds the routes of every rule a coach
+// lacks, coachPlusGate those of a lid-only rule a coach has; memberMay and
+// memberAllows answer for a member with the label.
 type tierRule struct {
 	Key      string   // stable key, sent in /api/me "may"
 	Dutch    string   // what it is, as the app says it
 	Invaller bool     // an invaller has this rule (a lid has every rule)
+	Coach    bool     // a coach (an invaller with the label) has this rule too
 	Routes   []string // ServeMux patterns; for a lid-only rule, lidGate
 }
 
@@ -39,14 +58,34 @@ const (
 	ruleBandnaam    = "bandnaam"
 	ruleBandagenda  = "bandagenda"
 	ruleBeheer      = "beheer"
+	ruleStemmen     = "stemmen"
+	ruleGeld        = "geld"
+	ruleBezetting   = "bezetting"
+	ruleLesbrief    = "lesbrief"
 )
 
 var tierRules = []tierRule{
-	{Key: ruleMuziek, Invaller: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
+	{Key: ruleMuziek, Invaller: true, Coach: true, Dutch: "Volledige muzikale toegang: liedjes met tekst, setlijsten, plannen en voorstellen, oefenen, opnames en overleg",
 		Routes: []string{"GET /api/songs/{id}", "PUT /api/songs/{id}", "POST /api/songs", "POST /api/setlists", "PUT /api/setlists/{id}", "POST /api/planner/events",
-			"PUT /api/planner/availability", "PUT /api/planner/roles", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
+			"PUT /api/planner/availability", "GET /api/practice", "POST /api/recordings", "GET /api/stageplot", "POST /api/threads"}},
+	{Key: ruleStemmen, Invaller: true, Dutch: "Stemmen over voorstellen en besluiten",
+		Routes: []string{"POST /api/threads/{id}/vote", "POST /api/convs/{id}/vote"}},
+	// Wie betaalde wat (wbw.go) is the person's at an evening they went to,
+	// like aanhang's; a coach is never a candidate for the band's own side
+	// (store: coach = 0).
+	{Key: ruleGeld, Invaller: true, Dutch: "De pot van de band: je eigen regels, Betaald en gages",
+		Routes: []string{"GET /api/pot", "POST /api/pot/settlements/{id}/paid", "GET /api/pot/gage"}},
+	{Key: ruleBezetting, Invaller: true, Dutch: "Wie wat speelt: je vaste rollen, de bezetting van een liedje en van een datum",
+		Routes: []string{"PUT /api/planner/roles", "PUT /api/songroles/{id}", "PUT /api/planner/events/{id}/lineup", "POST /api/planner/events/{id}/lineup/take"}},
 	{Key: ruleOefenruimte, Invaller: true, Dutch: "Een slot in de gedeelde oefenruimte boeken",
 		Routes: []string{"GET /api/rooms", "GET /api/rooms/{id}", "POST /api/rooms/{id}/bookings", "DELETE /api/rooms/{id}/bookings/{booking}"}},
+	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and
+	// parents. A lid's, and a coach's (band leader's decision, 23 Dec 2026):
+	// the coach puts only their own recordings on it and withdraws or
+	// changes only the links they made; a plain invaller makes none.
+	{Key: ruleLesbrief, Invaller: false, Coach: true, Dutch: "Een lesbrief maken: de set als link voor leerlingen, zonder account",
+		Routes: []string{"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
+			"PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", "POST /api/setlists/{id}/lesbrief/voorbeeld"}},
 	{Key: ruleBandnaam, Dutch: "De bandnaam en het logo wijzigen",
 		Routes: []string{"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo"}},
 	{Key: ruleBandagenda, Dutch: "De agenda-link van de band (band-ics) maken, delen of intrekken",
@@ -54,7 +93,7 @@ var tierRules = []tierRule{
 	{Key: ruleBeheer, Dutch: "Bandbeheer: uitnodigen, goedkeuren, rollen en instellingen van de band, geld, links naar buiten, ruimtes en verbindingen met andere bands",
 		Routes: []string{
 			"GET /api/gear", "POST /api/gear",
-			// The band's setup (PERSONAS §2.3: full musical access, no band
+			// The band's setup (PERSONAS R5: full musical access, no band
 			// management): the roles a day needs to be complete, the Podiumplan and
 			// its public links. An invaller reads them (GET) and fills in their own
 			// roles (PUT /api/planner/roles).
@@ -66,9 +105,6 @@ var tierRules = []tierRule{
 			"PUT /api/scene/events/{id}",
 			// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
 			"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
-			// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
-			"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
-			"PUT /api/setlists/{id}/lesbrief/{ref}/oefenen", "POST /api/setlists/{id}/lesbrief/voorbeeld",
 			// What the band needs from a room (needs.go): a substitute reads the list
 			// and sets only what they bring.
 			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
@@ -80,6 +116,8 @@ var tierRules = []tierRule{
 			"POST /api/approvals/{id}",
 			// Personal invites (DESIGN §6.1): who came in, and Toch weigeren within 24 hours.
 			"GET /api/personal-joins", "POST /api/personal-joins/{id}/refuse",
+			// Claiming a seat (seatclaim.go): a lid hands one person the code for one seat.
+			"POST /api/members/{id}/seat-claim",
 			"PUT /api/planner/lineup",  // the standing line-up (eventlineup.go); a date's own line-up follows MayManageEvent
 			"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
 			"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
@@ -89,6 +127,7 @@ var tierRules = []tierRule{
 			// The band page and its public version (bandpage.go). My own name on it
 			// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 			"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+			"GET /api/band/presskit", "PUT /api/band/presskit", // the press kit (presskit.go): what leaves the band for venues is a lid's call
 			// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
 			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 			// Releases (releases.go): only lids release, edit and withdraw for the band.
@@ -104,6 +143,9 @@ var tierRules = []tierRule{
 			// The pot (pot.go): an invaller only reads their own lines (store.PotView)
 			// and books room slots; money is a lid's call.
 			"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+			// Verrekenen: a lid sends the transfers and withdraws them; the receiver
+			// (an invaller too) marks their own Betaald (POST …/paid, open to both).
+			"POST /api/pot/verrekenen", "DELETE /api/pot/settlements/{id}",
 			"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
 			"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
 			"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
@@ -143,8 +185,56 @@ var lidOnly = func() []string {
 	return out
 }()
 
+// coachOnly: the routes of every rule a coach lacks (coachGate, tiers.go).
+var coachOnly = func() []string {
+	var out []string
+	for _, r := range tierRules {
+		if !r.Coach {
+			out = append(out, r.Routes...)
+		}
+	}
+	return out
+}()
+
+// coachPlus: the routes of every rule a coach has and a plain invaller
+// lacks (coachPlusGate, tiers.go): lidGate refuses them to an invaller, and
+// memberAllows lets a coach through.
+var coachPlus = func() []string {
+	var out []string
+	for _, r := range tierRules {
+		if r.Coach && !r.Invaller {
+			out = append(out, r.Routes...)
+		}
+	}
+	return out
+}()
+
+// isCoach: m is an invaller with the coach label.
+func isCoach(m store.Member) bool { return m.Coach && m.Tier == store.TierInvaller }
+
+// memberMay: tierMay for member m, with the coach label.
+func memberMay(m store.Member, key string) bool {
+	if !isCoach(m) {
+		return tierMay(m.Tier, key)
+	}
+	i := slices.IndexFunc(tierRules, func(r tierRule) bool { return r.Key == key })
+	return i >= 0 && tierRules[i].Coach
+}
+
+// memberMayList: the rule keys member m has, for /api/me "may".
+func memberMayList(m store.Member) []string {
+	out := []string{}
+	for _, r := range tierRules {
+		if memberMay(m, r.Key) {
+			out = append(out, r.Key)
+		}
+	}
+	return out
+}
+
 // tierMay: does this tier have rule key? A lid has every rule, an invaller
-// those marked Invaller, any other tier none.
+// those marked Invaller, any other tier none. For a member who may carry
+// the coach label, ask memberMay.
 func tierMay(tier, key string) bool {
 	switch tier {
 	case store.TierLid:

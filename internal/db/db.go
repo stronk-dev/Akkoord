@@ -110,7 +110,10 @@ func migrations() ([]migration, error) {
 // Migrate applies every migration newer than PRAGMA user_version, each in its
 // own transaction together with the version bump.
 func Migrate(ctx context.Context, conn *sql.DB) error {
-	return migrateTo(ctx, conn, 0)
+	if err := migrateTo(ctx, conn, 0); err != nil {
+		return err
+	}
+	return installFence(ctx, conn)
 }
 
 // MigrateTo applies the migrations newer than PRAGMA user_version up to
@@ -146,6 +149,9 @@ func migrateTo(ctx context.Context, conn *sql.DB, upto int) error {
 		return err
 	}
 	defer c.Close()
+	if err := dropFence(ctx, c); err != nil {
+		return err
+	}
 	for {
 		done, err := migrateNext(ctx, c, ms)
 		if err != nil || done {
@@ -363,6 +369,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_musician_questions.sql") {
+		// Vraag deze muzikant: a question in the musician's bell (store/musicianquestions.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'crew', 'aanhang')`, `'crew', 'aanhang', 'vraag')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_crew_seats.sql") {
 		// Crew helpers gain a second, mutually exclusive owner. Existing
 		// rows and the helper id sequence stay intact.
@@ -445,6 +459,22 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_public_photos.sql") {
+		// Photos of the night on the band page: bell-only notices (store/publicphotos.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'roles', 'invullen')`, `'roles', 'invullen', 'fotos')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_drift.sql") {
+		// Stil geworden: a bandmate quiet for six weeks, in the other lids' bell (store/drift.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'invullen', 'fotos')`, `'invullen', 'fotos', 'stil')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},
@@ -478,11 +508,35 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_personal_series.sql") {
+		// A vaste avond of a host without a band: the schedule is the account's.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"event_series", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_standalone_videos.sql") {
 		// A personal video uses the same durable processing and placement
 		// queue. The migration limits NULL to that subject and its job kinds.
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"jobs", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_conv_attachments.sql") {
+		// A voice message and a file sent in a conversation (J08).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"media", `CHECK (kind IN ('', 'photo', 'video'))`, `CHECK (kind IN ('', 'photo', 'video', 'voice', 'file'))`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_band_moves.sql") {
+		// A band fenced for a move to another server (DESIGN §9f, store/moves.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"workspaces", `'admin', 'plan', 'rustend', 'opheffen')`, `'admin', 'plan', 'rustend', 'opheffen', 'move')`},
 		}); err != nil {
 			return err
 		}
@@ -499,6 +553,9 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 	}
 	if strings.HasSuffix(name, "_accounts.sql") {
 		return backfillSlugs(ctx, tx)
+	}
+	if strings.HasSuffix(name, "_song_tags.sql") {
+		return backfillSongFacts(ctx, tx)
 	}
 	return nil
 }

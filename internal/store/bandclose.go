@@ -366,6 +366,18 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 			WHERE w.id = ? AND c.wipe_at IS NOT NULL AND c.wipe_at <= ?`, ws, s.clock()).Scan(&w.Name); err != nil {
 			return ErrNotFound
 		}
+		if err := s.wipeBandTx(ctx, tx, ws, &w); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, Actor{Name: "Akkoord"}, "band_closed", fmt.Sprintf("%s (band %d)", w.Name, ws), "alle leden waren akkoord; na 30 dagen gewist")
+	})
+	return w, err
+}
+
+// wipeBandTx deletes band ws and everything of it in tx (WipeBand, and a
+// band that moved away or a received copy that was declined, moves.go).
+func (s *Store) wipeBandTx(ctx context.Context, tx *sql.Tx, ws int64, w *Wiped) error {
+	{
 		rows, err := tx.QueryContext(ctx, `SELECT id, coalesce(account_id, 0) FROM members WHERE workspace_id = ?`, ws)
 		if err != nil {
 			return err
@@ -384,6 +396,16 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 		}
 		if err := detachOwnTx(ctx, tx, ws, 0); err != nil {
 			return err
+		}
+		// Every member's own notes go to them before the songs go (E93).
+		for id := range w.Members {
+			if _, err := s.leaveOwnNotesTx(ctx, tx, id); err != nil {
+				return err
+			}
+			// The membership goes: nothing to put them back on (and its id may be reused).
+			if _, err := tx.ExecContext(ctx, `UPDATE own_notes_left SET member_id = 0 WHERE member_id = ?`, id); err != nil {
+				return err
+			}
 		}
 		if w.Media, err = deleteMediaTx(ctx, tx, `workspace_id=?`, ws); err != nil {
 			return err
@@ -410,7 +432,6 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 				return err
 			}
 		}
-		return s.logTx(ctx, tx, Actor{Name: "Akkoord"}, "band_closed", fmt.Sprintf("%s (band %d)", w.Name, ws), "alle leden waren akkoord; na 30 dagen gewist")
-	})
-	return w, err
+	}
+	return nil
 }

@@ -7,9 +7,13 @@
 //   - ⋯ holds the secondary actions as a bottom sheet;
 //   - a take of a song offers "Op mijn werklijst": the song lands on the
 //     member's werklijst (step 6 back to step 3);
+//   - the rest of the hidden top bar is in ⋯ (P0-22): Meldingen with its count,
+//     the band (switch, join, start) and search, on every song, set, session
+//     and take page; ⋯ shows the unread count;
 //   - at 1440 the top bar stays and nothing changes.
 // usage: node test/e2e/objectpage.mjs <base> <newDemoband> <bin> <db>
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { seedDemo } from './demo-band.mjs';
 
@@ -89,10 +93,61 @@ try {
   check(take, 'setup: a published take of Zomerregen', list.length);
   for (const w of (await call(A, 'GET', '/api/practice')).j.work.filter(w => w.song === demo.song)) await call(A, 'DELETE', `/api/practice/work/${w.id}`);
   const results = {};
+  // ---- P0-22: bell, band and search in the object header's ⋯ on a phone ----
+  {
+    // A new member mentions Sanne: one unread notice on her bell.
+    const me = (await call(A, 'GET', '/api/me')).j;
+    const link = execFileSync(BIN, ['invite', '-direct', '-workspace-id', String(me.workspace.id), '-base-url', BASE, '-data', DB], { encoding: 'utf8' }).trim();
+    const M = await page(BASE);
+    await M.join(link, 'Mila');
+    check((await call(M, 'POST', `/api/convs/${demo.channel}/messages`, { text: '@Sanne zet jij de set klaar?' })).status < 300, 'shell: Mila mentions Sanne');
+    await M.closeTab();
+    await A.size(390, 844);
+    const pages = [['song', `/liedjes/${demo.song}`, `return !!document.querySelector('#vSongs.active.has-song .objhead')`],
+      ['set', `/setlijsten/${demo.set}`, `return !!document.querySelector('.view.active .objhead .objtitle')?.textContent.trim()`],
+      ['session', `/opnames/sessie/${demo.night}?deel=opnames`, `return !!document.querySelector('#vRec.active .objhead')`],
+      ['take', `/opnames/${take.id}`, `return /Zomerregen/.test(document.querySelector('#vRec.active .objhead .objtitle')?.textContent)`]];
+    for (const [kind, path, ready] of pages) {
+      await A.go(path);
+      check(await A.until(ready, 9000), `390: ${kind}: the object header shows`);
+      const head = await A.until(`const top=document.querySelector('header.top'),m=document.querySelector('.view.active .objhead .objmore'),b=m?.querySelector('.objnb');
+        const n=document.querySelector('#noticeBtn .nb')?.textContent;
+        return getComputedStyle(top).display==='none'&&!!b&&b.checkVisibility()&&!!n&&b.textContent===n&&{n,label:m.getAttribute('aria-label')}`, 9000);
+      check(head && /nieuw/.test(head.label), `390: ${kind}: ⋯ carries the unread count while the top bar is hidden`, head || await A.ev(`return {nb:document.querySelector('#noticeBtn .nb')?.textContent,more:document.querySelector('.view.active .objhead .objmore')?.outerHTML.slice(-160)}`));
+      await A.click('.view.active .objhead .objmore');
+      const sh = await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');if(!m)return false;const it=a=>{const b=m.querySelector('[data-a='+a+']');return b&&{label:b.querySelector('.mi-l').firstChild.textContent.trim(),badge:b.querySelector('.mi-b')?.textContent||'',sub:b.getAttribute('aria-haspopup')==='menu',seen:b.getBoundingClientRect().height>=40}};
+        return {bell:it('objectNotices'),band:it('objectBand'),search:it('objectSearch')}`);
+      check(sh && sh.bell?.label === 'Meldingen' && sh.bell.badge === head?.n && sh.bell.seen, `390: ${kind}: ⋯ has Meldingen with the count`, sh);
+      check(sh && sh.band?.label === me.workspace.name && sh.band.sub && sh.band.seen, `390: ${kind}: ⋯ has the band, opening its menu`, sh);
+      check(sh && sh.search?.label === 'Zoeken' && sh.search.seen, `390: ${kind}: ⋯ has Zoeken`, sh);
+      if (kind === 'song') await shot(A, 'shell-sheet-390');
+      if (kind === 'song' || kind === 'set') {
+        // The band row opens the band chip's menu in the same sheet.
+        await A.click('.pop.sheet [data-a=objectBand]');
+        const bm = await A.until(`const m=[...document.querySelectorAll('.pop[role=menu]')].at(-1);return !!m&&!!m.querySelector('[aria-current=true]')&&/Agenda van al je bands/.test(m.textContent)&&m.textContent`);
+        check(bm && bm.includes(me.workspace.name), `390: ${kind}: the band row lists the band (current marked) and the shared agenda`, bm);
+        if (kind === 'song') await shot(A, 'shell-band-390');
+        // Escape the band menu, then the sheet under it (one level at a time, as a person would).
+        await A.until(`const m=[...document.querySelectorAll('.pop[role=menu]')].at(-1);if(!m)return true;m.querySelector('[role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return false`, 5000);
+        await A.until(`return !document.querySelector('.pop[role=menu]')`);
+        // Meldingen opens the notices, with Mila's mention.
+        await A.click('.view.active .objhead .objmore');
+        await A.until(`return !!document.querySelector('.pop.sheet [data-a=objectNotices]')`);
+        await A.click('.pop.sheet [data-a=objectNotices]');
+        check(await A.until(`const i=document.getElementById('insp');return !i.hidden&&i.checkVisibility()&&[...document.querySelectorAll('#inspB .ntl li')].some(li=>li.textContent.includes('noemde je'))`, 9000), `390: ${kind}: Meldingen opens the notices with the mention`, await A.ev(`return document.getElementById('inspB')?.textContent.slice(0,200)`));
+        if (kind === 'song') await shot(A, 'shell-notices-390');
+        await A.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+        await A.until(`return document.getElementById('insp').hidden`);
+      } else {
+        await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+        await A.until(`return !document.querySelector('.pop.sheet')`);
+      }
+    }
+  }
   for (const [w, h] of [[390, 844], [360, 740]]) {
     await A.size(w, h);
     // ---- the session: header, player first, one back, ⋯ sheet, collapse on scroll ----
-    await A.go(`/opnames/sessie/${demo.night}`);
+    await A.go(`/opnames/sessie/${demo.night}?deel=opnames`); // I09: a plain night link lands on the evening; ?deel=opnames is its recordings page
     check(await A.until(`return !!document.querySelector('#vRec.active #rnRec:not([hidden]) #rCanvas')`, 9000), `${w}: the session page opens with its recording`);
     await settle(A);
     const s = results[`session-${w}`] = await measure(A);
@@ -113,7 +168,7 @@ try {
     check(await A.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)?!!document.querySelector('#vAfspraak.active'):/\\/(opnames|agenda\\/geweest)$/.test(location.pathname)&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to the evening's page (or Geweest with the top bar again)`, await A.ev(`return [location.pathname+location.search,getComputedStyle(document.querySelector('header.top')).display]`));
 
     // ---- a take: header, player, Op mijn werklijst, back to where you came from ----
-    await A.go(`/opnames/sessie/${demo.night}`);
+    await A.go(`/opnames/sessie/${demo.night}?deel=opnames`); // I09: a plain night link lands on the evening; ?deel=opnames is its recordings page
     await A.until(`return !!document.querySelector('#vRec.active .objhead')`);
     await A.ev(`history.pushState(null,'','/opnames/${take.id}');dispatchEvent(new PopStateEvent('popstate'))`);
     check(await A.until(`return !!document.querySelector('#vRec.active #rnRec:not([hidden]) #rCanvas')&&/Zomerregen/.test(document.querySelector('.view.active .objtitle')?.textContent)`, 9000), `${w}: the take opens with its player`);
@@ -167,7 +222,7 @@ try {
     await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
     const sh = await sheet(A, ['Afdrukken', 'Op mijn werklijst', 'Bronnen', 'Op setlijst', 'Versies en geschiedenis', 'Tekst importeren', 'Zoeken']);
-    check(await A.ev(`return document.querySelector('#vSongs .objmore')?.getAttribute('aria-label')==='Meer'`) &&
+    check(await A.ev(`return /^Meer( · |$)/.test(document.querySelector('#vSongs .objmore')?.getAttribute('aria-label'))`) &&
       sh && sh.labels.includes('Link naar dit liedje'), `${w}: Meer provides the song link`,sh);
     check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Alle liedacties|Aanvullen|Kanttekening)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
     await A.click('.view.active .objhead .objmore');
@@ -194,13 +249,14 @@ try {
     // U93: Liedjes on a phone: search and + on one row, Filter holds the two extra filters,
     // and a row's status word opens the status sheet.
     const head = await A.ev(`const f=document.getElementById('sFind').getBoundingClientRect(),a=document.getElementById('sAdd').getBoundingClientRect();
-      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter .sfmore')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
+      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter [data-ff]')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
     check(head.sameRow && head.add === '44x44' && head.right <= w, `${w}: Liedjes: search and + share one row`, head);
-    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filter`, head);
-    await A.click('#sFilter .sfmore');
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Lang niet gespeeld/.test(m.textContent)&&/Zonder bronnen/.test(m.textContent)`), `${w}: Liedjes: Filter opens a sheet with the two filters`);
-    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    await A.until(`return !document.querySelector('.pop.sheet')`);
+    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filters`, head);
+    // E87: Filters opens the repertoire filter panel in the list; on a phone it holds the two filters too.
+    await A.click('#sFilter [data-ff]');
+    check(await A.until(`const m=document.getElementById('sfPanel');return !!m&&!m.hidden&&/Lang niet gespeeld/.test(m.querySelector('.sfPlayed')?.innerText||'')&&/Zonder bronnen/.test(m.querySelector('.sfPlayed')?.innerText||'')`), `${w}: Liedjes: Filters opens the panel with the two filters`);
+    await A.click('#sfPanel [data-fa=close]');
+    await A.until(`return document.getElementById('sfPanel').hidden`);
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').scrollIntoView({block:'center'})`);
     // The status word's hit area reaches 44 px: a point 7 px below it still lands on it.
     const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),r=s.getBoundingClientRect();
@@ -224,13 +280,11 @@ try {
     if (w === 390) await shot(A, 'grepen-390');
     await A.click('#vGrepen .objhead .objback');
     check(await A.until(`return /\\/oefenen\\/?$/.test(location.pathname)`), `${w}: Grepen: back returns to Oefenen`, await A.ev('return location.pathname+" "+history.length+" "+JSON.stringify(history.state)'));
-    // U93: Scene on a phone: the intro behind ⓘ, the links under ⋯, Regio and the map under Filter.
+    // U93: Scene on a phone: the links under ⋯, Regio and the map under Filter; the explanation is Hoe werkt dit? (F24).
     await A.go('/scene/agenda');
-    check(await A.until(`return !!document.getElementById('scInfoBtn')?.checkVisibility()`, 9000), `${w}: Scene: ⓘ in the header`);
+    check(await A.until(`return !!document.getElementById('scMore')?.checkVisibility()&&!document.getElementById('scInfoBtn')`, 9000), `${w}: Scene: ⋯ in the header, no ⓘ of its own`);
     const sc = await A.ev(`const v=id=>!!document.getElementById(id)?.checkVisibility();return {intro:v('scIntro'),links:v('scLinks'),more:v('scMore'),filt:v('scFilt'),seg:!!document.querySelector('#scViews .rmtools')?.checkVisibility(),rows:new Set([...document.querySelectorAll('#scAgenda [data-sk]')].map(b=>Math.round(b.getBoundingClientRect().top))).size,list:Math.round(document.getElementById('scViews').getBoundingClientRect().top)}`);
     check(!sc.intro && !sc.links && sc.more && sc.filt && !sc.seg && (w < 390 || sc.rows === 1), `${w}: Scene: tabs and one filter row before the list`, sc);
-    await A.click('#scInfoBtn');
-    check(await A.until(`return document.getElementById('scIntro').checkVisibility()`), `${w}: Scene: ⓘ shows the intro`);
     await A.click('#scMore');
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Mijn agenda/.test(m.textContent)&&/Openbare uitagenda/.test(m.textContent)`), `${w}: Scene: ⋯ holds Mijn agenda and the public agenda`);
     await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
@@ -261,7 +315,7 @@ try {
     await A.click(wb);
     check(await A.until(`return (await (await fetch('/api/practice')).json()).work.some(x=>x.song===${demo.song})`), '1440: Werklijst in the takes pane puts the song on my werklijst');
   }
-  await A.go(`/opnames/sessie/${demo.night}`);
+  await A.go(`/opnames/sessie/${demo.night}?deel=opnames`); // I09: a plain night link lands on the evening; ?deel=opnames is its recordings page
   check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and its back link');
   results['session-1440'] = await measure(A);
   await shot(A, 'session-1440');

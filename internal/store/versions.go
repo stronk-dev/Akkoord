@@ -133,8 +133,8 @@ func ensureVersions(ctx context.Context, tx *sql.Tx, song int64, name string) (b
 	if name == "" {
 		name = FirstVersionName
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO songs(workspace_id, title, artist, key, capo, voicing_sheet_id, head_revision_id, created_at, updated_at, status, version_of, version_name)
-		SELECT workspace_id, title, artist, key, capo, voicing_sheet_id, head_revision_id, created_at, updated_at, status, id, ? FROM songs WHERE id = ?`, name, song)
+	res, err := tx.ExecContext(ctx, `INSERT INTO songs(workspace_id, title, artist, key, capo, tempo, duration, voicing_sheet_id, head_revision_id, created_at, updated_at, status, version_of, version_name)
+		SELECT workspace_id, title, artist, key, capo, tempo, duration, voicing_sheet_id, head_revision_id, created_at, updated_at, status, id, ? FROM songs WHERE id = ?`, name, song)
 	if err != nil {
 		return 0, false, err
 	}
@@ -673,6 +673,11 @@ func mergeTx(ctx context.Context, tx *sql.Tx, ws, into, from, author int64, into
 	// The old root becomes an arrangement, keeping its exception history
 	// and scoped substitutions before setlist rewrites check membership.
 	if _, err := tx.ExecContext(ctx, `UPDATE song_role_revisions SET song_id=?,version_id=? WHERE song_id=? AND workspace_id=?`, into, from, from, ws); err != nil {
+		return c, 0, err
+	}
+	// The band's labels of the old song join the song it now belongs to (E87);
+	// the old row keeps its own, for an undo.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO song_tags(song_id, fold, tag, created_at) SELECT ?, fold, tag, created_at FROM song_tags WHERE song_id = ? ON CONFLICT DO NOTHING`, into, from); err != nil {
 		return c, 0, err
 	}
 	rec := mergeRecord{}

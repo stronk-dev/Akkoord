@@ -110,7 +110,7 @@ func TestEventStateMachine(t *testing.T) {
 	a.do("POST", "/api/planner/events", map[string]any{"day": "2027-03-20", "part": "avond", "kind": "optreden", "state": "optie"}, &o)
 	var vs store.Event
 	a.do("POST", "/api/planner/events", map[string]any{"day": "2027-03-21", "part": "avond", "kind": "optreden", "state": "voorstel"}, &vs)
-	cal := ics("De Wolven", "h", mustEvents(t, st, ws), time.Now())
+	cal := ics("De Wolven", "h", mustEvents(t, st, ws), nil)
 	if strings.Contains(cal, "event-"+itoa(vs.ID)+"@") || !strings.Contains(cal, "STATUS:TENTATIVE") || !strings.Contains(cal, "STATUS:CANCELLED") || !strings.Contains(cal, "Optreden (avond) (optie)") {
 		t.Fatalf("ics:\n%s", cal)
 	}
@@ -394,6 +394,7 @@ func TestOpenAgendaAcrossBands(t *testing.T) {
 	b, _ := st.CreateWorkspace(ctx, "Koperkapel")
 	wa, wb := slugOf(t, st, a), slugOf(t, st, b)
 	alice := joined(t, ts, st, a, "Anna")
+	joined(t, ts, st, a, "Cas") // two lids: a band's only lid is not asked (E95)
 	ben := joined(t, ts, st, b, "Ben")
 	if code := joinWith(t, alice, st, b, "Anna"); code != 200 {
 		t.Fatalf("join: %d", code)
@@ -461,5 +462,5 @@ func TestOpenAgendaAcrossBands(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(alice, afternoon)
-	expect(ben, other, edge)
+	expect(ben) // Ben is now his band's only lid: he is the band, nobody asks him (E95)
 }

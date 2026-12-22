@@ -249,8 +249,8 @@ func TestOpsNoBackup(t *testing.T) {
 	}
 }
 
-// One backup truth: a fresh stamp passes the hand-over check and Overzicht
-// alike; a stale one fails both.
+// One backup truth: a fresh stamp with a confirmed recovery sheet passes
+// the hand-over check and Overzicht alike; a stale one fails both.
 func TestBackupTruthShared(t *testing.T) {
 	stamp := filepath.Join(t.TempDir(), "stamp")
 	var srv *server
@@ -270,6 +270,17 @@ func TestBackupTruthShared(t *testing.T) {
 	if err := os.WriteFile(stamp, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Fresh, but the recovery sheet is not confirmed: not yet (E20).
+	if ok, need := check(); ok || need != "sheet" {
+		t.Fatal("a fresh stamp without the recovery sheet:", ok, need)
+	}
+	k, err := srv.backupKey(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.st.RecoveryConfirm(ctx, store.CLI, k.ID()); err != nil {
+		t.Fatal(err)
+	}
 	if ok, need := check(); !ok || need != "" {
 		t.Fatal("a fresh stamp:", ok, need)
 	}
@@ -277,5 +288,48 @@ func TestBackupTruthShared(t *testing.T) {
 	os.Chtimes(stamp, old, old)
 	if ok, need := check(); ok || need != "stale" {
 		t.Fatal("a stale stamp:", ok, need)
+	}
+}
+
+// A backup runs but nobody kept the recovery sheet (E20): after a day every
+// admin hears of it once, with the way to the sheet; confirming the sheet
+// resolves it.
+func TestOpsRecoverySheet(t *testing.T) {
+	stamp := filepath.Join(t.TempDir(), "stamp")
+	os.WriteFile(stamp, nil, 0o600)
+	var srv *server
+	ts, st := setupWith(t, WithBackupStamp(stamp), func(s *server) { srv = s })
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	noor := joined(t, ts, st, ws, "Noor")
+	makeAdmin(t, st, noor)
+	clock := time.Now()
+	srv.opsMu.Lock()
+	srv.st.Now = func() time.Time { return clock }
+	srv.opsDisks = func(context.Context) []string { return nil }
+	srv.opsMu.Unlock()
+	srv.opsSweep(ctx)
+	if n := unreadOps(opsNotices(t, noor), "backup_sheet"); n != 0 {
+		t.Fatal("the sheet notice comes at once:", n)
+	}
+	clock = clock.Add(backupNoneNotice)
+	os.Chtimes(stamp, clock, clock)
+	srv.opsSweep(ctx)
+	srv.opsSweep(ctx)
+	ns := opsNotices(t, noor)
+	if unreadOps(ns, "backup_sheet") != 1 {
+		t.Fatal("sheet notices:", ns)
+	}
+	for _, n := range ns {
+		if n.What == "backup_sheet" && (n.Alert.Body != "Bewaar het herstelblad: zonder de sleutels gaat geen back-up open" || n.Alert.Path != "/beheer?tab=bewaken&focus=admBackup&row=recovery") {
+			t.Fatalf("sheet notice: %+v", n.Alert)
+		}
+	}
+	var sheet struct{ Check string }
+	want(t, noor.do("GET", "/api/admin/backups/recovery", nil, &sheet), 200)
+	want(t, noor.do("POST", "/api/admin/backups/recovery", map[string]any{"check": sheet.Check}, nil), 200)
+	srv.opsSweep(ctx)
+	if n := unreadOps(opsNotices(t, noor), "backup_sheet"); n != 0 {
+		t.Fatal("a confirmed sheet does not resolve the notice:", n)
 	}
 }

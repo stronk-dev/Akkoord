@@ -29,7 +29,7 @@ mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 | `internal/procworker` | A machine's processing lane: Partijen, waveform, listening copy, renders, alignment (DESIGN §9). |
 | `internal/mediaproc` | The ffmpeg recipes for derived files, shared by the app and machines. |
 | `internal/vaultlink`, `vaultdisk`, `vaultcodec`, `vaulttest` | The objects and catalogue lanes of the machine link, the immutable object store on a machine, the authenticated seekable format; test credentials. |
-| `internal/dbbackup`, `sealed`, `sqlitetmp` | Sealed database backups on a machine; secrets encrypted at rest; SQLite temp files on the data disk. |
+| `internal/dbbackup`, `sealed`, `sqlitetmp` | Sealed backups (database snapshots and files) for a folder or a machine; secrets encrypted at rest; SQLite temp files on the data disk. |
 | `internal/mail`, `netcheck` | The one SMTP relay (DESIGN §10.15); plain-words reasons for failed outbound requests. |
 | `internal/stemload` | Load sampling and weekly profile that decide when a Partijen machine may run. |
 | `internal/catalogue`, `catalog` | The catalogue index of public recording identifiers and chord sequences ([CATALOGUE](CATALOGUE.md)); the optional index of separately licensed LMD chord data (chord search). |

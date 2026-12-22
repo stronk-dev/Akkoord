@@ -564,7 +564,7 @@ export async function recorderAction(a: string, meta: Meta, b: HTMLElement) {
   if (a === 'start') return start(meta);
   if (a==='recstop' && live && mine(live.p)){
     const l=live;
-    return arm(b,'Echt stoppen?',()=>{if(live===l)stop(l)});
+    return arm(b,uiText('uiBeheer.echtStoppen'),()=>{if(live===l)stop(l)});
   }
   if(a==='recmark' && live && mine(live.p) && !live.stopping){
     const l=live,d=l.p.d;

@@ -1,1 +1,55 @@
-{}
+{
+  "Liedjes": {
+    "web/src/app/aanvullen.ts": 2,
+    "web/src/app/bronnen.ts": 1,
+    "web/src/app/bulkimport.ts": 2,
+    "web/src/app/changeproposal.ts": 1,
+    "web/src/app/editor.ts": 1,
+    "web/src/app/grepen.ts": 3,
+    "web/src/app/import.ts": 2,
+    "web/src/app/kantbar.ts": 1,
+    "web/src/app/performance.ts": 2,
+    "web/src/app/sheetdrag.ts": 1,
+    "web/src/app/songs.ts": 5,
+    "web/src/app/tabedit.ts": 1
+  },
+  "Beheer": {
+    "web/src/app/adminlifecycle.ts": 1,
+    "web/src/app/beheer.ts": 12
+  },
+  "Agenda": {
+    "web/src/app/availabilityrange.ts": 1,
+    "web/src/app/avond.ts": 1,
+    "web/src/app/lineup.ts": 2,
+    "web/src/app/rehearsallog.ts": 1,
+    "web/src/app/repetitie.ts": 1
+  },
+  "Band": {
+    "web/src/app/band.ts": 1,
+    "web/src/app/bandpage.ts": 1,
+    "web/src/app/bandplan.ts": 2,
+    "web/src/app/crew.ts": 3,
+    "web/src/app/pot.ts": 3
+  },
+  "Overleg": {
+    "web/src/app/convcards.ts": 1,
+    "web/src/app/overleg.ts": 1,
+    "web/src/app/pleinen.ts": 1,
+    "web/src/app/talkview.ts": 1
+  },
+  "Opnames": {
+    "web/src/app/knip.ts": 1,
+    "web/src/app/recstudio.ts": 1,
+    "web/src/app/spotify.ts": 1,
+    "web/src/app/videos.ts": 2
+  },
+  "Shell": {
+    "web/src/app/links.ts": 2,
+    "web/src/app/picker.ts": 1,
+    "web/src/app/report.ts": 1,
+    "web/src/app/zip.ts": 2
+  },
+  "Scene": {
+    "web/src/app/prikbord.ts": 2
+  }
+}

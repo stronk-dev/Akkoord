@@ -21,10 +21,11 @@ test('the mobile setlist tab never displaces the desktop Agenda or follows anoth
   assert.equal(tabPath(lid, 'agenda', 'sets', false), undefined);
   for (const phone of [false, true]) {
     assert.equal(tabPath(lid, 'agenda', 'maand', phone), '/planner');
+    assert.equal(tabPath(lid, 'agenda', 'week', phone), '/planner/week');
     assert.equal(tabPath(lid, 'agenda', 'geweest', phone), '/agenda/geweest');
     assert.equal(tabPath(lid, 'agenda', 'komend', phone), undefined);
     for (const tier of ['aanhang', 'geen', 'oud-lid', 'wacht'] as const) {
-      for (const tab of ['maand', 'geweest', 'sets']) assert.equal(tabPath({...lid,tier}, 'agenda', tab, phone), undefined);
+      for (const tab of ['week', 'maand', 'geweest', 'sets']) assert.equal(tabPath({...lid,tier}, 'agenda', tab, phone), undefined);
     }
   }
 });
@@ -39,7 +40,7 @@ test('lost access and non-navigation data do not reopen from the rail', () => {
   assert.equal(tabPath(lid,'opnames','whole',true), '/opnames?scope=whole');
   assert.equal(tabPath(lid,'oefenen','wissels',false), '/oefenen?tab=wissels');
   assert.equal(tabPath(invaller,'band','spullen',false), undefined);
-  assert.equal(tabPath(invaller,'band','pot',false), '/band/pot');
+  assert.equal(tabPath(invaller,'band','pot',false), '/band/geld');
   assert.equal(tabPath({...lid,tier:'geen'},'ik','muzikantkaart',true), undefined);
   assert.equal(tabPath(lid,'beheer','inrichten.video',false), undefined);
   const admin={...lid,admin:true};

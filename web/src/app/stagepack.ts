@@ -179,8 +179,9 @@ function initStageMenu() {
     showStageBar();
     if (open) tools.scrollTop = 0;
   });
+  // A button in the sheet acts first (Samen opens its menu at the button), then the sheet closes.
   tools.addEventListener('click', e => {
-    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) closeStageMenu();
+    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) setTimeout(closeStageMenu);
   }, true);
   $('stageLight').onclick = () => setSetting('stageLight', lights[(lights.indexOf(lightMode()) + 1) % lights.length]);
   for (const l of lights) {
@@ -250,6 +251,13 @@ export function clockEnter(i: number) {
   at = i; entered = Date.now(); drawClock();
 }
 export const clockAnchor=()=>plan?anchor:undefined;
+/** The set changed on stage (E90): the same clock (start and current entry) over the new running order. */
+export function clockReplan(entries: PlanIn[]) {
+  if (!plan) return;
+  const p = mkPlan(entries);
+  if (!p.items.length || p.items.length !== entries.length) { clockStop(); return }
+  plan = p; drawClock();
+}
 export function clockStop() { clearInterval(timer); timer = 0; plan = null; const el = document.getElementById('stageClock'); if (el) el.hidden = true }
 export function drawClock() {
   const el = document.getElementById('stageClock');

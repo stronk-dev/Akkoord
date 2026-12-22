@@ -32,6 +32,10 @@ try {
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: songs.map(song => ({ song })) })).j;
   await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id });
   for (const [i, song] of songs.slice(0, 2).entries()) await call(S, 'PUT', `/api/ink/${song}/${sid}`, { base: 0, strokes: [stroke('s' + i)] });
+  // Her own notes (E85): a private stroke and an own kanttekening on Zomerstorm, seen by her alone.
+  const zrev = (await call(S, 'GET', `/api/songs/${songs[2]}`)).j.rev;
+  check((await call(S, 'PUT', `/api/ink/${songs[2]}/private`, { base: 0, strokes: [stroke('sanne-priv')] })).status === 200
+    && (await call(S, 'POST', `/api/margin/${songs[2]}`, { rev_id: zrev, from: 3, to: 3, whole: true, text: 'tel vier na de break' })).status === 200, 'setup: Sanne\'s private pen and own note');
 
   // A shared upload can go in the farewell folder. A private one stays with its owner.
   const source = await uploadRound(S, 'Repetitie');
@@ -54,6 +58,33 @@ try {
   }
   check(await N.until(`return document.getElementById('agCurrent')?.textContent.includes('Een maand van tevoren')`), 'afspraken: accepted by the lids, version 1 applies');
 
+  // ---- a row's menu survives a late panel above it ----
+  // Leden's panels above the rows (Wacht op jullie, the line-up, the crew)
+  // load after the rows. When one grows while a row's menu is open, Chrome
+  // keeps the row in place by scrolling the view (scroll anchoring): the
+  // person did not scroll, so the menu stays. A scroll of their own still
+  // closes it.
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('#bLeden [data-mid="${sid}"]')`);
+  const frames = `await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`;
+  const rowMenu = `const e=document.querySelector('#bLeden [data-mid="${sid}"]');e.scrollIntoView({block:'center',behavior:'instant'});${frames};
+    const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}));${frames};
+    return {top:Math.round(r.top),scroll:document.getElementById('vBand').scrollTop,menu:!!document.querySelector('.pop.ctx')}`;
+  const opened = await A.ev(rowMenu);
+  check(opened.menu && opened.scroll > 0, 'late panel: the row menu opens on a scrolled Leden', opened);
+  const grown = await A.ev(`const box=document.getElementById('lnExtras'),v=document.getElementById('vBand'),before=v.scrollTop;
+    const row0=document.querySelector('#bLeden [data-mid="${sid}"]'),log=[],at0=row0.getBoundingClientRect().top;
+    const seen=e=>log.push([e.target.id||e.target.nodeName,row0.getBoundingClientRect().top,!!document.querySelector('.pop.ctx')]);addEventListener('scroll',seen,true);
+    box.hidden=false;const d=document.createElement('div');d.id='lateGrow';d.style.height='240px';box.append(d);${frames};${frames};removeEventListener('scroll',seen,true);
+    const row=document.querySelector('#bLeden [data-mid="${sid}"]');
+    return {anchored:v.scrollTop-before,at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
+  check(grown.menu && grown.anchored > 0, 'late panel: a panel growing above the row keeps its menu open', grown);
+  await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.getElementById('lateGrow')?.remove();${frames}`);
+  check(await A.ev(`return !document.querySelector('.pop.ctx')`), 'late panel: Escape closes the row menu');
+  await A.ev(rowMenu);
+  const scrolled = await A.ev(`document.getElementById('vBand').scrollBy(0,120);${frames};${frames};return !!document.querySelector('.pop.ctx')`);
+  check(!scrolled, 'late panel: the person scrolling still closes the row menu');
+
   // ---- a member leaves: Anna starts it from Sanne's row in Leden ----
   await A.go('/band/leden');
   await A.until(`return !!document.querySelector('#bLeden [data-mid="${sid}"]')`);
@@ -62,7 +93,7 @@ try {
   check(!!item, 'leave: a lid has "Sanne vertrekt…" on her row', item);
   await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.includes('Sanne vertrekt')).click()`);
   check(await A.until(`return document.getElementById('depPanel')&&document.getElementById('inspT').textContent.includes('Sanne vertrekt')`), 'leave: the Vertrek opens for the lid');
-  check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
+  check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.getAttribute('aria-disabled')==='true')&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
   check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
 
   check(await A.ev(`return document.querySelector('#depPanel [data-dep=finish]')?.textContent==='Vertrek voltooien'`), 'a departure has its own completion action');
@@ -83,10 +114,15 @@ try {
   check(dep.part === 'drums' && dep.items?.find(i => i.song === songs[1])?.choice === 'take', 'leave: part and choice saved', dep);
   const tk = await S.ev(`const h=document.getElementById('depTake').getAttribute('href');const r=await fetch(h);return {cd:r.headers.get('Content-Disposition'),t:await r.text()}`);
   check(/attachment/.test(tk.cd) && tk.t.includes('Nachtbus') && !tk.t.includes('Havenlicht') && !tk.t.includes('la la'), 'leave: the takeaway has the taken song, no text', tk);
+  check(tk.t.includes('tel vier na de break') && tk.t.includes('sanne-priv') && /"section": "Couplet"/.test(tk.t), 'E85: her own note and private pen are in her download, with the section, no line', tk.t);
+  check(await S.ev(`const p=document.getElementById('depOwnNotes');return !!p&&p.offsetWidth>0&&/download/.test(p.textContent)`), 'E85: the Vertrek says her own notes always go into her download');
+  check(await A.ev(`return !document.getElementById('depOwnNotes')`), 'E85: the lid\'s Vertrek panel does not mention them');
   await armClick(S, '#depPanel [data-dep=finish]');
   check(await S.until(`return document.getElementById('vBye')?.classList.contains('active')&&document.getElementById('byeTitle')?.textContent.includes('Oud-lid')`, 12000), 'oud-lid: lands on the farewell page',
     await S.ev(`return [document.querySelector('.view.active')?.id, document.body.dataset.tier]`));
   check(await tierOf(S) === 'oud-lid', 'oud-lid: the tier');
+  const kept = await S.ev(`return await (await fetch('/api/afscheid/takeaway')).text()`);
+  check(kept.includes('tel vier na de break') && kept.includes('sanne-priv'), 'E85: after leaving, her download still has her own notes', kept.slice(0, 400));
   check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`)) === '["vandaag","overleg","scene","ik"]', 'oud-lid: Vandaag, Overleg, Scene (her home) and Ik in the rail');
   for (const p of ['/api/songs', `/api/songs/${songs[0]}`, '/api/members', '/api/convs', '/api/recordings', '/api/planner']) {
     const r = await call(S, 'GET', p);
@@ -107,6 +143,14 @@ try {
   check(await S.until(`return !!document.querySelector('#ikOverview [data-farewell][href$="/afscheid"]')`), 'Ik shows the open farewell folder');
   await S.click('#ikOverview [data-farewell]');
   check(await S.until(`${path}==='/afscheid'&&!!document.querySelector('#byeMap [data-rec="${source.id}"]')`), 'the folder opens with my recording');
+  // The folder is the former member's page only: a lid opening an old /afscheid link lands on Vandaag.
+  await A.go('/afscheid');
+  check(await A.until(`${path}==='/vandaag'&&document.getElementById('vToday').classList.contains('active')&&!document.getElementById('vBye').classList.contains('active')`), 'lid: /afscheid lands on Vandaag', await A.ev(path));
+  // Overleg's composers and topic page are a band's: the oud-lid lands on their Inbox.
+  for (const to of ['/overleg/nieuw', '/overleg/ruimte/nieuw', '/overleg/onderwerpen']) {
+    await S.go(to);
+    check(await S.until(`${path}==='/overleg/inbox'&&!!document.querySelector('#vTalk.active #talkIndex')&&!document.querySelector('#vTalk #tNew,#vTalk #tNewSp,#vTalk #bTalk')`), `oud-lid: ${to} lands on the Inbox`, await S.ev(path));
+  }
   // The kept part is a labelled band layer; the taken one left.
   const ink0 = (await call(A, 'GET', `/api/ink/${songs[0]}`)).j, ink1 = (await call(A, 'GET', `/api/ink/${songs[1]}`)).j;
   check(ink0.length === 1 && ink0[0].layer === sid && ink0[0].part === 'Partij van Sanne (drums)', 'leave: the kept part is a band layer', ink0);

@@ -85,6 +85,23 @@ try {
   check(await Kp.ev(`const li=document.querySelector('#wbwPeople li[data-m="${sanne}"]');return li.classList.contains('gives')&&!!li.querySelector('.wbwbarl i')&&!li.querySelector('.wbwbarr i')`), 'Kees: the bar for Sanne points to "jij geeft"');
   check((await Kp.text('#wbwTotal')).includes('Je geeft in totaal nog € 16,00'), 'Kees: the overall total');
   check(await Kp.ev(`return !!document.querySelector('#wbwList a[href="/scene/${ev.id}"]')&&!document.querySelector('#wbwList a[href*="/repetitie/"]')`),'cross-band costs retain their Scene link');
+  // E53: Kees owes Sanne and she has no number: his line says so; her page asks. Once she adds one, only
+  // Kees (who owes her) sees it under her line, with Kopieer, the amount and "Wie betaalde wat".
+  check(await Kp.ev(`return /Sanne heeft geen rekeningnummer ingevuld/.test(document.querySelector('#wbwPeople li[data-m="${sanne}"]').textContent)&&!document.querySelector('#wbwPeople .paybox')`), 'E53 Kees: Sanne has no number yet, so he asks her');
+  await S.go(`/b/${K}/ik/wiebetaaldwat`);
+  check(await S.until(`return !!document.querySelector('#wbwTotal .payask a[href="/ik/profiel#prIban"]')&&!document.querySelector('.paybox')`, 10000), 'E53 Sanne is owed: Wie betaalde wat asks for her account number, shows her no block');
+  check((await call(S, 'PUT', '/api/me/rekening', { iban: 'BE68 5390 0754 7034', name: 'S. Peeters' })).status === 200, 'E53 Sanne adds her number');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await Kp.size(w, h);
+    await Kp.go(`/b/${K}/ik/wiebetaaldwat`);
+    const box = await Kp.until(`const b=document.querySelector('#wbwPeople li[data-m="${sanne}"] .paybox');return b&&{t:b.textContent.replace(/\\s+/g,' '),copies:[...b.querySelectorAll('[data-copy]')].map(x=>x.dataset.copy),fits:document.documentElement.scrollWidth<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1}`, 10000);
+    check(box && box.t.includes('BE68 5390 0754 7034') && box.t.includes('S. Peeters') && box.t.includes('€ 16,00') && box.fits && JSON.stringify(box.copies) === JSON.stringify(['BE68539007547034', '16,00', 'Wie betaalde wat']), `E53 Kees at ${w}: Sanne's number under her line, with Kopieer, the amount and the description`, box);
+    if (SHOTS) { await Kp.ev(`document.querySelector('#wbwPeople').scrollIntoView({block:'center'})`); await sleep(250); await Kp.shot(`${SHOTS}/e53-wbw-${w}.png`) }
+  }
+  await Kp.size(1280, 900);
+  await S.go(`/b/${K}/ik/wiebetaaldwat`);
+  check(await S.until(`return !!document.querySelector('#wbwPeople')&&!document.querySelector('.paybox')&&!document.querySelector('.payask')`, 10000), 'E53 Sanne, who is owed: no block, and no ask now');
+  check(!/BE68/.test(JSON.stringify((await call(P, 'GET', '/api/wbw')).j ?? '')), 'E53 Piet, who owes her nothing, never gets Sanne\'s number');
   await Kp.click(`#wbwPeople li[data-m="${sanne}"] [data-w=fill]`);
   check(await Kp.until(`return document.querySelector('#wbwPayForm [name=amount]')?.value==='16,00'&&document.querySelector('#wbwPayForm [name=other]').value==='${sanne}'`), 'Kees: Betaling invullen prefills € 16,00 to Sanne');
   await Kp.ev(`document.getElementById('wbwPayForm').requestSubmit()`);
@@ -153,6 +170,14 @@ try {
   check(await L.until(`return !document.querySelector('#wbwAdd .wbwform')&&[...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Snaren en een taxi')&&x.textContent.includes('De Wolven'))`, 10000), 'saved: in Ik\'s list, with its day and band');
   const jo = (await call(J, 'GET', '/api/wbw')).j?.overview;
   check(jo?.expenses.some(x => x.description === 'Snaren en een taxi' && !x.event && x.mine === -1500), 'Joris: his € 15,00 share, at no event', jo?.expenses);
+  // E52: costs among De Wolven's own people count in the band's running balance (Band → Pot, Verrekenen), not between people here.
+  check(jo?.bands?.length === 1 && jo.bands[0].name === 'De Wolven' && jo.bands[0].balance === -1500 && !jo.people.some(p => p.member === lars), 'Joris: the € 15,00 is his stand in De Wolven, not a debt to Lars', jo);
+  const stand = await L.until(`const b=document.querySelector('#ikGeldBands li[data-band="${W}"]');return b&&{t:b.textContent.replace(/\\s+/g,' '),href:b.querySelector('a')?.getAttribute('href')}`, 10000);
+  check(stand && stand.t.includes('De Wolven') && stand.t.includes('€ 15,00') && stand.href === `/b/${W}/band/geld`, 'Lars: his stand in De Wolven under Per band (Ik → Geld, I09), a tap to the band\'s Geld', stand);
+  check(await L.ev(`return !document.querySelector('#wbwPeople li[data-m="${joris}"]')&&[...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Snaren en een taxi')&&!!x.querySelector('[data-inband]'))`), 'Lars: no second balance with Joris; the cost says where it counts');
+  await L.click(`#ikGeldBands li[data-band="${W}"] a`);
+  check(await L.until(`return location.pathname.endsWith('/band/geld')&&!!document.querySelector('#potSettle #potSettleGo')`, 10000), 'Lars: Verrekenen in De Wolven opens the band\'s Pot');
+  await L.go(`/b/${W}/ik/wiebetaaldwat`);
 
   // ---------- Piet was not there ----------
   check((await call(P, 'GET', `/api/wbw/events/${ev.id}`)).status === 404, 'Piet (not at the jam): 404 on the event\'s costs');
@@ -187,9 +212,9 @@ try {
     const placement=await L.ev(`const f=document.querySelector('${costs}.wbwform').getBoundingClientRect(),
       c=document.querySelector('#afronden .afcontext').getBoundingClientRect(),
       l=document.querySelector('#afronden #rnCheck').getBoundingClientRect(),v=document.querySelector('#vAfspraak').getBoundingClientRect();
-      return {width:f.width,inside:f.left>=v.left&&f.right<=v.right+1,side:c.right<=f.left&&c.top>=v.top-1&&l.bottom>f.top,below:c.bottom<=f.top}`);
+      return {width:f.width,inside:f.left>=v.left&&f.right<=v.right+1,side:c.right<=f.left&&l.right<=f.left+1&&c.top>=v.top-1,below:c.bottom<=f.top}`);
     check(placement.inside && (w===1440 ? placement.width>=540 && placement.side : placement.width>=280 && placement.below),
-      'the receipt uses the page with date and checklist beside it on desktop, stacked on a phone at '+w,placement);
+      'the receipt uses the page with date and summary beside it on desktop, stacked on a phone at '+w,placement);
     if(SHOTS)await L.shot(SHOTS+'/gig-cost-'+w+'.png');
     await L.click(costs+'[name=pot][value="0"]');
     check(await L.ev(`const f=document.querySelector('${costs}.wbwform');return f.elements.amount.value==='39,50'&&

@@ -106,6 +106,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("account", `SELECT id, created_at, coalesce(username, '') AS username, password_at, recovery_hash IS NOT NULL AS recovery_phrase_set,
 		admin_at IS NOT NULL AS server_admin, age16_at AS declared_16_or_older_at FROM accounts WHERE id = ?`, acct)
 	q("settings", `SELECT body_json, updated_at FROM account_settings WHERE account_id = ?`, acct)
+	// The own account number (iban.go, E53): only the person's own; never
+	// in a band export or another person's.
+	q("bank_account", `SELECT iban, iban_name AS name, iban_at AS updated_at FROM accounts WHERE id = ? AND coalesce(iban, '') != ''`, acct)
 	q("passkeys", `SELECT name, synced, created_at, last_used_at FROM passkeys WHERE account_id = ? ORDER BY id`, acct)
 	q("devices", `SELECT device, created_at, last_seen_at FROM sessions WHERE account_id = ? ORDER BY created_at`, acct)
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
@@ -120,7 +123,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.
 	q("spotify", `SELECT scopes, linked_at, expires_at, ended_at, refresh_ct IS NOT NULL AS linked FROM provider_links WHERE account_id = ? AND provider = 'spotify'`, acct)
-	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
+	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at, shared_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
 	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
 	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
 		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
@@ -134,6 +137,10 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("invaller_optin", `SELECT o.last_minute, coalesce(m.display_name || ' · ' || w.name, '') AS as_profile,
 		coalesce((SELECT group_concat(instrument, ', ') FROM invaller_instruments i WHERE i.account_id = o.account_id), '') AS instruments, o.updated_at
 		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
+	// Invalwerk (invalwerk.go): the person's own dep ledger, kept and typed jobs.
+	q("invalwerk", `SELECT day, band, part, place, CASE source WHEN 'own' THEN 'zelf' ELSE 'band' END AS bron, band_fee AS gage_band_centen,
+		fee AS eigen_bedrag_centen, paid_at AS betaald_op, note AS notitie, hidden AS weggehaald, created_at FROM dep_jobs WHERE account_id = ? ORDER BY day, id`, acct)
+	q("invaller_free", `SELECT day_from AS "from", day_to AS "to", created_at FROM invaller_free WHERE account_id = ? ORDER BY day_from`, acct)
 	// Only the member's own inventory and borrowing data, never another borrower's dates.
 	q("gear", `SELECT w.name AS band,i.name,i.band_owned,i.archived FROM gear_items i
   JOIN members m ON m.id=i.keeper JOIN workspaces w ON w.id=i.workspace_id
@@ -156,7 +163,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
-		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at,
+		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at, m.opened_at AS last_opened,
+		coalesce((SELECT group_concat(day, ', ') FROM (SELECT day FROM quiet_told q WHERE q.member_id = m.id ORDER BY day)), '') AS quiet_notices,
 		m.minor AS marked_under_16
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
 	// What I made is found by my account, not by my band members: it
@@ -167,6 +175,11 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("messages", `SELECT m.id, m.created_at, m.edited_at, m.body, coalesce(c.title, '') AS conversation, c.scope, coalesce(w.name, '') AS band
 		FROM messages m JOIN conversations c ON c.id = m.conversation_id LEFT JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.author_account = ? AND m.deleted = 0 ORDER BY m.created_at`, acct)
+	// The kladblok of my evenings (pad.go): every line I typed, my own
+	// (Alleen ik) and those for the band.
+	q("kladblok", `SELECT coalesce(w.name, '') AS band, coalesce(e.day, p.day) AS day, coalesce(e.part, p.part) AS part, p.event_id, p.scope, p.body, p.taken_at, p.created_at, p.edited_at
+		FROM pad_lines p LEFT JOIN events e ON e.id = p.event_id LEFT JOIN workspaces w ON w.id = p.workspace_id
+		WHERE p.author_account = ? OR p.author_id IN `+mine+` ORDER BY p.taken_at, p.id`, acct, acct)
 	// 1-on-1s across bands (gesprekken.go): each conversation is the
 	// person's own, so it comes whole: with whom, and every message in it.
 	q("gesprekken", `SELECT d.conversation_id AS gesprek, CASE WHEN d.a_account = ?1 THEN d.b_label ELSE d.a_label END AS met, d.created_at AS begonnen,
@@ -182,6 +195,15 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// anchored to section names, never the song's text.
 	q("ink", `SELECT w.name AS band, s.title, s.artist, i.strokes, i.updated_at FROM ink i JOIN members m ON m.id = i.layer AND m.account_id = ?
 		JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL JOIN workspaces w ON w.id = s.workspace_id WHERE i.strokes != '[]' ORDER BY w.name, s.title COLLATE NOCASE`, acct)
+	// My own private ink and own kanttekeningen (ownnotes.go): only ever mine.
+	// A note's place is its rows in the revision it is anchored to.
+	q("ink_private", `SELECT w.name AS band, s.title, s.artist, i.strokes, i.updated_at FROM ink_private i JOIN members m ON m.id = i.member_id AND m.account_id = ?
+		JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL JOIN workspaces w ON w.id = s.workspace_id WHERE i.strokes != '[]' ORDER BY w.name, s.title COLLATE NOCASE`, acct)
+	// What memberships that ended handed me (ownnotes.go): per band, as it was then.
+	q("own_notes_left", `SELECT band, left_at, json(notes) AS notes FROM own_notes_left WHERE account_id = ? ORDER BY left_at, id`, acct)
+	q("margin_notes", `SELECT w.name AS band, s.title, s.artist, n.text, n.rev_id AS revisie, n.from_row AS van_regel, n.to_row AS tot_regel, n.whole AS hele_sectie, n.updated_at
+		FROM margin_notes n JOIN members m ON m.id = n.member_id AND m.account_id = ?
+		JOIN songs s ON s.id = n.song_id AND s.deleted_at IS NULL JOIN workspaces w ON w.id = s.workspace_id ORDER BY w.name, s.title COLLATE NOCASE, n.id`, acct)
 	// Own snapshots only. No joins to the recordings: their audience
 	// may have changed since this member voted.
 	q("take_ratings", `SELECT w.name AS band, a.take_key, a.rev, a.rating, a.note, a.propose, a.created_at
@@ -195,6 +217,11 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
 	q("release_credits", `SELECT r.release_id,r.role,r.consent_at,r.public_at,r.declined_at FROM release_credits r LEFT JOIN musician_cards c ON c.id=r.card_id LEFT JOIN members m ON m.id=r.member_id WHERE coalesce(c.account_id,m.account_id)=?`, acct)
 	q("release_saves", `SELECT release_id,saved_at,offline FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
+	q("public_photos", `SELECT w.name AS band, p.media_id, p.night, p.basis, p.state, p.at, p.off_at FROM media_public p JOIN members m ON m.id IN (p.by_member, p.off_by_member) AND m.account_id=?
+		JOIN workspaces w ON w.id=p.workspace_id ORDER BY p.at`, acct)
+	// The releases this account was counted as a listener of (E83): kept
+	// only so it counts once; the band never sees it.
+	q("release_listened", `SELECT release_id FROM release_listeners WHERE account_id=? ORDER BY release_id`, acct)
 	q("card_follows", `SELECT c.name,f.created_at FROM card_follows f JOIN musician_cards c ON c.account_id=f.card_account_id AND c.shown WHERE f.account_id=?`, acct)
 	q("musician_page", `SELECT public_on, public_slug, public_photo, indexable FROM musician_cards WHERE account_id=?`, acct)
 	q("card_releases", `SELECT id,card_recording_id,media_id,title,note,day,kind,audience,download,own_work,replies,state,created_at,updated_at FROM releases WHERE account_id=? ORDER BY id`, acct)
@@ -205,7 +232,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE c.account_id = ? AND c.kind='audio' AND c.state = 'ready' ORDER BY c.id`, acct)
 	q("frameworks", `SELECT f.id,f.kind,f.state,f.media_id,f.event_id,f.bytes,f.created_at FROM fw_objects f LEFT JOIN media m ON m.id=f.media_id
  WHERE (f.owner_account=?1 OR m.owner_account=?1) AND f.state<>'gone' ORDER BY f.id`, acct)
-	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
+	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at,
+		coalesce(m.conversation_id, 0) AS conversation, coalesce(m.message_id, 0) AS message
 		FROM media m LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
 	// mutual ones. Never a tick someone else made that did not become mutual.
@@ -225,6 +253,15 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("moment_mutes", `SELECT kind, until FROM moment_mutes WHERE account_id = ?`, acct)
 	q("moment_switch", `SELECT CASE WHEN EXISTS(SELECT 1 FROM moment_off WHERE account_id = ?1) THEN 'uit' ELSE 'aan' END AS tips_op_het_juiste_moment,
 		(SELECT at FROM moment_off WHERE account_id = ?1) AS off_since`, acct)
+	// The tour (tour.go): which chapters, where paused, which places opened
+	// their explanation. Keys and dates only.
+	q("tour_progress", `SELECT chapter AS hoofdstuk, shown AS gestopt_bij_stap, done_at AS af_op, updated_at AS bijgewerkt FROM tour_progress WHERE account_id = ? ORDER BY updated_at`, acct)
+	q("help_seen", `SELECT place AS plek, seen_at AS gezien_op FROM help_seen WHERE account_id = ? ORDER BY seen_at`, acct)
+	q("tour_line", `SELECT CASE WHEN l.member = 0 THEN '' ELSE coalesce(w.name, '') END AS band, l.existing AS al_lid_voor_de_rondleiding, l.hidden_at AS weggeklikt_op
+		FROM tour_line l LEFT JOIN members m ON m.id = l.member LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE l.account_id = ? ORDER BY l.member`, acct)
+	// Hoe werkt dit? (help.go): the setting and the places whose explanation opened by itself.
+	q("help_setting", `SELECT CASE WHEN coalesce((SELECT auto FROM help_pref WHERE account_id = ?1), 1) = 1 THEN 'aan' ELSE 'uit' END AS uitleg_bij_het_eerste_bezoek,
+		(SELECT at FROM help_pref WHERE account_id = ?1) AS chosen_at`, acct)
 	if err != nil {
 		return x, err
 	}
@@ -372,7 +409,8 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
 		m.created_at AS joined, m.removed_at AS left_at FROM members m WHERE m.workspace_id = ? ORDER BY m.id`)
-	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band
+	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band,
+		coalesce((SELECT group_concat(t.tag, ', ') FROM song_tags t WHERE t.song_id = songs.id), '') AS labels
 		FROM songs WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY title COLLATE NOCASE, id`)
 	q("revisions", `SELECT r.id, r.song_id AS song, r.parent_id AS parent, coalesce(m.display_name, '') AS author, r.created_at
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
@@ -384,6 +422,10 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 		(SELECT json_group_array(json_object('title', ps.title, 'artist', ps.artist, 'key', ps.key, 'song', ps.song_id,
          'performance',json_object('note',ps.play_note,'segue',ps.segue))) FROM (SELECT * FROM played_songs WHERE played_id = p.id ORDER BY pos) ps) AS songs_json
 		FROM played p WHERE p.workspace_id = ? ORDER BY p.day`)
+	// The band's kladblok lines (pad.go); a line for Alleen ik is its author's, never the band's.
+	q("kladblok", `SELECT coalesce(e.day, p.day) AS day, coalesce(e.part, p.part) AS part, p.event_id, coalesce(m.display_name, p.author_label) AS author, p.body, p.taken_at, p.created_at, p.edited_at
+		FROM pad_lines p LEFT JOIN events e ON e.id = p.event_id LEFT JOIN members m ON m.id = p.author_id
+		WHERE p.workspace_id = ? AND p.scope = 'band' ORDER BY p.taken_at, p.id`)
 	q("recordings", `SELECT r.id, r.name, r.day, r.part, r.event_id, coalesce(m.display_name, '') AS uploaded_by, r.ext, r.mime, r.size, r.duration, r.state,
 		r.chapters_json, r.skips_json, r.source_id AS take_of, r.source_chapter AS take_chapter, r.for_aanhang, r.created_at
 		FROM recordings r LEFT JOIN members m ON m.id = r.uploaded_by
@@ -394,7 +436,12 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("frameworks", `SELECT f.id,f.kind,f.state,f.media_id,f.event_id,f.bytes,f.created_at FROM fw_objects f LEFT JOIN media m ON m.id=f.media_id
  WHERE f.workspace_id=? AND (f.media_id IS NULL OR m.shared_at IS NOT NULL) AND f.state<>'gone' ORDER BY f.id`)
 	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
-		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
+		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' AND x.conversation_id IS NULL ORDER BY x.id`)
+	// Photos of the night on the band page: per photo whether, since when and on
+	// what basis; never a link code, an address or a visitor's contact.
+	q("media_public", `SELECT p.media_id, p.night, p.basis, p.state, coalesce(b.display_name,'') AS put_by, p.at, coalesce(o.display_name,'') AS taken_down_by, p.off_at
+		FROM media_public p LEFT JOIN members b ON b.id=p.by_member LEFT JOIN members o ON o.id=p.off_by_member WHERE p.workspace_id=? ORDER BY p.night, p.pos`)
+	q("public_nights", `SELECT night, caption, since FROM public_nights WHERE workspace_id=? ORDER BY night`)
 	if err != nil {
 		return x, err
 	}
@@ -594,6 +641,19 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		if _, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = coalesce(removed_at, ?), recovery_hash = NULL WHERE account_id = ?`, at, acct); err != nil {
 			return err
 		}
+		// Own notes (ownnotes.go): the person took their export before
+		// deleting; nothing of them stays, not in a band, a takeaway or
+		// own_notes_left.
+		for _, q := range []string{
+			`DELETE FROM ink_private WHERE member_id IN ` + mine,
+			`DELETE FROM margin_notes WHERE member_id IN ` + mine,
+			`DELETE FROM own_notes_left WHERE account_id = ?`,
+			`UPDATE departures SET takeaway = json_remove(takeaway, '$.eigen_inkt', '$.kanttekeningen') WHERE member_id IN ` + mine + ` AND json_valid(takeaway)`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, acct); err != nil {
+				return err
+			}
+		}
 		// Own recordings on the Muzikantkaart (cardrec.go): no band keeps
 		// them; their remote copies are retired, the server sweeps the files.
 		if err := retireCardCopies(ctx, tx, `account_id = ?`, acct); err != nil {
@@ -609,10 +669,15 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
+			// The days a quiet spell of mine was told (drift.go): mine only.
+			`DELETE FROM quiet_told WHERE member_id IN ` + mine,
+			// The kladblok (pad.go): lines for Alleen ik go; band lines stay with the name.
+			`DELETE FROM pad_lines WHERE scope = 'me' AND author_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
 			// The personal agenda feed (agendafeed.go): its link stops.
 			`DELETE FROM account_feeds WHERE account_id = ?`,
 			`DELETE FROM release_saves WHERE account_id=?`,
+			`DELETE FROM release_listeners WHERE account_id=?`,
 			`DELETE FROM musician_cards WHERE account_id = ?`,
 			`DELETE FROM card_follows WHERE account_id = ?`,
 			`DELETE FROM events WHERE owner_account = ?`,
@@ -621,6 +686,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`UPDATE scene_people SET name='Oud-lid',account_id=NULL WHERE account_id=?`,
 			// A linked Spotify account and the playlist ids it made (spotify.go).
 			`DELETE FROM spotify_slots WHERE account_id = ?`,
+			`DELETE FROM server_settings WHERE key = 'spotify_refused:' || ?`,
 			`DELETE FROM provider_links WHERE account_id = ?`,
 			`DELETE FROM provider_playlists WHERE account_id = ?`,
 			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
@@ -628,7 +694,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM prikbord_searches WHERE account_id = ?`,
 			// The invallerlijst (invaller.go): my opt-in and every ask and answer of mine.
 			`DELETE FROM invaller_optin WHERE account_id = ?`,
+			`DELETE FROM dep_jobs WHERE account_id = ?`, // Invalwerk (invalwerk.go)
 			`DELETE FROM invaller_instruments WHERE account_id = ?`,
+			`DELETE FROM invaller_free WHERE account_id = ?`,
 			`DELETE FROM invaller_asks WHERE account_id = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
 			// Nummers die ik ken (repertoire.go): my list and its snapshot.
@@ -659,6 +727,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
 			// Moment cards (moments.go): what was shown, the mutes, the switch.
 			momentsGone[0], momentsGone[1], momentsGone[2],
+			// The tour (tour.go): progress and the places seen.
+			tourGone[0], tourGone[1], tourGone[2],
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {
@@ -681,7 +751,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash = NULL, link_hash = NULL, link_until = NULL, username = NULL, username_key = NULL,
-			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
+			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, iban = NULL, iban_name = '', iban_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
 		}
 		if o.Kin != nil && o.Inactive {

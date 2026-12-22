@@ -705,7 +705,7 @@ func TestTierConfirmedGigsOnly(t *testing.T) {
 }
 
 // An invaller who joined for one gig does not change the band's setup
-// (PERSONAS §2.3): the required roles, the Podiumplan and its public links
+// (PERSONAS R5): the required roles, the Podiumplan and its public links
 // are a lid's. She still reads the plan and fills in her own roles.
 func TestTierInvallerKeepsOffTheSetup(t *testing.T) {
 	ts, st := setup(t)
@@ -775,7 +775,7 @@ func TestTierRulesOneList(t *testing.T) {
 			}
 		}
 	}
-	for _, k := range []string{ruleMuziek, ruleOefenruimte, ruleBandnaam, ruleBandagenda, ruleBeheer} {
+	for _, k := range []string{ruleMuziek, ruleStemmen, ruleGeld, ruleBezetting, ruleOefenruimte, ruleLesbrief, ruleBandnaam, ruleBandagenda, ruleBeheer} {
 		if !keys[k] {
 			t.Fatalf("no rule %s", k)
 		}
@@ -792,7 +792,7 @@ func TestTierRulesOneList(t *testing.T) {
 	var me, meLid struct{ May []string }
 	want(t, v.do("GET", "/api/me", nil, &me), 200)
 	want(t, a.do("GET", "/api/me", nil, &meLid), 200)
-	if strings.Join(me.May, ",") != "muziek,oefenruimte" || strings.Join(meLid.May, ",") != "muziek,oefenruimte,bandnaam,bandagenda,beheer" {
+	if strings.Join(me.May, ",") != "muziek,stemmen,geld,bezetting,oefenruimte" || strings.Join(meLid.May, ",") != "muziek,stemmen,geld,bezetting,oefenruimte,lesbrief,bandnaam,bandagenda,beheer" {
 		t.Fatalf("/api/me may: invaller %v, lid %v", me.May, meLid.May)
 	}
 	var room store.Room

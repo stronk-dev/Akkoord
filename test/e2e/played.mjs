@@ -3,7 +3,9 @@
 // unlinked segment "Superstition". The event's Gespeeld shows those four by
 // itself, in recorded order, with the takes to play; a hand edit (one song
 // out, a title added as a los nummer) sticks and "Terug naar opname" undoes
-// it; "Maak er een liedje van"; stats count it; Toegift is gone.
+// it; "Maak er een liedje van"; stats count it; Toegift is gone. The songs
+// played at the gig are Klaar by themselves (P0-24); a status set by hand
+// shows a pen and its menu offers Weer vanzelf laten gaan.
 // usage: node test/e2e/played.mjs <baseURL> <invite1> <invite2> [screenshot dir]
 import { songMenu } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -129,8 +131,37 @@ try {
   const old = await B.ev(req('POST', '/api/played', { day: '2026-06-01', kind: 'optreden', items: [{ song: vier }] }));
   await B.go('/liedjes');
   const row = t => `return [...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.querySelector('b')?.textContent==='${t}')?.querySelector('.sl-meta')?.textContent||''`;
-  check(await B.until(`const t=(${row('Een').replace('return ', '')});return /laatst 12 dec/.test(t)&&document.querySelector('#sList [data-k="b${een}"] .sl-played [title]')?.title.includes('1× gespeeld · 12 dec')&&t.includes('Uitzoeken')&&(${!ff}||/1 take/.test(t))`), 'Liedjes row: status word, 1× gespeeld · 12 dec and the take', await B.ev(row('Een')));
+  check(await B.until(`const t=(${row('Een').replace('return ', '')});return /laatst 12 dec/.test(t)&&document.querySelector('#sList [data-k="b${een}"] .sl-played [title]')?.title.includes('1× gespeeld · 12 dec')&&t.includes('Klaar')&&(${!ff}||/1 take/.test(t))`), 'Liedjes row: status word (Klaar by itself: played at a gig), 1× gespeeld · 12 dec and the take', await B.ev(row('Een')));
   check(await B.until(`return (${row('Vier').replace('return ', '')}).includes('lang niet gespeeld')`), 'Liedjes row: lang niet gespeeld after three months', await B.ev(row('Vier')));
+  // P0-24: the status works itself out. Een and Drie were played at the gig (the log says so): Klaar
+  // without anyone setting it. Twee was on the gig's set, but the log (edited by hand) says it was
+  // not played: still Uitzoeken. Nothing marks them as set by hand.
+  check(await B.until(`return ${['Een','Drie'].map(t=>`(${row(t).replace('return ', '')}).includes('Klaar')`).join('&&')}&&(${row('Twee').replace('return ', '')}).includes('Uitzoeken')&&!document.querySelector('#sList .stw[data-manual]')`),
+    'derived status: Een and Drie Klaar (played at the gig), Twee Uitzoeken (on the set, not played); none marked as by hand', await B.ev(`return [${['Een','Twee','Drie'].map(t=>row(t).replace('return ', '')).join(',')}]`));
+  const stw = `#sList [data-k="b${een}"] .stw`;
+  const menuLine = `return document.querySelector('.pop .ctxi .mi-l')?.textContent||''`;
+  const closeMenu = () => B.ev(`(document.querySelector('.pop')||document).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await B.click(stw);
+  check(/^Vanzelf: gespeeld op za 12 dec/.test(await B.until(menuLine)) && !(await B.ev(`return !!document.querySelector('.pop [data-a=status-auto]')`)), 'the status menu says where Klaar comes from, and offers no way back (it is not by hand)', await B.ev(menuLine));
+  // A choice by hand overrides the facts and shows as manual; Weer vanzelf hands it back.
+  await B.ev(`[...document.querySelectorAll('.pop [role=menuitemradio],.pop [role=menuitem]')].find(b=>b.dataset.status==='uitzoeken'||/^Uitzoeken/.test(b.textContent)).click()`);
+  check(await B.until(`const e=document.querySelector('${stw}');return e?.dataset.st==='uitzoeken'&&e.dataset.manual==='1'&&!!e.querySelector('.stman')`), 'by hand: Een on Uitzoeken, with a pen on the row');
+  const manual = await B.ev(`return (await (await fetch('/api/songs/${een}')).json()).status_from`);
+  check(manual?.kind === 'manual' && manual.by === 'Bas' && manual.auto === 'klaar' && manual.from === 'gig', 'the API says who set it by hand and what the facts give', manual);
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await B.size(w, h); await sleep(300);
+    if (w === 390 && await B.ev(`return !!document.querySelector('#vSongs .objback')?.offsetWidth`)) await B.click('#vSongs .objback');
+    await B.until(`return !!document.querySelector('${stw}')?.checkVisibility()`);
+    await B.click(stw);
+    const m = await B.until(`const l=document.querySelector('.pop .ctxi .mi-l')?.textContent||'',a=document.querySelector('.pop [data-a=status-auto]');if(!a)return false;const r=a.getBoundingClientRect();return {line:l,auto:a.textContent,fits:r.width>0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}`);
+    check(m && /^Met de hand gezet door Bas/.test(m.line) && /Weer vanzelf laten gaan/.test(m.auto) && /Wordt Klaar: gespeeld op za 12 dec/.test(m.auto) && m.fits, `the menu at ${w}: by hand, by whom, and Weer vanzelf with what it gives`, m);
+    if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/played-status-manual-' + w + '.png');
+    if (w === 1440) await closeMenu(); else await B.click('.pop [data-a=status-auto]');
+    await sleep(200);
+  }
+  check(await B.until(`const e=document.querySelector('${stw}');return e?.dataset.st==='klaar'&&!e.dataset.manual&&!e.querySelector('.stman')`), 'Weer vanzelf: Klaar again, the pen gone');
+  check(await B.until(`return /Status gaat weer vanzelf: Klaar/.test(document.getElementById('toast')?.textContent||'')`), 'Weer vanzelf says what it is now');
+  await B.size(1280, 900);
   for (const [w,h] of [[390,844],[1440,900]]) {
     await B.size(w,h);
     // Shrinking a desktop reader leaves the song open. Return to the visible
@@ -170,7 +201,8 @@ try {
   // ----- Maak er een liedje van -----
   await B.click('#pfItems li:nth-child(3) [data-a=adopt]');
   const sup = await B.until(`const l=await (await fetch('/api/songs')).json();return l.find(s=>s.title==='Superstition')`);
-  check(sup && sup.status === 'uitzoeken', 'Superstition is a band song now (uitzoeken)', sup);
+  // Made from a gig's log: played at a gig, so its status works itself out to Klaar (P0-24).
+  check(sup && sup.status === 'klaar' && sup.status_from?.kind === 'gig', 'Superstition is a band song now (Klaar: played at the gig)', sup);
   check(await B.until(`const a=document.querySelector('#pfItems li:nth-child(3) .pft a');return a&&!document.querySelector('#pfItems li:nth-child(3) .pfbadge')&&a.getAttribute('href')==='/liedjes/${sup?.id}'`), 'the entry links the new song');
   const after = (await B.ev(req('GET', `/api/played?event=${ev.id}`))).j[0];
   check(after?.auto && after.items[2].song === sup?.id, 'still from the recording', after);

@@ -103,7 +103,15 @@ func (s *Store) AddSongFile(ctx context.Context, m Member, song int64, name, mim
 	return SongFile{ID: id, Name: name, Mime: mime, Size: int64(len(data)), By: m.DisplayName, CreatedAt: now()}, nil
 }
 
+// SongFiles lists a song's files; ErrNotFound when the band has no such song.
 func (s *Store) SongFiles(ctx context.Context, ws, song int64) ([]SongFile, error) {
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL)`, song, ws).Scan(&ok); err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNotFound
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT f.id, f.name, f.mime, f.size, coalesce(c.display_name, ''), f.created_at
 		FROM song_files f LEFT JOIN members c ON c.id = f.created_by WHERE f.workspace_id = ? AND f.song_id = ? ORDER BY f.id`, ws, song)
 	if err != nil {

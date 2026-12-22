@@ -12,7 +12,7 @@ import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // along with. No free text, no pupil data, no attendance. An existing link
 // gets or changes a list only when a lid chooses to (Oefenlijst at the link).
 
-import { esc, api, arm, copy, toast, inspector, may } from './core.ts';
+import { esc, api, app, arm, copy, toast, inspector, may } from './core.ts';
 import { icon } from './icons.ts';
 import { lessonGrips } from '../song/lessongrips.ts';
 import type { Grip } from '../song/resolve.ts';
@@ -22,7 +22,9 @@ import { instName } from './instpick.ts';
 interface Take { recording: number; kind: 'docent' | 'les'; consent_by?: string; consent_at?: number }
 interface Task { item: number; section?: string; instrument?: string; reps?: number; bpm?: number; take?: number }
 interface Link { ref: string; times: string; place: string; scat: boolean; expires: number; takes: Take[]; consent_by?: string; consent_at?: number; by: string; created_at: number;
-  for?: string; practice?: Task[]; check?: boolean; mine?: boolean }
+  for?: string; practice?: Task[]; check?: boolean; mine?: boolean;
+  /** own: made by me; a coach changes and withdraws only those (lesbrief.go lessonOwner). */
+  own?: boolean }
 interface Own { lesson?: boolean; id: number; name: string; day: string; duration: number }
 interface Item { item: number; n: number; title: string; key?: string; tempo?: number; transpose?: number; sections: string[] }
 interface Day { day: string; kind: string; start?: string }
@@ -66,7 +68,7 @@ async function keyGrips(setId: number): Promise<GripSet[] | null> {
 
 /** Opens the Lesbrief panel for a setlist (a lid only). */
 export async function openLesbrief(set: { id: number; date?: string; place?: string }) {
-  if (!may('beheer') || !set.id) return;
+  if (!may('lesbrief') || !set.id) return;
   const base = `/api/setlists/${set.id}/lesbrief`;
   type Panel = { links: Link[]; takes: Own[]; now: number; rev: number; items: Item[]; days: Day[] };
   const r = await api<Panel>('GET', base);
@@ -136,7 +138,7 @@ export async function openLesbrief(set: { id: number; date?: string; place?: str
         <p class="small">${uiText('uiLiedjes.weBewarenDatJijDit')}</p></div>`;
   };
   const linkList = () => `<h3>${uiText('uiLiedjes.linksVanDezeSetlijst')}</h3>
-      <ul class="pplinks" id="lbLinks">${links.map(l => `<li data-ref="${esc(l.ref)}"><span>${icon('link')} ${l.expires < now ? 'Verlopen' : `${uiText('venue.until')} ` + esc(day(l.expires))} · ${esc(summary(l))}${l.consent_at ? ` ${uiText('uiLiedjes.toestemmingBevestigdDoor')} ${esc(l.consent_by || 'onbekend')} ${uiText('uiLiedjes.op')} ${esc(day(l.consent_at))}` : ''}${l.check ? ` <b class="lbcheck">${uiText('lesbrief.checkNeeded')}</b>` : ''}</span><span class="row">${l.expires < now ? '' : `<button class="sm${l.check ? ' warn' : ''}" data-b="practice" data-ref="${esc(l.ref)}">${l.check ? uiText('lesbrief.checkList') : uiText('lesbrief.editList')}</button>`}<button class="sm" data-b="update" data-ref="${esc(l.ref)}" data-tip="${uiAttribute('uiLiedjes.naEenAndereToonsoortOp')}">${uiText('uiLiedjes.bijwerken')}</button><button class="sm" data-b="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></span></li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>`;
+      <ul class="pplinks" id="lbLinks">${links.map(l => `<li data-ref="${esc(l.ref)}"><span>${icon('link')} ${l.expires < now ? 'Verlopen' : `${uiText('venue.until')} ` + esc(day(l.expires))} · ${esc(summary(l))}${l.consent_at ? ` ${uiText('uiLiedjes.toestemmingBevestigdDoor')} ${esc(l.consent_by || 'onbekend')} ${uiText('uiLiedjes.op')} ${esc(day(l.consent_at))}` : ''}${l.check ? ` <b class="lbcheck">${uiText('lesbrief.checkNeeded')}</b>` : ''}</span>${app.me?.coach && !l.own ? `<span class="small">${esc(l.by)}</span>` : `<span class="row">${l.expires < now ? '' : `<button class="sm${l.check ? ' warn' : ''}" data-b="practice" data-ref="${esc(l.ref)}">${l.check ? uiText('lesbrief.checkList') : uiText('lesbrief.editList')}</button>`}<button class="sm" data-b="update" data-ref="${esc(l.ref)}" data-tip="${uiAttribute('uiLiedjes.naEenAndereToonsoortOp')}">${uiText('uiLiedjes.bijwerken')}</button><button class="sm" data-b="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></span>`}</li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>`;
   const preview = () => `<button class="sm" data-b="preview">${icon('eye')} ${uiText('lesbrief.preview')}</button><iframe id="lbPreview" class="lbpreview" sandbox="allow-same-origin" title="${uiAttribute('lesbrief.preview')}" hidden></iframe>`;
 
   const draw = () => {

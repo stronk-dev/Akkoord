@@ -1,4 +1,4 @@
-import { locale, localizeLabel, t as uiText } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 // Ik: everything personal, a rail item of its own (at the bottom, apart from
 // the band's work; on a phone under Meer). One page with tabs and routes:
 //   /ik                 Overzicht      (ikoverzicht.ts: you as a person, no task list)
@@ -7,12 +7,21 @@ import { locale, localizeLabel, t as uiText } from './i18n.ts';
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
 //   /ik/opnames         Mijn opnames (ikopnames.ts: yours, of no band;
 //                       reached from Overzicht, also in no band at all)
-//   /ik/instellingen    Instellingen   (here; UX §4ad): ten groups with a jump
-//                       list and a filter, one row pattern (settingsui.ts).
+//   /ik/invalwerk       Invalwerk (invalwerk.ts: your jobs as an invaller, fee and
+//                       paid, yours alone; reached from Overzicht and Wie betaalde wat)
+//   /ik/aantekeningen   Eigen aantekeningen (iknotes.ts, E93: own notes a former
+//                       membership handed over; from Overzicht and Afscheid)
+//   /ik/instellingen    Instellingen   (here; UX §4ad, P0-30): four tabs (Dit
+//                       apparaat, Ik als muzikant, Account en veiligheid,
+//                       Ingrijpend; #apparaat, #muzikant, #veilig, #ingrijpend),
+//                       each a few groups with a jump list beside them from a
+//                       laptop up, one filter over all, one row pattern (settingsui.ts).
+//                       A group's own address (#meldingen) opens its tab.
 //   /ik/profiel, /ik/privacy, /ik/account  open Instellingen at that group
 //                       (Jij in {band}, Privacy, Account); /ik#prRoles and
 //                       /ik#prBrings, the old profile anchors, go to /ik/profiel.
-// Your picture in the header is a short menu of quick things (whoMenu).
+// Your picture in the header is the menu of Ik: every Ik tab, the four
+// settings tabs under Instellingen, and a few quick things (whoItems).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 // On a phone (up to 700 px, U92) the tabs give way to a section list under
@@ -20,8 +29,10 @@ import { locale, localizeLabel, t as uiText } from './i18n.ts';
 
 import { sectionHome } from './sectionlinks.ts';
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
+import { helpSwitchHtml, wireHelpSwitch, loadHelpSwitch } from './help.ts';
 import { openPedal } from './stagepack.ts';
-import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, ownInstrumentNow, may, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { padMenuItem } from './kladblok.ts';
 import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -43,6 +54,8 @@ import { showCardEditor } from './muzikant.ts';
 import { invitePane, showInvites } from './uitnodigen.ts';
 import { showWbw } from './wbw.ts';
 import { showOwnRecordings } from './ikopnames.ts';
+import { showDeps } from './invalwerk.ts';
+import { showKeptNotes } from './iknotes.ts';
 import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
 import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
 import { talkMuteRow, loadTalkMute, wireTalkMute } from './talkmute.ts';
@@ -55,14 +68,17 @@ import { notifyHtml, notifySummary, wireNotify, notifyGridHtml, gridSummary } fr
 import { hasNews } from './about.ts';
 import { registerPlaces, type Place } from './places.ts';
 import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } from './spotify.ts';
-import { pairRow, row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
+import { pairRow, row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, tabStrip, showSetTab, type Group, type SetTab } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
-export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames';
+export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames' | 'invalwerk' | 'aantekeningen';
 type Pane = Exclude<IkTab, 'account' | 'privacy' | 'profiel'>;
-const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', uitnodigen: 'ikInvite', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames' };
-const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own') };
+const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', uitnodigen: 'ikInvite', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames', invalwerk: 'ikDeps', aantekeningen: 'ikNotes' };
+const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 let tab: Pane = 'overzicht';
+/** The Ik tabs as the avatar menu names them (the same words and icons as #ikTabs). */
+const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('rail.agenda'), wiebetaaldwat: () => t('ik.tabWbw'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite') };
+const TAB_ICON: Partial<Record<Pane, string>> = { agenda: 'calendar', wiebetaaldwat: 'euro', muzikantkaart: 'note', uitnodigen: 'users' };
 /** The Instellingen groups with a URL of their own. */
 const GROUP_URL: Partial<Record<IkTab, GroupId>> = { profiel: 'jij', account: 'account', privacy: 'privacy' };
 
@@ -78,13 +94,9 @@ export function showIk(want: IkTab) {
   // Signed out: only Instellingen (this device, the account). In no band
   // (tier geen): Overzicht and Instellingen, and the Muzikantkaart when ever
   // let in (the home, UX §4q3); the ways back in are on the start page.
-  const none = app.me?.tier === 'geen';
   // /ik/profiel, /ik/account and /ik/privacy are groups of Instellingen; their URLs stay.
   const at: GroupId | null = GROUP_URL[want] ?? null;
   let pane: Pane = at ? 'instellingen' : want as Pane;
-  // Ever let in (me.home), the Muzikantkaart too (UX §4q3).
-  // Uitnodigen (uitnodigen.ts): anyone signed in; the pane itself says when inviting is not possible yet.
-  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!app.me.home) : p === 'instellingen';
   ownPane();
   invitePane();
   if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
@@ -106,20 +118,34 @@ export function showIk(want: IkTab) {
   if (pane === 'uitnodigen') void showInvites($('ikInvite'));
   if (pane === 'wiebetaaldwat') showWbw($('ikWbw'));
   if (pane === 'opnames') void showOwnRecordings($('ikOpnames'));
+  if (pane === 'invalwerk') void showDeps($('ikDeps'));
+  if (pane === 'aantekeningen') void showKeptNotes($('ikNotes'));
 }
 
-/** The Mijn opnames pane: made once, next to the others (it has no tab of its own). */
+/** The panes this person may open. In no band (tier geen): Overzicht and
+ *  Instellingen, and when ever let in (me.home, UX §4q3) the Muzikantkaart,
+ *  Uitnodigen, Agenda and Wie betaalde wat too. Uitnodigen (uitnodigen.ts):
+ *  anyone signed in; the pane itself says when inviting is not possible yet. */
+function allowed(p: Pane): boolean {
+  const me = app.me;
+  if (!me) return p === 'instellingen';
+  return me.tier !== 'geen' || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || p === 'invalwerk' || p === 'aantekeningen' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!me.home);
+}
+
+/** The Mijn opnames, Invalwerk and Eigen aantekeningen panes: made once, next to the others (no tab of their own). */
 function ownPane() {
-  if (document.getElementById('ikOpnames')) return;
-  const s = document.createElement('section');
-  s.id = 'ikOpnames'; s.className = 'ikpane'; s.hidden = true;
-  $('ikWbw').after(s);
+  for (const id of ['ikDeps', 'ikOpnames', 'ikNotes']) {
+    if (document.getElementById(id)) continue;
+    const s = document.createElement('section');
+    s.id = id; s.className = 'ikpane'; s.hidden = true;
+    $('ikWbw').after(s);
+  }
 }
 const active = () => $('vIk').classList.contains('active');
 
 // ---------- the phone's section list (U92, seclist.ts) ----------
 // Up to 700 px the tab strip gives way: Overzicht lists Agenda, Wie betaalde wat,
-// Muzikantkaart, Mijn opnames and Instellingen under the Kop, each with a summary; a section
+// Muzikantkaart, Mijn opnames, Invalwerk and Instellingen under the Kop, each with a summary; a section
 // opens with "‹ Ik" (#ikBack in app.html).
 let agendaSum: { who: number; text: string; at: number } | null = null;
 function ikList(o?: Overzicht): string {
@@ -129,11 +155,15 @@ function ikList(o?: Overzicht): string {
   const invite: SecRow = { tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' };
   const rows: SecRow[] = none && !app.me.home ? [] : [
     { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
-    { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
+    { tab: 'wiebetaaldwat', href: '/ik/geld', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     card, invite,
   ];
   // Mijn opnames is also the entry point for a first upload.
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
+  // Invalwerk (E92): for whoever is or was an invaller, keeps jobs, or is on the invallerlijst.
+  if (o?.deps) rows.push({ tab: 'invalwerk', href: '/ik/invalwerk', icon: 'card', name: t('dep.title'), sum: s?.invalwerk ?? '' });
+  // Own notes a former membership handed over (E93): only when there are any.
+  if (o?.notes_kept) rows.push({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: tn('keptNotes.count', o.notes_kept) });
   const tuning = o && accountTuning(o.account);
   rows.push({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);
@@ -153,17 +183,37 @@ async function loadAgendaSum() {
   if (list) setSums(list, { agenda: agendaSum.text });
 }
 
-// ---------- header: your picture opens a short menu of quick things ----------
-// The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is
-// at the bottom of the Ik page (and /over).
+// ---------- header: your picture opens the menu of Ik ----------
+// Every Ik tab (P0-30): the name row (Overzicht, or the section last chosen),
+// Agenda, Wie betaalde wat, Muzikantkaart, Uitnodigen, then Instellingen's four
+// tabs, so theme, notifications and the data download are one tap from the
+// menu. Beheer is the header lock and, by name, a row here for an admin (E57);
+// Over Akkoord is at the bottom of the Ik page (and /over).
+function adminItem(): CtxItem {
+  const n = Number(document.getElementById('admBtn')?.dataset.waiting) || 0;
+  return { label: t('firstday.admin'), icon: 'lock', hint: n ? tn('menu.adminWaiting', n) : t('menu.adminHint'), badge: n > 99 ? '99+' : n || undefined, on: here().startsWith('/beheer'), run: () => nav(sectionHome('/beheer')) };
+}
 export function whoItems(): CtxItem[] {
-  const me = app.me, news = hasNews();
+  const me = app.me, news = hasNews(), pad = padMenuItem();
+  const path = here(), inSettings = /^\/ik\/(instellingen|profiel|account|privacy)\/?$/.test(path);
+  const onTab = inSettings ? (document.getElementById('ikSet')?.dataset.tab ?? '') : '';
+  const paneItems: CtxItem[] = (['agenda', 'wiebetaaldwat', 'muzikantkaart', 'uitnodigen'] as Pane[]).filter(allowed).map(p => ({
+    label: TAB_LABEL[p]!(), icon: TAB_ICON[p], on: path === '/ik/' + p, run: () => nav('/ik/' + p) }));
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row reopens the chosen section.
-    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: here().startsWith('/ik'), run: () => nav(sectionHome('/ik')) },
-    { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
+    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: path === '/ik' || path === '/ik/opnames' || path === '/ik/aantekeningen', run: () => nav(sectionHome('/ik')) },
+    ...paneItems,
+    // Beheer by name (E57), next to the header lock: what waits, from the lock's own count.
+    ...(me.admin ? [adminItem()] : []),
+    { label: t('menu.settings') },
+    ...setTabs(state()).map(x => ({ label: x.label, icon: x.icon, danger: x.danger, on: onTab === x.id, run: () => nav('/ik/instellingen#' + x.id) } as CtxItem)),
+    '-',
+    // Hulp (I20 F18, design §5.2): the tour, the explanation per place and what is new, on /hulp.
+    { label: t('menu.help'), icon: 'help', hint: t('menu.helpHint'), on: path === '/hulp', run: () => nav('/hulp') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
+    // The evening's kladblok, also outside an evening (a loose evening of today).
+    ...(pad ? ['-' as const, pad] : []),
     '-',
     { label: t('account.signOut'), icon: 'logout', run: logout },
   ] : [
@@ -203,10 +253,10 @@ function settingsList(): [string, Field[]][] {
       ['chordBold', t('set.bold'), YN],
     ]],
     [t('set.stageApp'), [
-      ['stageLight', t('set.stageLight'), [['auto', auto], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
+      ['stageLight', t('set.stageLight'), [['auto', auto], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       // The phone bar's third slot (SC16): only a lid and an invaller have Oefenen and the Scene to choose from.
-      ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['scene', t('rail.scene')], ['oefenen', t('rail.oefenen')]], t('set.bar3Hint')] as Field] : []),
+      ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['', auto], ['oefenen', t('rail.oefenen')], ['scene', t('rail.scene')]], t('set.bar3Hint')] as Field] : []),
     ]],
     // Pen (P58): what a stylus does on the sheet, and the honest line about what a web page cannot hear.
     [t('set.pen'), [
@@ -239,29 +289,50 @@ function rangeHtml(k: string, spec: string) {
 }
 
 // ---------- the groups ----------
-type GroupId = 'jij' | 'weergave' | 'luisteren' | 'meldingen' | 'privacy' | 'account' | 'apparaten' | 'dit-apparaat' | 'gegevens' | 'ingrijpend';
-const ORDER: GroupId[] = ['jij', 'weergave', 'luisteren', 'meldingen', 'privacy', 'account', 'apparaten', 'dit-apparaat', 'gegevens', 'ingrijpend'];
+type GroupId = 'jij' | 'weergave' | 'muziek' | 'luisteren' | 'meldingen' | 'privacy' | 'account' | 'apparaten' | 'dit-apparaat' | 'gegevens' | 'ingrijpend';
+// Four tabs (P0-30), in this order, each with its groups:
+//   Dit apparaat           how this screen looks, what reaches this phone, the players, install and offline
+//   Ik als muzikant        Jij in {band}, and how grips and chords read for you
+//   Account en veiligheid  signing in and recovery, devices, privacy and blocks, your data
+//   Ingrijpend             leaving a band, deleting the account
+type TabId = 'apparaat' | 'muzikant' | 'veilig' | 'ingrijpend';
+const TAB_OF: Record<GroupId, TabId> = { weergave: 'apparaat', meldingen: 'apparaat', luisteren: 'apparaat', 'dit-apparaat': 'apparaat',
+  jij: 'muzikant', muziek: 'muzikant', account: 'veilig', apparaten: 'veilig', privacy: 'veilig', gegevens: 'veilig', ingrijpend: 'ingrijpend' };
+const ORDER: GroupId[] = ['weergave', 'meldingen', 'luisteren', 'dit-apparaat', 'jij', 'muziek', 'account', 'apparaten', 'privacy', 'gegevens', 'ingrijpend'];
+const TAB_IDS: TabId[] = ['apparaat', 'muzikant', 'veilig', 'ingrijpend'];
 type State = 'out' | 'none' | 'band';
 const state = (): State => !app.me ? 'out' : app.me.tier === 'geen' ? 'none' : 'band';
-/** The groups that work for this person: signed out only this device's and Account herstellen. */
+/** The groups that work for this person: signed out only this device's, grips and chords, and Account herstellen. */
 function groupsFor(st: State): GroupId[] {
-  if (st === 'out') return ['weergave', 'luisteren', 'account', 'dit-apparaat'];
+  if (st === 'out') return ['weergave', 'luisteren', 'dit-apparaat', 'muziek', 'account'];
   if (st === 'none') return ORDER.filter(g => g !== 'jij' && (g !== 'privacy' || !!app.me?.home));
   return ORDER;
 }
+/** The tabs that have a group for this person, in order. */
+function setTabs(st: State): SetTab[] {
+  const have = new Set(groupsFor(st).map(g => TAB_OF[g]));
+  const info: Record<TabId, SetTab> = {
+    apparaat: { id: 'apparaat', label: t('set.device'), icon: 'device' },
+    muzikant: { id: 'muzikant', label: t('set.tabMusician'), icon: 'note' },
+    veilig: { id: 'veilig', label: t('set.tabSecurity'), icon: 'lock' },
+    ingrijpend: { id: 'ingrijpend', label: t('set.gIngrijpend'), icon: 'warn', danger: true },
+  };
+  return TAB_IDS.filter(x => have.has(x)).map(x => info[x]);
+}
 const bandName = () => esc(app.me?.workspace.name ?? '');
 function groupInfo(id: GroupId): Group {
-  const title: Record<GroupId, string> = { jij: t('set.gJij', { band: bandName() }), weergave: t('set.gWeergave'), luisteren: t('set.gLuisteren'), meldingen: t('set.gMeldingen'), privacy: t('ik.tabPrivacy'),
-    account: t('menu.account'), apparaten: t('set.gApparaten'), 'dit-apparaat': t('set.device'), gegevens: t('set.gGegevens'), ingrijpend: t('set.gIngrijpend') };
-  const intro: Record<GroupId, string> = { jij: t('set.gJijIntro'), weergave: t('set.gWeergaveIntro'), luisteren: t('set.gLuisterenIntro'), meldingen: t('set.gMeldingenIntro'), privacy: state() === 'none' ? t('set.gContactIntro') : t('set.gPrivacyIntro'),
+  const title: Record<GroupId, string> = { jij: t('set.gJij', { band: bandName() }), weergave: t('set.gWeergave'), muziek: t('set.gMuziek'), luisteren: t('set.gLuisteren'), meldingen: t('set.gMeldingen'), privacy: t('ik.tabPrivacy'),
+    account: t('menu.account'), apparaten: t('set.gApparaten'), 'dit-apparaat': t('set.gApp'), gegevens: t('set.gGegevens'), ingrijpend: t('set.gIngrijpend') };
+  const intro: Record<GroupId, string> = { jij: t('set.gJijIntro'), weergave: t('set.gWeergaveIntro'), muziek: t('set.gMuziekIntro'), luisteren: t('set.gLuisterenIntro'), meldingen: t('set.gMeldingenIntro'), privacy: state() === 'none' ? t('set.gContactIntro') : t('set.gPrivacyIntro'),
     account: t('set.gAccountIntro'), apparaten: t('set.gApparatenIntro'), 'dit-apparaat': t('set.gDeviceIntro'), gegevens: t('set.gGegevensIntro'), ingrijpend: t('set.gIngrijpendIntro') };
-  return { id, title: title[id], intro: intro[id], danger: id === 'ingrijpend', summary: summary(id) };
+  return { id, title: title[id], intro: intro[id], danger: id === 'ingrijpend', summary: summary(id), tab: TAB_OF[id] };
 }
 /** One short line per group, for the list of groups on a phone. */
 function summary(id: GroupId): string {
   const me = app.me;
   if (id === 'jij' && me) return esc([me.name, ...(me.usual ?? [])].join(' · '));
-  if (id === 'weergave') return esc([byId(settings.instrument) ? instName(byId(settings.instrument)!) : '', settings.theme === 'auto' ? '' : settings.theme === 'dark' ? t('set.dark') : t('set.light')].filter(Boolean).join(' · '));
+  if (id === 'weergave') return esc(settings.theme === 'auto' ? '' : settings.theme === 'dark' ? t('set.dark') : t('set.light'));
+  if (id === 'muziek') return esc(app.me ? ownInstrumentText().name : byId(settings.instrument) ? instName(byId(settings.instrument)!) : '');
   if (id === 'meldingen' && me) return t('set.browserIs', { v: notifySummary().toLowerCase() });
   return '';
 }
@@ -279,6 +350,7 @@ function buildSettings() {
   const body: Partial<Record<GroupId, string>> = {
     jij: '<div id="ikProfile" class="prof"></div>',
     weergave: '<div id="ikWeergave"></div>',
+    muziek: '<div id="ikMuziek"></div>',
     luisteren: '<div id="ikLuisteren"></div>',
     meldingen: '<div id="ikMeld"></div>',
     privacy: '<div id="ikPrivacyBody"></div>',
@@ -289,12 +361,14 @@ function buildSettings() {
     ingrijpend: '<div id="ikDanger"></div>',
   };
   const attrs: Partial<Record<GroupId, string>> = { privacy: 'id="ikPrivacy"', account: 'id="ikAccount"' };
-  root.innerHTML = `<div class="ikset" id="ikSet" data-at="">
+  root.innerHTML = `<div class="ikset tabbed" id="ikSet" data-at="" data-tab="">
     <div class="iksethead"><h2>${t('menu.settings')}</h2><input type="search" id="ikFilter" placeholder="${esc(t('set.filter'))}" aria-label="${esc(t('set.filter'))}" autocomplete="off" enterkeyhint="search"></div>
     <p class="small ikSync" id="ikSync">${syncLine()}</p>
+    ${tabStrip(setTabs(st), t('menu.settings'))}
     <div class="iksetbody"><nav class="ikjump" id="ikJump" aria-label="${esc(t('menu.settings'))}"></nav>
       <div class="ikgroups" id="ikGroups">${groups.map(g => group(groupInfo(g), body[g] ?? '', attrs[g])).join('')}
         <p class="snone" id="ikNoHit" hidden>${t('set.noHit')} <a href="#" data-search-all>${t('set.searchAll')} ›</a></p></div></div></div>`;
+  fitTabs($('ikSetTabs'));
   watchGroups();
 }
 
@@ -306,10 +380,14 @@ function drawSettings() {
   const st = state();
   const fill = (id: string, html: string) => { const el = document.getElementById(id); if (el) el.innerHTML = html };
   $('ikJump').innerHTML = jumpList(groupsFor(st).map(groupInfo));
+  showSetTab($('ikSet'), setTab);
   markJump(current);
   const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
   const [grepen, blad, akkoorden, podium, penGroup, listen, whole] = settingsList();
-  fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium, penGroup].map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join('') + penLine());
+  const subs = (list: [string, Field[]][]) => list.map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join('');
+  // Dit apparaat → Weergave: the theme first and open (one tap from the avatar menu), the stage light, the bar, the language, the pen.
+  fill('ikWeergave', podium[1].map(fieldRow).join('') + languageHtml() + subs([penGroup]) + penLine());
+  fill('ikMuziek', subs([grepen, blad, akkoorden]));
   fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
   if (st !== 'out') {
     // Keep an open editor (including a pending save) across device redraws.
@@ -333,15 +411,46 @@ const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.
   action: `<a class="sm btn" href="/liedjes?opmaak=scherm" data-blad>${t('set.sheetRowOpen')} ›</a>` });
 let SHEET_WORDS: string;
 localizeLabel(() => { SHEET_WORDS = uiText('uiIk.bladPodiumZoomScrollenTekstgrootte') });
+/** What I play outside a song, in words, and where the app took it from (P0-30: asked once). */
+function ownInstrumentText() {
+  const own = ownInstrumentNow(), b = bandName();
+  const name = instName(own.inst ?? byId('guitar')!); // nothing said yet: the grips stay the guitar's
+  const from = { chosen: t('set.instChosen', { band: b }), roles: t('set.instFromRoles'), card: t('set.instFromCard'), account: t('set.instEarlier'), none: t('set.instDefault') }[own.source];
+  return { own, name, from };
+}
+/** Grepen → Instrument for someone signed in: it follows the one answer to "what do I play"
+ *  (the usual roles in Jij in {band}, else the Muzikantkaart); a choice here overrides it for
+ *  this band only, and Weer volgen drops that choice. Nothing is shown as chosen when it was not. */
+function instrumentRow(label: string): string {
+  const { own, name, from } = ownInstrumentText(), inBand = state() === 'band', b = bandName();
+  const where = inBand && (may('beheer') || tier() === 'invaller')
+    ? `<a href="/ik/profiel#prRoles" data-inst-answer>${t('set.instToRoles', { band: b })}</a>`
+    : app.me?.home || state() === 'none' ? `<a href="/ik/muzikantkaart" data-inst-answer>${t('set.instToCard')}</a>` : '';
+  let line: string;
+  if (own.source === 'chosen') {
+    const base = ownInstrumentNow(false);
+    const follow = instName(base.inst ?? byId('guitar')!);
+    line = `${t('set.instChosenLine', { band: b })} <button type="button" class="sm" id="ikInstFollow">${t('set.instFollowAgain', { instrument: esc(follow) })}</button>`;
+  } else if (own.source === 'roles') line = t('set.instRolesLine', { band: b });
+  else if (own.source === 'card') line = t('set.instCardLine');
+  else line = inBand ? t('set.instAskLine', { band: b }) : t('set.instAskCard');
+  const control = instSelect({ name: 'instrument', as: 'id', value: own.source === 'chosen' ? own.inst!.id : '', other: false, label, cls: 'ikinst', empty: t('set.instFollow') });
+  return row({ id: 'f-instrument', label, value: `${esc(name)} <span class="small" id="ikInstFrom">· ${from}</span>`, attrs: 'data-field="instrument"',
+    words: `${t('set.instrumentHint')} instrument grepen rollen muzikantkaart`,
+    editor: `<p class="small" id="ikInstLine">${line} ${where}</p>${control}<span class="small">${t('set.instrumentHint')}</span>` });
+}
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
-  const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen
-  const value = typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '';
+  if (k === 'instrument' && app.me && !(k in device)) return instrumentRow(label);
+  const local = k in device, v = settings[k];
+  // The bar's slot (E51): Automatisch says what it is now.
+  const value = (typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '') + (k === 'bar3' && !v ? ` (${t('rail.' + bar3())})` : '');
   // The instrument: the one list grouped by family (J57), too long for a row of buttons.
   const control = k === 'instrument' ? instSelect({ name: 'instrument', as: 'id', value: String(v), other: false, label: label, cls: 'ikinst' })
     : typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
     `<button class="${String(v) === String(o) ? 'on' : ''}" data-set="${k}" data-v="${o}">${l}</button>`).join('')}</div>`;
-  return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
+  // Thema and Hand open at the top of their tab: the two looked for most (lid-theme, lid-lefty).
+  return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, open: k === 'theme' || k === 'lefty', attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
     editor: `${control}${hint ? `<span class="small">${hint}</span>` : ''}${screen().has(k) ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}` });
 }
 
@@ -356,7 +465,8 @@ function meldingenHtml(): string {
     + '<div id="ikPleinRow"></div>'
     + talkMuteRow()
     + remindersRow()
-    + momentSwitchHtml();
+    + momentSwitchHtml()
+    + helpSwitchHtml();
 }
 
 /** Dit apparaat: install, offline, the pedal test, panel widths (the tuner lives in Oefenen). */
@@ -402,8 +512,16 @@ function leaveHere() {
   else if (tr === 'aanhang' || tr === 'wacht') void leaveCurrent();
 }
 
-// ---------- jump list, groups in view, the filter ----------
+// ---------- tabs, jump list, groups in view, the filter ----------
 let current: GroupId | null = null;
+let setTab: TabId = 'apparaat';
+/** Show one of the four tabs (one this person has; else the first). */
+function openTab(x: TabId) {
+  const have = setTabs(state()).map(s => s.id as TabId);
+  setTab = have.includes(x) ? x : have[0] ?? 'apparaat';
+  const set = document.getElementById('ikSet');
+  if (set) showSetTab(set, setTab);
+}
 const phone = () => matchMedia('(max-width:720px)').matches;
 function markJump(g: GroupId | null) {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikJump a')) {
@@ -422,25 +540,31 @@ function watchGroups() {
   for (const g of document.querySelectorAll('#ikGroups .sgroup')) observer.observe(g);
 }
 
-/** Open a group: on a phone as its own page, wider as a scroll to it. */
+/** Open a group: its tab, then a scroll to it (none: the top of the tab). */
 function openGroup(g: GroupId | null, scroll = true) {
   current = g;
   const set = document.getElementById('ikSet');
   if (!set) return;
+  if (g) openTab(TAB_OF[g]);
   set.dataset.at = g ?? '';
   for (const el of document.querySelectorAll<HTMLElement>('#ikGroups .sgroup')) el.classList.toggle('sgat', el.dataset.group === g);
   markJump(g);
   if (!scroll) return;
-  if (phone()) { $('vIk').scrollTop = 0; return }
   const el = g && document.querySelector<HTMLElement>(`#ikGroups .sgroup[data-group="${g}"]`);
-  if (el) el.scrollIntoView({ block: 'start' });
+  if (el) el.scrollIntoView({ block: 'start' }); else $('vIk').scrollTop = 0;
 }
 
-/** The group (and maybe a spot in it) the URL asks for. */
-function fromLocation(at: GroupId | null): [GroupId | null, string] {
+/** The tab, group (and maybe a spot in it) the URL asks for. */
+function fromLocation(at: GroupId | null): [GroupId | null, string, TabId | null] {
+  const [g, spot] = groupFromLocation(at);
+  const h = location.hash.slice(1);
+  return [g, spot, g ? TAB_OF[g] : (TAB_IDS as string[]).includes(h) ? h as TabId : null];
+}
+function groupFromLocation(at: GroupId | null): [GroupId | null, string] {
   const h = decodeURIComponent(location.hash.slice(1)), p = /\/ik\/(profiel|account|privacy)\/?$/.exec(here())?.[1] as IkTab | undefined;
   at ??= (p && GROUP_URL[p]) ?? null;
   if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
+  if ((TAB_IDS as string[]).includes(h)) return [null, ''];
   // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
   const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvBusy: 'privacy', pvBusyH: 'privacy', personal: 'account', myDevices: 'apparaten' };
   if (later[h] && !document.getElementById(h)) return [later[h], ''];
@@ -466,12 +590,15 @@ function showSettings(at: GroupId | null) {
   drawSettings();
   const redraw = () => { if (active() && tab === 'instellingen') drawSettings() };
   loadMomentSwitch(redraw);
+  void loadHelpSwitch(redraw);
   void loadSpotify(redraw);
   void showAccount();
   if (document.getElementById('ikPrivacyBody')) void showPrivacy($('ikPrivacyBody'));
   if (state() === 'band') void showProfile();
   if (state() !== 'out') { void loadReminders(redraw); void loadTalkMute(redraw) }
-  const [g, spot] = fromLocation(at);
+  const [g, spot, tb] = fromLocation(at);
+  // No tab in the address: Dit apparaat; a redraw for a changed person stays in the tab.
+  openTab(tb ?? (quiet ? setTab : 'apparaat'));
   openGroup(g, false);
   if (!quiet) requestAnimationFrame(() => {
     const el = spot === 'plRustH' ? document.getElementById('plPrefs') : spot ? document.getElementById(spot) : null;
@@ -487,13 +614,18 @@ function showSettings(at: GroupId | null) {
 function places(): Place[] {
   const P = (...p: string[]) => [t('rail.ik'), t('menu.settings'), ...p].join(' → ');
   const [grepen, blad, akkoorden, podium, penGroup, listen] = settingsList();
-  const fields = ([section, fields]: [string, Field[]], g: string, hash: string): Place[] => fields.map(([k, label, opts, hint]) => ({
+  const fields = ([section, fields]: [string, Field[]], g: string, hash: GroupId): Place[] => fields.map(([k, label, opts, hint]) => ({
     title: label, where: P(g, section), href: '/ik/instellingen#' + hash, at: `#ikSettings [data-field="${k}"]`,
     words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
   }));
   const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
   return [
-    ...[grepen, blad, akkoorden, podium, penGroup].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
+    // The four tabs themselves (P0-30).
+    ...setTabs(state()).map(x => ({ title: x.label, where: [t('rail.ik'), t('menu.settings')].join(' → '), href: '/ik/instellingen#' + x.id, words: x.label })),
+    ...[grepen, blad, akkoorden].flatMap(x => fields(x, t('set.gMuziek'), 'muziek')),
+    // Weergave shows its first rows without a small heading; Pen has one.
+    ...fields(podium, t('set.gWeergave'), 'weergave').map(p => ({ ...p, where: P(t('set.gWeergave')) })),
+    ...fields(penGroup, t('set.gWeergave'), 'weergave'),
     { title: t('set.sheetRow'), where: [t('rail.liedjes'), uiText('uiIk.opmaak')].join(' → '), href: '/liedjes?opmaak=scherm', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
@@ -526,6 +658,7 @@ export function initIk() {
   wireLanguage(root);
   wireNotify(root, redraw, refreshAccount);
   wireMomentSwitch(root, redraw);
+  wireHelpSwitch(root, redraw);
   wireSpotify(root, redraw);
   wireReminders(root, redraw, refreshTalk);
   wireTalkMute(root, redraw);
@@ -546,12 +679,23 @@ export function initIk() {
     if (c) { setDeviceOnly(c.dataset.devonly as keyof Settings, c.checked); toast(t(c.checked ? 'set.nowDeviceOnly' : 'set.followsAccount'), 3000) }
     if ((e.target as HTMLElement).matches('[data-range]')) (e.target as HTMLElement).blur();
     const ins = (e.target as HTMLElement).closest<HTMLSelectElement>('.ikinst select');
-    if (ins?.value) setSetting('instrument', ins.value);
+    // Empty: Volgt wat je speelt (drops this band's own choice; signed in only).
+    if (ins && (ins.value || app.me && !('instrument' in device))) setSetting('instrument', ins.value);
   });
   root.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
     const u = el.closest<HTMLElement>('[data-unfold]');
     if (u) { toggleRow(u); return }
+    if (el.closest('#ikInstFollow')) { setSetting('instrument', ''); toast(t('set.instFollowing'), 3000, 'nod'); return }
+    const st = el.closest<HTMLAnchorElement>('.iksettabs a[data-settab]');
+    if (st && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const path = '/ik/instellingen#' + st.dataset.settab;
+      if (here() + location.hash !== path) history.pushState(null, '', path);
+      openTab(st.dataset.settab as TabId);
+      openGroup(null);
+      return;
+    }
     const j = el.closest<HTMLAnchorElement>('[data-jump]');
     if (j && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
@@ -604,6 +748,13 @@ export function initIk() {
     }
   });
   on('settings', redraw);
+  // A link that only changes the address's group or tab (#meldingen, #veilig) on this page.
+  addEventListener('hashchange', () => {
+    if (!active() || tab !== 'instellingen') return;
+    const [g, , tb] = fromLocation(null);
+    if (tb) openTab(tb);
+    openGroup(g);
+  });
   onOfflineChange(() => { const el = document.getElementById('ikOff'); if (el) el.innerHTML = offlineSummary() });
   onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
   on('me', () => { if (active()) { quiet = true; try { showIk(tab) } finally { quiet = false } } });

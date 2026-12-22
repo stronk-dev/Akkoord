@@ -1,5 +1,5 @@
 import { saveProblem } from './serverproblem.ts';
-import { locale, t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 // The band page (DESIGN §6.6), edited in the page itself: Band → Bandpagina
 // shows the page as visitors see it, block by block, with a pencil per block
@@ -20,7 +20,7 @@ import {mountChannelLive} from './scenelive.ts';
 // the page. Bandprofiel (3) opens the fields in place, Bewaren (4) saves them.
 // Laten weten opens the same audience choice as the planner.
 
-import { formDialog, api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
+import { formDialog, api, copy, owner, esc, toast, app, emit, clientId, bp, may, offTip } from './core.ts';
 import { gigSheet } from './gigannounce.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -29,7 +29,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
-interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean }
+interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean; follow?: boolean; photos: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { audience?: string; event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
 interface Take { studio?:boolean; master?:boolean; song?: number; live?: boolean; duration?: number; id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
@@ -37,8 +37,12 @@ interface Name { member: number; name: string; roles?: string[]; photo?: number 
 interface Doc {
   profile_rev: number; city: string;
   page: Page; gigs: Gig[]; takes: Take[]; names: Name[]; unshown: string[]; my_name: boolean; my_photo: boolean; has_avatar: boolean;
-  band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string;
+  band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string; mail_follow?: boolean; mail_followers?: number;
 }
+
+/** The press kit (presskit.go): the picks, which parts have content, its link. */
+type KitPart = 'bio' | 'photos' | 'tracks' | 'live' | 'plot' | 'contact';
+interface Kit { kit: Record<KitPart | 'on', boolean> & { contact_text: string; contact_at?: number }; has: { bio: boolean; photos: boolean; tracks: number; live: number; plot: boolean; ask: boolean }; url?: string }
 
 export const LINKS: [keyof Links, string, string][] = [
   ['spotify', 'Spotify', 'https://open.spotify.com/artist/…'], ['bandcamp', 'Bandcamp', 'https://jullieband.bandcamp.com'],
@@ -87,6 +91,7 @@ const face = (n: { member: number; name: string; photo?: string }) => n.photo
   : `<span class="av" aria-hidden="true" style="--s:48px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`;
 
 let doc: Doc | null = null;
+let kit: Kit | null = null;
 let pageRead = 0;
 /** Bekijken als: what signed-in bands see, or visitors without an account. */
 let view: 'bands' | 'public' | '' = '';
@@ -95,6 +100,8 @@ let editing: '' | 'hero' | 'links' = '';
 
 const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const lid = () => may('beheer');
+/** A switch's tip, with why it is locked for whoever is not a lid. */
+const lidTip = (tip: string) => lid() ? tip : `${tip} ${uiText('uiBand.alleenLedenPassenDeBandpagina')}`;
 
 /** The band's region, genres and links as one line of HTML (the band header). */
 export function pageFacts(p: Page | null) {
@@ -120,8 +127,10 @@ const CSS = `
 .bpedit .ic{width:14px;height:14px}
 .bpvis{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;min-height:32px}
 .bpvis input{margin:0}
-.bpblk.bpoff>:not(.bpbh){opacity:.45}
-.bpview[data-view=public] .bpitemoff{opacity:.45}
+/* Hidden from the public page: the text stays readable (AA); the dashed edge and faded pictures say it is off. */
+.bpblk.bpoff{border-style:dashed;border-color:var(--mut)}.bphero2.bpoff{outline:2px dashed #79928a;outline-offset:-2px}
+.bpblk.bpoff>:not(.bpbh) :is(img,svg,video,canvas),.bpblk.bpoff>:is(img,svg,video,canvas){opacity:.45}
+.bpview[data-view=public] .bpitemoff{outline:1px dashed var(--mut);outline-offset:2px;border-radius:6px}.bpview[data-view=public] .bpitemoff :is(img,svg,video,canvas){opacity:.45}
 .bpstate{font-size:12px;font-weight:700;border-radius:12px;padding:2px 9px;white-space:nowrap}
 .bpstate.pub{background:color-mix(in srgb,#2a9d6a 16%,var(--bg));color:#1d5149}.bpstate.bands{background:color-mix(in srgb,var(--mut) 14%,var(--bg))}
 .bphero2{grid-column:1/-1;background:#152c29;color:#fff8e9;border:0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px 18px}
@@ -146,7 +155,7 @@ const CSS = `
 .bpgig time{display:grid;justify-items:center;width:50px;flex:none;padding:4px 0;border-radius:10px;background:var(--ink);color:var(--bg);line-height:1.1}
 .bpgig time b{font-size:19px}.bpgig time small{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 #bpGigs,#bpTakes{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-#bpGigs li:first-child time{background:var(--acc);color:#fff}
+#bpGigs li:first-child time{background:var(--action);color:#fff}
 .bpseg button{min-height:32px;font-size:12px;padding:0 9px;white-space:nowrap}.bpseg .ic{width:13px;height:13px}
 .bptake{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-width:0}
 .bptake .grow{flex:1 1 150px;min-width:0}
@@ -160,6 +169,11 @@ const CSS = `
 #bpMine .check{flex:1 1 240px}
 .bplinkadd{border-style:dashed!important;color:var(--mut)!important}
 #bpLinks{display:grid;gap:8px}
+.bpkit{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px 18px;min-width:0}
+.bpkit legend{font-weight:700;font-size:14px;padding:0;margin-bottom:6px}
+.bpkit i{font-style:normal;color:var(--mut)}
+#bpKitUrl{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}#bpKitUrl a{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-weight:650}
+#bpKitUrl .small{overflow-wrap:anywhere}
 .bpPublic{display:grid;min-width:0;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 @media(max-width:760px){.bpview{grid-template-columns:minmax(0,1fr)}.bphero2{grid-template-columns:minmax(0,1fr)}.bpphoto{width:100%;max-width:none}.bpbar h3{width:100%}}
 `;
@@ -169,20 +183,25 @@ function style() { if (styled) return; styled = true; const s = document.createE
 export async function showBandPage(el: HTMLElement) {
   style();
   const request = ++pageRead, who = owner();
-  const [r] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), loadRegions()]);
+  const [r, k] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), lid() ? api<Kit>('GET', '/api/band/presskit', undefined, true) : null, loadRegions()]);
   if (request !== pageRead || who !== owner() || !el.isConnected) return;
+  kit = k?.ok ? k.j : null;
   if (!r.ok) { el.innerHTML = ''; doc = null; fillFacts(); fillState(); return }
   // A switch elsewhere on the page must not wipe fields being typed in a
   // block, including edits made while the refresh was in flight. Never carry
   // them across bands.
-  const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks');
+  const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks'), kitDraft = el.querySelector<HTMLFormElement>('#bpKitForm');
   doc = r.j;
   draw(el);
   if (draft?.dataset.dirty && draft.dataset.owner === who && lid()) el.querySelector(`#${draft.id}`)?.replaceWith(draft);
+  if (kitDraft?.dataset.dirty && kitDraft.dataset.owner === who) el.querySelector('#bpKitForm')?.replaceWith(kitDraft);
   fillFacts();
   fillState();
   // From a plein's card picker ("Openbaar maken"): straight to the gigs.
-  if (location.hash === '#bpGigsBlk') el.querySelector('#bpGigsBlk')?.scrollIntoView({ block: 'start' });
+  if (location.hash === '#bpGigsBlk' || location.hash === '#bpKitBlk') el.querySelector(location.hash)?.scrollIntoView({ block: 'start' });
+  // Perskit lives at the end of the editor: its jump link shows only when the block is there (a lid, public page on).
+  const kitJump = document.querySelector<HTMLElement>('[data-kit-jump]');
+  if (kitJump) kitJump.hidden = !el.querySelector('#bpKitBlk');
 }
 
 /** Settings are independent forms. Refresh just the profile facts, never
@@ -228,7 +247,7 @@ async function copyLink(el: HTMLElement) {
   else {
     const node = el.querySelector('#bpUrl .small, b');
     if (node) window.getSelection()?.selectAllChildren(node);
-    toast('Kopieer de geselecteerde link.');
+    toast(uiText('uiBand.kopieerDeGeselecteerdeLink'));
   }
 }
 
@@ -245,7 +264,7 @@ export function fillFacts() {
 function vis(k: keyof PublicPage, label = uiText('firstchannel.everyone')) {
   const d = doc!;
   if (!d.public_allowed || !d.page.public.on) return '';
-  return `<label class="bpvis" data-tip="${uiAttribute('uiBand.opDeOpenbarePaginaVoor')}"><input type="checkbox" data-show="${k}"${d.page.public[k] ? ' checked' : ''}${lid() ? '' : ' disabled'}>${icon('globe')} ${esc(label)}</label>`;
+  return `<label class="bpvis" data-tip="${esc(lidTip(uiText('uiBand.opDeOpenbarePaginaVoor')))}"><input type="checkbox" data-show="${k}"${d.page.public[k] ? ' checked' : ''}${offTip(!lid())}>${icon('globe')} ${esc(label)}</label>`;
 }
 const pencil = (blk: string, label: string) => lid() ? `<button type="button" class="bpedit" data-bp="edit" data-blk="${blk}">${icon('pencil')} ${esc(label)}</button>` : '';
 /** Is a block off for visitors? Dimmed when looking as a visitor. */
@@ -294,8 +313,8 @@ function heroBlock(d: Doc) {
 function takesBlock(d: Doc) {
   const items = d.takes.length ? `<ul id="bpTakes">${d.takes.map(t => `<li class="bptake${t.public ? '' : ' bpitemoff'}" data-take="${t.id}"><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>
       <span class="seg bpseg bpwho" role="group" aria-label="${uiAttribute('uiBand.wieKanHemAfspelen')}">
-        <button type="button" data-bp="tbands" class="${t.public ? '' : 'on'}" aria-pressed="${!t.public}"${lid() ? '' : ' disabled'} data-tip="${uiAttribute('uiBand.andereBandsOpDezeServer')}">${uiText('uiBand.alleenBands')}</button>
-        <button type="button" data-bp="tpub" class="${t.public ? 'on' : ''}" aria-pressed="${t.public}"${lid() ? '' : ' disabled'} data-tip="${uiAttribute('uiBand.ookOpDeOpenbareBandpagina')}">${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
+        <button type="button" data-bp="tbands" class="${t.public ? '' : 'on'}" aria-pressed="${!t.public}"${offTip(!lid())} data-tip="${esc(lidTip(uiText('uiBand.andereBandsOpDezeServer')))}">${uiText('uiBand.alleenBands')}</button>
+        <button type="button" data-bp="tpub" class="${t.public ? 'on' : ''}" aria-pressed="${t.public}"${offTip(!lid())} data-tip="${esc(lidTip(uiText('uiBand.ookOpDeOpenbareBandpagina')))}">${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
       ${lid() ? `<button type="button" class="sm" data-bp="tdel" aria-label="${uiAttribute('livepub.remove')}" data-tip="${uiAttribute('livepub.remove')}">${icon('x')}</button>` : ''}</li>`).join('')}</ul>`
     : `<p class="bpnote" id="bpNoTakes">${uiText('uiBand.nogGeenTakesOpDe')}</p>`;
   return `<section class="bpblk${offFor('takes') ? ' bpoff' : ''}" id="bpTakesBlk" aria-labelledby="bpTakesH">
@@ -351,6 +370,58 @@ function askBlock(d: Doc) {
     <p class="bpnote">${uiText('uiBand.eenFormulierOpDeOpenbare')} <a href="/overleg">${uiText('uiBand.algemeen')}</a>${uiText('uiBand.erStaatGeenEMailadres')}</p></section>`;
 }
 
+/** Volgen per e-mail: the band's own switch ("Fans kunnen ons volgen per
+ * e-mail", on by default) and how many follow, never who (the server sends
+ * only a count). Off: no form, no mail; who follows stays. */
+function followBlock(d: Doc) {
+  if (!d.public_allowed || !d.page.public.on || !d.mail_follow) return '';
+  const n = d.mail_followers ?? 0, on = d.page.public.follow !== false;
+  return `<section class="bpblk wide${offFor('follow') ? ' bpoff' : ''}" id="bpFollowBlk" aria-labelledby="bpFollowH">
+    <div class="bpbh"><h4 id="bpFollowH">${icon('bell')} ${uiText('uiBand.volgenPerEMail')}</h4>${vis('follow', uiText('uiBand.fansKunnenOnsVolgen'))}</div>
+    <p class="bpnote"><b data-follow-count="${n}">${esc(tn('uiBand.volgersPerEMail', n, { n }))}</b> ${uiText('uiBand.volgenPerEMailUitleg')}</p>
+    ${on ? '' : `<p class="bpnote" data-follow-off>${uiText('uiBand.volgenPerEMailUit')}</p>`}</section>`;
+}
+/** Photos of the night (mediapublic.ts): picked per night in its album; this only shows or hides the block. */
+function photosBlock(d: Doc) {
+  if (!d.public_allowed || !d.page.public.on) return '';
+  return `<section class="bpblk wide${offFor('photos') ? ' bpoff' : ''}" id="bpPhotosBlk" aria-labelledby="bpPhotosH">
+    <div class="bpbh"><h4 id="bpPhotosH">${icon('image')} ${uiText('pubphotos.blockTitle')}</h4>${vis('photos')}</div>
+    <p class="bpnote">${uiText('pubphotos.blockNote')} <a href="/opnames">${uiText('pubphotos.blockAlbums')}</a></p></section>`;
+}
+
+/** Perskit (E98): one link for venues and press, off by default and every
+ * part unticked by default; each part lists whether the band has it yet. */
+function kitBlock(d: Doc) {
+  if (!lid() || !d.public_allowed || !d.page.public.on || !kit) return '';
+  const k = kit.kit, h = kit.has;
+  const parts: [KitPart, string, string, boolean][] = [
+    ['bio', uiText('uiBand.kitBio'), '', h.bio],
+    ['photos', uiText('uiBand.kitPhotos'), uiText('uiBand.kitPhotosHint'), h.photos],
+    ['tracks', uiText('uiBand.kitTracks'), uiText('uiBand.kitTracksHint') + (h.tracks ? ` (${h.tracks})` : ''), h.tracks > 0],
+    ['live', uiText('uiBand.kitLive'), uiText('uiBand.kitLiveHint') + (h.live ? ` (${h.live})` : ''), h.live > 0],
+    ['plot', uiText('uiBand.kitPlot'), uiText('uiBand.kitPlotHint'), h.plot],
+    ['contact', uiText('uiBand.kitContact'), uiText('uiBand.kitContactHint'), true],
+  ];
+  const ticks = k.on ? `<fieldset class="bpkit" id="bpKitParts"><legend>${uiText('uiBand.kitParts')}</legend>${parts.map(([key, label, hint, has]) =>
+    `<label class="check"><input type="checkbox" data-kit="${key}"${k[key] ? ' checked' : ''}><span>${esc(label)}<span class="small">${esc(hint)}${has ? '' : `${hint ? ' ' : ''}<i data-kit-empty>${uiText('uiBand.kitEmpty')}</i>`}</span></span></label>`).join('')}</fieldset>
+    <form id="bpKitForm" class="form" data-owner="${owner()}"><label class="field"><span>${uiText('uiBand.kitContactLabel')}</span><textarea name="contact_text" maxlength="300" rows="2" placeholder="${uiAttribute('uiBand.kitContactPh')}">${esc(k.contact_text)}</textarea></label>
+    <div class="actions"><button class="pri">${icon('check')} ${uiText('uiBand.kitSaveContact')}</button></div></form>` : '';
+  const link = k.on && kit.url ? `<div class="row" id="bpKitUrl"><a href="${esc(kit.url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} ${uiText('set.view')}</a>
+    <button type="button" class="sm" data-bp="kitcopy">${icon('copy')} ${uiText('context.copyLink')}</button><span class="small">${esc(location.origin + kit.url)}</span></div>` : '';
+  return `<section class="bpblk wide" id="bpKitBlk" aria-labelledby="bpKitH">
+    <div class="bpbh"><h4 id="bpKitH">${icon('file')} ${uiText('uiBand.kitTitle')}</h4></div>
+    <label class="check"><input type="checkbox" id="bpKitOn"${k.on ? ' checked' : ''}><span>${uiText('uiBand.kitOn')}<span class="small">${uiText('uiBand.kitOnHint')}</span></span></label>
+    ${link}${ticks}</section>`;
+}
+
+async function saveKit(patch: Partial<Kit['kit']>) {
+  if (!kit) return false;
+  const r = await api<Kit['kit']>('PUT', '/api/band/presskit', { ...kit.kit, ...patch });
+  if (!r.ok) { toast(r.status === 403 ? uiText('uiBand.openbarePaginaSMogenHier') : saveProblem(r.status), 5000, 'shake'); return false }
+  kit = { ...kit, kit: r.j };
+  return true;
+}
+
 function publicPane(d: Doc) {
   const p = d.page;
   if (!d.public_allowed) return `<div class="bpPublic"><p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? uiText('uiBand.julliePlanHeeftGeenOpenbare') : uiText('uiBand.openbareBandpaginaSStaanOp')}</p></div>`;
@@ -369,7 +440,7 @@ function draw(el: HTMLElement) {
     <header class="bpbar"><h3 id="opdebandpagina">${icon('globe')} ${uiText('uiBand.bandpaginaBewerken')}</h3>
       <span class="seg" role="group" aria-label="${uiAttribute('uiBand.bekijkenAls')}">
         <button type="button" data-bp="view" data-v="bands" class="${view === 'bands' ? 'on' : ''}" aria-pressed="${view === 'bands'}" data-tip="${uiAttribute('uiBand.watAndereBandsOpDeze')}">${uiText('uiBand.ingelogdeBands')}</button>
-        <button type="button" data-bp="view" data-v="public" class="${view === 'public' ? 'on' : ''}" aria-pressed="${view === 'public'}"${pubOn ? '' : ` disabled data-tip="${uiAttribute('uiBand.eerstDeOpenbareBandpaginaAanzetten')}"`}>${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
+        <button type="button" data-bp="view" data-v="public" class="${view === 'public' ? 'on' : ''}" aria-pressed="${view === 'public'}"${pubOn ? '' : `${offTip(true)} data-tip="${uiAttribute('uiBand.eerstDeOpenbareBandpaginaAanzetten')}"`}>${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
       ${pubOn && d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} ${uiText('uiBand.bekijkenAlsBezoeker')}</a>` : ''}</header>
     ${lid() ? '' : `<p class="small">${uiText('uiBand.alleenLedenPassenDePagina')}</p>`}
     ${lid() ? `<nav class="row" aria-label="${uiAttribute('uiBand.waarGebruikenJullieHetBandprofiel')}">
@@ -377,7 +448,7 @@ function draw(el: HTMLElement) {
       <button type="button" class="sm" data-profile-jump="bkForm" hidden>${uiText('bandset.available')}</button>
     </nav>` : ''}
     ${publicPane(d)}
-    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}</article></div>`;
+    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${photosBlock(d)}${askBlock(d)}${followBlock(d)}${kitBlock(d)}</article></div>`;
   if(view==='bands'&&app.me?.workspace.id){
     const live=document.createElement('section');
     live.hidden=true;live.id='bpLive';
@@ -461,11 +532,21 @@ export function initBandPage(el: HTMLElement) {
   const saveLogo = async (f: File) => { const j = await uploadPicture(f, '/api/band/logo'); if (j) await picChanged({ logo: j.logo }, 'Logo opgeslagen.') };
   const savePhoto = async (f: File) => { const v = await uploadPhoto(f); if (v) await picChanged({ photo: v }, 'Bandfoto opgeslagen.') };
   el.addEventListener('input', e => {
-    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bEdit,#bpLinks');
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('#bEdit,#bpLinks,#bpKitForm');
     if (f) f.dataset.dirty = String(1 + Number(f.dataset.dirty || 0));
   });
   el.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
+    if (f.id === 'bpKitForm') {
+      e.preventDefault();
+      const text = (f.elements.namedItem('contact_text') as HTMLTextAreaElement).value.trim();
+      const ok = await saveKit({ contact_text: text }); // the Contact tick stays the band's own choice
+      if (!ok) return;
+      delete f.dataset.dirty;
+      toast(uiText('uiBand.kitSaved'), 3000, 'nod');
+      await reload();
+      return;
+    }
     if (f.id !== 'bEdit' && f.id !== 'bpLinks') return;
     e.preventDefault();
     const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
@@ -502,6 +583,17 @@ export function initBandPage(el: HTMLElement) {
       reload();
       return;
     }
+    if (t.id === 'bpKitOn' || t.dataset.kit) {
+      const boxes = el.querySelectorAll<HTMLInputElement>('#bpKitOn,[data-kit]');
+      boxes.forEach(input => input.disabled = true);
+      const ok = await saveKit(t.id === 'bpKitOn' ? { on: t.checked } : { [t.dataset.kit!]: t.checked });
+      if (!ok) { t.checked = !t.checked; boxes.forEach(input => input.disabled = false); return }
+      if (t.id === 'bpKitOn') toast(t.checked ? uiText('uiBand.kitIsOn') : uiText('uiBand.kitIsOff'), 4000, 'nod');
+      else toast(uiText('uiBand.kitSaved'), 2500, 'nod');
+      await reload();
+      el.querySelector<HTMLElement>(t.id === 'bpKitOn' ? '#bpKitOn' : `[data-kit="${t.dataset.kit}"]`)?.focus();
+      return;
+    }
     if (t.id === 'bpOn' || t.dataset.show) {
       const switches = el.querySelectorAll<HTMLInputElement>('#bpOn,[data-show]');
       switches.forEach(input => input.disabled = true);
@@ -528,6 +620,11 @@ export function initBandPage(el: HTMLElement) {
       return;
     }
     if (target.closest('[data-bp=copy]') && doc?.public_url) { await copyLink(el); return }
+    if (target.closest('[data-bp=kitcopy]') && kit?.url) {
+      if (await copy(location.origin + kit.url)) toast(uiText('uiBand.kitCopied'));
+      else { const node = el.querySelector('#bpKitUrl .small'); if (node) window.getSelection()?.selectAllChildren(node); toast(uiText('uiBand.kopieerDeGeselecteerdeLink')) }
+      return;
+    }
     const b = target.closest<HTMLButtonElement>('[data-bp]');
     if (!b || !doc || b.disabled || b.dataset.bp === 'copy') return;
     const act = b.dataset.bp!;

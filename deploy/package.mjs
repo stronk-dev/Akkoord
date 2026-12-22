@@ -16,9 +16,12 @@ const digest = file => {
 const architectures = ['amd64','arm64'];
 const roles = ['app','compute','storage'];
 const packages = architectures.map(arch => 'akkoord-linux-'+arch+'.tar.gz');
-const assets = [...packages,'developers.md','musicians.json'].sort();
+// Format 2 adds admin.json: the release's admin notes (and the earlier
+// ones) from internal/version/adminnotes.md, shown with the offer in Beheer.
+const assetsOf = format => [...packages,'developers.md','musicians.json',...(format>=2?['admin.json']:[])].sort();
+const assets = assetsOf(2);
 const checksum = files => Object.entries(files).map(([name,sha]) => sha+'  '+name+'\n').join('');
-const version = tag => {
+export const version = tag => {
   assert.match(tag, /^v\d{4}\.\d{2}\.\d{2}(?:\.(?:[2-9]|[1-9]\d+))?$/);
   return tag.slice(1).split('.').map(Number);
 };
@@ -42,7 +45,7 @@ function compatibility(input) {
   return {schemaBefore,schemaAfter,minimumUpdater,images,models};
 }
 
-export function prepare(dir, tag, commit, settings, build = buildLinux) {
+export function prepare(dir, tag, commit, settings, build = buildLinux, notesOf = adminNotes) {
   source(tag, commit);
   const meta=compatibility(settings);
   const migrations=readdirSync('internal/db/migrations').filter(x=>/^\d+_.*\.sql$/.test(x));
@@ -55,7 +58,7 @@ export function prepare(dir, tag, commit, settings, build = buildLinux) {
   const news=JSON.parse(read('web/changelog.json'));
   assert(Array.isArray(news));
   // One executable per architecture. Both machine duties use the same binary.
-  const manifest={format:1,tag,commit,architectures,roles,restart:['akkoord','akkoord-machine'],
+  const manifest={format:2,tag,commit,architectures,roles,restart:['akkoord','akkoord-machine'],
     ...meta,protocols,goSum:digest('go.sum'),files:{}};
   mkdirSync(dir);
   const temp=mkdtempSync(join(tmpdir(),'akkoord-release-'));
@@ -72,12 +75,30 @@ export function prepare(dir, tag, commit, settings, build = buildLinux) {
     }
     writeFileSync(join(dir,'developers.md'),'## '+notes);
     writeFileSync(join(dir,'musicians.json'),JSON.stringify(news,null,2)+'\n');
+    const admin=checkNotes(notesOf(tag),tag);
+    assert(admin.notes[0]?.version===tag,'missing admin note for '+tag);
+    writeFileSync(join(dir,'admin.json'),JSON.stringify(admin,null,2)+'\n');
     for (const name of assets) manifest.files[name]=digest(join(dir,name));
     source(tag,commit);
     writeFileSync(join(dir,'SHA256SUMS'),checksum(manifest.files));
     writeFileSync(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
     return digest(join(dir,'manifest.json'));
   } finally { rmSync(temp,{recursive:true,force:true}) }
+}
+// The notes as the release's own binary prints them (akkoord -admin-note).
+function adminNotes(tag) {
+  const out=execFileSync('go',['run','-trimpath','-mod=readonly','-ldflags','-X github.com/stronk-dev/akkoord/internal/version.Version='+tag,'./cmd/akkoord','-admin-note'],{encoding:'utf8'});
+  return JSON.parse(out);
+}
+export function checkNotes(notes,tag) {
+  assert.equal(notes.version,tag);
+  assert(Array.isArray(notes.notes));
+  for(const n of notes.notes){
+    version(n.version);
+    assert(typeof n.text?.nl==='string'&&n.text.nl.length>0,'admin note without Dutch text');
+    for(const [lang,text] of Object.entries(n.text))assert(['nl','en','de','fr'].includes(lang)&&typeof text==='string'&&[...text].length<=600);
+  }
+  return notes;
 }
 function buildLinux(file,arch,tag) {
   execFileSync('go',['build','-trimpath','-mod=readonly','-ldflags','-s -w -X github.com/stronk-dev/akkoord/internal/version.Version='+tag,'-o',file,'./cmd/akkoord'],
@@ -95,7 +116,8 @@ export function verifyBundle(dir, tag, commit, pin) {
   const bytes=readFileSync(path);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),pin,'manifest differs from the independently approved digest');
   const m=JSON.parse(bytes.toString('utf8'));
-  assert.equal(m.format,1);
+  assert([1,2].includes(m.format));
+  const assets=assetsOf(m.format);
   assert.equal(m.tag,tag);
   assert.equal(m.commit,commit);
   assert.deepEqual(m.architectures,architectures);
@@ -109,6 +131,7 @@ export function verifyBundle(dir, tag, commit, pin) {
   assert.deepEqual(readdirSync(dir).sort(),[...assets,'manifest.json','SHA256SUMS'].sort());
   assert.deepEqual(Object.keys(m.files).sort(),assets);
   for (const name of assets) assert.equal(digest(join(dir,name)),m.files[name],name);
+  if(m.format>=2)checkNotes(JSON.parse(read(join(dir,'admin.json'))),tag);
   assert.equal(digest(join(dir,'SHA256SUMS')),createHash('sha256').update(checksum(m.files)).digest('hex'));
   return m;
 }

@@ -4,10 +4,10 @@
 // are in it, of Koperkapel only the confirmed gig (no optie, no rehearsal, no
 // note), never a proposal; Ik → Agenda shows aanhang the same. The link is shown once; a new link stops the old
 // one, and Intrekken gives 404.
-// usage: node test/e2e/mijnagenda.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db>   (see run.sh)
+// usage: node test/e2e/mijnagenda.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db> <directWolven>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
-const [BASE, NEW_W, NEW_K, DIRECT_K, DB] = process.argv.slice(2);
+const [BASE, NEW_W, NEW_K, DIRECT_K, DB, DIRECT_W] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // optional folder for screenshots
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' });
@@ -34,6 +34,12 @@ try {
   await A.age16(); await A.click('#inbA .pri');
   check(await A.until(`return location.pathname.startsWith('/b/koperkapel/')`), 'Anna is in Koperkapel too');
   sql(`UPDATE members SET tier = 'aanhang' WHERE display_name = 'Anna' AND workspace_id = (SELECT id FROM workspaces WHERE slug = 'koperkapel')`);
+  // Karel joins De Wolven as a second lid: a band's only lid is never asked (E95), and Anna's
+  // questions are what this test reads.
+  await K.go(DIRECT_W.replace(BASE, ''));
+  check(await K.until(`return document.getElementById('inbT')?.textContent.includes('Meedoen als')`), 'setup: Karel joins De Wolven');
+  await K.age16(); await K.click('#inbA .pri');
+  check(await K.until(`return location.pathname.startsWith('/b/de-wolven/')`), 'setup: Karel is a second lid of De Wolven');
 
   await plan(A, 'de-wolven', 'repetitie', 'bevestigd', 'Oefenhok Noord', 'Wolvennotitie');
   await plan(A, 'de-wolven', 'optreden', 'optie', 'Wolvenoptie');

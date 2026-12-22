@@ -197,7 +197,7 @@ Follow four musicians in *De Demoband* as they prepare a show, listen back to a 
 ## What we promise
 
 - **Lyrics are never public.** Song text stays inside the band. Anything shown without signing in gets a scat version generated on the server, and the scat can't be turned back into the words.
-- **Your band's data stays on your server.** No ads, no tracking, no analytics, no update checks, no AI training on your songs. The app works without external services. Rule 5 in [AGENTS.md](AGENTS.md) separates the few optional services of others, which only load for signed-in members who use them, from infrastructure the operator chooses to scale with (machines, S3, FrameWorks).
+- **Your band's data stays on your server.** No ads, no tracking, no analytics, no AI training on your songs, and no update checks unless an admin switches on the optional version check (off by default): it asks one fixed host for the newest release tag and sends nothing else. The app works without external services. Rule 5 in [AGENTS.md](AGENTS.md) separates the few optional services of others, which only load for signed-in members who use them, from infrastructure the operator chooses to scale with (machines, S3, FrameWorks).
 - **Recordings are private to whoever uploaded them** until they share them, enforced by the server.
 - **No open sign-up.** Every account comes from an invite or an admin-approved band request.
 - **Public domain.** The code is free for anyone to use, change and run, forever (see the licence below).
@@ -227,6 +227,10 @@ docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http
 ```
 
 compose.yaml has HTTPS with Caddy and database backups with Litestream ready to switch on. [SELFHOST.md](SELFHOST.md#with-docker) explains them, and the alternatives.
+
+Linking a [machine](deploy/machine/README.md) on another host to the app in Docker needs no host network: publish the machine listener's port on a private address of the host and set that address as the address for machines (Beheer → Machines, or `AKKOORD_MACHINES_ADVERTISE`). [SELFHOST.md](SELFHOST.md#linking-machines-to-an-app-in-docker) has the lines.
+
+On one box, the optional update helper in compose.yaml lets an admin update from Beheer: it pulls the image from the registry your compose file names, only for a version the admin asks for there or you pin, never on its own, takes a backup first and puts the previous version back if the new one does not start well ([SELFHOST.md](SELFHOST.md#updating-from-beheer-on-one-box)).
 
 **Run it for your band:** [SELFHOST.md](SELFHOST.md) covers the reverse proxy and HTTPS, passkeys, backups (Litestream plus the recordings and media folders), upgrades, the optional ffmpeg, and Docker.
 

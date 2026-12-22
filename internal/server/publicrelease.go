@@ -47,6 +47,8 @@ func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/cover", lim.wrap(s.pubReleaseCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/upcoming-cover", lim.wrap(s.publicUpcomingCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/embed", lim.wrap(s.pubReleaseEmbed))
+	mux.HandleFunc("POST /p/{slug}/r/{rid}/listen", lim.wrap(s.pubReleaseListen))
+	mux.HandleFunc("POST /muzikant/{slug}/r/{rid}/listen", lim.wrap(s.pubMusicianListen))
 	mux.HandleFunc("GET /p/{slug}/feed.rss", lim.wrap(s.pubFeed))
 	mux.HandleFunc("GET /p/{slug}/bericht/{pid}", lim.wrap(s.pubPostPage))
 	s.noticeRoutes(mux, lim) // Melden without an account (publicnotice.go); the post page is publicpost.go
@@ -106,12 +108,12 @@ func (s *server) pubRelease(w http.ResponseWriter, r *http.Request) (store.BandP
 	}
 	id, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return p, releaseCtx{}, false
 	}
 	c, ok := s.publicRelease(r.Context(), ws, id)
 	if !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 	}
 	return p, c, ok
 }
@@ -167,11 +169,11 @@ func (s *server) pubReleaseAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.recDir == "" && c.video.ID == 0 || !s.signedRel(r, c.x.Band, c.x.ID, "audio") {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")
-	s.servePlay(w, r, c, 0) // counts a play (numbers.go)
+	s.servePlay(w, r, c, 0)
 }
 
 func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +182,7 @@ func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.recDir == "" && c.video.ID == 0 || !c.x.Download || !s.signedRel(r, c.x.Band, c.x.ID, "download") {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	if c.video.ID != 0 {
@@ -233,11 +235,13 @@ func (s *server) serveAnnouncementCover(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	notFoundPage(w)
+	notFoundPage(w, r)
 }
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
+	ListenJS                                                                                                  template.JS // the listen report (releaselisten.js): the detail page and the embed
+	Listen                                                                                                    string      // where it reports (numbers.go)
 	Script                                                                                                    template.JS
 	Following, Ask                                                                                            bool
 	Login, FollowPath                                                                                         string
@@ -249,6 +253,8 @@ type pubReleaseView struct {
 	Credits                                                                                                   []store.ReleaseCredit
 	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Feed, Melden string
 	Updated, Indexable                                                                                        bool
+	Door                                                                                                      publicDoor   // the public overviews (publichouse.go)
+	Follow                                                                                                    *followBlock // Volgen per e-mail on a band's release (mailfollow.go)
 }
 
 func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) (pubReleaseView, error) {
@@ -269,9 +275,9 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 	id := strconv.FormatInt(c.x.ID, 10)
 	path := pathBase + "/r/" + id
 	base := s.baseURL(r)
-	v := pubReleaseView{Wave: releaseWave(c), Links: s.st.ReleaseLinks(ctx, c.x.ID), Credits: s.st.Credits(ctx, c.x.ID, 0, false), OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
+	v := pubReleaseView{Wave: releaseWave(c), Links: s.st.ReleaseLinks(ctx, c.x.ID), Credits: s.st.Credits(ctx, c.x.ID, 0, false), OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: s.pageText(r).Long(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
 		URL: base + path, Indexable: indexable, Feed: pathBase + "/feed.rss", Melden: "/melden?u=" + path,
-		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev}
+		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev, Listen: path + "/listen"}
 	if s.recDir != "" || c.video.ID != 0 {
 		v.Audio = s.relURL(slug, owner, c.x.ID, "a")
 		if c.x.Download {
@@ -330,8 +336,15 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
+	t := s.publicText(w, r)
 	s.releasePlayer(w, r, c, &v, p.Public.Ask)
-	if err := pubReleaseTmpl.Execute(w, v); err != nil {
+	v.Door = s.publicDoor(r, "", t)
+	if c.x.Account == 0 {
+		if v.Follow = s.mailFollowBlock(r, p, v.Band, "/p/"+v.Slug+"/volgen?r="+strconv.FormatInt(c.x.ID, 10)); v.Follow != nil {
+			h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "form-action 'none'", "form-action 'self'", 1))
+		}
+	}
+	if err := pubReleaseTmpl.Execute(w, t, v); err != nil {
 		serverErr(w, err)
 	}
 }
@@ -352,9 +365,10 @@ func (s *server) pubReleaseEmbed(w http.ResponseWriter, r *http.Request) {
 	h.Del("X-Frame-Options")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
-	h.Set("Content-Security-Policy", publicCSP("*"))
+	h.Set("Content-Security-Policy", releaseEmbedPolicy)
 	h.Set("X-Robots-Tag", "noindex, nofollow")
-	if err := pubEmbedTmpl.Execute(w, v); err != nil {
+	v.ListenJS = template.JS(releaseListenJS) // a fixed embedded asset
+	if err := pubEmbedTmpl.Execute(w, s.publicText(w, r), v); err != nil {
 		serverErr(w, err)
 	}
 }
@@ -492,15 +506,15 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 18px;border-radius:30px;border:1px solid var(--ink);text-decoration:none;font-weight:680}
 .btn.pri{background:var(--orange);border-color:transparent;color:#151c19}`
 
-var pubReleaseTmpl = template.Must(template.New("r").Parse(`<!DOCTYPE html>
-<html lang="nl"><head><meta charset="utf-8">
+var pubReleaseTmpl = newPubTemplate("r", `<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · {{.Band}} · Akkoord</title>
 {{if not .Indexable}}<meta name="robots" content="noindex, nofollow">{{end}}
 <meta name="description" content="{{.Desc}}">
 <meta property="og:type" content="music.song">
 <meta property="og:site_name" content="Akkoord">
-<meta property="og:locale" content="nl_NL">
+<meta property="og:locale" content="{{locale}}">
 <meta property="og:title" content="{{.Title}} · {{.Band}}">
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
@@ -510,7 +524,7 @@ var pubReleaseTmpl = template.Must(template.New("r").Parse(`<!DOCTYPE html>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="{{.Band}}" href="{{.Feed}}">
-<style>` + pubReleaseStyle + `
+<style>`+pubReleaseStyle+`
 .wrap{max-width:960px;margin:auto;padding:clamp(20px,5vw,56px)}
 .rel{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(20px,4vw,44px);align-items:start}
 .cov{font-size:clamp(40px,8vw,84px)}
@@ -529,41 +543,42 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 #listen input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
 #listen span{font-size:13px;font-variant-numeric:tabular-nums}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
-.foot a{display:inline-flex;align-items:center;min-height:44px}
+.foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
 @media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
-</style></head>
+`+langCSS+`</style></head>
 <body><main class="wrap">
 <article class="rel" id="release">
-{{if .Cover}}<img class="cov" src="{{.Cover}}" alt="Hoes van {{.Title}}" width="300" height="300">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
+{{if .Cover}}<img class="cov" src="{{.Cover}}" alt="{{t "pub.r.coverOf" "name" .Title}}" width="300" height="300">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
 <div class="meta">
-<p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
+<p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">{{t "pub.r.updated"}}</span>{{end}}</p>
 <h1 id="title">{{.Title}}</h1>
-{{if .Premiere}}<p class="badge">Nu in première</p>{{end}}
-{{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">{{if .Premiere}}Meekijken{{else}}Video bekijken{{end}}</a></p>{{end}}
-{{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
-{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>
-<div id="listen" hidden><button type="button" aria-label="Afspelen">▶</button>
+{{if .Premiere}}<p class="badge">{{t "pub.r.premiere"}}</p>{{end}}
+{{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">{{if .Premiere}}{{t "pub.r.watchAlong"}}{{else}}{{t "pub.r.watchVideo"}}{{end}}</a></p>{{end}}
+{{if .IsVideo}}<h2>{{t "pub.r.soundOnly"}}</h2>{{end}}
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="{{t "pub.listenTo" "name" .Title}}" src="{{.Audio}}" data-listen="{{.Listen}}"></audio>
+<div id="listen" hidden><button type="button" aria-label="{{t "pub.r.play"}}" data-play="{{t "pub.r.play"}}" data-pause="{{t "pub.r.pause"}}">▶</button>
 <label>{{if .Wave}}<svg viewBox="0 0 480 60" width="100%" height="52" preserveAspectRatio="none" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
-<input type="range" min="0" max="1000" value="0" aria-label="Positie"></label><span>0:00</span></div>{{end}}
-{{if .Credits}}<h2>Wie werkte mee</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
-{{if .Links}}<h2>Ook op</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
+<input type="range" min="0" max="1000" value="0" aria-label="{{t "pub.r.position"}}"></label><span>0:00</span></div>{{end}}
+{{if .Credits}}<h2>{{t "pub.r.credits"}}</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
+{{if .Links}}<h2>{{t "pub.r.alsoOn"}}</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
 <p class="acts">
-{{if .Login}}<a id="follow" class="btn pri" href="{{.Login}}">Volg met je account</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="Volg {{.Band}}" data-follow-path="{{.FollowPath}}">{{if .Following}}Volgend{{else}}Volg {{.Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
-{{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">Vraag de band</a>{{end}}
-{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
+{{if .Login}}<a id="follow" class="btn pri" href="{{.Login}}">{{t "pub.r.followLogin"}}</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="{{t "pub.r.follow" "name" .Band}}" data-on="{{t "pub.r.following"}}" data-fail="{{t "pub.r.followFail"}}" data-follow-path="{{.FollowPath}}">{{if .Following}}{{t "pub.r.following"}}{{else}}{{t "pub.r.follow" "name" .Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
+{{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">{{t "pub.r.ask"}}</a>{{end}}
+{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>{{t "pub.r.download"}}</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">{{t "pub.p.followPodcast"}}</a></p>
+{{with .Follow}}{{template "follow" .}}{{end}}
 </div></article>
-<footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
-</main><script>{{.Script}}</script></body></html>
-`))
+<footer class="foot"><a href="{{.OwnerURL}}">{{t "pub.r.more" "name" .Band}}</a>{{template "door" .Door}}<a href="{{.Melden}}" id="melden" rel="nofollow">{{t "pub.report"}}</a><a href="/privacy">{{t "pub.privacy"}}</a><a href="/" id="login">{{t "pub.musicianLogin"}}</a></footer>
+</main><script>{{.Script}}</script>{{if .ListenJS}}<script>{{.ListenJS}}</script>{{end}}</body></html>
+`+doorTmpl+followTemplate)
 
-var pubEmbedTmpl = template.Must(template.New("e").Parse(`<!DOCTYPE html>
-<html lang="nl"><head><meta charset="utf-8">
+var pubEmbedTmpl = newPubTemplate("e", `<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · {{.Band}}</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<style>` + pubReleaseStyle + `
+<style>`+pubReleaseStyle+`
 body{background:transparent}
 .card{display:flex;gap:14px;align-items:center;padding:12px;border-radius:12px;background:#152c29;color:var(--cream);color-scheme:dark;min-height:128px}
 .cov{width:104px;flex:none;font-size:30px}
@@ -571,11 +586,12 @@ body{background:transparent}
 .t{font-weight:800;font-size:18px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .small{font-size:13px;color:#cfdcd4;display:flex;gap:4px 12px;flex-wrap:wrap}
 .small a{color:inherit}
+@media(max-width:700px){.t{display:block;line-height:44px;margin-block:-8px}}
 </style></head>
 <body><div class="card" id="embed">
 {{if .Cover}}<img class="cov" src="{{.Cover}}" alt="" width="104" height="104">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
 <div class="in"><a class="t" href="{{.URL}}" target="_blank" rel="noopener" id="title">{{.Title}}</a>
-<span class="small"><span>{{.Band}} · {{.Date}}</span><a href="{{.URL}}" target="_blank" rel="noopener">Op Akkoord</a><a href="{{.Melden}}" target="_blank" rel="noopener nofollow">Melden</a></span>
-{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}</div>
-</div></body></html>
-`))
+<span class="small"><span>{{.Band}} · {{.Date}}</span><a href="{{.URL}}" target="_blank" rel="noopener">{{t "pub.r.onAkkoord"}}</a><a href="{{.Melden}}" target="_blank" rel="noopener nofollow">{{t "pub.report"}}</a></span>
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="{{t "pub.listenTo" "name" .Title}}" src="{{.Audio}}" data-listen="{{.Listen}}"></audio>{{end}}</div>
+</div>{{if .ListenJS}}<script>{{.ListenJS}}</script>{{end}}</body></html>
+`)

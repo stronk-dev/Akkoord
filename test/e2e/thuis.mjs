@@ -1,5 +1,5 @@
 // Browser test of a home without a band and the ways in and out of one
-// (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
+// (docs/PERSONAS.md R8, R10, M2; tiers.go homeRoutes, fanrequests.go):
 //   - aanhang stops following their only band from the band menu (Niet meer
 //     volgen): out of the band, still signed in with the no-band start page (Ik, own
 //     Gesprekken under Overleg, the bell and how to get back into a band) and,
@@ -76,6 +76,12 @@ try {
   // Their own Gesprekken stay theirs in no band (route C), and the home (U35): Ik, Overleg, Scene, and the bell.
   check(JSON.stringify(await railShown(J)) === '["vandaag","overleg","scene","ik"]', 'no band: Vandaag, Overleg (own Gesprekken), Scene and Ik in the rail', await railShown(J));
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
+  // The words that name Ik and the no-band page match what is there (E57: no "alleen Ik", no Overzicht-only tip).
+  check(await J.ev(`const tip=document.getElementById('railIk')?.dataset.tip||'';return tip.includes('geld')&&tip.includes('muzikantkaart')`), 'no band: the Ik tip names its tabs', await J.ev(`return document.getElementById('railIk')?.dataset.tip`));
+  await J.ev(`document.getElementById('whoBtn').click()`);
+  const ikRow = await J.until(`const b=document.querySelector('.pop.ctx [role=menuitem]');return b&&b.textContent.trim()`);
+  check(!!ikRow && ikRow.includes('geld') && ikRow.includes('muzikantkaart') && !/Jouw pagina: overzicht/.test(ikRow), 'no band: the name row of the Ik menu says what is behind it', ikRow);
+  await J.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await both(J, 'geenband', '#tErbij');
   await J.click('#tErbij a[href="/aanvragen"]');
   check(await J.until(`return !!document.querySelector('#vAanvraag.active #aqForm #aqBand')?.offsetWidth&&document.querySelector('#aqWrap').textContent.includes('beheerder')&&(await (await fetch('/api/me')).json()).band_start==='request'`), 'without a band: starting a band opens the approval form');
@@ -143,6 +149,9 @@ try {
   check(!!gesprek, 'Anna opens a Gesprek with Sanne');
   const d = (await call(S, 'POST', '/api/departures', {})).j;
   check((await call(A, 'POST', `/api/departures/${d.id}/finish`, { afscheid: false })).status === 200, 'Vertrek finished by a lid');
+  // Under load the account can read as without a band for a moment after the finish:
+  // open the app once the server says she is an oud-lid.
+  await S.until(`return (await (await fetch('/api/me')).json()).tier==='oud-lid'`, 15000);
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'&&!!document.getElementById('byeHome')`), 'oud-lid: the Afscheid page offers the home', await S.ev(path));
   const rail = await railShown(S);

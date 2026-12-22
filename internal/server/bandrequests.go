@@ -37,7 +37,8 @@ import (
 //   - length caps (name 40, band 60, note 600, contact 120).
 //
 //	GET  /api/band-requests/form            {open, message, bits, challenge, min_seconds}
-//	POST /api/band-requests  {challenge, nonce, name, band, note, contact, website}
+//	POST /api/band-requests  {challenge, nonce, name, band, note, contact, website, kind}
+//	                                        kind: "band" (default) or "solo" (Solo of duo, E95)
 //	                                        201 {code}: the private status code (shown once)
 //	POST /api/band-requests/status {code}   {state, name, band, note?, start?, expires}
 //	POST /api/band-requests/start  {code}   the start code: the band, its first lid, a session
@@ -158,6 +159,11 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		Contact   string `json:"contact"`
 		Website   string `json:"website"` // the honeypot: people never see it
 		Age16     bool   `json:"age16"`   // "Ik ben 16 of ouder" (required, U12)
+		Kind      string `json:"kind"`    // "band" (or empty) or "solo": Solo of duo (E95)
+		// "Ik wil meespelen" on a night's public page (publicnight.go).
+		Night           int64  `json:"night"`
+		NightInstrument string `json:"night_instrument"`
+		NightRules      bool   `json:"night_rules"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if !readJSON(w, r, &req) {
@@ -169,6 +175,10 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if !req.Age16 { // before the proof of work is spent
 		age16Err(w)
+		return
+	}
+	if !store.ValidBandKind(req.Kind) || req.Musician && req.Kind != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown kind", "kind": true})
 		return
 	}
 	if err := s.checkWork(req.Challenge, req.Nonce); err != nil {
@@ -183,7 +193,7 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(store.RequestCode())})
 		return
 	}
-	q := store.BandRequest{Name: cleanName(req.Name, 1000), Band: cleanName(req.Band, 1000), Contact: cleanName(req.Contact, 1000), Age16: req.Age16, Client: coarse(ip)}
+	q := store.BandRequest{Name: cleanName(req.Name, 1000), Band: cleanName(req.Band, 1000), Contact: cleanName(req.Contact, 1000), Age16: req.Age16, Client: coarse(ip), Kind: req.Kind}
 	q.Note, _ = cleanText(req.Note, 10000)
 	if req.Musician {
 		q.Band = ""
@@ -197,6 +207,9 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		if regionName(q.Region) == "" || len(q.Instruments) == 0 || utf8.RuneCountInString(q.Note) < 40 {
 			writeErr(w, http.StatusBadRequest, "instrument, region and introduction required")
+			return
+		}
+		if !s.nightForRequest(w, r, &q, req.Night, req.NightInstrument, req.NightRules) {
 			return
 		}
 	}
@@ -311,7 +324,11 @@ func (s *server) startRequestedBand(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "name, instrument and region required")
 			return
 		}
-		tok, err = s.st.StartRequestedMusician(r.Context(), req.Code, in)
+		var ask store.NightAsk
+		tok, ask, err = s.st.StartRequestedMusician(r.Context(), req.Code, in)
+		if err == nil {
+			s.signUpFromRequest(r, ask, in.Instruments)
+		}
 	} else {
 		tok, m, err = s.st.StartRequestedBand(r.Context(), req.Code, acct, req.Age16)
 	}

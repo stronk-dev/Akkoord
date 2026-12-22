@@ -48,6 +48,7 @@ import { songsTabHtml, observeSongLines, RECSONGS_CSS, type Overview, type Overv
 import { afspraakPath } from './afspraakpure.ts';
 import { parseNight } from './mediapure.ts';
 import { thumbSvg } from './thumbwave.ts';
+import { mountVideos } from './videos.ts';
 
 export interface LibRow {
   id: number; name: string; subtitle?: string; song?: number; song_title?: string; day: string; part?: string;
@@ -363,11 +364,13 @@ async function loadArchive(more = false) {
 function topHtml() {
   return `<div class="rl-top">
       <h2 class="rl-h">${uiText('rail.opnames')} <span class="small" id="rlCount"></span></h2>
+      <p class="rl-last" id="rlLast" hidden></p>
+      ${full() ? `<button type="button" class="sm rl-video" id="rlVideo" aria-pressed="${videosOn()}" data-tip="${uiAttribute('onehome.videosTip')}">${icon('video')} ${uiText('onehome.videos')}</button>` : ''}
       <button class="sm rl-hide" id="rlHide" aria-label="${uiAttribute('uiOpnames.bibliotheekInklappen')}" aria-expanded="true" aria-controls="rLib" data-tip="${uiAttribute('uiOpnames.bibliotheekInklappenDeSessieKrijgt')}">${icon('left')}</button>
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
       ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
-      <div class="rsRecActions">${may('beheer')?`<button type="button" class="sm" data-release-start aria-label="${uiAttribute('rs.start')}" data-tip="${uiAttribute('rs.start')}">${icon('send')}<span>${uiText('rs.start')}</span></button>`:''}<button class="pri fullonly" id="rNew" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
+      <div class="rsRecActions">${may('beheer')?`<button type="button" class="sm" data-release-start aria-label="${uiAttribute('rs.start')}" data-tip="${uiAttribute('rs.start')}">${icon('send')}<span>${uiText('rs.start')}</span></button>`:''}<button class="pri fullonly" id="rNew" data-tour="takes" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">${filtersHtml()}</div>`;
 }
@@ -412,6 +415,25 @@ export function drawLibrary(reset = false) {
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();
   root.querySelector('#rList')!.scrollTop = top;
+  void lastNight();
+}
+/** Bovenaan de bibliotheek (I09): one line to the last evening, the home of "the recording of Thursday". */
+let lastCache: { who: string; at: number; html: string } | null = null;
+async function lastNight() {
+  const box = root?.querySelector<HTMLElement>('#rlLast');
+  if (!box || !full()) return;
+  const who = owner();
+  if (!lastCache || lastCache.who !== who || Date.now() - lastCache.at > 60000) {
+    const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const r = await api<{ past: { day: string; event?: number; kind?: string }[] }>('GET', `/api/sessions?today=${day}&hour=${now.getHours()}&offset=0&limit=1`, undefined, true);
+    if (owner() !== who) return;
+    const p = r.ok ? r.j.past.find(x => x.event) : undefined;
+    const when = p ? new Date(p.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+    lastCache = { who, at: Date.now(), html: p?.event ? `<a href="${esc(afspraakPath(p.event, 'erna'))}">${icon('calendar')} <span>${esc(uiText('onehome.lastNight', { when }))}</span> ${icon('right')}</a>` : '' };
+  }
+  const el = root?.querySelector<HTMLElement>('#rlLast');
+  if (!el) return;
+  el.innerHTML = lastCache.html; el.hidden = !lastCache.html;
 }
 function countText() {
   if (!loaded) return '';
@@ -485,6 +507,7 @@ function openSongRow(row: HTMLElement, dot = '') {
   row.classList.add('cur');
   host.openSong(id, dot || row.dataset.point || '');
 }
+const videosOn = () => full() && new URLSearchParams(location.search).get('weergave') === 'video';
 function drawBody() {
   const focus = focusedRow();
   const el = root?.querySelector<HTMLElement>('#rList');
@@ -493,6 +516,8 @@ function drawBody() {
   const n = root.querySelector('#rlFiltN'); if (n) n.textContent = filtered() ? ' ·' : '';
   if (!loaded) { el.innerHTML = `<p class="small pad">${uiText('firstguide.loading')}</p>`; return }
   root.classList.toggle('rl-songs', o.mode === 'liedjes');
+  // Video's (I09): the band's videos as a view of the library; a night's videos also sit on that night.
+  if (videosOn()) { root.classList.remove('rl-songs'); el.innerHTML = '<div id="bVideos" class="pad"></div>'; mountVideos(el.firstElementChild as HTMLElement, 'band'); return }
   if (o.mode === 'liedjes') { drawSongs(el); return }
   root.classList.remove('rl-bare');
   el.setAttribute('role', grouped() ? 'tree' : 'grid');
@@ -927,6 +952,13 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   }, () => tr('rail.opnames'), { sheet: true });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    // Video's (I09): the band's videos as a view of the library, in every mode.
+    if (t.closest('#rlVideo')) {
+      const u = new URL(location.href);
+      if (videosOn()) u.searchParams.delete('weergave'); else u.searchParams.set('weergave', 'video');
+      history.replaceState(history.state, '', u.pathname + u.search);
+      drawLibrary(); return;
+    }
     if (o.mode === 'liedjes') {
       const choice = t.closest<HTMLElement>('[data-oscope],[data-opage],[data-oretry]');
       if (choice) {
@@ -1109,6 +1141,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
 .rl-form{display:inline-flex;margin-right:4px;color:var(--mut)}.rl-form .ic{width:14px;height:14px}
 .rlib{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--line);position:relative}
 .rl-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 16px 8px}
+.rl-last{flex-basis:100%;grid-column:1/-1;order:9;margin:0;min-width:0}.rl-last[hidden]{display:none}.rl-last a{display:flex;align-items:center;gap:6px;min-height:44px;color:var(--ink);font-weight:600;text-decoration:none;overflow-wrap:anywhere}.rl-last a span{min-width:0}
 .rl-h{margin:0;font-size:20px;display:flex;gap:8px;align-items:baseline;margin-right:auto}.rl-h .small{font-weight:400;color:var(--mut)}
 .rl-hide{display:none;min-height:30px;padding:0 6px;align-self:center}
 .rlib.rl-bare :is(.rl-q,.rmode,.rl-fb,.rl-filters){display:none!important}
@@ -1129,7 +1162,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
 .rl-top #rlFiltBtn{min-height:36px}
 .rl-night .rl-cover:not(:has(img)){display:none}
 .rl-night .rl-cover.big:has(img){justify-self:start;width:min(180px,100%)}
-.rl-fb b{color:var(--acc)}
+.rl-fb b{color:var(--accent-text)}
 .rl-filters{display:none;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}.rlib.rl-fopen .rl-filters{display:flex}
 .rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
 .rl-sheet-h{display:none}

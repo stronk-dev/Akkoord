@@ -5,13 +5,14 @@
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
-import { $, api, app, esc, full, toast, band, mascot, load, store, owner, type Me } from './core.ts';
-import { tourOffer } from './tour.ts';
+import { $, api, app, esc, full, toast, band, mascot, load, store, owner, menu, settings, setSetting, type Me } from './core.ts';
+import { pull as syncSettings } from './prefs.ts';
+import { tourLine } from './tourline.ts';
 import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
-import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText } from './firstday.ts';
+import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText, roleText, type RoleLine } from './firstday.ts';
 import { addMonths, isoLocal } from './quorum.ts';
 import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -22,7 +23,10 @@ import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyLink, type Readiness } from './bandoverzicht.ts';
+import { eventPath } from './destinations.ts';
+import { euro } from './potmoney.ts';
 import { spoor, type Loop } from './spoor.ts';
+import { beginTile, bindBegin, type BeginList } from './beginhier.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -43,16 +47,18 @@ export interface Start {
   context: string;
   summary: { text: string; kind: Kind };
   bands: { slug: string; name: string; tier: string }[];
-  roles: { role: 'admin' | 'mediator'; text: string; href: string }[];
+  roles: RoleLine[];
   next: Commitment[];
   todo: Todo[];
   practice: { title: string; hint?: string; href: string }[];
   learn?: Learn;
   gigs: Gig[];
-  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number };
+  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number; night?: string };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
+  /** Coaching (DESIGN §10.2 "Coach"): each band the person coaches, what is new there and its next date. */
+  coach?: Coach[];
   kop?: { welcome?: string; steps?: number; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
   /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
   band_state?: { slug: string; band: string; lines: { details?: Details; icon: string; text: string; href: string }[] };
@@ -63,6 +69,9 @@ export interface Start {
 export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 'other' }
 /** One widget as the composer sends it (startwidgets.go). */
 export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: boolean; r?: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
+interface LiveNow { id: number; band: string; started: number; path: string }
+/** One coached band (start.go startCoach): new since the last look (its Gemist), the newest new take, the next date. */
+export interface Coach { slug: string; band: string; new: number; take?: number; day?: string; start?: string; kind?: string; event?: number }
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
@@ -112,6 +121,29 @@ function straks(next: Commitment[], ribbon = false): Tile {
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [waitsText(e), e.band, e.place ?? ''] })), ribbon),
     more: { href: '/ik/agenda', label: tr('firstday.diary') },
   };
+}
+
+/** Net geweest (startonehome.go): the tab band's last evening, for three days. */
+interface Night { slug: string; band: string; event: number; day: string; kind: string; recordings: number; takes: number; photos: number; videos: number }
+/** Geld (startonehome.go): the viewer's open balance in the band after a gig. */
+interface Money { slug: string; band: string; balance: number; day: string; event: number }
+/** Vandaag only counts and points (I09): one line per question, each to its one home. Kom je? opens
+ *  the day sheet over Vandaag; Net geweest the evening's page; Geld the band's Geld. */
+const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+export function straksPointers(next: Commitment[], night?: Night, money?: Money): string {
+  const lines: string[] = [];
+  const ask = next.find(e => e.waits && !e.source && e.tier !== 'aanhang');
+  if (ask) lines.push(`<button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
+    <b>${tr('agenda.answerLink')}</b> <span>${esc([dayText(ask.day), capital(commitmentLabel(ask)) + (ask.start ? ' ' + ask.start : '')].join(' · '))}</span>${icon('right')}</button>`);
+  if (night) {
+    const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',
+      night.photos ? tn('onehome.photos', night.photos) : '', night.videos ? tn('onehome.videosN', night.videos) : ''].filter(Boolean).join(' · ');
+    lines.push(`<a class="tline tnight" id="tNight" href="/b/${esc(night.slug)}${afspraakPath(night.event, 'erna')}" data-band-link>
+      <b>${tr('onehome.justBeen')}</b> <span>${esc([(eventName(night.kind) || tr('firstday.event')).toLowerCase() + ' ' + dayText(night.day), what].filter(Boolean).join(' · '))}</span>${icon('right')}</a>`);
+  }
+  if (money) lines.push(`<a class="tline tmoney" id="tMoney" href="/b/${esc(money.slug)}/band/geld" data-band-link>
+    <b>${tr('onehome.money')}</b> <span>${esc(tr(money.balance > 0 ? 'onehome.youGet' : 'onehome.youGive', { amount: euro(Math.abs(money.balance)) }))}</span>${icon('right')}</a>`);
+  return lines.length ? `<div class="tlines">${lines.join('')}</div>` : '';
 }
 
 /** Leren voor {gig}: first for whoever has songs to learn (an invaller, a
@@ -215,24 +247,35 @@ function quickTrim(root: ParentNode = document) {
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
   const badge = UWORD()[w.u] || undefined, d = w.data ?? {};
-  // Muziek maken (spoor.ts): one tile, the other bands behind its band switcher.
-  if (w.id === 'loop') return spoor(d as Loop, { badge, attrs });
   const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs: [attrs, t.attrs].filter(Boolean).join(' ') });
   const L = (id: string, title: string, groups: { name?: string; decide?: boolean; rows: Todo[] }[]) =>
     list(id, title + (badge ? ' · ' + badge : ''), groups.map(g => ({ name: g.name, rows: g.rows.map(todoRow) })), 5, attrs, 'tile');
   switch (w.id) {
     case 'beheer': case 'mediation': {
       const r = d as Start['roles'][number];
-      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })}</div>` });
+      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: roleText(r), href: r.href, data: { role: r.role, ...(r.calm ? { calm: '1' } : {}) } })}</div>` });
+    }
+    // Nu live (LIVE.md, The band's own members): a band stream running now, Kijken to the player.
+    case 'live': {
+      const [l, ...more] = (d.streams ?? []) as LiveNow[];
+      if (!l) return '';
+      const started = (x: LiveNow) => x.started ? tr('firstday.liveStarted', { ago: ago(Date.now() - x.started * 1000) }) : '';
+      return T({
+        id: 'tLive', title: tr('firstday.live'), value: l.band, lines: [started(l)].filter(Boolean),
+        extra: `<div class="row"><a class="btn pri" id="tLiveWatch" href="${esc(l.path)}">${icon('play')} ${tr('firstday.liveWatch')}</a></div>` +
+          (more.length ? `<div class="trows">${more.map(x => row({ icon: 'play', title: x.band, hint: started(x), href: x.path })).join('')}</div>` : ''),
+      });
     }
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], more: { href: '/planner', label: tr('firstday.planner') } });
+      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined);
+      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], extra: pointers || undefined, more: { href: '/planner', label: tr('firstday.planner') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
-      // The band's readiness for this gig: one line that points to its home, the tile on Band → Overzicht (U99b).
+      // The band's readiness for this gig: one line that points to its home, the top of the gig's own page (I09).
       const rl = readyLink(ready);
-      if (rl) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}/band#bReady" data-band-link>${esc(rl)} ${icon('right')}</a>`;
+      if (rl && ready) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}${afspraakPath(ready.event.id)}" data-band-link>${esc(rl)} ${icon('right')}</a>`;
+      if (pointers) t.extra = (t.extra ?? '') + pointers;
       return T({ ...t, accent: false, back: second ? { q: tr('firstday.later'), v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
     case 'gigs': {
@@ -249,7 +292,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       });
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
-    case 'begin': return list('jdBegin', tr('tour.begin'), [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile', tourOffer());
+    // Begin hier per role (startbegin.go, beginhier.ts): the band's list; an organiser's evening; no band.
+    case 'begin': return beginTile(d as BeginList, attrs, s.bands.length > 1);
+    case 'begin_host': case 'begin_noband': return beginTile(d as BeginList, attrs);
     case 'decide': return L('jdDecide', tr('firstday.decide'), bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', tr('firstday.forYou'), [{ rows: d.rows as Todo[] }]);
@@ -279,11 +324,27 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
-      // Only a band followed as aanhang uses this listening tile.
+      // Only a band followed as aanhang uses this listening tile. It points to the evening (I09), not the library.
+      const night = t.night ? `/b/${t.slug}/opnames/sessie/${t.night}` : '';
       return T({ id: 'tTakes', title: tr('firstday.listen'), value: tn('firstday.takes', t.count),
         lines: (t.titles ?? []).slice(0, 2),
-        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
-        more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: tr('firstday.allTakes') } : undefined });
+        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : night || `/b/${t.slug}/opnames`, band: true,
+        more: t.count > 1 ? { href: night || `/b/${t.slug}/opnames`, label: night ? tr('onehome.theNight') : tr('firstday.allTakes') } : undefined });
+    }
+    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first; a row opens what is new.
+    case 'coach': {
+      const rows = (d.rows ?? []) as Coach[];
+      if (!rows.length) return '';
+      const news = rows.reduce((n, c) => n + c.new, 0);
+      return T({
+        id: 'tCoach', title: tr('coach.title'), value: rows.length > 1 ? tr('coach.bands', { n: rows.length }) : rows[0].band,
+        lines: [news ? tr('coach.news', { n: news }) : tr('coach.quiet')],
+        extra: `<div class="trows">${rows.map(c => row({
+          icon: c.new ? 'listen' : 'people', title: c.band,
+          hint: [c.new ? tr('coach.news', { n: c.new }) : tr('coach.quiet'), c.day ? dayText(c.day) + (c.start ? ' ' + c.start : '') : tr('coach.noDate')].join(' · '),
+          href: c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
+        })).join('')}</div>`,
+      });
     }
     case 'missed': {
       const others = (d.others ?? []) as Start['missed'], here = +(d.here ?? 0);
@@ -326,7 +387,15 @@ export function tiled(ws: Widget[], s: Start): string {
   // Straks and Optredens: a headline, a line and a link (about 150 px), plus the Daarna rows.
   // Daarna counts only the rows that show at 1440 (the ribbon has the first two weeks).
   const after = (xs: { day: string }[] | undefined) => { const k = deskRows((xs ?? []).slice(1).map(x => x.day), !!s.ribbon); return k ? 35 + 62 * k : 0 };
-  const px = (w: Widget) => w.id === 'straks' ? 150 + after(w.data?.next)
+  // Under the headline Straks may also hold its setlist button (40 px), the
+  // band's readiness line and one line per pointer (Kom je?, Net geweest, Geld; 44 px each).
+  const extra = (d: Record<string, unknown> | undefined) => {
+    const next = (d?.next ?? []) as Commitment[];
+    if (!next.length) return 0;
+    const lines = [next.find(e => e.waits && !e.source && e.tier !== 'aanhang'), d?.night, d?.money, readyLink(d?.ready as Readiness | undefined)].filter(Boolean).length;
+    return (next[0].setlist ? 40 : 0) + 44 * lines;
+  };
+  const px = (w: Widget) => w.id === 'straks' ? 150 + extra(w.data) + after(w.data?.next)
     : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
   const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, mine: !!w.mine, r: w.r, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
@@ -336,13 +405,57 @@ export function tiled(ws: Widget[], s: Start): string {
   const html = ws.map(w => {
     const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD()[w.u];
     const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''}${w.mine ? ' data-mine' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
-    return widgetTile(w, s, attrs);
+    return withMenu(widgetTile(w, s, attrs), w);
   }).filter(Boolean);
   return html.length ? `<div class="tgrid tiled" id="jdTiles">${html.join('')}</div>` : '';
 }
 
-/** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop. */
-const widgetsOf = (s: Start): Widget[] => s.widgets ?? [];
+/** Each hideable widget's name, for its ⋯ and the page foot (the catalogue's Hideable ids, startwidgets.go). */
+const TILE_NAME: Record<string, () => string> = {
+  live: () => tr('firstday.live'), learn: () => tr('firstday.learn'), straks: () => tr('firstday.next'), gigs: () => tr('firstday.gigs'),
+  chat: () => tr('firstday.whoWrote'), practise: () => tr('rail.oefenen'), takes: () => tr('firstday.listen'), afscheid: () => tr('firstday.bye'),
+  coach: () => tr('coach.title'), missed: () => tr('firstday.missed'), demo: () => tr('firstday.music'), card: () => tr('firstday.musician'),
+  account: () => tr('firstday.forYou'), quick: () => tr('firstday.quick'), jubilee: () => tr('firstday.jubilee'),
+};
+/** Where a switched-off tile's content still lives (the ⋯ item's hint); the rest: only Vandaag changes. */
+const OFF_HINT: Record<string, () => string> = {
+  chat: () => tr('firstday.chatOffHint'), straks: () => tr('firstday.offHintStraks'), gigs: () => tr('firstday.offHintGigs'),
+  practise: () => tr('firstday.offHintPractise'), learn: () => tr('firstday.offHintLearn'), takes: () => tr('firstday.offHintTakes'),
+};
+const tileName = (id: string) => TILE_NAME[id]?.() ?? id;
+/** Widgets this person switched off (UX §4af Personalisation; synced, key start.hidden). */
+const offList = (): string[] => Array.isArray(settings.start?.hidden) ? settings.start.hidden.filter(x => typeof x === 'string') : [];
+/** A hideable tile's quiet ⋯ (UX §4af Personalisation), the section's last child; a tile switched off that is
+ *  back because it is Nu says so first. */
+function withMenu(html: string, w: Widget): string {
+  if (!html || !w.hideable) return html;
+  const i = html.lastIndexOf('</section>');
+  if (i < 0) return html;
+  const label = esc(tr('firstday.tileMenu', { name: tileName(w.id) }));
+  const was = w.hidden || (w.u === 1 && offList().includes(w.id)) ? `<p class="small twasoff">${icon('belloff')}<span>${tr('firstday.wasOff')}</span></p>` : '';
+  return html.slice(0, i) + was + `<button type="button" class="sm tmenu"${w.id === 'chat' ? ' id="jdChatMenu"' : ''} data-tmenu="${esc(w.id)}" aria-haspopup="menu" aria-label="${label}" data-tip="${label}">${icon('dots')}</button>` + html.slice(i);
+}
+/** The page foot while tiles are off: one by name with Weer aanzetten, several counted with a menu of them. */
+function offFoot(): string {
+  const off = offList().filter(id => TILE_NAME[id]);
+  if (!off.length) return '';
+  const one = off.length === 1;
+  return `<p class="small jdoff" id="jdHidden">${icon('belloff')}<span>${one ? tr('firstday.tileIsOff', { name: tileName(off[0]) }) : tr('firstday.tilesOff', { n: off.length })}</span>` +
+    `<button type="button" class="sm" ${one ? `data-unhide="${esc(off[0])}"` : 'data-unhide-menu aria-haspopup="menu"'}>${tr('firstday.tileOn')}</button></p>`;
+}
+/** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop.
+ *  A widget switched off here leaves at once, before the server has the setting (it drops it too, unless Nu). */
+const widgetsOf = (s: Start): Widget[] => (s.widgets ?? []).filter(w => !(w.hideable && w.u !== 1 && offList().includes(w.id)));
+/** Switch a widget off or back on ('' = all back on), for this person on every device; the page draws again once
+ *  the server has it. */
+async function switchWidget(id: string, off: boolean, nu = false) {
+  const now = id ? offList().filter(x => x !== id) : [];
+  setSetting('start', { ...settings.start, hidden: off ? [...now, id] : now });
+  // A tile at Nu stays until it is past (the composer's rule), so the toast says that instead of where it went.
+  toast(id ? tr(off ? (nu ? 'firstday.tileOffNuToast' : 'firstday.tileOffToast') : 'firstday.tileOnToast', { name: tileName(id) }) : tr('firstday.allOnToast'), 5000, 'nod');
+  await syncSettings();
+  void showToday();
+}
 
 function startHeading(s: Start) {
   const k = s.kop ?? { text:s.summary.text, context:s.context, kind:s.summary.kind, urgent:false };
@@ -376,6 +489,7 @@ function draw(root: HTMLElement, s: Start) {
     ${tiled(ws, s)}
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
     <section id="jdCatchup" aria-live="polite"></section>` : ''}
+    ${offFoot()}
   </div>`;
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
   bindDemo(root);
@@ -507,6 +621,8 @@ export async function showToday() {
   // A live refresh while reading must keep the same panel and scroll position.
   const current = root.querySelector('#jdAgreement');
   draw(root, r.j);
+  // The line that offers the tour (F18, design §5.1): in the Kop, above the first tile.
+  void tourLine(root, active);
   if (current && full()) root.querySelector('.tkop')!.after(current);
   else if (rules?.ok && full() && key === welcomeKey(owner()) && load(key, false)) {
     localStorage.removeItem(key);
@@ -530,6 +646,26 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
+  // Every hideable tile is each person's choice (E70, F24): Uitzetten in its ⋯ menu; a tile switched off that is
+  // back because it is Nu offers Weer aanzetten there.
+  root.querySelectorAll<HTMLButtonElement>('#jdTiles [data-tmenu]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.tmenu!, nu = b.closest<HTMLElement>('[data-w]')?.dataset.u === '1';
+    menu(b, [offList().includes(id)
+      ? { label: tr('firstday.tileOn'), icon: 'bell', run: () => void switchWidget(id, false) }
+      : { label: tr('firstday.tileOff'), hint: (OFF_HINT[id] ?? (() => tr('firstday.tileOffHint')))(), icon: 'belloff', run: () => void switchWidget(id, true, nu) }], tileName(id), 'end');
+  }));
+  root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide]')?.addEventListener('click', e => void switchWidget((e.currentTarget as HTMLElement).dataset.unhide!, false));
+  root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide-menu]')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [
+    ...offList().filter(id => TILE_NAME[id]).map(id => ({ label: tileName(id), icon: 'bell', run: () => void switchWidget(id, false) })),
+    '-', { label: tr('firstday.allOn'), icon: 'check', run: () => void switchWidget('', false) },
+  ], tr('firstday.offMenu')));
+  // Kom je? (I09): the day sheet over Vandaag, in this band; another band's question opens there.
+  root.querySelector<HTMLButtonElement>('#tKom')?.addEventListener('click', e => {
+    const b = e.currentTarget as HTMLButtonElement, id = +b.dataset.kom!, day = b.dataset.day!, slug = b.dataset.slug!;
+    if (slug === band()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
+    else switchTo(slug, eventPath(day, id));
+  });
+  bindBegin(root, () => void showToday());
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {
     b.disabled = true;

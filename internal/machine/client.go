@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,19 +25,26 @@ import (
 
 // Config is `akkoord machine`. The join code comes from JoinFile (written
 // by the installer; deleted after use) or, only while the machine has no
-// state yet, from Code (AKKOORD_MACHINE_CODE). The code is never logged.
+// state yet, from Code (AKKOORD_MACHINE_CODE). An AKP1 re-point code in
+// Code applies at every start, also to a linked machine. The code is never logged.
 type Config struct {
 	StateDir                           string
 	JoinFile                           string
 	Code                               string
+	envRepointed                       bool     // an AKP1 Code was applied in this run
 	Store                              string   // -store: a folder for recordings and media (offered only)
 	Catalogue                          string   // -catalogue: a folder for the catalogue index (offered only)
 	Spaces                             []string // host grants, never taken from the link
 	StoreBudgetMiB, CatalogueBudgetMiB int64
 	folders                            []FolderStatus
 	pools                              []Pool
-	Probe                              Probe
-	Version                            string
+	// Ready measures a GPU host's readiness (ready.go), at enrollment and
+	// every ReadyEvery while linked; nil reports none.
+	Ready   func(context.Context) *Ready
+	ready   *Ready
+	readyAt time.Time
+	Probe   Probe
+	Version string
 
 	// Lanes runs the duties the app assigns; Run restarts it when they
 	// change and stops it when the app refuses the machine. nil: the
@@ -74,6 +82,7 @@ type state struct {
 var (
 	errRefused = errors.New("machine link: the app refused this machine (revoked or replaced)")
 	errNoState = errors.New("machine link: not enrolled")
+	errRelink  = errors.New("machine link: re-pointed")
 )
 
 func (c *Config) now() time.Time {
@@ -125,8 +134,36 @@ func Run(ctx context.Context, cfg Config) error {
 			cfg.log().Error("machine state unreadable", "err", err)
 		}
 		code, fromFile := cfg.joinCode(st == nil || refused)
+		if IsRepoint(code) {
+			// A re-point code in the join file: the app moved (a restore
+			// onto another host). Same app, same identity, new address.
+			raw := code
+			code = ""
+			if r, err := ParseRepoint(raw); err != nil {
+				cfg.log().Warn("machine re-point: the code in the join file is not valid", "err", err)
+			} else if st == nil {
+				cfg.log().Warn("machine re-point: not enrolled yet; a re-point code needs an enrolled machine")
+			} else if from, changed, err := RepointState(cfg.StateDir, r); err != nil {
+				cfg.log().Warn("machine re-point refused", "err", err)
+			} else {
+				if changed {
+					cfg.log().Info("machine re-pointed at the app's new listener", "from", strings.Join(from, ","), "to", fmt.Sprint(r.Addrs))
+				}
+				refused = false
+				st, _ = loadState(cfg.StateDir)
+				if st != nil {
+					st.now = cfg.now
+				}
+			}
+			if fromFile {
+				os.Remove(cfg.JoinFile)
+			} else {
+				cfg.envRepointed = true
+			}
+		}
 		if code != "" {
 			cfg.folders, cfg.pools = nil, nil
+			cfg.measure(ctx)
 			next, err := cfg.enroll(ctx, code, cfg.offers(*proc))
 			if err == nil {
 				st, refused, waiting = next, false, false
@@ -141,7 +178,12 @@ func Run(ctx context.Context, cfg Config) error {
 					return nil
 				}
 			} else {
-				cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				var ne net.Error
+				if errors.As(err, &ne) {
+					cfg.log().Warn("machine enrollment failed: the app's machine listener is not reachable from here; `akkoord machine -check` tells per address why (deploy/machine/README.md, On another network)", "err", err)
+				} else {
+					cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				}
 				if st == nil || refused {
 					sleep(ctx, 15*time.Second)
 					continue
@@ -162,6 +204,9 @@ func Run(ctx context.Context, cfg Config) error {
 		err = cfg.link(ctx, st, proc, lanes)
 		switch {
 		case ctx.Err() != nil:
+		case errors.Is(err, errRelink):
+			cfg.log().Info("machine link re-pointed; connecting to the new address")
+			continue
 		case errors.Is(err, errRefused):
 			cfg.log().Warn("machine access refused: revoked in Beheer or replaced; enroll again with a new join code")
 			// Nothing runs for an app that no longer knows this machine.
@@ -193,8 +238,18 @@ func (c *Config) joinCode(fresh bool) (string, bool) {
 			return strings.TrimSpace(string(b)), true
 		}
 	}
+	code := strings.TrimSpace(c.Code)
+	// A re-point code in AKKOORD_MACHINE_CODE also applies to a linked
+	// machine, once per start: a Docker machine follows a restored app
+	// with an environment change and a restart.
+	if IsRepoint(code) {
+		if c.envRepointed {
+			return "", false
+		}
+		return code, false
+	}
 	if fresh {
-		return strings.TrimSpace(c.Code), false
+		return code, false
 	}
 	return "", false
 }
@@ -209,8 +264,17 @@ func (c *Config) offers(p Processing) Offers {
 		o.Pools = append(o.Pools, pool("catalogue", []string{"catalogue"}, c.Catalogue))
 	}
 	o.Spaces, o.Folders = c.spaces(), c.folders
+	o.Ready = c.ready
 	o.Pools = append(o.Pools, c.pools...)
 	return o
+}
+
+// measure refreshes the readiness report when it is older than ReadyEvery.
+func (c *Config) measure(ctx context.Context) {
+	if c.Ready == nil || !c.readyAt.IsZero() && c.now().Sub(c.readyAt) < ReadyEvery {
+		return
+	}
+	c.ready, c.readyAt = c.Ready(ctx), c.now()
 }
 
 // client is an HTTPS client that pins the CA and dials the listener.
@@ -334,7 +398,17 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 	announced := false
 	t := time.NewTicker(c.Heartbeat)
 	defer t.Stop()
+	stamp := linkStamp(c.StateDir)
 	for {
+		if linkStamp(c.StateDir) != stamp {
+			// `akkoord machine repoint` rewrote the link: reload it.
+			return errRelink
+		}
+		if code, _ := c.joinCode(false); IsRepoint(code) {
+			// A re-point code was put in the join file: Run applies it.
+			return errRelink
+		}
+		c.measure(ctx)
 		var rep ControlReply
 		if err := st.post(ctx, hc, PathControl, c.offers(*proc), &rep); err != nil {
 			return err
@@ -343,6 +417,7 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 			c.log().Info("machine linked", "name", rep.Name, "id", rep.ID)
 			announced = true
 		}
+		c.follow(st, rep.Addrs)
 		st.mu.Lock()
 		base := "https://" + st.live.String()
 		st.mu.Unlock()
@@ -368,6 +443,59 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 		case <-t.C:
 		}
 	}
+}
+
+// follow keeps the addresses the app now gives out (a changed address for
+// machines) in front of the state's list, the one that answered last
+// behind them as a fallback, and saves them; the CA pin stays the same, so
+// a new address must still present the pinned listener. Anything outside
+// the listener's limits makes the machine keep what it has.
+func (c *Config) follow(st *state, raw []string) {
+	next, ok := followAddrs(raw, st.addrs, st.live)
+	if !ok {
+		return
+	}
+	prev, prevS := st.addrs, st.Addrs
+	st.mu.Lock()
+	st.addrs, st.Addrs = next, nil
+	for _, a := range next {
+		st.Addrs = append(st.Addrs, a.String())
+	}
+	st.mu.Unlock()
+	b, _ := json.MarshalIndent(st, "", "  ")
+	if err := writeFile(c.StateDir, "link.json", b); err != nil {
+		st.mu.Lock()
+		st.addrs, st.Addrs = prev, prevS
+		st.mu.Unlock()
+		c.log().Warn("machine: saving the app's new address failed", "err", err)
+		return
+	}
+	c.log().Info("machine: the app's address changed", "addrs", strings.Join(st.Addrs, ","))
+}
+
+// followAddrs: the new list, or false when nothing changes or the reply is
+// unusable (none, more than a join code holds, or not private).
+func followAddrs(raw []string, cur []netip.AddrPort, live netip.AddrPort) ([]netip.AddrPort, bool) {
+	if len(raw) == 0 || len(raw) > 8 {
+		return nil, false
+	}
+	var next []netip.AddrPort
+	for _, r := range raw {
+		a, err := netip.ParseAddrPort(r)
+		if err != nil || !Private(a) {
+			return nil, false
+		}
+		if !slices.Contains(next, a) {
+			next = append(next, a)
+		}
+	}
+	if live.IsValid() && !slices.Contains(next, live) && len(next) < 8 {
+		next = append(next, live)
+	}
+	if slices.Equal(next, cur) {
+		return nil, false
+	}
+	return next, true
 }
 
 // laneClient is an HTTPS client with the machine's certificate for a lane;

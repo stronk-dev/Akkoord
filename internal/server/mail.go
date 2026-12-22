@@ -63,6 +63,7 @@ type mailSettings struct {
 	Organisers bool   `json:"organisers"`
 	Digest     bool   `json:"digest"`
 	Recovery   bool   `json:"recovery"`
+	Fans       bool   `json:"fans"` // Volgen per e-mail (mailfollow.go)
 	Hourly     int    `json:"hourly"`
 	Daily      int    `json:"daily"`
 	TestAt     int64  `json:"test_at"`
@@ -237,7 +238,7 @@ func (m *mailer) ready(ctx context.Context) (mailSettings, bool) {
 // use: is this use (notices, digest, recovery) on?
 func (m *mailer) use(ctx context.Context, which string) bool {
 	st, ok := m.ready(ctx)
-	return ok && map[string]bool{"notices": st.Notices, "organisers": st.Organisers, "digest": st.Digest, "recovery": st.Recovery}[which]
+	return ok && map[string]bool{"notices": st.Notices, "organisers": st.Organisers, "digest": st.Digest, "recovery": st.Recovery, "fans": st.Fans}[which]
 }
 
 // origin: the address in links.
@@ -300,7 +301,13 @@ func (m *mailer) round(ctx context.Context) {
 	m.once.Lock()
 	defer m.once.Unlock()
 	st, ok := m.ready(ctx)
-	if !ok || !st.Notices && !st.Digest {
+	if !ok {
+		return
+	}
+	if st.Fans {
+		m.follows(ctx, st)
+	}
+	if !st.Notices && !st.Digest {
 		return
 	}
 	people, err := m.s.st.MailRecipients(ctx)

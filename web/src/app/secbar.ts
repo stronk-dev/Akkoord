@@ -2,7 +2,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // The section panel stays clear of the section it describes. Reading shows
 // personal practice and annotation tiles. Editing exposes the title,
 // comment and arrangement actions in the same position.
-import { esc, menu, type CtxItem } from './core.ts';
+import { esc, menu, offTip, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 
 /** A menu item that may also be a tile in the panel (`top`: its short tile label). */
@@ -53,14 +53,14 @@ const CSS = `
 #secBar .sb-tile:has(.sb-private){grid-template-columns:minmax(0,1fr)}
 #secBar .sb-private{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:400 12px/1.2 Inter,system-ui,sans-serif;color:var(--mut);overflow-wrap:anywhere;max-width:100%}
 #secBar .sb-tile svg{width:20px;height:20px;color:var(--accent-text)}
-#secBar .sb-tile:hover:not([disabled]),#secBar .sb-tile:focus-visible{border-color:var(--acc)}
+#secBar .sb-tile:hover:not([disabled],[data-tipoff]),#secBar .sb-tile:focus-visible{border-color:var(--acc)}
 #secBar .sb-tile[disabled]{opacity:.5;cursor:default}
 #secBar .sb-g{display:grid;gap:5px}
 #secBar .sb-gh{font-size:11.5px;font-weight:650;color:var(--mut);text-transform:none}
 #secBar .sb-chips{display:flex;flex-wrap:wrap;gap:5px}
 #secBar .sb-chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 10px;border-radius:16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 13px/1.2 Inter,system-ui,sans-serif;cursor:pointer;text-align:left}
 #secBar .sb-chip svg{width:15px;height:15px;flex:none;color:var(--mut)}
-#secBar .sb-chip:hover:not([disabled]){border-color:var(--acc)}
+#secBar .sb-chip:hover:not([disabled],[data-tipoff]){border-color:var(--acc)}
 #secBar .sb-chip.danger{color:var(--action)}
 #secBar .sb-chip[disabled]{opacity:.5;cursor:default}
 #secBar .sb-why{margin:0;color:var(--mut);font-size:12.5px}
@@ -112,7 +112,7 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
   const items: SecItem[] = [];
   const btn = (it: SecItem, cls: string, label: string) => {
     items.push(it);
-    return `<button type="button" class="${cls}${it.danger ? ' danger' : ''}" data-si="${items.length - 1}"${it.off ? ' disabled' : ''}${it.hint ? ` data-tip="${esc(it.hint)}" aria-description="${esc(it.hint)}"` : ''}${it.sub ? ' aria-haspopup="menu"' : ''}>${it.icon ? icon(it.icon) : ''}<span>${esc(label)}</span>${it.sub ? icon('down') : ''}</button>`;
+    return `<button type="button" class="${cls}${it.danger ? ' danger' : ''}" data-si="${items.length - 1}"${it.off ? it.hint ? offTip(true) : ' disabled' : ''}${it.hint ? ` data-tip="${esc(it.hint)}" aria-description="${esc(it.hint)}"` : ''}${it.sub ? ' aria-haspopup="menu"' : ''}>${it.icon ? icon(it.icon) : ''}<span>${esc(label)}</span>${it.sub ? icon('down') : ''}</button>`;
   };
   // The name is the title, and it edits in place (a tap, type, Enter): the pencil also opens the comment.
   const head = () => `<div class="sb-h"><div class="sb-t"><div class="sb-n">${m.rename ? `<span class="sb-nm" contenteditable="plaintext-only" role="textbox" aria-label="${uiAttribute('uiLiedjes.naamVanDeSectie')}" spellcheck="false" data-tip="${uiAttribute('uiLiedjes.tikOmDeNaamTe')}">${esc(m.name)}</span>` : esc(m.name)}${m.remark ? `<span class="sb-rm">${esc(m.remark)}</span>` : ''}</div>

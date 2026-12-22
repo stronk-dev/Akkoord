@@ -29,12 +29,12 @@ import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { t as titleText } from './i18n.ts';
-import { mountVideos } from './videos.ts';
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
+import { startSeatClaim } from './seatclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, tierLabel, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type TierLabel, type CtxItem, may } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid, redrawJoined } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
 import { icon } from './icons.ts';
@@ -56,24 +56,29 @@ import { bandLineupPane } from './lineupedit.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
 import { messageBandmate } from './gesprek.ts';
-import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
+import { spoor } from './spoor.ts';
+import { motion } from './staff.ts';
+import { overviewTiles, readyPointer, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
+import { afspraakPath } from './afspraakpure.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean; /** nobody signs in as this seat yet (an imported band, V12) */ seat?: boolean }
+/** The member's tier as Leden shows it: Coach for an invaller with the coach label. */
+const labelOf = (m: Member): TierLabel => tierLabel(m.tier, m.coach);
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
 let memoriamMark: string;
 localizeLabel(() => { memoriamMark = `<span class="small mmem" data-memoriam data-tip="${uiAttribute('uiBand.tweeLedenZettenDezeNaam')}">in memoriam</span>` });
-interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
-export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen' | 'videos';
+interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean; /** E95: band or solo (Solo of duo), and the active lids now */ kind?: 'band' | 'solo'; lids?: number }
+export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen';
 const TAB_TITLE: Record<BandTab, string> = {
-  overzicht: 'rail.band', videos: 'bandtab.videos', leden: 'bandtab.leden', bandpagina: 'bandtab.bandpagina',
+  overzicht: 'rail.band', leden: 'bandtab.leden', bandpagina: 'bandtab.bandpagina',
   instellingen: 'bandtab.instellingen', pot: 'bandtab.pot', podium: 'bandtab.podium', spullen: 'bandtab.spullen',
 };
 const tabTitle = (tab: BandTab) => titleText(TAB_TITLE[tab]);
 /** Instellingen: the groups, and the anchors that open one (with the row to unfold). */
 type SetGroup = 'band' | 'toegang' | 'plan' | 'gegevens' | 'ingrijpend';
 const SET_AT: Record<string, [SetGroup, string?]> = {
-  band: ['band'], bandnaam: ['band', 'bandnaam'], toegang: ['toegang'], nieuweLeden: ['toegang', 'nieuweleden'],
+  band: ['band'], bandnaam: ['band', 'bandnaam'], soort: ['band', 'soort'], toegang: ['toegang'], nieuweLeden: ['toegang', 'nieuweleden'],
   plan: ['plan', 'plan'], gegevens: ['gegevens'], exporteren: ['gegevens'], ingrijpend: ['ingrijpend'], rusten: ['ingrijpend'], opheffen: ['ingrijpend'],
 };
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
@@ -84,7 +89,7 @@ const SECTION_TAB: Record<string, BandTab> = {
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
 };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podium)\/?$/;
-const tabPath = (t: BandTab) => t === 'overzicht' ? '/band' : t === 'podium' ? '/band/podiumplan' : '/band/' + t;
+const tabPath = (t: BandTab) => t === 'overzicht' ? '/band' : t === 'podium' ? '/band/podiumplan' : t === 'pot' ? '/band/geld' : '/band/' + t;
 /** The current URL with the Band tab swapped (keeps the /b/{slug} prefix). */
 const withTab = (t: BandTab) => location.pathname.replace(/\/band(\/[a-z]+)?\/?$/, tabPath(t));
 
@@ -119,7 +124,6 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   tab = tt;
   document.title = tabTitle(tt) + ' · Akkoord';
   draw();
-  if (tt === 'videos' && full()) mountVideos($('bVideos'), 'band');
   if (tt === 'spullen' && document.getElementById('bGear')) { void showNeedsProfile($('bNeeds')); showGear($('bGear')) }
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
@@ -136,10 +140,13 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
     // it again in the freshly loaded roster, including after a band switch.
     const url = new URL(location.href), id = Number(url.searchParams.get('lid'));
     if (id > 0) {
-      url.searchParams.delete('lid');
+      const since = url.searchParams.get('stil') ?? '';
+      url.searchParams.delete('lid'); url.searchParams.delete('stil');
       history.replaceState(history.state, '', url);
       const profile = members.find(m => m.id === id);
-      if (profile) memberPanel(profile);
+      // From a Stil geworden notice (store/drift.go): the card says so and offers what a lid can do.
+      quietOf = profile && /^\d{4}-\d{2}-\d{2}$/.test(since) ? { id, since } : null;
+      if (profile) memberPanel(profile, quietOf ? '[data-quiet-ask]' : undefined);
     }
   }
   const release = tt === 'bandpagina' && /^release-(\d+)$/.exec(hash);
@@ -234,7 +241,7 @@ function gallery(id: number) {
   return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}${m.roles?.length ? ', ' + esc(m.roles.join(', ')) : ''}">
     <span class="mav">${avatar(m, 44)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? uiText('uiBand.jij') : esc(m.name)} ${uiAttribute('uiBand.heeftAkkoordNuOpen')}"></i>` : ''}</span>
     <b>${esc(m.name)}${m.id === id ? ` <span class="small">${uiText('firstcard.me')}</span>` : ''}</b>
-    ${m.memoriam ? memoriamMark : tierPill(m.tier)}
+    ${m.memoriam ? memoriamMark : tierPill(labelOf(m))}
     ${isNew(m) ? `<span class="badge">${uiText('plays.new')}</span>` : ''}
   </li>`).join('');
 }
@@ -244,7 +251,7 @@ function gallery(id: number) {
 function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="${esc(m.name)}${m.id === id ? ` ${uiText('firstcard.me')}` : ''}: profiel en acties">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? `<span class="small">${uiText('firstcard.me')}</span>` : ''}${isNew(m) ? `<span class="badge">${uiText('plays.new')}</span>` : ''}</span>
-      <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span>
+      <span class="small mroles">${rolesLine(m, on)}</span></span>
     <span class="mtier" data-slot="tier">${tierWord(m)}</span>${icon('right')}</button></li>`).join('');
 }
 
@@ -253,17 +260,20 @@ function presenceRows() {
   const on = online();
   for (const li of document.querySelectorAll<HTMLElement>('#bLeden .members li[data-mid]')) {
     const m = members.find(x => x.id === +li.dataset.mid!), line = li.querySelector('.mroles');
-    if (m && line) line.innerHTML = roleText(m) + (on.has(m.id) ? ' · online' : '');
+    if (m && line) line.innerHTML = rolesLine(m, on);
   }
 }
+
+/** A row's second line: an unclaimed seat says so first (V12), then the roles and presence. */
+const rolesLine = (m: Member, on: Set<number>) => (m.seat ? `<span class="mseat" data-seat="${m.id}">${uiText('seat.label')}</span> · ` : '') + roleText(m) + (on.has(m.id) ? ' · online' : '');
 
 /** The tier as a word on the row: the pill (Lid too), an invaller's end date, a raise that waits. */
 function tierWord(m: Member) {
   if (m.memoriam) return memoriamMark;
-  const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
-  const wait = asked && !asked.joining ? ` <span class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
+  const t = m.tier ?? 'lid', l = labelOf(m), asked = openApprovals().find(a => a.member === m.id);
+  const wait = asked && !asked.joining ? ` <span class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">→ ${esc(TIER_NAME[tierLabel(asked.tier, asked.coach)].toLowerCase())}?</span>` : '';
   const text = (t === 'invaller' || t === 'wacht') ? untilText(m) : '';
-  return `<span data-tier-of="${m.id}" data-value="${t}">${tierPill(t, true)}</span>${text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : ''}${wait}`;
+  return `<span data-tier-of="${m.id}" data-value="${l}">${tierPill(l, true)}</span>${text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : ''}${wait}`;
 }
 
 // ---------- an invaller until a date (store/invallerend.go) ----------
@@ -309,28 +319,29 @@ async function saveUntil(id: number, until: string, after: string) {
 
 /** In the card: for a lid a segmented chip to change the tier; otherwise nothing (the pill is in the head). */
 function tierControl(m: Member) {
-  const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
+  const t = labelOf(m), asked = openApprovals().find(a => a.member === m.id);
   if (m.memoriam || !may('beheer') || t === 'wacht' || t === 'oud-lid') return '';
-  const wait = asked && !asked.joining ? `<p class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">${uiText('uiBand.wordt')} ${esc(TIER_NAME[asked.tier].toLowerCase())} ${uiText('uiBand.zodraEenAnderLidHet')}</p>` : '';
-  return `<h3 id="mTierH">${uiText('uiBand.soortLid')}</h3><span class="seg tierseg" role="radiogroup" aria-labelledby="mTierH" data-tier-seg="${m.id}" data-value="${t}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
+  const wait = asked && !asked.joining ? `<p class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">${uiText('uiBand.wordt')} ${esc(TIER_NAME[tierLabel(asked.tier, asked.coach)].toLowerCase())} ${uiText('uiBand.zodraEenAnderLidHet')}</p>` : '';
+  return `<h3 id="mTierH">${uiText('uiBand.soortLid')}</h3><span class="seg tierseg" role="radiogroup" aria-labelledby="mTierH" data-tier-seg="${m.id}" data-value="${t}">${(['lid', 'invaller', 'coach', 'aanhang'] as TierLabel[]).map(x =>
     `<button type="button" role="radio" class="${x === t ? 'on' : ''}" aria-checked="${x === t}" data-tier="${x}" data-tip="${esc(TIER_HINT[x])}">${TIER_NAME[x]}</button>`).join('')}</span>${wait}`;
 }
 
-const TIER_CHOICES: [Tier, string][] = uiTable(() => ([
+const TIER_CHOICES: [TierLabel, string][] = uiTable(() => ([
   ['lid', uiText('uiBand.speeltVastMeeEnBeslist')],
   ['invaller', uiText('uiBand.valtInOfSpeeltTijdelijk')],
+  ['coach', uiText('tier.coachChoice')],
   ['aanhang', uiText('uiBand.partnersCrewFansHetKanaal')],
 ]));
 
-async function setTier(id: number, t: Tier) {
+async function setTier(id: number, t: TierLabel) {
   const m = members.find(x => x.id === id);
-  if (!m || (m.tier ?? 'lid') === t) return;
+  if (!m || labelOf(m) === t) return;
   const seg = document.querySelector<HTMLElement>(`#inspB [data-tier-seg="${id}"]`);
   seg?.setAttribute('aria-busy', 'true');
   const r = await api('PUT', `/api/members/${id}/tier`, { tier: t });
   seg?.removeAttribute('aria-busy');
   if (r.status === 202) toast(`${m.name} wordt ${TIER_NAME[t].toLowerCase()} ${uiText('uiBand.zodraEenAnderLidHet')}`, 6000, 'nod');
-  else if (r.ok) { m.tier = t; toast(`${m.name} ${uiText('uiBand.isNu')} ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
+  else if (r.ok) { m.tier = t === 'coach' ? 'invaller' : t; m.coach = t === 'coach'; toast(`${m.name} ${uiText('uiBand.isNu')} ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
   else toast(r.j?.last_lid ? uiText('uiAgenda.deBandHoudtMinstensEen2') : r.j?.pending ? uiText('uiBand.beslisEerstOverDeOpenstaande') : uiText('uiBand.wijzigenLukteNiet'), 5000, 'shake');
   refreshAccess();
   await refreshMembers(true);
@@ -340,8 +351,7 @@ async function setTier(id: number, t: Tier) {
 function bandRows(): SecRow[] {
   const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: tabTitle('leden'), sum: ledenLine() }];
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: tabTitle('bandpagina'), sum: paginaSum(ov?.releases) },
-    { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: uiText('uiReview.videos') },
-    { tab: 'pot', href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') },
+    ...(may('geld') ? [{ tab: 'pot' as BandTab, href: '/band/geld', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') }] : []), // a coach sees no money
     { tab: 'podium', href: tabPath('podium'), icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? uiText('uiBand.opstellingEnInputlijstVoorDe') });
   if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: tabTitle('spullen'), sum: sums.spullen ?? uiText('uiBand.gearEnWieWatLeent') });
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: tabTitle('instellingen'), sum: instSum(ov?.plan) });
@@ -362,6 +372,7 @@ const ledenLine = () => {
 /** The summaries that need a request of their own, fetched only when the phone's list shows. */
 let sums: Partial<Record<'pot' | 'podium' | 'spullen', string>> = {};
 let sumsFor = '', sumsAt = 0;
+addEventListener('akkoord-tour-cleared', () => { sumsAt = 0 }); // the tour's examples ended (tourmock.ts)
 async function loadSums() {
   const me = app.me;
   if (!me || !open() || tab !== 'overzicht' || !secPhone()) return;
@@ -371,7 +382,7 @@ async function loadSums() {
   sumsFor = key; sumsAt = Date.now();
   const year = new Date().getFullYear();
   const [p, s, g] = await Promise.all([
-    full() ? api<{ kas: number; limited?: boolean; balances: { member: number; balance: number }[] }>('GET', `/api/pot?year=${year}`, undefined, true) : null,
+    may('geld') ? api<{ kas: number; limited?: boolean; balances: { member: number; balance: number }[] }>('GET', `/api/pot?year=${year}`, undefined, true) : null,
     full() ? api<{ body: { items?: unknown[]; inputs?: unknown[] } | null }>('GET', '/api/stageplot', undefined, true) : null,
     may('beheer') ? api<{ items: { retired: boolean; loans: { state: string }[] | null }[] }>('GET', '/api/gear', undefined, true) : null,
   ]);
@@ -396,15 +407,20 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band" data-tab="overzicht">${icon('mic')} ${esc(titleText('ik.tabOverzicht'))}</a>
       <a href="/band/leden" data-tab="leden" data-tip="${esc(titleText('bandtab.membersHint'))}">${icon('people')} ${esc(tabTitle('leden'))}<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="${esc(titleText('bandtab.pageHint'))}">${icon('globe')} ${esc(tabTitle('bandpagina'))}</a>
-      <a href="/band/videos" data-tab="videos">${icon('video')} ${esc(tabTitle('videos'))}</a>
-      <a href="/band/pot" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>
+      ${may('geld') ? `<a href="/band/geld" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>` : ''}
       <a href="${tabPath('podium')}" data-tab="podium" data-tip="${esc(titleText('bandtab.stageHint'))}">${icon('layout')} ${esc(tabTitle('podium'))}</a>` : ''}
       ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} ${esc(tabTitle('spullen'))}</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="${esc(tabTitle('instellingen'))}">${icon('sliders')} ${esc(titleText('menu.settings'))}</a>
     </nav>
     ${secBackHtml('bBack', '/band', tabTitle('overzicht'), tabTitle(tab), land)}
-    ${land && full() && ov ? (tileStyle(), `<div class="tgrid" id="bReadyTop">${tile(readyTile(ov.ready))}</div>`) : ''}
+    ${land && full() && ov ? readyLine(ov) : ''}
     ${secListHtml('bSecs', titleText('bandtab.sections'), bandRows(), !land)}`;
+}
+
+/** One line to the next gig, whose page holds *Klaar voor {dag}?* (I09). */
+function readyLine(ov: BandOverzicht) {
+  const p = readyPointer(ov.ready, id => afspraakPath(id));
+  return p ? `<p class="bready" id="bReady"><a href="${esc(p.href)}">${icon('calendar')} <span>${esc(p.text)}</span> ${icon('right')}</a></p>` : '';
 }
 
 /** Open the band's posts in place, keeping a draft while reading. */
@@ -439,7 +455,9 @@ async function openChannel(write: boolean) {
 function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
-  return `${may('beheer')?`<button type="button" class="sm" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}<div id="otherSeats" aria-live="polite" hidden></div>` + tiles(overviewTiles(full() ? ov : null, {
+  // Muziek maken: the band's song loop (moved from Vandaag, P0-24), under *Klaar voor …?*.
+  const loop = full() && ov?.loop ? `<div class="tgrid bloop" data-motion="${motion()}" style="grid-template-columns:1fr;margin-bottom:14px">${spoor(ov.loop)}</div>` : '';
+  return `${may('beheer')?`<button type="button" class="sm" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}<div id="otherSeats" aria-live="polite" hidden></div>` + loop + tiles(overviewTiles(full() ? ov : null, {
     gallery: gallery(me.id), lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), online: members.filter(m => on.has(m.id)).length,
   }));
 }
@@ -448,6 +466,8 @@ function overviewPane(me: NonNullable<typeof app.me>) {
 /** Leden: what waits, the members, inviting and finding, then Afspraken and Leerlijst (own sections). */
 function ledenPane(me: NonNullable<typeof app.me>) {
   const lid = may('beheer');
+  // Solo of duo (E95): the invite opens on Invaller, for someone hired for a gig.
+  const preset: Tier = band?.kind === 'solo' ? 'invaller' : 'lid';
   return `<nav class="jlinks lnjump" aria-label="${uiAttribute('uiBand.naarEenDeelVanLeden')}">
       <a class="btn sm" href="/band/leden#wacht">${uiText('bandset.waiting')}</a>
       <a class="btn sm" href="/band/leden#ledenlijst">${uiText('bandtab.leden')}</a>
@@ -456,7 +476,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <a class="btn sm" href="/band/leden#afspraken">${uiText('search.events')}</a>
       <a class="btn sm" href="/band/leden#leerlijst">${uiText('bandset.learn')}</a>
     </nav>
-    <section id="wacht" class="lnwacht" aria-labelledby="wachtH"><h3 id="wachtH">${icon('bell')} ${uiText('bandset.waiting')}</h3>
+    <section id="wacht" class="lnwacht" aria-labelledby="wachtH" data-tour="wacht"><h3 id="wachtH">${icon('bell')} ${uiText('bandset.waiting')}</h3>
       <div id="lnExtras" class="lnextras" aria-live="polite" hidden></div>
       <div id="requests" aria-live="polite" hidden></div>
       <div id="joined" aria-live="polite" hidden></div>
@@ -467,16 +487,17 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     ${lid?`<section id="vastecrew" aria-labelledby="crewSeatsHead"><h3 id="crewSeatsHead">${icon('people')} ${uiText('crewSeat.title')}</h3><div id="bCrewSeats"></div></section>`:''}
     <section id="ledenlijst"  aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} ${uiText('bandtab.leden')}</h3>
     <p class="small">${uiText('uiBand.tikOpIemandVoorHet')}${lid ? uiText('uiBand.soortLidEinddatumVertrekOf') : ''}.</p>
-    ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
+    ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite" data-tour="uitnodigen">
       <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">${uiText('uiBand.uitnodigenAls')}</b>
         <span class="seg lninvseg" role="radiogroup" aria-labelledby="invLabel" id="invTier">${TIER_CHOICES.map(([t]) =>
-          `<label class="${t === 'lid' ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span></div>
+          `<label class="${t === preset ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === preset ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span></div>
       <div class="lninvrow lninvfor"><label for="invFor">${uiText('personal.forLabel')}</label>
         <input id="invFor" maxlength="40" autocomplete="off" enterkeyhint="go" placeholder="${uiAttribute('personal.forPlaceholder')}">
         <button class="pri sm" data-b="inv">${icon('link')} ${uiText('gigsub.link')}</button></div>
       <p class="small" id="invForHint">${uiText('personal.forHint')}</p>
-      <p class="small" id="invHint">${esc(TIER_CHOICES[0][1])}</p>
-      <div id="invUntil" class="invuntil" hidden>
+      <p class="small" id="invHint">${esc(TIER_CHOICES.find(([x]) => x === preset)?.[1] ?? '')}</p>
+      ${band?.kind === 'solo' ? `<p class="small" id="invSolo">${uiText('small.inviteSolo')}</p>` : ''}
+      <div id="invUntil" class="invuntil"${preset === 'invaller' ? '' : ' hidden'}>
         <label class="small" for="invUntilDate">${uiText('uiBand.speeltMeeTotEnMet')}</label>
         <input type="date" id="invUntilDate" min="${localDay()}">
         <fieldset class="tiersel" id="invAfter"><legend class="small">${uiText('gigsub.after')}</legend>
@@ -494,7 +515,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       </details>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
-    <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</h3>
+    <section id="links" aria-labelledby="linksH" data-tour="links"><h3 id="linksH">${icon('link')} ${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</h3>
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>${uiText('bandset.links')}</h4>
     <p class="small">${uiText('uiBand.uitnodigingenDeellinksEnApparaatcodesDie')}</p>
     <div id="activeLinks"></div></div>` : ''}
@@ -503,14 +524,35 @@ function ledenPane(me: NonNullable<typeof app.me>) {
 
 /** Instellingen → Toegang: who decides (store/tiers.go). */
 function secondLidRow() {
-  const on = !!band?.second_lid;
+  const on = !!band?.second_lid, alone = band?.lids === 1;
   const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
   return row({ id: 'nieuweleden', label: titleText('bandset.new'), labelId: 'nieuweLeden', value: on ? titleText('bandset.second') : titleText('bandset.one'),
     words: uiText('uiBand.goedkeuringTweedeLidToelatenKeuren'),
     editor: `<fieldset class="tiersel" id="secondLid"><legend class="small">${esc(titleText('bandset.who'))}</legend>
     ${opt(false, titleText('bandset.one'), titleText('bandset.oneHint'))}
     ${opt(true, titleText('bandset.second'), titleText('bandset.secondHint'))}</fieldset>
+    ${alone ? `<p class="small" id="secondAlone">${uiText('small.secondAlone')}</p>` : ''}
     <p class="small">${esc(titleText('bandset.limits'))}</p>` });
+}
+
+/** Soort (E95): Band, or Solo of duo. A manual choice that only presets the
+ *  invite on Invaller (someone hired); every count rule and its words follow
+ *  the number of lids. Lids change it; others read it. */
+function kindRow() {
+  const solo = band?.kind === 'solo', name = uiText(solo ? 'small.kindSolo' : 'small.kindBand');
+  if (!may('beheer')) return row({ id: 'soort', label: uiText('small.kindLabel'), value: esc(name), words: 'solo duo band soort', hint: uiText('small.kindRowHint') });
+  const opt = (v: 'band' | 'solo') => `<label><input type="radio" name="bandKind" value="${v}"${(v === 'solo') === solo ? ' checked' : ''}><b>${uiText(v === 'solo' ? 'small.kindSolo' : 'small.kindBand')}</b><span class="small">${uiText(v === 'solo' ? 'small.kindSoloHint' : 'small.kindBandHint')}</span></label>`;
+  return row({ id: 'soort', label: uiText('small.kindLabel'), value: esc(name), words: 'solo duo band soort',
+    editor: `<fieldset class="tiersel" id="bandKind"><legend class="small">${uiText('small.kindLegend')}</legend>${opt('band')}${opt('solo')}</fieldset>
+    <p class="small">${uiText('small.kindRowHint')}</p>` });
+}
+
+async function saveKind(kind: 'band' | 'solo') {
+  const r = await api<Band>('PATCH', '/api/band', { kind });
+  if (!r.ok) { toast(uiText('firstday.failedSave'), 5000, 'shake'); draw(); return }
+  band = r.j;
+  if (app.me) app.me.band_kind = band.kind;
+  draw();
 }
 
 function nameRow() {
@@ -580,6 +622,7 @@ function draw() {
           <a class="btn sm" href="/band/bandpagina#kanaal">${titleText('firstchannel.posts')}</a>
           <a class="btn sm lidonly" href="/band/bandpagina#uitgaven">${titleText('firstchannel.releases')}</a>
           <a class="btn sm" href="/band/bandpagina#bPageBox">${uiText('uiBand.paginaBewerken')}</a>
+          <a class="btn sm lidonly" href="/band/bandpagina#bpKitBlk" data-kit-jump hidden>${uiText('uiBand.kitTitle')}</a>
           <a class="btn sm" href="/band/bandpagina#gevonden">${uiText('uiBand.gevondenWorden')}</a>
         </nav>
         <section id="kanaal" class="bsec" aria-labelledby="kanaalH"></section></div>
@@ -593,7 +636,7 @@ function draw() {
       <div id="bLeden" class="bpane"></div>
       <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} ${titleText('bandset.rules')}</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} ${uiText('bandset.learn')}</h3><div id="bLearn" class="bpane"></div></section>
-      <div id="bConf" class="bpane">${confPane()}</div><div id="bVideos" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
+      <div id="bConf" class="bpane">${confPane()}</div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
     initOwnReleases($('uitgaven'));
   }
@@ -609,11 +652,12 @@ function draw() {
   redrawReclaims();
   redrawJoined(); // Net binnen from its cached list, so a redraw keeps it (links.ts)
   redrawOtherSeats();
-  if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
+  if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow() + (band ? kindRow() : ''));
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
-  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['videos', 'bVideos'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || !may('beheer'); // the band's releases (releases.ts)
-  if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
+  if (tab === 'pot' && !may('geld')) put($('bPot'), `<p class="small" id="bPotCoach">${uiText('coach.noMoney')}</p>`); // a coach opened an old /band/pot link
+  else if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   fitTabs($('bTabs'));
   if (open()) {
@@ -685,7 +729,7 @@ function bandCss() {
   styled = true;
   document.head.append(Object.assign(document.createElement('style'), { textContent: `
 #bBand .lnjump{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
-#bReadyTop{margin:4px 0 10px}#bReadyTop .tile.wide{grid-column:1/-1}
+#bReady{margin:4px 0 10px}#bReady a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;text-decoration:none;overflow-wrap:anywhere}#bReady a span{flex:1;min-width:0}
 #bProf .tgrid{margin:4px 0 6px}
 #bProf .bfaces{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:4px}
 #bProf .bfaces .mcard{padding:8px 4px 6px;border-radius:10px;gap:2px;font-size:13.5px}
@@ -731,6 +775,10 @@ function bandCss() {
 #inspB .mcardp .macts{display:grid;gap:6px;margin-top:16px}
 #inspB .mcardp .macts .btn{justify-content:flex-start;gap:8px;min-height:42px}
 #inspB .mcardp .macts .mrm{color:light-dark(#a11e18,#ff9789)}
+#bLeden .mseat{font-style:italic}
+#inspB .mcardp .mseatnote{margin:8px 0 0;padding:8px 12px;border:1px dashed var(--line);border-radius:12px}
+#inspB .mcardp .mquiet{display:grid;gap:6px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}#inspB .mcardp .mquiet h3,#inspB .mcardp .mquiet p{margin:0}
+#inspB .mcardp .mquietacts{display:grid;gap:6px}#inspB .mcardp .mquietacts .btn{justify-content:flex-start;gap:8px;min-height:42px}
 #bBand .lnblock{display:grid;gap:6px;margin:6px 0 16px}
 #bBand .lnblock > h4{margin:6px 0 0}
 #bBand .babout{display:flex;gap:14px;align-items:flex-start}
@@ -763,15 +811,17 @@ let cardOf = 0; // the member whose card is open
 function memberActions(m: Member): CtxItem[] {
   const me = m.id === app.me?.id, lid = may('beheer');
   const out: CtxItem[] = me ? [{ label: uiText('uiBand.mijnProfielEnRollenBewerken'), icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  // An unclaimed seat (V12): a lid hands one person its link; nobody to message or reclaim yet.
+  if (m.seat && lid && !m.memoriam) out.push({ label: uiText('seat.claimAction'), icon: 'link', hint: uiText('seat.claimHint'), run: () => void startSeatClaim(m, () => void refreshMembers(true)) });
   if (!me && lid && !m.memoriam && (m.tier??'lid')==='lid') out.push({label:uiText('set.roles'),icon:'pencil',run:async()=>{
     if(tab!=='leden') {nav('/band/leden#bezetting');return}
     const edit = document.querySelector<HTMLElement>('#bLineup [data-lineup-band]');
     if(edit){edit.dataset.focus=String(m.id);edit.click()}
   }});
   // Bericht (K50): a one-on-one with a bandmate, between lids and invallers.
-  if (!me && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: uiText('firstcard.message'), icon: 'chat', hint: uiText('uiBand.eenGesprekMetJullieTwee'), run: () => void messageBandmate(m.id) });
+  if (!me && !m.seat && full() && !m.memoriam && (m.tier ?? 'lid') !== 'wacht' && (m.tier === 'lid' || m.tier === 'invaller' || !m.tier)) out.push({ label: uiText('firstcard.message'), icon: 'chat', hint: uiText('uiBand.eenGesprekMetJullieTwee'), run: () => void messageBandmate(m.id) });
   out.push(...memberLineupItems(m));
-  if (!me && lid && m.tier !== 'wacht') out.push({ label: uiText('uiBand.lidTerugkoppelen'), icon: 'key', hint: uiText('uiBand.toegangKwijtNa72Uur'), run: () => {
+  if (!me && !m.seat && lid && m.tier !== 'wacht') out.push({ label: uiText('uiBand.lidTerugkoppelen'), icon: 'key', hint: uiText('uiBand.toegangKwijtNa72Uur'), run: () => {
     if (tab !== 'leden') nav('/band/leden');
     startReclaim(m);
   } });
@@ -779,15 +829,48 @@ function memberActions(m: Member): CtxItem[] {
 }
 const canRemove = (m: Member) => m.id !== app.me?.id && may('beheer');
 
+// ---------- Stil geworden (store/drift.go): a lid opened the card from the quiet notice ----------
+let quietOf: { id: number; since: string } | null = null;
+
+/** The card's Stil geworden box: only for a lid, never on the member's own card, only from the notice.
+ *  Three ways on: ask how it goes (a Bericht), a lower tier, an end date. */
+function quietBox(m: Member) {
+  const t = m.tier ?? 'lid';
+  if (!quietOf || quietOf.id !== m.id || m.id === app.me?.id || !may('beheer') || m.memoriam || (t !== 'lid' && t !== 'invaller')) return '';
+  const day = new Date(quietOf.since + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: quietOf.since.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' });
+  const lower: Tier = t === 'lid' ? 'invaller' : 'aanhang';
+  return `<section class="mquiet" data-quiet="${m.id}" aria-labelledby="mQuietH"><h3 id="mQuietH">${uiText('drift.head')}</h3>
+    <p>${esc(uiText('drift.body', { name: m.name, day }))}</p>
+    <p class="small">${esc(uiText('drift.private', { name: m.name }))}</p>
+    <div class="row mquietacts"><button type="button" class="btn pri" data-quiet-ask>${icon('chat')} ${uiText('drift.askBtn')}</button>
+      <button type="button" class="btn" data-quiet-lower="${lower}">${icon('users')} ${uiText(lower === 'invaller' ? 'drift.toInvaller' : 'drift.toAanhang')}</button>
+      <button type="button" class="btn" data-quiet-until>${icon('calendar')} ${uiText('drift.until')}</button></div></section>`;
+}
+
+/** Een einddatum from the quiet box: an invaller gets the date form; a lid first becomes invaller (a second lid may need to agree). */
+async function quietUntil(m: Member) {
+  if ((m.tier ?? 'lid') === 'lid') {
+    const r = await api('PUT', `/api/members/${m.id}/tier`, { tier: 'invaller' });
+    if (!r.ok) { toast(r.j?.pending ? uiText('drift.pending') : uiText('firstchannel.saveError'), 6000, 'shake'); return }
+    if (r.status === 202) { toast(uiText('drift.pending'), 6000, 'nod'); return }
+    m.tier = 'invaller';
+  }
+  untilOpen = m.id;
+  memberPanel(m, '#untilDate');
+  void refreshMembers(true);
+}
+
 function memberPanel(m: Member, focus?: string) {
-  const keep = untilOpen; // inspector() closes the previous card first, which resets it
-  const b = inspector(m.name, () => { cardOf = 0; untilOpen = 0 });
-  cardOf = m.id; untilOpen = keep;
+  const keep = untilOpen, quiet = quietOf; // inspector() closes the previous card first, which resets them
+  const b = inspector(m.name, () => { cardOf = 0; untilOpen = 0; quietOf = null });
+  cardOf = m.id; untilOpen = keep; quietOf = quiet?.id === m.id ? quiet : null;
   const on = online().has(m.id), acts = memberActions(m);
   const btn = (it: CtxItem, i: number) => it === '-' ? '' : `<button type="button" class="btn" data-ci="${i}"${it.hint ? ` data-tip="${esc(it.hint)}"` : ''}>${it.icon ? icon(it.icon) : ''} ${esc(it.label)}</button>`;
   b.innerHTML = `<div class="prof mcardp" data-card="${m.id}"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
-    <span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${m.memoriam ? memoriamMark : tierPill(m.tier, true)}</div>
-    <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
+    ${m.seat ? `<span class="small">${uiText('seat.label')}</span>` : `<span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>`}${m.memoriam ? memoriamMark : tierPill(labelOf(m), true)}</div>
+    ${quietBox(m)}
+    ${m.seat ? `<p class="small mseatnote" data-seat-note>${esc(uiText(may('beheer') ? 'seat.cardNoteLid' : 'seat.cardNote', { name: m.name }))}</p>` : ''}
+    <p class="small">${esc(TIER_HINT[labelOf(m)])}</p>
     <h3>${uiText('set.roles')}</h3><p>${roleText(m)}</p>
     ${tierControl(m)}
     ${m.invaller_until && !untilControl(m) ? `<p class="small" data-until-panel>${uiText('uiBand.invallerTotEnMet')} ${esc(longDay(m.invaller_until))}; daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.</p>` : ''}
@@ -797,10 +880,14 @@ function memberPanel(m: Member, focus?: string) {
     const t = e.target as HTMLElement;
     const ci = t.closest<HTMLElement>('[data-ci]');
     if (ci) { const it = acts[+ci.dataset.ci!]; if (it !== '-' && it?.run && !it.off) { closeInspector(); it.run() } return }
+    if (t.closest('[data-quiet-ask]')) { closeInspector(); void messageBandmate(m.id); return }
+    const ql = t.closest<HTMLElement>('[data-quiet-lower]');
+    if (ql) { void setTier(m.id, ql.dataset.quietLower as Tier); return }
+    if (t.closest('[data-quiet-until]')) { void quietUntil(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }
     const ts = t.closest<HTMLElement>('[data-tier-seg] [data-tier]');
-    if (ts) { setTier(m.id, ts.dataset.tier as Tier); return }
+    if (ts) { setTier(m.id, ts.dataset.tier as TierLabel); return }
     const uo = t.closest<HTMLElement>('[data-until-of]');
     if (uo) { untilOpen = untilOpen === m.id ? 0 : m.id; memberPanel(m, untilOpen ? '#untilDate' : '[data-until-of]'); return }
     if (t.closest('[data-until-cancel]')) { untilOpen = 0; memberPanel(m, '[data-until-of]'); return }
@@ -919,12 +1006,13 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.name === 'invTier') {
-      $('invUntil').hidden = t.value !== 'invaller';
+      $('invUntil').hidden = t.value !== 'invaller' && t.value !== 'coach'; // a coach's term may end too
       $('invHint').textContent = TIER_CHOICES.find(([x]) => x === t.value)?.[1] ?? '';
       for (const l of document.querySelectorAll('#invTier label')) l.classList.toggle('on', !!l.querySelector('input:checked'));
       return;
     }
     if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
+    if (t.name === 'bandKind') { saveKind(t.value === 'solo' ? 'solo' : 'band'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
   });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });

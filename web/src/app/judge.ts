@@ -374,7 +374,7 @@ export const JUDGE_CSS = `
 .jbarline .jc1::before{background:#2f9e44}.jbarline .jc2::before{background:#d9a400}.jbarline .jc3::before{background:#c92a2a}
 .jbarline .avs{display:inline-flex;margin-left:auto}
 .jcount{gap:3px;white-space:nowrap;flex-wrap:nowrap;font-size:12px}.jcount b{font-variant-numeric:tabular-nums;color:var(--ink)}
-.jmine{color:var(--acc);font-weight:bold}.jmine svg{width:13px;height:13px}
+.jmine{color:var(--accent-text);font-weight:bold}.jmine svg{width:13px;height:13px}
 .jexcerpt{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jsuggest{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;gap:8px;margin:10px 0;font-size:14px}
 .jsuggest>span{flex:1 1 11em}.jsuggest>svg{color:var(--acc)}.jshow{margin:6px 0}

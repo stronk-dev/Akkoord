@@ -1,3 +1,4 @@
+import { lastAttachText } from './convattach.ts';
 import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Overleg: threads on a subject ("Intro tempo", "Wie zingt het tweede
 // couplet"), band-wide or anchored to a song (optionally a section), a setlist
@@ -24,6 +25,7 @@ import { overlegCss } from './talkcss.ts';
 import { promote, type Note } from './repetitie.ts';
 import { mountConv, type ConvView, type Msg } from './conv.ts';
 import { sectionNames } from './agenda.ts';
+import { takeName, takeLine } from '../music/takename.ts';
 import {
   decisionLabel, type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, turnout, tally,
 } from './threads.ts';
@@ -33,11 +35,13 @@ interface SongInfo { id: number; title: string; artist: string; status: string; 
 interface SongDoc extends SongInfo { body: string; rev: number; version?: number; band_version?: number; version_of?: number }
 interface SetInfo { id: number; name: string }
 interface Ev { id: number; day: string; kind: string }
+/** A take the band may talk about (GET /api/recordings, visible to the band). */
+interface TakeInfo { id: number; name: string; day?: string; created_at?: number; song?: number; song_title?: string; chapters?: { title?: string; song?: number }[] }
 
 type Pane =
   | { kind: 'song'; song: SongDoc; threads: Thread[] }
   | { kind: 'thread'; thread: Thread; song: SongDoc | null; back: number | null }
-  | { kind: 'new'; type: Kind|'part'; song: SongDoc | null; back: number | null; target?: {value:string; label:string} };
+  | { kind: 'new'; type: Kind|'part'; song: SongDoc | null; back: number | null; target?: {value:string; label:string}; chosen?: boolean };
 
 let counts: Record<string, Talk> = {};
 let unreadAll = 0; // threads with something unread, band-wide
@@ -56,7 +60,7 @@ let bandEl: HTMLElement | null = null;
 let bandThreads: Thread[] = [];
 let bandFilter: Filter = '';
 let retired = 0; // songs on Niet meer: they live in Liedjes (K38), Overleg only points there
-let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[] } | null = null;
+let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[]; takes: TakeInfo[] } | null = null;
 
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const typing = (root: HTMLElement) => { const f = document.activeElement as HTMLInputElement | null; return !!f && root.contains(f) && f.matches('input,textarea,select') && !!f.value };
@@ -65,6 +69,7 @@ const kindIcon = (k: Kind, rec = false) => rec ? 'wave' : k === 'topic' ? 'chat'
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
 async function refreshCounts() {
   if (!app.me) { counts = {}; unreadAll = 0; drawBadges(); return } // geen (in no band): the counts of their direct messages and the bell
+  if (app.me.tier === 'wacht') { counts = {}; unreadAll = 0; drawBadges(); return } // waiting: only the waiting page, no Overleg yet
   const r = await api<Counts>('GET', '/api/convs/counts', undefined, true);
   if (!r.ok) return;
   all = r.j;
@@ -140,7 +145,7 @@ function rowHtml(t: Thread, withSong: boolean, buttons = false) {
     <span class="tki">${icon(t.decision?'users':kindIcon(t.kind, !!t.recording))}</span>
     <span class="tkm"><b>${t.decision?(t.decision.change?`${uiText('uiOverleg.voorstel')} `:`${uiText('uiOverleg.bezetting')} `):t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? uiText('songs.stSuggestie') : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="${uiAttribute('uiOverleg.overDeVersie')} ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
-      ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
+      ${t.last_body || t.last_attach ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body || lastAttachText(t.last_attach))}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
     ${t.unread ? `<i class="udot" title="${t.unread} ${uiAttribute('plays.new')}"></i>` : ''}
   </button>${poll}</li>`;
@@ -196,9 +201,9 @@ function proposalHtml(t: Thread) {
   const act = applyLabel(t);
   return `<div class="tkp st-${st}">
     <div>${what}</div>
-    <div class="tkvotes" role="group" aria-label="${uiAttribute('uiOverleg.stemmen')}">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
+    <div class="tkvotes" role="group" aria-label="${uiAttribute('uiOverleg.stemmen')}">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed || !may('stemmen') ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
       <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}</span>`).join('')}</span></div>`).join('')}</div>
-    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}</p>
+    <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine && may('stemmen') ? ` · <b>${uiText('uiOverleg.jijHebtNogNietGestemd')}</b>` : ''}${!may('stemmen') ? ` · <span data-novote>${uiText('coach.noVote')}</span>` : ''}</p>
     ${waitingHtml(t)}
     ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} ${uiText('uiOverleg.uitgevoerdDoor')} ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">${uiText('uiOverleg.naarHetLiedje')}</a>` : ''}` : `${uiText('uiOverleg.afgeslotenDoor')} ${esc(t.closer || '?')}`}</p>`
       : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}${waiting ? reminderButton(t.id, true) : ''}<button class="sm" data-a="pclose" data-tip="${uiAttribute('uiOverleg.sluitHetVoorstelZonderEr')}">${uiText('uiOverleg.afsluiten')}</button></div>
@@ -224,17 +229,44 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
 }
 
 const dayLabel = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+/** Waarover? (E70): starting a topic offers the thing first, so the talk hangs
+ *  on it: the next dates, sets, the songs being learned (others in a list) and
+ *  the newest takes (their comments live on the take). The whole band comes
+ *  last, quiet and optional. Rows come from what the band has; none: only that. */
+function aboutHtml(pk: NonNullable<typeof picks>, back: string) {
+  const today = isoLocal(new Date());
+  const dates = pk.events.filter(e => e.day >= today).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 3)
+    .map(e => ({ v: 'e' + e.id, l: (e.kind === 'optreden' ? uiText('firstsub.gig') : uiText('uiBand.repetitie')) + ' ' + dayLabel(e.day), i: 'calendar' }));
+  const sets = pk.setlists.slice(0, 3).map(l => ({ v: 'l' + l.id, l: l.name || uiText('agenda.setlist'), i: 'list' }));
+  const live = pk.songs.filter(x => !x.archived_at);
+  const learning = [...live.filter(x => x.status === 'instuderen'), ...live.filter(x => x.status !== 'instuderen')];
+  const songs = learning.slice(0, 4).map(x => ({ v: 's' + x.id, l: x.title || uiText('firstday.untitled'), i: 'note' }));
+  const rest = learning.slice(4);
+  const title = (id: number) => pk.songs.find(x => x.id === id)?.title;
+  const takes = pk.takes.slice(0, 3).map(r => ({ v: 'r' + r.id, l: takeLine(r.chapters?.[0] ? takeName(r.chapters[0], title, r.name || uiText('firstcard.recording')) : { title: r.song_title || r.name || uiText('firstcard.recording'), subtitle: '' }), i: 'listen', h: uiText('talk.aboutTakeHint') }));
+  const btn = (x: { v: string; l: string; i: string; h?: string }) => `<button type="button" class="tkab" data-about="${esc(x.v)}" data-label="${esc(x.l)}">${icon(x.i)}<span class="grow"><b>${esc(x.l)}</b>${x.h ? `<small>${esc(x.h)}</small>` : ''}</span>${icon('right')}</button>`;
+  const group = (name: string, xs: { v: string; l: string; i: string; h?: string }[], extra = '') => xs.length ? `<div class="tkabg" role="group" aria-label="${esc(name)}"><h4>${esc(name)}</h4>${xs.map(btn).join('')}${extra}</div>` : '';
+  const other = rest.length ? `<label class="tkabother"><span class="sr">${uiText('talk.aboutOtherSong')}</span><select data-about-song><option value="">${uiText('talk.aboutOtherSong')}</option>${rest.map(x => `<option value="s${x.id}">${esc(x.title || uiText('firstday.untitled'))}</option>`).join('')}</select></label>` : '';
+  const any = dates.length + sets.length + songs.length + takes.length;
+  return `<div class="tkform tkabout">${back}<h3>${uiText('talk.aboutWhat')}</h3>
+    <p class="small">${any ? uiText('talk.aboutLead') : uiText('talk.aboutNone')}</p>
+    ${group(uiText('talk.aboutDates'), dates)}${group(uiText('talk.aboutSongs'), songs, other)}${group(uiText('talk.aboutSets'), sets)}${group(uiText('talk.aboutTakes'), takes)}
+    <button type="button" class="tkab tkabband" data-about="" data-label="${esc(uiText('uiOverleg.deHeleBand'))}">${icon('people')}<span class="grow"><b>${uiText('talk.aboutBand')}</b><small>${uiText('talk.aboutOptional')}</small></span>${icon('right')}</button>
+    <div class="row"><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button></div></div>`;
+}
+
 function newHtml(p: Extract<Pane, { kind: 'new' }>) {
-  const song = p.song, pk = picks ?? { songs: [], setlists: [], events: [] };
+  const song = p.song, pk = picks ?? { songs: [], setlists: [], events: [], takes: [] };
   const back = p.back ? `<button type="button" class="sm tkback" data-a="back">${icon('back')} ${esc(song?.title || uiText('venue.back'))}</button>` : '';
   const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? 'Starten' : uiText('uiLiedjes.voorstelDoen')}</button><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button></div>`;
   const opts = (xs: { v: string; l: string }[], label: string) => xs.length ? `<optgroup label="${label}">${xs.map(x => `<option value="${x.v}">${esc(x.l)}</option>`).join('')}</optgroup>` : '';
   if(p.type==='part')return `<form class="tkform tknew" data-type="part"><h3>${uiText('uiOverleg.bezettingVoorstellen')}</h3>
     <label>${uiText('uiOverleg.liedje')}<select name="song" required><option value="">${uiText('uiOverleg.kiesEenLiedje')}</option>${pk.songs.map(s=>`<option value="${s.id}">${esc([s.title||uiText('firstday.untitled'),s.artist].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>
     <div class="row"><button class="pri">${uiText('uiOverleg.naarBezetting')}</button><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button></div></form>`;
+  if (p.type === 'topic' && !song && !p.target) return aboutHtml(pk, back);
   if (p.type === 'topic') {
     const over = p.target
-      ? `<p class="small">${uiText('uiOverleg.over')} ${esc(p.target.label)}</p><input type="hidden" name="anchor" value="${esc(p.target.value)}">`
+      ? `<p class="small tkover">${uiText('uiOverleg.over')} <b>${esc(p.target.label)}</b>${p.chosen ? ` <button type="button" class="sm" data-a="rechoose">${uiText('talk.aboutChange')}</button>` : ''}</p><input type="hidden" name="anchor" value="${esc(p.target.value)}">`
       : song
       ? `<label>${uiText('uiOverleg.over')} <select name="section"><option value="">${uiText('uiOverleg.heleLiedje')}</option>${sectionNames(song.body).map(s => `<option>${esc(s)}</option>`).join('')}</select></label>`
       : `<label>${uiText('uiOverleg.over')} <select name="anchor"><option value="">${uiText('uiOverleg.deHeleBand')}</option>${opts(pk.songs.map(s => ({ v: 's' + s.id, l: s.title || uiText('firstday.untitled') })), uiText('uiOverleg.liedje'))}${opts(pk.setlists.map(s => ({ v: 'l' + s.id, l: s.name })), uiText('agenda.setlist'))}${opts(pk.events.map(e => ({ v: 'e' + e.id, l: (e.kind === 'optreden' ? `${uiText('firstsub.gig')} ` : `${uiText('uiBand.repetitie')} `) + dayLabel(e.day) })), uiText('firstday.event'))}</select></label>`;
@@ -306,9 +338,12 @@ async function loadThreadPane(id: number, back: number | null) {
 async function loadPicks() {
   if (picks) return;
   const from = new Date(Date.now() - 30 * 864e5), to = new Date(Date.now() + 120 * 864e5);
-  const [s, l, p] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
-    api<{ events: Ev[] }>('GET', `/api/planner?from=${isoLocal(from)}&to=${isoLocal(to)}`)]);
-  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie' || e.kind === 'optreden') : [] };
+  const [s, l, p, r] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
+    api<{ events: Ev[] }>('GET', `/api/planner?from=${isoLocal(from)}&to=${isoLocal(to)}`), api<any[]>('GET', '/api/recordings', undefined, true)]);
+  // Takes the band can see and talk about (as Delen in a conversation, convpop.ts): shared, finished, a take.
+  const takes = (r.ok ? r.j : []).filter(x => x.take && x.visibility === 'band' && x.state !== 'uploading' && !x.release_master)
+    .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0) || String(b.day ?? '').localeCompare(String(a.day ?? ''))) as TakeInfo[];
+  picks = { songs: s.ok ? s.j : [], setlists: l.ok ? l.j : [], events: p.ok ? (p.j.events ?? []).filter(e => e.kind === 'repetitie' || e.kind === 'optreden') : [], takes };
 }
 
 function openInspector() {
@@ -316,6 +351,10 @@ function openInspector() {
   const b = inspector(uiText('rail.overleg'), () => { pane = null; promoting = 0; renaming = false; view?.destroy(); view = null });
   b.innerHTML = `<div class="tk"><p class="small">${uiText('firstguide.loading')}</p></div>`;
   b.oninput = null;
+  b.onchange = e => { // Waarover?: Ander liedje… from the list
+    const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-about-song]');
+    if (sel?.value) chooseAbout(sel.value, sel.selectedOptions[0]?.textContent ?? '');
+  };
   b.onclick = onClick;
   b.onsubmit = onSubmit;
   b.onfocusout = () => setTimeout(() => { if (pending && pane && !typing(b)) draw() }, 100);
@@ -380,12 +419,27 @@ async function openNew(type: Kind|'part', song: SongDoc | null, back: number | n
   if (!target) await loadPicks();
   pane = { kind: 'new', type, song, back, target };
   draw(true);
-  document.querySelector<HTMLElement>('#inspB .tknew select[name=song]:not([required]),#inspB .tknew [name=title],#inspB .tknew select')?.focus();
+  document.querySelector<HTMLElement>('#inspB .tknew select[name=song]:not([required]),#inspB .tknew [name=title],#inspB .tknew select,#inspB .tkab')?.focus();
+}
+/** Start a topic at the thing (E70): Waarover? first, from anywhere (the Inbox's +, a band channel's line). */
+export const startTopic = () => openNew('topic', null, null);
+
+/** Waarover?: a take opens on its own page (its comments live there); anything else hangs the new topic on it. */
+function chooseAbout(value: string, label: string) {
+  const p = pane;
+  if (p?.kind !== 'new') return;
+  if (value[0] === 'r') { closeInspector(); nav(`/opnames/${+value.slice(1)}`); return }
+  p.target = { value, label }; p.chosen = true;
+  draw(true);
+  document.querySelector<HTMLElement>('#inspB .tknew [name=title]')?.focus();
 }
 
 async function onClick(e: MouseEvent) {
   const t = e.target as HTMLElement, p = pane;
   if (!p) return;
+  const ab = t.closest<HTMLElement>('[data-about]');
+  if (ab && p.kind === 'new') { chooseAbout(ab.dataset.about!, ab.dataset.label ?? ''); return }
+  if (t.closest('[data-a=rechoose]') && p.kind === 'new') { p.target = undefined; p.chosen = false; draw(true); document.querySelector<HTMLElement>('#inspB .tkab')?.focus(); return }
   const open = t.closest<HTMLElement>('[data-open]');
   if (open) { openThread(+open.dataset.open!, p.kind === 'song' ? p.song.id : null); return }
   const nw = t.closest<HTMLElement>('[data-new]');
@@ -422,7 +476,7 @@ async function onClick(e: MouseEvent) {
       toast(res.j?.error==='stale'?(th.decision?.change?uiText('uiOverleg.intussenGewijzigdDeNieuwereVersie'):uiText('uiOverleg.deBezettingIsIntussenGewijzigd')):res.status===409?uiText('uiOverleg.hetVoorstelIsIntussenVeranderd'):uiText('uiLiedjes.ditLukteNietControleerJe'),5000);
       if(res.status===409)await openThread(th.id,p.back);
     };
-    if(action==='undo'||action==='withdraw')arm(control,action==='undo'?'Echt terugdraaien?':uiText('uiBand.echtIntrekken'),send);
+    if(action==='undo'||action==='withdraw')arm(control,action==='undo'?uiText('uiBand.echtTerugdraaien'):uiText('uiBand.echtIntrekken'),send);
     else await send();
     return;
   }

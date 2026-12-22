@@ -6,22 +6,23 @@
 //     weighted tiles under a day ribbon (UX §4ag): no overlap, no holes, at
 //     most one solid tile, the ribbon 14 days wide at 1440 and 7 at 390; live
 //     tiles flip now and then, never with reduced motion.
-//   - Vera is invaller in De Wolven: no lid rows.
+//   - Vera is invaller in De Wolven: no lid rows; the line on top offers her tour (I20 F18).
 //   - Joris follows De Wolven as aanhang: Optredens with the song count, a
 //     Kom je? answered in place, never lyrics or rehearsals; then he joins
 //     Koperkapel and gets the mixed page.
 //   - Kees (admin) gets the Beheer line once something waits; Vera
 //     (bemiddelaar) the Bemiddeling line; nobody else.
-//   - Muziek maken (U96, the Spoor, UX §4ao): Bram's six stations with the
-//     band's songs, his next step one tap to its home, every station and
-//     song one tap; Koperkapel (no songs) left out for Bram, a ghost line for
-//     its founder Kees; with a song, one tile and a band switcher; Vera's three
-//     stations; nothing for aanhang; full width at 1440 and 390, light and
-//     dark; the traveller and the breathing off with reduced motion.
+//   - Muziek maken (U96, the Spoor, UX §4ao) is on Band → Overzicht, not on
+//     Vandaag (P0-24): Bram's six stations with the band's songs (Avondrood on
+//     Instuderen by itself: it is on the set of a gig to come), his next step
+//     one tap to its home, every station and song one tap; a ghost line for
+//     Koperkapel's founder Kees; Vera's three stations; nothing for aanhang;
+//     wide at 1440 and 390, light and dark; the traveller and the breathing
+//     off with reduced motion.
 // At 1440 and 390 (E2E_SHOTS for screenshots); on phones Vandaag is the first bottom tab.
 // usage: node test/e2e/vandaag.mjs <baseURL> <newWolven> <newKoperkapel> <directW1> <directW2> <directK1> <directK2> <bin> <db>
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 const [BASE, NEW_W, NEW_K, DW1, DW2, DK1, DK2, BIN, DB] = process.argv.slice(2);
@@ -57,6 +58,8 @@ async function tiling(p, name) {
       const solid=ts.filter(t=>t.bg==='rgb(195, 54, 32)');
       return {n:ts.length,over,master:m?.w,first:first?.w,solid:solid.map(t=>t.w),ok:!over&&m&&first&&m.w===first.w&&solid.every(t=>t.m&&t.u==='1')&&solid.length<=1}`);
     check(r?.ok, `${name}: tiles at ${w}: no overlap, the master first, at most one solid tile`, r);
+    if (w === 1440) { const t = await tallLists(p); check(t.length === 0, `${name}: at 1440 no list tile leaves a tall empty area (S37)`, t);
+      if (t.length) console.log('FAIL   tiles ' + name + ': ' + await p.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(e=>e.dataset.w+(e.dataset.u)+(e.hasAttribute('data-mine')?'*':'')+' '+e.style.getPropertyValue('--dc').replace(/ /g,'')+' '+e.style.getPropertyValue('--dr').replace(/ /g,'')).join(', ')`)) }
     // What waits for you comes first (UX §4af, J44): in view without scrolling; on a phone every
     // tile of yours above every other one but Nu; at 1440 nothing quiet above one of yours; a line
     // whose step waits shows that step.
@@ -73,6 +76,14 @@ async function tiling(p, name) {
   }
   await p.size(1280, 900); await sleep(200);
 }
+/** S37: a list tile (Te doen, Voor jou) at 1440 is not stretched past what
+ * it holds: never more than one grid row (96 px) and a third of the tile
+ * empty under its last row. A tall list may keep one spare row (the tiling
+ * counts whole rows); a short one stretched to its neighbour may not. */
+const tallLists = p => p.ev(`return [...document.querySelectorAll('#jdTiles>.tlist[data-w]')].filter(e=>e.getClientRects().length).map(e=>{
+  const r=e.getBoundingClientRect(),pb=parseFloat(getComputedStyle(e).paddingBottom)||0;
+  const last=Math.max(...[...e.children].filter(c=>c.getClientRects().length&&!c.classList.contains('tmenu')).map(c=>c.getBoundingClientRect().bottom));
+  return {w:e.dataset.w,h:Math.round(r.height),empty:Math.round(r.bottom-pb-last)}}).filter(t=>t.empty>96&&t.empty*3>t.h)`);
 /** A stranger asks to join with a lid invite of band (slug): a Beslissen row for its lids. */
 async function ask(by, slug, name) {
   const link = (await call(by, 'POST', `/api/b/${slug}/invites`)).j;
@@ -119,6 +130,15 @@ try {
   await B.go('/b/de-wolven/');
   check(await ready(B) && await B.ev(path) === '/vandaag', 'lid: / opens Vandaag', await B.ev(path));
   check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')`), 'lid: Straks has the gig');
+  // I09: Kom je? has one home, the day sheet; Vandaag asks it once, as a line in Straks, and Begin hier not again.
+  const kom = await B.until(`const b=document.querySelector('#tStraks #tKom');return b?{slug:b.dataset.slug,ev:b.dataset.kom,text:b.textContent}:null`);
+  check(!!kom && /Kom je\?/.test(kom.text), 'lid: Straks has one Kom je? line', kom);
+  check(await B.ev(`return !document.querySelector('#vToday [data-kind=begin_planner]')`), 'lid: Begin hier does not ask Kom je? a second time');
+  if (kom?.slug === 'de-wolven') {
+    await B.click('#tStraks #tKom');
+    check(await B.until(`return !!document.querySelector('#inspB .plkom[data-ev="${kom.ev}"] [data-ans]')&&location.pathname.endsWith('/vandaag')`), 'lid: the Kom je? line opens the day sheet over Vandaag');
+    await B.click('#inspX'); await sleep(300);
+  }
   // One owner per event (U83): the ribbon has the coming week, Straks what is next with its actions.
   // The rehearsal in four days is on the ribbon only; the proposal in ten days is a Daarna row on a phone
   // (its ribbon stops at 7 days), marked as waiting for Bram, and not at 1440 (its ribbon has 14).
@@ -157,59 +177,57 @@ try {
       dots:st.every(s=>s.querySelector('a.lpdot')?.getAttribute('href')===s.querySelector('.lpname').getAttribute('href')),dim:v.querySelectorAll('.lpdot.dim').length,
       next:v.querySelector('.lpgo')?.getAttribute('href'),title:v.querySelector('.lpct b')?.textContent,key:v.querySelector('.lpct small')?.textContent,
       chips:[...v.querySelectorAll('.lpchip')].map(c=>c.textContent.trim()),you:v.querySelector('.lpst.you')?.dataset.step,text:v.textContent,head:t.querySelector('.lphead')?.textContent}`);
+  // Muziek maken left Vandaag for Band → Overzicht (P0-24): the band's state, not a daily step.
   await B.go('/b/de-wolven/'); await ready(B);
-  check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Vandaag');
+  check(await B.ev(`return !document.querySelector('[id^=wLoop],[data-w=loop]')`), 'loop (lid): Muziek maken is not on Vandaag');
+  const bandReady = p => p.until(`return document.getElementById('vBand')?.classList.contains('active')&&!!document.getElementById('wLoop')`, 9000);
+  await B.go('/b/de-wolven/band'); await bandReady(B);
+  check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Band → Overzicht');
+  // I09: Klaar voor lives on the gig page; Band → Overzicht keeps one line pointing there (#bReady), above the loop.
+  check(await B.ev(`const k=document.getElementById('bReady')?.getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return !k||l.top>=k.bottom-1`), 'loop (lid): under the Klaar voor line');
   const L = await loopOf(B);
   check(L?.mode === 'full' && L.steps.join() === 'kiezen,uitzoeken,oefenen,klaar,spelen,terug', 'loop (lid): six stations in loop order', L);
   check(L.dots && /\/overleg\/onderwerpen$/.test(L.hrefs.kiezen) && /\/liedjes\?status=uitzoeken$/.test(L.hrefs.uitzoeken) && /\/oefenen$/.test(L.hrefs.oefenen)
     && /\/liedjes\?status=klaar$/.test(L.hrefs.klaar) && L.hrefs.spelen.endsWith(`/setlijsten/${set}`) && /\/opnames/.test(L.hrefs.terug), 'loop (lid): every station (dot and name) links to its home', L.hrefs);
-  // Beslissen already holds the vote, so the call-out takes the next thing: the set he has not opened.
-  check(/^Loop de set van .+ door$/.test(L.title) && L.next?.endsWith(`/setlijsten/${set}`) && L.you === 'spelen' && L.key === 'Jouw volgende stap', 'loop (lid): Jouw volgende stap skips the vote Beslissen shows, and points at the set', L);
-  check(L.chips.includes('Avondrood') && L.text.includes('Stem over 1 voorstel') && !L.text.includes('zon zakt'), 'loop (lid): the band’s song on its station, the vote as a hint, never song text', L.chips);
+  // Nothing else on the band page holds the vote: Jouw volgende stap is the vote.
+  check(/^Stem over 1 voorstel$/.test(L.title) && L.next?.endsWith(`/overleg/${vote.id}`) && L.you === 'kiezen' && L.key === 'Jouw volgende stap', 'loop (lid): Jouw volgende stap is the vote', L);
+  // Avondrood is on the set of the gig to come: its status worked itself out to Instuderen (P0-24).
+  check(L.chips.includes('Avondrood') && !L.text.includes('zon zakt'), 'loop (lid): the band’s song on its station, never song text', L.chips);
+  check(await B.ev(`return !!document.querySelector('#wLoop .lpst[data-step=oefenen] .lpchip')&&[...document.querySelectorAll('#wLoop .lpst[data-step=oefenen] .lpchip')].some(c=>c.textContent.includes('Avondrood'))`), 'loop (lid): Avondrood on Instuderen without anyone setting it (on the set of a gig to come)');
   // Layout: the full width; across at 1440, down at 390; nothing sideways.
-  const geo = () => B.ev(`const t=document.getElementById('wLoop'),g=document.getElementById('jdTiles').getBoundingClientRect(),r=t.getBoundingClientRect(),d=[...t.querySelectorAll('.lpdot')].map(x=>x.getBoundingClientRect());
-    return {full:r.width>=g.width-2,row:d.every(x=>Math.abs(x.top-d[0].top)<2),col:d.every((x,i)=>!i||x.top>d[i-1].top+10),fit:r.right<=innerWidth+1&&t.scrollWidth<=t.clientWidth+1,h:Math.round(r.height)}`);
+  const geo = () => B.ev(`const t=document.getElementById('wLoop'),g=document.querySelector('#vBand .bpane, #vBand')?.getBoundingClientRect?.()??document.body.getBoundingClientRect(),r=t.getBoundingClientRect(),d=[...t.querySelectorAll('.lpdot')].map(x=>x.getBoundingClientRect());
+    return {full:r.width>=Math.min(g.width, innerWidth)*0.6,row:d.every(x=>Math.abs(x.top-d[0].top)<2),col:d.every((x,i)=>!i||x.top>d[i-1].top+10),fit:r.right<=innerWidth+1&&t.scrollWidth<=t.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+2,h:Math.round(r.height)}`);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(400);
     const gm = await geo();
-    check(gm.full && gm.fit && (w > 700 ? gm.row : gm.col), `loop (lid, ${w}): full width, ${w > 700 ? 'stations across' : 'stations down'}, nothing sideways`, gm);
+    check(gm.full && gm.fit && (w > 700 ? gm.row : gm.col), `loop (lid, ${w}): wide, ${w > 700 ? 'stations across' : 'stations down'}, nothing sideways`, gm);
     for (const scheme of ['light', 'dark']) {
       await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await sleep(250);
       // On a phone the pill is drawn by ::before inside a 44 px hit box (targets.mjs).
       const c = await B.ev(`const t=document.getElementById('wLoop'),ch=t.querySelector('.lpchip'),cb=getComputedStyle(ch).backgroundColor,bg=/^rgba\\(0, 0, 0, 0\\)$/.test(cb)?getComputedStyle(ch,'::before').backgroundColor:cb,fg=getComputedStyle(ch).color;const L=s=>{const [r,g,b]=s.match(/\\d+/g).map(Number);return (0.2126*r+0.7152*g+0.0722*b)/255};return {bg:L(bg),fg:L(fg)}`);
       check(scheme === 'dark' ? c.bg < .3 && c.fg > .6 : c.bg > .7 && c.fg < .4, `loop (${w}, ${scheme}): chips follow the colour scheme`, c);
-      if (SHOTS) { await B.ev(`document.getElementById('wLoop').scrollIntoView({block:'start'})`); await sleep(150); await B.shot(`${SHOTS}/vandaag-loop-${scheme}-${w}.png`) }
+      if (SHOTS) { await B.ev(`document.getElementById('wLoop').scrollIntoView({block:'start'})`); await sleep(150); await B.shot(`${SHOTS}/band-loop-${scheme}-${w}.png`) }
     }
     await B.send('Emulation.setEmulatedMedia', { features: [] });
   }
   await B.size(1280, 900); await sleep(200);
   check(await B.ev(`return getComputedStyle(document.querySelector('#wLoop .lptrav')).animationName==='lptravel'&&getComputedStyle(document.querySelector('#wLoop .lpst.you .lpdot'),'::after').animationName==='lpbreathe'`), 'loop: the traveller and the waiting station move (motion on)');
-  // Koperkapel has no songs yet and is not Bram's only band: no ghost line for it, one tile, no switcher (U96b).
-  check(L.tiles === 1 && !L.bands.length && L.band === 'de-wolven', 'loop (two bands, one empty): only the band with activity, no ghost line for the other', L);
-  // Kees founded Koperkapel: its ghost line is his, under Begin hier.
-  await K.go('/b/koperkapel/'); await ready(K);
+  check(L.tiles === 1 && !L.bands.length && L.band === 'de-wolven', 'loop (band page): one line, the band of the page, no band switcher', L);
+  // Kees founded Koperkapel: its ghost line explains the loop on its band page.
+  await K.go('/b/koperkapel/band'); await bandReady(K);
   const KL = await loopOf(K);
-  check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && /Begin hier/.test(KL.text) && !KL.next, 'loop (founder, empty band): the ghost line under Begin hier', KL);
-  await both(K, 'loop-ghost', '#wLoop');
-  // Koperkapel gets a song: Bram has two active bands, so one tile with a band switcher, the tab's band first.
-  const kSong = (await call(K, 'POST', '/api/b/koperkapel/songs', { body: 'Title: Kopergroen\n\n[Couplet]\nD A\nla la la la\n' })).j?.id;
-  check(!!kSong, 'setup: a Koperkapel song');
-  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return document.querySelectorAll('#wLoop .lpband').length===2`);
-  const M = await loopOf(B);
-  check(M.tiles === 1 && M.bands.join() === 'De Wolven,Koperkapel' && M.pressed === 'De Wolven' && M.band === 'de-wolven' && M.steps.length === 6 && !M.head.includes('Muziek maken · De Wolven'), 'loop (two active bands): one tile, a band switcher, De Wolven (the tab) first', M);
-  await B.click('#wLoop .lpband[data-band=koperkapel]');
-  const MK = await loopOf(B);
-  check(MK.band === 'koperkapel' && MK.mode === 'full' && MK.pressed === 'Koperkapel' && MK.steps.length === 6 && MK.hrefs.uitzoeken.startsWith('/b/koperkapel/') && MK.chips.includes('Kopergroen') && !MK.text.includes('la la'), 'loop (switcher): Koperkapel’s line in the same tile, its links in its band', MK);
-  await B.click('#wLoop .lpband[data-band=de-wolven]');
-  check((await loopOf(B)).band === 'de-wolven', 'loop (switcher): back to De Wolven');
-  check((await call(K, 'DELETE', `/api/b/koperkapel/songs/${kSong}`)).status < 300, 'setup: the Koperkapel song removed again');
-  // One tap each: Klaar opens Liedjes on Klaar; the next step opens the set; a song chip opens the song.
+  check(KL?.mode === 'ghost' && KL.dim === 6 && KL.key === 'Zo werkt de lus' && !KL.next, 'loop (founder, empty band): the ghost line', KL);
+  await K.size(1440, 900); await sleep(200); if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-1440.png`);
+  await K.size(390, 844); await sleep(200); check(await K.ev(`const r=document.getElementById('wLoop').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=392`), 'loop-ghost: fits at 390');
+  if (SHOTS) await K.shot(`${SHOTS}/band-loop-ghost-390.png`);
+  await K.size(1280, 900);
+  // One tap each: Klaar opens Liedjes on Klaar; the next step opens the vote; a song chip opens the song.
   await B.click('#wLoop .lpst[data-step=klaar] .lpname');
   check(await B.until(`return /\\/liedjes(\\/\\d+)?$/.test(location.pathname)&&!location.search.includes('status')&&!!document.querySelector('#sFilter [data-f=klaar].on')`), 'loop: Klaar opens Liedjes filtered on Klaar (1 tap)', await B.ev(`return location.href`));
-  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#wLoop .lpgo')`);
+  await B.go('/b/de-wolven/band'); await bandReady(B); await B.until(`return !!document.querySelector('#wLoop .lpgo')`);
   await B.click('#wLoop .lpgo');
-  check(await B.until(`return location.pathname.endsWith('/setlijsten/${set}')`), 'loop: Jouw volgende stap opens the set (1 tap)', await B.ev(`return location.pathname`));
-  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#wLoop .lpchip')`);
+  check(await B.until(`return location.pathname.endsWith('/overleg/${vote.id}')`), 'loop: Jouw volgende stap opens the vote (1 tap)', await B.ev(`return location.pathname`));
+  await B.go('/b/de-wolven/band'); await bandReady(B); await B.until(`return !!document.querySelector('#wLoop .lpchip')`);
   await B.ev(`[...document.querySelectorAll('#wLoop .lpchip')].find(c=>c.textContent.includes('Avondrood')).click()`);
   check(await B.until(`return location.pathname.endsWith('/liedjes/${song}')`), 'loop: a song chip opens the song (1 tap)', await B.ev(`return location.pathname`));
   await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.getElementById('jdRibbon')`);
@@ -247,6 +265,125 @@ try {
   check(await taskCount()===before,'two private messages do not add a task to Ik');
   await B.click('#jdChat [data-kind=gesprek]');
   check(await B.until(`return location.pathname.endsWith('/overleg/${dm}')&&document.querySelector('#vTalk .tkmain')?.textContent.includes('twee mee')`),'the message row opens the conversation');
+  // E70: Wie schreef me stays on for everyone with new messages; each person can switch it off (its ⋯ menu),
+  // the page foot keeps the way back, the server leaves it out too (the phone and the laptop agree).
+  const menuItem = re => `[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>${re}.test(b.textContent))`;
+  check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text:'Nog een vraag over donderdag.'})).status===201,'player sends another message');
+  await B.go('/b/de-wolven/vandaag'); await ready(B);
+  check(await B.until(`const b=document.querySelector('#jdChat #jdChatMenu');if(!b)return false;const r=b.getBoundingClientRect();return r.width>=24&&r.height>=24&&b.getAttribute('aria-haspopup')==='menu'`), 'chat tile: on with a new message, its ⋯ menu in reach');
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    check(await B.ev(`const t=document.getElementById('jdChat'),b=document.getElementById('jdChatMenu');const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return r.right<=a.right+1&&r.top>=a.top-1&&r.left>=a.left`), `chat tile: ⋯ sits inside the tile at ${w}`);
+    if (SHOTS) { await B.ev(`document.getElementById('jdChat').scrollIntoView({block:'center'})`); await sleep(150); await B.shot(`${SHOTS}/e70-tile-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+  await B.click('#jdChatMenu');
+  check(await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`), 'chat tile: ⋯ offers Uitzetten op Vandaag');
+  await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
+  check(await B.until(`return !document.querySelector('#jdChat')&&/Wie schreef me staat uit/.test(document.getElementById('jdHidden')?.textContent||'')&&!!document.querySelector('#jdHidden [data-unhide=chat]')`), 'chat tile: gone at once, the page foot says it is off with Weer aanzetten');
+  check(await B.until(`const r=await (await fetch('/api/me/start')).json();return Array.isArray(r.widgets)&&!r.widgets.some(w=>w.id==='chat')`, 8000), 'chat tile: the server leaves it out too, so another device agrees');
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+    await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+    // The last item of the page (the foot line) can be scrolled to and tapped, above the phone bar.
+    check(await B.ev(`const b=document.querySelector('#jdHidden [data-unhide=chat]');for(let a=b.parentElement;a;a=a.parentElement)a.scrollTop=a.scrollHeight;scrollTo(0,document.documentElement.scrollHeight);const r=b.getBoundingClientRect();const t=document.getElementById('toast'),ts=t&&getComputedStyle(t),tb=t&&t.getClientRects().length&&ts.visibility!=='hidden'&&+ts.opacity>0?t.getBoundingClientRect():null;const clear=!tb||tb.bottom<=r.top||tb.top>=r.bottom||tb.right<=r.left||tb.left>=r.right;const bar=[...document.querySelectorAll('nav.rail')].find(n=>getComputedStyle(n).position==='fixed'&&n.getBoundingClientRect().top>innerHeight/2);const lim=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=24&&r.top>=0&&r.bottom<=lim+1&&clear&&(hit===b||b.contains(hit))`), `chat tile off: Weer aanzetten in reach at the page's end, clear of the toast and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+    if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/e70-off-${w}-${dark ? 'dark' : 'light'}.png`) }
+  }
+  await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+  check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text:'En de kabels?'})).status===201,'player sends a third message');
+  await B.go('/b/de-wolven/vandaag'); await ready(B);
+  check(await B.until(`return !!document.getElementById('jdHidden')`) && !(await B.ev(`return !!document.querySelector('#jdChat')`)), 'chat tile off: a new message does not bring it back');
+  await B.click('#jdHidden [data-unhide=chat]');
+  check(await B.until(`return !!document.querySelector('#jdChat')&&!document.getElementById('jdHidden')`), 'chat tile: Weer aanzetten shows it again with the new message');
+  check(await B.until(`const r=await (await fetch('/api/me/start')).json();return (r.widgets||[]).some(w=>w.id==='chat')`, 8000), 'chat tile: the server has it back too');
+  // F24: every hideable tile carries the same ⋯ in its corner (Wie schreef me's pattern); the others none.
+  const startNow = async () => (await call(B, 'GET', '/api/me/start')).j?.widgets ?? [];
+  const tileMenus = () => B.ev(`return [...document.querySelectorAll('#jdTiles>[data-w]')].map(t=>{const b=t.querySelector(':scope>.tmenu');const a=t.getBoundingClientRect(),r=b?.getBoundingClientRect();
+    return {w:t.dataset.w,menu:!!b,shown:!!t.getClientRects().length,label:b?.getAttribute('aria-label')||'',popup:b?.getAttribute('aria-haspopup')||'',inside:!r||(r.width>=24&&r.height>=24&&r.right<=a.right+1&&r.top>=a.top-1&&r.left>=a.left&&r.bottom<=a.bottom+1)}})`);
+  {
+    const ws = await startNow(), hide = new Set(ws.filter(w => w.hideable).map(w => w.id));
+    check(hide.size >= 3, 'tiles: Bram sees several hideable tiles', ws.map(w => w.id + (w.hideable ? '*' : '')));
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+      const ms = await tileMenus();
+      if (w === 1440 && !dark) { const t = await tallLists(B); check(t.length === 0, 'tiles: at 1440 Te doen and Voor jou leave no tall empty area (S37)', t) }
+      check(ms.length >= 3 && ms.every(m => m.menu === hide.has(m.w)), `tiles: a ⋯ on every hideable tile and on no other at ${w}`, ms.map(m => m.w + (m.menu ? '⋯' : '')));
+      check(ms.filter(m => m.menu).every(m => m.popup === 'menu' && /^Meer bij /.test(m.label) && (m.inside || !m.shown)), `tiles: each ⋯ names its tile, opens a menu and sits inside the tile at ${w} ${dark ? 'dark' : 'light'}`, ms.filter(m => m.menu));
+      // Two views: the first tile with a ⋯ at the top, then the last one (Snel or Voor jou near the page's end).
+      if (SHOTS) for (const [k, sel] of [['a', 'first'], ['b', 'last']]) {
+        await B.ev(`const ts=[...document.querySelectorAll('#jdTiles>[data-w]>.tmenu')].filter(b=>b.getClientRects().length);const t=ts${sel === 'first' ? '[0]' : '.at(-1)'}?.parentElement;if(t){t.scrollIntoView({block:'start'});scrollBy(0,-80)}`);
+        await sleep(150); await B.shot(`${SHOTS}/f24-tiles-${w}-${dark ? 'dark' : 'light'}-${k}.png`);
+      }
+    }
+    // S37: the same tiles at 1280 (the desk tiling), checked and, with shots, in both themes.
+    await B.size(1280, 900); await sleep(250);
+    { const t = await tallLists(B); check(t.length === 0, 'tiles: at 1280 no list tile leaves a tall empty area (S37)', t) }
+    if (SHOTS) for (const dark of [false, true]) {
+      await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(200);
+      await B.ev(`const t=document.querySelector('#jdTiles>[data-w=todo]')||document.querySelector('#jdTiles>[data-w]');t.scrollIntoView({block:'start'});scrollBy(0,-80)`);
+      await sleep(150); await B.shot(`${SHOTS}/f24-tiles-1280-${dark ? 'dark' : 'light'}.png`);
+    }
+    await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+    // Two calm tiles off, one after the other: each leaves at once; the foot counts them and gives each back.
+    const seen = new Set((await tileMenus()).filter(m => m.shown).map(m => m.w));
+    const calm = ws.filter(w => w.hideable && w.u !== 1 && w.id !== 'chat' && seen.has(w.id)).map(w => w.id);
+    const pick = [...(calm.includes('quick') ? ['quick'] : []), ...calm.filter(x => x !== 'quick')].slice(0, 2);
+    check(pick.length === 2, 'tiles: two calm hideable tiles to switch off', calm);
+    const names = [];
+    for (const id of pick) {
+      names.push(await B.ev(`return document.querySelector('#jdTiles>[data-w=${id}]>.tmenu').getAttribute('aria-label').replace(/^Meer bij /,'')`));
+      await B.ev(`document.querySelector('#jdTiles>[data-w=${id}]>.tmenu').click()`);
+      check(await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`), `tiles: ${id}'s ⋯ offers Uitzetten op Vandaag`);
+      await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
+      check(await B.until(`return !document.querySelector('#jdTiles>[data-w=${id}]')`), `tiles: ${id} leaves at once`);
+    }
+    check(await B.until(`return /2 tegels staan uit/.test(document.getElementById('jdHidden')?.textContent||'')&&!!document.querySelector('#jdHidden [data-unhide-menu]')`), 'tiles: the foot says two tiles are off, with Weer aanzetten');
+    check(await B.until(`const r=await (await fetch('/api/me/start')).json();return !(r.widgets||[]).some(w=>${JSON.stringify(pick)}.includes(w.id))`, 8000), 'tiles: the server leaves both out too');
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+      await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+      check(await B.ev(`const b=document.querySelector('#jdHidden [data-unhide-menu]');for(let a=b.parentElement;a;a=a.parentElement)a.scrollTop=a.scrollHeight;scrollTo(0,document.documentElement.scrollHeight);const r=b.getBoundingClientRect();const t=document.getElementById('toast'),ts=t&&getComputedStyle(t),tb=t&&t.getClientRects().length&&ts.visibility!=='hidden'&&+ts.opacity>0?t.getBoundingClientRect():null;const clear=!tb||tb.bottom<=r.top||tb.top>=r.bottom||tb.right<=r.left||tb.left>=r.right;const bar=[...document.querySelectorAll('nav.rail')].find(n=>getComputedStyle(n).position==='fixed'&&n.getBoundingClientRect().top>innerHeight/2);const lim=bar?bar.getBoundingClientRect().top:innerHeight;const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.height>=24&&r.top>=0&&r.bottom<=lim+1&&clear&&(hit===b||b.contains(hit))`), `tiles off: Weer aanzetten in reach at the page's end, clear of the toast and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+      if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-off-${w}-${dark ? 'dark' : 'light'}.png`) }
+      await B.click('#jdHidden [data-unhide-menu]');
+      // The menu lists each tile and Alles weer aanzetten; its last item is in reach and tappable.
+      check(await B.until(`const its=[...document.querySelectorAll('.pop [role=menuitem]')];return its.length===3&&${JSON.stringify(names)}.every(n=>its.some(b=>b.textContent.includes(n)))&&/Alles weer aanzetten/.test(its.at(-1).textContent)`), `tiles off: the foot's menu lists both tiles and Alles weer aanzetten at ${w}`);
+      check(await B.ev(`const b=[...document.querySelectorAll('.pop [role=menuitem]')].at(-1);b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&(hit===b||b.contains(hit))`), `tiles off: the menu's last item is in reach and tappable at ${w} ${dark ? 'dark' : 'light'}`);
+      if (SHOTS) { await sleep(150); await B.shot(`${SHOTS}/f24-offmenu-${w}-${dark ? 'dark' : 'light'}.png`) }
+      await B.ev(`document.querySelector('.pop [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      check(await B.until(`return !document.querySelector('.pop [role=menuitem]')`), `tiles off: Escape closes the foot's menu at ${w}`);
+    }
+    await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200);
+    await B.click('#jdHidden [data-unhide-menu]');
+    const first = menuItem('/' + names[0].replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '/');
+    await B.until(`return !!${first}`);
+    await B.ev(`${first}.click()`);
+    check(await B.until(`return !!document.querySelector('#jdTiles>[data-w=${pick[0]}]')&&new RegExp(${JSON.stringify(names[1] + ' staat uit')}).test(document.getElementById('jdHidden')?.textContent||'')&&!!document.querySelector('#jdHidden [data-unhide=${pick[1]}]')`), 'tiles: one back from the foot menu; the foot names the other');
+    await B.click(`#jdHidden [data-unhide=${pick[1]}]`);
+    check(await B.until(`return !!document.querySelector('#jdTiles>[data-w=${pick[1]}]')&&!document.getElementById('jdHidden')`), 'tiles: Weer aanzetten brings the last one back, the foot line goes');
+    check(await B.until(`const r=await (await fetch('/api/me/start')).json();return ${JSON.stringify(pick)}.every(id=>(r.widgets||[]).some(w=>w.id===id))`, 8000), 'tiles: the server has both back');
+    // A hidden tile that is Nu still shows, says so, and its ⋯ gives it back: a rehearsal tomorrow makes Straks Nu
+    // (removed again right after).
+    const tomorrow = (await call(B, 'POST', '/api/b/de-wolven/planner/events', { day: DAY(1), part: 'avond', kind: 'repetitie', state: 'bevestigd', place: 'Het Hok', start: '20:00' })).j;
+    check(!!tomorrow?.id, 'setup: a rehearsal tomorrow', tomorrow);
+    await B.go('/b/de-wolven/vandaag'); await ready(B);
+    const nu = (await startNow()).find(w => w.hideable && w.u === 1);
+    check(!!nu, 'tiles: a hideable tile at Nu (Straks, a rehearsal tomorrow)', (await startNow()).map(w => w.id + ':' + w.u));
+    if (nu) {
+      await B.ev(`document.querySelector('#jdTiles>[data-w=${nu.id}]>.tmenu').click()`);
+      await B.until(`return !!${menuItem('/Uitzetten op Vandaag/')}`); await B.ev(`${menuItem('/Uitzetten op Vandaag/')}.click()`);
+      check(await B.until(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');return !!t&&/Je had dit uitgezet/.test(t.textContent)&&!!document.querySelector('#jdHidden')`, 8000), `tiles: ${nu.id} hidden but Nu still shows and says so`);
+      check(await toast(B, /blijft staan zolang het dringend is/), `tiles: switching off ${nu.id} at Nu says it stays while urgent`);
+      if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
+        await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
+        await B.ev(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');t.scrollIntoView({block:'start'});scrollBy(0,-80)`); await sleep(150);
+        await B.shot(`${SHOTS}/f24-nu-${w}-${dark ? 'dark' : 'light'}.png`);
+      }
+      if (SHOTS) { await B.send('Emulation.setEmulatedMedia', { features: [] }); await B.size(1280, 900); await sleep(200) }
+      await B.ev(`document.querySelector('#jdTiles>[data-w=${nu.id}]>.tmenu').click()`);
+      check(await B.until(`return !!${menuItem('/Weer aanzetten/')}&&!${menuItem('/Uitzetten op Vandaag/')}`), `tiles: ${nu.id}'s ⋯ then offers Weer aanzetten`);
+      await B.ev(`${menuItem('/Weer aanzetten/')}.click()`);
+      check(await B.until(`const t=document.querySelector('#jdTiles>[data-w=${nu.id}]');return !!t&&!/Je had dit uitgezet/.test(t.textContent)&&!document.getElementById('jdHidden')`), `tiles: ${nu.id} back on`);
+    }
+    if (tomorrow?.id) check((await call(B, 'DELETE', `/api/b/de-wolven/planner/events/${tomorrow.id}`)).status < 300, 'setup: the rehearsal tomorrow removed again');
+  }
   // Reduced motion: no flips, no spring.
   await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await B.go('/b/de-wolven/'); await ready(B);
@@ -254,13 +391,15 @@ try {
   await B.ev(`window.__flips=0;window.__anims=0;new MutationObserver(m=>m.forEach(x=>{if(x.target.classList?.contains('flipped'))window.__flips++})).observe(document.getElementById('jdTiles'),{attributes:true,subtree:true,attributeFilter:['class']});const a=Element.prototype.animate;Element.prototype.animate=function(...x){if(this.closest?.('#jdTiles'))window.__anims++;return a.apply(this,x)}`);
   await sleep(12000);
   check(await B.ev(`return window.__flips===0&&window.__anims===0`), 'reduced motion: no tile flipped or moved in 12 s');
-  check(await B.ev(`const t=document.querySelector('#wLoop .lptrav');return (!t||getComputedStyle(t).display==='none')&&[...document.querySelectorAll('#wLoop *')].every(e=>getComputedStyle(e).animationName==='none'&&getComputedStyle(e,'::after').animationName==='none')`), 'reduced motion: the loop has no traveller and nothing breathes');
   // A widget changes band (the vote below goes, the page relayouts): still no animation.
   // A vote in place.
   await B.ev(`document.querySelector('#jdDecide .trow[data-vote="${vote.id}"] [data-v=ja]').click()`);
   check(await toast(B, /stem is bewaard/), 'lid: Ja voted in place');
   check(await B.until(`return !document.querySelector('#jdDecide .trow[data-vote="${vote.id}"]')`), 'lid: the vote row is gone');
   check(await B.ev(`return window.__anims===0`), 'reduced motion: the relayout did not animate');
+  await B.go('/b/de-wolven/band'); await bandReady(B); await B.until(`return !!document.getElementById('wLoop')`);
+  check(await B.ev(`const t=document.querySelector('#wLoop .lptrav');return (!t||getComputedStyle(t).display==='none')&&[...document.querySelectorAll('#wLoop *')].every(e=>getComputedStyle(e).animationName==='none'&&getComputedStyle(e,'::after').animationName==='none')`), 'reduced motion: the loop has no traveller and nothing breathes');
+  await B.go('/b/de-wolven/'); await ready(B); await B.until(`return !!document.querySelector('#jdDecide .trow[data-switch=koperkapel][data-kind=request]')`);
   await B.send('Emulation.setEmulatedMedia', { features: [] });
   // A Koperkapel row switches band first.
   await B.ev(`document.querySelector('#jdDecide .trow[data-switch=koperkapel][data-kind=request]').click()`);
@@ -280,19 +419,29 @@ try {
   check(await ready(V) && await V.ev(path) === '/vandaag', 'invaller: / opens Vandaag');
   check(await V.ev(`return document.querySelector('.tkctx').textContent.includes('Invaller in De Wolven')`), 'invaller: the Kop says Invaller in De Wolven');
   check(await V.ev(`return !document.querySelector('#jdDecide,[data-kind=request],[data-kind=approval]')`), 'invaller: no Beslissen');
+  // The line that offers the tour (I20 F18): in the Kop, the invaller's own sentence, never on its own wider than the page.
+  check(await V.until(`const l=document.querySelector('#vToday.active .tkop #tourLine .tlText');return !!l&&l.textContent.startsWith('Invallen voor De Wolven?')&&document.documentElement.scrollWidth<=innerWidth+2`, 8000),
+    'invaller: the line in the Kop says Invallen voor De Wolven? and offers the tour', await V.ev(`return document.querySelector('#tourLine')?.textContent`));
   check(await V.until(`return !!document.querySelector('#tStraks')&&document.querySelector('#tStraks').textContent.includes('Café De Ruif')`), 'invaller: Straks has the gig');
+  check(await V.ev(`return !document.querySelector('[id^=wLoop]')`), 'invaller: no Muziek maken on Vandaag');
+  await V.go('/b/de-wolven/band'); await bandReady(V);
   const VL = await loopOf(V);
   check(VL?.mode === 'invaller' && VL.steps.join() === 'oefenen,spelen,terug' && VL.hrefs.spelen.endsWith(`/setlijsten/${set}`) && !/Stem|partij/.test(VL.text), 'loop (invaller): three stations, Oefenen, Spelen and Terugluisteren; no vote or part', VL);
-  await both(V, 'loop-invaller', '#wLoop');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await V.size(w, h); await sleep(300);
+    check(await V.ev(`const r=document.getElementById('wLoop').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+2`), `loop-invaller: fits at ${w}`);
+    if (SHOTS) await V.shot(`${SHOTS}/band-loop-invaller-${w}.png`);
+  }
+  await V.size(1280, 900);
+  await V.go('/'); await ready(V);
   await tiling(V, 'invaller');
-  // While Oefenen is her step, her leerlijst is that station: one tile, the leerlijst carrying the step;
-  // no second tile for the same list (J44, UX §4ao).
+  // Her leerlijst on Vandaag (J44): the line of the loop is on Band → Overzicht now (P0-24), so the
+  // leerlijst carries no step of it, and no loop tile stands beside it.
   const vera = sql(`SELECT m.id FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.display_name='Vera' AND w.slug='de-wolven'`);
   check((await call(B, 'POST', '/api/b/de-wolven/leerlijsten', { member: +vera })).status === 200, 'setup: a leerlijst for Vera from the gig\'s set');
   await V.go('/');
-  check(await ready(V) && await V.until(`return document.querySelector('#tLeren[data-spoor=oefenen] .tkick')?.textContent`) === 'Jouw stap op het Spoor: Oefenen', 'invaller: her leerlijst carries the Spoor\'s step Oefenen',
+  check(await ready(V) && await V.until(`return !!document.querySelector('#tLeren .tmain')`) && await V.ev(`return !document.querySelector('#tLeren[data-spoor]')&&!document.querySelector('#wLoop')`), 'invaller: her leerlijst on Vandaag, no Spoor step and no loop tile beside it',
     await V.ev(`return document.querySelector('#tLeren')?.outerHTML.slice(0,300)`));
-  check(await V.ev(`return !document.querySelector('#wLoop')`), 'invaller: no second tile for the same list (the Spoor folds into the leerlijst)');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h); await sleep(300);
     check(await V.ev(`scrollTo(0,0);const r=document.querySelector('#tLeren .tmain').getBoundingClientRect();return r.top>=0&&r.top+40<innerHeight-70`), `invaller: at ${w} the leerlijst (her step) is in view without scrolling`);
@@ -350,8 +499,21 @@ try {
   check(await J.ev(`return !document.getElementById('vToday').textContent.includes('zon zakt')&&!document.querySelector('[data-switch=de-wolven][data-vote],#jdDecide [data-switch=de-wolven]')`), 'mixed: nothing of De Wolven an aanhang may not see');
   await both(J, 'mixed', '#tStraks');
 
-  // ---- role lines: admin and bemiddelaar, only when something waits ----
+  // ---- role lines: admin always (E57), bemiddelaar only when something waits ----
   cli('grant', '-account', acct('Kees'));
+  writeFileSync(DB + '.stamp', ''); // a fresh backup (runner: -backup-stamp), so nothing waits for the admin
+  await K.go('/b/koperkapel/'); await ready(K);
+  check(await K.until(`const r=document.querySelector('#wBeheer .troles [data-role=admin]');return !!r&&r.dataset.calm==='1'&&r.textContent.includes('Niets wacht op je')&&r.getAttribute('href').endsWith('/beheer')`, 9000),
+    'admin: the Beheer tile stays on a quiet day and says nothing waits', await K.ev(`return document.getElementById('wBeheer')?.textContent||'no tile'`));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await K.size(w, h); await sleep(250);
+    const fit = await K.ev(`const t=document.getElementById('wBeheer');if(!t)return null;const r=t.getBoundingClientRect(),a=t.querySelector('[data-role=admin]').getBoundingClientRect();return {w:r.width,right:r.right,vw:innerWidth,rowH:a.height,rowRight:a.right}`);
+    check(!!fit && fit.w > 0 && fit.right <= fit.vw + 1 && fit.rowRight <= fit.vw + 1 && fit.rowH >= 44, `admin: the quiet Beheer tile fits at ${w}, its row a 44 px target`, fit);
+    if (SHOTS) await K.shot(`${SHOTS}/vandaag-admin-calm-${w}.png`);
+  }
+  await K.size(1440, 900);
+  await K.click('#wBeheer [data-role=admin]');
+  check(await K.until(`return document.getElementById('vAdmin')?.classList.contains('active')||!!document.querySelector('#reauth,dialog[open]')`, 9000), 'admin: the tile opens Beheer in one tap');
   check((await call(V, 'POST', '/api/b/de-wolven/problems', { note: 'De speler stopt' })).status === 200, 'setup: a problem report');
   await K.go('/');
   await K.go('/b/koperkapel/'); await ready(K);

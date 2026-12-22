@@ -40,6 +40,7 @@ try{
   check(await visible(host,'#mkOn:not(:checked)'),'card starts private');
   await host.ev(`const f=document.querySelector('#mkForm');f.name.value='Avondlicht';f.instruments.value='zang';f.dispatchEvent(new Event('input'))`);
   await host.click('#mkOn');await host.click('#mkForm .pri');
+  await host.click('#mkTabs [data-mktab=eigenwerk]');
   check(await visible(host,'#mkPublic')&&!await host.ev(`return !!document.querySelector('#mkLive button')?.offsetWidth`),'no start control without live service');
   const card=(await call(host,'GET','/api/me/muzikantkaart')).j.card;
   const band=(await call(host,'GET','/api/me')).j.workspace.id;
@@ -94,7 +95,7 @@ try{
   check(!(await call(fan,'GET','/api/muzikanten/'+card.id)).j.videos?.length,'archiving never publishes the video');
 
   await host.size(1440,960);await member.size(1440,960);
-  await host.go('/ik/muzikantkaart');
+  await host.go('/ik/muzikantkaart#eigenwerk');
   check(await visible(host,`#mkVideos [data-video-id="${video.id}"]`)&&await visible(host,'#mkLive button'),'1440: the card has the recording and a new start control');
   await host.click('#mkLive button');await visible(host,'.bc [data-start]:enabled');
   const restricted=await host.ev(`return document.querySelector('.bc [name=audience] option[value=public]').disabled`);
@@ -116,16 +117,53 @@ try{
   await stop(host);
   // The account owner can end a public replay without deleting the original.
   sql('UPDATE accounts SET probation_off=unixepoch() WHERE id=(SELECT min(id) FROM accounts)');
-  await host.go('/ik/muzikantkaart');await visible(host,'#mkLive button');
+  // E28: the card's public page shows the musician's own public streams.
+  check((await call(host,'PUT','/api/me/muzikantkaart/public',{on:true})).status===200,'the card has a public musician page');
+  const mpage='/muzikant/'+sql('SELECT public_slug FROM musician_cards WHERE account_id=(SELECT min(id) FROM accounts)');
+  const cardLink=(await call(host,'GET','/api/live/options')).j?.watch;
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(cardLink||''),'the card has its one watch link',cardLink);
+  const plain=async(p,path)=>{await front(p);await p.send('Page.navigate',{url:base+path});await new Promise(r=>setTimeout(r,250));return p.until(`return document.readyState==='complete'&&location.pathname===${JSON.stringify(path)}`)};
+  const tap=(p,sel)=>p.ev(`const a=document.querySelector(${JSON.stringify(sel)});if(!a)return false;a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();
+    return r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))&&document.documentElement.scrollWidth<=innerWidth+1`);
+  await fan.size(390,844);
+  await plain(fan,mpage);
+  check(await fan.ev(`return !document.querySelector('nav.live,#eerderlive')`),'nothing public live: no live block on the musician page');
+  await host.go('/ik/muzikantkaart#eigenwerk');await visible(host,'#mkLive button');
   await host.click('#mkLive button');await visible(host,'.bc [data-start]:enabled');
   await choose(host,'audience','public');
   check(await visible(host,'.bc [name=rights]')&&await visible(host,'.bc [data-start]:disabled'),'no public performance before the rights tick');
   await host.click('.bc [name=rights]');await host.click('.bc [name=device]');
   await host.click('.bc [name=record]');await choose(host,'replay','30d');
   const publicId=await onAir(host);
+  // E28: a fan finds the home stream on the musician page, under the card's link.
+  const nowBtn=`nav.live a[href="${cardLink}"]`;
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await fan.size(w,h);
+    await plain(fan,mpage);
+    check(await fan.until(`return document.querySelector(${JSON.stringify(nowBtn)})?.textContent==='Nu live kijken'`,6000)&&await tap(fan,nowBtn),w+': Nu live on the musician page, one tap target');
+    await shot(fan,'muzikant-nulive',w);
+  }
+  await fan.click(nowBtn);
+  check(await fan.until(`return location.pathname===${JSON.stringify(cardLink)}&&!!document.querySelector('#watch')&&document.querySelector('h1')?.textContent.includes('Avondlicht')`,8000),'the card link plays the home stream under the musician’s name');
   await stop(host);
   const replay=await host.until(`return (await (await fetch('/api/me/videos')).json()).items.find(v=>v.source_stream===${publicId}&&v.state==='ready'&&v.can_public)`,55000);
   check(replay&&!replay.shown,'public replay is distinct from showing the archive on the card');
+  // E28: Eerder live on the musician page, the replay under its own key.
+  const pastBtn='#eerderlive a[href^="/kijken/"]';
+  for(const [w,h] of [[1440,960],[390,844]]){
+    await fan.size(w,h);
+    let listed=false;
+    for(const end=Date.now()+20000;!listed&&Date.now()<end;){
+      await plain(fan,mpage);
+      listed=await fan.ev(`const a=document.querySelector('${pastBtn}');return !!a&&a.textContent.startsWith('Terugkijken · ')&&a.getAttribute('href')!==${JSON.stringify(cardLink)}&&!document.querySelector('nav.live')`);
+      if(!listed)await new Promise(r=>setTimeout(r,800));
+    }
+    check(listed&&await tap(fan,pastBtn),w+': Eerder live on the musician page once the stream ended');
+    await shot(fan,'muzikant-eerder',w);
+  }
+  const pastHref=await fan.ev(`return document.querySelector('${pastBtn}').getAttribute('href')`);
+  await fan.click(pastBtn);
+  check(await fan.until(`return location.pathname===${JSON.stringify(pastHref)}&&!!document.querySelector('#watch')`,8000),'Terugkijken opens the replay');
   check(await host.until(`const d=document.querySelector('.bc-after[open]');return d?.querySelector('[data-replay]')?.innerText.includes('30 dagen')&&d.innerText.includes('De chat blijft')&&d.querySelector('[data-after=video]')?.href.endsWith('#video-${replay.id}')`),'the public term, chat and exact hidden original appear together');
   await host.click('.bc-after [data-after=video]');
   const article=`#ownVideos [data-video-id="${replay.id}"]`,manage=article+' [data-archive-action=public]';
@@ -139,6 +177,8 @@ try{
   await host.click('#archivePublic [data-close]');
   check(await host.until(`return !!document.querySelector('${article}')&&!document.querySelector('${manage}')`),'original remains in the library after withdrawal');
   check((await call(fan,'GET','/api'+replayPath)).status===404,'withdrawn replay link no longer resolves');
+  await plain(fan,mpage);
+  check(await fan.ev(`return !document.querySelector('#eerderlive')`),'a withdrawn replay leaves the musician page');
 
   // Warn performers before RSVP. Another organiser can stop an active jam.
   const jam=(await call(host,'POST','/api/planner/events',{day:sql("SELECT date('now','localtime')"),kind:'optreden',part:'middag',state:'bevestigd',start:'15:00'})).j.id;

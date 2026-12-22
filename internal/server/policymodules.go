@@ -58,6 +58,7 @@ func (s *server) privacyModules(ctx context.Context) []privacyModule {
 	fw := e == nil && cfg.On
 	caps := s.st.SecretCaps(ctx)
 	agenda := !s.publicOff && !s.st.PublicAgendaOff(ctx)
+	follow := s.followOn(ctx)
 	return []privacyModule{
 		{"pages", "Openbare pagina’s", !s.publicOff, `## Wat openbaar is
 - **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo en bandfoto, optredens, takes die Openbaar zijn), en de naam en foto van een bandlid alleen als dat lid dat zelf aanzet. Locatiegegevens van de bandfoto halen we weg voordat we hem bewaren.
@@ -67,12 +68,13 @@ func (s *server) privacyModules(ctx context.Context) []privacyModule {
 		{"musician", "Muzikantpagina", !s.publicOff && s.st.MusicianPagesOn(ctx), `- **Openbare muzikantpagina**. Wie de eigen pagina aanzet, kiest welke informatie over de muzikant en welke releases iedereen mag zien.`},
 		{"device", "Push op apparaten", push, `- **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.`},
 		{"email", "E-mailadres", mail, fmt.Sprintf(`- **E-mailadres** (alleen als je het zelf toevoegt) voor beveiligingsberichten%s. De beheerder ziet je adres voor hulp bij inloggen. Een onbevestigd adres verdwijnt na een dag, een bevestigd adres als je het wist of je account verwijdert.`, uses)},
+		{"follow", "Volgen per e-mail", follow, `- **Een band volgen per e-mail** (zonder account, op een openbare bandpagina of release): je e-mailadres en de taal van je browser, alleen voor mail over nieuwe releases en openbare optredens van die band. Pas na je bevestiging; een onbevestigd adres verdwijnt na een dag. Elke mail heeft een afmeldlink die je adres meteen wist. De band ziet alleen hoeveel mensen volgen, nooit wie.`},
 		{"lookup", "Zoekdiensten", true, fmt.Sprintf(`- Zoek je online naar muziek, dan kan de server de artiest, titel of een opnamecode doorgeven aan **%s**. Een geplakte YouTube-link stuurt alleen de videocode naar YouTube. Deze diensten krijgen geen accountgegevens, bandgegevens, bladen of audio. Met Alleen lokaal zoek je zonder externe diensten.`, strings.Join(providers, ", "))},
 		{"spotify", "Spotify koppelen", spotify, `- **Spotify**, als je in Ik → Instellingen je eigen Spotify koppelt: Akkoord bewaart je koppeling versleuteld en stuurt alleen de naam van een afspeellijst die jij kiest en de Spotify-nummers die al bij jullie liedjes staan. Zet je Hele nummers aan, dan krijgt Spotify ook waar je in het nummer bent en op welk apparaat het speelt, alleen als jij afspeelt, pauzeert of verspringt; de speler van Spotify laadt dan in je browser (sdk.scdn.co). Spotify vraagt daarbij toestemming voor je naam en e-mailadres; Akkoord vraagt die niet op en bewaart niets van wat Spotify terugstuurt. Nooit teksten, akkoorden, bandnamen of leden. Ontkoppelen wist de koppeling meteen.`},
 		{"push", "Pushdienst", push, `- **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in.`},
 		{"relay", "Mailserver", mail, `- **De mailserver van de beheerder** verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in.`},
 		{"agenda", "Openbare agenda", agenda, `- **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen.`},
-		{"frameworks", "Video en live", fw, `- **Video en live via Frameworks**. Bij gebruik gaan video’s en livebeelden naar Frameworks. Tijdens het kijken krijgt Frameworks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten. Bij een openbare uitzending en de openbare opname kan iedereen in Akkoord de chat met namen meelezen. Alleen ingelogde kijkers kunnen schrijven.`},
+		{"frameworks", "Video en live", fw, `- **Video en live via Frameworks**. Bij gebruik gaan video’s en livebeelden naar Frameworks. Tijdens het kijken krijgt Frameworks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten. Bij een openbare uitzending, de openbare opname en een uitzending met een kijklink kan iedereen die kijkt de chat met namen meelezen. Alleen ingelogde kijkers kunnen schrijven.`},
 	}
 }
 
@@ -123,7 +125,7 @@ func (s *server) policyDestinations(ctx context.Context) []policyDestination {
 		k = songLookupKeys{}
 	}
 	cat, _ := s.st.Catalogue(ctx)
-	uses := map[string]bool{"always": true, "musicbrainz": cat.MusicBrainz, "chordonomicon": cat.Chordonomicon, "choco": cat.ChoCo, "push": !s.st.PushOff(ctx), "spotify": k.SpotifyID != "" && k.SpotifySecret != "", "deezer": k.Deezer, "youtube": k.YouTubeKey != ""}
+	uses := map[string]bool{"always": true, "musicbrainz": cat.MusicBrainz, "chordonomicon": cat.Chordonomicon, "choco": cat.ChoCo, "push": !s.st.PushOff(ctx), "spotify": k.SpotifyID != "" && k.SpotifySecret != "", "deezer": k.Deezer, "youtube": k.YouTubeKey != "", "version_check": s.st.VersionCheckOn(ctx)}
 	var out []policyDestination
 	for _, h := range netcheck.Destinations() {
 		out = append(out, policyDestination{h, uses[h.Use]})

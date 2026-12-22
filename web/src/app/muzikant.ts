@@ -1,7 +1,7 @@
 import {mountChannelLive} from './scenelive.ts';
 import {mountCardLive} from './broadcast.ts';
 import { invalReason } from './invalreason.ts';
-import { t as tx, locale } from './i18n.ts';
+import { t as tx, tn, locale } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { guide, subLabel } from './guide.ts';
 import { bindDemo } from './demo.ts';
@@ -15,8 +15,9 @@ import { bindDemo } from './demo.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
+import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments, setBandInstrument } from './core.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
 import { settingsReady } from './prefs.ts';
@@ -32,11 +33,14 @@ import { cardPrikbord, postItems, type Post } from './prikbord.ts';
 import { askFee, feeField, showOptIn, listOf } from './invaller.ts';
 import { tunebook } from './repertoire.ts';
 import { eventPath } from './destinations.ts';
+import { freeLine } from './freedays.ts';
 
 export interface Level { step: string; line?: string }
 export interface PublicCard {
   id: number; name: string; instruments: string[]; region?: string; region_name?: string; genres: string[]; availability?: string; about?: string;
   bands: { id: number; name: string }[]; mine?: boolean; photo?: string; played_with?: boolean; followed?: boolean; levels?: Record<string, Level>;
+  /** Vrij voor invalwerk (E94): marked days still free; only for a lid, or on your own card. */
+  free?: string[];
 }
 interface MyCard { id?: number; on: boolean; name: string; instruments: string[]; region: string; genres: string[]; availability: string; about: string; bands: number[]; photo: boolean; levels: Record<string, Level>; sample: number; sample_rec: number; sample_own: number }
 interface OwnRec { id: number; upload: boolean; name: string; day: string; audio: string; shareable: boolean }
@@ -56,6 +60,12 @@ const dots = (s: string) => {
 };
 
 const MK_CSS = `
+.mktabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:560px;overflow:visible;mask-image:none;-webkit-mask-image:none;margin-bottom:4px}
+.mktabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
+.mkmoment{display:grid;gap:14px;min-width:0}.mkmoment[hidden]{display:none}
+.mkasked{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.mkasked a,.mkownoff a{min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text);font-weight:600}
+@media (max-width:700px){.mktabs{gap:6px;border:0}.mktabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}.mktabs a.on{border-color:currentColor;background:var(--card)}}
 #mkSuggest button{min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere}
 .mkcard .mkname{color:inherit;text-decoration:none}.mkcard a.mkname:hover{text-decoration:underline}
 .mkchips span{display:inline-flex;align-items:center;gap:6px}
@@ -94,6 +104,7 @@ const MK_CSS = `
   .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
 }
 .mpchannel{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere;align-content:start}
+.mkqs{list-style:none;margin:0;padding:0;display:grid;gap:10px}.mkqs li{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}.mkqs p{margin:0;white-space:pre-wrap}.mkqs button{justify-self:start}
 @container (max-width:759px){.mplayout:has(#mpChannel [data-channel-play]) #mpChannel{order:-1}}
 .mpchannel h3,.mpchannel p{margin:0}
 .mpchannel :is(button,.btn){min-height:44px}
@@ -147,8 +158,15 @@ export function musicianCard(c: PublicCard, preview = false, page = false) {
     ${chips ? `<span class="mkchips">${chips}</span>` : ''}
     ${levels.length ? `<ul class="mklevels" aria-label="${esc(tx('firstcard.levels'))}">${levels.map(x => `<li><span>${esc(storedInstrument(x))}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
     ${c.genres.length ? `<span class="small mkline">${esc(c.genres.join(', '))}</span>` : ''}
-    ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
+    ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${freeHtml(c.free)}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
     ${c.bands.length ? `<span class="small mkline">${tx('firstcard.plays')} ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${coffeeButton(c.name, { card: c.id })}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
+}
+
+/** Vrij voor invalwerk (E94): the marked days that are still free, as runs. */
+function freeHtml(days?: string[]) {
+  if (!days?.length) return '';
+  const l = freeLine(days, locale());
+  return `<span class="small mkline mkfree" data-free="${esc(days.join(','))}">${icon('calendar')} <b>${tx('firstcard.freeDep')}</b> ${esc(l.text)}${l.more ? ` ${esc(tn('firstcard.freeMore', l.more))}` : ''}</span>`;
 }
 
 /** The list for a social place: every card that is on. */
@@ -156,7 +174,10 @@ export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
   if (!el.isConnected) return;
   if (!r.ok) { el.innerHTML = `<p class="small">${tx('firstcard.listFail')}</p>`; return }
-  if (!r.j.length) { el.innerHTML = `<p class="small" id="mkList">${tx('firstcard.empty')}</p>`; return }
+  // First day (P0-44): nobody's card is on, so the viewer's is not either.
+  if (!r.j.length) { el.innerHTML = `<div id="mkList">${firstStep('mkFirst', tx('firstcard.empty'), tx('firstStep.cardText'), [
+    { href: '/ik/muzikantkaart', label: tx('firstStep.cardOn'), icon: 'user', primary: true },
+    { href: '/ik/uitnodigen', label: tx('firstStep.invite'), icon: 'users' }])}</div>`; return }
   el.innerHTML = `<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>`;
   const list = el.querySelector<HTMLElement>('#mkList')!;
   guide(el.querySelector<HTMLElement>('#mkViews')!, list, r.j, true, results => {
@@ -272,11 +293,12 @@ async function askInval(id: number, name: string, page?: Page) {
   const chips = [...new Set([...c.instruments.flatMap(x => listOf(x, iv.instruments))])];
   const { dialog: d, show: showForm } = formDialog('ask'), hid = 'mpi' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
-  const evs = iv.events;
+  const evs = iv.events, free = new Set(c.free ?? []);
+  const firstFree = evs.find(e => free.has(e.day));
   const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(invalReason(iv.can, tx('firstcard.notNow')))}</p>`
     : !evs.length ? `<p class="small" id="mpInvalNone">${tx('firstcard.noDate', { band: esc(iv.band) })}</p>`
     : `<div class="ivcard">
-      <label>${tx('firstcard.when')}<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(e.kind === 'optreden' ? tx('firstsub.gig') : e.kind === 'repetitie' ? tx('firstsub.rehearsal') : e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part === 'middag' ? tx('firstsub.afternoon') : e.part === 'avond' ? tx('firstsub.evening') : e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
+      <label>${tx('firstcard.when')}<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}"${e === firstFree ? ' selected' : ''}${free.has(e.day) ? ' data-free="1"' : ''}>${esc(e.kind === 'optreden' ? tx('firstsub.gig') : e.kind === 'repetitie' ? tx('firstsub.rehearsal') : e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part === 'middag' ? tx('firstsub.afternoon') : e.part === 'avond' ? tx('firstsub.evening') : e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}${free.has(e.day) ? ` · ${esc(tx('firstcard.freeDay'))}` : ''}</option>`).join('')}</select></label>
       <fieldset class="mklvedit"><legend>${tx('firstcard.which')}</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(storedInstrument(x))}</button>`).join('')}
         <select data-more aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
       <label>${tx('firstsub.region')}<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -353,12 +375,28 @@ export async function showCardEditor() {
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
   const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
+  // By moment (P0-30, UX domain 5): Gevonden worden (the card, the invallerlijst, the songs I
+  // know, my Prikbord posts) and Eigen werk (live, releases, posts, videos). Gevraagd worden
+  // has its own place, Scene → Voor jou; this page only points there while a question waits.
+  const moment = momentOf(location.hash);
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
+    <p class="mkasked" id="mkAsked" hidden></p>
+    <nav class="tabs mktabs" id="mkTabs" aria-label="${esc(tx('firstcard.moments'))}">
+      ${MOMENTS.map(([id, key, ic]) => `<a href="/ik/muzikantkaart#${id}" data-mktab="${id}"${id === moment ? ' class="on" aria-current="page"' : ''}>${icon(ic)} ${tx(key)}</a>`).join('')}
+    </nav>
+    <div class="mkmoment" data-moment="eigenwerk"${moment === 'eigenwerk' ? '' : ' hidden'}>
+    <p class="small">${tx('firstcard.ownIntro')}</p>
     <div class="row">
       <button type="button" class="pri" data-demo>${icon('send')} ${tx('rs.start')}</button>
       <a class="btn" id="mkReleases" href="/ik/opnames#releases">${tx('publish.myReleases')}</a>
     </div>
-    <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
+    <p class="small mkownoff" id="mkOwnOff"${c.on ? ' hidden' : ''}>${tx('firstcard.ownOff')} <a href="/ik/muzikantkaart#gevonden" data-mktab="gevonden">${tx('firstcard.momentFound')} ›</a></p>
+    <span id="mkLive" hidden></span>
+    <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
+    <section id="mkVideos"></section>
+    </div>
+    <div class="mkmoment" data-moment="gevonden"${moment === 'gevonden' ? '' : ' hidden'}>
+    <p class="small">${tx('firstcard.intro')}</p>
     <div class="mplayout"><div>${!c.on && publish ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
@@ -388,13 +426,14 @@ export async function showCardEditor() {
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} ${tx('firstcard.removeCard')}</button> ${tx('firstcard.keep')}</p>` : ''}
     </div><div class="mkresult">
       <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
-      <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
     </div></div>
-    <section id="mkVideos"></section>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
-    <section id="mkPrikbord" class="mkprik" hidden></section>`;
+    <section id="mkPrikbord" class="mkprik" hidden></section>
+    </div>`;
   bindDemo(el);
+  wireMoments(el);
+  void askedLine($('mkAsked'));
   void publishPanel($('mkChannel'), c.on);
   mountCardLive($('mkLive'),true,undefined,c.on);
   mountVideos($('mkVideos'), 'card');
@@ -506,7 +545,7 @@ export async function showCardEditor() {
   preview();
   showOptIn($('ivOptIn'), [...c.instruments, ...suggestions]);
   tunebook($('rpOwnBox'));
-  cardPrikbord($('mkPrikbord'));
+  cardPrikbord($('mkPrikbord'), c.on);
   document.getElementById('mkDelete')?.addEventListener('click', async () => {
     const n = own?.recordings.length ?? 0;
     const kept = n ? tx(n === 1 ? 'firstcard.keptOne' : 'firstcard.keptMore', { n }) : '';
@@ -528,12 +567,46 @@ export async function showCardEditor() {
     if (account !== app.me?.account) return;
     toast(s.ok ? (body.on ? tx('firstcard.on') : tx('firstcard.off')) : tx('firstsub.saveFailed'), 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
+    if (s.ok && app.me) { app.me.card_instruments = insts; setBandInstrument(app.me.instrument ?? '') } // no band: the grips follow the card (P0-30)
     if (s.ok && body.on && publish && location.hash === publish[0] && !el.hidden) {
       nav('/ik/opnames' + (publish[2] ? '#' + (publish[1] || 'upload-') + publish[2] : '#releases'));
       return;
     }
-    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
+    if (s.ok) $('mkOwnOff').hidden = body.on;
+    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord'), body.on); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
+}
+
+// ---------- the card's moments (P0-30) ----------
+type Moment = 'gevonden' | 'eigenwerk';
+const MOMENTS: [Moment, string, string][] = [['gevonden', 'firstcard.momentFound', 'search'], ['eigenwerk', 'firstcard.momentOwn', 'upload']];
+/** The moment an address opens: Eigen werk for its own anchors (posts, the channel, videos), else Gevonden worden. */
+export function momentOf(hash: string): Moment {
+  return /^#(eigenwerk|mkPosts|mkChannel|mkVideos|mkLive)/.test(hash) ? 'eigenwerk' : 'gevonden';
+}
+function showMoment(el: HTMLElement, m: Moment) {
+  for (const p of el.querySelectorAll<HTMLElement>('.mkmoment')) p.hidden = p.dataset.moment !== m;
+  for (const a of el.querySelectorAll<HTMLElement>('#mkTabs a[data-mktab]')) {
+    const on = a.dataset.mktab === m; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+}
+function wireMoments(el: HTMLElement) {
+  el.onclick = e => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-mktab]');
+    if (!a || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    const m = a.dataset.mktab as Moment;
+    history.replaceState(history.state, '', '/ik/muzikantkaart#' + m);
+    showMoment(el, m);
+  };
+}
+/** Gevraagd worden lives in Scene → Voor jou: one line here while a band's question waits for an answer. */
+async function askedLine(p: HTMLElement) {
+  const r = await api<{ answer: string }[]>('GET', '/api/invaller/vragen', undefined, true);
+  const n = r.ok && Array.isArray(r.j) ? r.j.filter(q => !q.answer).length : 0;
+  if (!p.isConnected || !n) { p.hidden = true; return }
+  p.innerHTML = `${icon('bell')} <span>${n === 1 ? tx('firstcard.askedOne') : tx('firstcard.askedMore', { n })}</span> <a href="/scene" id="mkAskedGo">${tx('firstcard.askedAnswer')} ›</a>`;
+  p.hidden = false;
 }
 
 /** Whether this account is a musician everywhere (lid or invaller in any band, or the card on): the server says (store.Musician). */

@@ -147,6 +147,7 @@ func (s *server) cards(r *http.Request, c store.Conv, ms []store.Message) {
 	if c.Scope == store.ScopePlein {
 		s.pleinPics(r, c, ms)
 	}
+	s.attachments(r, c, ms)
 	for i := range ms {
 		if len(ms[i].Card) == 0 || ms[i].Deleted {
 			continue

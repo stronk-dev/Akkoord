@@ -112,7 +112,7 @@ func (s *server) listSongFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	fs, err := s.st.SongFiles(r.Context(), member(r).Workspace.ID, id)
 	if err != nil {
-		serverErr(w, err)
+		storeErr(w, err) // not this band's song, or gone: 404
 		return
 	}
 	writeJSON(w, http.StatusOK, fs)
@@ -227,6 +227,8 @@ type plotBody struct {
 	Items   []plotItem  `json:"items"`
 	Inputs  []plotInput `json:"inputs"`
 	Note    string      `json:"note,omitempty"`
+	// anon: drawn for a public press kit, people by role only (presskit.go).
+	anon bool
 }
 
 func (b *plotBody) clean() string {
@@ -402,33 +404,37 @@ table{border-collapse:collapse;width:100%;margin-top:6px}th,td{border:1px solid 
 @media print{body{padding:0}.foot{display:none}}
 `
 
-func plotPage(band string, b plotBody, updated int64) string {
+func plotPage(t pubText, r *http.Request, band string, b plotBody, updated int64) string {
 	e := html.EscapeString
 	var sb strings.Builder
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">`)
-	sb.WriteString(`<title>Podiumplan · ` + e(band) + `</title><style>` + plotCSS + `</style></head><body>`)
-	sb.WriteString(`<h1>Podiumplan · ` + e(band) + `</h1><p class="sub">Alleen lezen · afdrukken met Ctrl/Cmd+P`)
+	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">`)
+	sb.WriteString(`<title>` + e(t.T("pub.g.plot")) + ` · ` + e(band) + `</title><style>` + plotCSS + langCSS + `</style></head><body>`)
+	sb.WriteString(`<h1>` + e(t.T("pub.g.plot")) + ` · ` + e(band) + `</h1><p class="sub">` + e(t.T("pub.g.readOnlyPrint")))
 	if updated > 0 {
-		sb.WriteString(` · bijgewerkt ` + time.Unix(updated, 0).Format("02-01-2006"))
+		sb.WriteString(` · ` + e(t.T("pub.g.updated", "date", t.Date(time.Unix(updated, 0).Format(time.DateOnly)))))
 	}
 	sb.WriteString(`</p>`)
-	sb.WriteString(plotSection(b))
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. De band kan deze link intrekken.</p></body></html>`)
+	sb.WriteString(plotSection(t, b))
+	sb.WriteString(`<p class="foot">` + e(t.T("pub.g.footPlot")) + `</p>`)
+	if r != nil {
+		sb.WriteString(langSwitchHTML(t, r))
+	}
+	sb.WriteString(`</body></html>`)
 	return sb.String()
 }
 
 // plotSection: the grid, the input list and the note of a stage plot, built
 // from the plot body only.
-func plotSection(b plotBody) string {
+func plotSection(t pubText, b plotBody) string {
 	e := html.EscapeString
 	var sb strings.Builder
 	var stage, people strings.Builder
-	stage.WriteString(`<div class="stage" role="img" aria-label="Podium, publiek onderaan">`)
+	stage.WriteString(`<div class="stage" role="img" aria-label="` + e(t.T("pub.g.stageLabel")) + `">`)
 	for _, it := range b.Items {
-		name := plotKinds[it.K]
-		if name == "" {
+		if plotKinds[it.K] == "" {
 			continue
 		}
+		name := t.T("pub.plot." + it.K)
 		label := e(name)
 		class := "it k-" + e(it.K)
 		if it.K == "persoon" {
@@ -439,6 +445,9 @@ func plotSection(b plotBody) string {
 				}
 			}
 			label = `<b>` + e(it.L) + `</b> <span class="parts">` + e(strings.Join(it.Roles, " · ")) + `</span>`
+			if b.anon {
+				label = `<b>` + e(it.L) + `</b>`
+			}
 			if len(channels) > 0 {
 				label += ` <span>` + strings.Join(channels, ", ") + `</span>`
 			}
@@ -447,18 +456,18 @@ func plotSection(b plotBody) string {
 			}
 			people.WriteString(`<li>`)
 			if it.Out {
-				people.WriteString(`<del>` + label + `</del> · niet deze avond`)
+				people.WriteString(`<del>` + label + `</del> · ` + e(t.T("pub.g.notTonight")))
 			} else {
 				people.WriteString(label)
 			}
 			if it.For != "" {
-				people.WriteString(" · voor " + e(it.For))
+				people.WriteString(" · " + e(t.T("pub.g.forName", "name", it.For)))
 			}
 			if len(it.Omitted) > 0 {
-				people.WriteString(` · <del>` + e(strings.Join(it.Omitted, " · ")) + `</del> niet deze avond`)
+				people.WriteString(` · <del>` + e(strings.Join(it.Omitted, " · ")) + `</del> ` + e(t.T("pub.g.notTonight")))
 			}
 			if it.Monitor != "" {
-				people.WriteString(" · Monitor " + e(it.Monitor))
+				people.WriteString(" · " + e(t.T("pub.g.monitor", "name", it.Monitor)))
 			}
 			people.WriteString(`</li>`)
 		} else if it.L != "" {
@@ -466,16 +475,16 @@ func plotSection(b plotBody) string {
 		}
 		stage.WriteString(fmt.Sprintf(`<div class="%s" style="left:%.2f%%;top:%.2f%%">%s</div>`, class, it.X, it.Y, label))
 	}
-	stage.WriteString(`</div><div class="front">PUBLIEK</div>`)
+	stage.WriteString(`</div><div class="front">` + e(t.T("pub.g.audience")) + `</div>`)
 	if people.Len() > 0 {
-		sb.WriteString(`<h2>Per persoon</h2><ul class="plotPeople">` + people.String() + `</ul>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.g.perPerson")) + `</h2><ul class="plotPeople">` + people.String() + `</ul>`)
 	}
 	sb.WriteString(stage.String())
 	if b.House {
-		sb.WriteString(`<p>De zaal verzorgt de drummicrofoons.</p>`)
+		sb.WriteString(`<p>` + e(t.T("pub.g.houseDrums")) + `</p>`)
 	}
 	if len(b.Inputs) > 0 {
-		sb.WriteString(`<h2>Inputlijst</h2><table class="channels"><thead><tr><th>Kanaal</th><th>Bron</th><th>Wie</th><th>Mic / DI</th><th>Statief</th><th>Opmerking</th></tr></thead><tbody>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.g.inputs")) + `</h2><table class="channels"><thead><tr><th>` + e(t.T("pub.g.channel")) + `</th><th>` + e(t.T("pub.g.source")) + `</th><th>` + e(t.T("pub.g.who")) + `</th><th>` + e(t.T("pub.g.mic")) + `</th><th>` + e(t.T("pub.g.stand")) + `</th><th>` + e(t.T("pub.g.remark")) + `</th></tr></thead><tbody>`)
 		for _, in := range b.Inputs {
 			class, ch := "", ""
 			if in.Ch > 0 {
@@ -489,7 +498,7 @@ func plotSection(b plotBody) string {
 		sb.WriteString(`</tbody></table>`)
 	}
 	if b.Note != "" {
-		sb.WriteString(`<h2>Voor de techniek</h2><p class="note">` + e(b.Note) + `</p>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.g.forTech")) + `</h2><p class="note">` + e(b.Note) + `</p>`)
 	}
 	return sb.String()
 }
