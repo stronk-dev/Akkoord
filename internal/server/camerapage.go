@@ -65,11 +65,10 @@ func (s *server) cameraPage(w http.ResponseWriter, r *http.Request, tok string) 
 	if err != nil {
 		return false
 	}
-	header := r.Header.Get("Accept-Language")
-	if header == "" {
-		header = "nl"
-	}
-	lang := invite.Negotiate("", header)
+	// Dutch unless the browser names a language we have: a chat app's
+	// preview crawler sends none or "*", and the band is Dutch-speaking
+	// by default.
+	lang := cameraLang(r.Header.Get("Accept-Language"))
 	labels := cameraLabels()[lang]
 	text, _ := json.Marshal(labels)
 	l := noticeNL
@@ -219,3 +218,24 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}dt{c
 <section id="state" hidden></section>
 <p role="status" class="sub" style="padding:0 16px"></p>
 </main></body></html>`))
+
+// cameraLang picks the page's language from the Accept-Language header.
+func cameraLang(header string) string {
+	lang := invite.Negotiate("", header)
+	if lang == "en" && !acceptsEnglish(header) {
+		return "nl"
+	}
+	return lang
+}
+
+// acceptsEnglish reports whether an Accept-Language header names English
+// itself, rather than English being Negotiate's fallback.
+func acceptsEnglish(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		tag, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if primary, _, _ := strings.Cut(strings.ToLower(tag), "-"); primary == "en" {
+			return true
+		}
+	}
+	return false
+}
