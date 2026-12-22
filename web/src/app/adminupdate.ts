@@ -76,14 +76,14 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
       render(r.j,open,open?'refresh':'');
       // While the helper fetches or switches, follow it without a tap.
       const h=r.j.helper;
-      if(r.j.request||h?.connected&&h.step!=='idle')again=window.setTimeout(()=>{if(box.isConnected)void load(!!box.querySelector('details[open]'))},4000);
+      if(r.j.request||h?.connected&&h.step!=='idle')again=setTimeout(()=>{if(box.isConnected)void load(!!box.querySelector('details[open]'))},4000);
     }
     else if(last?.helper?.connected&&(last.approved||last.helper.step!=='idle')){
       // The helper restarts Akkoord: no answer for a moment is expected.
       box.dataset.state='restarting';
       box.hidden=false;
       box.innerHTML=`<p role="status">${text('update.restarting',{tag:last.tag??''})}</p>`;
-      again=window.setTimeout(()=>{if(box.isConnected)void load(true)},3000);
+      again=setTimeout(()=>{if(box.isConnected)void load(true)},3000);
     }
     else {
       box.dataset.state='error';
@@ -170,7 +170,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
       if(r.ok){
         render(r.j,true,a==='approve'?'withdraw':a==='withdraw'?'approve':a==='retry'?'refresh':a==='request'?'cancel':a==='cancel'?'request':a);
         toast(t(a==='request'?'update.requestSaved':'update.saved'));
-        if(a==='request')again=window.setTimeout(()=>{if(box.isConnected)void load(true)},4000);
+        if(a==='request')again=setTimeout(()=>{if(box.isConnected)void load(true)},4000);
       }else if(r.status===409||r.status===404){
         await load(true);
         toast(t('update.stale'));
