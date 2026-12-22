@@ -596,7 +596,7 @@ const SLOT_IC: Record<SlotState['state'], string> = { optioneel:'open', speelt: 
  *  substitute fills it. Whoever may manage the event adjusts the line-up
  *  for that date only. */
 function slotStrip(day: string, part: Part, ev?: Ev) {
-  const c = cov(day, part), ask = ev && invalFor(ev, today()), edit = !!ev && mayManage(ev);
+  const c = cov(day, part), ask = ev && invalFor(ev, today()), edit = !!ev && mayManage(ev) && may('bezetting');
   const editBtn = edit ? `<button class="sm pllineup" data-a="lineup" data-id="${ev!.id}" data-tip="${esc(tr('firstday.lineTip', { kind:eventName(ev!.kind).toLowerCase() }))}">${icon('people')} ${tr('firstday.lineEdit')}</button>` : '';
   // Without any named part (nobody set an instrument) Wie kan er? says it all.
   if (!c.slots.length || (!c.slots.some(s => s.role) && !ev?.lineup_own)) return editBtn ? `<p class="plslotsf">${editBtn}</p>` : '';
@@ -636,7 +636,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
 /** Ik neem over: an open part I play (one of my roles), including a voice alongside an instrument. */
 function takeable(x: SlotState, slots: SlotState[]): boolean {
   const mine = plan.members.find(m => m.id === me());
-  if (!mine || !may('muziek') || x.member === me()) return false;
+  if (!mine || !may('bezetting') || x.member === me()) return false; // a coach takes no part (DESIGN §10.2 "Coach")
   if (!vocal(x.role) && slots.some(s => !vocal(s.role) && s.role && (s.by ?? s.member) === me())) return false;
   return (mine.all_roles ?? mine.roles).some(r => meets(x.role, r));
 }

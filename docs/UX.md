@@ -310,7 +310,7 @@ copyright* 1–3, *Andere bands* 2 (directory, a co-hosted jam).
 ### 5. Als muzikant zelf
 
 **Who.** Muzikant zonder band (R10), multi-band musician (R6),
-vertrekkend lid (R7), invaller looking for work (R5).
+vertrekkend lid (R7), invaller looking for work (R5), band coach (2.26).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -318,7 +318,7 @@ vertrekkend lid (R7), invaller looking for work (R5).
 | 2. Gevonden worden | The Muzikantkaart, the invallerlijst and the days you are free for dep work (E94), *Nummers die ik ken*, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart → *Gevonden worden* (the page's first tab); Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou; while a question waits, the Muzikantkaart has one line pointing there, never a second answer place |
 | 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Live, *Iets uitbrengen*, posts, videos and the public profile in Muzikantkaart → *Eigen werk* → *Mijn berichten* · `/muzikant/{slug}` |
-| 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
+| 5. Meerdere bands | One availability answer, clashes marked, switch band. A coach (DESIGN §10.2 *Coach*) sees every coached band in one tile: what is new and when next. | Vandaag (day ribbon, across bands; *Coaching*); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2); your own chart notes and private pen, also after an invaller's end date (E93). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames*, *Eigen aantekeningen* |
 
 A band invitation offers *Heb je al een Akkoord-account? Log in* before
@@ -334,7 +334,7 @@ Accounts koppelen* for both shared and separate bands.
 - **5.3 Gevraagd worden** · `nob-contact`, `nob-koffie`, `nob-replies`, `nob-asked`, `leider-ask-card`
 - **5.4 Eigen werk** · `nob-channel`, `nob-own-recordings`, `nob-live-uitgave`, `lid-own-recording`
 - **5.5 Meerdere bands** · `two-week`, `two-clash`, `two-answer`, `two-switch`, `two-roles`,
-  `two-busy-name`, `lid-agenda`, `lid-ics`
+  `two-busy-name`, `lid-agenda`, `lid-ics`, `coach-acht`
 - **5.6 Na een band** · `nob-takeaway`, `nob-farewell-recordings`, `oud-first`, `dep-notes`
 
 **Flows.** *Muzikant zonder band*, *Musician without a band publishes
@@ -1678,12 +1678,12 @@ holds *Statistiek*, the gallery and the Kroniek.
   the member list (U81): each row is one tap target with the face, name,
   roles, online state and the tier as a word ("→ invaller?" while a raise
   waits, an invaller's end date); the row opens the member's card, which
-  holds every action on that member: *Soort lid* (Lid / Invaller / Aanhang,
-  for lids), *Einddatum* for an invaller, *… vertrekt*, *Leerlijst maken*,
+  holds every action on that member: *Soort lid* (Lid / Invaller / Coach / Aanhang,
+  for lids; *Coach* is an invaller who reads and comments, DESIGN §10.2 *Coach*), *Einddatum* for an invaller, *… vertrekt*, *Leerlijst maken*,
   *In memoriam*, *Lid terugkoppelen* and *Uit de band halen*. Every lid gets
   the same card; nothing is hidden per person, the controls only moved off
   the row. Long press or right click gives the same actions as a menu, *Uitnodigen als* (Lid /
-  Invaller / Aanhang, each with one line of what it means) and
+  Invaller / Coach / Aanhang, each with one line of what it means) and
   *Uitnodigingslink* under *Uitnodigen en zoeken*, with *Actieve links*
   (revoke), *Iemand zoeken* and one line "Wie laat iemand toe: … · Wijzigen"
   to Instellingen → Toegang; remove (in the card, two taps, lids only). The tab shows the number
@@ -1793,8 +1793,8 @@ The model and its server rules are in DESIGN §10.2. In the app:
 - **Pills.** Invallers and aanhang carry a small pill (*Invaller*, *Aanhang*)
   in the gallery, the member card and Leden; a lid has none.
 - **Inviting.** Band → Leden → the first row *Uitnodigen* (U66; open while
-  the band has one member) → *Uitnodigen als*: Lid, Invaller or Aanhang
-  with a one-line explanation each, then *Voor wie?* (a name, optional) and
+  the band has one member) → *Uitnodigen als*: Lid, Invaller, Coach or Aanhang
+  with a one-line explanation each (a coach may get a last day, like an invaller), then *Voor wie?* (a name, optional) and
   *Link maken*. With a name the link is personal (DESIGN §6.1): single use,
   the person is in at once and the lids may refuse for 24 hours; without one
   it is a link for several people with the number check. The link's message
@@ -6106,7 +6106,8 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `takes` | Nieuw om te horen | aanhang | Is there anything new to hear? | Rustig | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
 | `wrapup` | Afronden | lid, invaller after a session | We just played: what came out? | Binnenkort for three days after a session | card, row | hide | 1 → each line | 3 | built (C16: a summary, no open count) |
-| `missed` | Gemist | lid, invaller | What changed since I was here? | Wacht op je (it only shows with news, J44) | card, list | **hide at zero** | 1 → the list in place | 5 | built |
+| `coach` | Coaching | a coach (DESIGN §10.2 *Coach*), in one or more bands | What did my bands do since I last looked, and when do I see them next? | Wacht op je while a band has news; Nu/Binnenkort by the nearest date | wide, card | hide without a coached band | **1** per band: its newest new take, else its catch-up, else its Vandaag | 2 | built (E97) |
+| `missed` | Gemist | lid, invaller (coached bands are in *Coaching*, not here) | What changed since I was here? | Wacht op je (it only shows with news, J44) | card, list | **hide at zero** | 1 → the list in place | 5 | built |
 | `money` | Geld | anyone with Wie betaalde wat | Do I owe anyone? | Wacht: a *Klopt dit?* check; Rustig: a balance | card, row | hide at zero balance and no checks | 1 → Ik → Wie betaalde wat | 5 | from Te doen + Ik tile |
 | `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
 | `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Releases | 7 | new (the counts are built, U29: `GET /api/band/numbers`) |

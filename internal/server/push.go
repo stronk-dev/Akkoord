@@ -174,8 +174,11 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 	case "approval":
 		tier := l.line("member")
-		if n.Tier == store.TierInvaller {
+		switch n.Tier {
+		case store.TierInvaller:
 			tier = l.line("sub")
+		case store.TierCoach: // an invaller as coach (DESIGN §10.2 "Coach")
+			tier = l.line("coach")
 		}
 		if n.OneLid {
 			a.Body = l.line("oneApproval", n.Subject)
@@ -199,6 +202,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			switch n.Tier {
 			case store.TierInvaller:
 				tier = l.line("sub")
+			case store.TierCoach:
+				tier = l.line("coach")
 			case store.TierAanhang:
 				tier = l.line("entourage")
 			}

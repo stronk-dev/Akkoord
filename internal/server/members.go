@@ -249,9 +249,11 @@ func (s *server) joinPing(r *http.Request, m store.Member) {
 func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	bands, _ := s.st.Bands(r.Context(), m.Account)
 	tier, _ := s.st.MemberTier(r.Context(), m)
+	tm := m
+	tm.Tier = tier
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands, "band_start": bandStartRoute(bands),
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
-		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
+		"may": memberMayList(tm)} // the rules of tierrules.go this member has: the client's may()
 	s.addCardInstruments(r, m.Account, out)
 	// live_off: no Frameworks tenant on this server, so the app asks no live
 	// endpoint (they answer 404 then) and shows no live controls.
@@ -261,6 +263,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	// A band of one or a duo (E95): the words follow the lids now; the kind
 	// (Solo of duo) presets the invite on Invaller.
 	out["band_kind"], out["band_lids"] = s.st.BandShape(r.Context(), m.Workspace.ID)
+	if isCoach(tm) {
+		out["coach"] = true // the coach label (DESIGN §10.2 "Coach"): an invaller who reads and comments
+	}
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
@@ -457,7 +462,7 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "date": true})
 		return
 	}
-	if req.Tier != store.TierInvaller {
+	if t, _ := store.SplitTier(req.Tier); t != store.TierInvaller { // a coach is an invaller too: the end of a term
 		end = store.InvallerEnd{}
 	}
 	if !s.growthOpen(w, r, m.Workspace.ID, false) {

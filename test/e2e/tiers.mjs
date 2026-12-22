@@ -242,6 +242,67 @@ try {
     await B.size(1440, 900); await A.size(1440, 900);
   }
 
+  // ---- a coach (E97, DESIGN §10.2 "Coach"): an invaller who reads and comments; no votes, money, roles or line-up ----
+  {
+    const C = await page();
+    await C.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
+    await A.send('Page.bringToFront');
+    await A.size(390, 844);
+    await A.go('/band/leden');
+    await A.until(`return !!document.querySelector('input[name=invTier][value=coach]')&&!!document.getElementById('invFor')`);
+    check(await A.ev(`return document.querySelector('input[name=invTier][value=coach]').closest('label')?.textContent.includes('Coach')`), 'coach: Uitnodigen als offers Coach');
+    await A.ev(`document.querySelector('input[name=invTier][value=coach]').click();document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+    await A.type('#invFor', 'Ruud');
+    await A.click('[data-b=inv]');
+    const clink = await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&m.textContent.includes('Voor Ruud')&&m.querySelector('a')?.getAttribute('href')`);
+    check(!!clink, 'coach: a personal coach link', await A.ev(`return document.getElementById('bMsg').textContent`));
+    await C.send('Page.bringToFront');
+    await C.size(390, 844);
+    await C.go(clink);
+    check(await C.until(`return document.getElementById('inbName')?.value==='Ruud'&&document.getElementById('inbT')?.textContent.includes('als coach')`), 'coach: the invite page says "als coach"', await C.ev(`return document.getElementById('inbT')?.textContent`));
+    await C.age16(); await C.click('#inbA .pri');
+    check(await C.until(`return document.getElementById('who')?.textContent.includes('Ruud')`, 9000), 'coach: Ruud is in at once');
+    const cme = (await call(C, 'GET', '/api/me')).j;
+    check(cme?.tier === 'invaller' && cme.coach === true && JSON.stringify(cme.may) === '["muziek"]', 'coach: an invaller with the coach label, may muziek only', cme && { tier: cme.tier, coach: cme.coach, may: cme.may });
+    for (const w of [390, 1440]) {
+      await C.size(w, w === 390 ? 844 : 900);
+      await C.go('/liedjes/' + song.id);
+      check(await C.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`), 'coach: reads the lyrics at ' + w);
+      await C.go('/setlijsten/' + sl.id);
+      check(await C.until(`return location.pathname.includes('/setlijsten/')&&document.body.innerText.includes('Zomertour')`), 'coach: reads the setlist at ' + w);
+      await C.go('/vandaag');
+      check(await C.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vToday.active .tkop')`), 'coach: Vandaag opens at ' + w);
+      await C.go('/band');
+      check(await C.until(`return document.getElementById('vBand')?.classList.contains('active')`) && await C.ev(`return !document.querySelector('#bTabs a[data-tab=pot]:not([hidden]),#bSecs a[data-tab=pot]')`), 'coach: Band has no Pot at ' + w,
+        await C.ev(`return [...document.querySelectorAll('#bTabs a,#bSecs a')].map(a=>a.dataset.tab).join(',')`));
+      await C.go('/band/pot');
+      check(await C.until(`return document.getElementById('bPotCoach')?.offsetWidth>0`), 'coach: an old Pot link explains a coach sees no money at ' + w);
+      await C.go('/ik/profiel');
+      check(await C.until(`return document.getElementById('prRolesCoach')?.offsetWidth>0&&!document.querySelector('#prRoles')`), 'coach: no role picker, one line why at ' + w);
+      await sleep(800);
+      const asks = await forbidden(C);
+      check(!asks.length, 'coach: the app asks for nothing a coach may not have at ' + w, asks);
+      if (process.env.E2E_SHOTS) await C.shot(`${process.env.E2E_SHOTS}/coach-${w}.png`);
+    }
+    const vote = await call(C, 'POST', `/api/convs/${alg.id}/vote`, { choice: 'ja' });
+    const pot = await call(C, 'GET', '/api/pot');
+    const roles = await call(C, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+    check(vote.status === 403 && pot.status === 403 && roles.status === 403 && vote.j?.coach === true, 'coach: the server refuses a vote, the pot and roles', [vote.status, pot.status, roles.status]);
+    // Anna sees the label in Leden and on the card.
+    const rid = cme.id;
+    await A.send('Page.bringToFront');
+    await A.go('/band/leden');
+    check(await A.until(`return document.querySelector('#bLeden [data-tier-of="${rid}"]')?.dataset.value==='coach'`), 'coach: Leden says Coach');
+    await A.ev(`document.querySelector('#bLeden [data-person="${rid}"]').click()`);
+    const cseg = await A.until(`const s=document.querySelector('#inspB [data-tier-seg="${rid}"]');return s&&s.getClientRects().length&&{fit:s.getBoundingClientRect().right<=innerWidth+1,value:s.dataset.value,n:s.querySelectorAll('[data-tier]').length}`);
+    check(cseg && cseg.fit && cseg.value === 'coach' && cseg.n === 4, 'coach: the card\'s Soort lid shows Coach and fits at 390', cseg);
+    await A.ev(`document.getElementById('inspX')?.click()`);
+    // Bas refuses him after all, so the four-eyes checks below start from an empty Net binnen.
+    const cj = ((await call(B, 'GET', '/api/personal-joins')).j ?? []).find(j => j.name === 'Ruud');
+    check(cj && (await call(B, 'POST', `/api/personal-joins/${cj.member}/refuse`)).status < 300 && await steady(async () => (await call(C, 'GET', '/api/me')).status) !== 200, 'coach: Toch weigeren works for a coach too');
+    await A.size(1440, 900);
+  }
+
   // ---- the setting: Band → Instellingen → Toegang → Nieuwe leden en invallers ----
   await A.send('Page.bringToFront');
   await A.size(1440, 900);
@@ -418,7 +479,7 @@ try {
   // Vera books the shared rehearsal room for her own rehearsal; the band name,
   // the band's calendar link and the room's rent and shares stay with the lids.
   const me = (await call(V, 'GET', '/api/me')).j;
-  check(JSON.stringify(me.may) === '["muziek","oefenruimte"]', 'rule: /api/me tells the invaller muziek and oefenruimte', me.may);
+  check(JSON.stringify(me.may) === '["muziek","stemmen","geld","bezetting","oefenruimte"]', 'rule: /api/me tells the invaller muziek, stemmen, geld, bezetting and oefenruimte', me.may);
   const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder', rent: 30000 })).j;
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h);
@@ -554,10 +615,10 @@ try {
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);
-  check(leden && leden.fit && leden.wide && leden.radios === 3, 'phone: Leden tier words fit', leden);
+  check(leden && leden.fit && leden.wide && leden.radios === 4, 'phone: Leden tier words fit', leden);
   await A.ev(`document.querySelector('#bLeden [data-person="${gid}"]').click()`);
   const seg = await A.until(`const s=document.querySelector('#inspB [data-tier-seg="${gid}"]');return s&&s.getClientRects().length&&{fit:s.getBoundingClientRect().right<=innerWidth+1,n:s.querySelectorAll('[data-tier]').length}`);
-  check(seg && seg.fit && seg.n === 3, 'phone: the card\'s tier chip fits', seg);
+  check(seg && seg.fit && seg.n === 4, 'phone: the card\'s tier chip fits', seg);
   await A.ev(`document.getElementById('inspX')?.click()`);
   check(await tierOf(V)==='aanhang' && await V.ev('return window.__net?.length>0'), 'phone: trace captured the downgraded session');
   check((await call(V, 'GET', `/api/songs/${song.id}`)).status===403, 'phone: demotion revokes API access to the previously opened song');

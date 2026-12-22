@@ -703,6 +703,28 @@ outside services, and outside contributors.
 - **Outside services** (was 2.22): YouTube and Spotify players, LRCLIB, MusicBrainz, Cover Art Archive, Deezer, iTunes Search, push services, an optional SMTP relay, the catalogue dataset hosts. Stakeholders under AGENTS rule 5: they receive only what it allows, through a fixed host list, only artist, title or id, players only signed in and on play, push payloads encrypted, licences on `/licenties`.
 - **Outside contributors** (was 2.21): developers, translators and testers work in the repository (CONTRIBUTING.md, AGENTS.md, the Unlicense), not in the app. Contributors are listed in Over Akkoord (`web/contributors.txt`).
 
+### 2.26 Band coach (adults)
+
+1. **Who.** Dirk, 41, guitarist, coaches eight adult bands of a popschool on two evenings a week.
+2. **Goals.** Before each slot know what the band works on and hear what it recorded; leave remarks the band can find again; stay out of the band's decisions and money.
+3. **Pain points.**
+   - Eight chat groups; recordings arrive as voice notes.
+   - He forgets which band played what last week.
+   - As an invaller he got the band's vote prompts, the pot and a player's practice nudges.
+4. **Current solutions outside Akkoord.** A chat group per band, a notebook, the school's timetable.
+5. **What Akkoord offers today.** Built (E97, band leader's decision C25, 22 Dec 2026).
+   - The *Coach* label on the invaller tier (DESIGN §10.2 *Coach*): songs with lyrics, setlists, the planner and the recordings shared with the band; comments in Overleg on songs, takes and sets. Server: `coachGate` (`internal/server/tierrules.go`).
+   - Vandaag → *Coaching*: every coached band in one tile, with what is new and its next date (UX §4af).
+   - An optional last day, as for an invaller: the end of a term.
+6. **How we can improve.** A note per band only for himself (E93's own notes) when that lands.
+7. **Entry points.** A lid's invite *als coach* in Band → Leden, personal or not, or a lid changes an invaller to *Coach*. Needs an account (16+); pupils under 16 get a *Lesbrief* (2.9).
+8. **Rights and limits.**
+   - Never votes, sees no money (the pot, gages; never a candidate in the band's costs) and changes no roles or line-up, his own included; no room booking.
+   - Otherwise an invaller: no band management.
+9. **Interactions.** Lids (invite, the end of a term), members (Overleg, take comments), pupils only through a lesbrief.
+10. **Exit.** As an invaller: the last day, a lid lowers or removes him, or the Vertrek. Account deletion ends all at once.
+11. **Open questions.** Whether a coach should only read songs and setlists rather than edit them (asked the band leader, E97).
+
 ---
 
 ## 3. Stakeholder interaction matrix

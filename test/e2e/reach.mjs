@@ -33,7 +33,8 @@
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
 // plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
 // through Jules's invite, waits for a second lid), Olaf (server admin in
-// no band: he left the demo band), and three people
+// no band: he left the demo band), Ruud (coach of the demo band and seven
+// popschool bands, where Ilse is lid), and three people
 // without an account: a visitor, an organiser with a request code and a
 // pupil with a Lesbrief link.
 //
@@ -1107,6 +1108,24 @@ async function fixture() {
       UPDATE scene_notices SET read_at=NULL WHERE kind='aanhang' AND workspace_id=${ws} AND account_id=${person};
       COMMIT;`);
   };
+  // A coach of eight bands (E97, DESIGN §10.2 "Coach"): Ruud coaches the demo
+  // band and seven bands of a popschool, where Ilse is lid. Each band invites
+  // him by a personal coach invite, so he is in at once, one account.
+  let coachBand = '';
+  if (!ONLY.length || ONLY.includes('coach-acht')) {
+    const links = [1, 2, 3, 4, 5, 6, 7].map(n => cli('invite', '-new-workspace', `Popschool ${n}`, '-base-url', BASE, '-data', DB));
+    const I = await person('Ilse', links[0]);
+    for (const l of links.slice(1)) await joinFixture(I, l, 'Ilse');
+    sql(`UPDATE accounts SET probation_off=unixepoch() WHERE probation_off IS NULL; UPDATE workspaces SET created_at=created_at-30*86400 WHERE name LIKE 'Popschool %'`);
+    const slugs = sql(`SELECT slug FROM workspaces WHERE name LIKE 'Popschool %' ORDER BY id`).split('\n');
+    const coachLink = async (p, prefix) => (await must(p, 'POST', `${prefix}/invites`, { tier: 'coach', for: 'Ruud' })).path;
+    const R = await person('Ruud', await coachLink(S, `/api/b/${sql('SELECT slug FROM workspaces WHERE id=1')}`));
+    for (const slug of slugs) await joinFixture(R, await coachLink(I, `/api/b/${slug}`), 'Ruud');
+    // Band five plans its next coaching evening.
+    coachBand = slugs[4];
+    await must(I, 'POST', `/api/b/${coachBand}/planner/events`, { day: day(2), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:00', place: 'Lokaal 3' });
+    await park('Ilse', 'Ruud');
+  }
   // Both widths publish a real demo. Remove just this upload and its
   // release afterwards to leave Femke's video and farewell folder intact.
   const cleanupDemo=async p=>{
@@ -1119,7 +1138,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone, personalInvite, crewLink };
+  return { prepareRelease, draftRelease, clearRelease, restoreTitle, cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, stageNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone, personalInvite, crewLink, coachBand };
 }
 
 // ---------------------------------------------------------------------------
@@ -1135,7 +1154,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', muzikantnieuw: 'Puck', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', muzikantnieuw: 'Puck', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling', wacht: 'Bo', beheerzonderband: 'Olaf', coach: 'Ruud' };
 
   if (EXPLORE) {
     const dump = {};
