@@ -115,18 +115,20 @@ const lum=([r,g,b])=>{const f=x=>{x/=255;return x<=0.03928?x/12.92:((x+0.055)/1.
 const over=(t,b)=>[0,1,2].map(i=>t[i]*t[3]+b[i]*(1-t[3])).concat(1);
 const dark=matchMedia('(prefers-color-scheme: dark)').matches&&getComputedStyle(document.documentElement).colorScheme.includes('dark');
 const canvasBg=dark?[18,18,18,1]:[255,255,255,1];
-// A gradient (a hatch, a fade) counts with every colour stop over its own
-// background colour, and the worst one decides; an image (url) is unknown.
+// A hatch (a repeating gradient that tiles the box) counts with every colour
+// stop over its own background colour, and the worst stop decides. A plain
+// gradient (a fade, a drawn rule), a sized single tile or an image stays
+// unknown: where it lies under the words is not known here.
 const split=(v,sep)=>{const out=[];let d=0,cur='';for(const ch of v){if(ch==='(')d++;if(ch===')')d--;if(d===0&&ch===sep){out.push(cur.trim());cur='';continue}cur+=ch}if(cur.trim())out.push(cur.trim());return out};
-const gstops=img=>{if(/url\(/.test(img))return null;const out=[];
-  for(const layer of split(img,',')){const m=layer.match(/^[a-z-]*gradient\((.*)\)$/s);if(!m)return null;
+const gstops=(img,q)=>{if(/url\(/.test(img)||/no-repeat/.test(q.backgroundRepeat))return null;const out=[];
+  for(const layer of split(img,',')){const m=layer.match(/^repeating-[a-z-]*gradient\((.*)\)$/s);if(!m)return null;
     for(const arg of split(m[1],','))for(const tok of split(arg,' '))if(CSS.supports('color',tok))out.push(rgba(tok))}
   return out.length?out:null};
 OUT.contrast=[];OUT.contrastChecked=0;
 for(const e of els){if(e.closest('[disabled],[aria-disabled=true],.sr-only,[aria-hidden=true]'))continue;
   const s=getComputedStyle(e);let fg0=rgba(s.color);let op=1;let layers=[];let unknown=false;
   for(let a=e;a;a=a.parentElement){const q=getComputedStyle(a);op*=+q.opacity;
-    const b=rgba(q.backgroundColor);const img=q.backgroundImage&&q.backgroundImage!=='none'?gstops(q.backgroundImage):[];
+    const b=rgba(q.backgroundColor);const img=q.backgroundImage&&q.backgroundImage!=='none'?gstops(q.backgroundImage,q):[];
     if(img===null){unknown=true;break}
     if(img.length)layers.push({b,stops:img});else if(b[3]>0)layers.push({b});
     if(b[3]>=0.99)break}
