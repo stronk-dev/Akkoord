@@ -135,6 +135,13 @@ try {
   const dateProblems = dateShare ? shareLineProblems(dateLine, { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }) : ['no Delen on the date'];
   check(!dateProblems.length, 'a date shares one line with the day, time, place and a deep link', dateProblems);
   check(/Kom je\?|Kun je\?/.test(dateLine) && !leaks(dateLine, [...LYRIC, 'Geheimpje', 'Lars']).length, 'the date line asks Kom je? and carries no notes or lyrics', dateLine);
+  // The date page with Delen at both widths, as evidence for the queue.
+  const SHOT = process.env.E2E_SHOTS;
+  if (SHOT) {
+    mkdirSync(SHOT, { recursive: true });
+    await A.shot(join(SHOT, 'e11-date-390.png'));
+    await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-date-1440.png')); await A.size(390, 844);
+  }
   // E11: what the group chat does with that line, end to end.
   const dateURL = (dateLine.match(/https?:\/\/\S+/) || [])[0] || BASE + '/afspraak/0';
   const datePath = new URL(dateURL).pathname + new URL(dateURL).search;
@@ -158,6 +165,7 @@ try {
   await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
   await A.ev(`window.__shared.length=0`);
   const plShare = await A.until(`const b=document.querySelector('.plev[data-ev="${reh.id}"] [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  if (SHOT) { await A.shot(join(SHOT, 'e11-planner-390.png')); await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-planner-1440.png')); await A.size(390, 844) }
   check(plShare && !shareLineProblems(shareLine(plShare), { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }).length, 'the day sheet shares the same date line', plShare);
   // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
   const viaSheet = async (path, label) => {
