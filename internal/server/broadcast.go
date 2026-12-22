@@ -15,11 +15,8 @@ import (
 func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	s.publicLiveRoutes(mux, limits)
 	s.liveChatRoutes(mux)
-	s.liveReplayRoutes(mux)
-	s.kijkRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
-	mux.Handle("PUT /api/live/events/{id}/moderators", s.auth(s.saveLiveModerators))
 	mux.Handle("POST /api/live/streams", s.auth(s.createBroadcast))
 	mux.Handle("GET /api/live/streams", s.auth(s.listBroadcasts))
 	mux.Handle("GET /api/live/streams/{id}", s.auth(s.getBroadcast))
@@ -71,13 +68,6 @@ type broadcastOptions struct {
 	CoHosts  []coHostChoice `json:"cohosts,omitempty"`
 	CoHost   int64          `json:"cohost,omitempty"`
 	IsCoHost bool           `json:"is_cohost,omitempty"`
-	// Watch: the night's or card's one watch link (P0-32), once Live is on.
-	Watch string `json:"watch,omitempty"`
-	// Kijk: how many kijklinks of the night work now (E79); present when
-	// this person may make them (Live on, not Openbaar).
-	Kijk *int `json:"kijk,omitempty"`
-	// Moderators picked before the show (only in the reply for one event).
-	Moderators []store.ModeratorCandidate `json:"moderators,omitempty"`
 }
 
 func liveRank(a string) int { return map[string]int{"band": 1, "aanhang": 2, "hub": 3, "public": 4}[a] }
@@ -290,21 +280,6 @@ func (s *server) liveOptions(w http.ResponseWriter, r *http.Request) {
 			o.IsCoHost = true
 		}
 	}
-	if id != 0 && o.Settings.Enabled && o.Settings.Audience != "public" && o.Event.State != "geschrapt" {
-		n := s.st.KijkCount(r.Context(), id, 0)
-		o.Kijk = &n
-	}
-	if id != 0 && o.Settings.Enabled {
-		o.Watch = s.nightWatchPath(r.Context(), id)
-	} else if id == 0 {
-		o.Watch = s.cardWatchPath(r.Context(), member(r).Account)
-	}
-	if id != 0 {
-		if o.Moderators, err = s.st.EventModeratorCandidates(r.Context(), o.Event, member(r).Account); err != nil {
-			serverErr(w, err)
-			return
-		}
-	}
 	if id == 0 {
 		choices, err := s.st.BroadcastChoices(r.Context(), member(r).Account)
 		if err != nil {
@@ -393,42 +368,6 @@ func (s *server) saveLiveOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Rev++
 	writeJSON(w, 200, v)
-}
-
-// Moderators picked before the show are kept apart from the settings: a
-// change to them never stops a running stream and applies to its chat at
-// once. Whoever may edit the night's Live settings may pick them.
-func (s *server) saveLiveModerators(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		Members []int64 `json:"members"`
-	}
-	if !readJSON(w, r, &in) {
-		return
-	}
-	c, ok := s.broadcastReady(w, r)
-	if !ok {
-		return
-	}
-	m := member(r)
-	o, err := s.broadcastOptions(r.Context(), c, m.Account, id)
-	if err != nil || id <= 0 {
-		writeErr(w, 404, "not found")
-		return
-	}
-	if err = s.st.SetEventModerators(r.Context(), o.Event, m.Account, in.Members); err != nil {
-		storeErr(w, err)
-		return
-	}
-	list, err := s.st.EventModeratorCandidates(r.Context(), o.Event, m.Account)
-	if err != nil {
-		serverErr(w, err)
-		return
-	}
-	writeJSON(w, 200, map[string]any{"moderators": list})
 }
 
 func (s *server) visibleLiveNotice(ctx context.Context, id, acct int64) bool {
@@ -568,25 +507,7 @@ func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
 		v.Replay = "none"
 	}
 	b := store.LiveStream{LiveSettings: v, Streamer: acct, Event: in.Event, Workspace: o.Event.Band, Band: in.Band, Rights: in.Rights, Notice: in.Notice, Trial: in.Trial, Encoder: in.Encoder, ExpectDevice: in.Device && !in.Encoder && !in.Trial && in.Event != 0 && v.Record}
-	key, ok := s.openBroadcast(w, r, c, o, &b, in.Preview)
-	if !ok {
-		return
-	}
-	out := map[string]any{"id": b.ID, "state": b.State, "endpoint": c.Endpoint, "record": b.Record, "chat": b.Chat, "audience": b.Audience, "trial": b.Trial}
-	if key != "" {
-		out["key"] = key
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 201, out)
-}
-
-// openBroadcast checks b against o, reserves it and prepares its publisher.
-// It answers the error itself; the caller holds s.fw.broadcast. The key is
-// returned once, for the device that asked (a camera link's included).
-func (s *server) openBroadcast(w http.ResponseWriter, r *http.Request, c store.FWConfig, o broadcastOptions, b *store.LiveStream, preview bool) (string, bool) {
-	ctx := r.Context()
-	var err error
-	if err = o.check(*b); err != nil {
+	if err = o.check(b); err != nil {
 		switch err {
 		case store.ErrFWLimit:
 			writeErr(w, 507, "frameworks_gb")
@@ -595,24 +516,24 @@ func (s *server) openBroadcast(w http.ResponseWriter, r *http.Request, c store.F
 		default:
 			writeErr(w, 403, "audience, event or plan")
 		}
-		return "", false
+		return
 	}
 	if !s.admitActivity(w, r, "recording") {
-		return "", false
+		return
 	}
 	defer s.admissions.Add(-1)
-	if err = s.st.ReserveBroadcast(ctx, b); err != nil {
+	if err = s.st.ReserveBroadcast(ctx, &b); err != nil {
 		if err == store.ErrAlreadyLive {
 			writeErr(w, 409, "already live")
-			return "", false
+			return
 		}
 		serverErr(w, err)
-		return "", false
+		return
 	}
 	api, k, err := s.broadcastClient(ctx, c)
 	var key string
 	if err == nil {
-		key, err = s.preparePublisher(ctx, c, api, k, b, preview)
+		key, err = s.preparePublisher(ctx, c, api, k, &b, in.Preview)
 	}
 	if err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
@@ -626,13 +547,18 @@ func (s *server) openBroadcast(w http.ResponseWriter, r *http.Request, c store.F
 		}
 		if err == store.ErrStale || err == store.ErrNotFound {
 			writeErr(w, 409, "changed")
-			return "", false
+			return
 		}
 		s.fwProblem(cleanup, c, err)
 		writeErr(w, 503, "Live lukt nu niet.")
-		return "", false
+		return
 	}
-	return key, true
+	out := map[string]any{"id": b.ID, "state": b.State, "endpoint": c.Endpoint, "record": b.Record, "chat": b.Chat, "audience": b.Audience, "trial": b.Trial}
+	if key != "" {
+		out["key"] = key
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 201, out)
 }
 
 func (s *server) broadcastClient(ctx context.Context, c store.FWConfig) (*fw.Client, fwSecret, error) {
@@ -729,7 +655,7 @@ func (s *server) recheckBroadcast(ctx context.Context, c store.FWConfig, b store
 		return store.ErrStale
 	}
 	o, err := s.broadcastOptions(ctx, c, b.Streamer, b.Event)
-	if err != nil || o.check(b) != nil || b.Camera != 0 && !s.cameraStreamOK(ctx, b) {
+	if err != nil || o.check(b) != nil {
 		return store.ErrStale
 	}
 	return nil
@@ -756,13 +682,6 @@ func (s *server) startBroadcast(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	s.beginBroadcast(w, r, c, b)
-}
-
-// beginBroadcast takes a prepared encoder stream (preview, signal seen)
-// live. The caller holds s.fw.broadcast and checked who asks.
-func (s *server) beginBroadcast(w http.ResponseWriter, r *http.Request, c store.FWConfig, b store.LiveStream) {
-	ctx := r.Context()
 	if b.Record {
 		api, _, err := s.broadcastClient(ctx, c)
 		// Never save the encoder's pre-start material. A recording starts on
@@ -783,7 +702,7 @@ func (s *server) beginBroadcast(w http.ResponseWriter, r *http.Request, c store.
 		writeErr(w, 409, "changed")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": b.ID, "state": "starting", "reconnect": b.Record})
+	writeJSON(w, 200, map[string]any{"id": id, "state": "starting", "reconnect": b.Record})
 }
 
 // The browser already has a secured ingest. Only the publisher can
@@ -952,9 +871,6 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	v := broadcastView(b)
 	s.viewerStatus(ctx, b, acct, v)
-	if a := s.archiveView(ctx, b, acct); a != nil {
-		v["archive"] = a
-	}
 	v["now"] = time.Now().UnixMilli()
 	v["event"], v["audience"] = b.Event, b.Audience
 	if b.Event > 0 {
@@ -966,11 +882,6 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if card, err := s.st.Card(ctx, b.Streamer); err == nil && card.On {
 		v["title"], v["card"] = card.Name, card.ID
-	}
-	// A helper's camera (camera.go): the band's own viewers see whose
-	// camera it is and may send it a hint; nobody outside the band does.
-	if b.Camera != 0 && s.cameraHinter(ctx, c, b, acct) {
-		v["camera"], v["can_hint"] = s.cameraPerson(ctx, b), b.State == "live" || b.State == "interrupted"
 	}
 	if s.canClip(ctx, b, acct) && s.mayWatch(ctx, c, b, acct) {
 		moments, err := s.st.LiveMoments(ctx, id, acct)
@@ -1180,25 +1091,17 @@ func (s *server) resolvePublisher(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	s.publisherEdge(w, r, c, b, in.Key, in.Protocol)
-}
-
-// publisherEdge resolves a fresh ingest edge for the stream's key; the key
-// itself is never shown again. The caller holds s.fw.broadcast and checked
-// who asks.
-func (s *server) publisherEdge(w http.ResponseWriter, r *http.Request, c store.FWConfig, b store.LiveStream, given, protocol string) {
-	ctx := r.Context()
 	api, _, err := s.broadcastClient(ctx, c)
 	var key, edge string
 	if err == nil {
 		key, err = api.PublisherKey(ctx, b.Object.Remote)
 	}
 	if err == nil {
-		if key == "" || key != given {
+		if key == "" || key != in.Key {
 			writeErr(w, 404, "not found")
 			return
 		}
-		edge, err = api.Ingest(ctx, key, protocol)
+		edge, err = api.Ingest(ctx, key, in.Protocol)
 	}
 	if err != nil {
 		writeErr(w, 503, "Live lukt nu niet.")

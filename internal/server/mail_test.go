@@ -336,7 +336,7 @@ func TestMailVerify(t *testing.T) {
 		t.Fatalf("POST = %d %s", code, body)
 	}
 	want(t, bas.do("GET", "/api/mail", nil, &me), 200)
-	if !me.Verified || strings.Join(me.Kinds, ",") != "requests,events,datum" {
+	if !me.Verified || strings.Join(me.Kinds, ",") != "requests,events" {
 		t.Fatalf("verified: %+v", me)
 	}
 	// Single use.
@@ -656,36 +656,6 @@ func TestMailNoticeKinds(t *testing.T) {
 	want(t, bas.do("GET", "/api/mail", nil, &me), 200)
 	if len(me.Kinds) != 0 || me.DigestOn || !me.Verified {
 		t.Fatalf("after alles: %+v", me)
-	}
-}
-
-// Verrekenen by mail: Bas, who gets money from the gage, receives the
-// fixed line for a sent transfer in his language with a link to the band's
-// Pot; never the amount, a name or a note.
-func TestMailSettleNotice(t *testing.T) {
-	e, anna, bas, _ := noticeEnv(t)
-	ctx := context.Background()
-	base := len(e.box.all())
-	want(t, bas.do("PUT", "/api/mail/prefs", map[string]any{"kinds": []string{"wbw"}}, nil), 200)
-	setNoticeLanguage(t, bas, "en")
-	year := time.Now().Format("2006")
-	want(t, anna.do("POST", "/api/pot/entries", map[string]any{"kind": "inkomst", "category": "gage", "day": year + "-01-10", "amount": 12345, "holder": meID(anna),
-		"note": "Notitie GIRAF", "shares": potShares(meID(anna), meID(bas))}, nil), 201)
-	var p store.Pot
-	want(t, anna.do("GET", "/api/pot?year="+year, nil, &p), 200)
-	want(t, anna.do("POST", "/api/pot/verrekenen", map[string]any{"transfers": p.Money.Suggestion}, nil), 201)
-	e.later(t, time.Now().Add(time.Minute))
-	e.st.DB.Exec(`UPDATE scene_notices SET created_at = ?`, time.Now().Add(-19*time.Minute).UnixMilli())
-	e.m.round(ctx)
-	m := e.box.wait(t, base+1)[base]
-	all := m.msg.Subject + m.msg.Body + htmlOf(t, m)
-	if !strings.Contains(m.msg.Body, "De Wolven is settling up: a transfer with you is ready") || !strings.Contains(m.msg.Body, "https://akkoord.example/b/de-wolven/band/pot") {
-		t.Fatalf("settle mail: %s", m.msg.Body)
-	}
-	for _, marker := range []string{"€", "61,72", "61.72", "GIRAF", "Anna"} {
-		if strings.Contains(all, marker) {
-			t.Fatalf("%s in the mail: %s", marker, all)
-		}
 	}
 }
 

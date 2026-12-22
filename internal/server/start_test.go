@@ -15,7 +15,7 @@ type startView struct {
 	Context string
 	Summary struct{ Text, Kind string }
 	Bands   []struct{ Slug, Name, Tier string }
-	Roles   []startRole
+	Roles   []struct{ Role, Text, Href string }
 	Next    []store.MyEvent
 	Todo    []struct {
 		Kind, Group, Band, Title, Hint, Href string

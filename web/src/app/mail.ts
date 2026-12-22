@@ -20,7 +20,7 @@ export interface MailInfo {
 }
 
 /** The kinds mail starts with on a new address (migration 0093). */
-export const MAIL_DEFAULT = ['events', 'requests', 'datum'];
+export const MAIL_DEFAULT = ['events', 'requests'];
 
 let info: MailInfo | null = null;
 const listeners: Array<() => void> = [];

@@ -10,7 +10,6 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -156,7 +155,6 @@ type publicView struct {
 	Upcoming                                            []publicRel
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
-	Door                                                publicDoor // the place's name and the public overviews (publichouse.go)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -171,7 +169,6 @@ type publicPostLine struct{ Author, Date, Text, Href string }
 // publicMember: a member who ticked their own name (and maybe their photo).
 type publicMember struct {
 	Name, Roles, Initials, Photo string
-	Page                         string // the member's own public musician page (/muzikant/…), when it is on
 	Hue                          int
 }
 
@@ -227,15 +224,6 @@ func nlDate(day string) string {
 	return fmt.Sprintf("%s %d %s %d", nlDays[d.Weekday()], d.Day(), nlMonths[d.Month()-1], d.Year())
 }
 
-// nlShortDate: "di 22 dec", for a button that must stay on one line.
-func nlShortDate(day string) string {
-	d, err := time.Parse("2006-01-02", day)
-	if err != nil {
-		return day
-	}
-	return fmt.Sprintf("%s %d %s", nlDays[d.Weekday()], d.Day(), nlMon[d.Month()-1])
-}
-
 func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	ws, p, ok := s.publicBand(w, r)
 	if !ok {
@@ -263,10 +251,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			if row.Date != "" {
 				row.Date = nlDate(row.Date)
 			}
-			// One button per night: its watch link shows the newest replay.
-			if !slices.ContainsFunc(v.Replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
-				v.Replays = append(v.Replays, row)
-			}
+			v.Replays = append(v.Replays, row)
 		} else {
 			v.Streams = append(v.Streams, row)
 		}
@@ -337,7 +322,6 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	for _, n := range names {
 		pm := publicMember{Name: n.Name, Roles: strings.Join(n.Roles, ", "), Initials: bandInitials(n.Name), Hue: int(math.Round(math.Mod(float64(n.Member)*137.508, 360)))} // the app's avatar colour (avatar.ts)
-		pm.Page = s.musicianPagePath(ctx, s.st.MemberAccount(ctx, n.Member))
 		if n.Photo > 0 {
 			pm.Photo = fmt.Sprintf("/p/%s/member/%d/photo?v=%d", p.Public.Slug, n.Member, n.Photo)
 		}
@@ -361,10 +345,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
 	v.Agenda = s.publicAgendaOn(r)
-	v.Door = s.publicDoor(r, "")
-	// An organiser can ask for an evening through a mediator (/avond) only
-	// while the server has one; otherwise Vraag het de band is the door (E59).
-	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
+	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
 	}

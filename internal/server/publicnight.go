@@ -149,8 +149,7 @@ func (s *server) publicNight(r *http.Request) (store.PublicNight, bool) {
 type nightStream struct{ Href, Label string }
 
 type publicNightView struct {
-	Lang, Locale, Title, Desc, URL, Image        string
-	Fonts                                        template.CSS // the self-hosted fonts, content-hashed (as the app)
+	Lang, Locale, Title, Desc, URL, Image, Fonts string
 	Kind, KindKey, Host, Slug, When, Place, Text string
 	Weekday, DayNum, Month                       string
 	Cancelled, Past, Play, SignedIn              bool
@@ -158,7 +157,6 @@ type publicNightView struct {
 	Streams                                      []nightStream
 	T                                            map[string]string
 	ID                                           int64
-	Door                                         publicDoor // the place's name and Luisteren (publichouse.go)
 }
 
 func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
@@ -173,13 +171,13 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 	n, ok := s.publicNight(r)
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
-		nightGoneTmpl.Execute(w, map[string]any{"Lang": t.lang, "Fonts": s.fontFaces(), "Line": t.get("gone"), "More": t.get("more"), "Title": t.get("agenda")})
+		nightGoneTmpl.Execute(w, map[string]any{"Lang": t.lang, "Fonts": template.CSS(s.fontFaces()), "Line": t.get("gone"), "More": t.get("more"), "Title": t.get("agenda")})
 		return
 	}
 	acct, _ := s.publicViewer(r)
 	base := s.baseURL(r)
 	id := strconv.FormatInt(n.ID, 10)
-	v := publicNightView{Lang: t.lang, Locale: nightLocales[t.lang], Fonts: s.fontFaces(), ID: n.ID,
+	v := publicNightView{Lang: t.lang, Locale: nightLocales[t.lang], Fonts: string(s.fontFaces()), ID: n.ID,
 		Kind: t.get("kind." + n.Kind), KindKey: n.Kind, Host: n.BandName, Slug: n.Slug, When: t.when(n.PublicEvent),
 		Text: n.Blurb, Cancelled: n.Cancelled, Past: n.Past && !n.Cancelled, Play: n.Play(), SignedIn: acct > 0}
 	v.T = map[string]string{}
@@ -187,8 +185,6 @@ func (s *server) nightPage(w http.ResponseWriter, r *http.Request) {
 		"signup", "ics", "more", "address", "privacy", "hostDecides", "rulesLine"} {
 		v.T[k] = t.get(k)
 	}
-	v.Door = s.publicDoor(r, "agenda") // the header links the agenda already
-	v.Door.AgendaLabel, v.Door.ListenLabel = t.get("agenda"), t.get("listen")
 	_, region := shownRegion(n.Region)
 	switch {
 	case n.City != "" && region != "":
@@ -480,8 +476,6 @@ h1 a:hover{text-decoration:underline;text-decoration-color:var(--acc)}
 .small{color:var(--mut);font-size:14px}
 footer.wrap{display:flex;gap:12px;align-items:center;color:var(--mut);font-size:14px;padding-bottom:36px}
 footer img{width:32px;height:32px;flex:none}
-footer .door{display:inline-flex;flex-wrap:wrap;gap:4px 14px}
-footer .house{font-weight:700;color:var(--ink)}
 @media(max-width:600px){
 .wrap{padding:0 14px}
 .night{grid-template-columns:56px minmax(0,1fr);gap:12px;padding:16px}
@@ -511,6 +505,6 @@ h1{font-size:24px}
 </section>{{end}}
 <p><a href="/uitagenda" id="more">{{.T.more}}</a></p>
 </main>
-<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>{{.T.address}} <span class="door">{{template "door" .Door}}<a href="/privacy">{{.T.privacy}}</a></span></span></footer>
+<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>{{.T.address}} <a href="/privacy">{{.T.privacy}}</a></span></footer>
 </body></html>
-` + doorTmpl))
+`))
