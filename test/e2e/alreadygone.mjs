@@ -43,8 +43,7 @@ try {
 
   // ---- a setlist ----
   await A.go(`/setlijsten/${sl.id}`);
-  const more = await A.until(`return ['#vSets .objmore'].find(s=>document.querySelector(s)?.offsetWidth)`);
-  check(!!more, 'setlist: the page has its ⋯ menu');
+  check(await A.until(`return !!document.querySelector('#vSets .objmore')&&document.getElementById('vSets').textContent.includes('Oude set')`), 'setlist: the page with its ⋯ menu');
   check(await elsewhere(A, `/api/setlists/${sl.id}`) === 204, 'setlist: removed elsewhere first');
   await A.click('#vSets .objmore');
   await A.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(b=>b.textContent.trim().startsWith('Verwijderen'))`);
