@@ -266,16 +266,34 @@ function overlay(page: HTMLElement): SVGSVGElement {
   svg.setAttribute('viewBox', `0 0 ${page.offsetWidth} ${page.offsetHeight}`);
   return svg;
 }
-function drawPage(page: HTMLElement, id = songOf(page), noPrivate = false) {
+/**
+ * Who a surface or a print is for (E33). 'me': the layers shown on this device.
+ * A member id (printing for that bandmate): the band layer and their own layer
+ * (Mijn laag is theirs, and the band reads it), never the printing person's
+ * layer or anyone else's. A private layer (E85) plugs in here: it is for its
+ * owner's eyes only, so it never reaches a print for someone else.
+ */
+export type InkAudience = 'me' | number;
+const rootAudience = new WeakMap<HTMLElement, InkAudience>();
+/** Does layer l show on a surface for aud? */
+export function layerFor(l: Pick<Layer, 'layer'>, aud: InkAudience): boolean {
+  if (aud !== 'me') return l.layer === 0 || l.layer === aud;
+  return !prefs.hidden.includes(l.layer);
+}
+function audienceOf(page: HTMLElement): InkAudience {
+  for (const r of roots) if (r.contains(page)) return rootAudience.get(r) ?? 'me';
+  return 'me';
+}
+function drawPage(page: HTMLElement, id = songOf(page), aud = audienceOf(page)) {
   const svg = overlay(page), row = rowOf(page);
   let h = '';
   for (const l of id == null ? [] : ink(id).layers.values()) {
-    if (prefs.hidden.includes(l.layer) || (noPrivate && l.layer === PRIV)) continue;
+    if (!layerFor(l, aud)) continue;
     for (const st of l.strokes) { const a = anchorOn(page, st); if (a) h += strokeSvg(st, a, row, ` data-id="${esc(st.id)}" data-l="${l.layer}"`) }
   }
   const now = performance.now();
   for (const [gid, g] of ghosts) {
-    if (g.song !== id || songOf(page) !== id || (g.layer != null && prefs.hidden.includes(g.layer))) continue;
+    if (g.song !== id || songOf(page) !== id || (g.layer != null && !layerFor({ layer: g.layer }, aud)) || (g.layer == null && aud !== 'me')) continue;
     const a = anchorOn(page, g.st);
     if (!a) continue;
     const op = g.layer == null ? Math.max(0, 1 - (now - g.at) / FADE) : 1;
@@ -296,9 +314,9 @@ function redrawAll() {
   drawBar();
 }
 
-/** Call after (re)rendering pages into root. id: the band song shown, or null. */
-export function inkAttach(root: HTMLElement, id: number | null) {
-  roots.add(root); rootSong.set(root, id);
+/** Call after (re)rendering pages into root. id: the band song shown, or null. aud: who the surface is for (the paper preview for a bandmate: their member id). */
+export function inkAttach(root: HTMLElement, id: number | null, aud: InkAudience = 'me') {
+  roots.add(root); rootSong.set(root, id); rootAudience.set(root, aud);
   // A rerender of the other surface (the song page behind Podium) leaves the pen bar on the one in use.
   if (!activeRoot || activeRoot === root || !activeRoot.isConnected || !activeRoot.getClientRects().length) { activeRoot = root; songId = id }
   if (id != null && app.me && !ink(id).loaded) load(id);
@@ -308,27 +326,25 @@ export function inkAttach(root: HTMLElement, id: number | null) {
 }
 
 /** Print: draw ink into the print container if the user asked for it. */
-export function inkPrint(root: HTMLElement, id: number | null) {
+export function inkPrint(root: HTMLElement, id: number | null, aud: InkAudience = 'me') {
   if (!prefs.print || id == null || !songs.get(id)?.loaded) return;
-  drawPrinted(root, new Map([[id, pagesIn(root)]]));
+  drawPrinted(root, new Map([[id, pagesIn(root)]]), aud);
 }
 /** Meeprinten: the member's choice to print ink (Lagen in the pen bar, Papier, the set print dialog). */
 export const inkPrintOn = () => prefs.print;
 export function setInkPrint(v: boolean) { prefs.print = v; savePrefs(); drawBar() }
 /** Print a set (E32): each song's pages get that song's ink, the same layers as on its sheet.
  *  A song not opened on this device yet loads its ink first; one that fails prints without. */
-/** forOther: a print for someone else (E33) carries the band's ink only, never the printing
- *  person's private layer. */
-export async function inkPrintSongs(root: HTMLElement, pages: Map<number, HTMLElement[]>, opts: { forOther?: boolean } = {}) {
+export async function inkPrintSongs(root: HTMLElement, pages: Map<number, HTMLElement[]>, aud: InkAudience = 'me') {
   if (!prefs.print || !app.me || !pages.size) return;
   await Promise.all([...pages.keys()].map(id => ink(id).loaded ? null : load(id).catch(() => null)));
-  drawPrinted(root, new Map([...pages].filter(([id]) => ink(id).loaded)), opts.forOther);
+  drawPrinted(root, new Map([...pages].filter(([id]) => ink(id).loaded)), aud);
 }
-function drawPrinted(root: HTMLElement, pages: Map<number, HTMLElement[]>, forOther = false) {
+function drawPrinted(root: HTMLElement, pages: Map<number, HTMLElement[]>, aud: InkAudience) {
   // #print is display:none on screen: lay it out off-screen just to measure.
   const old = root.style.cssText;
   root.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
-  for (const [id, ps] of pages) for (const p of ps) drawPage(p, id, forOther); // pt-sized pages: offsets stay consistent within a page
+  for (const [id, ps] of pages) for (const p of ps) drawPage(p, id, aud); // pt-sized pages: offsets stay consistent within a page
   root.style.cssText = old;
 }
 
