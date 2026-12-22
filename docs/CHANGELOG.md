@@ -11,6 +11,10 @@ What bands see in the app is not listed here.
   `GET /api/songs` and `GET /api/songs/{id}` sync the band's statuses on read and carry `status_from`;
   `PATCH /api/songs/{id} {status: "auto"}` hands a status back. `GET /api/band/overzicht` carries
   `loop` (Muziek maken); the `loop` widget left `GET /api/me/start` (Vandaag).
+- Afronden is a quiet summary (C16): the date page and Vandaag list what came out of an evening (takes,
+  played, photos, agenda points open or carried, costs) without ticks or an open count; after a gig the
+  only action is Verrekenen. Vandaag keeps the latest evening for three days, a gig while its balance is
+  open. The personal `reviewedRehearsals` setting is no longer read. No migration or route change.
 
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser

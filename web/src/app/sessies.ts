@@ -16,7 +16,7 @@ import { isoLocal } from './quorum.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { avatarStack } from './avatar.ts';
 import { thumbSvg } from './thumbwave.ts';
-import { wrapItems, pending as isPending, type WrapItem } from './wrapup.ts';
+import { wrapSummary, wrapRecent, type WrapLine, type WrapOptions } from './wrapup.ts';
 import { settingsReady, pull } from './prefs.ts';
 
 const pending = uiTable(() => ({takes:uiText('uiAgenda.takesTeBeoordelen'), gespeeld:uiText('uiAgenda.gespeeldOntbreekt'), opnames:uiText('uiAgenda.opnameInBewerking'), notities:uiText('uiAgenda.openAgendapunten'), kosten:uiText('uiAgenda.openSaldo')}));
@@ -131,11 +131,10 @@ export function initSessies() {
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   };
-  let dismiss = settings.hiddenNight, reviews = settings.reviewedRehearsals;
+  let dismiss = settings.hiddenNight;
   on('settings',()=>{
-    if(dismiss===settings.hiddenNight && reviews===settings.reviewedRehearsals)return;
+    if(dismiss===settings.hiddenNight)return;
     dismiss=settings.hiddenNight;
-    reviews=settings.reviewedRehearsals;
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   });
@@ -257,13 +256,14 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   await draw();
 }
 
-export const reviewed = ():number[] => Array.isArray(settings.reviewedRehearsals) ? settings.reviewedRehearsals : [];
-export function eveningTasks(row:Row) {
-  return wrapItems(row,{reviewed:!!row.event && reviewed().includes(row.event),ledger:may('beheer')});
+/** The evening's Afronden lines (C16): the same on the date page and on Vandaag. */
+export function eveningSummary(row:Row, o:WrapOptions={}) {
+  return wrapSummary(row,{ledger:may('beheer'),...o});
 }
 
-// One reminder for the latest night. Keep it folded on first visit, with
-// the same text and status as on Erna. A refresh preserves the user's choice.
+// Vandaag keeps a quiet summary of the latest evening for three days (C16,
+// P0-24), and after a gig as long as its balance is open: what came out,
+// never a count of what is left. Hidden per account with Verbergen.
 let wrapSeq=0;
 export async function wrapUp(box:HTMLElement) {
   const who=owner(),seq=++wrapSeq;
@@ -273,29 +273,27 @@ export async function wrapUp(box:HTMLElement) {
   const [response]=await Promise.all([page(new URLSearchParams(),0,1),settingsReady()]);
   if(!active())return;
   const row=response.ok&&response.j.past[0];
-  const expanded=box.querySelector('details')?.open && row && box.dataset.key===row.key;
   box.setAttribute('aria-busy','false');
-  if(!row||row.state==='geschrapt'||settings.hiddenNight[who]===row.key){box.hidden=true;box.replaceChildren();return}
+  const hide=()=>{box.hidden=true;box.replaceChildren()};
+  if(!row||row.state==='geschrapt'||settings.hiddenNight[who]===row.key){hide();return}
+  const gig=row.kind==='optreden';
+  if(!wrapRecent(row.day,isoLocal(new Date()))&&!(gig&&row.costs_open)){hide();return}
   // A loose recording has no appointment, agenda, ledger or played log.
-  const items=eveningTasks(row).filter(i=>row.event || i.task==='takes' || i.task==='opnames');
-  const count=items.filter(isPending).length;
-  if(!count){box.hidden=true;box.replaceChildren();return}
+  const lines=eveningSummary(row).filter(l=>(row.event||l.task==='takes'||l.task==='opnames')&&!(l.settle&&!row.costs&&!row.pot_costs&&!row.fee));
+  if(!lines.length){hide();return}
   const dest=row.event ? afspraakPath(row.event,'erna')+'#afronden' : href(row);
-  const target=(i:WrapItem)=>i.task==='takes'||i.task==='opnames' ? path(row.key,'opnames') : dest;
+  const target=(l:WrapLine)=>l.task==='takes'||l.task==='opnames' ? path(row.key,'opnames') : dest;
   box.dataset.key=row.key;
   box.innerHTML=`<div class="jhead"><h3>${labelText('runband.wrap')}</h3>
       <button class="sm" data-dismiss title="${uiAttribute('uiAgenda.opAlJeApparatenVerbergen')}">${uiText('uiAgenda.verbergen')}</button></div>
     <a class="snLatest" href="${dest}">${esc(timing(row))} · ${esc(heading(row))}</a>
-    <details${expanded?' open':''}><summary>${count} ${count===1?'punt':'punten'} open</summary>
-      <div class="snTasks">${items.map(i=>`<a class="jdrow" data-task="${i.task}" href="${target(i)}">
-        ${icon(i.done?'check':i.optional?'plus':'right')}<span>${esc(i.text)}</span></a>`).join('')}</div>
-    </details>`;
+    <div class="snTasks">${lines.map(l=>`<a class="jdrow" data-task="${l.task}" href="${target(l)}"><span>${esc(l.text)}</span></a>`).join('')}</div>
+    ${gig&&row.costs_open&&row.event?`<div class="row"><a class="btn sm pri" data-settle href="${dest}">${uiText('wrap.settle')}</a></div>`:''}`;
   box.hidden=false;
   box.querySelector<HTMLButtonElement>('[data-dismiss]')!.onclick=()=>{
     if(!active())return;
     const previous=settings.hiddenNight[who];
-    box.hidden=true;
-    box.replaceChildren();
+    hide();
     setSetting('hiddenNight',{...settings.hiddenNight,[who]:row.key});
     void pull();
     undoToast(uiText('uiAgenda.dezeAvondIsVoorJou'),()=>{

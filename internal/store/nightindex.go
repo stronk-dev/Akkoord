@@ -47,7 +47,7 @@ type NightIndexRow struct {
 	Judge int `json:"judge,omitempty"`
 	Rated int `json:"rated,omitempty"`
 	// Open: what is left to wrap this night up, one definition for the
-	// session page's Afronden list and Vandaag (sessies.ts wrapItems):
+	// Geweest flags and the in-progress line of Afronden (sessies.ts):
 	// takes, gespeeld, opnames, notities, kosten. Photos are never open.
 	Open []string `json:"open"`
 	// The timeline's extras (nightExtras): who said "kan",

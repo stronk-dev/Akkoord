@@ -1,35 +1,40 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wrapItems, wrapOpen, type WrapRow } from './wrapup.ts';
+import { wrapSummary, wrapRecent, type WrapRow } from './wrapup.ts';
 
-const night = (o: Partial<WrapRow> = {}): WrapRow => ({ played: 0, photos: 0, videos: 0, costs: 0, costs_open: false, open: [], ...o });
+const night = (o: Partial<WrapRow> = {}): WrapRow => ({ played: 0, takes: 0, photos: 0, videos: 0, costs: 0, costs_open: false, open: [], ...o });
+const lines = (r: WrapRow, o = {}) => wrapSummary(r, o).map(l => [l.task, l.text]);
 
-test('a rehearsal without photos is wrapped up', () => {
-  const r = night({ kind: 'repetitie', played: 4 });
-  assert.deepEqual(wrapOpen(r,{reviewed:true}), []);
-  assert.deepEqual(wrapItems(r).map(i => i.text), ['Mijn werklijst bijwerken', 'Zaal en kosten · niets ingevoerd']);
-  assert.deepEqual(wrapOpen(r).map(i=>i.task),['werklijst']);
+// C16 (P0-24): Afronden is a quiet summary of what came out, never a checklist.
+test('a rehearsal says what came out, without ticks or a werklijst chore', () => {
+  const r = night({ kind: 'repetitie', takes: 12, played: 4, photos: 1, judge: 5, rated: 0, open: ['takes', 'notities'] });
+  assert.deepEqual(lines(r), [['takes', '12 takes'], ['gespeeld', 'Gespeeld · 4 liedjes'], ['media', '1 foto of video']]);
+  for (const l of wrapSummary(r)) assert.equal('done' in l || 'optional' in l, false);
+  assert.deepEqual(wrapSummary(night({ kind: 'repetitie' })), [], 'nothing came out: nothing to list, nothing to do');
 });
 
-test('a gig invites photos without keeping the night open', () => {
-  const r = night({ kind: 'optreden', played: 9 });
-  assert.deepEqual(wrapOpen(r), []);
-  assert.deepEqual(wrapItems({...r,judge:3,open:['takes','notities','opnames']},{ledger:true}).map(i=>i.task), ['gespeeld','gage','kosten','media']);
-  assert.equal(wrapItems({...r,fee:true},{ledger:true})[1].text,'Gage in de pot');
-  assert.equal(wrapItems({...r,fee:true}).some(i=>i.task==='gage'),false);
-  const media = wrapItems(r).find(i => i.task === 'media');
-  assert.equal(media?.optional, true);
-  assert.equal(media?.done, false);
-  assert.equal(wrapItems(night({ kind: 'optreden', photos: 2, videos: 1 })).find(i => i.task === 'media')?.text, 'Foto’s en video’s · 3');
+test('open agenda points are carried, not ticked', () => {
+  const r = night({ kind: 'repetitie', agenda_open: 2 });
+  assert.deepEqual(lines(r), [['notities', '2 agendapunten open']]);
+  assert.deepEqual(lines(r, { carried: 2, nextDay: 'di 24 dec' }), [['notities', '2 agendapunten mee naar di 24 dec']]);
+  assert.deepEqual(lines(night({ kind: 'repetitie', agenda_open: 0 }), { carried: 1, nextDay: 'di 24 dec' }), [['notities', '1 agendapunt mee naar di 24 dec']]);
 });
 
-test('one list: the open items, in order, are what Vandaag shows', () => {
-  const r = night({ kind: 'repetitie', judge: 5, rated: 2, costs: 1, costs_open: true, open: ['takes', 'gespeeld', 'opnames', 'notities', 'kosten'] });
-  assert.deepEqual(wrapOpen(r).map(i=>i.task),['takes','opnames','werklijst','notities','kosten']);
-  const rows=wrapItems({...r,agenda_open:2,pot_costs:1},{reviewed:true});
-  assert.equal(rows.find(i=>i.task==='notities')?.text,'Agenda · 2 open punten');
-  assert.equal(rows.find(i=>i.task==='kosten')?.text,'Zaal en kosten · open saldo · 1 post in de pot');
-  assert.equal(wrapItems(r)[0].text, 'Takes beoordeeld · 2 van 5');
-  const done = night({ judge: 3, rated: 3, costs: 2, played: 1 });
-  assert.deepEqual(wrapItems(done).map(i => [i.task, i.done]), [['takes', true], ['gespeeld', true], ['kosten', true]]);
+test('rehearsal costs show only when someone entered them', () => {
+  assert.deepEqual(lines(night({ kind: 'repetitie', costs: 1, costs_open: true, pot_costs: 1 })), [['kosten', 'Zaal en kosten · open saldo · 1 post in de pot']]);
+  assert.deepEqual(lines(night({ kind: 'repetitie', costs: 2 })), [['kosten', 'Zaal en kosten · verrekend']]);
+});
+
+test('after a gig the only action is to settle', () => {
+  const r = night({ kind: 'optreden', played: 9, takes: 3, photos: 2, videos: 1 });
+  assert.deepEqual(lines(r), [['takes', '3 takes'], ['gespeeld', 'Gespeeld · 9 liedjes'], ['media', '3 foto’s en video’s'], ['kosten', 'Gage en kosten · niets ingevoerd']]);
+  assert.deepEqual(wrapSummary(r).filter(l => l.settle).map(l => l.task), ['kosten']);
+  assert.equal(wrapSummary(night({ kind: 'optreden', fee: true, costs: 1, costs_open: true }), { ledger: true }).at(-1)?.text, 'Gage en kosten · gage in de pot · open saldo');
+  assert.deepEqual(lines(night({ kind: 'optreden' })), [['kosten', 'Gage en kosten · niets ingevoerd']]);
+});
+
+test('Vandaag keeps the summary for three days', () => {
+  assert.equal(wrapRecent('2026-12-19', '2026-12-22'), true);
+  assert.equal(wrapRecent('2026-12-18', '2026-12-22'), false);
+  assert.equal(wrapRecent('2026-12-22', '2026-12-22'), true);
 });
