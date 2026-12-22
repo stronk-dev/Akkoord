@@ -1,0 +1,166 @@
+// Browser test of a medley as one slot in a set (E88, segment C20: coverbands).
+// The regelaar makes three consecutive songs one medley at the desk (1440) and
+// on a phone (390): a row's controls offer "Medley met vorige"; the medley
+// gets one numbered line above its songs with how many songs and the sum of
+// their lengths, each song keeps its own key and capo, an optional name, the
+// medley moves whole and its songs move within it; taking out the first song
+// passes the medley on. The print shows one numbered slot with its songs
+// under it. On Podium the counter counts slots and says where in the medley
+// it is; with Bladeren the next song of a medley starts at once (no wait, no
+// "begint over 8 s"), the song after the medley waits as before. The gig
+// brief and the personal brief (signed out, 390) show one numbered slot.
+// usage: node test/e2e/setlists.mjs <base> <invite> (screenshots: E2E_SHOTS)
+import { page, check, finish, sleep } from './cdp.mjs';
+const [BASE, INV] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
+const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j}`;
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shot = async (p, name) => { if (SHOTS) { await sleep(250); await p.shot(`${SHOTS}/setlists-${name}.png`) } };
+const song = (title, key, tempo, dur) => `Title: ${title}\nArtist: Voorbeeld\nKey: ${key}\nTempo: ${tempo}\nDuur: ${dur}\n\n[Couplet]\n${key} ${key}\nla la la\n`;
+// The running order as read: per row [number, title, medley line?]. A medley line reads "M<n>:<text>".
+const ORDER = `return [...document.querySelectorAll('#lItems>li')].filter(li=>li.matches('[data-i],.lmed')).map(li=>li.classList.contains('lmed')?'M'+li.querySelector('.n').textContent+':'+li.querySelector('.mt b').textContent+' '+li.querySelector('.mt .mcount').textContent+' '+li.querySelector('.dur').textContent:(li.querySelector('.n').textContent||'-')+' '+(li.classList.contains('brk')?'Pauze':li.querySelector('.t b').textContent))`;
+const saved = (p, id) => p.ev(`const s=await (await fetch('/api/setlists/${id}')).json();return s.items.map(x=>(x.break?'P':String(x.song))+(x.join?'+':'')+(x.medley?'='+x.medley:''))`);
+const settle = p => p.until(`return document.getElementById('lState')?.textContent==='Opgeslagen voor de band.'||/^Opgeslagen/.test(document.getElementById('lState')?.textContent||'')`, 8000);
+const openRow = async (p, i) => {
+  await p.ev(`const li=document.querySelector('#lItems li[data-i="${i}"]');if(!li.classList.contains('open'))li.querySelector('.lsub,.n').click()`);
+  return p.until(`return !document.querySelector('#lItems li[data-i="${i}"] .led').hidden`);
+};
+
+try {
+  const A = await page(BASE);
+  await A.join(INV, 'Sanne');
+  await A.size(1440, 900);
+  const ids = {};
+  for (const [t, k, bpm, d] of [['Kade', 'G', 120, '3:00'], ['Zomerregen', 'A', 100, '3:20'], ['Lantaarn', 'D', 104, '2:40'], ['Nachtbus', 'E', 96, '4:00'], ['Slotlied', 'C', 110, '3:00']]) {
+    ids[t] = (await A.ev(req('POST', '/api/songs', { body: song(t, k, bpm, d) }))).j.id;
+  }
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café vrijdag', items: [{ song: ids.Kade }, { song: ids.Zomerregen, transpose: 2 }, { song: ids.Lantaarn, capo: 3 }, { song: ids.Nachtbus }, { break: true }, { song: ids.Slotlied }] }))).j;
+  check(set?.id, 'seed: a set of five songs and a break', set);
+
+  // ---------- 1440: make the medley from the row's controls ----------
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===6`);
+  check(await A.ev(`return !document.querySelector('#lItems li[data-i="0"] [data-a=join]')&&!document.querySelector('#lItems li[data-i="5"] [data-a=join]')`), '1440: the first song and a song after a break cannot run on');
+  await openRow(A, 2);
+  check(await A.ev(`const b=document.querySelector('#lItems li[data-i="2"] .led [data-a=join]');return !!b&&b.offsetWidth>0&&b.getAttribute('aria-pressed')==='false'&&/Medley met vorige/.test(b.textContent)`), '1440: a row offers Medley met vorige in its controls');
+  await A.click('#lItems li[data-i="2"] [data-a=join]');
+  await openRow(A, 3);
+  await A.click('#lItems li[data-i="3"] [data-a=join]');
+  await settle(A);
+  let order = await A.ev(ORDER);
+  check(JSON.stringify(order) === JSON.stringify(['1 Kade', 'M2:Medley 3 liedjes 10:00', '- Zomerregen', '- Lantaarn', '- Nachtbus', '- Pauze', '3 Slotlied']), '1440: one numbered medley line with the count and the summed length; its songs carry no number of their own', order);
+  check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([String(ids.Kade), String(ids.Zomerregen), ids.Lantaarn + '+', ids.Nachtbus + '+', 'P', String(ids.Slotlied)]), '1440: saved for the band as run-on marks', await saved(A, set.id));
+  check(await A.ev(`const k=i=>document.querySelector('#lItems li[data-i="'+i+'"] .key').textContent.replace(/\\s+/g,' ').trim();return k(1)==='A → B'&&k(2)==='D capo 3'&&k(3)==='E'`), '1440: each song in the medley keeps its own key and capo', await A.ev(`return [...document.querySelectorAll('#lItems li[data-i] .key')].map(x=>x.textContent)`));
+  check(await A.ev(`return document.querySelector('#lItems li[data-i="3"] [data-a=join]').getAttribute('aria-pressed')==='true'`), '1440: the toggle says it is on');
+  check(/^5 liedjes · ongeveer 16 min/.test(await A.text('#lMain .lhead>p')), '1440: the set still counts songs and minutes', await A.text('#lMain .lhead>p'));
+  await shot(A, 'medley-1440');
+
+  // A name, from the medley's line.
+  await A.click('#lItems li.lmed [data-a=medname]');
+  await A.until(`return !!document.querySelector('dialog.dlg[open] input')`);
+  await A.type('dialog.dlg[open] input', 'Hollandse medley');
+  await A.click('dialog.dlg[open] .pri');
+  await settle(A);
+  check(await A.until(`return document.querySelector('#lItems li.lmed .mt b').textContent==='Medley · Hollandse medley'`), '1440: the medley carries its name');
+  check((await saved(A, set.id))[1] === ids.Zomerregen + '=Hollandse medley', '1440: the name is saved on its first song', await saved(A, set.id));
+
+  // The medley moves whole; inside it its songs move.
+  await A.click('#lItems li.lmed [data-a=meddn]');
+  await settle(A);
+  order = await A.ev(ORDER);
+  check(order[1] === '- Pauze' && order[2].startsWith('M2:') && order[5] === '- Nachtbus', '1440: one place down moves the whole medley past the break', order);
+  await A.click('#lItems li.lmed [data-a=medup]');
+  await settle(A);
+  await openRow(A, 2);
+  await A.click('#lItems li[data-i="2"] .led [data-a=mvdn]');
+  await settle(A);
+  order = await A.ev(ORDER);
+  check(JSON.stringify(order.slice(1, 5)) === JSON.stringify(['M2:Medley · Hollandse medley 3 liedjes 10:00', '- Zomerregen', '- Nachtbus', '- Lantaarn']), '1440: inside the medley a song moves within it', order);
+  check(await A.ev(`return document.querySelector('#lItems li[data-i="3"] .led [data-a=mvdn]').disabled&&document.querySelector('#lItems li[data-i="1"] .led [data-a=mvup]')?.disabled!==false`), '1440: a song cannot leave the medley by its arrows');
+  check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([String(ids.Kade), ids.Zomerregen + '=Hollandse medley', ids.Nachtbus + '+', ids.Lantaarn + '+', 'P', String(ids.Slotlied)]), '1440: the medley keeps its shape and name when its songs move', await saved(A, set.id));
+  await A.click('#lItems li[data-i="3"] .led [data-a=mvup]');
+  await settle(A);
+
+  // ---------- print: one numbered slot with its songs under it ----------
+  await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
+  await A.click('#lMain [data-a=options]');
+  await A.click('#lMain [data-a=print]');
+  await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
+  await A.click('dialog.dlg[open] .pri');
+  check(await A.until(`return window.__printed===1`, 10000), 'print: the set prints');
+  const cover = await A.ev(`const c=document.querySelector('#print .ak-cover>ol');return c?[...c.children].map(li=>li.classList.contains('med')?li.querySelector('b').textContent+' ['+[...li.querySelectorAll(':scope>ol>li>b')].map(b=>b.textContent).join(', ')+']':li.querySelector('b')?.textContent??'Pauze'):null`);
+  check(JSON.stringify(cover) === JSON.stringify(['1. Kade', '2. Medley · Hollandse medley [Zomerregen, Lantaarn, Nachtbus]', 'Pauze', '3. Slotlied']), 'print: the running order shows the medley as one numbered slot', cover);
+
+  // ---------- Podium: slots on the counter; Bladeren runs on inside the medley ----------
+  await A.go('/setlijsten/' + set.id);
+  await A.click('#lMain [data-a=playall]');
+  await A.until(`return !document.getElementById('stage').hidden`);
+  check(await A.until(`return document.getElementById('stageQ').textContent==='1/4'`), 'Podium: the counter counts slots (a medley once, the break as before)', await A.text('#stageQ'));
+  await A.click('#stageSkip');
+  check(await A.until(`return document.getElementById('stageQ').textContent==='2/4 · medley 1/3'`), 'Podium: the medley says where in it we are', await A.text('#stageQ'));
+  await A.click('#stageSkip');
+  check(await A.until(`return document.getElementById('stageQ').textContent==='2/4 · medley 2/3'`), 'Podium: the next song of the medley is the same slot', await A.text('#stageQ'));
+  await A.ev(`document.getElementById('stageX').click()`);
+
+  // Short songs to let Bladeren reach the end: A runs into B (a medley), then C after the usual wait.
+  const short = {};
+  for (const t of ['Kort een', 'Kort twee', 'Kort drie']) short[t] = (await A.ev(req('POST', '/api/songs', { body: `Title: ${t}\nKey: G\nTempo: 120\nDuur: 0:04\n\n[Couplet]\nG D\nla la\n` }))).j.id;
+  const kort = (await A.ev(req('POST', '/api/setlists', { name: 'Kort', items: [{ song: short['Kort een'] }, { song: short['Kort twee'], join: true }, { song: short['Kort drie'] }] }))).j;
+  await A.go('/setlijsten/' + kort.id);
+  await A.ev(`window.__toasts=[];new MutationObserver(()=>{const t=document.getElementById('toast');if(!t.hidden&&t.textContent)window.__toasts.push([document.getElementById('stageQ').textContent,t.textContent])}).observe(document.getElementById('toast'),{childList:true,characterData:true,subtree:true,attributes:true})`);
+  await A.click('#lMain [data-a=playall]');
+  await A.until(`return !document.getElementById('stage').hidden`);
+  await A.click('#stagePlay');
+  check(await A.until(`return document.getElementById('stageQ').textContent==='1/2 · medley 2/2'`, 12000), 'Bladeren: the medley runs on to its next song', await A.text('#stageQ'));
+  const inMedley = await A.ev(`return window.__toasts.filter(t=>/begint over/.test(t[1]))`);
+  check(!inMedley.length, 'Bladeren: no wait and no "begint over" inside the medley', inMedley);
+  check(await A.until(`return window.__toasts.some(t=>/begint over/.test(t[1]))`, 12000), 'Bladeren: after the medley the next song waits as before', await A.ev(`return window.__toasts`));
+  check(await A.until(`return document.getElementById('stageQ').textContent==='2/2'`, 15000), 'Bladeren: then the slot after the medley', await A.text('#stageQ'));
+  await A.ev(`document.getElementById('stagePlay').click();document.getElementById('stageX').click()`);
+
+  // ---------- 390: read mode, tap a row, Medley met vorige ----------
+  const two = (await A.ev(req('POST', '/api/setlists', { name: 'Zaterdag', items: [{ song: ids.Slotlied }, { song: ids.Kade }, { song: ids.Lantaarn }] }))).j;
+  await A.size(390, 844);
+  await A.go('/setlijsten/' + two.id);
+  await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===3`);
+  check(await A.ev(`return !document.querySelector('.setl').classList.contains('arrange')`), '390: the set opens in read mode');
+  await openRow(A, 1);
+  check(await A.ev(`const b=document.querySelector('#lItems li[data-i="1"] [data-a=join]').getBoundingClientRect();return b.width>0&&b.height>=28&&b.right<=390`), '390: Medley met vorige is in the row\'s controls in read mode');
+  await A.click('#lItems li[data-i="1"] [data-a=join]');
+  await settle(A);
+  order = await A.ev(ORDER);
+  check(JSON.stringify(order) === JSON.stringify(['M1:Medley 2 liedjes 6:00', '- Slotlied', '- Kade', '2 Lantaarn']), '390: the medley line and its songs', order);
+  check(await A.ev(`const m=document.querySelector('#lItems li.lmed');return m.querySelector('.medact').offsetWidth===0&&document.querySelector('.setl').scrollWidth<=document.querySelector('.setl').clientWidth+1&&document.documentElement.scrollWidth<=390`), '390: read mode keeps the medley line to reading; nothing scrolls sideways');
+  await shot(A, 'medley-390');
+  // Taking out the first song passes the medley on: Kade then stands alone (a medley of one is a song).
+  await A.ev(`document.querySelector('.view.active .objhead .objmore').click()`);
+  await A.until(`return !!document.querySelector('.pop.sheet [role=menuitem]')`);
+  await A.ev(`[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(x=>/Volgorde aanpassen/.test(x.textContent)).click()`);
+  check(await A.until(`return document.querySelector('#lItems li.lmed .medact').offsetWidth>0`), '390: Volgorde aanpassen shows the medley\'s own name, move and undo');
+  await A.ev(`const li=document.querySelector('#lItems li[data-i="0"]');if(!li.classList.contains('open'))li.querySelector('.n').click()`);
+  await A.click('#lItems li[data-i="0"] [data-a=rm]');
+  await settle(A);
+  order = await A.ev(ORDER);
+  check(JSON.stringify(order) === JSON.stringify(['1 Kade', '2 Lantaarn']), '390: removing the first song of a two-song medley leaves single songs', order);
+  await A.size(1440, 900);
+
+  // ---------- the gig brief and the personal brief, signed out at 390 ----------
+  const DAY = ymd(new Date(Date.now() + 12 * 864e5));
+  const ev = (await A.ev(req('POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Café de Kade', setlist: set.id }))).j;
+  const crew = (await A.ev(req('POST', `/api/planner/events/${ev.id}/briefs`, { setlist: true }))).j;
+  const dep = (await A.ev(req('POST', `/api/planner/events/${ev.id}/briefs`, { person: { name: 'Vera', role: 'drums' } }))).j;
+  const O = await page(BASE);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: BASE + crew.path }); await sleep(800);
+  await O.until(`return document.readyState==='complete'&&!!document.querySelector('ol.set')`);
+  const crewSet = await O.ev(`return [...document.querySelectorAll('ol.set>li')].map(x=>x.textContent)`);
+  check(JSON.stringify(crewSet) === JSON.stringify(['Kade', 'Medley · Hollandse medley: Zomerregen → Lantaarn → Nachtbus', 'Slotlied']), 'brief: the gig brief shows the medley as one numbered slot', crewSet);
+  await O.send('Page.navigate', { url: BASE + dep.path }); await sleep(800);
+  await O.until(`return document.readyState==='complete'&&!!document.querySelector('ol.over')`);
+  const over = await O.ev(`return [...document.querySelectorAll('ol.over>li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim())`);
+  check(over.length === 3 && /^Medley · Hollandse medley: Zomerregen · B · 100 bpm → Lantaarn · D · 104 bpm → Nachtbus · E · 96 bpm$/.test(over[1]), 'brief: the personal brief lists the medley in one line with each song\'s key', over);
+  check(await O.ev(`return [...document.querySelectorAll('section.song h3')].map(h=>h.textContent.split('.')[0]).join()==='1,2,2,2,3'&&document.querySelectorAll('section.song .medley').length===3&&!/la la la/.test(document.body.textContent)&&document.documentElement.scrollWidth<=390`), 'brief: its songs share the slot number, say Medley n van 3, and carry no lyrics', await O.ev(`return [...document.querySelectorAll('section.song h3')].map(h=>h.textContent)`));
+  if (SHOTS) await O.shot(`${SHOTS}/setlists-brief-390.png`);
+} catch (e) {
+  check(false, 'setlists: ' + (e?.stack || e));
+}
+finish();

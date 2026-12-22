@@ -52,7 +52,7 @@ import { tapInputs, withText, type Used } from '../song/takeinputs.ts';
 import { writeBars, type BarInputs } from '../song/barlines.ts';
 
 /** song: the band song's id (for its reference take and tracks); the sounding key comes from the current sheet. */
-export interface Shown extends PlayKey { bpm?:number; key: string; body: string; editable: boolean; /** Meetikken may run (also while an Aanvullen proposal holds the text). */ tap?: boolean; rev?: number; version?: number; dirty?: boolean }
+export interface Shown extends PlayKey { bpm?:number; key: string; body: string; editable: boolean; /** Meetikken may run (also while an Aanvullen proposal holds the text). */ tap?: boolean; rev?: number; version?: number; dirty?: boolean; /** On stage, this song runs on from the one before it in a medley (E88): it never counts in. */ segue?: boolean }
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
@@ -186,9 +186,11 @@ async function play() {
     expand(); showSources(true); return;
   }
   audio(); // unlock audio inside the click
-  if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true, cue }); draw(); return }
+  // One count-in per medley (E88): a song that runs on from the one before it starts at once.
+  const counts = countOn && !shownSource()?.segue;
+  if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: counts, clicks: true, cue }); draw(); return }
   if (!media) return;
-  if (countOn) {
+  if (counts) {
     const pending = count = new AbortController();
     busy = true; draw(); await countInOnly(bpm, meter, pending.signal);
     if (pending.signal.aborted) return;
@@ -1847,7 +1849,7 @@ export function stageCarry(say: (why: 'missing' | 'late') => void): number {
   if (!stageCarrying() || !hooks.shown()) return -1;
   clearTimeout(carryGrace); carryGrace = 0;
   if (playing() || busy) return -1;
-  if (carryReady()) { void play(); return countOn ? barLen(bpm, meter) : 0 }
+  if (carryReady()) { void play(); return countOn && !shownSource()?.segue ? barLen(bpm, meter) : 0 }
   // A manual clock or the click alone plays nothing here; no source at all says so too.
   if (mode === 'metro' || (mode === 'media' && media && !media.synced) || (!pendingStart && !mediaId)) { say('missing'); return -1 }
   // Still loading: it may join within the grace (its count-in, then it leads
