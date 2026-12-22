@@ -1,6 +1,6 @@
 import { t as uiText, uiTable } from './i18n.ts';
 import { esc, type ApiRes } from './core.ts';
-import { journeys, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
+import { basis, journeys, MANUAL_ADVANCED, PROXY_TEST, type Basics, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 import { netCheck, netCheckStyle } from './netcheckview.ts';
@@ -58,17 +58,58 @@ export function attentionHtml(o:Attention) {
 }
 const STATE:Record<SetupState,string>=uiTable(() => ({aan:uiText('common.on'),deels:uiText('journeyAdmin.partial'),uit:uiText('firstday.off'),onbekend:uiText('uiBeheer.onbekend')}));
 const NEED:Record<string,string>=uiTable(() => ({sleutel:uiText('journeyAdmin.sleutel'),schijfruimte:uiText('journeyAdmin.schijfruimte'),machine:uiText('journeyAdmin.machine'),instelling:uiText('journeyAdmin.instelling'),serverprogramma:uiText('journeyAdmin.serverprogramma'),netwerk:uiText('journeyAdmin.netwerk')}));
-function setup(list:HTMLElement, all:Journey[], open?:boolean) {
-  const done=all.filter(j=>j.state==='aan').length;
-  list.innerHTML=`<details${(open??done<all.length)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small">· ${done} ${uiText('uiBeheer.van')} ${all.length} ${uiText('uiBeheer.aan')}</span></h3></summary>
-    <p class="small">${uiText('uiBeheer.perOnderdeelWatAanStaat')}</p>
-    <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
-      <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
+const external=(to:string)=>/^https?:/.test(to)&&!to.startsWith(location.origin+'/');
+const go=(to:string,label:string,attrs='')=>`<a class="btn sm" data-setup-action${attrs} href="${esc(to)}"${external(to)?' target="_blank" rel="noopener noreferrer"':''}>${esc(label)} ${icon('right')}</a>`;
+function card(j:Journey, required:boolean) {
+  // Uitbreidingen are optional: Uit is a plain fact, only Deels (set up but
+  // something it needs is missing) asks for attention. Basis gives every
+  // missing item its own step, so they can be done in any order.
+  const warn = required ? j.state!=='aan' : j.state==='deels';
+  const step=(i:Journey['items'][number])=>!required?'':i.to===PROXY_TEST
+    ?`<button type="button" class="sm" data-setup-action data-proxy-test>${esc(i.action)}</button><p class="small" role="status" data-proxy-status hidden></p>`
+    :i.on?'':go(i.to,i.action,' data-item-action');
+  return `<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
+      <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${warn?' warn':''}">${STATE[j.state]}</span></div>
       <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
-        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?` <span class="small">· ${uiText('journeyAdmin.optional')}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
-      <a class="btn sm" data-setup-action href="${esc(j.action.to)}">${esc(j.action.label)} ${icon('right')}</a></article>`).join('')}</div></details>`;
+        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?` <span class="small">· ${uiText('journeyAdmin.optional')}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}${step(i)}</div></li>`).join('')}</ul>
+      ${required?'':go(j.action.to,j.action.label)}</article>`;
 }
-export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
+// Basis first; the card closes once every Basis item is on. Uitbreidingen
+// never keep it open: they are optional and say so.
+function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean) {
+  const done=base.items.filter(i=>i.on).length, green=base.state==='aan';
+  list.dataset.basis=base.state;
+  list.innerHTML=`<details${(open??!green)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small" data-basis-summary>· ${green?uiText('basis.summaryDone'):uiText('basis.summary',{on:done,all:base.items.length})}</span></h3></summary>
+    <p class="small">${uiText('basis.intro')}</p>
+    <div class="admsetup" data-basis>${card(base,true)}</div>
+    <h4 id="admExtH">${uiText('basis.extensions')}</h4>
+    <p class="small">${uiText('basis.extensionsIntro')} ${uiText('uiBeheer.perOnderdeelWatAanStaat')}</p>
+    <div class="admsetup" data-extensions aria-labelledby="admExtH">${all.map(j=>card(j,false)).join('')}</div>
+    <p class="small" data-advanced-line>${uiText('basis.advanced')} <a href="${MANUAL_ADVANCED}" target="_blank" rel="noopener noreferrer">${uiText('basis.advancedLink')}</a></p></details>`;
+}
+// The proxy test, run from this browser on the admin's tap: a short event
+// stream must arrive in two parts (a buffering proxy delivers both at the
+// end), then one upload chunk must pass. The server keeps the result.
+async function streamArrives():Promise<boolean> {
+  return new Promise(done=>{
+    const es=new EventSource('/api/admin/basics/stream');
+    let first=0, over=false;
+    const end=(ok:boolean)=>{if(over)return;over=true;clearTimeout(timer);es.close();done(ok)};
+    const timer=setTimeout(()=>end(false),10000);
+    es.addEventListener('first',()=>{first=performance.now()});
+    es.addEventListener('second',()=>end(first>0&&performance.now()-first>=1000));
+    es.onerror=()=>end(false);
+  });
+}
+export async function proxyTest(chunk:number):Promise<boolean> {
+  const stream=await streamArrives();
+  const send=(q:string,body?:BodyInit)=>fetch('/api/admin/basics/check?'+q,{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/octet-stream'},body}).catch(()=>null);
+  const r=await send('stream='+(stream?1:0),new Uint8Array(chunk));
+  if(r?.ok)return true;
+  // The proxy refused the chunk (413) or cut it off: say so with an empty body.
+  return !!(await send(`stream=${stream?1:0}&status=${r?.status||0}`))?.ok;
+}
+export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean};advanced?:{machines:boolean;video:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
   // The weekly question first, the one-off setup below it (UX §4j, Overzicht).
   el.innerHTML=`${attentionHtml(o)}
     <p class="small" id="admSummary" role="status">${uiText('uiBeheer.serverControleren')}</p>
@@ -78,9 +119,9 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     <section class="admcard" id="admNetCheck"><h4>${uiText('uiBeheer.verbindingTesten')}</h4>
       <p class="small">${uiText('uiBeheer.probeertEenKeerElkeVaste')}</p>
       <div data-netcheck-box></div></section>`;
-  const [health,info,storage,lookup,catalogue,mail,machines,frameworks]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
+  const [health,info,storage,lookup,catalogue,mail,machines,frameworks,basics]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
     adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail'),
-    adm<MachinesOverview>('GET','/api/admin/machines/overview'),adm<SetupFacts['frameworks']>('GET','/api/admin/frameworks')]);
+    adm<MachinesOverview>('GET','/api/admin/machines/overview'),adm<SetupFacts['frameworks']>('GET','/api/admin/frameworks'),adm<Basics>('GET','/api/admin/basics')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
   const notice = info.ok ? info.j.notice?.message || uiText('uiBeheer.geenMededelingActief') : uiText('uiBeheer.mededelingNietBeschikbaar');
@@ -93,19 +134,35 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     push:o.config.push, agenda:o.config.public_agenda, mail:mail.ok?mail.j:undefined, about:info.ok?info.j.about:undefined,
     health:health.ok?health.j:undefined, storage:storage.ok?storage.j:undefined,
     parts:{available:o.ceilings.parts,online:o.ceilings.parts_online}, origin:location.origin,
+    basics:basics.ok?basics.j:undefined, advanced:o.advanced, parts_ready:o.ceilings.parts,
   };
-  setup(list,journeys(facts));
+  const draw=(f:SetupFacts,open?:boolean)=>{
+    setup(list,basis(f),journeys(f),open);
+    const button=list.querySelector<HTMLButtonElement>('[data-proxy-test]');
+    if(button)button.onclick=async()=>{
+      const line=button.nextElementSibling as HTMLElement;
+      button.disabled=true;line.hidden=false;line.textContent=uiText('basis.testing');
+      const ok=await proxyTest(f.basics?.chunk||16<<20);
+      const fresh=await adm<Basics>('GET','/api/admin/basics');
+      if(!list.isConnected)return;
+      if(!ok||!fresh.ok){button.disabled=false;line.textContent=uiText('basis.testFailed');return}
+      facts.basics=fresh.j;
+      draw(facts,true);
+    };
+  };
+  draw(facts);
   // A finished test marks the journeys whose hosts in use are out of reach.
   netCheck(el.querySelector<HTMLElement>('#admNetCheck [data-netcheck-box]')!,adm,{done:results=>{
     if(!list.isConnected)return;
-    setup(list,journeys({...facts,net:results}),list.querySelector('details')?.open);
+    facts.net=results;
+    draw(facts,list.querySelector('details')?.open);
   }});
   if(!health.ok){summary.textContent=uiText('uiBeheer.serverstatusLadenLukteNiet');return}
   const h=health.j;
   // The same line as the top of Beheer → Machines.
   const m=machines.ok?summaryText(machines.j):null;
-  summary.innerHTML=`${esc(uiText('journeyAdmin.summary',{version:h.version,time:ago(h.uptime),state:h.ffmpeg?uiText('common.on'):uiText('firstday.off')}))}<br>
-    <span data-machines-line data-level="${m?.level||'warn'}">${link(uiText('uiBeheer.machines'),'machines',{focus:'admMachSummary'})} · ${esc(m?m.text:uiText('uiBeheer.machinesLadenLukteNiet'))}</span>`;
+  summary.innerHTML=`${esc(uiText('journeyAdmin.summary',{version:h.version,time:ago(h.uptime),state:h.ffmpeg?uiText('common.on'):uiText('firstday.off')}))}${o.advanced&&!o.advanced.machines&&!o.advanced.video?'':`<br>
+    <span data-machines-line data-level="${m?.level||'warn'}">${link(uiText('uiBeheer.machines'),'machines',{focus:'admMachSummary'})} · ${esc(m?m.text:uiText('uiBeheer.machinesLadenLukteNiet'))}</span>`}`;
 }
 export const dashboardStyle=netCheckStyle+`
 #admNetCheck{display:grid;gap:6px}
@@ -128,6 +185,11 @@ export const dashboardStyle=netCheckStyle+`
 #admSetup summary{cursor:pointer;padding:6px 0}
 #admSetup summary h3{display:inline;margin:0}
 #admSetup>details>p{margin:6px 0 10px}
+#admSetup>details>h4{margin:16px 0 0;font-size:15px}
+#admSetup [data-advanced-line]{margin-top:12px}
+#admSetup [data-basis] .admcard{border-width:2px}
+#admSetup [data-proxy-status]:empty{display:none}
+#admSetup li [data-setup-action]{margin-top:6px;display:inline-flex;align-items:center;gap:6px;min-height:40px;max-width:100%}
 .admsetup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
 .admsetup article{display:grid;gap:8px;align-content:start;min-width:0;overflow-wrap:anywhere}
 .admsetup h4{margin:0;font-size:15px}

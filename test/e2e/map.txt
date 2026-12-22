@@ -2101,3 +2101,11 @@ internal/store/answerlinks_test.go   NONE
 # ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
 internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
 internal/store/personal.go tiers bands invaller notify reach
+# Basis in Server inrichten (E18): address, HTTPS, proxy test, contact, backup; Machines and Video out of sight on one box.
+test/e2e/basis.mjs                SELF
+web/src/app/serversetup.ts        basis frameworksadmin adminnoband
+web/src/app/admindashboard.ts     basis frameworksadmin
+web/src/app/beheer.ts             basis
+internal/server/basics.go         basis admin
+internal/store/basics.go          basis
+internal/server/admin.go          basis machines frameworksadmin

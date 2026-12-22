@@ -223,6 +223,8 @@ const JOBS = {
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
   wideforms:      { est: 125, setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },
+  // Restarts its server behind a local reverse proxy (public address, backup stamp, trusted proxy).
+  basis:          { est: 25,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Wolven'), c.bin, c.db, c.addr] },
   adminnoband:    { est: 15,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
@@ -243,7 +245,8 @@ const JOBS = {
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
   // The platform audit's crawler (audit-crawl.mjs): long by design, so it runs only when named (--only auditcrawl) and passes at once otherwise.
   auditcrawl:     { est: 2, timeout: 5000, env: () => ({ AUDIT_SELECTED: process.argv.some((a, i) => process.argv[i - 1] === '--only' && a.split(',').includes('auditcrawl')) ? '1' : '' }), server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-fake-frameworks', '-fake-spotify', '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband'), c.newBand('Leegband'), c.newBand('Wegwerpband')] },
-  reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
+  // A machine listener, as an operator with machines has: without one Machines stays out of sight (E18).
+  reach:          { est: 240, timeout: 1500, server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -395,7 +398,7 @@ async function main() {
       const name = 'reach-' + (i + 1);
       shards.push(name);
       JOBS[name] = { ...JOBS.reach, script: 'reach',
-        server: batch.some(j => j.liveNow) ? [...JOBS.reach.server, '-fake-frameworks'] : JOBS.reach.server,
+        server: batch.some(j => j.liveNow) ? c => [...JOBS.reach.server(c), '-fake-frameworks'] : JOBS.reach.server,
         env: c => ({
         REACH_SHARD: name, REACH_ONLY: batch.map(j => j.id).join(','), REACH_SERVER: String(c.serverPid),
         REACH_OUT: process.env.REACH_OUT || process.env.E2E_SHOTS || join(LOGS, 'reach'),

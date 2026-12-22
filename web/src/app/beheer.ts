@@ -34,7 +34,7 @@ type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { live_hours?: number; frameworks_gb?: number; rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
-interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null; advanced?: { machines: boolean; video: boolean } }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
   /** Sent without an account through /melden: the reference and the notifier's contact (admins only, never the band). */
@@ -115,7 +115,7 @@ ${lifecycleCSS}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
 .admSelect{display:none}
-.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(11,minmax(0,1fr));gap:5px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(var(--tabs,11),minmax(0,1fr));gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .admpanel,#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
@@ -365,8 +365,10 @@ function updateNavigation() {
   for (const [k] of tabRoutes) {
     const label=adminTab(k);
     const n=count(ov,k);
-    root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
-    root.querySelector('option[value="'+k+'"]')!.textContent=label+(n?' ('+n+')':'');
+    const button=root.querySelector('#admTab-'+k), option=root.querySelector('option[value="'+k+'"]');
+    if (!button || !option) continue; // Machines, out of sight on one box
+    button.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
+    option.textContent=label+(n?' ('+n+')':'');
   }
 }
 
@@ -390,11 +392,16 @@ export async function showBeheer() {
     return;
   }
   ov = r.j;
+  // Machines stays out of sight on one box until the operator sets up the
+  // listener, a machine, S3 or a catalogue worker, or connects Frameworks
+  // (where video originals live is chosen there); a link still opens it.
+  const adv = ov.advanced;
+  const shown = tabRoutes.filter(([k]) => k !== 'machines' || !adv || adv.machines || adv.video || tab === 'machines');
   root.innerHTML = `<div class="admrow"><h2 id="admH" class="grow">${icon('key')} ${uiText('firstday.admin')}</h2>
     <span class="small">${uiText('uiBeheer.wijzigingenStaanInHetLogboek')}</span></div>
     <div role="alert" id="admIncident" hidden></div>
-    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${tabRoutes.map(([k])=>`<option value="${k}"${k===tab?' selected':''}>${adminTab(k)}</option>`).join('')}</select></label>
-    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}">${tabRoutes.map(([k])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${adminTab(k)}</button>`).join('')}</div>
+    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${shown.map(([k])=>`<option value="${k}"${k===tab?' selected':''}>${adminTab(k)}</option>`).join('')}</select></label>
+    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}" style="--tabs:${shown.length}">${shown.map(([k])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${adminTab(k)}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   $('vAdmin').scrollTop=0;
   updateNavigation();
