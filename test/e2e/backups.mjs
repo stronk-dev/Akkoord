@@ -270,18 +270,18 @@ try {
 
   // ---- Anna's recording, uploaded the way a member does (a Partijen job then waits, so after the summary check) ----
   await p.go('/opnames');
-  const rec = await p.ev(`const rate=8000,n=rate*6,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  const upl = await p.ev(`const rate=8000,n=rate*6,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
     tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
     v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
     for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
     let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Repetitie',day:'2026-12-12',part:'avond',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
     return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
-  check(rec?.id > 0, 'Anna uploads a recording', rec);
-  check(await p.until(`const r=await (await fetch('/api/recordings/${rec.id}')).json();return !!r.id&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 30000), 'its derived files are made');
-  const original = sql(`SELECT CASE WHEN local_token!='' THEN id||'.take-'||local_token||'.'||ext ELSE id||'.'||ext END FROM recordings WHERE id=${rec.id}`);
+  check(upl?.id > 0, 'Anna uploads a recording', upl);
+  check(await p.until(`const r=await (await fetch('/api/recordings/${upl.id}')).json();return !!r.id&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 30000), 'its derived files are made');
+  const original = sql(`SELECT CASE WHEN local_token!='' THEN id||'.take-'||local_token||'.'||ext ELSE id||'.'||ext END FROM recordings WHERE id=${upl.id}`);
   const originalSum = sum(readFileSync(join(data, 'recordings', original)));
-  const band = sql(`SELECT name FROM workspaces WHERE id=(SELECT workspace_id FROM recordings WHERE id=${rec.id})`);
+  const band = sql(`SELECT name FROM workspaces WHERE id=(SELECT workspace_id FROM recordings WHERE id=${upl.id})`);
 
   // ---- Server tab: last backup, Nu back-up maken, Hersteltest ----
   await p.go('/beheer?tab=server&focus=admBackup');
