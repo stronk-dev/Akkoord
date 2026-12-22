@@ -20,6 +20,22 @@ What bands see in the app is not listed here.
   band (`check.recordings`, reason `recordings_bad`). `akkoord admin backup
   restore -dir` also restores from a copy of a machine's `backups/` folder.
   The machine duty is now called *Back-ups*. No migration.
+- The recovery sheet: once a backup is set up, the Back-up card offers the
+  key files outside the database (`backup.key`, `provider.key`, storage
+  settings and keys, `media/.urlkey`) as one bundle, a printable A4 sheet
+  with `backup.key` as a recovery code and a text file with every key. The
+  admin types the sheet's check code back; only then does the backup count in
+  Basis, Overzicht (*Herstelblad nog niet bewaard*), the hand-over check and
+  stopping the server (after a day also an operator notice `backup_sheet`), and the server never serves that key's sheet again.
+  Migration 0202 (`backup_recovery`). Routes `GET` (fresh session, 410 once
+  confirmed) and `POST /api/admin/backups/recovery`; `GET /api/admin/backups`
+  gains `recovery` and `own`, `/api/admin/health` `backup.recovery`, `/api/admin`
+  `attention.no_sheet`. Every backup now carries `media/.urlkey`, so a restored
+  server keeps accepting signed media links (a backup made from now on is not
+  readable by an older binary). CLI `restore -dir` and `-from` take a recovery
+  file as `-key` and `restore -dir` the typed `-code`, and write `backup.key`
+  into the restore folder; new `akkoord admin backup recovery` and
+  `restore-keys`.
 - Backups to a folder on this server: the Back-up card in Beheer → Bewaken
   (and Basis's backup step) picks a folder on a second disk, USB disk or NAS
   share; every interval the server seals a database snapshot and every new or

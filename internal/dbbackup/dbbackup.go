@@ -3,7 +3,8 @@
 //
 // A backup is one file: a consistent snapshot of the SQLite database (taken
 // with VACUUM INTO) plus the key files that live outside the database
-// (provider.key, the recordings storage settings and keys), packed as a
+// (provider.key, the recordings storage settings and keys, the media link
+// key), packed as a
 // gzip-compressed tar with a manifest, and sealed with AES-256-GCM in 1 MiB
 // chunks under a key derived from backup.key and a random salt. The chunk
 // counter and a final-chunk flag are in each nonce, so a reordered, cut or
@@ -67,7 +68,7 @@ var (
 )
 
 // File is one key file to include, by its name inside the backup
-// (provider.key, storage/config.json, storage/keys/<id>.key).
+// (provider.key, storage/config.json, storage/keys/<id>.key, media/.urlkey).
 type File struct {
 	Name string
 	Path string
@@ -106,7 +107,9 @@ type ManifestFile struct {
 	SHA256 string `json:"sha256"`
 }
 
-var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key)$`)
+// media/.urlkey is the secret of the signed media links (E20): without it a
+// restored server would refuse every media link it handed out.
+var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
 
 // ---------- key ----------
 
