@@ -1038,11 +1038,15 @@ can still see a withdrawal notice, and the publisher can issue a new release
 from an available source.
 
 The public routes use the public pages' rate limiter and `html/template`.
-The release detail page adds one embedded, hash-authorized script to the
-usual policy (§6.6). It enhances native audio with a seekable waveform and
-lets eligible signed-in visitors follow via a same-origin request. Only
-those visitors receive a follow API path. The page varies by cookie.
-The public band page retains native controls and the frame has no script.
+The release detail page adds two embedded, hash-authorized scripts to the
+usual policy (§6.6). The first enhances native audio with a seekable
+waveform and lets eligible signed-in visitors follow via a same-origin
+request. Only those visitors receive a follow API path. The page varies by
+cookie. The second (`releaselisten.js`, E83) reports one real listen
+(*The owner's own numbers*) with a same-origin request and notes it in the
+browser's own storage. The public band page retains native controls; the
+frame carries only the listen report (its policy adds that hash and
+`connect-src 'self'`).
 The server renders the social preview from the chosen artwork and keeps
 a bounded memory cache by release and artwork version. Every request
 rechecks visibility. Changing artwork, withdrawing a release or hiding it
