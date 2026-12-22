@@ -74,6 +74,13 @@ try {
       await host.click(video);
       check(await visible(host,'dialog.mlb[open] [data-archive-action=clip]')&&await host.ev(`return document.querySelector('dialog.mlb[open] [download]')?.href.includes('/media/${source.id}/')`),w+' open the saved video with its clip action');
       await host.click('dialog.mlb[open] [data-m=lbclose]');
+      // T66: Uitbrengen on the stop screen starts the sheet with this stream as its source.
+      check(await visible(host,'.bc-after[open] [data-after=release]'),w+' the stop screen offers Uitbrengen');
+      await host.click('.bc-after[open] [data-after=release]');
+      check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`const d=document.querySelector('#relDlg');
+        return d.querySelector('[name=kind]').value==='live'&&d.querySelector('[name=title]').value==='Uitzending'&&!!d.querySelector('[data-source-preview]')`),w+' Uitbrengen opens the sheet with the stream as its source');
+      await host.click('#relDlg [data-rel=no]');
+      await host.until(`return !document.querySelector('#relDlg[open]')`);
     }
   }
   await host.click('.bc-after [data-after=night]');

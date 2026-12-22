@@ -1223,7 +1223,7 @@ export const JOURNEYS = c => {
     J('leider-release','leider','rare','desk','Release the take reviewed in Recordings',{
       ...releaseRoute,home:'Opnames → take → Uitbrengen',steps:[...songTakes(),takePage,tap('#rMain [data-release-take]'),confirmRelease]}),
     J('lid-release-live-take','lid','monthly','phone','Release an open performance take',{
-      ...releaseRoute,momentBudget:4,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
+      ...releaseRoute,momentBudget:2,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
     J('leider-release-concept','leider','rare','desk','Finish scheduling a shared draft',{
       ...releaseRoute,prep:c.draftRelease,home:'Scene → Iets uitbrengen → Verder met → Inplannen',steps:[...startRelease,tap('#releaseStart [data-resume]'),confirmRelease]}),
     J('leider-release-bewerken','leider','rare','desk','Correct the title from the release itself',{
