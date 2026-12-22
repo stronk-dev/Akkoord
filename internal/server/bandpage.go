@@ -107,6 +107,10 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 	if p.Public.On && p.Public.Slug != "" && refused == "" {
 		out["public_url"] = "/p/" + p.Public.Slug
 	}
+	// Volgen per e-mail: the band sees how many follow, never who (mailfollow.go).
+	if s.followOn(ctx) {
+		out["mail_follow"], out["mail_followers"] = true, s.st.MailFollowCount(ctx, ws)
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -3439,7 +3439,8 @@ server-side exception to AGENTS.md rule 5, like Web Push. Code:
 `internal/mail` (relay client, message builder, the HTML template, the
 `.eml` sink for test instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
 `internal/server/mail.go` and `mail_http.go`, `internal/store/mail.go`,
-`web/src/app/mail.ts` and `adminmail.ts`. Migration `0093_mail.sql`.
+`web/src/app/mail.ts` and `adminmail.ts`. Migration `0093_mail.sql`
+(follows: `0201_mail_follows.sql`).
 
 **Relay only.** Akkoord hands every message to one operator-configured
 SMTP relay: Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`) (host, security, port, user,
@@ -3503,6 +3504,42 @@ include places, notes, profile names, releases or message text in those lines.
 
 **Security mail.** Credential changes, address changes and a sign-in by
 e-mail also go to the confirmed address. Not a choice, no unsubscribe link.
+
+**Volgen per e-mail** (fans without an account, P0-21; `internal/server/mailfollow.go`,
+`internal/store/mailfollow.go`, migration `0201_mail_follows.sql`). A use the
+admin switches on in Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`) (*Volgen per e-mail*, off by
+default, after a test mail like the others). While it is on and a band's public
+page shows, `/p/{slug}` (a jump in the header and a box above *Dichter bij de
+band*) and each public release of that band carry a form with one address
+field, no script: `POST /p/{slug}/volgen[?r={release}]` (same origin, a
+honeypot, the public pages' rate limit) answers the same for every valid
+address (`?volgen=verstuurd#volgen`, back on the page it came from) and stores
+the address with its HMAC lookup and the visitor's language
+(Accept-Language). A confirm mail goes only when the address does not follow
+yet, at most once per 15 minutes per band and five a day per address; it names
+the band, says what comes and that nothing goes without the tap, and has no
+unsubscribe (nothing to stop yet). `/m/volg/{token}` (24 hours, single use)
+shows a button; the POST confirms. An unconfirmed row goes after a day.
+**What comes**: only public releases (the page's own list) and upcoming gigs
+marked public, and only what became public after the confirmation. The mail
+loop records each band's public items in the order it first sees them
+(`mail_follow_items`, while someone follows); a follower's mark starts at the
+newest one at confirmation. An item waits as long as a notice (15 minutes;
+the band may take a click back), then one mail per follower carries what is
+new and still public: the title or the day, time and public place, with links
+to the public page. Never a note, an address, a set, lyrics or a member name.
+A page switched off or hidden sends nothing. Every follow mail carries
+`List-Unsubscribe` and `List-Unsubscribe-Post` (RFC 8058) with
+`/m/volg-stop/{id36}.{mac}` (bound to the row and its address): GET asks, POST
+(a button or the mail program's one-click) deletes the row and with it the
+address; a second POST answers the same. Three refused deliveries in a row stop
+the mails. **The band** sees only a count in Band → Bandpagina (`/band/bandpagina`) (*Volgen per
+e-mail*, `GET /api/band/page` → `mail_follow`, `mail_followers`), never an
+address; the rows are not in any export. Mail off, the use off or
+`-public-pages=false`: no form and the route is a 404; the addresses stay until
+their owners unsubscribe or the band is deleted. The privacy page carries one
+line while it is on (`{{follow}}`). Nothing needs upkeep: the news is derived
+from what the band already makes public.
 
 **Recovery by e-mail** (band leader's answers, H16): signed out, Ik → Instellingen → Account (`/ik/instellingen#account`) → Account herstellen → *Via e-mail*. The request answers the same at
 once for every address (the mail goes in the background). A confirmed

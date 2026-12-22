@@ -12693,5 +12693,11 @@
   "copy.reference": "Referenz",
   "copy.ratingSize": "größer = besser bewertet",
   "copy.myOrigin": "{origin} von dir",
-  "copy.theirOrigin": "{origin} von {name}"
+  "copy.theirOrigin": "{origin} von {name}",
+  "uiBeheer.volgenPerEMail": "Per E-Mail folgen",
+  "uiBeheer.bezoekersZonderAccountVolgenEen": "Besucher ohne Konto folgen einer Band auf ihrer öffentlichen Seite: nur neue Veröffentlichungen und öffentliche Auftritte, erst nach Bestätigung der Adresse.",
+  "uiBand.volgenPerEMail": "Per E-Mail folgen",
+  "uiBand.volgersPerEMail_one": "{n} Person folgt euch per E-Mail.",
+  "uiBand.volgersPerEMail_other": "{n} Personen folgen euch per E-Mail.",
+  "uiBand.volgenPerEMailUitleg": "Besucher ohne Konto folgen euch von der öffentlichen Seite oder einer Veröffentlichung aus. Sie bekommen nur bei einer neuen Veröffentlichung oder einem neuen öffentlichen Auftritt eine E-Mail. Ihr seht, wie viele folgen, nie wer."
 }

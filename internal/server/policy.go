@@ -61,6 +61,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Ingelogd op*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 {{device}}
 {{email}}
+{{follow}}
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Meldingen zonder account** (/melden, over een openbare pagina of geheime luisterlink): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.

@@ -12693,5 +12693,11 @@
   "copy.reference": "referentie",
   "copy.ratingSize": "groter = beter beoordeeld",
   "copy.myOrigin": "{origin} van jou",
-  "copy.theirOrigin": "{origin} van {name}"
+  "copy.theirOrigin": "{origin} van {name}",
+  "uiBeheer.volgenPerEMail": "Volgen per e-mail",
+  "uiBeheer.bezoekersZonderAccountVolgenEen": "Bezoekers zonder account volgen een band op zijn openbare pagina: alleen nieuwe releases en openbare optredens, pas na bevestiging van het adres.",
+  "uiBand.volgenPerEMail": "Volgen per e-mail",
+  "uiBand.volgersPerEMail_one": "{n} persoon volgt jullie per e-mail.",
+  "uiBand.volgersPerEMail_other": "{n} mensen volgen jullie per e-mail.",
+  "uiBand.volgenPerEMailUitleg": "Bezoekers zonder account volgen jullie vanaf de openbare pagina of een release. Ze krijgen alleen mail bij een nieuwe release of een nieuw openbaar optreden. Jullie zien hoeveel mensen volgen, nooit wie."
 }

@@ -249,6 +249,7 @@ type pubReleaseView struct {
 	Credits                                                                                                   []store.ReleaseCredit
 	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Feed, Melden string
 	Updated, Indexable                                                                                        bool
+	Follow                                                                                                    *followBlock // Volgen per e-mail on a band's release (mailfollow.go)
 }
 
 func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) (pubReleaseView, error) {
@@ -331,6 +332,11 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	s.releasePlayer(w, r, c, &v, p.Public.Ask)
+	if c.x.Account == 0 {
+		if v.Follow = s.mailFollowBlock(r, v.Band, "/p/"+v.Slug+"/volgen?r="+strconv.FormatInt(c.x.ID, 10)); v.Follow != nil {
+			h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "form-action 'none'", "form-action 'self'", 1))
+		}
+	}
 	if err := pubReleaseTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -552,6 +558,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 {{if .Login}}<a id="follow" class="btn pri" href="{{.Login}}">Volg met je account</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="Volg {{.Band}}" data-follow-path="{{.FollowPath}}">{{if .Following}}Volgend{{else}}Volg {{.Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
 {{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">Vraag de band</a>{{end}}
 {{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
+{{with .Follow}}{{template "follow" .}}{{end}}
 </div></article>
 <footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </main><script>{{.Script}}</script></body></html>

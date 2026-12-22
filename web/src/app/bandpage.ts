@@ -1,5 +1,5 @@
 import { saveProblem } from './serverproblem.ts';
-import { locale, t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 // The band page (DESIGN §6.6), edited in the page itself: Band → Bandpagina
 // shows the page as visitors see it, block by block, with a pencil per block
@@ -37,7 +37,7 @@ interface Name { member: number; name: string; roles?: string[]; photo?: number 
 interface Doc {
   profile_rev: number; city: string;
   page: Page; gigs: Gig[]; takes: Take[]; names: Name[]; unshown: string[]; my_name: boolean; my_photo: boolean; has_avatar: boolean;
-  band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string;
+  band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string; mail_follow?: boolean; mail_followers?: number;
 }
 
 export const LINKS: [keyof Links, string, string][] = [
@@ -351,6 +351,15 @@ function askBlock(d: Doc) {
     <p class="bpnote">${uiText('uiBand.eenFormulierOpDeOpenbare')} <a href="/overleg">${uiText('uiBand.algemeen')}</a>${uiText('uiBand.erStaatGeenEMailadres')}</p></section>`;
 }
 
+/** Volgen per e-mail: how many follow the band by mail, never who (the server sends only a count). */
+function followBlock(d: Doc) {
+  if (!d.public_allowed || !d.page.public.on || !d.mail_follow) return '';
+  const n = d.mail_followers ?? 0;
+  return `<section class="bpblk wide" id="bpFollowBlk" aria-labelledby="bpFollowH">
+    <div class="bpbh"><h4 id="bpFollowH">${icon('bell')} ${uiText('uiBand.volgenPerEMail')}</h4></div>
+    <p class="bpnote"><b data-follow-count="${n}">${esc(tn('uiBand.volgersPerEMail', n, { n }))}</b> ${uiText('uiBand.volgenPerEMailUitleg')}</p></section>`;
+}
+
 function publicPane(d: Doc) {
   const p = d.page;
   if (!d.public_allowed) return `<div class="bpPublic"><p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? uiText('uiBand.julliePlanHeeftGeenOpenbare') : uiText('uiBand.openbareBandpaginaSStaanOp')}</p></div>`;
@@ -377,7 +386,7 @@ function draw(el: HTMLElement) {
       <button type="button" class="sm" data-profile-jump="bkForm" hidden>${uiText('bandset.available')}</button>
     </nav>` : ''}
     ${publicPane(d)}
-    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}</article></div>`;
+    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}${followBlock(d)}</article></div>`;
   if(view==='bands'&&app.me?.workspace.id){
     const live=document.createElement('section');
     live.hidden=true;live.id='bpLive';

@@ -6,6 +6,14 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Volgen per e-mail: someone without an account follows a band from its
+  public page or a public release by mail (double opt-in, only new public
+  releases and public gigs, RFC 8058 one-click unsubscribe that deletes the
+  address; the band sees a count). Admin use `fans` in Beheer → E-mail (off
+  by default). Routes `POST /p/{slug}/volgen`, `/m/volg/{token}`,
+  `/m/volg-stop/{token}`; `GET /api/band/page` carries `mail_follow` and
+  `mail_followers`; privacy template token `{{follow}}`. Migration
+  `0201_mail_follows.sql` (number provisional until integration).
 - Browser test `buiten` checks what a person receives outside the app: link
   previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
   lint), notice mails and their unsubscribe headers, brief and lesson links

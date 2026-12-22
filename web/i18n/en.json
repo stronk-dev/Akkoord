@@ -12693,5 +12693,11 @@
   "copy.reference": "reference",
   "copy.ratingSize": "larger = higher rating",
   "copy.myOrigin": "{origin} by you",
-  "copy.theirOrigin": "{origin} by {name}"
+  "copy.theirOrigin": "{origin} by {name}",
+  "uiBeheer.volgenPerEMail": "Follow by email",
+  "uiBeheer.bezoekersZonderAccountVolgenEen": "Visitors without an account follow a band on its public page: only new releases and public gigs, only after confirming the address.",
+  "uiBand.volgenPerEMail": "Follow by email",
+  "uiBand.volgersPerEMail_one": "{n} person follows you by email.",
+  "uiBand.volgersPerEMail_other": "{n} people follow you by email.",
+  "uiBand.volgenPerEMailUitleg": "Visitors without an account follow you from the public page or a release. They only get email about a new release or a new public gig. You see how many people follow, never who."
 }

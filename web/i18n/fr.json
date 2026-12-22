@@ -12763,5 +12763,12 @@
   "copy.reference": "référence",
   "copy.ratingSize": "plus grand = mieux noté",
   "copy.myOrigin": "{origin} de toi",
-  "copy.theirOrigin": "{origin} de {name}"
+  "copy.theirOrigin": "{origin} de {name}",
+  "uiBeheer.volgenPerEMail": "Suivre par e-mail",
+  "uiBeheer.bezoekersZonderAccountVolgenEen": "Les visiteurs sans compte suivent un groupe sur sa page publique : seulement les nouvelles sorties et les concerts publics, après confirmation de l’adresse.",
+  "uiBand.volgenPerEMail": "Suivre par e-mail",
+  "uiBand.volgersPerEMail_one": "{n} personne vous suit par e-mail.",
+  "uiBand.volgersPerEMail_other": "{n} personnes vous suivent par e-mail.",
+  "uiBand.volgersPerEMail_many": "{n} personnes vous suivent par e-mail.",
+  "uiBand.volgenPerEMailUitleg": "Les visiteurs sans compte vous suivent depuis la page publique ou une sortie. Ils ne reçoivent un e-mail que pour une nouvelle sortie ou un nouveau concert public. Vous voyez combien de personnes suivent, jamais qui."
 }
