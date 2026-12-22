@@ -206,7 +206,7 @@ function settingsList(): [string, Field[]][] {
       ['stageLight', t('set.stageLight'), [['auto', auto], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
       // The phone bar's third slot (SC16): only a lid and an invaller have Oefenen and the Scene to choose from.
-      ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['scene', t('rail.scene')], ['oefenen', t('rail.oefenen')]], t('set.bar3Hint')] as Field] : []),
+      ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['', auto], ['oefenen', t('rail.oefenen')], ['scene', t('rail.scene')]], t('set.bar3Hint')] as Field] : []),
     ]],
     // Pen (P58): what a stylus does on the sheet, and the honest line about what a web page cannot hear.
     [t('set.pen'), [
@@ -335,8 +335,9 @@ let SHEET_WORDS: string;
 localizeLabel(() => { SHEET_WORDS = uiText('uiIk.bladPodiumZoomScrollenTekstgrootte') });
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
-  const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen
-  const value = typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '';
+  const local = k in device, v = settings[k];
+  // The bar's slot (E51): Automatisch says what it is now.
+  const value = (typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '') + (k === 'bar3' && !v ? ` (${t('rail.' + bar3())})` : '');
   // The instrument: the one list grouped by family (J57), too long for a row of buttons.
   const control = k === 'instrument' ? instSelect({ name: 'instrument', as: 'id', value: String(v), other: false, label: label, cls: 'ikinst' })
     : typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
