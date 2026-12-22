@@ -143,21 +143,6 @@ try {
   check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('vink Back-ups aan')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`, 10000),
     'Server says backups are not set up and names the machine duty next to the folder', await p.ev(`return document.querySelector('${card}')?.textContent`));
 
-  // ---- Anna's recording, uploaded the way a member does ----
-  await p.go('/opnames');
-  const rec = await p.ev(`const rate=8000,n=rate*6,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
-    tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
-    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
-    for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
-    let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Repetitie',day:'2026-12-12',part:'avond',size:b.length,type:'audio/wav'})})).json();
-    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
-    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
-  check(rec?.id > 0, 'Anna uploads a recording', rec);
-  check(await p.until(`const r=await (await fetch('/api/recordings/${rec.id}')).json();return !!r.id&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 30000), 'its derived files are made');
-  const original = sql(`SELECT CASE WHEN local_token!='' THEN id||'.take-'||local_token||'.'||ext ELSE id||'.'||ext END FROM recordings WHERE id=${rec.id}`);
-  const originalSum = sum(readFileSync(join(data, 'recordings', original)));
-  const band = sql(`SELECT name FROM workspaces WHERE id=(SELECT workspace_id FROM recordings WHERE id=${rec.id})`);
-
   // ---- a machine with a store folder links and offers backups ----
   // The remote failure summary only retains the first FAIL line. execFileSync
   // puts the reason on a later line, and stdout may contain a join code.
@@ -190,9 +175,8 @@ try {
   check(await wait(() => +sql(`SELECT count(*) FROM db_backups`) >= 1, 120), 'the app shipped a backup by itself', log);
   const objects = () => readdirSync(join(pool, 'backups')).filter(f => f.startsWith('akb-') && f.endsWith('.object'));
   const files = () => readdirSync(join(pool, 'backups')).filter(f => f.startsWith('ako-') && f.endsWith('.object'));
-  check(await wait(() => +sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}'`) >= 3 && files().length >= 3, 120), 'the same scope as the folder: the recording and the media files went to kluis too',
+  check(await wait(() => +sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}'`) >= 2 && files().length >= 2, 120), 'the same scope as the folder: the recordings and media files went to kluis too',
     sql(`SELECT class||'/'||name FROM backup_files WHERE dest='${kid}'`));
-  check(sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}' AND class='recordings' AND name='${original}'`) === '1', 'Anna\'s original is in the machine backup');
   const first = objects()[0];
   const keyText = readFileSync(join(dirname(db), 'backup.key'), 'utf8').trim();
   check([...objects(), ...files()].every(f => { const raw = readFileSync(join(pool, 'backups', f)); return !raw.includes('SQLite format 3') && !raw.includes('Back-upband') && !raw.includes('Anna') && !raw.includes('e2e-take') && !raw.includes('e2e-photo') && !raw.includes('RIFF') && !raw.includes(keyText) }),
@@ -205,6 +189,21 @@ try {
     'the card and the summary: back-ups on kluis', await p.ev(`return document.getElementById('admMachSummary')?.textContent+' | '+document.querySelector('${box} [data-row="class:backups"]')?.textContent`));
   check(await p.ev(`const r=document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]');return !!r&&!r.querySelector('input')&&r.textContent.includes('Niet hier')&&r.querySelector('a[data-goto="${kid}"]')?.textContent==='Wijzigen bij kluis'`),
     'Deze server keeps no backups of its own, says why and links to kluis\'s row');
+
+  // ---- Anna's recording, uploaded the way a member does (a Partijen job then waits, so after the summary check) ----
+  await p.go('/opnames');
+  const rec = await p.ev(`const rate=8000,n=rate*6,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Repetitie',day:'2026-12-12',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+  check(rec?.id > 0, 'Anna uploads a recording', rec);
+  check(await p.until(`const r=await (await fetch('/api/recordings/${rec.id}')).json();return !!r.id&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 30000), 'its derived files are made');
+  const original = sql(`SELECT CASE WHEN local_token!='' THEN id||'.take-'||local_token||'.'||ext ELSE id||'.'||ext END FROM recordings WHERE id=${rec.id}`);
+  const originalSum = sum(readFileSync(join(data, 'recordings', original)));
+  const band = sql(`SELECT name FROM workspaces WHERE id=(SELECT workspace_id FROM recordings WHERE id=${rec.id})`);
 
   // ---- Server tab: last backup, Nu back-up maken, Hersteltest ----
   await p.go('/beheer?tab=server&focus=admBackup');
@@ -220,6 +219,7 @@ try {
   await p.click(`${card} [data-backup-run]`);
   check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Back-up gestart')`, 20000), 'Nu back-up maken: a toast', await p.ev(`return document.querySelector('#toast')?.textContent`));
   check(await wait(() => +sql(`SELECT count(*) FROM db_backups`) === before + 1, 80), 'one more backup recorded');
+  check(sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}' AND class='recordings' AND name='${original}'`) === '1', 'Anna\'s new original went to kluis with that run');
   const drill = async () => {
     await p.until(`return !!document.querySelector('${card} [data-backup-drill]')`, 20000);
     await p.click(`${card} [data-backup-drill]`);
