@@ -315,3 +315,22 @@ test('the manual anchors exist in SELFHOST', async () => {
   assert.ok(used.length >= 4, String(used));
   for (const a of used) assert.ok(anchors.has(a), a);
 });
+
+// E19: a backup to a folder on this server counts as the Basis backup; the
+// item leads to the Back-up card's folder form, and an unmounted disk turns it
+// red at once.
+test('Basis: the backup item leads to the folder and counts it', () => {
+  const none = {...green(), health: {ffmpeg: true, backup: {configured: false}}};
+  const off = basisItem(none, 'Back-up');
+  assert.equal(off.on, false);
+  assert.match(off.note!, /map op een tweede schijf, USB-schijf of NAS/);
+  assert.equal(off.to, '/beheer?tab=bewaken&focus=admBackup');
+  assert.equal(off.action, 'Back-up instellen');
+  assert.equal(basis(none).action.to, off.to, 'the one missing item is the card action');
+  const on = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb'}}}, 'Back-up');
+  assert.equal(on.on, true);
+  assert.match(on.note!, /\/mnt\/usb/);
+  const away = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb', stale: true, error: 'not_mounted'}}}, 'Back-up');
+  assert.equal(away.on, false);
+  assert.match(away.note!, /niet bereikbaar/);
+});

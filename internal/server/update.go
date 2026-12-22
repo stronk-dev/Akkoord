@@ -79,7 +79,7 @@ func (s *server) updateActivity() string {
 	}
 	if b := s.backups; b != nil {
 		b.mu.Lock()
-		running := b.running
+		running := b.running || b.folder.running || b.folder.checking
 		b.mu.Unlock()
 		if running {
 			return "work"

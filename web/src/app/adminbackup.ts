@@ -1,12 +1,23 @@
 import { t as uiText, uiTable } from './i18n.ts';
-// Beheer → Server → Laatste back-up, when a linked machine holds database
-// backups (backup.go): how old the last good backup is, its size, the
-// machine and its health, "Nu back-up maken", the restore drill, what is
-// kept and the backup key to keep a copy of.
-import { esc, toast, type ApiRes } from './core.ts';
+// Beheer → Bewaken → Status en back-ups, the Back-up card (backup.go,
+// backupfolder.go). First the backup to a folder on this server: without one,
+// a short form to pick it (a second disk, USB disk or NAS share mounted
+// here); with one, its state, the last good copy, what it holds, the space,
+// Hersteltest and the way back. Then, when a linked machine holds database
+// backups, that machine's part as before. Every state is drawn: none, the
+// first copy running with its progress, in order, too old, the disk not
+// mounted, full, a damaged file found.
+import { esc, modal, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 
 export interface BackupSnap { key:string; at:number; bytes:number; db_bytes:number; schema:number }
+export interface FolderStatus {
+  path:string; since:number; same_disk:boolean; ready:boolean; error?:string; running:boolean; checking:boolean;
+  progress?:{ done:number; total:number; bytes:number; total_bytes:number };
+  attempt:number; last:BackupSnap|null; good:number; stale:boolean; count:number; files:number; file_bytes:number; stored:number; free:number;
+  classes:string[];
+  check?:{ at:number; key:string; ok:boolean; files:number; bytes:number; bad?:string[]; error?:string; schema?:number };
+}
 export interface BackupStatus {
   configured:boolean; machine?:string; name?:string; connected:boolean; running:boolean;
   policy:{ interval_min:number; keep:number; daily:number; weekly:number; budget_mib:number };
@@ -14,38 +25,173 @@ export interface BackupStatus {
   attempt:number; error?:string; key_id?:string;
   drill?:{ at:number; key:string; ok:boolean; error?:string; schema?:number };
   snapshots:BackupSnap[];
+  folder?:FolderStatus; machines_on?:boolean;
 }
 
 type Adm=<T = any>(method:string, path:string, body?:unknown)=>Promise<ApiRes<T>>;
+type Fmt={ size:(n:number)=>string; day:(t?:number)=>string; ago:(s:number)=>string };
 
 const reasons:Record<string,string>=uiTable(() => ({
   no_machine:uiText('uiBeheer.geenMachineHeeftDeTaak'), offline:uiText('uiBeheer.deMachineIsNietVerbonden'),
   busy:uiText('uiBeheer.erLooptAlEenBack'), no_file:uiText('uiBeheer.deDatabaseStaatNietIn'), failed:uiText('uiBeheer.misluktZieHetServerlogboek'),
   corrupt:uiText('uiBeheer.deBackUpIsBeschadigd'), key:uiText('adminMsg.key'),
   newer:uiText('uiBeheer.dezeBackUpKomtVan'), missing:uiText('uiBeheer.dezeBackUpBestaatNiet'),
+  folder_missing:uiText('bfolder.why_folder_missing'), not_mounted:uiText('bfolder.why_not_mounted'), other_key:uiText('bfolder.why_other_key'),
+  full:uiText('bfolder.why_full'), corrupt_files:uiText('bfolder.why_corrupt_files'), no_folder:uiText('bfolder.why_no_folder'),
+  not_absolute:uiText('bfolder.why_not_absolute'), not_dir:uiText('bfolder.why_not_dir'), inside_data:uiText('bfolder.why_inside_data'),
+  not_writable:uiText('bfolder.why_not_writable'),
 }));
 const reason=(e?:string)=>e?reasons[e]||reasons.failed:'';
+// The folder cannot be written now: the disk is away, another server's, or full.
+const unreachable=(e?:string)=>e==='folder_missing'||e==='not_mounted'||e==='other_key'||e==='full';
+
+const strip=(state:'ok'|'warn'|'none', word:string, last:string, attr:string)=>
+  `<div class="admstrip" data-state="${state}" ${attr}><span class="admstripword">${state==='ok'?icon('check'):icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
+
+let poll=0;
 
 /** Draw the card body into box and wire its buttons. */
-export async function drawBackup(box:HTMLElement, adm:Adm, h:{ size:(n:number)=>string; day:(t?:number)=>string; ago:(s:number)=>string }) {
+export async function drawBackup(box:HTMLElement, adm:Adm, h:Fmt) {
   const r=await adm<BackupStatus>('GET','/api/admin/backups');
   if(!r.ok){ box.innerHTML=`<p class="small">${uiText('firstday.load')}</p>`; return }
   render(box,r.j,adm,h);
 }
 
-function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:{ size:(n:number)=>string; day:(t?:number)=>string; ago:(s:number)=>string }) {
+function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
   const card=box.closest<HTMLElement>('#admBackup');
-  card?.classList.toggle('on',b.stale||!!b.error);
-  card?.setAttribute('data-stale',String(b.stale));
+  const f=b.folder;
+  const folderBad=!!f&&(f.stale||!!f.error);
+  const machineBad=b.configured&&(b.stale||!!b.error);
+  card?.classList.toggle('on',folderBad||machineBad||!f&&!b.configured);
+  card?.setAttribute('data-stale',String(!!f&&f.stale||b.configured&&b.stale));
+  card?.setAttribute('data-configured',String(!!f||b.configured));
+  // A machine already keeps backups: the folder is an extra, folded away.
+  const folder=f?folderPart(f,b,h):b.configured?`<details data-folder-extra><summary>${uiText('bfolder.extra')}</summary>${pickPart(b,true)}</details>`:pickPart(b);
+  const machine=b.configured?`<div data-machine-part>${machinePart(b,h)}</div>`:'';
+  box.innerHTML=f||!b.configured?`<div data-folder-backup>${folder}</div>${machine}`:`${machine}<div data-folder-backup>${folder}</div>`;
+  wireFolder(box,b,adm,h);
+  if(b.configured)wireMachine(box,adm,h);
+  // While a copy or a check runs, follow it.
+  clearTimeout(poll);
+  if(f&&(f.running||f.checking))poll=window.setTimeout(async()=>{ if(box.isConnected)await drawBackup(box,adm,h) },1500);
+}
+
+// ---------- no folder yet: pick one ----------
+
+function pickPart(b:BackupStatus, again=false):string {
+  return `${again?'':strip('none',uiText('uiBeheer.nietIngesteld'),uiText('uiBeheer.nogGeenBackUpBekend'),'data-folder-strip')}
+    ${again?'':`<p class="small">${uiText('bfolder.intro',{minutes:b.policy.interval_min})}</p>`}
+    <form class="admrow" data-folder-form novalidate>
+      <label class="grow field"><span class="small">${uiText('bfolder.path')}</span>
+        <input name="path" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/mnt/backup" aria-describedby="bfolderHint"></label>
+      <button class="primary" data-folder-use>${uiText('bfolder.use')}</button>
+    </form>
+    <p class="small" id="bfolderHint">${uiText('bfolder.pathHint')}</p>
+    <p class="small" data-folder-error role="alert" hidden></p>
+    ${again?'':`${b.machines_on&&!b.configured?`<p class="small" data-folder-or-machine>${uiText('bfolder.orMachine',{duty:`<b>${uiText('uiBeheer.backUpsVanDeDatabase')}</b>`})} <a href="/beheer?tab=machines">${uiText('bfolder.toMachines')}</a></p>`:''}
+    <p class="small">${uiText('bfolder.orStamp')}</p>`}`;
+}
+
+// ---------- the folder ----------
+
+function folderPart(f:FolderStatus, b:BackupStatus, h:Fmt):string {
+  const now=Math.floor(Date.now()/1000);
+  const p=b.policy;
+  const [state,word]:['ok'|'warn',string]=f.running?['ok',uiText('uiBeheer.backUpLoopt')]
+    :unreachable(f.error)?['warn',uiText('bfolder.unreachable')]
+    :f.error&&f.error!=='busy'?['warn',uiText('uiLiedjes.mislukt')]
+    :!f.good?['warn',uiText('uiBeheer.nogGeenBackUp')]
+    :f.stale?['warn',uiText('uiBeheer.teOud')]:['ok',uiText('ov.accOk')];
+  const when=f.good?`${uiText('bfolder.lastGood')} <b>${uiText('adminMsg.elapsed',{time:h.ago(Math.max(now-f.good,0))})}</b> · ${h.day(f.good)}`:uiText('uiBeheer.nogGeenGeslaagdeBackUp');
+  const pr=f.progress;
+  const pct=pr&&pr.total_bytes?Math.round(pr.bytes/pr.total_bytes*100):0;
+  const progress=f.running&&pr?`<div class="admmeter" data-folder-progress><p class="small">${pr.total?uiText('bfolder.progress',{done:pr.done,total:pr.total,bytes:h.size(pr.bytes),all:h.size(pr.total_bytes)}):uiText('bfolder.progressStart')}</p>
+      <div class="admbar" role="progressbar" aria-label="${esc(uiText('uiBeheer.backUpLoopt'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i class="mine" style="width:${pct}%"></i></div></div>`:'';
+  const why=f.error&&!f.running&&f.error!=='busy'?`<p class="small" data-folder-why>${icon('warn')} ${esc(reason(f.error))}</p>`:'';
+  const what=f.classes.length===2?uiText('bfolder.whatAll'):f.classes.includes('recordings')?uiText('bfolder.whatRec'):f.classes.includes('media')?uiText('bfolder.whatMedia'):uiText('bfolder.whatDb');
+  const c=f.check;
+  const check=f.checking?uiText('bfolder.checking'):!c?uiText('uiBeheer.nogNietGedaan')
+    :c.ok?uiText('bfolder.checkOk',{date:h.day(c.at),files:c.files,size:h.size(c.bytes)})
+    :`${icon('warn')} ${uiText('uiLiedjes.mislukt')} ${h.day(c.at)}: ${esc(reason(c.error))}${c.bad?.length?`<br><span class="small" data-folder-bad>${uiText('bfolder.bad',{names:esc(c.bad.join(', '))})}</span>`:''}`;
+  const busy=f.running||f.checking;
+  return `${strip(state,word,when,'data-folder-strip')}${progress}${why}
+    <dl>
+      <dt class="small">${uiText('bfolder.where')}</dt><dd data-folder-path><code class="admpath">${esc(f.path)}</code>${f.same_disk?`<br><span class="small" data-folder-same-disk>${icon('warn')} ${uiText('bfolder.sameDisk')}</span>`:''}</dd>
+      <dt class="small">${uiText('uiAgenda.wat')}</dt><dd data-folder-what>${what}${f.files?`<br><span class="small">${uiText('bfolder.files',{n:f.files,size:h.size(f.file_bytes)})}</span>`:''}</dd>
+      <dt class="small">${uiText('uiBeheer.hoeVaak')}</dt><dd>${uiText('uiBeheer.elke')} ${p.interval_min} ${uiText('uiBeheer.minutenJeVerliestHoogstensZo')}<br><span class="small">${uiText('bfolder.incremental')}</span></dd>
+      <dt class="small">${uiText('bfolder.space')}</dt><dd data-folder-space>${uiText('bfolder.spaceLine',{stored:h.size(f.stored),free:f.free?h.size(f.free):'?'})}<br><span class="small">${uiText('bfolder.snaps',{n:f.count})} · ${uiText('adminMsg.keep',{n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
+      <dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-folder-check>${check}<br><span class="small">${uiText('bfolder.checkWeekly')}</span></dd>
+      ${b.key_id?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('bfolder.keyNote')}</span></dd>`:''}
+      <dt class="small">${uiText('bfolder.back')}</dt><dd class="small" data-folder-restore>${uiText('bfolder.backLine')}<br><code class="admpath">akkoord admin backup restore -dir ${esc(f.path)} -key backup.key -to …</code></dd>
+    </dl>
+    <div class="admrow">${busy?`<p class="small" data-folder-wait>${f.checking?uiText('bfolder.checking'):uiText('uiBeheer.erLooptAlEenBack2')}</p>`
+      :`${f.ready?`<button type="button" class="primary" data-folder-run>${uiText('uiBeheer.nuBackUpMaken')}</button>`:''}
+      ${f.ready&&f.count?`<button type="button" data-folder-check-run>${uiText('uiBeheer.hersteltest')}</button>`:''}
+      <button type="button" data-folder-change>${uiText('bfolder.change')}</button>
+      <button type="button" data-folder-stop>${uiText('bfolder.stop')}</button>`}</div>
+    <div data-folder-repick hidden></div>`;
+}
+
+function wireFolder(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
+  const part=box.querySelector<HTMLElement>('[data-folder-backup]')!;
+  const wirePick=(scope:HTMLElement)=>{
+    const form=scope.querySelector<HTMLFormElement>('[data-folder-form]');
+    if(!form)return;
+    const input=form.querySelector<HTMLInputElement>('[name=path]')!, err=scope.querySelector<HTMLElement>('[data-folder-error]')!;
+    const btn=form.querySelector<HTMLButtonElement>('[data-folder-use]')!;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const path=input.value.trim();
+      if(!path){ err.hidden=false; err.textContent=uiText('bfolder.why_not_absolute'); input.focus(); return }
+      btn.style.pointerEvents='none'; btn.textContent=uiText('uiBeheer.bezig');
+      const res=await adm<any>('PUT','/api/admin/backups/folder',{path});
+      if(!res.ok){
+        btn.style.pointerEvents=''; btn.textContent=uiText('bfolder.use');
+        err.hidden=false; err.textContent=reason(res.j?.reason); input.setAttribute('aria-invalid','true'); input.focus();
+        return;
+      }
+      toast(uiText('bfolder.chosen'),4000,'nod');
+      render(box,res.j,adm,h);
+    };
+  };
+  wirePick(part);
+  const act=async(btn:HTMLButtonElement, path:string, msg:string)=>{
+    btn.style.pointerEvents='none'; btn.textContent=uiText('uiBeheer.bezig');
+    const res=await adm<any>('POST',path,{});
+    const j=res.j||{};
+    toast(res.ok?msg:reason(j.reason)||uiText('uiLiedjes.mislukt'),4000,res.ok?'nod':'shake');
+    if(j.status)render(box,j.status,adm,h); else await drawBackup(box,adm,h);
+  };
+  const run=part.querySelector<HTMLButtonElement>('[data-folder-run]'), check=part.querySelector<HTMLButtonElement>('[data-folder-check-run]');
+  if(run)run.onclick=()=>act(run,'/api/admin/backups/folder/run',uiText('bfolder.started'));
+  if(check)check.onclick=()=>act(check,'/api/admin/backups/folder/check',uiText('bfolder.checkStarted'));
+  const change=part.querySelector<HTMLButtonElement>('[data-folder-change]');
+  if(change)change.onclick=()=>{
+    const slot=part.querySelector<HTMLElement>('[data-folder-repick]')!;
+    slot.hidden=false; slot.innerHTML=pickPart(b,true); change.hidden=true;
+    wirePick(slot);
+    slot.querySelector<HTMLInputElement>('[name=path]')?.focus();
+  };
+  const stop=part.querySelector<HTMLButtonElement>('[data-folder-stop]');
+  if(stop)stop.onclick=async()=>{
+    if(!await modal({title:uiText('bfolder.stopTitle'),note:esc(uiText('bfolder.stopNote',{path:b.folder?.path||''})),ok:uiText('bfolder.stop')})||!box.isConnected)return;
+    const res=await adm<BackupStatus>('DELETE','/api/admin/backups/folder');
+    toast(res.ok?uiText('bfolder.stopped'):reason((res.j as any)?.reason),4000,res.ok?'nod':'shake');
+    if(res.ok)render(box,res.j,adm,h);
+  };
+}
+
+// ---------- a machine with the duty Backups ----------
+
+function machinePart(b:BackupStatus, h:Fmt):string {
   const now=Math.floor(Date.now()/1000);
   const p=b.policy;
   const health=!b.connected?`${icon('warn')} ${uiText('uiBeheer.nietVerbonden')}`:b.error?`${icon('warn')} ${esc(reason(b.error))}`:b.running?uiText('adminMsg.working'):uiText('adminMsg.healthy');
   // The status strip: one word for the state, then the last good run.
-  const [state,word]=!b.connected?['warn',uiText('uiBeheer.nietVerbonden')]:b.error?['warn',uiText('uiLiedjes.mislukt')]:!b.good?['warn',uiText('uiBeheer.nogGeenBackUp')]:b.stale?['warn',uiText('uiBeheer.teOud')]:b.running?['ok',uiText('uiBeheer.backUpLoopt')]:['ok',uiText('ov.accOk')];
+  const [state,word]:['ok'|'warn',string]=!b.connected?['warn',uiText('uiBeheer.nietVerbonden')]:b.error?['warn',uiText('uiLiedjes.mislukt')]:!b.good?['warn',uiText('uiBeheer.nogGeenBackUp')]:b.stale?['warn',uiText('uiBeheer.teOud')]:b.running?['ok',uiText('uiBeheer.backUpLoopt')]:['ok',uiText('ov.accOk')];
   const when=b.good?`${uiText('uiBeheer.laatste')} <b>${uiText('adminMsg.elapsed', {time:h.ago(Math.max(now-b.good,0))})}</b> · ${h.day(b.good)}${b.last?' · '+h.size(b.last.bytes):''}`:uiText('uiBeheer.nogGeenGeslaagdeBackUp');
-  const last=`<div class="admstrip" data-state="${state}" data-backup-strip><span class="admstripword">${state==='ok'?icon('check'):icon('warn')} ${word}</span><span class="admstriplast">${when}</span></div>`;
   const drill=b.drill?(b.drill.ok?uiText('adminMsg.drill', {date:h.day(b.drill.at),schema:b.drill.schema??''}):`${icon('warn')} ${uiText('uiLiedjes.mislukt')} ${h.day(b.drill.at)}: ${esc(reason(b.drill.error))}`):uiText('uiBeheer.nogNietGedaan');
-  box.innerHTML=`${last}
+  return `${b.folder?`<h4>${esc(b.name||uiText('adminMsg.machine'))}</h4>`:''}${strip(state,word,when,'data-backup-strip')}
     ${b.stale?`<p class="small" data-backup-stale>${uiText('adminMsg.stale', {minutes:Math.round(b.stale_after/60)})}</p>`:''}
     <dl>
       <dt class="small">${uiText('uiBeheer.machine')}</dt><dd data-backup-machine>${esc(b.name||'')} · <span data-backup-health>${health}</span><br><a class="small" data-backup-setting href="/beheer?tab=machines&amp;card=${encodeURIComponent(b.machine||'')}&amp;row=class%3Abackups">${uiText('uiBeheer.instellenBij')} ${esc(b.name||uiText('adminMsg.machine'))}</a></dd>
@@ -53,13 +199,17 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:{ size:(n:number)=>s
       <dt class="small">${uiText('uiBeheer.hoeVaak')}</dt><dd>${uiText('uiBeheer.elke')} ${p.interval_min} ${uiText('uiBeheer.minutenJeVerliestHoogstensZo')}</dd>
       <dt class="small">${uiText('uiOpnames.bewaard')}</dt><dd data-backup-count>${b.count} ${b.count===1?uiText('adminMsg.one'):uiText('adminMsg.many')} · ${h.size(b.bytes)} ${uiText('uiBeheer.van')} ${h.size(p.budget_mib*(1<<20))}${b.free?` · ${uiText('adminMsg.available', {size:h.size(b.free)})}`:''}<br><span class="small">${uiText('adminMsg.keep', {n:p.keep,day:p.daily,week:p.weekly})}</span></dd>
       <dt class="small">${uiText('uiBeheer.hersteltest')}</dt><dd data-backup-drill-result>${drill}</dd>
-      ${b.key_id?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('uiBeheer.bewaarEenKopieVan')} <code>backup.key</code> ${uiText('uiBeheer.naastDeDatabaseBuitenDeze')}</span></dd>`:''}
+      ${b.key_id&&!b.folder?`<dt class="small">${uiText('live.key')}</dt><dd><code>${esc(b.key_id)}</code><br><span class="small">${uiText('uiBeheer.bewaarEenKopieVan')} <code>backup.key</code> ${uiText('uiBeheer.naastDeDatabaseBuitenDeze')}</span></dd>`:''}
     </dl>
     <div class="admrow">${b.connected&&!b.running?`<button type="button" class="primary" data-backup-run>${uiText('uiBeheer.nuBackUpMaken')}</button>`:''}
       ${b.connected&&b.count&&!b.running?`<button type="button" data-backup-drill>${uiText('uiBeheer.hersteltest')}</button>`:''}
       ${!b.connected?`<p class="small" data-backup-wait>${uiText('adminMsg.wait', {name:esc(b.name||uiText('adminMsg.machine'))})}</p>`:b.running?`<p class="small" data-backup-wait>${uiText('uiBeheer.erLooptAlEenBack2')}</p>`:!b.count?`<p class="small" data-backup-wait>${uiText('uiBeheer.eenHersteltestKanNaDe')}</p>`:''}</div>`;
+}
+
+function wireMachine(box:HTMLElement, adm:Adm, h:Fmt) {
+  const part=box.querySelector<HTMLElement>('[data-machine-part]')!;
   const act=async(btn:HTMLButtonElement, path:string, done:(j:any)=>string)=>{
-    for(const x of box.querySelectorAll<HTMLButtonElement>('button'))if(x!==btn)x.hidden=true;
+    for(const x of part.querySelectorAll<HTMLButtonElement>('button'))if(x!==btn)x.hidden=true;
     btn.style.pointerEvents='none';
     btn.textContent=btn.hasAttribute('data-backup-run')?uiText('uiBeheer.bezig'):uiText('adminMsg.run');
     const res=await adm<any>('POST',path,{});
@@ -68,7 +218,7 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:{ size:(n:number)=>s
     if(j.status)render(box,j.status,adm,h);
     else await drawBackup(box,adm,h);
   };
-  const runBtn=box.querySelector<HTMLButtonElement>('[data-backup-run]'), drillBtn=box.querySelector<HTMLButtonElement>('[data-backup-drill]');
+  const runBtn=part.querySelector<HTMLButtonElement>('[data-backup-run]'), drillBtn=part.querySelector<HTMLButtonElement>('[data-backup-drill]');
   if(runBtn)runBtn.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/run',()=>uiText('adminMsg.created'));
   if(drillBtn)drillBtn.onclick=e=>act(e.currentTarget as HTMLButtonElement,'/api/admin/backups/drill',()=>uiText('adminMsg.passed'));
 }

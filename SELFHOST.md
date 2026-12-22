@@ -20,6 +20,7 @@ What one server needs, in order. Beheer checks the five Basis items from your ow
 - **To run:** Linux, macOS or Windows; amd64 or arm64. No other software is needed. Memory and CPU use are small; disk space is mostly recordings (a 2-hour WAV is about 1.2 GB) and photos and videos.
 - **To build:** Go (the version in [go.mod](go.mod)). The web bundle (`web/dist`) is committed, so Node isn't needed to build. Node is only used for the tests.
 - **For other people to use it:** a domain name and a reverse proxy with HTTPS (below). Passkeys only work over HTTPS on a real hostname, or on `localhost`.
+- **A backup folder:** a second disk, USB disk or NAS share mounted on the server; Akkoord fills it ([Backups](#backups)).
 - **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups (see [Uitgebreid](#backups-with-litestream)).
 - **Or:** Docker, with the published images ([below](#with-docker)).
 
@@ -65,7 +66,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-media-band-quota` | 500 | Photos and videos per band in GB (0: no limit). |
 | `-ffmpeg`, `-ffprobe` | on `PATH` | Paths, or `none` to switch off. |
 | `-check-migrations` | | Rehearse an upgrade on a private temporary copy of the database and exit. |
-| `-backup-stamp` | off | A file your backup job touches after each successful run; Beheer shows its age and warns after 36 hours ([Backups](#backups)). |
+| `-backup-stamp` | off | A file your own backup job touches after each successful run; Beheer shows its age and warns after 36 hours. Not needed with a backup folder ([Backups](#backups)). |
 
 Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`; the old name `AKKOORD_URL` still works and logs a warning to rename it), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
 
@@ -201,9 +202,29 @@ With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoom
 
 ## Backups
 
-Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) uses a linked machine with the duty Backups when there is one ([Uitgebreid](#database-backups-on-a-linked-machine)), otherwise the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one of the two is there, and *Back-up te oud* when it stops running; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up (see [The server calls you](#the-server-calls-you)).
+The simplest backup on one server is a folder Akkoord fills itself. Mount a second disk, a USB disk or a NAS share on the server (say `/mnt/backup`), make sure the user Akkoord runs as may write there, and pick the folder in Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), on the Back-up card (*Map gebruiken*); or on the server: `akkoord admin backup folder -data /var/lib/akkoord/akkoord.db -path /mnt/backup`. With Docker, mount the disk into the container as well (`- /mnt/backup:/backup` in compose.yaml) and pick `/backup`.
 
-On one server, a nightly job is enough: copy the three things below to a second disk, a USB drive or a NAS share, then touch the stamp file.
+Every 15 minutes (the same policy as below) Akkoord then puts there, sealed under `backup.key`:
+
+- a consistent snapshot of the database with `provider.key` and the storage keys, kept as on a machine (the newest 8, one per day for 7 days, one per week for 8 weeks);
+- every file in `recordings/` and `media/` (uploads in progress and hidden files excepted), each sealed on its own, once per content. Only new and changed files are copied, and each is read back before it counts.
+
+The folder must already exist: Akkoord never makes it, and it writes a marker file into it once. When the disk is not mounted, the empty mount point has no marker, so nothing is written to the main disk and Beheer says *Map niet bereikbaar* at once. A full disk is reported before anything is written. *Hersteltest* restores the newest snapshot into a scratch folder, runs `integrity_check` and opens every file it names; it also runs once a week by itself. A damaged file is named and copied again by the next run. Beheer shows the last good copy, what the folder holds, the space it takes and what is free on that disk; it warns when the folder is on the same disk as the database.
+
+**Keep a copy of `backup.key` off the server.** It is not in the folder: without it nobody can open the backup, you neither. To restore (also on a new server), with the folder and that copy:
+
+```sh
+akkoord admin backup list -dir /mnt/backup
+akkoord admin backup restore -dir /mnt/backup -key ~/backup.key -to /tmp/akkoord-restore    # the newest; -snapshot akb-… for another
+```
+
+The restore folder then holds `akkoord.db`, `provider.key`, `storage/` (with machines), `recordings/` and `media/`, each file checked against its SHA-256. Stop Akkoord, put them in place of the old ones, put `backup.key` next to the database, run `akkoord -check-migrations` and start it. *Stoppen* on the card stops the backups and leaves the files in the folder.
+
+Beheer → Bewaken → Status en back-ups reads one answer for all of this: the folder, a linked machine with the duty Backups ([Uitgebreid](#database-backups-on-a-linked-machine)), or, with neither, the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one is there, and *Back-up te oud* when it stops running or the folder cannot be reached; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up (see [The server calls you](#the-server-calls-you)).
+
+### Your own backup job
+
+If you rather run your own job, a nightly one is enough: copy the three things below to a second disk, a USB drive or a NAS share, then touch the stamp file.
 
 Three things to back up, separately:
 
@@ -269,7 +290,7 @@ See [Partijen selection](deploy/stems/README.md#choose-the-work-before-enabling)
 When someone else takes over the server, or you stop running it, go through Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`). Every step has a CLI equivalent (`akkoord admin help`).
 
 1. **Name a second admin early.** Overzicht nudges you while you are the only one. The new operator needs an account on this server first: invite them to a band, then Beheer → Mensen → Accounts (`/beheer?tab=mensen&view=accounts`) → *Beheerder maken* (`akkoord admin grant -account N`).
-2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (a machine with the duty Backups, or `-backup-stamp`: the same answer as Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) and `-public-url`. `akkoord admin handover-check` shows the first three.
+2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (the backup folder, a machine with the duty Backups, or `-backup-stamp`: the same answer as Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) and `-public-url`. `akkoord admin handover-check` shows the first three.
 3. **Hand over the settings.** *Instellingen downloaden* (`akkoord admin export-settings > settings.json`) gives the switches, numbers, plans, Over Akkoord, policy texts and admins as readable JSON, for the new operator to review or to set up a fresh server. It never contains secrets; `not_exported` names the settings it left out (keys, tokens and internal state). When the database moves along (step 4) every setting moves with it. Flags, environment and files outside the database do not: the `-smtp` relay and its password file, `-public-url`, `-backup-stamp` and the reverse proxy are set again on the new host.
 4. **Move the server, if it moves.** Stop the service, take a final Litestream snapshot or `sqlite3 akkoord.db ".backup handover.db"`, and copy `recordings/`, `media/`, `provider.key` and, with machines, the storage directory (`AKKOORD_STORAGE_DIR`) next to the database (see [Backups](#backups)). On the new host run `akkoord -check-migrations` on the copy, then start it. Keep the same public address if you can: passkeys belong to that address and stop working on another one (members can still sign in with a password, a recovery phrase or a device code, then add a new passkey). Update DNS and the reverse proxy.
 5. **Transfer admin.** In Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) pick the new admin and choose *Overdragen en mijn beheer intrekken* (`akkoord admin handover -account NEW -from OLD`). The new admin is granted first, so the server is never without one. The new operator then updates Over Akkoord with their own name and contact.

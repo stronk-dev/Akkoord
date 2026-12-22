@@ -365,12 +365,14 @@ function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
     return textRow(m,r,label,'',uiText('uiBeheer.kiesDeOpslagVanVideo'),{id:'app',name:uiText('uiBeheer.dezeServer'),row:'class:video'});
   }
   if(!m.builtin&&r.subject==='class:recordings')return recordingsRow(m,r,o);
-  // Deze server's data rows say where it lives and link to the machine that has the setting.
+  // Deze server's data rows say where it lives and link to the machine that has the setting;
+  // its own backups go to a folder, set on the Back-up card.
   if(m.builtin&&['class:recordings','class:media','class:catalogue','class:backups'].includes(r.subject)){
     const holder=holderOf(o,r.subject==='class:media'?'class:recordings':r.subject);
     const row=textRow(m,r,label,esc(rowStatus(r,true)),whyText(r.why,r.subject,m.name),holder?{id:holder.id,name:holder.name,row:r.subject==='class:media'?'class:recordings':r.subject}:undefined);
     // The catalogue's place and moves sit with whoever serves it: here
     // while no machine has the duty.
+    if(r.subject==='class:backups')return row.replace(/<\/div>$/,`<p class="small"><a data-backup-folder-link href="/beheer?tab=bewaken&amp;focus=admBackup">${uiText('bfolder.machinesLink')}</a></p></div>`);
     return r.subject==='class:catalogue'&&!holder?row.replace(/<\/div>$/,'<div data-catwhere></div></div>'):row;
   }
   if(r.subject==='class:catalogue'&&!r.held){

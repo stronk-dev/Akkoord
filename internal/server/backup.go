@@ -47,6 +47,8 @@ type backupService struct {
 	lastAttempt int64
 	lastErr     string
 	drill       backupDrill
+	// folder: the backup to a folder on this server (backupfolder.go).
+	folder folderRun
 }
 
 type backupDrill struct {
@@ -200,6 +202,9 @@ func (s *server) backupPass(ctx context.Context) {
 			detail = err.Error()
 		}
 		s.st.FinishBackupRequest(ctx, req.ID, err == nil, detail)
+	}
+	if ctx.Err() == nil {
+		s.folderPass(ctx)
 	}
 	if s.classHolder("backups") == "" || ctx.Err() != nil {
 		return
@@ -513,11 +518,20 @@ type backupStatus struct {
 	KeyID      string           `json:"key_id,omitempty"`
 	Drill      *backupDrill     `json:"drill,omitempty"`
 	Snapshots  []store.DBBackup `json:"snapshots"`
+	// Folder: the backup to a folder on this server, when one is set.
+	Folder *folderStatus `json:"folder,omitempty"`
+	// MachinesOn: this server links machines, so one could hold backups.
+	MachinesOn bool `json:"machines_on"`
 }
 
 func (s *server) backupState(ctx context.Context) backupStatus {
 	p := s.backupPolicy(ctx)
 	out := backupStatus{Policy: p, StaleAfter: int64(backupStaleAfter(p).Seconds()), Snapshots: []store.DBBackup{}}
+	out.Folder = s.folderState(ctx)
+	out.MachinesOn = len(s.machineAddrs) > 0
+	if k, err := s.backupKey(false); err == nil {
+		out.KeyID = k.ID()
+	}
 	id := s.classHolder("backups")
 	if id == "" || s.backups == nil {
 		return out
@@ -547,18 +561,11 @@ func (s *server) backupState(ctx context.Context) backupStatus {
 	}
 	b.mu.Unlock()
 	out.Stale = s.now().Unix()-out.Good > out.StaleAfter
-	if k, err := s.backupKey(false); err == nil {
-		out.KeyID = k.ID()
-	}
 	return out
 }
 
 func (s *server) adminBackups(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if s.backups == nil {
-		writeJSON(w, http.StatusOK, backupStatus{Policy: s.backupPolicy(ctx), Snapshots: []store.DBBackup{}})
-		return
-	}
 	writeJSON(w, http.StatusOK, s.backupState(ctx))
 }
 
