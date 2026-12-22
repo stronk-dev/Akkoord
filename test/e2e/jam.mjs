@@ -376,7 +376,7 @@ try {
     check(await L.ev(`const lum=c=>{const m=c.match(/[\\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
       const bg=el=>{for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(!/rgba\\(.*, 0\\)|transparent/.test(c))return c}return 'rgb(255,255,255)'};
       const b=${cellOf(0,'gitaar')};const a=lum(getComputedStyle(b).color),z=lum(bg(b));const ratio=(Math.max(a,z)+.05)/(Math.min(a,z)+.05);
-      const n=document.querySelector('#scNight');return matchMedia('(prefers-color-scheme: dark)').matches&&ratio>=7&&parseFloat(getComputedStyle(b).fontSize)>=18&&n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('.nightrows button,.nightsteps button')].every(x=>x.getBoundingClientRect().height>=48)`),`${w}: in the dark the names have 7:1 contrast at 18 px, fit, and every button is 48 px`);
+      const n=document.querySelector('#scNight');return matchMedia('(prefers-color-scheme: dark)').matches&&ratio>=7&&parseFloat(getComputedStyle(b).fontSize)>=18&&n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('.nightrows button,.nightsteps button')].every(x=>x.getBoundingClientRect().height>=48&&x.scrollWidth<=x.clientWidth+1)`),`${w}: in the dark the names have 7:1 contrast at 18 px, every name fits its button, and every button is 48 px`);
     if (boardShots) await L.shot(`${boardShots}/jam-board-${w}-dark.png`);
     await L.send('Emulation.setEmulatedMedia',{features:[]});
     // The places are the night's: they hold after a reload, on any host phone.

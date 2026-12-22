@@ -49,14 +49,17 @@ const CSS = `
 .nightbal li b{font-size:17px}
 .nightbal li.none{border:2px solid var(--warn);font-weight:700}
 .nightbal .ic{width:16px;height:16px}
-.nightcell button{display:flex;align-items:center;gap:6px;width:100%;min-height:48px;padding:6px 10px;text-align:left;font-size:18px;line-height:1.25;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.nightcell button{display:block;width:100%;min-height:48px;padding:6px 10px;text-align:left;font-size:18px;line-height:1.25;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
 .nightcell button[aria-expanded=true]{border:2px solid var(--ink)}
 .nightcell button.set{border:2px dashed var(--ink)}
-.nightcell button .ic{flex:none;width:16px;height:16px}
+.nightcell button .ic{width:16px;height:16px;margin-right:6px;vertical-align:-2px}
 .nightpair>.nightcell:first-child button{font-weight:700}
 .nightpick{margin:6px 0 4px;padding:8px;border:2px solid var(--ink);border-radius:12px;display:grid;gap:6px}
 .nightpick p{margin:0 0 2px;font-size:15px}
 .nightpick button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;font-size:17px;text-align:left}
+.nightpick button>span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.nightpick button>span.small{flex:none}
+.nightpick button .ic{width:16px;height:16px;margin-right:6px;vertical-align:-2px}
 .nightpick button .small{font-weight:400}
 .nightpick button[aria-pressed=true]{font-weight:700}
 @media (min-width:700px){.nightpick{grid-template-columns:repeat(2,minmax(0,1fr))}.nightpick p{grid-column:1/-1}}
@@ -133,10 +136,10 @@ export function hostNight(panel: HTMLDetailsElement, event: number, offered: Off
     return `<div class="nightpick" role="group" data-pick="${esc(inst)}" aria-label="${esc(step)}"><p><b>${esc(step)}</b> · ${esc(showInst(inst))}</p>
       ${list.map(p => {
         const n = turns.get(p.id) ?? 0;
-        return `<button type="button" data-place="${p.id}" aria-pressed="${c.player === p.id}">${c.player === p.id ? icon('check') : ''}<span>${esc(p.name)}</span><span class="small">${n ? uiText('board.turns', { n }) : uiText('board.turns0')}</span></button>`;
+        return `<button type="button" data-place="${p.id}" aria-pressed="${c.player === p.id}"><span>${c.player === p.id ? icon('check') : ''}${esc(p.name)}</span><span class="small">${n ? uiText('board.turns', { n }) : uiText('board.turns0')}</span></button>`;
       }).join('') || `<p class="small">${uiText('board.noneYet')}</p>`}
-      <button type="button" data-place="0" aria-pressed="${c.player === 0}">${c.player === 0 ? icon('check') : ''}<span>${uiText('board.leaveOpen')}</span></button>
-      ${c.manual ? `<button type="button" data-place="auto">${icon('auto')}<span>${uiText('board.auto')}</span></button>` : ''}</div>`;
+      <button type="button" data-place="0" aria-pressed="${c.player === 0}"><span>${c.player === 0 ? icon('check') : ''}${uiText('board.leaveOpen')}</span></button>
+      ${c.manual ? `<button type="button" data-place="auto"><span>${icon('auto')}${uiText('board.auto')}</span></button>` : ''}</div>`;
   }
   function render() {
     board = runBoard(input, index + 1);
