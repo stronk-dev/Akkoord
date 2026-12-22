@@ -330,6 +330,13 @@ try {
     check(await b.ev(`return !(await fetch('/api/me/opnames/${rel.recording}/audio')).ok&&(await fetch('/api/releases/${rel.id}/audio')).ok`),'the listener hears only the release');
     if(pub)check((await fetch(new URL(rel.public_url,BASE))).ok,'inline agreement also enables her musician page');
   }
+  // In no band the card is the answer to "what do I play" (P0-30): the grips follow it.
+  for (const w of [390, 1440]) {
+    await guestCard.size(w, w === 390 ? 844 : 900);
+    await guestCard.go('/ik/instellingen#muziek');
+    check(await guestCard.until(`const v=document.querySelector('[data-row="f-instrument"] .srv');return !!v&&/Gitaar/.test(v.textContent)&&v.textContent.includes('volgt je Muzikantkaart')`, 8000),
+      `${w}: no band: Grepen → Instrument follows the card`, await guestCard.ev(`return document.querySelector('[data-row="f-instrument"]')?.textContent.replace(/\s+/g,' ').slice(0,160)`));
+  }
   // A second tab removes the artist's card while a new release is open.
   await guestCard.go('/');
   check(await find(guestCard,'#tDemo [data-demo]'),'start another demo');

@@ -50,6 +50,7 @@ export async function saveCardLine(form:HTMLFormElement,newCard?:string):Promise
   if(!c.region)c.region=region;
   const saved=await api('PUT','/api/me/muzikantkaart',{...c,on:true});
   if(!saved.ok||account!==app.me?.account)return false;
+  if(app.me)app.me.card_instruments=c.instruments; // no band: the grips follow the card (P0-30)
   document.getElementById('mkForm')?.dispatchEvent(new CustomEvent('demo-card',{detail:c}));
   return true;
 }
