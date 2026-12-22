@@ -1837,13 +1837,33 @@ keeps the author in the conversation when someone answers.
   the wood header with the logo, *Uitagenda* (with the region when filtered), one line on what
   it is, and *Muzikant? Log in*; region chips (*Overal*, then the regions with something on; one
   scrolling row on a phone); month headings; a card per event with a date tile, the kind in its
-  colour (Optreden red, Open jam green, Open repetitie blue), the band (a link to its public page
-  when that is on), time and "Regio: …", the text, *Aanmelden* / *Aanmelden of meespelen* and *In
-  je agenda zetten (.ics)*; a gig from the band page has *Bandpagina* instead; cancelled ones say
-  *Afgelast*, struck through, without buttons. Empty: the logo with "Er staat nog niets op de
+  colour (Optreden red, Open jam green, Open repetitie blue), the host (a link to the night's own
+  page), time and "Regio: …", the text, *Ik wil meespelen* (a jam or open rehearsal) or
+  *Aanmelden* (a scene gig), *Over deze avond*, *Bandpagina* when that page is on, and *In je
+  agenda zetten (.ics)*; cancelled ones say *Afgelast*, struck through, without buttons. Empty: the logo with "Er staat nog niets op de
   uitagenda." Below, *Abonneer in je agenda-app*: the feed address, how to add it in Google and
   Apple Agenda, *Abonneren* (webcal), *iCal-feed* and *RSS-feed*; both follow the region filter.
-- **Aanmelden without an account** opens `/scene/{id}`: the Inloggen dialog reads
+- **The night's own page** `/uitagenda/{id}` (P0-40, DESIGN §7.0.3): the link a host shares. The
+  same wood header (*Uitagenda* back to the list, *Muzikant? Log in*), one card: the date tile,
+  the kind, *Afgelast* or *Geweest* when so, the host as the heading, the day and time, the town
+  and region, the text, the live or replay buttons and *In je agenda zetten (.ics)*. Below, for a
+  jam or open rehearsal that still takes sign-ups, a red-edged block *Meespelen*: "Gezocht: Bas,
+  Drums" (the instruments with a place left) or that the places are taken and the host decides,
+  "De host ziet je aanmelding en laat weten of je speelt.", *Ik wil meespelen* (full width on a
+  phone) and, signed out, *Al een account? Log in en meld je aan* and one line on what happens
+  without an account. In the visitor's language. Who maintains it: nobody needs to; the page
+  follows the night (moved, cancelled, over, no longer Openbaar) on every read and never shows a
+  stale sign-up button.
+  **Erbij vragen with the night** (`/aanvragen?muzikant=1&avond={id}`): above the usual form a
+  card "Met deze avond erbij" with the night's line (a link back), *Waarmee speel je mee?* (the
+  open instruments) and the house rules with the tick *Ik ken de huisregels van deze avond*; the
+  region starts on the night's. Sent, and on the status page while it waits: "Zodra je account er
+  is, sta je aangemeld voor deze avond en krijgt de host je aanmelding." A night that closed in
+  the meantime: "Deze avond neemt geen aanmeldingen meer aan. Een account vragen kan wel." Signed
+  in already: *Naar de avond*. In Beheer → Aanvragen the request shows "Wil meespelen op: Open jam
+  · De Wolven · za 26 dec. · Bas". *Account maken* lands on the night, where it says *Wacht op de
+  host*; the host's bell says "Iemand wil mee naar …".
+- **Aanmelden without an account** (a scene gig, or *Al een account?*) opens `/scene/{id}`: the Inloggen dialog reads
   *Inloggen om je aan te melden*, with a red-edged line ("Log in, dan meld je je meteen aan voor
   dit evenement…") and, under the sign-in ways, "Nog geen account? Op Akkoord kom je binnen met een
   uitnodiging…" and *Terug naar de uitagenda*.

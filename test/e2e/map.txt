@@ -2163,3 +2163,16 @@ web/src/app/broadcastcontrols.ts  live livearchive
 web/src/app/broadcastonair.ts     live
 web/src/app/broadcastafter.ts     live
 web/src/app/broadcast.ts          live
+# One public page per night with Ik wil meespelen (P0-40, E26).
+test/e2e/avondpagina.mjs SELF
+internal/server/publicnight.go avondpagina agenda signedout
+internal/server/publicnight_test.go NONE
+internal/store/publicnight.go avondpagina agenda
+internal/db/migrations/0202_night_requests.sql avondpagina admin
+web/src/app/nightlabel.ts avondpagina admin
+internal/server/publicagenda.go avondpagina
+internal/store/bandrequests.go avondpagina
+internal/server/bandrequests.go avondpagina
+web/src/app/aanvraag.ts avondpagina
+web/src/app/beheer.ts avondpagina
+web/src/app/scene.ts avondpagina

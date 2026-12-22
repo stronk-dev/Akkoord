@@ -114,6 +114,10 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const first = readFileSync(new URL('../../../internal/server/firststart.go', dir), 'utf8');
   for (const m of first.matchAll(/(?:\.L\.|\bl\["|\.L\[")(\w+)/g)) used.add('herstel.' + m[1]);
   for (const m of first.matchAll(/fail\("(\w+)"/g)) used.add('herstel.' + m[1]);
+  // The public night page (publicnight.go) reads its "night." keys by suffix; kinds and day parts by their code.
+  const nightPage = readFileSync(new URL('../../../internal/server/publicnight.go', dir), 'utf8');
+  for (const m of nightPage.matchAll(/"([\w.]+)"/g)) if ('night.' + m[1] in nl) used.add('night.' + m[1]);
+  for (const k of Object.keys(nl)) if (/^night\.(kind|part)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // The shell's static markup (localize()).
