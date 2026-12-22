@@ -70,6 +70,7 @@ function base(): Place[] {
     { title: t('firstsub.list'), where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
     { title: t('firstbook.heading'), where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
     { title: t('ik.tabWbw'), where: ik, href: '/ik/wiebetaaldwat', words: keywords('uiScene.wieBetaaldeWatWbwKosten') },
+    { title: t('dep.title'), where: ik, href: '/ik/invalwerk', words: keywords('dep.search') },
     { title: t('talk.contactRequests'), where: P(t('rail.overleg'), t('talk.inbox')), href: '/overleg/inbox#pvIn', words: 'contactverzoeken verzoeken beantwoorden accepteren negeren koffie' },
     { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy blokkeren geblokkeerd vindbaar' },
     { title: t('menu.account'), where: set, href: '/ik/account', words: keywords('uiScene.accountInloggenWachtwoordPasskeySleutel') },

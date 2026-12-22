@@ -224,6 +224,7 @@ outside services, and outside contributors.
    - The leerlijst with her predecessor's part (DESIGN §10.2b), the invaller's gig sheet, the Vandaag tile *Leren voor {gig}*.
    - *Invaller zoeken*, the invallerlijst opt-in and the jam call (DESIGN §10.11, `invaller.go`); a trial invite from a match (`web/src/app/trialinvite.ts`).
    - Her own pot line only (DESIGN §10.6).
+   - Ik → Invalwerk: her own jobs across bands with the band's fee, her own amount and *Betaald*, and jobs of bands off Akkoord typed by hand; private to her and kept after the membership ends (UX §4ad, E92).
    - An end date on the invite or on her row: the day after, she is aanhang or oud-lid as the lid chose, with a notice three days before (DESIGN §10.2c, `invallerend.go`). A one-gig invite ends the day after the gig.
    - Across bands: one account and one agenda (BANDS §16, §17).
 6. **Gaps.** None open for the one-gig case.
@@ -253,6 +254,7 @@ outside services, and outside contributors.
    - Another band sees only *bezet*; per band she may let it see the name (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by default).
    - One bell for all bands, muting per band and channel (BANDS §5.1, DESIGN §10).
    - Person blocks and Gesprekken across bands (DESIGN §10.5, §10.10); copying a song between bands where she is full (BANDS §14); the Muzikantkaart shows only the bands she ticks (BANDS §20).
+   - The dep who plays for many: Ik → Invalwerk lists every job across bands, fee and paid, private to her (UX §4ad, E92).
 6. **Gaps.** None open.
 7. **Entry points.** Each band invites her separately. Signing in once opens every band (BANDS §15, §18).
 8. **Rights and limits.** Per band, never mixed. Band reclaim moves one membership, never the account (BANDS §18).

@@ -230,5 +230,50 @@ try {
   await shots(L, 'proposal', '#potForm');
   check(await L.ev(`const f=document.querySelector('#potForm');f.elements.event.value='${ev2.id}';f.elements.event.dispatchEvent(new Event('change',{bubbles:true}));
     return f.elements.event.value==='${ev2.id}'&&f.elements.split.value==='equal'&&[...f.querySelectorAll('[data-fee]')].every(el=>!el.value)`), 'changing to an unpaid date leaves no fee filled in');
+
+  // ---------- Invalwerk (E92): Kees's own jobs, fee and paid; nobody else sees them ----------
+  // Journey 1440: Ik (1) → the Invalwerk row of Overzicht (2) → Betaald (3). The gig came by itself, with the offered fee.
+  const fits = p => p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('ikDeps').scrollWidth<=document.getElementById('ikDeps').clientWidth+1`);
+  await K.size(1440, 900);
+  await K.go('/ik');
+  check(await K.until(`const d=document.getElementById('ovDeps');return d&&d.textContent.includes('Invalwerk')&&d.textContent.includes('nog één klus te gaan')`, 10000), 'Ik → Overzicht: the Invalwerk row, one job to come',
+    await K.ev(`return document.getElementById('ovDeps')?.textContent.replace(/\\s+/g,' ')`));
+  await K.click('#ovDeps');
+  const kRow = `#dpComing .dprow`;
+  check(await K.until(`const r=document.querySelector('${kRow}');return location.pathname.endsWith('/ik/invalwerk')&&r&&r.textContent.includes('De Wolven')&&r.textContent.includes('De Vorst')&&r.textContent.includes('€ 125,50')&&r.textContent.includes('via Akkoord')`, 10000),
+    'the gig of De Wolven is there by itself: date, band, place, the offered € 125,50, via Akkoord', await K.ev(`return document.getElementById('ikDeps')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  check(await K.ev(`return !document.querySelector('#ikDeps a[href^="http"]')&&!/iban|tikkie|betaalverzoek/i.test(document.getElementById('ikDeps').textContent)&&document.getElementById('ikDeps').textContent.includes('geen band of beheerder ziet dit')`), 'no payment link; it says only Kees sees it');
+  check(await fits(K), '1440: Invalwerk fits');
+  await shots(K, 'invalwerk', '#ikDeps');
+  await K.click(`${kRow} [data-dp=paid]`);
+  check(await K.until(`return !!document.querySelector('#dpPaid .dprow [data-dp=paid][aria-pressed=true]')&&!document.querySelector('#dpComing')`), 'Betaald: one tap, the job moves under Betaald');
+  // His own amount: the band's figure stays as a hint.
+  await K.click('#dpPaid .dprow [data-dp=edit]');
+  await K.until(`return !!document.querySelector('#dpForm [name=fee]')`);
+  await K.ev(`const f=document.getElementById('dpForm');f.elements.fee.value='140';f.elements.note.value='Plus reiskosten';f.requestSubmit()`);
+  check(await K.until(`const r=document.querySelector('#dpPaid .dprow');return r&&r.textContent.includes('€ 140,00')&&r.textContent.includes('de band noteerde € 125,50')&&r.textContent.includes('Plus reiskosten')`), 'his own amount and note; the band\'s figure as a hint');
+
+  // Journey 390: avatar (1) → Ik (2) → the Invalwerk row (3) → Klus toevoegen (4) → Opslaan (5): a job of a band off Akkoord.
+  await K.size(390, 844);
+  await K.go('/ik');
+  check(await K.until(`const r=document.querySelector('#ikSecs a[data-tab=invalwerk]');return r?.offsetWidth>0&&r`), '390: Invalwerk is a row of the section list');
+  check(await K.ev(`return !document.getElementById('ovDeps')?.offsetWidth`), '390: no second Invalwerk row under the list');
+  await K.ev(`document.querySelector('#ikSecs a[data-tab=invalwerk]').click()`);
+  check(await K.until(`return location.pathname.endsWith('/ik/invalwerk')&&document.getElementById('ikBack').offsetWidth>0&&!!document.querySelector('#ikDeps [data-dp=new]')`), '390: the row opens Invalwerk with "‹ Ik"');
+  await K.click('#ikDeps [data-dp=new]');
+  await K.until(`return !!document.querySelector('#dpForm [name=day]')`);
+  await K.ev(`const f=document.getElementById('dpForm');f.elements.day.value='${date(-40)}';f.elements.band.value='Partyband Polder';f.elements.place.value='Zeist';f.elements.fee.value='180';f.requestSubmit()`);
+  check(await K.until(`const r=document.querySelector('#dpOpen .dprow');return r&&r.textContent.includes('Partyband Polder')&&r.textContent.includes('€ 180,00')&&r.textContent.includes('zelf toegevoegd')
+    &&document.getElementById('dpOpenSum').textContent.includes('€ 180,00')&&document.getElementById('dpOpenSum').textContent.includes('Partyband Polder')`), '390: the job off Akkoord, still to receive, in the summary');
+  check(await fits(K), '390: Invalwerk fits');
+  await shots(K, 'invalwerk-own', '#ikDeps');
+  await K.size(1280, 900);
+
+  // Nobody else: Lars (a lid of De Wolven) has no Invalwerk and nothing of Kees's.
+  check(((await call(L, 'GET', '/api/me/invalwerk')).j?.jobs ?? [1]).length === 0, 'Lars: his own Invalwerk is empty; he never sees Kees\'s');
+  const keesJob = (await call(K, 'GET', '/api/me/invalwerk')).j.jobs.find(j => j.band === 'Partyband Polder');
+  check((await call(L, 'PUT', `/api/me/invalwerk/${keesJob.id}`, { paid: true })).status === 404, 'Lars cannot change Kees\'s job');
+  const pot = JSON.stringify((await call(L, 'GET', `/api/pot?year=${DAY.slice(0,4)}`)).j);
+  check(!pot.includes('Partyband') && !pot.includes('reiskosten'), 'the band\'s Pot holds nothing of Kees\'s ledger');
   finish();
 } catch (e) { finish(e) }
