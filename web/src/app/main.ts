@@ -12,7 +12,7 @@ import { initPreviews } from './preview.ts';
 import '../../brand/akkoord-mascot.js';
 import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
-import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
+import { drawLogin, koppelLink, gated, landing, openLogin, unknownAddress } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
 import { skeletonHtml, shapeFor, SKELETON_CSS } from './skeleton.ts';
 import { initSongs, showSongs } from './songs.ts';
@@ -147,6 +147,7 @@ async function route(following?:()=>boolean) {
   // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
   if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
+  unknownAddress(v === 'gone' ? p : null);
   const tv = v === 'gone' ? v : tierView(v);
   if (tv !== v) {
     v = tv;

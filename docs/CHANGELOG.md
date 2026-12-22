@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A browser's GET for an address no route serves (one that asks for
+  `text/html`, outside `/api/`) now answers 404 with the app shell instead of
+  Go's plain "404 page not found", so the app shows its not-found page with a
+  way back, signed in and signed out. Unknown `/api/` paths keep their JSON
+  404 and fetches that do not ask for HTML stay plain.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
