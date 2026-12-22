@@ -487,7 +487,8 @@ func TestLessonPractice(t *testing.T) {
 		}
 	}
 	if !strings.Contains(page, `<section class="song" id="lied-2">`) || strings.Contains(page, "<h2>Oefenopnames</h2>") ||
-		strings.Index(page, `class="practice"`) > strings.Index(page, "<h2>Setlijst</h2>") {
+		strings.Index(page, `class="practice"`) > strings.Index(page, "<h2>Setlijst</h2>") ||
+		strings.Index(page, `class="practice"`) > strings.Index(page, `<ul class="dates">`) || !strings.Contains(page, "<h2>Komende data</h2>") {
 		t.Fatalf("anchors, order or a second player:\n%s", page)
 	}
 	for _, bad := range []string{"vlinderkoorts", "zilverspoor", "nachtvlinder", "Docentnaam", "Winterset", "Oefentake", "<script", "<form", "aanwezig", "Kom je"} {

@@ -975,17 +975,22 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
 	}
-	if len(facts) > 0 || len(v.Dates) > 0 {
+	// With a practice list, the dates follow it: when and where, then what to
+	// practise, on the first screen of a phone however many dates there are.
+	dates := func() {
+		sb.WriteString(`<ul class="dates">`)
+		for _, d := range v.Dates {
+			sb.WriteString(lessonDateHTML(d))
+		}
+		sb.WriteString(`</ul>`)
+	}
+	if len(facts) > 0 || len(v.Dates) > 0 && v.Practice == nil {
 		sb.WriteString(`<h2>Tijden en plaats</h2>`)
 		if len(facts) > 0 {
 			sb.WriteString(`<dl class="facts">` + strings.Join(facts, "") + `</dl>`)
 		}
-		if len(v.Dates) > 0 {
-			sb.WriteString(`<ul class="dates">`)
-			for _, d := range v.Dates {
-				sb.WriteString(lessonDateHTML(d))
-			}
-			sb.WriteString(`</ul>`)
+		if len(v.Dates) > 0 && v.Practice == nil {
+			dates()
 		}
 	}
 	takeHTML := func(t lessonTakeView) {
@@ -1029,6 +1034,10 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 			sb.WriteString(`<p class="meta">` + strconv.Itoa(p.Hidden) + ` opdrachten staan er even niet bij: de setlijst is veranderd en de docent kijkt ze na.</p>`)
 		}
 		sb.WriteString(`</section>`)
+		if len(v.Dates) > 0 {
+			sb.WriteString(`<h2>Komende data</h2>`)
+			dates()
+		}
 	}
 	if len(v.Songs) > 0 {
 		sb.WriteString(`<h2>Setlijst</h2><p class="meta">Akkoorden per liedje; de songteksten krijg je van je docent op papier.</p>`)
