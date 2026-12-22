@@ -443,11 +443,11 @@ func (b *backupService) busy(kind string) bool {
 }
 
 // backupErrCode: the code Beheer words, for any target.
-func backupErrCode(_ string, err error) string {
+func backupErrCode(kind string, err error) string {
 	if err == nil {
 		return ""
 	}
-	if errors.Is(err, recstore.ErrUnavailable) {
+	if kind == kindMachine && errors.Is(err, recstore.ErrUnavailable) {
 		// A machine's link dropped (a duty change restarts its lanes):
 		// not a failed backup; tried again once it is back
 		// (backupLinkRetry).
