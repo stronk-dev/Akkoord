@@ -69,6 +69,9 @@ export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wa
   if (t === 'geen') return v === 'ik' || v === 'overleg' || v === 'vandaag' || (v === 'scene' && !!app.me.home) ? v : 'vandaag' as V;
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
   if (t === 'oud-lid') return v === 'ik' || v === 'scene' || v === 'overleg' || v === 'vandaag' ? v : 'afscheid';
+  // The farewell folder is a former member's page (GET /api/afscheid answers 404 to anyone else):
+  // a lid, invaller or aanhang opening an old /afscheid link lands on Vandaag.
+  if (v === 'afscheid') return 'vandaag' as V;
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
     return ['vandaag', 'overleg', 'scene', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';

@@ -1,7 +1,7 @@
 import { t as uiText, uiTable } from './i18n.ts';
 // Pass references only. The server validates visibility, produces the scat
 // rendition and checks membership again when the card is opened.
-import { formDialog, api, esc, actToast, toast, nav, full, app, owner } from './core.ts';
+import { formDialog, api, esc, actToast, toast, nav, full, may, app, owner } from './core.ts';
 import { icon } from './icons.ts';
 
 type SharedKind = 'recording'|'song'|'setlist';
@@ -35,6 +35,8 @@ export async function shareCard(anchor: HTMLElement, kind: SharedKind, id:number
   }))).flat();
   if (!anchor.isConnected || owner()!==who) return;
   if (!chans.length) {
+    // Making a space is the band's beheer (a lid); an invaller hears there is none yet.
+    if (!may('beheer')) { toast(uiText('uiShell.erIsNogGeenGedeelde')); return }
     const row = anchor.parentElement;
     if (row && !row.querySelector('.rmake')) row.insertAdjacentHTML('beforeend',`<a class="btn sm rmake" href="${create}">${uiText('uiShell.ruimteMakenOmTeDelen')}</a>`);
     actToast(uiText('uiShell.erIsNogGeenGedeelde'), [{ label: uiText('uiShell.ruimteMaken'), run: () => nav(create) }], 15000);
