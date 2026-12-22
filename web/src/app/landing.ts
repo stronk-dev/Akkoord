@@ -338,6 +338,11 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .chain .ar{color:var(--mut)}
 .lnd .chain small{color:var(--mut);font-size:13.5px}
 .lnd .doorsG{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.lnd .doorsG.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lnd .drgrp{margin-top:26px}
+.lnd .drgrp .lead{margin-top:6px}
+.lnd .drh{font-size:15px;color:var(--mut)}
+@media(max-width:1080px){.lnd .doorsG.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .lnd .dr{border:1px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start;background:var(--bg);min-width:0}
 .lnd .dr.first{border-color:var(--at);box-shadow:0 0 0 1px var(--at) inset}
 .lnd .dr h3{font-size:18px;display:flex;gap:10px;align-items:center}
@@ -444,7 +449,7 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .scene{grid-template-columns:minmax(0,1fr)}
   .lnd .sc,.lnd .sc.w3{grid-column:auto;padding:16px}
   .lnd .not{grid-template-columns:minmax(0,1fr)}.lnd .not ul{grid-template-columns:minmax(0,1fr)}
-  .lnd .doorsG{grid-template-columns:minmax(0,1fr);gap:10px}
+  .lnd .doorsG,.lnd .doorsG.four{grid-template-columns:minmax(0,1fr);gap:10px}
   .lnd .prom{grid-template-columns:1fr 1fr;gap:8px}
   .lnd .prom>:first-child{grid-column:1/-1}
   .lnd .pr b{font-size:14px}.lnd .pr span{font-size:12.5px}
@@ -839,18 +844,26 @@ function erbij() {
   return `<section class="s" id="lnd-erbij" aria-labelledby="lnd-erbij-h"><div class="wrap">
   <span class="eyebrow">${t('landing.navErbij')}</span>
   <h2 id="lnd-erbij-h">${t('landing.erH')}</h2>
+  <div class="drgrp" data-doors="account">
+  <h3 class="drh">${t('landing.erAccH')}</h3>
   <p class="lead">${t('landing.erLead')} <span id="lndOpErbij" hidden></span></p>
   <div class="chain" role="img" aria-label="${esc(t('landing.chainNote'))}">${face('Noor')}<span class="ar">${I('arrow')}</span>${face('Bram')}<span class="ar">${I('arrow')}</span>${face('Femke')}<small aria-hidden="true">${t('landing.chainNote')}</small></div>
-  <div class="doorsG">
+  <div class="doorsG four">
     ${door(1, t('landing.d1H'), t('landing.d1P'), `<button class="btn sm pri" data-login>${icon('key')} ${t('landing.d1Btn')}</button>`, true)}
-    ${door(2, t('landing.d7H'), `${t('landing.d7P')}<span class="house" id="lndHouse" hidden></span>`, `<a class="btn sm" href="/uitagenda" id="lndFanAgenda">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/luisteren" id="lndFanListen" hidden>${icon('listen')} ${t('landing.listenBtn')}</a>`, false, 'fan')}
-    ${door(3, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`, false, 2)}
-    ${door(4, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`, false, 3)}
-    ${door(5, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`, false, 4)}
-    ${door(6, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`, false, 5)}
-    ${door(7, t('landing.d6H'), t('landing.d6P'), `<a class="btn sm" href="#lnd-zelf" id="lndSelf">${I('server')} ${t('landing.selfHost')}</a>`, false, 6)}
+    ${door(2, t('landing.d2H'), t('landing.d2P'), `<a class="btn sm" href="/aanvragen?muzikant=1" id="lndErbij" hidden>${icon('user')} ${t('login.musicianRequest')}</a><a class="btn sm" href="#lnd-q-muzikant"  id="lndMusician">${icon('info')} ${t('landing.d2Btn')}</a>`, false, 2)}
+    ${door(3, t('landing.d3H'), t('landing.d3P'), `<a class="btn sm" href="/aanvragen" id="lndAanvraag" hidden>${icon('users')} ${t('bandStart.title')}</a><span class="mut" id="lndAanvraagDicht" hidden>${t('landing.d3Closed')}</span>`, false, 3)}
+    ${door(4, t('landing.d5H'), t('landing.d5P'), `<button class="btn sm" data-login>${I('phone')} ${t('landing.barLogin')}</button>`, false, 5)}
   </div>
   <p class="small2">${I('shield')} <span>${t('landing.erSmall')}</span></p>
+  </div>
+  <div class="drgrp" data-doors="free">
+  <h3 class="drh">${t('landing.erFreeH')}</h3>
+  <div class="doorsG">
+    ${door(5, t('landing.d7H'), `${t('landing.d7P')}<span class="house" id="lndHouse" hidden></span>`, `<a class="btn sm" href="/uitagenda" id="lndFanAgenda">${icon('calendar')} ${t('landing.uitBtn')}</a><a class="btn sm" href="/luisteren" id="lndFanListen" hidden>${icon('listen')} ${t('landing.listenBtn')}</a>`, false, 'fan')}
+    ${door(6, t('landing.d4H'), t('landing.d4P'), `<a class="btn sm" href="/avond">${I('cup')} ${t('landing.d4Btn')}</a>`, false, 4)}
+    ${door(7, t('landing.d6H'), t('landing.d6P'), `<a class="btn sm" href="#lnd-zelf" id="lndSelf">${I('server')} ${t('landing.selfHost')}</a>`, false, 6)}
+  </div>
+  </div>
 </div></section>`;
 }
 

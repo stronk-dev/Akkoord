@@ -830,13 +830,14 @@ feeds), the tick in `web/src/app/scene.ts`.
   footer; `/uitagenda` and `/luisteren` also link each other near the top. A band page links a
   member's name to their own musician page when that page is on (a musician page already links
   its bands). The landing page has a door *Je bent fan of wilt luisteren* (Uitagenda, Luisteren,
-  each only while on; the door goes when neither is). Signed out, `/scene` and its tabs
+  each only while on; the door goes when neither is) in the group *Zonder account* under
+  *Zo kom je binnen*, apart from the doors that need an invitation. Signed out, `/scene` and its tabs
   (`/scene/{tab}`, not an event `/scene/{id}`) show the place's public door instead of the
   skeleton and dialog: its name and intro, Uitagenda and Luisteren when on, *Inloggen* (the
   dialog; signing in reloads the same Scene tab) and *Erbij vragen*; it fetches only
   `GET /api/about`. **The place's name and intro** are server settings (`public_name` ≤ 60,
-  `public_intro` ≤ 300 characters; Beheer → Publiek → Server en steun; `PUT
-  /api/admin/public-house {name, intro}`, audit log `public_house`; `GET /api/about` → `public
+  `public_intro` ≤ 300 characters;
+  Beheer → Publiek → Server en steun (`/beheer?tab=publiek&view=informatie`); `PUT /api/admin/public-house {name, intro}`, audit log `public_house`; `GET /api/about` → `public
   {name, intro, agenda, listen}`). The agenda is titled *Uitagenda van {name}* with the intro as
   its lead and `og:site_name` {name}; `/luisteren` says *op {name}*; the other pages show the name
   in their footer; the signed-out Scene reads *De Scene van {name}*. When nobody sets or keeps

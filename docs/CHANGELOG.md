@@ -13,7 +13,7 @@ What bands see in the app is not listed here.
   returns `public {name, intro, agenda, listen}`. `/uitagenda`, `/luisteren`,
   night, band, musician, release and post pages link `/uitagenda` and
   `/luisteren` while on; band pages link members' own musician pages. The
-  landing page has a fan door; signed-out `/scene` and its tabs show a public
+  landing page has a fan door (Erbij komen is now *Zo kom je binnen*, with the doors that need no account apart from those that need an invitation, and no door alone on a row at 1440); signed-out `/scene` and its tabs show a public
   door instead of the sign-in dialog. New `night.listen` key; `copy.sceneLogin`
   removed. Reach journeys `fan-van-link`, `fan-van-link-start`,
   `fan-van-link-scene`. No migration.

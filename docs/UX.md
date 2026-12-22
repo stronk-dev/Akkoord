@@ -985,10 +985,14 @@ and also browsable on its own.
   per instrument, around the band without an account, each pointing at its
   door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
   what you will not find, and looking around without an account: Uitagenda,
-  Grepen); *Erbij komen* (why only through someone, six doors: your band's
+  Grepen); *Erbij komen* (headed *Zo kom je binnen*, two groups of
+  doors. *Met een account*: why only through someone, then your band's
   link, a musician invite with *Hoe werkt dat?* opening its explanation under
-  Vragen and *Erbij vragen* for a musician without an invite, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
-  your own server; 16+ and the first 14 days); *Huisregels van de server* (the lyrics privacy promise,
+  Vragen and *Erbij vragen* for a musician without an invite, *Band aanvragen*
+  and signing in on a new device, with 16+ and the first 14 days under them.
+  *Zonder account*: *Je bent fan*, *Avond aanvragen* and your own server. At
+  1440 the account doors share one row of four and the others one row, so no
+  door sits alone); *Huisregels van de server* (the lyrics privacy promise,
   eight more commitments and links to `/afspraken` and `/privacy`); *Zelf draaien*
   (the three commands of SELFHOST.md, guide, source, security); *Vragen*;
   the same two doors again and the footer (language, `/afspraken`, `/privacy`,
