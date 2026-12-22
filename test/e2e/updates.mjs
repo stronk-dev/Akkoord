@@ -4,12 +4,13 @@
 // update helper next to it: fetch, approve, update, a release that does not
 // come up healthy and its rollback, on real server processes.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, createWriteStream } from 'node:fs';
+import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync, existsSync, createWriteStream } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { page, check, finish } from './cdp.mjs';
 import { startEngine } from './fakedocker.mjs';
 
-const [base, invite, bin, db, addr] = process.argv.slice(2);
+const [base, invite, bin, , addr] = process.argv.slice(2);
+let db = process.argv[5]; // the one-box part moves it into a data folder of its own
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const box = { close: async () => {} }; // the one-box part's engine and helper
 const admin = (args, body) => execFileSync(bin, ['admin', ...args, '-data', db], {
@@ -180,8 +181,11 @@ try {
 // newer one with its note in the embedded admin notes); the broken one is a
 // stand-in that serves 503.
 async function oneBox(p, account, from, until) {
-  const work = dirname(db);
-  const tmp = mkdtempSync(join(process.env.E2E_TMP || work, 'box-'));
+  // Akkoord empties the tmp/ folder next to its database when it starts
+  // (SQLite's temp files), and the runner's is this script's own: the
+  // container's database gets a folder of its own, the builds another.
+  const job = dirname(db);
+  const tmp = mkdtempSync(join(job, 'box-'));
   const [running, next, broken] = ['v2031.02.01', 'v2031.02.02', 'v2031.02.03'];
   const stamp = v => '-X github.com/stronk-dev/akkoord/internal/version.Version=' + v;
   const notes = join(tmp, 'adminnotes.md');
@@ -207,6 +211,11 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   const pid = Number(process.env.SERVER_PID);
   process.kill(pid, 'SIGTERM');
   for (let i = 0; i < 100; i++) { await sleep(50); try { process.kill(pid, 0) } catch { break } }
+  const work = join(job, 'box-data');
+  mkdirSync(work);
+  for (const s of ['', '-wal', '-shm']) if (existsSync(db + s)) renameSync(db + s, join(work, 'akkoord.db' + s));
+  for (const k of ['backup.key', 'provider.key']) if (existsSync(join(job, k))) renameSync(join(job, k), join(work, k));
+  db = join(work, 'akkoord.db');
   const elog = createWriteStream(join(tmp, 'engine.log'));
   const engine = startEngine({ socket: join(work, 'd.sock'), log: x => elog.write(x),
     local: { [repo + ':latest']: image(1, [old]) },
@@ -223,8 +232,8 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   const helper = spawn(bin, ['updater', '-docker', join(work, 'd.sock'), '-project', 'e2e', '-data', db, '-app-data', db,
     '-binary', '/usr/local/bin/akkoord', '-every', '1s', '-health', '30s', '-backup-wait', '2m'], { stdio: ['ignore', 'pipe', 'pipe'] });
   helper.stdout.pipe(hlog); helper.stderr.pipe(hlog);
-  box.close = async () => { helper.kill(); await engine.close(); hlog.end(); elog.end() };
-  const tail = () => readFileSync(join(tmp, 'helper.log'), 'utf8').split('\n').slice(-8).join('\n');
+  box.close = async () => { helper.kill(); await engine.close(); hlog.end(); elog.end(); rmSync(usb, { recursive: true, force: true }) };
+  const tail = () => { try { return readFileSync(join(tmp, 'helper.log'), 'utf8').split('\n').slice(-8).join('\n') } catch { return '' } };
   const card = sel => `#admUpdates ${sel}`;
   const api = () => p.ev(`return (await fetch('/api/admin/update')).json()`);
   const yes = () => p.click(dialog + ' .pri');
@@ -269,7 +278,7 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   check(await p.until(`return document.querySelector('#admUpdates summary')?.textContent.includes('Afgerond')&&(document.querySelector('${card('[data-helper]')}')?.textContent||'').includes(${JSON.stringify(next)})`, 30000),
     'Beheer, still signed in, says the update is done and the helper names the new release', await text(''));
   const folder = Number(execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, "SELECT count(*) FROM db_backups WHERE machine_id='folder'"], { encoding: 'utf8' }));
-  check(folder >= 1 && existsSync(join(work, 'update-rollback', 'db')), 'a backup in the folder before the switch, and the stopped database kept', { folder });
+  check(folder >= 1 && existsSync(join(work, 'update-rollback', 'akkoord.db')), 'a backup in the folder before the switch, and the stopped database kept', { folder });
   await p.go(route);
   const own = await p.until(`const n=document.getElementById('admVersionNote');return document.getElementById('admVersion')?.textContent===${JSON.stringify(next)}&&n?.dataset.state==='own'&&{text:n.querySelector('.admnotetext')?.textContent,marker:!!n.querySelector('[data-marker=action]')}`, 15000);
   check(own?.marker && own.text?.startsWith('Testopstelling'), 'Bewaken now shows the new running version with its note', own);
