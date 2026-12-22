@@ -180,7 +180,7 @@ export const DESTRUCTIVE = String.raw`verwijder|delete|remove|wis\b|wissen|leeg|
 export const SEVERITY = {
   'lyric-leak': 'blocker', 'private-leak': 'blocker',
   'exception': 'high', 'http-5xx': 'high', 'access-unexpected': 'high', 'render-blank': 'high',
-  'console-error': 'medium', 'http-4xx': 'medium', 'request-failed': 'medium', 'dead-link': 'medium', 'overflow': 'medium',
+  'console-error': 'medium', 'slow-ready': 'medium', 'http-4xx': 'medium', 'request-failed': 'medium', 'dead-link': 'medium', 'overflow': 'medium',
   'contrast': 'medium', 'raw-key': 'medium', 'dutch-untranslated': 'medium', 'english-in-nl': 'medium', 'iso-date': 'medium',
   'keyboard-unreached': 'medium', 'no-focus-ring': 'medium', 'tap-target': 'medium', 'action-error': 'medium', 'offline-blank': 'medium',
   'empty-state': 'low', 'access-missing': 'low', 'lang-mismatch': 'low', 'action-overflow': 'low',

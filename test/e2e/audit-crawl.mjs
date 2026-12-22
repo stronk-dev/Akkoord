@@ -439,7 +439,8 @@ async function visit(p, role, surface, path, config, extra = {}) {
     try { const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 40 }); mkdirSync(`${OUT}/shots/${role}`, { recursive: true }); writeFileSync(`${OUT}/${shot}`, Buffer.from(r.data, 'base64')) } catch { shot = undefined }
   }
   const fs = judge({ role, surface, path, config, shot, from: extra.from }, probe, p.events);
-  if (note) fs.push({ role, surface: surface.id, path, config, type: 'render-blank', detail: note, shot });
+  // Not ready within the wait but drawn after all: slow, not blank (the runner shares three CPUs between three roles).
+  if (note) fs.push({ role, surface: surface.id, path, config, type: note.startsWith('navigation') && probe?.view && probe.bodyText ? 'slow-ready' : 'render-blank', detail: note, shot });
   let worst = 9;
   for (const f of fs) worst = Math.min(worst, RANK[report(f)]);
   if (worst > RANK.medium) sc.green++;
