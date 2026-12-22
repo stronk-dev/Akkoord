@@ -37,7 +37,6 @@ func TestNightIndex(t *testing.T) {
 	}
 	want(t, a.do("GET", route+"&limit=0", nil, nil), 400)
 	want(t, a.do("GET", route+"&offset=-1", nil, nil), 400)
-	want(t, a.do("GET", route+"&open=yes", nil, nil), 400)
 	want(t, a.do("GET", "/api/sessions?today=2026-02-31", nil, nil), 400)
 	// A media-only night, a private round, and a past and upcoming event
 	// on the same day. No night is visible just because its key exists.
@@ -70,7 +69,7 @@ func TestNightIndex(t *testing.T) {
 	}
 	exec("INSERT INTO availability(workspace_id,member_id,day,part,answer) VALUES(?,?,'2026-12-17','middag','kan')", ws, B)
 	exec(`INSERT INTO agendas(event_id,workspace_id,body_json) VALUES(?,?,'{"items":[{"id":"a","topic":"Eindig samen"}]}')`, ev.ID, ws)
-	if p := list(b, "&place=pak&who=bas&open=1"); len(p.Past) != 1 || p.Past[0].AgendaOpen != 1 || !eq(p.Past[0].Open, "gespeeld", "notities") {
+	if p := list(b, "&place=pak&who=bas"); len(p.Past) != 1 || p.Past[0].AgendaOpen != 1 || !eq(p.Past[0].Open, "gespeeld", "notities") {
 		t.Fatalf("filter: %+v", p)
 	}
 	// Count automatic plays before the first log visit. Neither a published

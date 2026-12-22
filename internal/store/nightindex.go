@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 )
 
@@ -13,7 +12,6 @@ type NightIndexQuery struct {
 	Today                  string
 	Hour, Offset, Limit    int
 	Text, Song, Place, Who string
-	Open                   bool
 	// One night only (the session page's Afronden checklist): its day, part
 	// and event, from its key; Night is false for the whole index.
 	Night     bool
@@ -214,7 +212,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
  -- As in the gig costs form, only a lid of this band sees its ledger.
  ledger AS (
    SELECT event_id ev,sum(kind='kosten') booked,max(kind='inkomst' AND category='gage') fee
-   FROM pot_entries WHERE ?18 AND workspace_id=?1 AND event_id IS NOT NULL GROUP BY event_id
+   FROM pot_entries WHERE ?16 AND workspace_id=?1 AND event_id IS NOT NULL GROUP BY event_id
  ),
  -- Search only identifiers and names, never song text, personal notes or
  -- somebody else's expenses. Avoid expanding the set lists on normal pages.
@@ -276,35 +274,26 @@ var nightIndexSQL = `WITH` + nightBalances + `
    FROM summary
    WHERE (?6='' OR recording_match OR instr(lower(day||' '||part||' '||kind||' '||title||' '||place||' '||titles||' '||names),lower(?6)))
      AND instr(lower(titles),lower(?7)) AND instr(lower(place),lower(?8)) AND instr(lower(names),lower(?9))
-     AND (NOT ?13 OR (day=?14 AND part=?15 AND ev=?16))
+     AND (NOT ?12 OR (day=?13 AND part=?14 AND ev=?15))
  ),
  future AS (
-   SELECT * FROM filtered WHERE upcoming AND NOT ?10
+   SELECT * FROM filtered WHERE upcoming
    ORDER BY day,part DESC,start,ev LIMIT 2
  ),
  history AS (
-   SELECT * FROM filtered WHERE NOT upcoming AND (NOT ?10 OR outstanding OR audio_open OR notes_open OR played_open
-     OR 'n'||day||'_'||coalesce(part,'')||'_'||ev IN (SELECT value FROM json_each(?17)))
-   ORDER BY day DESC,part,start DESC,ev DESC LIMIT ?11 OFFSET ?12
+   SELECT * FROM filtered WHERE NOT upcoming
+   ORDER BY day DESC,part,start DESC,ev DESC LIMIT ?10 OFFSET ?11
  )
  SELECT * FROM future UNION ALL SELECT * FROM history`
 
 func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (NightIndexPage, error) {
 	page := NightIndexPage{Next: []NightIndexRow{}, Past: []NightIndexRow{}}
-	// The member's own takes to rate open a night too (wrapup.ts), so the
-	// "Nog open" filter keeps the nights with unrated takes.
+	// The member's own takes to rate (wrapup.ts) feed the evening's Afronden.
 	judge, err := s.nightJudgeCounts(ctx, m)
 	if err != nil {
 		return page, err
 	}
-	unrated := []string{}
-	for night, c := range judge {
-		if c.rated < c.total {
-			unrated = append(unrated, night)
-		}
-	}
-	keys, _ := json.Marshal(unrated)
-	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys), m.Tier == TierLid)
+	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, m.Tier == TierLid)
 	if err != nil {
 		return page, err
 	}

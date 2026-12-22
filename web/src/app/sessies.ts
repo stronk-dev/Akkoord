@@ -1,4 +1,4 @@
-import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { dateFormatter, t as uiText, uiAttribute } from './i18n.ts';
 // The band's evenings (GET /api/sessions): Agenda → Geweest, the past half of
 // the agenda (band leader's decision of 20 Dec 2026, after the K27 journeys);
 // Vandaag's Afronden reminder; and the dialog that logs an evening the planner
@@ -19,8 +19,7 @@ import { thumbSvg } from './thumbwave.ts';
 import { wrapSummary, wrapRecent, type WrapLine, type WrapOptions } from './wrapup.ts';
 import { settingsReady, pull } from './prefs.ts';
 
-const pending = uiTable(() => ({takes:uiText('uiAgenda.takesTeBeoordelen'), gespeeld:uiText('uiAgenda.gespeeldOntbreekt'), opnames:uiText('uiAgenda.opnameInBewerking'), notities:uiText('uiAgenda.openAgendapunten'), kosten:uiText('uiAgenda.openSaldo')}));
-type Task = keyof typeof pending;
+type Task = 'takes'|'gespeeld'|'opnames'|'notities'|'kosten';
 interface Row {
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
   title?:string; place?:string; time?:string;
@@ -85,7 +84,9 @@ function songChips(r:Row) {
 function line(r:Row, upcoming=false) {
   const info=facts(r);
   const state=r.state==='voorstel'?uiText('firstday.proposal'):r.state==='optie'?uiText('firstday.option'):r.state==='geschrapt'?uiText('firstday.cancelled'):'';
-  const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
+  // Only the date's own state; what is left to do is no label here (C16,
+  // leader 22 Dec): the facts say what came out of the evening.
+  const flag=state;
   const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
   const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
   const a = `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
@@ -148,7 +149,7 @@ export function initSessies() {
 }
 
 const limit = 20;
-const blank = () => ({q:'',song:'',place:'',who:'',open:false});
+const blank = () => ({q:'',song:'',place:'',who:''});
 let filter=blank(), offset=0, expanded=false, filterOwner='';
 let refresh: (()=>void)|undefined;
 /** Agenda → Geweest: the past evenings, newest first, by month, with search and filters. */
@@ -164,7 +165,6 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
       <div class="snSearch">
         <input type="search" name="q" maxlength="100" placeholder="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}" aria-label="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}">
         <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} ${uiText('uiOpnames.filters')}</button>
-        <label><input type="checkbox" name="open"> ${uiText('uiAgenda.openPunten')}</label>
         <button type="button" class="lnk" id="snReset">${uiText('firstday.erase')}</button>
       </div>
       <div id="snFilters" ${expanded?'':'hidden'}>
@@ -180,7 +180,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   const current=()=>who===owner()&&full()&&$('vAgenda').classList.contains('active')&&/^\/agenda\/geweest\/?$/.test(here())&&form.isConnected;
   const field=(key:keyof typeof filter)=>form.elements.namedItem(key) as HTMLInputElement;
   const names=['q','song','place','who'] as const;
-  const filters=()=>{ for(const k of names)field(k).value=filter[k]; field('open').checked=filter.open };
+  const filters=()=>{ for(const k of names)field(k).value=filter[k] };
   filters();
   const toggle=$('snToggle');
   toggle.onclick=()=>{
@@ -201,7 +201,6 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     const seq=++serial;
     const params=new URLSearchParams();
     for(const k of names)if(filter[k].trim())params.set(k,filter[k].trim());
-    if(filter.open)params.set('open','1');
     $('snReset').hidden=!params.size;
     const active=['song','place','who'].filter(k=>params.has(k)).length;
     toggle.innerHTML=icon('sliders')+' '+uiText('uiOpnames.filters')+(active?' ('+active+')':'');
@@ -234,11 +233,10 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     serial++;
     clearTimeout(timer);
     for(const name of names)filter[name]=field(name).value;
-    filter.open=field('open').checked;
     offset=0;
     timer=window.setTimeout(()=>void draw(),delay);
   };
-  form.oninput=e=>search(e.target===field('open')?0:250);
+  form.oninput=()=>search(250);
   form.onsubmit=e=>{e.preventDefault();search()};
   $('snReset').onclick=()=>{filter=blank();filters();search();field('q').focus()};
   const strip = $('snRhythm');
