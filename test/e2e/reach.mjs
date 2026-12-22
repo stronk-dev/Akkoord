@@ -337,6 +337,8 @@ async function runStep(p, s, vp) {
     return rec;
   }
   const d = await locate(p, s.spec, s.wait ?? 4000);
+  // A step for a state that may already have passed (Samen still to start, or already leading).
+  if (!d && s.ifShown) { Object.assign(rec, { taps: 0, ok: true, skipped: 'not shown' }); return rec }
   if (!d) {
     rec.error = 'not found: ' + JSON.stringify(s.spec);
     rec.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);

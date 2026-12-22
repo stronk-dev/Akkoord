@@ -334,8 +334,8 @@ export const JOURNEYS = c => {
       home:'Podium → Kladblok', ...onStage([tap('#stagePad')]), goal:'#pad:not([hidden]) #padIn' }),
     J('lid-pad-samen', 'lid', 'weekly', 'phone', 'While leading or following: a line without leaving Samen (E81)', {
       moment:'one-hand', hands:'one', eyes:'glance', noise:'rehearsal', momentBudget:3, act:true,
-      home:'Samen → Kladblok van vanavond (following goes on)', // Playing the set on Podium already leads, so one tap on Samen opens its menu.
-      ...onStage([{ ...stageMenu, pre:true }, tap('#samen'), menu('^Kladblok van vanavond')]),
+      home:'Samen → Kladblok van vanavond (following goes on)', // Start leading first unless this member still leads from an earlier run.
+      ...onStage([{ ...stageMenu, pre:true }, tap('#samen[data-mode=start]', { pre:true, ifShown:true, wait:2500 }), tap('#samen'), menu('^Kladblok van vanavond')]),
       goal:'#pad:not([hidden]) #padIn' }),
     J('lid-pad-loose', 'lid', 'monthly', 'phone', 'A jam outside the agenda: jot a line on a loose evening (E81)', {
       moment:'one-hand', hands:'one', eyes:'glance', noise:'rehearsal', momentBudget:3, act:true,
