@@ -12763,5 +12763,8 @@
   "copy.reference": "référence",
   "copy.ratingSize": "plus grand = mieux noté",
   "copy.myOrigin": "{origin} de toi",
-  "copy.theirOrigin": "{origin} de {name}"
+  "copy.theirOrigin": "{origin} de {name}",
+  "recommend.title": "Recommander {title}",
+  "recommend.withdraw": "Retirer la recommandation",
+  "recommend.noLyrics": "Retire les paroles."
 }

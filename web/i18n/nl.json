@@ -12693,5 +12693,8 @@
   "copy.reference": "referentie",
   "copy.ratingSize": "groter = beter beoordeeld",
   "copy.myOrigin": "{origin} van jou",
-  "copy.theirOrigin": "{origin} van {name}"
+  "copy.theirOrigin": "{origin} van {name}",
+  "recommend.title": "{title} aanraden",
+  "recommend.withdraw": "Aanbeveling intrekken",
+  "recommend.noLyrics": "Laat de songtekst weg."
 }

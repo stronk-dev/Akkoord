@@ -12693,5 +12693,8 @@
   "copy.reference": "Referenz",
   "copy.ratingSize": "größer = besser bewertet",
   "copy.myOrigin": "{origin} von dir",
-  "copy.theirOrigin": "{origin} von {name}"
+  "copy.theirOrigin": "{origin} von {name}",
+  "recommend.title": "{title} empfehlen",
+  "recommend.withdraw": "Empfehlung zurückziehen",
+  "recommend.noLyrics": "Lass den Songtext weg."
 }
