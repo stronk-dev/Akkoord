@@ -10452,7 +10452,7 @@
   "uiBeheer.advertiseOpslaan": "Opslaan",
   "uiBeheer.advertiseWissen": "Wissen",
   "uiBeheer.advertiseGrenzen": "Alleen een privé-, loopback- of link-local-adres, nooit een openbaar adres. Tailscale-IPv4 (100.64.0.0/10) is gedeelde adresruimte: gebruik het IPv6-adres van je tailnet (fd7a:115c:a1e0::…).",
-  "uiBeheer.advertiseBestaand": "Al gekoppelde machines houden het adres uit hun eigen code. Verandert dat adres, geef zo’n machine dan een nieuwe code.",
+  "uiBeheer.advertiseBestaand": "Machines die al gekoppeld zijn houden het adres uit hun eigen code. Verandert dat adres, geef zo’n machine dan een nieuwe code.",
   "uiBeheer.advertiseVast": "Vastgezet bij het starten met {flag} ({env}). Wijzig het daar en start Akkoord opnieuw.",
   "uiBeheer.advertiseVastFout": "Dit adres is vastgezet met -machines-advertise en kan hier niet veranderen.",
   "uiBeheer.advertiseGedeeld": "Dat is een Tailscale-IPv4-adres (gedeelde adresruimte, niet privé). Gebruik het IPv6-adres van je tailnet (fd7a:115c:a1e0::…) of een LAN- of WireGuard-adres.",
