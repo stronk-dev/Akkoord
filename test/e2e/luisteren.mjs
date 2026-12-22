@@ -39,6 +39,19 @@ try {
     const me = (await p.ev(req('GET','/api/me'))).j;
     check((await A.ev(req('PUT',`/api/members/${me.id}/tier`,{tier:'aanhang'}))).status===200,'joins the audience');
   }
+  // The first day (P0-44): nothing released yet. A lid gets Breng iets uit for the
+  // band; an aanhang, who cannot release, reads the line without an action.
+  await A.send('Page.bringToFront');
+  await A.go('/scene/luisteren');
+  check(await find(A,'#lsFirst [data-first=release]')&&await A.ev(`return /Breng iets uit/.test(document.getElementById('lsFirst').textContent)&&!!document.querySelector('[data-listen=nieuw] #lsFirst')`),'first day: Luisteren offers a lid Breng iets uit', await A.ev(`return document.querySelector('[data-listen=nieuw]')?.innerText`));
+  await target(A,'#lsFirst [data-first=release]','first-release');
+  await A.click('#lsFirst [data-first=release]');
+  check(await find(A,'#releaseStart[open]'),'Breng iets uit starts the same release as the Scene header');
+  await A.click('#releaseStart [data-close]');
+  check(await A.until(`return !document.getElementById('releaseStart')`),'the release dialog closes again');
+  await F.send('Page.bringToFront');
+  await F.go('/scene/luisteren');
+  check(await find(F,'[data-listen=nieuw] #lsFirst')&&await F.ev(`return !document.querySelector('#lsFirst button')`),'first day: an aanhang sees the empty line without a release action');
   await F.go('/agenda');
   const account=(await F.ev(req('GET','/api/me'))).j.account;
   const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',DB,q],{encoding:'utf8'}).trim();

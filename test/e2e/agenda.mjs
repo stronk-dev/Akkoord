@@ -8,6 +8,7 @@
 // usage: node test/e2e/agenda.mjs <baseURL> <newWolven> <newKoperkapel> <bin> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { sceneAction } from './scene-check.mjs';
 const [BASE, NEW_W, NEW_K, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const page = () => newPage(BASE);
@@ -30,6 +31,26 @@ try {
   await L.join(NEW_W, 'Lars');
   await S.join(NEW_K, 'Sanne');
   cli('trust', '-account', /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1] ?? '0', '-lift-probation');
+  // ---------- the first day (P0-44): nothing on yet ----------
+  await plain(V, '/uitagenda');
+  check(await V.ev(`const h=document.querySelector('#empty #host'),a=document.querySelector('#empty a#hostNight');return !!h&&/Organiseer je zelf een avond/.test(h.textContent)&&a?.getAttribute('href')==='/scene/spelen?organiseren=1'`), 'empty uitagenda: a hosting line says how a night gets here, with Een avond organiseren', await V.ev(`return document.getElementById('empty')?.innerText ?? document.body.innerText.slice(0,400)`));
+  for (const w of [390, 1440]) {
+    await V.size(w, w === 390 ? 844 : 1000);
+    await sleep(150);
+    check(await V.ev(`const a=document.getElementById('hostNight'),r=a?.getBoundingClientRect();return !!r&&r.width>=44&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth+1`), `empty uitagenda: Een avond organiseren fits at ${w}`);
+    if (process.env.SHOTS) await V.shot(`${process.env.SHOTS}/agenda-firstday-${w}.png`);
+  }
+  await L.send('Page.bringToFront');
+  await L.go('/scene/spelen');
+  check(await L.until(`const f=document.getElementById('scFirst');return !!f&&/Zet een vaste avond op/.test(f.textContent)&&f.querySelector('a')?.getAttribute('href')==='/scene/spelen?vaste-avond=1'&&!/Nog niets gedeeld/.test(document.getElementById('scList').textContent)`), 'first day: Spelen offers a band lid Zet een vaste avond op', await L.ev(`return document.getElementById('scList')?.innerText`));
+  await sceneAction(L, 'first-series', '#scFirst a');
+  // The one Vaste avond form (E60 review): who hosts, when, who sees it and Herhalen in one sheet.
+  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&!!f.querySelector('[name=host][value=band]:checked')&&!!f.querySelector('[name=host][value=self]')&&!!f.querySelector('[name=vis][value=hub]')&&+f.elements.monthly_count.value>=2&&!f.querySelector('[name=monthly_count] option[value="0"]')&&f.elements.kind.value==='jam'`, 8000), 'Zet een vaste avond op: one sheet with the host, who sees it, the date and Herhalen', await L.ev(`return document.getElementById('scMain')?.innerText.slice(0,600)`));
+  await L.ev(`const f=document.querySelector('#scSeriesNew #scHost');f.elements.host.value='self';f.querySelector('[name=host][value=self]').dispatchEvent(new Event('change',{bubbles:true}))`);
+  // Lars is new here: hosting as himself waits for the end of his probation, and the sheet says so.
+  check(await L.until(`const w=document.querySelector('#scSeriesNew #scWhy');return !!w&&/proeftijd/.test(w.textContent)&&!!document.querySelector('#scSeriesNew [name=host][value=self]:checked')&&!document.querySelector('#scSeriesNew #scHost')`), 'Ikzelf during probation: the choice stays and the sheet says when', await L.ev(`return document.getElementById('scSeriesNew')?.innerText`));
+  await L.ev(`document.querySelector('#scSeriesNew [name=host][value=band]').click()`);
+  check(await L.until(`return !!document.querySelector('#scSeriesNew #scHost [name=vis][value=hub]')`), 'back to the band: its audience choice returns');
   const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Oefenhok Noord', note: 'Geheime notitie' })).j;
 
   // ---------- the host: Openbaar under Scene ----------

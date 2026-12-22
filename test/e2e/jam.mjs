@@ -307,5 +307,37 @@ try {
   check(await Kp.until(`return document.getElementById('scVenue')?.textContent.includes('Zeist') && !!document.querySelector('[data-report=event]') && !document.querySelector('#scAddress,#scHost,#scFollow')`),'even her bandmate only sees the town and can report the evening');
   await Kp.click('#scRsvp [type=submit]');
   check(await Kp.until(`return document.getElementById('scAddress')?.textContent==='Bosweg 28'`),'the address opens after confirmation');
+
+  // ---------- one Vaste avond form (E60 review): a band and a host without a band ----------
+  const LATER = iso(new Date(Date.now() + 3 * 864e5));
+  const fillSeries = (who, extra) => `const f=document.querySelector('#scSeriesNew #scHost');${who ? `f.querySelector('[name=host][value=${who}]').click();` : ''}
+    ${extra}f.elements.day.value='${LATER}';f.elements.day.dispatchEvent(new Event('change',{bubbles:true}));f.elements.monthly_count.value='3';f.elements.monthly_count.dispatchEvent(new Event('change',{bubbles:true}));
+    f.elements.region.value='utrecht';f.querySelector('.scinst select').value='gitaar';`;
+  const seriesOf = async (p, blurb) => ((await call(p, 'GET', '/api/scene/agenda')).j?.items ?? []).filter(i => i.blurb === blurb);
+  await L.go(`/b/${W}/scene/spelen`);
+  check(await L.until(`return document.querySelector('#scVaste')?.getAttribute('href')==='/scene/spelen?vaste-avond=1'`), 'Spelen: Vaste avond next to Een avond organiseren');
+  await L.click('#scVaste');
+  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&f.querySelector('[name=host][value=band]')?.checked&&f.querySelector('[name=host][value=band]').closest('label').textContent.includes('De Wolven')&&!!f.querySelector('[name=vis][value=hub]')&&!!f.querySelector('#scDates')`), 'the band lid gets the band as host, its audience and Herhalen in one sheet');
+  await L.ev(`${fillSeries('', `f.querySelector('[name=vis][value=hub]').click();f.elements.blurb.value='Elke maand funk bij De Wolven';`)}`);
+  check(await L.until(`return document.querySelector('#scSeriesNew #scDates')?.textContent.split(' · ').length===3`), 'the sheet previews the three dates');
+  if (tileShots) for (const w of [390, 1440]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`document.querySelector('#scSeriesNew [name=monthly_count]').scrollIntoView({block:'center'})`); await L.shot(`${tileShots}/jam-vaste-avond-${w}.png`) }
+  await L.ev(`document.querySelector('#scSeriesNew #scHost').requestSubmit()`);
+  check(await L.until(`return /\/scene\/\d+$/.test(location.pathname)&&document.querySelector('#scSeries')?.textContent.includes('Vaste avond')`, 10000), 'saved: the band\'s first date opens with its Vaste avond line');
+  const bandSeries = await seriesOf(Kp, 'Elke maand funk bij De Wolven');
+  check(bandSeries.length === 3 && bandSeries.every(i => i.series && i.band_name === 'De Wolven' && i.kind === 'jam'), 'three dates of the band on the scene, planned in the band agenda in one go', bandSeries.map(i => [i.day, i.band_name]));
+  // Sanne, a lid of Koperkapel, runs her own vaste avond without giving it to her band.
+  await S.go(`/b/${K}/scene/spelen?vaste-avond=1`);
+  check(await S.until(`return !!document.querySelector('#scSeriesNew [name=host][value=self]')`), 'a lid may also host as herself');
+  await S.ev(`document.querySelector('#scSeriesNew [name=host][value=self]').click()`);
+  check(await S.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f?.elements.venue&&!f.querySelector('[name=vis]')&&!!f.elements.monthly_count`), 'Ikzelf: venue and town, the scene as audience, Herhalen stays');
+  await S.ev(`${fillSeries('', `f.elements.venue.value='Het Souterrain';f.elements.city.value='Zeist';f.elements.blurb.value='Elke maand een jam in Zeist';`)}f.requestSubmit()`);
+  check(await S.until(`return /\/scene\/\d+$/.test(location.pathname)&&document.querySelector('#scSeries')?.textContent.includes('Vaste avond')&&document.getElementById('scVenue')?.textContent.includes('Sanne')`, 10000), 'saved: her own first date opens with its Vaste avond line, under her name');
+  const own = await seriesOf(Kp, 'Elke maand een jam in Zeist');
+  check(own.length === 3 && own.every(i => i.series && i.band_name === 'Sanne' && !i.band), 'three dates under her own name, no band', own.map(i => [i.day, i.band_name, i.band]));
+  await Kp.go(`/b/${K}/scene/${own[0]?.id}`);
+  check(await Kp.until(`const b=document.querySelector('#scSeries [data-series]');return !!b&&b.getAttribute('aria-pressed')==='false'`), 'a musician sees Volgen on her vaste avond');
+  await Kp.click('#scSeries [data-series]');
+  check(await Kp.until(`return document.querySelector('#scSeries [data-series]')?.getAttribute('aria-pressed')==='true'`), 'Volgen: he follows her vaste avond');
+  check((await seriesOf(Kp, 'Elke maand een jam in Zeist')).every(i => i.series?.following), 'every date shows that he follows');
   finish();
 } catch (e) { finish(e) }

@@ -486,6 +486,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_personal_series.sql") {
+		// A vaste avond of a host without a band: the schedule is the account's.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"event_series", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_standalone_videos.sql") {
 		// A personal video uses the same durable processing and placement
 		// queue. The migration limits NULL to that subject and its job kinds.

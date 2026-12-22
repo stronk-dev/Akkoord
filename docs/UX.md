@@ -1790,6 +1790,13 @@ keeps the author in the conversation when someone answers.
   filters for kind, region, genre and instrument. A jam with
   an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
   day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
+- **Vaste avond.** *Spelen* → *Vaste avond* (and *Zet een vaste avond op* on an empty week)
+  opens one form: who hosts (a lid of a band picks the band or *Ikzelf*; anyone else hosts as
+  themselves after probation), date and time, who sees it (the band's audience choice, or the
+  scene with venue and town for a person), the jam's instruments and *Herhalen* (2–12 monthly
+  dates, the dates previewed). *Vaste avond opzetten* opens the first date with its *Vaste
+  avond* line; every date is edited on its own afterwards. The older path, planning the first
+  date in the Agenda and choosing Scene, Jam and *Herhalen* on its page, still works.
 - **Een avond organiseren.** After probation a named person opens this form in *Spelen*.
   Choose a jam or open rehearsal, level, region, venue and town. Everyone in the Scene can
   see the organizer and report the event. Only the organizer and accepted attendees receive
@@ -1846,7 +1853,10 @@ keeps the author in the conversation when someone answers.
   page), time and "Regio: …", the text, *Ik wil meespelen* (a jam or open rehearsal) or
   *Aanmelden* (a scene gig), *Over deze avond*, *Bandpagina* when that page is on, and *In je
   agenda zetten (.ics)*; cancelled ones say *Afgelast*, struck through, without buttons. Empty: the logo with "Er staat nog niets op de
-  uitagenda." Below, *Abonneer in je agenda-app*: the feed address, how to add it in Google and
+  uitagenda." and a hosting line (*Organiseer je zelf een avond?*: a band
+  sets a gig, jam or open repetitie in its Agenda to Scene and ticks
+  Openbaar; a musician organises a jam or open podium) with *Een avond
+  organiseren* (`/scene/spelen?organiseren=1`, sign-in first). Below, *Abonneer in je agenda-app*: the feed address, how to add it in Google and
   Apple Agenda, *Abonneren* (webcal), *iCal-feed* and *RSS-feed*; both follow the region filter.
 - **The night's own page** `/uitagenda/{id}` (P0-40, DESIGN §7.0.3): the link a host shares. The
   same wood header (*Uitagenda* back to the list, *Muzikant? Log in*), one card: the date tile,
@@ -6345,6 +6355,40 @@ landing page:
   opheffen*.
 - The affected person sees a statement of reasons as a banner (what, rule,
   note, how to object via Contact met beheer).
+
+## 4n1. The Scene's first day (P0-44, Dec 2026)
+
+A new server, or a new scene on it, starts empty. Each empty Scene screen
+says what is missing and offers the one action that fills it, as the
+Prikbord and the Café already did (`web/src/app/firststep.ts`, a dashed
+block with a bold line, a short reason and up to two actions). The state is
+derived from the list: it shows while the list is empty and is gone by
+itself once something is there, so nobody keeps it up to date.
+
+- **Gids → Muzikanten** with no card on: *Zet je kaart aan* (Ik →
+  Muzikantkaart) and *Nodig een muzikant uit* (Ik → Uitnodigen).
+- **Gids → Bands** with no other band listed: *Nodig een muzikant uit*. A
+  badge filter that finds nothing keeps the plain line.
+- **Pleinen** with nothing but the Café: *Stel een plein voor* unfolds the one
+  proposal form, title focused. An admin reads that they run the server and
+  gets *Naar de startset* first.
+- **Luisteren → Nieuw op deze server** with nothing (no genre or kind
+  filter): *Breng iets uit* opens the Scene header's own *Iets uitbrengen*
+  (the one release door, for a lid the band's, for a musician their own); an
+  aanhang, who has no such door, reads the line without an action.
+- **Uitagenda (in the app)** with nothing at all, or nothing this week:
+  *Zet een vaste avond op* opens the one *Vaste avond* form (a lid of a
+  band hosts as the band or themselves); a musician without a band also
+  gets *Een avond organiseren* for a single night. A kind, level,
+  genre or *Plek voor mij* filter keeps the plain lines.
+- **Beheer → Moderatie → Pleinen: Startset pleinen.** Open on the first day
+  (no plein but the Café), folded later, gone once all exist: six
+  instruments (Gitaar, Bas, Drums, Toetsen, Zang, Blazers) and four topics
+  (Oefenruimtes en studio's; Spullen: kopen, verkopen, lenen; Optreden en
+  podia; Opnemen en mixen), named in the admin's language, with the chosen
+  first moderator. One tap (`POST /api/admin/pleinen/starter`) opens what is
+  missing; a title that exists in any case is skipped, so a second tap makes
+  nothing twice. Afterwards they are ordinary pleinen.
 
 ## 4o. Pleinen (Dec 2026)
 

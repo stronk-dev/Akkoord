@@ -750,6 +750,15 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   time, place, visibility, admission rules and instrument caps. Notes, setlists, lyric sharing,
   votes, pool, attendance, signups and takes stay per event. Moving, cancelling or deleting
   one occurrence leaves the others intact.
+  A host without a band repeats a personal evening the same way (`POST /api/scene/avonden`
+  or `PUT …/avonden/{id}` with `monthly_count`): migration `0201_personal_series` gives
+  `event_series` an `owner_account` instead of a band, its dates carry the organiser's name,
+  venue and town, and following and the weekly question work as for a band's series. Deleting
+  the account removes the schedule with its dates. Spelen's *Vaste avond* is one form for
+  both: who hosts (a lid of a band picks the band or themselves), the date, who sees it and
+  Herhalen; for a band it plans the first date in the Agenda and sets its scene side in the
+  next call (taking the date back if that fails). Planning in the Agenda, then *Zichtbaarheid*
+  and *Herhalen* on the event page, keeps working.
 - **Open jam.** The pool (`jam_pool`): host songs (added at once; the host may tick *eigen
   nummer*), suggestions by accepted players (a song of their own band, or a title; the host takes
   them in). Players vote (`jam_votes`, 3 each, the host may close voting). Pool, songs, line-up
@@ -2314,6 +2323,12 @@ whose songs, setlist notes, gig notes, messages and cards carry marker
 words, and fails if any response contains one.
 
 ### 10.4 Pleinen (scene channels, Dec 2026)
+
+**Starter set** (P0-44). `POST /api/admin/pleinen/starter {moderator, pleinen}` (admin only,
+`server/pleinstarter.go`) opens up to 12 instrument or topic pleinen with one first moderator, under a
+lock, skipping any title that already exists (case-insensitive, any state). The client sends the titles
+in the admin's language (`web/src/app/pleinstarter.ts`); nothing is stored about the set itself, so the
+offer in Beheer is derived from which titles exist.
 
 **Café.** Every musician automatically belongs to one national forum. The account can mute its unread dot, digest and notifications without leaving. Migration 0148 pins the read-only rules and the introduction topic. Regions belong on topics. An admin can transfer an existing regional conversation to a locked topic in the Café, keeping message and conversation ids.
 

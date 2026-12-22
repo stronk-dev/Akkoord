@@ -43,6 +43,35 @@ try {
   cli('grant', '-account', id);
   // Established musicians: a new account's probation (trust.mjs) refuses proposing a plein.
   for (const n of ['Sanne', 'Kees']) cli('trust', '-account', /^(\d+)\s/m.exec(cli('list', '-q', n).split('\n').slice(1).find(l => l.includes(n)) ?? '')?.[1], '-lift-probation');
+
+  // ---- the first day (P0-44): empty Scene screens point to the first action ----
+  await S.send('Page.bringToFront');
+  await S.go('/scene/pleinen');
+  check(await S.until(`const f=document.getElementById('plFirst');return f&&/Nog geen pleinen naast het Café/.test(f.textContent)&&!/De beheerder zet de eerste klaar/.test(document.getElementById('plAll').textContent)`), 'first day: Pleinen says only the Café is there and why', await S.ev(`return document.getElementById('plAll')?.innerText`));
+  await sceneAction(S, 'first-propose', '#plFirst [data-first=propose]');
+  check(await S.until(`return document.getElementById('plProposeBox')?.open&&document.activeElement===document.querySelector('#plPropose [name=title]')`), 'first day: Stel een plein voor opens the proposal form, ready to type');
+  await S.go('/scene/muzikanten');
+  check(await S.until(`return !!document.querySelector('#mkFirst a[href="/ik/muzikantkaart"]')&&!!document.querySelector('#mkFirst a[href="/ik/uitnodigen"]')`), 'first day: the Gids without cards offers Zet je kaart aan and an invitation', await S.ev(`return document.getElementById('tMuz')?.innerText`));
+  await sceneAction(S, 'first-card', '#mkFirst a[href="/ik/muzikantkaart"]');
+  check(await S.until(`return location.pathname.endsWith('/ik/muzikantkaart')`), 'first day: Zet je kaart aan opens the Muzikantkaart');
+  // The band gids on a server where no other band is listed: the block shows (E60 review).
+  // Set the fixture aside for the check (listings and the beheer badge), then put it back.
+  const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+  sql(`CREATE TABLE e60_profiles AS SELECT * FROM band_profiles; UPDATE band_profiles SET listed=0;
+    CREATE TABLE e60_badges AS SELECT * FROM band_badges WHERE key='beheer'; DELETE FROM band_badges WHERE key='beheer';`);
+  check(((await call(S, 'GET', '/api/directory')).j ?? []).length === 0, 'setup: no other band listed');
+  await S.go('/scene/bands');
+  check(await S.until(`const f=document.getElementById('dirFirst');return !!f&&/Nog geen andere bands/.test(f.textContent)&&!!f.querySelector('a[href="/ik/uitnodigen"]')`), 'first day: the band gids without bands shows the block with Nodig een muzikant uit', await S.ev(`return document.getElementById('tDir')?.innerText`));
+  await sceneAction(S, 'first-bands', '#dirFirst a[href="/ik/uitnodigen"]');
+  check(await S.until(`return location.pathname.endsWith('/ik/uitnodigen')`), 'first day: Nodig een muzikant uit opens the invitation');
+  // Another band listed: the gids shows it and the block goes away by itself.
+  sql(`INSERT INTO band_profiles(workspace_id,listed,updated_at) SELECT id,1,unixepoch() FROM workspaces WHERE slug='koperkapel' ON CONFLICT(workspace_id) DO UPDATE SET listed=1;`);
+  await S.go('/scene/bands');
+  check(await S.until(`return [...document.querySelectorAll('#tDir [data-band]')].some(li=>li.textContent.includes('Koperkapel'))&&!document.getElementById('dirFirst')`), 'the band gids with a band shows it, without the first-day block', await S.ev(`return document.getElementById('tDir')?.innerText`));
+  sql(`DELETE FROM band_profiles; INSERT INTO band_profiles SELECT * FROM e60_profiles; INSERT OR IGNORE INTO band_badges SELECT * FROM e60_badges; DROP TABLE e60_profiles; DROP TABLE e60_badges;`);
+  await A.send('Page.bringToFront');
+  await A.go('/scene/pleinen');
+  check(await A.until(`return !!document.querySelector('#plFirst a[href="/beheer?tab=moderatie&view=pleinen"]')`), 'first day: the admin is pointed to the starter set');
   await A.send('Page.bringToFront');
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`);
@@ -50,6 +79,8 @@ try {
   await A.click('[data-view=pleinen]');
   await A.until(`return !!document.getElementById('admPlein')`);
   check(await A.ev(`return !document.querySelector('#admPlein [name=aud]')&&!document.querySelector('[data-paud]')`), 'beheer: no "Voor wie" choice (the forum is for musicians only)');
+  check(await A.ev(`const s=document.getElementById('admStarter');return !!s&&s.open&&/Gitaar/.test(s.textContent)&&/Oefenruimtes/.test(s.textContent)&&!!s.querySelector('[name=owner]')`), 'first day: Beheer opens the starter set of instrument and topic pleinen', await A.ev(`return document.getElementById('admStarter')?.outerHTML??'none'`));
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 900); await A.ev(`document.getElementById('admStarter').scrollIntoView({block:'start'})`); await sleep(150); await A.shot(`${SHOTS}/pleinen-starter-${w}.png`) }
   const seed = async (title, kind, region = '') => {
     await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.requestSubmit()`);
     return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
@@ -517,6 +548,22 @@ try {
   check(await A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.textContent.includes('Samen zingen'))`), 'approved');
   const singing = (await pleinen(L)).find(p=>p.title==='Samen zingen');
   check(singing?.manager && singing.moderators[0]?.name==='Lotte' && !singing.moderators[0].band, 'the proposer manages the new plein in her own name', singing);
+
+  // ---- the starter set, later on: what is still missing opens in one tap, once ----
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=moderatie&view=pleinen');
+  check(await A.until(`const s=document.getElementById('admStarter');return !!s&&!s.open`), 'starter set: folded once pleinen exist');
+  await A.ev(`document.getElementById('admStarter').open=true`);
+  await A.click('#admStarterForm button');
+  check(await A.until(`return !document.getElementById('admStarter')&&[...document.querySelectorAll('#admPList [data-plein] h3')].some(h=>h.textContent.includes('Gitaar'))`), 'starter set: made in one tap, then the card is gone');
+  const made = await pleinen(A);
+  const named = t => made.filter(p => p.title === t);
+  check(named('Gitaar').length === 1 && named('Gitaar')[0].kind === 'instrument' && named('Toetsen').length === 1 && named("Oefenruimtes en studio's")[0]?.kind === 'onderwerp' && named('Opnemen en mixen').length === 1 && named('Gitaar')[0].moderators[0]?.name === 'Anna', 'starter set: instruments and topics, Anna first moderator', made.map(p => p.title + ':' + p.kind));
+  check((await call(A, 'POST', '/api/admin/pleinen/starter', { moderator: named('Gitaar')[0].moderators[0].id, pleinen: [{ title: 'gitaar', kind: 'instrument' }] })).j?.made?.length === 0, 'starter set: a second tap makes no duplicate');
+  await S.send('Page.bringToFront');
+  await S.go('/scene/pleinen');
+  check(await S.until(`return !document.getElementById('plFirst')&&[...document.querySelectorAll('#plAll h4.plkind')].some(h=>h.textContent==='Instrumenten')&&document.getElementById('plAll').textContent.includes('Gitaar')`), 'starter set: musicians see the instrument pleinen, and no first-day block');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 900); await A.go('/beheer?tab=moderatie&view=pleinen'); await A.until(`return !!document.getElementById('admPList')`); await A.shot(`${SHOTS}/pleinen-starter-done-${w}.png`) }
 
   // The host plays bass. Their own jam can still have an open bass spot,
   // but it must not look like a recommendation to join their own evening.

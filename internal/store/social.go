@@ -142,7 +142,7 @@ const sceneCols = `e.id, coalesce(e.workspace_id,0), coalesce(w.name,e.host_name
 	coalesce(se.play_cap, 0), coalesce(se.rules, ''), coalesce(se.share_lyrics, 0), coalesce(se.votes_locked, 0), coalesce(se.created_at, 0),
 	coalesce(e.owner_account,cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0), coalesce(es.anchor_day, ''), coalesce(se.level,'all'),e.venue,e.city`
 const sceneFrom = ` FROM events e LEFT JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
-	LEFT JOIN members cm ON cm.id = e.created_by LEFT JOIN event_series es ON es.id=e.series_id AND es.workspace_id=e.workspace_id AND es.cadence='monthly_weekday'`
+	LEFT JOIN members cm ON cm.id = e.created_by LEFT JOIN event_series es ON es.id=e.series_id AND (es.workspace_id=e.workspace_id OR es.owner_account=e.owner_account) AND es.cadence='monthly_weekday'`
 
 func scanScene(sc interface{ Scan(...any) error }) (SceneEvent, error) {
 	var e SceneEvent
@@ -216,7 +216,7 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 	ws, id := m.Workspace.ID, e.ID
 	personal := e.Band == 0
 	if personal {
-		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || in.MonthlyCount != 0 || announce != nil || in.Venue == "" || in.City == "" {
+		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || announce != nil || in.Venue == "" || in.City == "" {
 			return e, ErrForbidden
 		}
 		ws = 0
@@ -320,7 +320,7 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 		if in.Kind != "jam" || e.State == "geschrapt" || e.Series != nil {
 			return e, ErrConflict
 		}
-		if err := createJamSeries(ctx, tx, m, e, day, part, start, in.MonthlyCount, in.Public != nil && *in.Public); err != nil {
+		if err := createJamSeries(ctx, tx, m, e, id, day, part, start, in.MonthlyCount, in.Public != nil && *in.Public); err != nil {
 			return e, err
 		}
 	}
