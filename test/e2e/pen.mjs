@@ -612,5 +612,78 @@ try {
     await sleep(200); await hidePal();
     await esc();
   }
+
+  // 10. E31: the singer on Podium Donker, Amber or Rood writes a cue with the pen, in each of the
+  // four colours, and highlights a line. While drawing and once lifted the mark reads at 4.5:1 or
+  // more against the black stage, the highlighter shows; the stored colour stays the picked one.
+  const inkMarks = `const page=[...document.querySelectorAll('#stage .ak-page')].find(x=>x.getClientRects().length&&x.querySelector('svg.ak-ink path[data-id]'));if(!page)return null;
+    const rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+    const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+    const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    const paper=rgb(getComputedStyle(page).backgroundColor), b=paper.map(v=>v/255);
+    const paths=[...page.querySelectorAll('svg.ak-ink path[data-id]')];
+    const hl=paths.filter(x=>+getComputedStyle(x).opacity<1), pens=paths.filter(x=>!hl.includes(x));
+    const shown=x=>{const cs=getComputedStyle(x),a=+cs.opacity,c=rgb(cs.stroke).map(v=>v/255),m=cs.mixBlendMode;
+      const mixed=c.map((v,i)=>m==='multiply'?v*b[i]:m==='screen'?v+b[i]-v*b[i]:v);return ratio(lum(mixed.map((v,i)=>255*(b[i]+a*(v-b[i])))),lum(paper))};
+    return {paper, pens:pens.length, hls:hl.length, stored:paths.map(x=>x.getAttribute('stroke')),
+      pen:+Math.min(...pens.map(x=>ratio(lum(rgb(getComputedStyle(x).stroke)),lum(paper)))).toFixed(2),
+      hl:hl.length?+Math.min(...hl.map(shown)).toFixed(2):0, blend:hl.map(x=>getComputedStyle(x).mixBlendMode)}`;
+  const liveInk = `const c=[...document.querySelectorAll('#stage canvas.ak-ink-live')].find(x=>!x.hidden&&x.getClientRects().length);if(!c)return null;
+    const page=c.closest('.ak-page'),rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+    const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+    const s=c.getContext('2d').strokeStyle, h=[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)), bg=lum(rgb(getComputedStyle(page).backgroundColor));
+    return {style:s, blend:c.style.mixBlendMode, ratio:+((Math.max(lum(h),bg)+.05)/(Math.min(lum(h),bg)+.05)).toFixed(2)}`;
+  for (const [vw, vh] of [[1440, 900], [390, 844]]) {
+    await freshTab();
+    await p.size(vw, vh); await sleep(300);
+    await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await p.click('#sStage');
+    await p.until(`return !document.getElementById('stage').hidden&&!!document.querySelector('#stage .ak-page')`, 4000);
+    await p.ev(`document.getElementById('toast').hidden=true`);
+    for (const light of ['dark', 'amber', 'red']) {
+      if (vw > 400) {
+        for (let i = 0; i < 5 && await p.ev(`return document.getElementById('stage').dataset.light`) !== light; i++) { await p.click('#stageLight'); await sleep(150) }
+      } else {
+        await p.click('#stageMore');
+        await p.until(`return !!document.querySelector('#stageLights [data-light=${light}]')?.offsetWidth`);
+        await p.click(`#stageLights [data-light=${light}]`);
+        await p.click('#stageMore');
+      }
+      check(await p.ev(`return document.getElementById('stage').dataset.light`) === light, `E31 Podium ${vw}: the light is ${light}`);
+      await hidePal();
+      if (await p.ev(`return document.getElementById('inkBar').hidden`)) await p.click('#stageInk');
+      await p.until(`return !document.getElementById('inkBar').hidden`, 2000);
+      const n0 = await p.ev(`return document.querySelectorAll('#stage svg.ak-ink path[data-id]').length`);
+      const ln = await mid(visLine);
+      if (!ln) throw Error('no line in reach on Podium ' + vw + ' ' + light);
+      const colours = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
+      for (const [i, c] of colours.entries()) {
+        await p.ev(`document.querySelector('#inkBar [data-color="${c}"]').click()`);
+        const x = ln.x + 4 + i * 34, y = ln.y + (i % 2 ? 4 : -4);
+        await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y);
+        for (let k = 1; k <= 5; k++) await pen('mouseMoved', x + k * 5, y + (k % 2 ? 2 : -2));
+        const live = await p.ev(liveInk);
+        check(live && live.ratio >= 4.5, `E31 Podium ${vw} ${light}: the ${c} pen reads at 4.5:1 while drawing`, live);
+        await pen('mouseReleased', x + 25, y); await sleep(250);
+      }
+      await p.ev(`document.querySelector('#inkBar [data-tool=hl]').click()`);
+      await pen('mouseMoved', ln.x, ln.y, { hover: true }); await pen('mousePressed', ln.x, ln.y);
+      for (let k = 1; k <= 8; k++) await pen('mouseMoved', ln.x + k * 18, ln.y);
+      const liveHl = await p.ev(liveInk);
+      check(liveHl && liveHl.blend !== 'multiply', `E31 Podium ${vw} ${light}: the highlighter shows while drawing`, liveHl);
+      await pen('mouseReleased', ln.x + 144, ln.y); await sleep(600);
+      const m = await p.until(`const r=(()=>{${inkMarks}})();return r&&r.pens+r.hls>=${n0 + 5}&&r`, 3000);
+      check(m && m.pen >= 4.5 && m.hl >= 1.8 && m.blend.every(x => x !== 'multiply'),
+        `E31 Podium ${vw} ${light}: pen ink reads at 4.5:1 or more and the highlighter shows`, m);
+      check(m && colours.every(c => m.stored.includes(c)) && m.stored.includes('#f5c400'), `E31 Podium ${vw} ${light}: the marks keep the colours as picked`, m && m.stored);
+      await p.ev(`document.querySelector('#inkBar [data-color="#c0392b"]').click()`);
+      await shot(`e31-${light}-${vw}`);
+    }
+    await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+    await sleep(200); await hidePal();
+    await esc();
+  }
   finish();
 } catch (e) { finish(e) }
