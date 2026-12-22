@@ -71,7 +71,7 @@ import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, phoneWidth } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
-import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken } from './follow.ts';
+import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -3838,13 +3838,33 @@ function autoTick() {
     const left = autoWait - now;
     autoP = 1 - Math.max(0, left) / BETWEEN;
     if (left > 0) { markNow(autoPlan.cues[0].seq); drawAuto(); return }
-    autoWait = 0; autoClock = startClock(now, 0, autoClock.rate);
+    songBegins(now);
   }
   const t = autoT(now);
   if (t >= autoPlan.total) { autoEnd(); return }
   autoShow(t, dt);
   autoP = Math.min(1, t / (autoPlan.total || 1));
   drawAuto();
+}
+/**
+ * The next song of the set begins (the wait is over, or the pedal cut it
+ * short). While the set's audio runs (E34) its ready source starts with the
+ * count-in and the sheet's clock starts with the music; once the music plays
+ * it leads the sheet. Without a ready source the clock starts now and the
+ * stage says why: the sheet never waits for the audio.
+ */
+function songBegins(now: number) {
+  autoWait = 0; autoClock = startClock(now, 0, autoClock?.rate ?? speed());
+  carryOn(now);
+}
+function carryOn(now: number) {
+  const lead = stageCarry(why => stageToast(tr(why === 'missing' ? 'chart.audioMissing' : 'chart.audioLate'), 5000));
+  if (lead > 0 && autoClock) autoClock = startClock(now + lead, autoClock.at, autoClock.rate);
+}
+/** The stage's source played to its end (follow.ts): with Bladeren on, the set goes on as at the end of the sheet's own clock. */
+function sourceEnded() {
+  if (!autoSet || !queue || $('stage').hidden || samenRole() === 'follow' || autoWait) return;
+  if (qi < queue.length - 1) { autoLeadIn = true; try { stageSong(1) } finally { autoLeadIn = false } }
 }
 /** The song is over: in a set, on to the next song after a short wait; else stop at the end. */
 function autoEnd() {
@@ -3862,7 +3882,7 @@ function autoFrom(plan: Plan): number {
   const seq = stagePosition().section, c = plan.cues.find(x => x.seq === seq);
   return c ? c.start : 0;
 }
-function autoStart(wait = false) {
+function autoStart(wait = false, song = false) {
   if (chunkMode() === 'lead' && chunkSet) chunkSet.turned = true;
   autoStop();
   const plan = stagePlan();
@@ -3871,7 +3891,8 @@ function autoStart(wait = false) {
   const now = nowS();
   autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
   autoWait = wait ? now + BETWEEN : 0;
-  if (wait) stageToast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
+  if (wait) stageToast(tr(stageCarrying() ? 'chart.nextDelayAudio' : 'chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
+  else if (song) carryOn(now);
   autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
   $('stagePlay').dataset.tip = tr('chart.autoHint',{basis:stageBasis(plan)});
   autoTick();
@@ -3884,7 +3905,7 @@ function autoToggle() {
   if (autoPlan) stageToast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
-function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn, true) }
 /**
  * Next or previous section (the pedal, or a turn while Bladeren runs). Running,
  * it re-anchors the clock (song/autoscroll.ts correct): pressing is a
@@ -3901,7 +3922,7 @@ function sectionStep(d: number) {
   }
   const now = nowS();
   if (autoWait) { // waiting for the next song: next starts it now, previous goes back
-    if (d > 0) { autoWait = 0; autoClock = startClock(now, 0, autoClock.rate); autoTick() } else stageSong(-1);
+    if (d > 0) { songBegins(now); autoTick() } else stageSong(-1);
     return;
   }
   const i = cueAt(autoPlan, autoT(now)), to = i + d;
@@ -4254,7 +4275,7 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); bindLayBar(); drawPanes();
   bindMatrix();
-  initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
+  initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, stageEnded: sourceEnded, addLink: linkPop });
   initEditor({
     metadata: editData,
     parts: () => laneChoices(openParts),
