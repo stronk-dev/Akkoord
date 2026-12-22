@@ -2048,3 +2048,12 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# Basis in Server inrichten (E18): address, HTTPS, proxy test, contact, backup; Machines and Video out of sight on one box.
+test/e2e/basis.mjs                SELF
+web/src/app/serversetup.ts        basis frameworksadmin adminnoband
+web/src/app/admindashboard.ts     basis frameworksadmin
+web/src/app/beheer.ts             basis
+internal/server/basics.go         basis admin
+internal/store/basics.go          basis
+internal/server/admin.go          basis machines frameworksadmin

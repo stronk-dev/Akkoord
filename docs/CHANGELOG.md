@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Beheer → Overzicht → *Server inrichten* opens with a **Basis** card (public
+  address, HTTPS, reverse proxy, contact, backup) that folds shut when green;
+  mail, Frameworks and the Partijen machine no longer keep it open. New admin
+  routes `GET /api/admin/basics`, `GET /api/admin/basics/stream` and
+  `POST /api/admin/basics/check` (the browser's proxy test; result in
+  `server_settings.basics_check`), and `advanced` in `GET /api/admin`. The
+  Machines tab and the Video card stay hidden on one box until machines, S3 or
+  Frameworks are set up. `akkoord -h` no longer lists the `-fake-*` test
+  flags. SELFHOST.md is split into *Eenvoudig* and *Uitgebreid*, with new
+  sections for e-mail (SMTP), song lookup keys and Spotify, and S3. No
+  migration.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

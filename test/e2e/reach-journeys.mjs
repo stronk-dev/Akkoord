@@ -1546,6 +1546,11 @@ export const JOURNEYS = c => {
     // report card, the backup strip, the machine cards, the plan picker, the mediator switch.
     J('adm-attention', 'admin', 'weekly', 'desk', 'Does the server need me?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Overzicht, first (a line on Vandaag)',
       steps: [tap('#admBtn')], goal: '#admAttention h3' }),
+    // E18: the first evening at the desk after `docker compose up`. One tap from the lock: what this server
+    // still needs (Basis: address, HTTPS, proxy, contact, backup), each item with its own step; the
+    // Uitbreidingen are optional. Machines and video stay out of sight on one box.
+    J('beheer-eerste-dag', 'admin', 'once', 'desk', 'I just installed the server: what does it still need before the bands use it?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2,
+      home: 'Beheer → Overzicht → Server inrichten → Basis', steps: [tap('#admBtn')], goal: '#admSetup [data-journey=basis] [data-item="Naam en contact"]' }),
     J('adm-admission', 'admin', 'rare', 'phone', 'Suspicious invitations are spreading. Find the pause control before investigating the queue', {
       moment:'glance', hands:'one', eyes:'glance', noise:'quiet', momentBudget:3, home:'Beheer → Toelaten → Pauzes',
       steps:[tap('#admBtn'), ...admTab('toelaten'), tap('[data-jump=admPauses]')], goal:'#admPauses [data-pause=invites] [name=on]' }),
@@ -1583,19 +1588,19 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('bewaken')], goal: '#admDisks' }),
     J('adm-policy-hosts', 'admin', 'rare', 'desk', 'Check outgoing destinations while reviewing the privacy statement', {moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Beheer → Publiek → Beleid',
       steps:[tap('#admBtn'),...admTab('publiek'),tap('.admsubs [data-view=beleid]'),tap('[data-policy-hosts] summary')], goal:'[data-policy-hosts][open] code' }),
-    J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Machines',
+    J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { prep: c.ownerStatus, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Machines',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]:enabled' }),
     // The operator must enter Machines and start adding one to see the disk grant. On a phone the first tap opens the picker. Never grant a folder on entry.
-    J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
+    J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { prep: c.ownerStatus, moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled')], goal:'dialog[open] [data-grant-intro]',
       trigger:{kind:'installing a machine',path:'/beheer?tab=machines',steps:[tap('[data-machine-add]:enabled')]} }),
-    J('adm-video-delivery', 'admin', 'rare', 'desk', 'Check the playback choice for members separately from the location of the original', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Video’s → Afspelen voor leden',
+    J('adm-video-delivery', 'admin', 'rare', 'desk', 'Check the playback choice for members separately from the location of the original', { prep: c.ownerStatus, moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Video’s → Afspelen voor leden',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=delivery]' }),
-    J('adm-video-placement', 'admin', 'rare', 'desk', 'Choose where video originals live before reviewing a move', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Bewaren → Video’s',
+    J('adm-video-placement', 'admin', 'rare', 'desk', 'Choose where video originals live before reviewing a move', { prep: c.ownerStatus, moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Bewaren → Video’s',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=policy]' }),
-    J('adm-move-review', 'admin', 'rare', 'desk', 'Find the catalogue location and the machine responsible before moving it', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Catalogus',
+    J('adm-move-review', 'admin', 'rare', 'desk', 'Find the catalogue location and the machine responsible before moving it', { prep: c.ownerStatus, moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Catalogus',
       steps:[tap('#admBtn'), ...admTab('machines')], goal:'#admMachineCards [data-row="class:catalogue"] #admCatWhere' }),
-    J('adm-storage', 'admin', 'once', 'desk', 'Check permanent audio and the playback cache before changing storage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines → Verplaatsen',
+    J('adm-storage', 'admin', 'once', 'desk', 'Check permanent audio and the playback cache before changing storage', { prep: c.ownerStatus, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines → Verplaatsen',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMove #admStorage [data-durable]' }),
     J('adm-failed-jobs', 'admin', 'rare', 'desk', 'See what failed on a machine and retry it (Taken, M13)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Bewaken → Taken',
       steps: [tap('#admBtn'), ...admTab('bewaken'), tap('.admsubs [data-view=taken]'), tap('#admJobs [data-view=failed]')], goal: '#admJobs[data-view=failed] [data-view=failed][aria-pressed=true]',
@@ -1619,7 +1624,7 @@ export const JOURNEYS = c => {
     J('adm-call-disk', 'admin', 'weekly', 'phone', 'The disk is filling up: it reaches me', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Beheer → Bewaken → Schijfruimte (a notice)',
       steps: [tap('#admBtn'), ...admTab('bewaken')], goal: '#admDisk-db',
       trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=bewaken&focus=admDisk-db' } }),
-    J('adm-call-machine', 'admin', 'weekly', 'phone', 'A machine went offline: it reaches me', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines (a notice)',
+    J('adm-call-machine', 'admin', 'weekly', 'phone', 'A machine went offline: it reaches me', { prep: c.ownerStatus, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines (a notice)',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMachSummary',
       trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=machines&focus=admMachSummary' } }),
     J('adm-plein', 'admin', 'rare', 'desk', 'Create a plein', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Moderatie → Pleinen',

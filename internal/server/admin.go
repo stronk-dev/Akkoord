@@ -93,6 +93,7 @@ var adminRoutes = []string{
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 
 	"GET /api/admin/frameworks", "POST /api/admin/frameworks",
+	"GET /api/admin/basics", "GET /api/admin/basics/stream", "POST /api/admin/basics/check", // basics.go
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
@@ -146,6 +147,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun
 	h["POST /api/admin/backups/drill"], h["PUT /api/admin/backups/policy"] = s.adminBackupDrill, s.adminBackupPolicy
 	h["GET /api/admin/frameworks"], h["POST /api/admin/frameworks"] = s.adminFrameworks, s.adminFrameworks
+	// Basis in Server inrichten: address, HTTPS and the proxy (basics.go).
+	h["GET /api/admin/basics"], h["GET /api/admin/basics/stream"], h["POST /api/admin/basics/check"] = s.adminBasics, s.adminBasicsStream, s.adminBasicsCheck
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
 	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
@@ -280,7 +283,25 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "open_plan_requests": s.st.OpenPlanRequests(r.Context()), "attention": s.attention(r.Context(), counts.Failed),
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
-		"shutdown": s.st.ShutdownPlan(r.Context())}) // the nudge and a planned stop on Overzicht (shutdown.go)
+		"shutdown": s.st.ShutdownPlan(r.Context()), // the nudge and a planned stop on Overzicht (shutdown.go)
+		"advanced": s.advanced(r)})
+}
+
+// advanced says which infrastructure beyond one box the operator set up:
+// machines (the listener, a linked machine, S3 or a catalogue worker) and
+// video (a Frameworks endpoint on the server or a saved connection). Beheer
+// keeps the Machines tab and the Video setup card out of sight until then.
+func (s *server) advanced(r *http.Request) map[string]bool {
+	ms, _ := s.st.Machines(r.Context())
+	linked := false
+	for _, m := range ms {
+		linked = linked || m.ID != "app" // "Deze server" is always in the registry
+	}
+	fc, _ := s.st.Frameworks(r.Context())
+	return map[string]bool{
+		"machines": len(s.machineAddrs) > 0 || linked || s.remote != nil || s.catRemote != nil,
+		"video":    s.fw.endpoint != "" || fc.Endpoint != "",
+	}
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {

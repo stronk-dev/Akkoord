@@ -78,7 +78,7 @@ try {
   const journey = (id) => `const j=document.querySelector('#admSetup [data-journey=${id}]');return j&&{state:j.dataset.state,text:j.textContent,action:j.querySelector('[data-setup-action]')?.getAttribute('href'),label:j.querySelector('[data-setup-action]')?.textContent.trim()}`;
   // "Vraagt de server iets van mij?" comes first; the one-off setup checklist below it.
   check(await A.until(`const s=document.getElementById('admSetup'),first=document.querySelector('#admDashboard>*');
-    return s&&first?.id==='admAttention'&&(first.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,video,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with the attention list, then Server inrichten: eight journeys, open while something is missing');
+    return s&&first?.id==='admAttention'&&(first.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='basis,liedjes,akkoorden,meldingen,email,opnames,publiek'&&s.querySelector('details').open`),'Beheer opens with the attention list, then Server inrichten: Basis and six Uitbreidingen (no Video or Sporen card on one box), open while Basis is missing something');
   // No backup set up is an action, never "Alles in orde" (C2).
   check(await A.until(`const a=document.querySelector('#admAttention');return a&&a.querySelector('[data-attn=backup_none]')?.textContent.includes('Geen back-up ingesteld')&&a.querySelector('h3').textContent.includes('Vraagt aandacht')`),
     'fresh server: Geen back-up ingesteld is in the attention list', await A.ev(`return document.querySelector('#admAttention')?.textContent.replace(/\\s+/g,' ')`));
@@ -102,9 +102,11 @@ try {
   const cat = (await call(A,'GET','/api/admin/catalogue')).j;
   check(!cat.config.musicbrainz && !cat.config.chordonomicon && !cat.config.choco && cat.datasets.every(d=>!d.running && !d.rows && d.need>0),'no catalogue download starts by itself', cat);
   const pub = await A.until(journey('publiek'));
-  check(pub.state==='uit' && pub.label==='Contact invullen' && pub.action.includes('tab=publiek'),'public pages: the required contact is missing, the agenda is an extra', pub);
+  check(pub.state==='aan' && pub.text.includes('Openbare agenda') && !pub.text.includes('Naam en contact'),'public pages: the agenda is an extra; the contact moved to Basis', pub);
+  check(await A.ev(`const li=document.querySelector('#admSetup [data-journey=basis] [data-item="Naam en contact"]');return li?.dataset.on==='false'&&li.querySelector('[data-item-action]')?.getAttribute('href').includes('tab=publiek')&&li.textContent.includes('Contact invullen')`),
+    'Basis: the required contact is missing, with its own step to Publiek');
   const states = await A.ev(`return Object.fromEntries([...document.querySelectorAll('#admSetup [data-journey]')].map(j=>[j.dataset.journey,j.dataset.state]))`);
-  check(states.meldingen==='aan' && ['aan','deels','uit'].includes(states.opnames) && ['aan','uit'].includes(states.partijen),'notifications, recordings and processing show a derived state', states);
+  check(states.meldingen==='aan' && ['aan','deels','uit'].includes(states.opnames) && states.basis==='uit' && !('partijen' in states),'notifications and recordings show a derived state; Basis is not green on a fresh server', states);
   for (const w of [1440,390]) {
     await A.size(w, w===390?844:900);
     await sleep(150);
@@ -692,7 +694,7 @@ try {
       if(path.endsWith('/admin/health'))return Response.json({...await r.clone().json(),backup:{configured:true,at:Date.now()/1000,stale_after:129600}});
       if(!path.endsWith('/admin'))return r;
       const j=await r.clone().json();
-      return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,
+      return Response.json({...j,open_requests:2,open_reports:3,open_problems:4,held_invites:5,advanced:{machines:true,video:false},
         attention:{failed_jobs:6,offline_machines:[{id:'m1',name:'NAS van Yusuf',since:1},{id:'m2',name:'Gpu-doos'}],stale_backup:true,no_backup:false,disks:['db','recordings','media']}});
     }`});
   await A.go('/beheer');
@@ -702,7 +704,8 @@ try {
   check(await A.until(`const l=document.querySelector('#admSummary [data-machines-line]');return l?.textContent.includes('Alles draait op deze server.')&&l.querySelector('a[href*="tab=machines"][href*="admMachSummary"]')`),
     'Overzicht: the machines summary line, linking to Machines', await A.ev(`return document.querySelector('#admSummary')?.textContent`));
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';
-    return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
+    return on('basis','Back-up') && on('basis','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in Basis');
+  check(await A.ev(`return !!document.querySelector('#admTab-machines') && !!document.querySelector('#admSetup [data-journey=partijen]')`),'with machines in use, the Machines tab and the Sporen card are back');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
   check(!!adminWidth && await A.until(`return admWrap.offsetWidth===${adminWidth} && ${adminWidth}>=Math.min(vAdmin.clientWidth,1376)-1`),
     'dashboard and log share the desktop width', [adminWidth,await A.ev('return [admWrap.offsetWidth,vAdmin.clientWidth,innerWidth]')]);
