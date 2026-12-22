@@ -158,7 +158,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 2. Erbij halen | Invite as lid, invaller or aanhang; four eyes approve; revoke links. | Band → Leden → *Uitnodigen*, *Wacht op jullie*, *Links en zoeken* |
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
 | 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Band → Spullen |
-| 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`, shared link `/podiumplan/{token}`) |
+| 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`); outsiders get one gig link `/optreden/{token}` (old `/podiumplan/{token}` links redirect) |
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
@@ -3683,7 +3683,8 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   players' spots and strikes omitted channels. Editing there makes a copy
   just for this gig. *Terug naar het bandplan* removes that copy. Saves
   with a revision check, live to other members. Afdrukken prints it. *Link
-  voor de geluidsman* makes a read-only link (`/podiumplan/{token}`): the
+  voor de geluidsman* makes a read-only link (`/optreden/{token}`, the one
+  gig link; older `/podiumplan/{token}` links redirect there): the
   plan, inputs and note only, no lyrics, only stage labels including first names, no contacts, no script; revocable. Editing and the links are a
   lid's (`lidOnly`): an invaller sees the plan, the input list and the note
   read-only, with Afdrukken and the line "Aanpassen en delen met de
@@ -4785,6 +4786,13 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   jobs. It opens the account’s crew board across bands, including pending
   applications. Vandaag → Te doen opens that same board at the selected
   job with `/ik?crew={id}`. Instructions and contacts stay on the board.
+  A task's *Gast uitnodigen* link is the gig link `/optreden/{token}`: the
+  person it is sent to opens it from WhatsApp without an account, sees the
+  day, times, place and the task, types a name and taps *Ik doe dit*; then
+  the contact, set titles and (for Geluid) the stage plan appear, with *Ik
+  kan toch niet*. The band's task shows the name *via de link, zonder
+  account* with *Plek vrijmaken*. *Meld je aan in de app* on that page keeps
+  the account way (`/ik#crew=…`).
 - **Kop.** Your picture, your name and one line per band with your usual
   roles. The summary is about you: the account state and your balance.
 - **Tiles**, in order:
