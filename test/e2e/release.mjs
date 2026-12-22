@@ -342,6 +342,8 @@ try {
   await shot(X, 'scene');
   // T68: the whole action row. A listener of another band plays, saves,
   // recommends and shares; the band plays, saves, shares and edits.
+  // An established listener band (probation keeps a new account from signing a recommendation).
+  execFileSync('sqlite3',[DB,"UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Xander')"]);
   const row = want => `const a=document.querySelector('#relPage [data-release-actions]');if(!a)return false;
     const els=${JSON.stringify(['ak-preview','[data-save-release]','[data-recommend]','[data-rel-share]','[data-edit-release]'])}.map(s=>a.querySelector(s));
     return els.every((e,i)=>${JSON.stringify(want)}[i]?(()=>{if(!e?.offsetWidth)return false;const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})():!e)
@@ -618,9 +620,11 @@ try {
     await A.send('Page.bringToFront');
     // T65: the origin label agrees between the Opnames list and the page.
     const pageKind=await A.ev(`return document.querySelector('${masterHead} .rkind')?.innerText.trim()`);
-    await A.go('/opnames');
-    check(await A.until(`const r=document.querySelector('.rl-row[data-id="${master.recording}"]');return r&&r.querySelector('.rkind')?.innerText.trim()===${JSON.stringify(pageKind)}&&/Master/.test(r.innerText)`),
-      'the Opnames list names the same origin and Master as the page',[pageKind,await A.ev(`const r=document.querySelector('.rl-row[data-id="${master.recording}"]');return r?r.innerText:[...document.querySelectorAll('[data-id]')].map(e=>e.dataset.id).join()`)]);
+    await A.go('/opnames/liedje/'+studio.j.id);
+    const listed=`const p=document.querySelector('#rSongPane');const dot=p&&[...p.querySelectorAll('.gl-dot')].find(d=>d.dataset.dot?.startsWith('${master.recording}:'));
+      const link=p?.querySelector('a.sr-o[href^="/opnames/${master.recording}"]');return {dot:dot?.getAttribute('aria-label')??'',chip:link?.closest('li')?.querySelector('[data-master]')?.innerText??''}`;
+    check(await A.until(`const r=(()=>{${listed}})();return r.dot.includes(${JSON.stringify(pageKind)})&&/master/i.test(r.dot)&&/Master/.test(r.chip)&&r`),
+      'the song\'s list in Opnames names the same origin as the page, and Master',[pageKind,await A.ev(listed)]);
     // T40 V3: the released file is the song's Master in its Opnames panel.
     for(const w of [390,1440]){
       await A.size(w,w===390?844:1000);

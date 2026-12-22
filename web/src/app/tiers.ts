@@ -99,13 +99,18 @@ export function agendaTabs(active: 'komend' | 'maand' | 'geweest' | 'sets') {
 }
 
 /** Fill `box` with the agenda tab strip and `rest`. An unchanged strip
- *  stays the same element, so a tap that lands while the view redraws after
- *  loading (pointer down on the old link, up on the new one) still opens its
+ *  stays in place as the same element, so a tap that lands while the view
+ *  redraws after loading (pointer down before, up after) still opens its
  *  tab instead of being lost. */
 export function withAgendaTabs(box: HTMLElement, tabs: string, rest: string) {
   const kept = box.querySelector<HTMLElement>(':scope > nav.agseg');
-  if (kept && kept.outerHTML === tabs) { box.innerHTML = rest; box.prepend(kept) }
-  else box.innerHTML = tabs + rest;
+  if (kept && kept.outerHTML === tabs) {
+    // Never detach the strip, even for a moment: a press on a link that
+    // leaves the document gets no click when the pointer comes up.
+    while (kept.previousSibling) kept.previousSibling.remove();
+    while (kept.nextSibling) kept.nextSibling.remove();
+    kept.insertAdjacentHTML('afterend', rest);
+  } else box.innerHTML = tabs + rest;
 }
 
 interface BandPlan extends UpcomingPlan {
