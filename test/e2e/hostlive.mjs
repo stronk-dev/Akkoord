@@ -52,7 +52,7 @@ try{
     f.querySelector('[name=venue]').value='Café De Hoek';f.querySelector('[name=city]').value='Zeist';f.querySelector('[name=region]').value='utrecht';
     f.querySelector('[name=address]').value='Kade 12';f.querySelector('[name=blurb]').value='Open podium, iedereen welkom.';
     f.querySelector('[name=public]').checked=true;f.requestSubmit()`);
-  night=+(await host.until(`return /^\\/scene\\/(\\d+)$/.exec(location.pathname)?.[1]`,10000))||0;
+  night=+(await host.until(`return /\\/scene\\/(\\d+)$/.exec(location.pathname)?.[1]`,10000))||0;
   check(night>0,'host: the night is saved');
   check(await host.until(`return !!document.getElementById('scIsPublic')&&document.querySelector('#scPublic [name=public]')?.checked`),'host: saved as Openbaar, the page says it is on the uitagenda');
 
