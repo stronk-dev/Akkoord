@@ -114,6 +114,9 @@ What bands see in the app is not listed here.
   link preview: `og:title`, `og:description`, `og:image` (`/og/akkoord.jpg`,
   1200×630) and `twitter:card`. The organiser's brief now links its
   calendar entry (`/optreden/{token}/agenda.ics`, already served).
+- Upgrade check (test only): `test/e2e/olddb` writes a database at an earlier schema with seed SQL,
+  and the runner's `c.legacy(upto, name)` starts a job on it; `workupgrade` checks own work and cover
+  on a band upgraded from 0194 at 390 and 1440. `release` asserts that a band's uploaded file is a Studio release.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

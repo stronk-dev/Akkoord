@@ -139,4 +139,6 @@ For a quick local preview, use a separate output directory and select the views 
 AKKOORD_E2E_LOCAL=1 SHOT_DEVICE=phone SHOT_THEME=dark SHOT_VIEWS=stage,player SHOTS_OUT=/tmp/akkoord-preview make screenshots
 ```
 
+**Data from before a migration.** A job's setup can call `c.legacy(upto, name)` before any other step: [olddb](olddb/main.go) writes the job's database at schema version `upto` and runs `test/e2e/<name>.sql` on it; the first CLI call (`c.direct`) then upgrades it with the binary under test, exactly as a server upgrades on start. [workupgrade.mjs](workupgrade.mjs) uses it for 0195 (own work or cover): a band's releases written at 0194 must show the right attribution on the song, Releases, the release page, its share sheet and the edit sheet. Seeds are original, fictional data.
+
 [demo-band.mjs](demo-band.mjs) exports `seedDemo(page, base, invite, bin, db)` for a fresh local server with FFmpeg and ffprobe disabled. Use a new workspace invitation for **De Demoband**. The first page stays signed in as Sanne and the return value contains IDs for the song, setlist, rehearsal, channel and latest session. The fixture ages only this disposable band for Prikbord. Songs come from original and public-domain test material. Generated WAVs cover published takes from two earlier dates and one shared recording with four reviewable chapters.

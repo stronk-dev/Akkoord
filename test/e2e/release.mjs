@@ -574,6 +574,10 @@ try {
     check(await A.until(`const d=document.querySelector('#relDlg[open]');return d?.querySelector('[name=title]')?.value==='Lichtjaar'
       && +d.querySelector('[name=song_id]')?.value===${studio.j.id}`,10000),
       'the master has the clean title and exact song');
+    // T66: a band's uploaded file is a studio master; Meer says so before saving.
+    check(await A.ev(`const d=document.querySelector('#relDlg[open]');return d.querySelector('[name=kind]').value==='studio'&&/Studio/.test(d.querySelector('#relMore summary small')?.textContent)`),
+      'Meer (folded): the kind derived from an uploaded file is Studio',
+      await A.ev(`const d=document.querySelector('#relDlg[open]');return [d.querySelector('[name=kind]').value,d.querySelector('#relMore summary small')?.textContent]`));
     await A.click('#relDlg [name=aud][value=aanhang]');
     if(later){
       check(await A.until(`return !!document.querySelector('#relDlg [data-retry]:not([hidden])')`,10000),'interrupted master offers retry');
@@ -595,6 +599,7 @@ try {
     await A.click('#relDone [data-done-close]');
     const master=await A.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.title==='Lichtjaar'&&!!x.release_at===${later})`,12000);
     check(master?.recording&&master.song_id===studio.j.id&&master.work==='own'&&master.include_followers,'file released with the song attribution',master);
+    check(master?.kind==='studio','the uploaded file is stored as a Studio release',master?.kind);
     if(!master)break;
     if(later)check(master.recording===await A.ev('return window.completedMaster'),'retry reuses the completed studio upload');
     const source='/api/recordings/'+master.recording, link='/api/releases/'+master.id;
@@ -639,6 +644,8 @@ try {
     // T68: the generated cover when the band picked no image.
     await A.go('/scene/bands/1/r/'+master.id);
     check(await A.until(`const c=document.querySelector('#relPage .relcov.relart');return c?.offsetWidth>0&&c.innerText.includes('Lichtjaar')&&!document.querySelector('#relPage img.relcov')`),'a release without a picture shows the generated cover with its title');
+    check(await A.ev(`return /·\\s*Studio\\b/.test(document.querySelector('#relPage .relheading p.small')?.innerText??'')`),'the release page names the uploaded file Studio',
+      await A.ev(`return document.querySelector('#relPage .relheading p.small')?.innerText`));
     // T65: the fan and a member of another band never open the source.
     for(const P of [G,X]){
       await P.send('Page.bringToFront');
