@@ -228,6 +228,10 @@ func (s *server) runArchive(ctx context.Context, a store.ArchiveWork) error {
 				if b.Replay == "always" {
 					days = 0
 				}
+				// Kijklinks that let their holders watch back keep it to their date.
+				if hold := s.st.KijkHold(ctx, b.ID); b.Replay == "none" && hold > 0 && days > 0 {
+					days = max(days, min(31, int((hold-time.Now().Unix()+86399)/86400)))
+				}
 				if err = api.RetainDVR(ctx, part.Remote, days); err != nil && !errors.Is(err, fw.Invalid) {
 					return err
 				}

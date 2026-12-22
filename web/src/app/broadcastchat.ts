@@ -7,7 +7,7 @@ import {openReport} from './report.ts';
 
 interface Line {id:number; name:string; body:string; at:number; mine?:boolean; host?:boolean; moderator?:boolean; candidate?:boolean}
 interface Chat {
-  enabled:boolean; slow:boolean; closed:boolean; public:boolean; manager:boolean; moderate:boolean;
+  enabled:boolean; slow:boolean; closed:boolean; public:boolean; kijk?:boolean; manager:boolean; moderate:boolean;
   blocked:boolean; muted:boolean; wait:number; messages:Line[]; moderators?:{id:number;name:string}[]; ahead?:{id:number;name:string}[];
 }
 
@@ -66,7 +66,9 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     if(notice.textContent!==text)notice.textContent=text;
     form.hidden=chat.closed||!chat.enabled||chat.blocked;
     send.disabled=sending||wait>0||!input.value.trim();
-    get('.lc-public').hidden=!chat.public||form.hidden;
+    // Kijklink holders read along too (E79): the writer sees it first.
+    get('.lc-public').hidden=!(chat.public||chat.kijk)||form.hidden;
+    if(kind==='stream')get('.lc-public').textContent=t(chat.public?'livechat.public':chat.kijk?'livechat.kijk':'livechat.public');
   }
   // A menu may live outside the log (on the document or a host dialog).
   // A new poll can retract a message or revoke its actions while it is open.

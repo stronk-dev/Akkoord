@@ -15,6 +15,7 @@ import (
 func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	s.publicLiveRoutes(mux, limits)
 	s.liveChatRoutes(mux)
+	s.kijkRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
 	mux.Handle("PUT /api/live/events/{id}/moderators", s.auth(s.saveLiveModerators))
@@ -71,6 +72,9 @@ type broadcastOptions struct {
 	IsCoHost bool           `json:"is_cohost,omitempty"`
 	// Watch: the night's or card's one watch link (P0-32), once Live is on.
 	Watch string `json:"watch,omitempty"`
+	// Kijk: how many kijklinks of the night work now (E79); present when
+	// this person may make them (Live on, not Openbaar).
+	Kijk *int `json:"kijk,omitempty"`
 	// Moderators picked before the show (only in the reply for one event).
 	Moderators []store.ModeratorCandidate `json:"moderators,omitempty"`
 }
@@ -284,6 +288,10 @@ func (s *server) liveOptions(w http.ResponseWriter, r *http.Request) {
 		} else {
 			o.IsCoHost = true
 		}
+	}
+	if id != 0 && o.Settings.Enabled && o.Settings.Audience != "public" && o.Event.State != "geschrapt" {
+		n := s.st.KijkCount(r.Context(), id, 0)
+		o.Kijk = &n
 	}
 	if id != 0 && o.Settings.Enabled {
 		o.Watch = s.nightWatchPath(r.Context(), id)

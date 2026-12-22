@@ -1,10 +1,20 @@
 [
   {
+    "id": "2026-12-22-kijklinks-familie",
+    "date": "2026-12-22",
+    "title": "Familie kijkt mee zonder account",
+    "items": [
+      "Zend je uit voor de band of de aanhang, maak dan bij Live een kijklink voor oma, opa of de buren. Je kiest voor wie en hoe lang hij werkt: na de avond, 7 of 30 dagen.",
+      "Wie de link heeft, kijkt mee en leest de chat mee, zonder account. Het optreden komt niet op de bandpagina of in de agenda.",
+      "Elk lid ziet de kijklinks en kan ze intrekken. Met opname kan de familie terugkijken zolang de link werkt."
+    ]
+  },
+  {
     "id": "2026-12-22-kijklink",
     "date": "2026-12-22",
     "title": "Eén link om live mee te kijken",
     "items": [
-      "Zet je Live aan voor een avond, dan krijgt die avond meteen één kijklink. Deel hem met Link delen bij Live, tijdens het uitzenden of erna.",
+      "Zet je Live aan voor een avond, dan krijgt die avond meteen zijn eigen link. Deel hem met Link delen bij Live, tijdens het uitzenden of erna.",
       "Dezelfde link toont eerst Komend met een aftelklok, dan de stream, daarna Terugkijken of Afgelopen met de weg naar jullie bandpagina."
     ]
   },
