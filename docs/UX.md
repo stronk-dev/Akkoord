@@ -116,7 +116,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
-  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `drummer-click`,
+  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
   `lid-stage-alto`
@@ -181,7 +181,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `leider-direct-terms`, `lid-organiser-set`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
-  `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`
+  `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
@@ -267,7 +267,7 @@ visitor and audience (2.18).
   `lid-cijfers`, `lid-delen-insta`, `leider-post`
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`
-- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
+- **4.4 Volgen** · `lid-nu-live`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
 - **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
@@ -344,7 +344,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 
 **Measured by.**
 
-- **6.1 Aanvragen** · `org-request`, `org-status`, `org-next`, `org-transfer`, `org-delete`
+- **6.1 Aanvragen** · `org-request`, `org-geen-bemiddelaar`, `org-status`, `org-next`, `org-transfer`, `org-delete`
 - **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
   `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`
 - **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`
