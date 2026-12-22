@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- On a phone the object header's ⋯ sheet (`objectpage.ts`) now also holds
+  Meldingen with its count, the band chip's menu as a submenu and Zoeken, and
+  ⋯ shows the unread count while the top bar is hidden. No route or migration.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
