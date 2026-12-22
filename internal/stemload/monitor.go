@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,20 @@ type reading struct {
 	known                                bool
 }
 
+// cpuBusyAt is the host CPU utilisation (percent) from which Partijen,
+// derivations and software video wait. Always 50 on a real machine. A test
+// host that runs other suites beside the one under test sets
+// AKKOORD_TEST_CPU_BUSY (51-101; 101: never busy) on its machine process,
+// because that load is not the machine's own band work.
+var cpuBusyAt = testCPUBusy(os.Getenv("AKKOORD_TEST_CPU_BUSY"))
+
+func testCPUBusy(v string) int {
+	if n, err := strconv.Atoi(v); err == nil && n > 50 && n <= 101 {
+		return n
+	}
+	return 50
+}
+
 func (r reading) veto() string {
 	switch {
 	case !r.known:
@@ -63,7 +78,7 @@ func (r reading) veto() string {
 		return "video"
 	case r.free < 8192:
 		return "memory"
-	case r.ID == "cpu" && r.busy >= 50 || r.ID != "cpu" && r.busy >= 30:
+	case r.ID == "cpu" && r.busy >= cpuBusyAt || r.ID != "cpu" && r.busy >= 30:
 		return "busy"
 	}
 	return ""
