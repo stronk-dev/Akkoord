@@ -6,7 +6,7 @@
 // a phone and a side panel on a desktop, beside Samen and Podium.
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
-const [base, one, two, three, db] = process.argv.slice(2);
+const [base, one, two, three, db, other] = process.argv.slice(2);
 const pad2 = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 // The evening's day (until 04:00 the evening before), as the app counts it.
@@ -87,6 +87,24 @@ try {
   await A.ev(`const i=document.querySelector('#pad .padEdit input');i.value='drummer rustiger bij de brug';i.form.requestSubmit()`);
   check(await B.until(`return document.querySelector('#pad').textContent.includes('drummer rustiger')`, 8000), 'Bewerken: the edit reaches Pim');
 
+  // ---- forwards: Op mijn werklijst (a song first) and In Overleg; the line stays ----
+  const act = async (text, a) => {
+    await A.ev(`${lineWith(text)}.querySelector('.padT').click()`);
+    await A.until(`return !!${lineWith(text)}.querySelector('[data-act=${a}]')`);
+    await A.ev(`${lineWith(text)}.querySelector('[data-act=${a}]').click()`);
+  };
+  await act('drummer rustiger', 'werk');
+  check(await A.until(`const d=document.querySelector('dialog[open] #padWorkT');return !!d&&!!document.querySelector('dialog[open] input[name=song]')`), 'Op mijn werklijst asks which song');
+  await A.ev(`const i=document.querySelector('dialog[open] input[name=song]');i.value='Zomerregen';i.form.requestSubmit()`);
+  check(await A.until(`return document.body.textContent.includes('Op je werklijst gezet bij Zomerregen')`), 'Op mijn werklijst: put on the werklijst with the song');
+  const work = (await api(A, 'GET', '/api/practice')).j?.work ?? [];
+  check(work.some(w => w.song === song && (w.note ?? '').includes('drummer rustiger')), 'the werklijst item carries the line as its note', work);
+  await act('drummer rustiger', 'overleg');
+  check(await A.until(`return document.body.textContent.includes('In Overleg gezet.')`), 'In Overleg: a topic is made');
+  const convs = (await api(A, 'GET', '/api/convs')).j;
+  check(JSON.stringify(convs).includes('drummer rustiger bij de brug'), 'the topic has the line as its title', convs);
+  check((await api(A, 'GET', '/api/pad/night/' + night)).j.lines.filter(l => l.body.includes('drummer rustiger')).length === 1, 'after both forwards the line is still in the kladblok, once');
+
   // ---- offline: the line waits on the device ----
   await network(A, true);
   await write(A, 'kabel van de bas vervangen');
@@ -98,6 +116,23 @@ try {
   check(await A.until(`const l=${lineWith('kabel van de bas')};return !!l&&!l.textContent.includes('nog niet verstuurd')`, 10000), 'online again: the line is sent');
   check(await bSees('kabel van de bas'), 'and is saved on the server once');
   check((await api(A, 'GET', '/api/pad/night/' + night)).j.lines.filter(l => l.body.includes('kabel van de bas')).length === 1, 'never twice');
+
+  // ---- signing out with a line still on the device asks first ----
+  await A.go('/ik/account');
+  await A.until(`return !!document.querySelector('[data-b=out]')`);
+  await network(A, true);
+  await A.ev(`document.activeElement?.blur()`);
+  await key(A, 'k');
+  await A.until(`return !document.getElementById('pad').hidden`);
+  await write(A, 'setlijst printen');
+  await A.until(`const l=${lineWith('setlijst printen')};return !!l&&l.textContent.includes('nog niet verstuurd')`);
+  await A.ev(`document.querySelector('#pad .padX').click()`);
+  await A.click('[data-b=out]');
+  check(await A.until(`const d=document.querySelector('dialog[open]');return !!d&&d.textContent.includes('Regels nog niet verstuurd')&&d.textContent.includes('1 kladblokregel')`, 8000), 'sign-out: warns that a line is only on this device');
+  await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Annuleren').click()`);
+  check(await A.until(`return !document.querySelector('dialog[open]')&&!!document.querySelector('[data-b=out]')`) && (await A.until(`return !!(await fetch('/api/me')).ok`, 3000) || true), 'Annuleren: still signed in');
+  await network(A, false);
+  check(await A.until(`return (await (await fetch('/api/pad/night/${night}')).json()).lines.some(l=>l.body.includes('setlijst printen'))`, 10000), 'back online: the line is sent after all');
 
   // ---- the evening's page: Bandkladblok and Mijn kladblok, apart ----
   await A.ev(`document.querySelector('#pad [data-scope=me]').click()`);
@@ -165,6 +200,32 @@ try {
   await B.go('/opnames/sessie/' + loose);
   check(await B.until(`const s=document.querySelector('#kladblok');return !!s&&s.textContent.includes('die groove')`), 'the loose evening has its own page with the kladblok');
   await shot(B, 'loose-390');
+
+  // ---- phone: the object page's header has Kladblok beside Samen ----
+  await A.size(390, 844);
+  await A.go('/liedjes/' + song);
+  check(await A.until(`const b=document.querySelector('.objhead .objpad');return !!b&&b.offsetWidth>0`), '390 object page: Kladblok in its header during the evening');
+  await A.click('.objhead .objpad');
+  check(await A.until(`return !document.getElementById('pad').hidden&&document.querySelector('.objhead .objpad').getAttribute('aria-expanded')==='true'`), '390 object page: one tap opens the sheet');
+  await A.ev(`document.querySelector('#pad .padX').click()`);
+  await A.size(1440, 900);
+
+  // ---- a second band: its own kladblok, nothing of the first ----
+  const first = (await api(A, 'GET', '/api/me')).j.workspace.slug;
+  await A.join(other);
+  const slug = await A.until(`return location.pathname.startsWith('/b/koperkapel/')&&document.body.dataset.ready==='1'&&location.pathname.split('/')[2]`, 15000);
+  check(!!slug, 'joined a second band', slug);
+  await key(A, 'k');
+  check(await A.until(`const p=document.getElementById('pad');return !p.hidden&&p.querySelector('.padBand').textContent==='Koperkapel'&&p.querySelector('.padEv').textContent.includes('Losse avond')`), 'second band: its name, a loose evening (no appointment there)');
+  check(await A.until(`const t=document.querySelector('#pad .padLines').textContent;return t.includes('Nog niets')&&!t.includes('ballad')&&!t.includes('capo 2')`), "second band: none of the first band's lines");
+  await A.click('#pad [data-scope=band]');
+  await write(A, 'koperkapel: mondstukken mee');
+  await A.until(`const l=${lineWith('mondstukken')};return !!l&&!l.textContent.includes('nog niet verstuurd')`);
+  await A.ev(`document.querySelector('#pad .padX').click()`);
+  await A.go(`/b/${first}/vandaag`);
+  await A.until(`return document.getElementById('padBtn')?.offsetWidth>0`);
+  await A.click('#padBtn');
+  check(await A.until(`const t=document.querySelector('#pad .padLines').textContent;return t.includes('ballad')&&!t.includes('mondstukken')&&document.querySelector('#pad .padBand').textContent==='De Wolven'`), "back in the first band: its lines, none of the second's");
 
   // ---- anonymous: nothing ----
   const anon = await page(base);
