@@ -826,7 +826,7 @@ try {
         const r = await fetchAs(BASE, walkPath, ua);
         check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Noortje']).length, `the walk-in's invite link: the ${app} crawler learns neither her name nor the host's`, leaks(previewText(r.text), [...PRIVATE, 'Noortje']));
       }
-      await previews('the walk-in invite link', walkPath, 'O10');
+      await previews('the walk-in invite link', walkPath);
       const N = await newPage(BASE);
       await N.send('Emulation.setUserAgentOverride', { userAgent: IN_APP['android-webview'], acceptLanguage: 'nl' });
       await N.size(390, 844);
