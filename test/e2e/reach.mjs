@@ -1160,10 +1160,20 @@ try {
     const night=await must(leader,'POST','/api/planner/events',{day:sql("SELECT date('now','localtime')"),part:'avond',kind:'repetitie',state:'bevestigd'});
     await must(leader,'PUT','/api/live/events/'+night.id,{enabled:true});
     const band=(await must(leader,'POST','/api/live/streams',{event:night.id})).id;
+    // E24: tomorrow's public gig with Live on: its one watch link, opened by a
+    // fan from WhatsApp before the night (Komend).
+    let watchLink='/kijken/none';
+    try{
+      sql("UPDATE plans SET may_public=1 WHERE key='basis'; UPDATE accounts SET probation_off=unixepoch() WHERE probation_off IS NULL");
+      const gig=await must(leader,'POST','/api/planner/events',{day:day(1),part:'avond',start:'20:30',kind:'optreden',state:'bevestigd'});
+      await must(leader,'PUT','/api/band/page/gigs/'+gig.id,{public:true});
+      await must(leader,'PUT','/api/live/events/'+gig.id,{enabled:true,audience:'public'});
+      watchLink=(await must(leader,'GET','/api/live/options?event='+gig.id)).watch||watchLink;
+    }catch(e){console.log('reach: E24 watch link fixture: '+e.message)}
     try {
       if(!await host.until(`return (await (await fetch('/api/live/streams/${id}')).json()).state==='live'`,23000))throw Error('Live fixture did not receive a signal');
       if(!await leader.until(`return (await (await fetch('/api/live/streams/${band}')).json()).state==='live'`,23000))throw Error('Band live fixture did not receive a signal');
-      const current=JOURNEYS({...ctx,liveId:id,bandLiveId:band}).filter(j=>liveNow.some(x=>x.id===j.id));
+      const current=JOURNEYS({...ctx,liveId:id,bandLiveId:band,bandNightId:night.id,watchLink}).filter(j=>liveNow.some(x=>x.id===j.id));
       for(const lane of Map.groupBy(current,j=>j.persona))await work(lane);
     } finally {
       await must(host,'POST',`/api/live/streams/${id}/stop`,{});

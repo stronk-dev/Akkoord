@@ -68,6 +68,8 @@ type broadcastOptions struct {
 	CoHosts  []coHostChoice `json:"cohosts,omitempty"`
 	CoHost   int64          `json:"cohost,omitempty"`
 	IsCoHost bool           `json:"is_cohost,omitempty"`
+	// Watch: the night's or card's one watch link (P0-32), once Live is on.
+	Watch string `json:"watch,omitempty"`
 }
 
 func liveRank(a string) int { return map[string]int{"band": 1, "aanhang": 2, "hub": 3, "public": 4}[a] }
@@ -279,6 +281,11 @@ func (s *server) liveOptions(w http.ResponseWriter, r *http.Request) {
 		} else {
 			o.IsCoHost = true
 		}
+	}
+	if id != 0 && o.Settings.Enabled {
+		o.Watch = s.nightWatchPath(r.Context(), id)
+	} else if id == 0 {
+		o.Watch = s.cardWatchPath(r.Context(), member(r).Account)
 	}
 	if id == 0 {
 		choices, err := s.st.BroadcastChoices(r.Context(), member(r).Account)

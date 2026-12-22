@@ -222,8 +222,31 @@ try {
   sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
   const tonight = (await call(A, 'POST', '/api/planner/events', { day: sql("SELECT date('now','localtime')"), part: 'avond', start: '23:59', kind: 'optreden', place: 'Kelderzaal' })).j;
   await call(A, 'PUT', `/api/band/page/gigs/${tonight.id}`, { public: true });
-  check((await call(A, 'PUT', `/api/live/events/${tonight.id}`, { enabled: true, audience: 'public' })).status === 200, 'Live is on for tonight, public');
-  const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: false, replay: 'none', notice: false, rights: true })).j;
+  check((await call(A, 'PUT', `/api/live/events/${tonight.id}`, { enabled: true, audience: 'public', record: true, replay: '30d' })).status === 200, 'Live is on for tonight, public');
+  // E24: the night's one watch link exists from the Live switch on; the
+  // same link shows Komend, Nu live, Terugkijken and Afgelopen, each with a
+  // full preview card and a page that works in an in-app browser.
+  const link = (await call(A, 'GET', `/api/live/options?event=${tonight.id}`)).j?.watch;
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(link || ''), 'Live on gives the night its one watch link', link);
+  const inApp = async (name, test) => {
+    for (const [app, ua] of Object.entries(IN_APP)) {
+      const V = await newPage(BASE);
+      await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+      await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
+      await V.size(390, 844);
+      await plain(V, BASE + link);
+      check(await V.until(test, 8000), `${app}: ${name}`, await V.ev(`return document.body.innerText.slice(0,300)`));
+      check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&location.pathname===${JSON.stringify(link)}`), `${app}: ${name}: fits the phone at the same link`);
+      await V.closeTab?.();
+    }
+  };
+  const ogTitle = async () => metaTags((await fetchAs(BASE, link, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
+  if (link) {
+    await previews('the watch link before the night (Komend)', link);
+    check(/Wolvenband · Komend/.test(await ogTitle()), 'the Komend preview names the band and the state', await ogTitle());
+    await inApp('the Komend page shows the countdown and how to be reminded', `return !!document.querySelector('[data-countdown]')?.innerText&&/Herinner me|Volgen/.test(document.body.innerText)`);
+  }
+  const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: true, replay: '30d', notice: false, rights: true })).j;
   check(await A.until(`return (await (await fetch('/api/live/streams/${stream?.id}')).json()).state==='live'`, 25000), 'the stream is live');
   // E23: Lars is not at the gig and follows nobody; his own band going live
   // reaches him by mail under "events" (bell, push and mail share the notice),
@@ -241,8 +264,10 @@ try {
   }
   const watch = ((await fetchAs(BASE, '/p/' + slug, 'Mozilla/5.0')).text.match(/\/kijken\/[0-9a-f]{16,}/) || [])[0];
   check(!!watch, 'the band page links the live stream', watch);
+  check(watch === link, 'the band page links the same watch link while live', watch);
   if (watch) {
-    await previews('the live stream link', watch, 'E24');
+    await previews('the live stream link (Nu live)', watch);
+    check(/Wolvenband · Nu live/.test(await ogTitle()), 'the Nu live preview names the band and the state', await ogTitle());
     for (const [app, ua] of Object.entries(IN_APP)) {
       const V = await newPage(BASE);
       await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
@@ -258,6 +283,20 @@ try {
       check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the stream page fits the phone`);
     }
     G(false, 'the public stream link plays in Firefox as well', 'E82 (no Firefox on the runner)');
+  }
+  if (link && stream?.id) {
+    // Terugkijken: the same link after the stream, once the recording is in.
+    check((await call(A, 'POST', `/api/live/streams/${stream.id}/stop`, {})).status === 200, 'the band stops the stream');
+    check(await A.until(`const r=await fetch('/api/kijken/${link.slice(8)}/status');return r.ok&&(await r.json()).state==='replay'`, 25000), 'the watch link turns to Terugkijken');
+    await previews('the watch link after the night (Terugkijken)', link);
+    check(/Wolvenband · Terugkijken/.test(await ogTitle()), 'the Terugkijken preview names the band and the state', await ogTitle());
+    await inApp('the Terugkijken page offers the recording', `return /Opname afspelen/.test(document.querySelector('#watch')?.textContent||'')&&!!document.querySelector('#watch').offsetWidth`);
+    // Afgelopen: the replay withdrawn, the link says it is over and where to go.
+    check((await call(A, 'DELETE', `/api/live/streams/${stream.id}/replay`)).status === 204, 'the band withdraws the replay');
+    check(await A.until(`const r=await fetch('/api/kijken/${link.slice(8)}/status');return r.ok&&(await r.json()).state==='ended'`, 8000), 'the watch link turns to Afgelopen');
+    await previews('the watch link without a replay (Afgelopen)', link);
+    check(/Wolvenband · Afgelopen/.test(await ogTitle()), 'the Afgelopen preview names the band and the state', await ogTitle());
+    await inApp('the Afgelopen page says it is over and links the band page', `return document.querySelector('.tag')?.textContent==='Afgelopen'&&!!document.querySelector('a[data-page][href="/p/${slug}"]')?.offsetWidth`);
   }
   const gaps = openGaps();
   console.log(`buiten: ${gaps.length} known gaps open`);

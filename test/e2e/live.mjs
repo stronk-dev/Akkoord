@@ -42,6 +42,13 @@ try{
       await a.click('.bc [data-start]');
     }
     check(await visible(a,'[data-bc=open]'),w+' begin from the actual event');
+    // E24: the night's Live block shares its one watch link before the stream.
+    check(await a.until(`return /^\\/kijken\\/[0-9a-f]{32}$/.test(document.querySelector('.bc-event [data-watch-share]')?.dataset.watchShare||'')&&document.querySelector('.bc-event [data-watch-share]').offsetHeight>=44`,5000),w+' Link delen on the night’s Live block');
+    {
+      await a.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d.url)}`);
+      await a.click('.bc-event [data-watch-share]');
+      check(await a.until(`return window.__shared.length===1&&new URL(window.__shared[0]).pathname===document.querySelector('.bc-event [data-watch-share]').dataset.watchShare`,3000),w+' Link delen hands the watch link to the share sheet');
+    }
     await a.click('[data-bc=open]');
     check(await a.until(`return !document.querySelector('.bc [data-start]')?.disabled&&window.constraints?.video?.height?.max===720`),w+' single 720p source');
     check(await a.ev(`return !document.querySelector('.bc [name=record]').checked&&document.querySelector('.bc [name=chat]').checked&&document.querySelector('.bc [name=device]').checked&&document.querySelector('.bc [name=audience]').value==='band'`),w+' audience, chat and recording defaults');
@@ -64,6 +71,7 @@ try{
     await shot(a,'trial',w);
     await a.click('.bc-air [data-promote]');
     check(await a.until(`return window.edges.some(e=>e.host==='ingest.test'&&e.safe)&&document.querySelector('.bc-air [data-count]')?.textContent.includes('4')`,19000),w+' WHIP and private viewer count');
+    check(await a.until(`return !!document.querySelector('.bc-air [data-share-slot] [data-watch-share]')?.offsetWidth`,8000),w+' Link delen on the streamer screen while live');
     check(await a.ev(`return document.querySelector('.bc-air video').srcObject===window.soundcheck&&window.edges.filter(e=>e.host==='ingest.test').length===1`)&&
       sql('SELECT trial||record||session||chat FROM live_streams WHERE id='+trial)==='0111',w+' same ingest and camera, original recording and chat choices');
     const stopBox=await a.ev(`const el=document.querySelector('.bc-air [data-stop]'),b=el.getBoundingClientRect();
@@ -173,6 +181,7 @@ try{
     check(ended,w+' stopping opens a persistent after-stream page');
     if(ended){
       check(await fit(a,after)&&await a.ev(`const d=document.querySelector('${after}');return d.innerText.includes('4 kijkers')&&d.innerText.includes('Opnames')&&!!d.querySelector('[data-after=night]')`),w+' audience, audio and evening fit the host screen');
+      check(await a.until(`return !!document.querySelector('${after} [data-link]:not([hidden]) [data-watch-share]')?.offsetWidth`,6000),w+' Link delen on the after page');
       await shot(a,'after',w);
       await a.click(after+' [data-after=chat]');
       check(await a.until(`return document.querySelector('${after} .lc-log')?.innerText.includes('Fijne avond ${w}')&&!document.querySelector('${after} .liveChat form')?.offsetWidth`,12000),w+' read the completed stream chat');

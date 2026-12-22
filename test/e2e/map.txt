@@ -2091,3 +2091,15 @@ internal/server/start.go         live
 internal/server/startwidgets.go  live
 web/src/app/today.ts             live
 web/src/app/notify.ts            live
+# E24: one watch link per night and per card (Komend, Nu live, Afgelopen, Terugkijken, Link delen)
+internal/db/migrations/0202_watch_links.sql livepublic live livescene buiten
+internal/store/watchlinks.go      livepublic live livescene buiten
+internal/server/watchlink.go      livepublic live livescene buiten
+internal/server/watchlink_test.go NONE
+internal/server/publicwatch.go    buiten live
+internal/server/watchplan.go      buiten live
+web/src/watch.ts                  buiten
+web/src/app/broadcastcontrols.ts  live livearchive
+web/src/app/broadcastonair.ts     live
+web/src/app/broadcastafter.ts     live
+web/src/app/broadcast.ts          live

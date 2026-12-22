@@ -30,6 +30,7 @@ type publicLiveRow struct {
 	PremiereUntil int64  `json:"premiere_until,omitempty"`
 	ServerNow     int64  `json:"server_now,omitempty"`
 	Key           string `json:"-"`
+	Link          string `json:"-"` // the night's watch key, when it has one
 	Date          string `json:"-"`
 	Replay        bool   `json:"replay"`
 	Event         int64  `json:"-"`
@@ -53,7 +54,7 @@ func (s *server) publicLiveLimit(limits *attempts, next http.HandlerFunc) http.H
 func (s *server) publicLiveRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /api/kijken/{key}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		v, ok := s.publicLiveFor(r, r.PathValue("key"))
+		v, ok := s.publicLiveFor(r, s.watchAlias(r, r.PathValue("key")))
 		if !ok {
 			writeErr(w, 404, "not found")
 			return
@@ -72,7 +73,7 @@ func (s *server) publicLiveRoutes(mux *http.ServeMux, limits *attempts) {
 			}
 			part = n
 		}
-		v, err := s.publicLiveGrant(r, r.PathValue("key"), q.Get("protocol"), part)
+		v, err := s.publicLiveGrant(r, s.watchAlias(r, r.PathValue("key")), q.Get("protocol"), part)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			writeErr(w, 404, "not found")
@@ -101,9 +102,22 @@ func (s *server) publicLiveRows(ctx context.Context, workspace, event int64) []p
 	}
 	out := make([]publicLiveRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, projectLive(r))
+		row := projectLive(r)
+		if row.Event != 0 {
+			row.Link = s.st.NightWatchKey(ctx, row.Event)
+		}
+		out = append(out, row)
 	}
 	return out
+}
+
+// Href: public pages link a night by its one watch link, so the link a
+// visitor copies works before, during and after; otherwise the item's key.
+func (r publicLiveRow) Href() string {
+	if r.Link != "" {
+		return "/kijken/" + r.Link
+	}
+	return "/kijken/" + r.Key
 }
 
 func projectLive(v store.PublicLive) publicLiveRow {
