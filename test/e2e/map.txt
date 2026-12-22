@@ -118,6 +118,7 @@ internal/server/overzicht.go    machinelink
 web/src/app/ikoverzicht.ts      machinelink
 web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
 web/src/app/machineinstall.ts   machinelink machines
+web/src/app/machineready.ts     machines machinelink
 internal/server/machinesview.go machines machinelink workerjobs admin backups
 web/src/app/machinesview.ts     machines machinelink admin jobs backups
 web/src/app/units.ts            machines admin jobs catworker bestanden

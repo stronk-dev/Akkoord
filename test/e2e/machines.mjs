@@ -173,7 +173,7 @@ try {
   let t = await p.ev(readyText);
   check(t.includes('570.86.15') && t.includes('CUDA 12.8'), 'readiness: the NVIDIA driver and the CUDA it supports', t);
   check(t.includes('NVIDIA GeForce RTX 3060') && t.includes('2 van 3 NVENC-sessies vrij'), 'readiness: free NVENC sessions per GPU', t);
-  check(t.includes('htdemucs_fp16weights.onnx ontbreekt') && t.includes('1 van 2'), 'readiness: which Partijen model is missing', t);
+  check(t.includes('Nog nodig: htdemucs_fp16weights.onnx') && t.includes('1 van 2'), 'readiness: which Partijen model is missing', t);
   check(await p.ev(`return !!document.querySelector('${card(kid)} [data-ready] [data-ready-models] code')`), 'readiness: how to put the models in place, as a line to copy');
   check(/Sporen wachten: te weinig vrij geheugen/i.test(t) && /Video: kan nu/i.test(t), 'readiness: the yield reason per kind of work', t);
   check(/Gemeten/.test(t), 'readiness: when it was measured', t);
@@ -184,7 +184,7 @@ try {
   check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('0 van 3 NVENC-sessies vrij')`, 15000), 'readiness follows the machine: no session free', await p.ev(readyText));
   await openReady();
   t = await p.ev(readyText);
-  check(/Video wacht: alle NVENC-sessies in gebruik/i.test(t) && /Sporen wachten: videoverwerking bezig/i.test(t) && t.includes('Beide modellen aanwezig'), 'readiness: video and Sporen wait, with the reason; both models present', t);
+  check(/Video wacht: alle NVENC-sessies in gebruik/i.test(t) && /Sporen wachten: videoverwerking bezig/i.test(t) && t.includes('Sporen-modellen aanwezig (2 van 2)'), 'readiness: video and Sporen wait, with the reason; both models present', t);
   // No driver visible (a container started without --gpus all).
   await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'missing', gpus: [], parts: parts(true) } });
   check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('Geen NVIDIA-stuurprogramma zichtbaar')&&t.includes('--gpus all')`, 15000), 'readiness: no driver visible, and what to do', await p.ev(readyText));

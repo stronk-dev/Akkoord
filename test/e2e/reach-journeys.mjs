@@ -1589,6 +1589,11 @@ export const JOURNEYS = c => {
     J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled')], goal:'dialog[open] [data-grant-intro]',
       trigger:{kind:'installing a machine',path:'/beheer?tab=machines',steps:[tap('[data-machine-add]:enabled')]} }),
+    // E67: an operator with a GPU host adds it for Sporen without a checkout: the NVIDIA box, Ook Sporen maken, and the one-time models line.
+    J('adm-gpu-machine', 'admin', 'once', 'desk', 'Add a GPU host that makes Sporen, from the published image', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:7, home:'Beheer → Machines → Machine toevoegen',
+      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled'), type('dialog[open] [name=name]', 'zolder'), tap('dialog[open] [data-make]'), tap('dialog[open] [name=gpu]'), tap('dialog[open] [name=parts]')],
+      goal:'dialog[open] [data-models-route]:not([hidden]) code',
+      trigger:{kind:'a GPU host to add',path:'/beheer?tab=machines',steps:[tap('[data-machine-add]:enabled'), type('dialog[open] [name=name]', 'zolder'), tap('dialog[open] [data-make]'), tap('dialog[open] [name=gpu]'), tap('dialog[open] [name=parts]')]} }),
     J('adm-video-delivery', 'admin', 'rare', 'desk', 'Check the playback choice for members separately from the location of the original', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Video’s → Afspelen voor leden',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=delivery]' }),
     J('adm-video-placement', 'admin', 'rare', 'desk', 'Choose where video originals live before reviewing a move', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Bewaren → Video’s',

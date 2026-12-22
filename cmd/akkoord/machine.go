@@ -100,6 +100,10 @@ func machineMode(args []string) error {
 		StateDir: *state, JoinFile: *join, Code: os.Getenv("AKKOORD_MACHINE_CODE"), EnrollOnly: *enrollOnly,
 		Store: *storeDir, Catalogue: *catalogueDir, Version: version.Version,
 		Processing: &proc, Lanes: lanes.Run,
+		// The GPU images set AKKOORD_MACHINE_GPU=1: a container started
+		// without --gpus all then says so in Beheer instead of looking like a NAS.
+		Ready: machine.Readiness{Devices: *devices, GPU: os.Getenv("AKKOORD_MACHINE_GPU") == "1", SessionLimit: *sessions,
+			Script: *script, Python: *python, Models: *models}.Report,
 	})
 }
 

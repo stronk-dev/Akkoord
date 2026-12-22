@@ -459,7 +459,23 @@ try {
   await p.click('#admMachineDlg [name=gpu]');
   const gpu = await dockerText();
   check(gpu.includes(' --gpus all ') && /akkoord-machine:(cuda|v[0-9.]+-cuda) -spaces/.test(gpu), 'NVIDIA: the CUDA image with the GPUs', gpu);
+  // E67: a GPU host may also make Sporen: the Sporen image with the models
+  // volume read-only, and first the one-time line that fetches the models.
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&d.querySelector('[data-models-route]').hidden`),
+    'with the NVIDIA box: Ook Sporen maken appears, no models line yet');
+  await p.click('#admMachineDlg [name=parts]');
+  const partsLine = await dockerText();
+  check(partsLine.includes(' --gpus all ') && partsLine.includes(' -v akkoord-models:/opt/akkoord-stems/models:ro ') && /akkoord-machine:(parts|v[0-9.]+-parts) -spaces/.test(partsLine),
+    'Ook Sporen maken: the Sporen image, the GPUs and the models read-only', partsLine);
+  check(await p.ev(`const d=document.getElementById('admMachineDlg'),b=d.querySelector('[data-models-route]');return !b.hidden&&b.textContent.includes('licenties')&&
+    /^docker run --rm -v akkoord-models:\/opt\/akkoord-stems\/models --entrypoint python \S+akkoord-machine:(parts|v[0-9.]+-parts) \/opt\/akkoord-stems\/weights\.py \/opt\/akkoord-stems\/models --download$/.test(d.querySelector('[data-copy-text=models]').textContent)`),
+    'the one-time models line comes first, after the licences', await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=models]')?.textContent`));
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-parts-${w}.png`) }
+  await p.size(1440, 900);
+  await p.click('#admMachineDlg [name=parts]');
   await p.click('#admMachineDlg [name=gpu]');
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return d.querySelector('[data-parts-choice]').hidden&&d.querySelector('[data-models-route]').hidden`),
+    'without the NVIDIA box the Sporen choice and its models line go away');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
     await sleep(200);
