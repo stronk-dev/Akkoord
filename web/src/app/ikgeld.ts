@@ -2,7 +2,7 @@
 // band where you play, your stand in that band's Geld (the pot's balance);
 // a tap opens that band's Geld. Below stays Wie betaalde wat for what falls
 // outside a band (a scene evening, a jam) and costs between people (wbw.ts).
-import { api, app, esc, owner } from './core.ts';
+import { api, app, esc } from './core.ts';
 import { t } from './i18n.ts';
 import { icon } from './icons.ts';
 import { euro } from './potmoney.ts';
@@ -15,12 +15,10 @@ export function standLine(b: BandStand): string {
   return `<li data-band="${esc(b.slug)}"><a href="/b/${encodeURIComponent(b.slug)}/band/geld"><b>${esc(b.name)}</b> <span>${esc(what)}</span>${icon('right')}</a></li>`;
 }
 
-let cache: { who: string; at: number; list: BandStand[] } | null = null;
 let seq = 0;
 
 async function stands(): Promise<BandStand[]> {
-  const who = owner();
-  if (cache && cache.who === who && Date.now() - cache.at < 30_000) return cache.list;
+  // Read fresh on every draw: Ik → Geld redraws after a cost is saved, and the stand must follow it.
   const bands = (app.me?.bands ?? []).filter(b => (b.tier ?? 'lid') === 'lid' || b.tier === 'invaller');
   const got = await Promise.all(bands.map(b => api<{ balances: { member: number; balance: number }[] }>('GET', `/api/b/${b.slug}/pot`, undefined, true)));
   const list = bands.flatMap((b, i) => {
@@ -28,7 +26,6 @@ async function stands(): Promise<BandStand[]> {
     if (!r.ok) return [];
     return [{ slug: b.slug, name: b.name, balance: r.j.balances?.find(x => x.member === b.member)?.balance ?? 0 }];
   });
-  cache = { who, at: Date.now(), list };
   return list;
 }
 
