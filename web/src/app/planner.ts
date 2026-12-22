@@ -845,6 +845,8 @@ function manageItems(d: string): CtxItem[] {
     const arrange: CtxItem[] = [];
     if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: tr('firstday.book'), icon: 'calendar', run: () => nav(`${afspraakPath(e.id)}#oefenruimte`) });
     if (e.kind === 'optreden') arrange.push({ label: tr('firstday.run'), hint: tr('firstday.runTip'), icon: 'list', run: () => openDaySheet(e) });
+    // Taken (crew tasks) lives under the card's Meer on the desk; on a phone the card's Meer is this sheet.
+    if (e.kind === 'optreden' && crewButton(e)) arrange.push({ label: uiText('uiBand.taken'), icon: 'people', action: 'crewTasks', run: () => document.querySelector<HTMLElement>(`#inspB [data-crew-event="${e.id}"]`)?.click() });
     arrange.push({ label: tr('rail.overleg'), icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: e.kind === 'optreden' ? tr('firstday.organise') : tr('firstday.visibility'), hint: tr('firstday.placeHint'), icon: 'globe', run: () => nav(`/scene/${e.id}`) });
     group(tr('firstday.arrange'), arrange);

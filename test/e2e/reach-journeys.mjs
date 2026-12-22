@@ -1299,7 +1299,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('ingrijpend')], goal: '#restBtn' }),
     J('leider-crew', 'leider', 'rare', 'desk', 'Ask a helper for the door at a gig (crew task)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Taken', act: true,
       // Taken sits under the gig card's Meer since Delen took its place in view (E11, leader 22 Dec).
-      steps: [...daySheet(gigDay, c.demo.jam), tap(`#insp .plev[data-ev="${c.demo.jam}"] .plmorebtn`)], goal: '#insp [data-crew-event]' }),
+      // On a phone the card's Meer is the Kom je? bar's ⋯ sheet.
+      steps: [...daySheet(gigDay, c.demo.jam), tap(`#insp .plev[data-ev="${c.demo.jam}"] .plmorebtn`, { vp: 1440 }), tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true })],
+      goal: '#insp .plextra:not([hidden]) [data-crew-event], .pop [role=menuitem][data-a=crewTasks]' }),
     J('leider-bandprofiel', 'leider', 'monthly', 'desk', 'Edit the profile shown by the guide, the booking service and the public page', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Band → Bandpagina → Bandprofiel',
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit]')], goal: '#bEdit [name=region]',
