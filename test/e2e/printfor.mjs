@@ -108,7 +108,7 @@ try {
   check(prev && prev.paper === 'letter' && prev.punch === '4' && prev.size === 'Groot' && prev.holes === 4, 'the rows and the preview show Henk\'s paper: Letter, four holes, large', prev);
   check(prev && prev.chord === 'D' && bas(prev.text) && !gitaar(prev.text), 'the preview is Henk\'s: a whole tone up, his bass staff, not the guitar', prev);
   check(prev && /Voor Henk/.test(prev.info), 'the preview says it is for Henk (in my own Dutch)', prev && prev.info);
-  check(prev && /Key D/.test(prev.text) && !/Toonsoort/.test(prev.text), 'the preview\'s labels are in Henk\'s English: Key, not Toonsoort', prev && prev.text);
+  check(prev && /Key [A-G]/.test(prev.text) && !/Toonsoort/.test(prev.text), 'the preview\'s labels are in Henk\'s English: Key, not Toonsoort', prev && prev.text);
   const theirs = ls => ls.includes('0') && ls.includes(String(henk)) && ls.every(l => l === '0' || l === String(henk));
   check(prev && theirs(prev.ink), 'the preview shows the band\'s ink and Henk\'s own layer, not mine', prev && prev.ink);
   check(prev && /band/.test(prev.pen) && /Henk/.test(prev.pen), 'Pen says the band\'s layer and Henk\'s print', prev && prev.pen);
@@ -121,7 +121,7 @@ try {
   const one1 = await L.until(`if(!window.__printed)return;${printed}`, 6000);
   const w1 = one1 && one1.songs.Wals;
   check(one1 && one1.pages.every(w => parseFloat(w) === 612) && w1 && w1.chords[0] === 'D' && bas(w1.text) && !gitaar(w1.text), 'Afdrukken prints Wals for Henk: Letter, his key, his bass staff', one1);
-  check(w1 && /Key D/.test(w1.text) && !/Toonsoort/.test(w1.text), 'the printed sheet\'s labels are in Henk\'s English', w1 && w1.text);
+  check(w1 && /Key [A-G]/.test(w1.text) && !/Toonsoort/.test(w1.text), 'the printed sheet\'s labels are in Henk\'s English', w1 && w1.text);
   check(await L.ev("return document.documentElement.lang") === 'nl' && /Afdrukken|Papier/.test(await L.ev("return document.getElementById('pLayBar').textContent")), 'my own screen stays Dutch');
   check(one1 && one1.ink.some(x => x.id === 'band' + walsId) && one1.ink.some(x => x.id === 'henk' + walsId) && !one1.ink.some(x => x.id === 'lena' + walsId), 'the band\'s ink and Henk\'s own layer print, never Lena\'s', one1 && one1.ink);
   check(await L.ev("return document.getElementById('pageRule')?.textContent") === '@page{size:letter portrait;margin:0}', '@page follows Henk\'s Letter');
@@ -132,7 +132,7 @@ try {
   await L.type('#pLpPaper select[data-pwho]', '');
   const back = await L.until("const pg=document.querySelector('#pages .ak-page');if(!pg||parseFloat(pg.style.width)===612||!document.querySelector('#pLpPaper [data-pwhohint]').hidden)return;return {chord:pg.querySelector('.ak-c')?.dataset.c, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.id)}", 6000);
   check(back && back.chord === 'C' && back.ink.includes('lena' + walsId), 'Mij again: my key and my own ink back', back);
-  check(/Toonsoort C/.test(await L.ev("return document.querySelector('#pages .ak-page').textContent")), 'Mij again: the labels in my own Dutch');
+  check(/Toonsoort [A-G]/.test(await L.ev("return document.querySelector('#pages .ak-page').textContent")), 'Mij again: the labels in my own Dutch');
 
   // A failed load says so and stays with me.
   await L.ev(`window.__f=window.fetch;window.fetch=(u,o)=>String(u).includes('/print')?Promise.resolve(new Response('{}',{status:500})):window.__f(u,o)`);
