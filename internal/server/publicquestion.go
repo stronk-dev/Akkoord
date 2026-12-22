@@ -58,14 +58,14 @@ func (s *server) checkAskToken(tok string) string {
 	ts, _, ok := strings.Cut(tok, ".")
 	issued, err := strconv.ParseInt(ts, 10, 64)
 	if !ok || err != nil || !hmac.Equal([]byte(tok), []byte(s.askToken(issued))) {
-		return "pub.ask.expired"
+		return "Het formulier is verlopen. Vul het opnieuw in."
 	}
 	age := time.Since(time.Unix(issued, 0))
 	if age < askMinAge {
-		return "pub.ask.fast"
+		return "Dat ging erg snel. Lees je vraag na en verstuur hem opnieuw."
 	}
 	if age > askMaxAge {
-		return "pub.ask.expired"
+		return "Het formulier is verlopen. Vul het opnieuw in."
 	}
 	return ""
 }
@@ -86,12 +86,12 @@ func (s *server) postQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !p.Public.Ask {
-		notFoundPage(w, r)
+		notFoundPage(w)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, textFor(requestLang(r)).T("pub.tooBig"), http.StatusBadRequest)
+		http.Error(w, "Te groot of onleesbaar.", http.StatusBadRequest)
 		return
 	}
 	f := r.PostForm
@@ -117,32 +117,32 @@ func (s *server) postQuestion(w http.ResponseWriter, r *http.Request) {
 	n := utf8.RuneCountInString
 	switch {
 	case a.Name == "":
-		again(http.StatusBadRequest, "pub.ask.name")
+		again(http.StatusBadRequest, "Vul je naam in.")
 		return
 	case !reachable(a.Contact):
-		again(http.StatusBadRequest, "pub.ask.contact")
+		again(http.StatusBadRequest, "Laat een telefoonnummer of e-mailadres achter, zodat de band je kan bereiken.")
 		return
 	case a.Body == "":
-		again(http.StatusBadRequest, "pub.ask.body")
+		again(http.StatusBadRequest, "Schrijf je vraag.")
 		return
 	case n(a.Name) > store.BandQuestionName || n(a.Contact) > store.BandQuestionContact || n(a.Period) > store.BandQuestionPeriod || n(a.Body) > store.BandQuestionBody:
-		again(http.StatusBadRequest, "pub.ask.long")
+		again(http.StatusBadRequest, "Dat is te lang. Maak je vraag wat korter.")
 		return
 	}
 	ip := s.limits.client(r)
 	if ok, rate := s.askGuard.admit(ip, a.Token, time.Now().Unix(), askPerClient); !ok {
 		w.Header().Set("Retry-After", "3600")
 		if rate {
-			again(http.StatusTooManyRequests, "pub.ask.rate")
+			again(http.StatusTooManyRequests, "Je stuurde vandaag al een paar vragen. Probeer het morgen opnieuw.")
 		} else {
-			again(http.StatusBadRequest, "pub.ask.dup")
+			again(http.StatusBadRequest, "Deze vraag is al verstuurd.")
 		}
 		return
 	}
 	conv, told, err := s.st.AddBandQuestion(r.Context(), ws, store.BandQuestion{Name: a.Name, Contact: a.Contact, Period: a.Period, Body: a.Body})
 	if errors.Is(err, store.ErrQuestionsFull) {
 		w.Header().Set("Retry-After", "3600")
-		again(http.StatusTooManyRequests, "pub.ask.full")
+		again(http.StatusTooManyRequests, "Deze band kreeg vandaag al veel vragen. Probeer het morgen opnieuw.")
 		return
 	}
 	if err != nil {

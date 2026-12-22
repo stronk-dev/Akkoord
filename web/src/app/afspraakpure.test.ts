@@ -28,7 +28,7 @@ test('one path per appointment, the phase optional', () => {
 
 test('before a rehearsal: Kom je? first, then the programme and what we need', () => {
   assert.deepEqual(blocksFor('repetitie', 'voor'), ['kom', 'agenda', 'needs', 'set', 'overleg']);
-  assert.deepEqual(blocksFor('optreden', 'voor'), ['klaar', 'kom', 'set', 'draaiboek', 'podium', 'crew', 'needs', 'overleg']);
+  assert.deepEqual(blocksFor('optreden', 'voor'), ['kom', 'set', 'draaiboek', 'needs', 'overleg']);
 });
 
 test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agenda', () => {
@@ -37,12 +37,6 @@ test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agend
   assert.ok(blocksFor('repetitie', 'dag').includes('needs'));
   assert.ok(blocksFor('optreden', 'dag').includes('needs'));
   assert.ok(blocksFor('optreden', 'dag').includes('opnemen'));
-});
-
-test('a rehearsal evening has the open date round (G21) under its agenda; a gig, a studio day and other phases do not', () => {
-  assert.deepEqual(blocksFor('repetitie', 'dag').slice(0, 2), ['agenda', 'prik']);
-  for (const [kind, phase] of [['optreden', 'dag'], ['studio', 'dag'], ['repetitie', 'voor'], ['repetitie', 'erna']] as const)
-    assert.ok(!blocksFor(kind, phase).includes('prik'), `${kind} ${phase}`);
 });
 
 test('afterwards: the avondstrook, the takes, one Afronden and the thread; never Kom je?', () => {
@@ -54,15 +48,6 @@ test('afterwards: the avondstrook, the takes, one Afronden and the thread; never
     assert.ok(!b.includes('kom'));
   }
   assert.ok(blocksFor('repetitie', 'erna').includes('agenda'), 'the summary and Doorschuiven live in the agenda');
-});
-
-test('the kladblok is at the evening on the day and afterwards, never before or when cancelled', () => {
-  for (const kind of ['repetitie', 'optreden', 'studio']) {
-    assert.ok(blocksFor(kind, 'dag').includes('kladblok'));
-    assert.deepEqual(blocksFor(kind, 'erna').filter(b => b === 'afronden' || b === 'kladblok'), ['afronden', 'kladblok'], 'right after Afronden');
-    assert.ok(!blocksFor(kind, 'voor').includes('kladblok'));
-    assert.ok(!blocksFor(kind, 'erna', 'geschrapt').includes('kladblok'));
-  }
 });
 
 test('every phase ends with the thread', () => {

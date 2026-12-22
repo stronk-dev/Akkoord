@@ -1,4 +1,4 @@
-import { dateFormatter, t as uiText, uiAttribute } from './i18n.ts';
+import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The band's evenings (GET /api/sessions): Agenda → Geweest, the past half of
 // the agenda (band leader's decision of 20 Dec 2026, after the K27 journeys);
 // Vandaag's Afronden reminder; and the dialog that logs an evening the planner
@@ -16,10 +16,11 @@ import { isoLocal } from './quorum.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { avatarStack } from './avatar.ts';
 import { thumbSvg } from './thumbwave.ts';
-import { wrapSummary, wrapRecent, type WrapLine, type WrapOptions } from './wrapup.ts';
+import { wrapItems, pending as isPending, type WrapItem } from './wrapup.ts';
 import { settingsReady, pull } from './prefs.ts';
 
-type Task = 'takes'|'gespeeld'|'opnames'|'notities'|'kosten';
+const pending = uiTable(() => ({takes:uiText('uiAgenda.takesTeBeoordelen'), gespeeld:uiText('uiAgenda.gespeeldOntbreekt'), opnames:uiText('uiAgenda.opnameInBewerking'), notities:uiText('uiAgenda.openAgendapunten'), kosten:uiText('uiAgenda.openSaldo')}));
+type Task = keyof typeof pending;
 interface Row {
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
   title?:string; place?:string; time?:string;
@@ -27,8 +28,6 @@ interface Row {
   agenda_open?:number; pot_costs?:number; fee?:boolean;
   costs:number; costs_open:boolean; open?:Task[]; judge?:number; rated?:number;
   faces?:{id:number;name:string}[]; songs?:{song?:number;title:string}[]; thumb?:number[];
-  /** Kladblok lines this member may read (kladblok.ts): a small mark, never a task. */
-  pad?:number;
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
 
@@ -39,8 +38,7 @@ const path = (key:string, section:string) => '/opnames/sessie/'+encodeURICompone
 // A logged evening opens its page (K47).
 const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
 const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
-// A loose evening with only kladblok lines (a jam outside the agenda) is a Losse avond, not a recording.
-const kind = (r:Row) => !r.event?(r.pad&&!r.recordings&&!r.takes&&!r.photos&&!r.videos?uiText('pad.looseNight'):uiText('uiAgenda.losseOpname')):r.kind==='optreden'?uiText('firstsub.gig'):r.kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie');
+const kind = (r:Row) => !r.event?uiText('uiAgenda.losseOpname'):r.kind==='optreden'?uiText('firstsub.gig'):r.kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie');
 const heading = (r:Row) => [kind(r),r.title,r.place].filter(Boolean).join(' · ');
 const timing = (r:Row) => [date(r.day), r.time || r.part].filter(Boolean).join(' · ');
 function page(filters:URLSearchParams, offset:number, size:number) {
@@ -87,14 +85,12 @@ function songChips(r:Row) {
 function line(r:Row, upcoming=false) {
   const info=facts(r);
   const state=r.state==='voorstel'?uiText('firstday.proposal'):r.state==='optie'?uiText('firstday.option'):r.state==='geschrapt'?uiText('firstday.cancelled'):'';
-  // Only the date's own state; what is left to do is no label here (C16,
-  // leader 22 Dec): the facts say what came out of the evening.
-  const flag=state;
+  const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
   const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
   const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
   const a = `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
     <time datetime="${esc(r.day)}">${esc(timing(r))}</time>
-    <span class="snBody"><b>${esc(heading(r))}${r.pad?` <span class="snPad" role="img" aria-label="${uiAttribute('pad.hasLines')}" data-tip="${uiAttribute('pad.hasLines')}">${icon('pad')}</span>`:''}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
+    <span class="snBody"><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
     ${wave}
     ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
     ${icon('right')}</a>`;
@@ -135,16 +131,17 @@ export function initSessies() {
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   };
-  let dismiss = settings.hiddenNight;
+  let dismiss = settings.hiddenNight, reviews = settings.reviewedRehearsals;
   on('settings',()=>{
-    if(dismiss===settings.hiddenNight)return;
+    if(dismiss===settings.hiddenNight && reviews===settings.reviewedRehearsals)return;
     dismiss=settings.hiddenNight;
+    reviews=settings.reviewedRehearsals;
     const box=document.querySelector<HTMLElement>('#vToday.active #jdWrapUp');
     if(box)void wrapUp(box);
   });
   let timer=0;
   onLive(e=>{
-    if(e.type!=='changed'||!['planner','agenda','recordings','media','wbw','pot','played','songs','setlists','members','pad'].includes(e.topic??''))return;
+    if(e.type!=='changed'||!['planner','agenda','recordings','media','wbw','pot','played','songs','setlists','members'].includes(e.topic??''))return;
     clearTimeout(timer);
     timer=window.setTimeout(update,350);
   });
@@ -152,7 +149,7 @@ export function initSessies() {
 }
 
 const limit = 20;
-const blank = () => ({q:'',song:'',place:'',who:''});
+const blank = () => ({q:'',song:'',place:'',who:'',open:false});
 let filter=blank(), offset=0, expanded=false, filterOwner='';
 let refresh: (()=>void)|undefined;
 /** Agenda → Geweest: the past evenings, newest first, by month, with search and filters. */
@@ -168,6 +165,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
       <div class="snSearch">
         <input type="search" name="q" maxlength="100" placeholder="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}" aria-label="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}">
         <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} ${uiText('uiOpnames.filters')}</button>
+        <label><input type="checkbox" name="open"> ${uiText('uiAgenda.openPunten')}</label>
         <button type="button" class="lnk" id="snReset">${uiText('firstday.erase')}</button>
       </div>
       <div id="snFilters" ${expanded?'':'hidden'}>
@@ -183,7 +181,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   const current=()=>who===owner()&&full()&&$('vAgenda').classList.contains('active')&&/^\/agenda\/geweest\/?$/.test(here())&&form.isConnected;
   const field=(key:keyof typeof filter)=>form.elements.namedItem(key) as HTMLInputElement;
   const names=['q','song','place','who'] as const;
-  const filters=()=>{ for(const k of names)field(k).value=filter[k] };
+  const filters=()=>{ for(const k of names)field(k).value=filter[k]; field('open').checked=filter.open };
   filters();
   const toggle=$('snToggle');
   toggle.onclick=()=>{
@@ -204,6 +202,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     const seq=++serial;
     const params=new URLSearchParams();
     for(const k of names)if(filter[k].trim())params.set(k,filter[k].trim());
+    if(filter.open)params.set('open','1');
     $('snReset').hidden=!params.size;
     const active=['song','place','who'].filter(k=>params.has(k)).length;
     toggle.innerHTML=icon('sliders')+' '+uiText('uiOpnames.filters')+(active?' ('+active+')':'');
@@ -236,10 +235,11 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     serial++;
     clearTimeout(timer);
     for(const name of names)filter[name]=field(name).value;
+    filter.open=field('open').checked;
     offset=0;
     timer=window.setTimeout(()=>void draw(),delay);
   };
-  form.oninput=()=>search(250);
+  form.oninput=e=>search(e.target===field('open')?0:250);
   form.onsubmit=e=>{e.preventDefault();search()};
   $('snReset').onclick=()=>{filter=blank();filters();search();field('q').focus()};
   const strip = $('snRhythm');
@@ -257,14 +257,13 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   await draw();
 }
 
-/** The evening's Afronden lines (C16): the same on the date page and on Vandaag. */
-export function eveningSummary(row:Row, o:WrapOptions={}) {
-  return wrapSummary(row,{ledger:may('beheer'),...o});
+export const reviewed = ():number[] => Array.isArray(settings.reviewedRehearsals) ? settings.reviewedRehearsals : [];
+export function eveningTasks(row:Row) {
+  return wrapItems(row,{reviewed:!!row.event && reviewed().includes(row.event),ledger:may('beheer')});
 }
 
-// Vandaag keeps a quiet summary of the latest evening for three days (C16,
-// P0-24), and after a gig as long as its balance is open: what came out,
-// never a count of what is left. Hidden per account with Verbergen.
+// One reminder for the latest night. Keep it folded on first visit, with
+// the same text and status as on Erna. A refresh preserves the user's choice.
 let wrapSeq=0;
 export async function wrapUp(box:HTMLElement) {
   const who=owner(),seq=++wrapSeq;
@@ -274,27 +273,29 @@ export async function wrapUp(box:HTMLElement) {
   const [response]=await Promise.all([page(new URLSearchParams(),0,1),settingsReady()]);
   if(!active())return;
   const row=response.ok&&response.j.past[0];
+  const expanded=box.querySelector('details')?.open && row && box.dataset.key===row.key;
   box.setAttribute('aria-busy','false');
-  const hide=()=>{box.hidden=true;box.replaceChildren()};
-  if(!row||row.state==='geschrapt'||settings.hiddenNight[who]===row.key){hide();return}
-  const gig=row.kind==='optreden';
-  if(!wrapRecent(row.day,isoLocal(new Date()))&&!(gig&&row.costs_open)){hide();return}
+  if(!row||row.state==='geschrapt'||settings.hiddenNight[who]===row.key){box.hidden=true;box.replaceChildren();return}
   // A loose recording has no appointment, agenda, ledger or played log.
-  const lines=eveningSummary(row).filter(l=>(row.event||l.task==='takes'||l.task==='opnames')&&!(l.settle&&!row.costs&&!row.pot_costs&&!row.fee));
-  if(!lines.length){hide();return}
+  const items=eveningTasks(row).filter(i=>row.event || i.task==='takes' || i.task==='opnames');
+  const count=items.filter(isPending).length;
+  if(!count){box.hidden=true;box.replaceChildren();return}
   const dest=row.event ? afspraakPath(row.event,'erna')+'#afronden' : href(row);
-  const target=(l:WrapLine)=>l.task==='takes'||l.task==='opnames' ? path(row.key,'opnames') : dest;
+  const target=(i:WrapItem)=>i.task==='takes'||i.task==='opnames' ? path(row.key,'opnames') : dest;
   box.dataset.key=row.key;
   box.innerHTML=`<div class="jhead"><h3>${labelText('runband.wrap')}</h3>
       <button class="sm" data-dismiss title="${uiAttribute('uiAgenda.opAlJeApparatenVerbergen')}">${uiText('uiAgenda.verbergen')}</button></div>
     <a class="snLatest" href="${dest}">${esc(timing(row))} · ${esc(heading(row))}</a>
-    <div class="snTasks">${lines.map(l=>`<a class="jdrow" data-task="${l.task}" href="${target(l)}"><span>${esc(l.text)}</span></a>`).join('')}</div>
-    ${gig&&row.costs_open&&row.event?`<div class="row"><a class="btn sm pri" data-settle href="${dest}">${uiText('wrap.settle')}</a></div>`:''}`;
+    <details${expanded?' open':''}><summary>${count} ${count===1?'punt':'punten'} open</summary>
+      <div class="snTasks">${items.map(i=>`<a class="jdrow" data-task="${i.task}" href="${target(i)}">
+        ${icon(i.done?'check':i.optional?'plus':'right')}<span>${esc(i.text)}</span></a>`).join('')}</div>
+    </details>`;
   box.hidden=false;
   box.querySelector<HTMLButtonElement>('[data-dismiss]')!.onclick=()=>{
     if(!active())return;
     const previous=settings.hiddenNight[who];
-    hide();
+    box.hidden=true;
+    box.replaceChildren();
     setSetting('hiddenNight',{...settings.hiddenNight,[who]:row.key});
     void pull();
     undoToast(uiText('uiAgenda.dezeAvondIsVoorJou'),()=>{
@@ -382,7 +383,6 @@ export function makeAppointment(key='') {
 }
 
 const styles=`
-.snPad{display:inline-flex;vertical-align:-2px;color:var(--mut)}.snPad .ic{width:15px;height:15px}
 #gw{width:100%;container:sessies / inline-size;margin-top:4px}
 #gw .jhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}

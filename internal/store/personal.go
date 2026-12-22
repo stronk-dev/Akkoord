@@ -67,9 +67,6 @@ type PersonalJoin struct {
 	By     string `json:"by,omitempty"` // the lid who made the link
 	At     int64  `json:"at"`           // unix s, when they came in
 	Until  int64  `json:"until"`        // unix s, the end of Toch weigeren
-	// Seat: they claimed an existing seat (seatclaim.go); Toch weigeren
-	// gives the seat back instead of removing it.
-	Seat bool `json:"seat,omitempty"`
 }
 
 // PersonalJoins lists the band's members whose refusal window is open, for
@@ -79,7 +76,7 @@ func (s *Store) PersonalJoins(ctx context.Context, m Member) ([]PersonalJoin, er
 	if t, err := s.MemberTier(ctx, m); err != nil || t != TierLid {
 		return list, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, m.personal_for, m.tier, coalesce(c.display_name, ''), coalesce(m.claimed_at, m.created_at), m.refuse_until, m.claimed_at IS NOT NULL
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, m.personal_for, m.tier, coalesce(c.display_name, ''), m.created_at, m.refuse_until
  FROM members m LEFT JOIN members c ON c.id = m.invited_by
  WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.refuse_until > ? AND m.id <> ? ORDER BY m.created_at, m.id`, m.Workspace.ID, now(), m.ID)
 	if err != nil {
@@ -88,7 +85,7 @@ func (s *Store) PersonalJoins(ctx context.Context, m Member) ([]PersonalJoin, er
 	defer rows.Close()
 	for rows.Next() {
 		var j PersonalJoin
-		if err := rows.Scan(&j.Member, &j.Name, &j.For, &j.Tier, &j.By, &j.At, &j.Until, &j.Seat); err != nil {
+		if err := rows.Scan(&j.Member, &j.Name, &j.For, &j.Tier, &j.By, &j.At, &j.Until); err != nil {
 			return nil, err
 		}
 		list = append(list, j)
@@ -121,14 +118,7 @@ func (s *Store) RefusePersonal(ctx context.Context, m Member, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrRefuseClosed
 	}
-	// A claimed seat (seatclaim.go) goes back to being a seat; anyone else
-	// a personal invite let in leaves the band.
-	if claimedSeat(ctx, tx, id) {
-		err = releaseSeatTx(ctx, tx, s, m.Workspace.ID, id, "")
-	} else {
-		err = s.removeMemberTx(ctx, tx, m.Workspace.ID, id, true)
-	}
-	if err != nil {
+	if err := removeMemberTx(ctx, tx, m.Workspace.ID, id, true); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -150,10 +140,9 @@ func (s *Store) currentPersonalNotice(ctx context.Context, m Member, tier string
 	var until, refusedAt sql.NullInt64
 	var refuser string
 	var joined int64
-	err = s.DB.QueryRowContext(ctx, `SELECT m.display_name, m.personal_for, m.tier, coalesce(m.claimed_at, m.created_at), m.refuse_until, m.refused_at, coalesce(r.display_name, ''),
- m.claimed_at IS NOT NULL OR (m.account_id IS NULL AND m.refused_at IS NOT NULL)
+	err = s.DB.QueryRowContext(ctx, `SELECT m.display_name, m.personal_for, m.tier, m.created_at, m.refuse_until, m.refused_at, coalesce(r.display_name, '')
  FROM members m LEFT JOIN members r ON r.id = m.refused_by
- WHERE m.id = ? AND m.workspace_id = ? AND m.personal_for <> ''`, id, m.Workspace.ID).Scan(&n.Subject, &n.For, &n.Tier, &joined, &until, &refusedAt, &refuser, &n.Seat)
+ WHERE m.id = ? AND m.workspace_id = ? AND m.personal_for <> ''`, id, m.Workspace.ID).Scan(&n.Subject, &n.For, &n.Tier, &joined, &until, &refusedAt, &refuser)
 	if err != nil {
 		return false
 	}

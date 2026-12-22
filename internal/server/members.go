@@ -78,10 +78,6 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		s.joinMusician(w, r, strings.TrimSpace(req.Token), name, req.Instruments, req.Region, req.Age16)
 		return
 	}
-	// A seat claim (seatclaim.go) keeps the seat's own name: what was typed plays no part.
-	if in, err := s.st.Invite(r.Context(), req.Token); err == nil && in.Seat != "" {
-		name = ""
-	}
 	acct := s.signedInAccount(r)
 	// The confirmation in an open tab may have become stale. Re-read the
 	// invitation with the current session before using its token.
@@ -151,8 +147,7 @@ func (s *server) joinOpen(w http.ResponseWriter, r *http.Request, token string) 
 	in, err := s.st.Invite(r.Context(), token)
 	// A personal invite (DESIGN §6.1) admits at once, so it is held back
 	// like an approval invite; only setup links skip this.
-	// A seat claim (seatclaim.go) takes over a member the band has: no growth.
-	if err != nil || in.Device || in.Seat != "" || (!in.Approval && in.For == "") {
+	if err != nil || in.Device || (!in.Approval && in.For == "") {
 		return true // unknown codes fail in Join as before
 	}
 	return s.growthOpen(w, r, in.Workspace.ID, true)
@@ -254,23 +249,9 @@ func (s *server) joinPing(r *http.Request, m store.Member) {
 func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	bands, _ := s.st.Bands(r.Context(), m.Account)
 	tier, _ := s.st.MemberTier(r.Context(), m)
-	tm := m
-	tm.Tier = tier
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands, "band_start": bandStartRoute(bands),
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
-		"may": memberMayList(tm)} // the rules of tierrules.go this member has: the client's may()
-	s.addCardInstruments(r, m.Account, out)
-	// live_off: no Frameworks tenant on this server, so the app asks no live
-	// endpoint (they answer 404 then) and shows no live controls.
-	if c, err := s.st.Frameworks(r.Context()); err != nil || !c.On || c.Disconnecting {
-		out["live_off"] = true
-	}
-	// A band of one or a duo (E95): the words follow the lids now; the kind
-	// (Solo of duo) presets the invite on Invaller.
-	out["band_kind"], out["band_lids"] = s.st.BandShape(r.Context(), m.Workspace.ID)
-	if isCoach(tm) {
-		out["coach"] = true // the coach label (DESIGN §10.2 "Coach"): an invaller who reads and comments
-	}
+		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
@@ -306,15 +287,6 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	return out
 }
 
-// addCardInstruments adds what the person plays according to their own
-// Muzikantkaart, saved and shown or not, to their own /api/me: someone in no
-// band answers "what do I play" there once, and the grips follow it (P0-30).
-func (s *server) addCardInstruments(r *http.Request, acct int64, out map[string]any) {
-	if c, err := s.st.Card(r.Context(), acct); err == nil && len(c.Instruments) > 0 {
-		out["card_instruments"] = c.Instruments
-	}
-}
-
 // bandlessMe is /api/me for an account in no band (store.TierNone): no
 // member, no band, the account's own flags only. home: it was ever let in
 // and keeps the whole home (tiers.go homeRoutes, ownership step 4).
@@ -322,7 +294,6 @@ func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone, "band_start": bandStartRoute(nil)}
 	if s.st.HasHome(r.Context(), m.Account) {
 		out["home"] = true
-		s.addCardInstruments(r, m.Account, out)
 		if s.st.Musician(r.Context(), m.Account) {
 			out["can_coffee"] = s.mayReach(r.Context(), m.Account, 0, "contact") == nil
 			out["musician"] = true // the pleinen as the person (store.PleinReader)
@@ -467,7 +438,7 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "date": true})
 		return
 	}
-	if t, _ := store.SplitTier(req.Tier); t != store.TierInvaller { // a coach is an invaller too: the end of a term
+	if req.Tier != store.TierInvaller {
 		end = store.InvallerEnd{}
 	}
 	if !s.growthOpen(w, r, m.Workspace.ID, false) {

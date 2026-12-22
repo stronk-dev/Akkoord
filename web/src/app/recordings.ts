@@ -3,7 +3,7 @@ import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
 import { processSource, appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
-import { parseNight, nightHref } from './mediapure.ts';
+import { parseNight } from './mediapure.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { delen, shareButton } from './delen.ts';
 import { takeLine as takeShareLine } from './delenpure.ts';
@@ -44,8 +44,6 @@ import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
 import type { CtxItem } from './core.ts';
-import { bandMoving, bandReadonly, bandWritable } from './bandgate.ts';
-
 import { transport } from './playercontrols.ts';
 import { speedPicker } from './speed.ts';
 import { initParts, partsSlot, partsNote, partsProgress } from './recparts.ts';
@@ -97,7 +95,7 @@ import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { t as translate } from './i18n.ts';
 import { contextActions } from './context.ts';
-import { closeInspector, menu, modal, onCtx, keepScroll, offTip } from './core.ts';
+import { closeInspector, menu, modal, onCtx, keepScroll } from './core.ts';
 import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
@@ -159,8 +157,6 @@ const PARTS: Record<string, string> = uiTable(() => ({ middag: uiText('firstday.
 const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnames.repetitie'), optreden: uiText('firstsub.gig') }));
 
 let list: Rec[] = [], listAt = 0;
-// The tour's examples ended (tourmock.ts): read the list from the server again.
-addEventListener('akkoord-tour-cleared', () => { listAt = 0 });
 let cur: Rec | null = null;
 let songs: SongInfo[] = [];
 let sets: SetInfo[] = [];
@@ -330,14 +326,13 @@ function toggle() { if (ensure()) P.toggle() }
 async function refresh() {
   if (!app.me) { list = []; return }
   // The library pages itself (reclib.ts); the whole list is only loaded for the planner and the song panel (listCached).
-  // Songs and setlists are the players' (rule 1): aanhang get take names from the takes themselves.
-  const [s, l, k, c, m, x] = await Promise.all([full() ? api<SongInfo[]>('GET', '/api/songs') : null, full() ? api<SetInfo[]>('GET', '/api/setlists') : null,
+  const [s, l, k, c, m, x] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
     api<TakeVote[]>('GET', '/api/recordings/takes'), api<typeof caps>('GET', '/api/recordings/caps'), api<Member[]>('GET', '/api/members'),
     api<SongRef[]>('GET', '/api/recordings/refs'), loadRecorder(), loadJudge()]);
   if (x.ok) refs = x.j;
   void refreshRecBadge();
-  if (s?.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
-  if (l?.ok) sets = l.j;
+  if (s.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
+  if (l.ok) sets = l.j;
   if (k.ok) takes = k.j;
   if (c.ok) caps = c.j;
   if (m.ok) members = m.j;
@@ -349,7 +344,7 @@ function setRecBadge(n: number) {
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) }
 }
 async function refreshRecBadge() {
-  if (!app.me || app.me.tier === 'geen' || app.me.tier === 'wacht') { setRecBadge(0); return } // geen: in no band; wacht: not in yet
+  if (!app.me || app.me.tier === 'geen') { setRecBadge(0); return } // geen: in no band
   const r = await api<{ count: number }>('GET', '/api/recordings/unread', undefined, true);
   if (r.ok) setRecBadge(r.j.count);
 }
@@ -386,7 +381,7 @@ function undoRedo(redo: boolean) {
 async function listCached(): Promise<Rec[]> {
   if (Date.now() - listAt > 20000 && app.me) {
     // The band's songs and references come along: takes are named by their song and carry pills (takename.ts, takepills.ts).
-    const [r, s, x] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), songs.length || !full() ? null : api<SongInfo[]>('GET', '/api/songs', undefined, true), api<SongRef[]>('GET', '/api/recordings/refs', undefined, true)]);
+    const [r, s, x] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), songs.length ? null : api<SongInfo[]>('GET', '/api/songs', undefined, true), api<SongRef[]>('GET', '/api/recordings/refs', undefined, true)]);
     if (r.ok) { list = r.j; listAt = Date.now() }
     if (s?.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
     if (x.ok) refs = x.j;
@@ -1201,7 +1196,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.ditHoofdstukHerhalenOmMee')}">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="${uiAttribute('context.playFrom')}">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&!bandReadonly()&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">${uiText('uiOpnames.timing')}</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="${uiAttribute('uiOpnames.naarDeTakeMetSporen')}" data-tip="${uiAttribute('uiOpnames.sporenBeschikbaarInDeTake')}">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">${uiText('setlist.song')}</a>${verTag(c.song, c.version)}` : c.song ? ` <span class="small">${uiText('uiOpnames.verwijderdLiedje')}</span>` : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">${uiText('uiOpnames.timing')}</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="${uiAttribute('uiOpnames.naarDeTakeMetSporen')}" data-tip="${uiAttribute('uiOpnames.sporenBeschikbaarInDeTake')}">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">${uiText('setlist.song')}</a>${verTag(c.song, c.version)}` : c.song ? ` <span class="small">${uiText('uiOpnames.verwijderdLiedje')}</span>` : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}${c.song && !cur!.take && cur!.visibility === 'band' ? `<span data-jchapter="${esc(c.id)}">${ratingLine(judged(cur!.id, c.id))}</span>` : ''}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -1385,7 +1380,7 @@ function ladderHtml(r: Rec) {
     const label = s.k === 'bandpagina' && pub ? s.label + ', ' + uiText('live.public').toLowerCase() : s.label;
     const cls = `lad-step${on ? ' on' : ''}${here ? ' here' : ''}`;
     const tip = here ? `${uiText('uiLiedjes.nu')} ${hearers(k => stepOn(r, k), pub)}` : plan.why ?? `${uiText('uiOpnames.kiezenDaarnaVoor')} ${hearers(k => STEPS.findIndex(x => x.k === k) <= i, pub && i >= 3)}`;
-    return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${offTip(!here && plan.why)} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
+    return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${!here && plan.why ? ' disabled' : ''} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
   }).join('<span class="lad-sep" aria-hidden="true"></span>');
   const release = !may('beheer') ? '' : r.release
     ? `<a class="btn sm" id="rReleased" href="/scene/bands/${app.me?.workspace.id}/r/${r.release}" data-tip="${uiAttribute('firstcard.goRelease')}">${icon('send')} ${r.release_at ? translate('publish.scheduled') : uiText('copy.released')}</a>`
@@ -1505,10 +1500,6 @@ function seenNight(n: Night) {
  * take; edit: in the editor, in place), every take grouped by who published them (group: highlighted).
  */
 export async function openNight(key: string, push = true, o: { edit?: boolean; rec?: number; group?: number; t?: number; following?:()=>boolean; section?:string; event?:Appointment } = {}) {
-  // I09: an evening with an appointment has one page, the appointment on Erna; the library opens it there,
-  // except the evening's recordings side by side (?deel=opnames), one group (?groep) or one moment (?t).
-  const evening = parseNight(key)?.event;
-  if (push && evening && !o.edit && !o.rec && !o.group && o.t === undefined && o.section !== 'opnames' && full()) { nav(afspraakPath(evening, 'erna')); return }
   songCur = 0;
   albumKey = '';
   if (!await flushRecording()) return;
@@ -1532,12 +1523,8 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   if(!current())return;
   const hasAlbum=!found && !ev && (await loadNights(true)).some(n=>n.key===key);
   if(!current())return;
-  // A loose evening with only kladblok lines (a jam outside the agenda, kladblok.ts) is a night too.
-  const hasPad=!found && !ev && !hasAlbum && !!info && !info.event && full() &&
-    !!(await api<{lines:unknown[]}>('GET','/api/pad/night/'+key,undefined,true)).j?.lines?.length;
-  if(!current())return;
   let n=found;
-  if(!n&&info&&(ev||hasAlbum||hasPad)){
+  if(!n&&info&&(ev||hasAlbum)){
     if(ev&&!hasAlbum)key=nightKey(ev.day,ev.part,ev.id);
     n={key,rows:[],g:{...info,key,day:ev?.day??info.day,part:ev?.part??info.part,event_kind:ev?.kind,count:0,takes:0,duration:0}};
   }
@@ -1587,7 +1574,7 @@ function roundHtml(r: Rec) {
   if (r.visibility !== 'private') return '';
   const others = r.helpers.filter(h => h !== app.me?.id).map(memberName);
   if (isMine(r)) return `<p class="rnote small">${icon('eye')} Eigen ronde: ${others.length ? `${uiText('uiOpnames.jijEn')} ${esc(others.join(', '))} ${uiText('uiOpnames.zienDezeOpname')}` : uiText('uiOpnames.alleenJijZietDezeOpname')}${uiText('uiOpnames.publiceerLosseNummersVoorDe')}</p>`;
-  return `<p class="rnote small">${icon('eye')} ${uiText('uiOpnames.eigenRondeVan')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}${uiText('uiOpnames.jijKijktMee2')}${others.length ? ` (met ${esc(others.join(', '))})` : ''}${uiText('uiOpnames.alleen2')} ${esc(r.uploaded_by || uiText('musicMsg.uploader'))} ${uiText('uiOpnames.kanHemMetDeBand')}</p>`;
+  return `<p class="rnote small">${icon('eye')} ${uiText('uiOpnames.eigenRondeVan')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}${uiText('uiOpnames.jijKijktMee2')}${others.length ? ` (met ${esc(others.join(', '))})` : ''}${uiText('uiOpnames.alleen2')} ${esc(r.uploaded_by || 'de uploader')} ${uiText('uiOpnames.kanHemMetDeBand')}</p>`;
 }
 function helpersHtml(r: Rec) {
   const others = members.filter(m => m.id !== r.uploader);
@@ -1766,7 +1753,7 @@ function headSpec(): ObjectHead {
   const more = () => sheetItems(take);
   if (take && r) return {
     title: takeLine(nameOf(r)), sub: [r.take ? uiText('context.take') : '', n ? when(n.g) : fmtDay(r.day, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · '),
-    back: n ? nightHref(n.key, full()) : '/opnames', backLabel: n ? (parseNight(n.key)?.event && full() ? uiText('onehome.theNight') : uiText('uiOpnames.deSessie')) : uiText('rail.opnames'), more, moreLabel: r.take ? uiText('context.takeMore') : uiText('uiOpnames.meerBijDezeOpname'),
+    back: n ? `/opnames/sessie/${n.key}` : '/opnames', backLabel: n ? uiText('uiOpnames.deSessie') : uiText('rail.opnames'), more, moreLabel: r.take ? uiText('context.takeMore') : uiText('uiOpnames.meerBijDezeOpname'),
   };
   if (n) return {
     title: when(n.g), sub: [PARTS[n.g.part ?? ''], n.g.setlist_name, nightMeta(n)].filter(Boolean).join(' · '),
@@ -2001,7 +1988,7 @@ function setupCanvas() {
   if (!cv) return;
   const lane = document.getElementById('rCl')!;
   lane.onclick = e => {
-    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur() || bandMoving()) return;
+    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur()) return;
     compose(tOf(e.offsetX, lane.clientWidth));
   };
   laneKey = '';
@@ -2432,15 +2419,14 @@ export async function dayRecordings(el: HTMLElement, day: string, event?: number
   const l = (await listCached()).filter(r => (event ? r.event === event : r.day === day) && !isLoose(r)); // loose recordings are no night's
   if (event && !l.length) { el.hidden = true; return }
   if (!el.isConnected) return;
-  // One row per sessie (its takes together), then the other recordings of the day. On the evening's own
-  // page (event) the row is a heading: the page is the night (I09), its takes are links.
+  // One row per sessie (its takes together), then the other recordings of the day.
   const rows: string[] = [], seen = new Set<number>();
   for (const r of l) {
     if (!r.take || !r.batch) continue;
     if (seen.has(r.batch)) continue;
     seen.add(r.batch);
     const ts = l.filter(x => x.batch === r.batch), nw = ts.some(x => x.unread);
-    rows.push(`<${event ? 'div' : 'a'} class="rday${nw ? ' new' : ''}"${event ? '' : ` href="${esc(sessieHref(r))}"`}><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `${uiText('uiOpnames.gepubliceerdDoor2')} ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></${event ? 'div' : 'a'}>
+    rows.push(`<a class="rday${nw ? ' new' : ''}" href="${esc(sessieHref(r))}"><b>${ts.length} ${ts.length === 1 ? 'take' : 'takes'}${nw ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</b><span class="small">${esc([PARTS[r.part], clock(ts.reduce((s, x) => s + (x.duration || 0), 0)), `${uiText('uiOpnames.gepubliceerdDoor2')} ${r.uploaded_by}`].filter(Boolean).join(' · '))}</span></a>
       <ul class="rdaytakes">${ts.map(t => `<li><a href="/opnames/${t.id}">${nameHtml(nameOf(t))}</a>${pillsOf(t, ['sessie', 'event', 'uploader'])}</li>`).join('')}</ul>`);
   }
   // On an evening's page (Erna), its whole recording first (J69): what it is, how far it is cut, and Opdelen or Bewerken one tap away
@@ -2475,7 +2461,7 @@ export async function studioCard(el: HTMLElement, day: string, event: number) {
   el.innerHTML = `<h3>${icon('layers')} ${uiText('agenda.studio')}${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</h3>
     ${l.length ? `<ul class="afstudio">${l.map(r => `<li class="${r.kind === 'stem' ? 'k-stem' : 'k-mix'}"><button class="sm" data-studio-play="${r.id}" aria-label="${esc((r.song_title || r.name) + ' afspelen')}">${icon('play')}</button>
       <a href="/opnames/${r.id}">${nameHtml(nameOf(r), 'span')}</a><span class="small">${esc([r.kind === 'stem' ? (r.stem_label || 'stem') : 'mix', r.duration ? clock(r.duration) : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`
-      : bandReadonly() ? '' : `<p class="small">${uiText('uiOpnames.naDeStudiodagStaanHier')} <a href="/opnames?dag=${day}&amp;event=${event}">${uiText('firstbook.add')}</a> ${uiText('uiOpnames.enKies')} <b>${uiText('uiOpnames.studio')}</b>.</p>`}`;
+      : `<p class="small">${uiText('uiOpnames.naDeStudiodagStaanHier')} <a href="/opnames?dag=${day}&amp;event=${event}">${uiText('firstbook.add')}</a> ${uiText('uiOpnames.enKies')} <b>${uiText('uiOpnames.studio')}</b>.</p>`}`;
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-studio-play]');
     if (b) { e.preventDefault(); void playIds([+b.dataset.studioPlay!], 0) }
@@ -2645,10 +2631,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   listAt = 0;
   const practice = ctx && full();
   const [l, k, x, tr, timing] = await Promise.all([listCached(), api<TakeVote[]>('GET', `/api/recordings/takes?song=${songId}`), api<SongRef[]>('GET', `/api/recordings/refs?song=${songId}`),
-    full() ? api<Tracks | { tracks: Tracks; takes: PracticeTake[] }>('GET', `/api/songs/${songId}/tracks${practice ? '?practice=1' : ''}`, undefined, true) : null,
+    api<Tracks | { tracks: Tracks; takes: PracticeTake[] }>('GET', `/api/songs/${songId}/tracks${practice ? '?practice=1' : ''}`, undefined, true),
     full() ? api<SourceTiming>('GET', `/api/songs/${ctx?.version || songId}/alignments`, undefined, true) : null, loadJudge()]);
-  const tracks: Tracks = tr?.ok ? ('tracks' in tr.j ? tr.j.tracks : tr.j) : {};
-  const allowed = tr?.ok && 'takes' in tr.j ? tr.j.takes ?? [] : [];
+  const tracks: Tracks = tr.ok ? ('tracks' in tr.j ? tr.j.tracks : tr.j) : {};
+  const allowed = tr.ok && 'takes' in tr.j ? tr.j.takes ?? [] : [];
   let votes: TakeVote[] = k.ok ? k.j : [];
   let ref: SongRef | undefined = x.ok ? x.j[0] : undefined;
   const found = l.flatMap(r => r.state === 'uploading' ? [] : r.chapters.filter(c => c.song === songId).map(c => ({ r, c, recording: r.id, chapter: c.id, day: r.day })));
@@ -2786,10 +2772,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   };
   const takeItems = (h: Hit) => {
     const items: CtxItem[] = [];
-    if (h.r.take && bandWritable()) items.push({ label: translate('context.trim'), icon: 'scissors', hint: translate('context.trimHint'), run: () => { void openKnip({ id: h.r.id, name: chName(h.c).title || songTitle(songId), day: h.r.day }, { browser: renderTakeInBrowser, done: () => { libChanged(); listAt = 0; draw() } }) } });
+    if (h.r.take) items.push({ label: translate('context.trim'), icon: 'scissors', hint: translate('context.trimHint'), run: () => { void openKnip({ id: h.r.id, name: chName(h.c).title || songTitle(songId), day: h.r.day }, { browser: renderTakeInBrowser, done: () => { libChanged(); listAt = 0; draw() } }) } });
     items.push({ label: translate('tour.along'), icon: 'metro', run: () => along(h) });
     items.push({ label: translate('context.origin'), icon: 'calendar', run: () => nav(herkomst(h)) });
-    if (canMaster(h) && bandWritable()) items.push({ label: h.r.master ? translate('context.unsetMaster') : translate('context.setMaster'), icon: 'flag', run: () => { void setMaster(h) } });
+    if (canMaster(h)) items.push({ label: h.r.master ? translate('context.unsetMaster') : translate('context.setMaster'), icon: 'flag', run: () => { void setMaster(h) } });
     return items;
   };
   onCtx(box, t => {
@@ -2820,7 +2806,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">${uiText('uiOpnames.timing')}</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''}>
       <button class="sm rl-play" data-rp="${i}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.dezeVersieVanHetLiedje')}">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(h.r.event && h.r.day && full() ? nightHref(nightKey(h.r.day, h.r.part, h.r.event)) : sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieVanDie')}"${h.r.event && full() ? ' data-night' : ''}>${dayShort(h)}${h.r.event && full() ? ' ›' : ''}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
+      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieVanDie')}">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${h.r.master ? `<span class="rchip" data-master>${icon('flag')} ${uiText('songWork.master')}</span>` : ''}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="${uiAttribute('learn.reference')}" data-tip="${isRef ? uiText('uiOpnames.deReferentieVanDeBand4') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan2')}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="${uiAttribute('uiOpnames.mijnFavorieteTake')}" data-tip="${mine ? uiText('uiOpnames.jouwFavorieteTake2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.kiesDitAlsJouwFavoriete2')}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkenKiesTweeVersiesA')}">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.herhalenOmMeeTeOefenen')}">${icon('repeat')}</button><button class="sm" data-rm="${i}" aria-label="${uiAttribute('context.takeMore')}" data-tip="${uiAttribute('uiOpnames.knipAanpassenMeespelenNaarDe')}">${icon('dots')}</button></span>
@@ -3169,13 +3155,6 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   if (sm && id === null && !night) {
     if (!await flushRecording()) return;
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; newForm = null; P.setViewing(0);
-    // Another band's song (a link from its chat), a deleted one or a number that never was:
-    // the gone page (UX §4an), never a Liedje panel whose Werklijst the server refuses.
-    if (full() && !songs.some(s => s.id === +sm[1])) {
-      const asked = location.href, g = await api('GET', `/api/songs/${+sm[1]}`, undefined, true);
-      if (location.href !== asked) return;
-      if (isGone(g.status)) { songCur = 0; showGone('song'); return }
-    }
     songCur = +sm[1]; songSel = q.get('take') ?? ''; markLibrarySong(songCur);
     document.title = `${songTitle(songCur) || uiText('uiLiedjes.liedje')} ${uiText('uiOpnames.opnamesAkkoord')}`;
     drawList(); drawMain(); return;
@@ -3248,7 +3227,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .roll-track button.gl-dot:is(:hover,:focus-visible,[aria-pressed=true],[aria-current=true]){background:var(--card);outline:2px solid var(--sup);outline-offset:-2px}
 .gl-wrap .gl-legend,.roll-compare{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;color:var(--mut)}
 .roll-compare{margin-top:8px}.roll-compare button{min-height:44px;white-space:normal}
-.gl-dot{cursor:pointer}.gl-dot:focus-visible{outline:none}.gl-dot:hover circle:not([fill=transparent]){filter:brightness(1.1)}.gl-dot:hover>circle[fill=transparent]{fill:color-mix(in srgb,var(--ink) 12%,transparent)}
+.gl-dot{cursor:pointer}.gl-dot:focus-visible{outline:none}.gl-dot:hover circle:not([fill=transparent]){filter:brightness(1.1)}
 .gl-tip{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);margin:6px 0 4px;font-size:13.5px}
 .gl-tip .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.gl-tip .sm,.gl-tip .btn{min-height:36px}
 .gl-hint{margin:4px 0 0;color:var(--mut)}
@@ -3519,7 +3498,7 @@ h2 .rbadge{font-size:12px}
 .rwork li button{margin-left:auto;min-height:40px}.rbadge.warn{background:color-mix(in srgb,#e03131 25%,var(--card))}
 .rgain{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.rgain input{width:4.2em;min-height:30px}
 .rday.new{box-shadow:inset 3px 0 0 var(--acc)}
-.pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--accent-text)}
+.pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
 .redit .seg button[disabled]{opacity:.4}
 @media(max-width:700px),(max-height:500px){
   #vRec .recm{padding:8px 10px 24px}
@@ -3784,8 +3763,8 @@ export function initRecordings() {
       const dir = e.key === 'ArrowLeft' ? -1 : 1;
       if (e.shiftKey) stepCh(dir); else seek(now() + dir * 5);
     }
-    else if ((e.key === 'c' || e.key === 'C') && !bandMoving()) { e.preventDefault(); compose(now()) }
-    else if ((e.key === 'm' || e.key === 'M') && bandWritable()) { e.preventDefault(); startMark() } // read-only band: no mark (S47)
+    else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); compose(now()) }
+    else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); startMark() }
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleLoop() }
     else if (e.key === 'j' || e.key === 'k' || e.key === 'l') { e.preventDefault(); shuttleKey(e.key) }
     else if (e.key === '[' || e.key === ']') { const k = stepMark(now(), cur.chapters, e.key === ']' ? 1 : -1); if (k !== null) seek(k) }

@@ -55,51 +55,5 @@ export function takeLine(k: TakeLike, loc = locale()) {
   return [`${t('delen.take')} ${k.title}`.trim(), k.when || (k.day ? shortDay(k.day, loc) : ''), t('delen.listen')].filter(Boolean).join(' · ');
 }
 
-/** "Kadelicht (De Golven) erbij? Stem hier": an open song proposal's line
- *  for the group app (G22); a drop asks "… eruit?". */
-export function voteLine(p: { kind: string; title: string; artist?: string }) {
-  if (p.kind === 'drop') return t('delen.voteDrop', { title: p.title });
-  return p.artist ? t('delen.voteAddBy', { title: p.title, artist: p.artist }) : t('delen.voteAdd', { title: p.title });
-}
-
 /** What the share sheet or the clipboard receives: the line, an arrow and the link. */
 export const shareText = (line: string, url: string) => `${line} → ${url}`;
-
-// ---------- Datum prikken (G18) ----------
-
-export interface RoundLike { title: string; deadline: string; options: { day: string; part: string; letter: string }[] }
-
-/** "A za 10 jan middag": one lettered date of a round. */
-export const roundDateLine = (o: { day: string; part: string; letter: string }, loc = locale()) =>
-  `${o.letter} ${shortDay(o.day, loc)} ${o.part === 'middag' ? t('agenda.afternoon').toLowerCase() : t('agenda.evening').toLowerCase()}`;
-
-/** "Graag vóór zo 27 dec." when the round has a deadline (optional, S43). */
-const beforeLine = (r: RoundLike, loc: string) => r.deadline ? t('prik.textBefore', { day: shortDay(r.deadline, loc) }) : '';
-
-/** The message for the group app: the question, the lettered dates, the
- *  deadline when there is one, the silence line (the group's rule: no
- *  answer does not count) and the group link. */
-export function roundText(r: RoundLike, url: string, loc = locale()) {
-  return [t('prik.textAsk', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
-    [beforeLine(r, loc), t('prik.silence')].filter(Boolean).join(' '), `${t('prik.textLink')} → ${url}`].join('\n');
-}
-
-/** Uitslag voor de groepsapp: "Het wordt za 10 jan, middag. 5 van 6 kunnen." */
-export function roundResult(o: { day: string; part: string }, can: number, of: number, loc = locale()) {
-  const part = o.part === 'middag' ? t('agenda.afternoon').toLowerCase() : t('agenda.evening').toLowerCase();
-  return `${t('prik.result', { when: `${shortDay(o.day, loc)}, ${part}` })} ${t('prik.resultCount', { n: can, of })}`;
-}
-
-/** A personal link's message for one member (a direct message): no silence
- *  line, which reads cold when it is addressed to one person (S43). */
-export function personalText(r: RoundLike, name: string, url: string, loc = locale()) {
-  return [t('prik.textPersonal', { name, title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
-    beforeLine(r, loc), `${t('prik.textPersonalLink')} → ${url}`].filter(Boolean).join('\n');
-}
-
-/** Alleen tekst: no link; the replies come back by someone marking them.
- *  To the whole band it keeps the silence line, to one name it does not. */
-export function plainText(r: RoundLike, name = '', loc = locale()) {
-  return [name ? t('prik.textPersonal', { name, title: r.title }) : t('prik.textPlain', { title: r.title }), ...r.options.map(o => roundDateLine(o, loc)),
-    [beforeLine(r, loc), name ? '' : t('prik.silence')].filter(Boolean).join(' '), t('prik.textReply')].filter(Boolean).join('\n');
-}

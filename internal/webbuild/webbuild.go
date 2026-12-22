@@ -5,7 +5,6 @@ package webbuild
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -15,7 +14,6 @@ import (
 // Entries maps output file name -> entry point, relative to the repo root.
 var Entries = map[string]string{
 	"watch.js":         "web/src/watch.ts",
-	"camera.js":        "web/src/camera.ts",
 	"app.js":           "web/src/app/main.ts",
 	"pitch-worklet.js": "web/src/app/pitch-worklet.ts",
 }
@@ -39,7 +37,6 @@ func Build(root string) (map[string][]byte, error) {
 			LegalComments:     api.LegalCommentsNone,
 			Charset:           api.CharsetUTF8,
 			AbsWorkingDir:     root,
-			Plugins:           []api.Plugin{songSections},
 			Write:             false,
 		})
 		if len(res.Errors) > 0 {
@@ -56,31 +53,4 @@ func Build(root string) (map[string][]byte, error) {
 		out[name] = res.OutputFiles[0].Contents
 	}
 	return out, nil
-}
-
-// songSections brings a song file in as text (web/src/app/tourmocksongs.ts,
-// the tour's examples), keeping only its sections: from the first [Section]
-// line on. The metadata of a test file (credits, links, ids, notes) never
-// reaches the bundle.
-var songSections = api.Plugin{Name: "song-sections", Setup: func(b api.PluginBuild) {
-	b.OnLoad(api.OnLoadOptions{Filter: `\.txt$`}, func(a api.OnLoadArgs) (api.OnLoadResult, error) {
-		src, err := os.ReadFile(a.Path)
-		if err != nil {
-			return api.OnLoadResult{}, err
-		}
-		s := Sections(string(src))
-		return api.OnLoadResult{Contents: &s, Loader: api.LoaderText}, nil
-	})
-}}
-
-// Sections returns a song text from its first [Section] line, or "" when it has none.
-func Sections(src string) string {
-	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
-	for i, l := range lines {
-		t := strings.TrimSpace(l)
-		if len(t) > 2 && t[0] == '[' && t[len(t)-1] == ']' {
-			return strings.TrimSpace(strings.Join(lines[i:], "\n")) + "\n"
-		}
-	}
-	return ""
 }

@@ -57,7 +57,6 @@ try {
 
   // Planner day -> "Toevoegen" (Toevoegen in Opnames, the day filled in; K27 step 2).
   await A.go('/planner/' + DAY.slice(0, 7));
-  await A.until(`return !!document.querySelector('#plGrid .pday')`); await A.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await A.click(`.pday[data-day="${DAY}"] .dn`);
   check(await A.until(`return !!document.querySelector('#plRecs a[href="/opnames?dag=${DAY}"]')`), 'planner day: recordings section with an add link');
   await A.click(`#plRecs a[href="/opnames?dag=${DAY}"]`);
@@ -110,7 +109,7 @@ try {
   await B.go(`/opnames/sessie/n${DAY}_avond_${ev.id}`);
   await B.until(`return document.querySelector('.view.active')&&!document.querySelector('.view.active')?.textContent.includes('Laden…')`);
   await sleep(400);
-  check(await B.ev(`return !document.querySelector('#rnHead .rbadge.own,#rnHead [data-sa=edit],#rnRec [data-a=edit]')&&!document.getElementById('vRec').textContent.includes('Eigen ronde')&&!document.getElementById('vAfspraak').textContent.includes('Eigen ronde')`), 'own round: not on the evening (the night link lands there, I09) of others');
+  check(await B.ev(`return !document.querySelector('#rnHead .rbadge.own,#rnHead [data-sa=edit],#rnRec [data-a=edit]')&&!document.getElementById('vRec').textContent.includes('Eigen ronde')`), 'own round: not on the night page of others');
   // The uploader's own private source: on its night page, "Eigen ronde", with Bron bewerken.
   await A.go('/opnames/' + id);
   check(await A.until(`return !!document.querySelector('#rnHead .rbadge.own')&&!!document.querySelector('#rnHead [data-sa=edit][data-id="${id}"]')`), 'the private source on the uploader\'s night page: Eigen ronde, Bron bewerken',
@@ -124,7 +123,6 @@ try {
   check(await A.until(`const m=document.getElementById('rMain');return m.querySelector('.rbar .pri')?.dataset.a==='edit'&&!m.querySelector('#rChaps')&&!m.querySelector('[data-a=cplay],[data-a=fav],[data-a=ckeep],[data-a=cloop]')&&m.querySelector('.reds')`),
     'the source\'s listening view is minimal: Bewerken first, a summary, no list of per-song buttons');
   await B.go('/planner/' + DAY.slice(0, 7));
-  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return document.querySelector('#plRecs a.add')`);
   check(!(await B.ev(`return !!document.querySelector('#plRecs a[href="/opnames/${id}"]')`)), 'own round: not on the planner day of others');
@@ -254,9 +252,8 @@ try {
   // J2/Q7 → K27: Opnames is per song, on a growth line (the evenings are in Agenda → Geweest); the source with its uploader only.
   await B.go('/opnames');
   check(await B.until(`return !document.querySelector('#rLib [data-tab=momenten]')&&document.querySelector('#rList .rs-row[data-song="${s2.id}"] .gl-dot[data-dot^="${take.id}:"]')`), 'K27: Opnames is per song; the take is a dot on its song\'s growth line');
-  // I09: a plain night link lands on the evening; ?deel=opnames is its recordings side by side (groups, archive).
   const nightKey = `n${DAY}_avond_${ev.id}`;
-  await B.go(`/opnames/sessie/${nightKey}?deel=opnames`);
+  await B.go(`/opnames/sessie/${nightKey}`);
   check(await B.until(`const t=document.getElementById('rnTakes');return t&&[...t.querySelectorAll('.rl-t')].map(x=>x.dataset.id).join()==='${take.id}'&&!document.querySelector('#rnHead [data-sa=edit]')`), 'the night page: only the take, the source nowhere');
   check(await B.until(`return /Gepubliceerd door Anna/.test(document.querySelector('#rnTakes .rl-bl')?.textContent)`), 'the publisher\'s line, then the takes');
   // U56 #13: a take strip: the uploader's face, its waveform (when the take has peaks) to play from a spot in the mini player.
@@ -268,7 +265,7 @@ try {
     await B.ev(`document.getElementById('recAudio').pause()`);
   } else console.log('note: this take has no peaks yet, so its strip has no waveform');
   // For the uploader the source and its take are one night page: the take a line, the source on its header (Bron bewerken).
-  await A.go(`/opnames/sessie/${nightKey}?deel=opnames`);
+  await A.go(`/opnames/sessie/${nightKey}`);
   check(await A.until(`const t=document.getElementById('rnTakes');return t&&t.querySelectorAll('.rl-t').length===1&&t.querySelector('.rl-t[data-id="${take.id}"]')&&!t.querySelector('.rl-rec')&&!!document.querySelector('#rnHead [data-sa=edit][data-id="${id}"]')`), 'the uploader\'s night page: the take as a line; the source on its header, with Bron bewerken');
   // J3/Q4: Bas picks the take as the band's reference; who and when show.
   await B.go('/opnames/' + take.id);
@@ -367,7 +364,6 @@ try {
   check(await B.until(`return /gedeelde ruimte/.test(document.getElementById('toast').textContent)`), 'Delen met andere band: offered on a take (no shared space yet)');
   // Planner day: one row for the sessie.
   await B.go('/planner/' + DAY.slice(0, 7));
-  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   check(await B.until(`return document.querySelector('#plRecs a[href="/opnames/sessie/n${DAY}_avond_${ev.id}?groep=${batch}"]')&&!document.querySelector('#plRecs a.rday[href="/opnames/${take.id}"]')`), 'planner day: the sessie as one row');
   check(await B.until(`return document.querySelector('#plRecs .rdaytakes a[href="/opnames/${take.id}"] .tname')?.textContent==='Tweede nummer'`), 'planner day: the sessie lists its takes by name');
@@ -383,7 +379,7 @@ try {
     check(warm && warm.name === 'Eerste nummer' && warm.subtitle === 'warmup' && warm.song === s1.id && !JSON.stringify(warm).includes('Eerste nummer: '), 'the take of "warmup" is named by its song, "warmup" its subtitle (never "Song: Song")', warm && { name: warm.name, subtitle: warm.subtitle, song: warm.song });
     const pillTexts = (P, sel) => P.ev(`return [...document.querySelectorAll(${JSON.stringify(sel)} + ' .tpill')].map(p=>p.textContent.trim())`);
     // The list on its night page (K27: the evenings left Opnames): song, sessie, event and setlist pills.
-    await B.go('/opnames/sessie/' + nightKeyOf(warm) + '?deel=opnames');
+    await B.go('/opnames/sessie/' + nightKeyOf(warm));
     const row = `#rnTakes .rl-t[data-id="${warm.id}"]`;
     check(await B.until(`const b=document.querySelector('${row}');return b&&b.querySelector('.tname')?.textContent==='Eerste nummer'&&b.querySelector('.tsub')?.textContent==='warmup'`), 'list: "Eerste nummer" with subtitle "warmup"');
     const lp = await pillTexts(B, row);
@@ -436,7 +432,7 @@ try {
     await B.go('/opnames/' + warm.id);
     check(await B.until(`const h=document.querySelector('#rMain .rhead-after');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead-after');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
     // The take lines with pills on its night page (K27: no session rows in the library).
-    await B.go('/opnames/sessie/' + nightKeyOf(warm) + '?deel=opnames');
+    await B.go('/opnames/sessie/' + nightKeyOf(warm));
     check(await B.until(`const l=document.getElementById('rnTakes');return l&&l.querySelector('.rl-t[data-id="${warm.id}"] .tpill')&&l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take lines with pills do not overflow');
     await B.size(1400, 900);
   }
@@ -478,7 +474,6 @@ try {
   check(shared, 'shared with the band (and published)');
   check(await B.until(`return !document.getElementById('recBadge').hidden&&document.getElementById('recBadge').textContent==='1'`, 8000), 'the band gets the unread badge at once');
   await B.go('/planner/' + DAY.slice(0, 7));
-  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   check(await B.until(`return document.querySelector('.pday[data-day="${DAY}"] .prec.new')`), 'planner grid: the day is marked with a new recording');
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   check(await B.until(`return document.querySelector('#plRecs a.rday.new[href="/opnames/${id}"] .rbadge.new')`), 'planner day: the recording, marked new');
@@ -879,7 +874,7 @@ try {
     check(await A.go('/opnames').then(() => A.until(`return !!document.getElementById('rList')&&!document.querySelector('[data-tab=momenten]')`)), 'Opnames: per song only, no Momenten tab');
     // The archive is by hand, on the night page: Archiveren takes the night's plain takes out of the band's lists.
     const warmId = await B.ev(`return (await (await fetch('/api/recordings')).json()).find(r=>r.take&&r.subtitle==='warmup')?.id`);
-    await A.go(`/opnames/sessie/${nightKey}?deel=opnames`);
+    await A.go(`/opnames/sessie/${nightKey}`);
     check(await A.until(`return !!document.querySelector('#rnHead [data-sa=arch]')&&!document.querySelector('#rnHead .rbadge.arch')`, 10000), 'nothing archives by itself: the night page offers Archiveren');
     await A.click('#rnHead [data-sa=arch]');
     const gone = await B.until(`const l=await (await fetch('/api/recordings')).json();return !l.some(r=>r.id===${warmId})&&l.some(r=>r.id===${take.id})&&l`);
@@ -892,7 +887,7 @@ try {
     await B.until(`return !document.getElementById('sRecBtn').hidden`);
     await sources(B);
     check(await B.until(`return document.querySelector('#sRecs a[href^="/opnames/${take.id}"]')`), 'the song\'s Opnames panel keeps the reference/favourite take of the archived session');
-    await A.go(`/opnames/sessie/${nightKey}?deel=opnames`);
+    await A.go(`/opnames/sessie/${nightKey}`);
     check(await A.until(`const b=document.querySelector('#rnHead .rbadge.arch');return b&&/Gearchiveerd door Anna/.test(b.dataset.tip||'')&&!!document.querySelector('#rnHead [data-sa=unarch]')`, 10000), 'archived: the night page says "Gearchiveerd door Anna", with Terughalen');
     await A.click('#rnHead [data-sa=unarch]');
     check(await A.until(`return !document.querySelector('#rnHead .rbadge.arch')&&!!document.querySelector('#rnHead [data-sa=arch]')`, 10000), 'Terughalen: the night is back');

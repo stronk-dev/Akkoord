@@ -113,29 +113,28 @@ try {
   await Kp.go(`/b/${K}/planner/${MONTH}`);
   await openDay(Kp, DAY);
   check(await who(Kp, 'geen').then(t => t.includes('Sanne')) && !(await Kp.ev(`return !!document.querySelector('#inspB .plauto')`)), 'De Kraaien: a proposal elsewhere changes nothing');
-  check(await Kp.ev(`return !document.querySelector('#plList .plrow.asks.isev')`), 'De Kraaien: no appointment row asks for an answer without a question there');
+  check(await Kp.ev(`return document.getElementById('plAsk')?.hidden===true`), 'De Kraaien: no "Nog jouw antwoord" line without a question there');
 
-  // ---------- the row that asks me (G24, was U74's line) ----------
-  // Sanne opens De Wolven's planner: under Afspraken the proposal's row is
-  // outlined and says Kom je?; she answers right there, with Ongedaan maken;
-  // the date opens the day sheet on Kom je?.
+  // ---------- Nog jouw antwoord (U74): the days that still ask me ----------
+  // Sanne opens De Wolven's planner: one line names the proposal's day; a tap
+  // opens the day on the part that asks; answering clears the line.
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await S.size(w, h);
     await S.go(`/b/${W}/planner/${MONTH}`);
-    const row = `#plList .plrow[data-day="${DAY}"][data-part=avond]`;
-    const r = await S.until(`const r=document.querySelector('${row}');return r&&r.classList.contains('asks')&&r.classList.contains('isev')&&{ask:r.querySelector('.plask2')?.textContent.trim(),head:r.querySelector('.plrh').textContent.replace(/\\s+/g,' ').trim()}`);
-    check(r && r.ask.includes('Kom je?') && /zo 14 mrt · avond/.test(r.head) && /Optreden 21:00 · voorstel/.test(r.head), `${w}: Afspraken: zo 14 mrt · avond, the proposal, Kom je? on the outlined row`, r);
-    await S.ev(`document.querySelector('${row}').scrollIntoView({block:'center'})`); await sleep(200);
-    await S.click(`${row} .plans [data-ans=kan]`);
-    check(await S.until(`const r=document.querySelector('${row}');return r&&!r.classList.contains('asks')&&r.querySelector('[data-ans=kan]').getAttribute('aria-pressed')==='true'`), `${w}: Kan in the row; the row no longer asks`);
-    check(await S.until(`const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].some(b=>/Ongedaan/.test(b.textContent))`), `${w}: the answer offers Ongedaan maken`);
-    await S.click(`${row} .plans [data-ans=kan]`); // the same answer again clears it
-    check(await S.until(`return document.querySelector('${row}')?.classList.contains('asks')`), `${w}: clearing the answer makes the row ask again`);
-    await S.click(`${row} [data-a=day]`);
+    const line = await S.until(`const a=document.getElementById('plAsk');return a&&!a.hidden&&a.textContent.includes('Nog jouw antwoord')&&[...a.querySelectorAll('[data-askday]')].map(b=>b.dataset.askday+'='+b.textContent.trim()).join('|')`);
+    check(line === `${DAY}=zo 14 mrt`, `${w}: "Nog jouw antwoord: zo 14 mrt" on top of the planner`, line);
+    check(await S.ev(`const r=document.querySelector('#plAsk [data-askday]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), `${w}: the line is in view without scrolling`);
+    await S.click(`#plAsk [data-askday="${DAY}"]`);
+    // The answer is Kom je? on top of the day sheet, at every width (U87, U99a).
     const ans = '#inspB .plkom[data-part=avond]';
-    check(await S.until(`return !!document.querySelector('${ans} [data-ans=kan]')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: the date opens 14 March with Kom je? on top`);
-    if (SHOTS) await S.shot(`${SHOTS}/g24-ask-${w}.png`);
-    await S.ev(`document.getElementById('inspX').click()`);
+    check(await S.until(`return document.activeElement?.matches('${ans}')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: one tap opens 14 March on the avond that asks`, await S.ev(`return document.activeElement?.className`));
+    check(await S.ev(`const b=document.querySelector('${ans} [data-ans=kan]');const r=b.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight`), `${w}: the answer buttons are in view`);
+    await S.click(`${ans} [data-ans=kan]`);
+    check(await S.until(`return document.getElementById('plAsk').hidden`), `${w}: answering clears the line`);
+    if (w > 700) check(await S.ev(`return getComputedStyle(document.querySelector('#inspB .plpart[data-part=avond] .plmine')).display==='none'`), `${w}: the part's own answer row gives way to Kom je? (one place to answer)`);
+    await S.click(`${ans} [data-ans=kan]`); // Kom je?: the same answer again clears it
+    check(await S.until(`return !document.getElementById('plAsk').hidden`), `${w}: clearing the answer brings the day back`);
+    if (SHOTS) await S.shot(`${SHOTS}/u74-ask-${w}.png`);
   }
   await S.size(1280, 800);
 
@@ -173,7 +172,7 @@ try {
 
   // ---------- Sanne's own view, and the override ----------
   await S.go(`/b/${K}/planner/${MONTH}`);
-  check(await S.until(`const f=[...document.querySelectorAll('#plList .plrow[data-day="${DAY}"][data-part=avond] .plf')].find(x=>x.textContent.includes('Jij'));return !!f&&f.classList.contains('isauto')&&f.classList.contains('f-niet')`), 'Sanne: her face in the list is marked automatic, kan niet');
+  check(await S.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .me')?.classList.contains('auto')`), 'Sanne: her answer in the grid is marked automatic');
   await openDay(S, DAY);
   check(await S.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plautome')?.textContent.includes('Automatisch ingevuld')`), 'Sanne: "Automatisch ingevuld: Bezet bij De Wolven"');
   if (SHOTS) { await S.size(1366, 860); await S.shot(`${SHOTS}/avail-sanne.png`) }
@@ -261,50 +260,16 @@ try {
   const cell = (day, part = 'avond') => `.pday[data-day="${day}"] .pp[data-part=${part}]`;
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   {
-    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.classList.contains('quiet')&&!c.querySelector('.cnt')&&!c.querySelector('.plcf')`), 'planner: a part nobody answered is quiet (no 0/2, no faces)', await Kp.ev(`return document.querySelector('${cell(quietDay)}')?.outerHTML`));
-    // G23: a stray click or key on a day part never changes an answer; it opens the day.
-    await Kp.size(1280, 800); await sleep(300);
-    const mineOn = async () => JSON.stringify((await call(Kp, 'GET', `/api/b/${K}/planner?from=${quietDay}&to=${quietDay}`)).j.availability);
-    const was = await mineOn();
-    await Kp.click(cell(quietDay));
-    check(await Kp.until(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'&&!!document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]')`), 'planner 1280: a click on a day part opens that day');
-    await sleep(400);
-    check(await mineOn() === was, 'planner 1280: a single click on a day part leaves my answer as it was', await mineOn());
+    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.classList.contains('quiet')&&!c.querySelector('.cnt')&&!c.querySelector('.me').innerHTML`), 'planner: a part nobody answered is quiet (no 0/2, no empty circle)', await Kp.ev(`return document.querySelector('${cell(quietDay)}')?.outerHTML`));
     await Kp.ev(`document.querySelector('${cell(quietDay)}').focus()`);
     await press(Kp, ' ');
-    await sleep(400);
-    check(await mineOn() === was && await Kp.ev(`return document.querySelector('.pday.sel')?.dataset.day==='${quietDay}'`), 'planner 1280: space on a focused part opens the day, the answer stays');
-    // The answer is an explicit choice in the day, with Ongedaan maken.
-    await Kp.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
-    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine==='kan'&&c.querySelector('.cnt')?.textContent.startsWith('1/')`), 'planner: Kan in the day saves kan, the count appears');
-    const undo = await Kp.until(`const t=document.getElementById('toast');return !t.hidden&&[...t.querySelectorAll('button')].find(b=>/Ongedaan/.test(b.textContent))&&t.textContent`);
-    check(undo, 'planner: the answer offers Ongedaan maken', await Kp.ev(`return document.getElementById('toast').textContent`));
-    await Kp.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent))?.click()`);
-    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine===''`), 'planner: Ongedaan maken puts the empty answer back');
-    // The cell turns back at once; the server's write follows: poll for it.
-    let back = await mineOn();
-    for (let i = 0; i < 20 && back !== was; i++) { await sleep(250); back = await mineOn() }
-    check(back === was, 'planner: and the server has the old answer again', back);
-    await Kp.ev(`document.querySelector('${cell(quietDay)}').focus()`);
+    check(await Kp.until(`const c=document.querySelector('${cell(quietDay)}');return c&&c.dataset.mine==='kan'&&c.querySelector('.pn').textContent==='kan'&&c.querySelector('.cnt')?.textContent.startsWith('1/')&&document.activeElement===c`), 'planner: space on my cell answers kan, with the word, the count appears and the focus stays', await Kp.ev(`return [document.querySelector('${cell(quietDay)}')?.outerHTML, document.activeElement?.outerHTML]`));
+    await press(Kp, ' ');
+    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine==='misschien'`), 'planner: space again: misschien (leeg, kan, misschien, kan niet, leeg)');
+    await press(Kp, ' '); await press(Kp, ' ');
+    check(await Kp.until(`return document.querySelector('${cell(quietDay)}')?.dataset.mine===''`), 'planner: and round to no answer');
     await press(Kp, 'ArrowDown');
     check(await Kp.until(`const t=document.querySelector('${cell(weekOn, 'middag')}');return !t||document.activeElement===t`), 'planner: arrow down from an avond goes to the next week\'s middag');
-  }
-  // ---------- G24: Week is gone; an old Week link opens Maand on that week ----------
-  {
-    await Kp.go(`/b/${K}/planner/week/${quietDay}`);
-    const at = await Kp.until(`return location.pathname.endsWith('/planner/${quietDay.slice(0, 7)}')&&document.querySelector('#vPlan [aria-selected=true]')?.dataset.agseg`);
-    check(at === 'maand', 'an old /planner/week link opens Maand of that month', at);
-    check(await Kp.ev(`return !document.querySelector('[data-agseg=week]')&&[...document.querySelectorAll('#vPlan .agseg a')].map(a=>a.textContent).slice(0,3).join('|')`) === 'Komend|Maand|Geweest', 'the Agenda tabs: Komend · Maand · Geweest, no Week');
-    if (SHOTS) {
-      for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
-        await Kp.size(w, h); await Kp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`); await Kp.until(`return !!document.querySelector('${cell(quietDay)}')`); await sleep(300);
-        await Kp.click(cell(quietDay)); await Kp.until(`return !!document.querySelector('#inspB .plpart')`); await sleep(300);
-        await Kp.shot(`${SHOTS}/g24-maand-click-${w}-${theme}.png`);
-      }
-      await Kp.send('Emulation.setEmulatedMedia', { features: [] });
-    }
-    await Kp.size(1280, 800);
   }
   check((await call(Kp, 'PUT', `/api/b/${K}/planner/required`, { roles: ['drums'] })).status === 200, 'De Kraaien require drums');
   await Kp.go(`/b/${K}/planner/${d.slice(0, 7)}`);
@@ -333,17 +298,6 @@ try {
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   await openDay(Kp, quietDay);
   check(await Kp.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-geen')?.nextElementSibling;return dd&&dd.querySelector('.plfaces')?.textContent.includes('Sanne')`), 'day panel: who has not answered as one face row', await who(Kp, 'geen'));
-  // G24: the rehearsal's row under Afspraken shows Sanne's face, "nog niet"; her face fills in for her or reminds.
-  await Kp.ev(`document.getElementById('inspX').click()`);
-  const sRow = `#plList .plrow[data-day="${quietDay}"][data-part=avond]`;
-  const sFace = await Kp.until(`const f=[...document.querySelectorAll('${sRow} .plf')].find(x=>x.textContent.includes('Sanne'));return f&&{tag:f.tagName,cls:f.className,text:f.textContent}`);
-  check(sFace && sFace.tag === 'BUTTON' && sFace.cls.includes('f-geen') && sFace.text.includes('nog niet'), 'list: on the rehearsal Sanne\'s face says nog niet, and is a button', sFace);
-  await Kp.ev(`[...document.querySelectorAll('${sRow} .plf')].find(x=>x.textContent.includes('Sanne')).click()`);
-  const fm = await Kp.until(`const m=document.querySelector('.pop.ctx');return m&&{items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())}`);
-  check(fm && fm.items.some(i => i.startsWith('Invullen voor Sanne')) && fm.items.some(i => i.startsWith('Herinner')), 'list: her face offers Invullen voor Sanne and Herinner', fm);
-  await Kp.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  await Kp.until(`return !document.querySelector('.pop.ctx')`);
-  await openDay(Kp, quietDay);
   check(await Kp.until(`const w=document.querySelector('#inspB .plpart[data-part=avond] .plev .plwait');return w&&w.textContent.includes('1 heeft nog niet geantwoord')&&!!w.querySelector('[data-remind]')`), 'event card: "1 heeft nog niet geantwoord" with Herinner, beside the roles', await Kp.ev(`return document.querySelector('#inspB .plev .plwait')?.textContent`));
 
   // ---------- phone ----------

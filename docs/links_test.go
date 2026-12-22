@@ -3,7 +3,6 @@
 package docs
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -81,19 +80,6 @@ func TestGuideScreenPaths(t *testing.T) {
 		return string(b)
 	}
 	main, admin, ik, band := app("main"), app("adminroute"), app("ik"), app("band")
-	// Labels asked from the catalogue (t('key')) read as their Dutch text.
-	if b, err := os.ReadFile("../web/i18n/nl.json"); err == nil {
-		var nl map[string]string
-		if json.Unmarshal(b, &nl) == nil {
-			admin = regexp.MustCompile(`t\('([\w.]+)'\)`).ReplaceAllStringFunc(admin, func(m string) string {
-				k := m[3 : len(m)-2]
-				if v, ok := nl[k]; ok && !strings.ContainsAny(v, "'") {
-					return "'" + v + "'"
-				}
-				return m
-			})
-		}
-	}
 	scene, talk := app("sceneview"), app("talkview")
 	paths := map[string]string{}
 	for _, name := range []string{"Beheer", "Vandaag"} {
@@ -127,7 +113,7 @@ func TestGuideScreenPaths(t *testing.T) {
 		}
 	}
 	for root, labels := range map[string][]string{
-		"Ik":   {"Agenda", "Eigen aantekeningen", "Instellingen", "Invalwerk", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
+		"Ik":   {"Agenda", "Instellingen", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
 		"Band": {"Bandpagina", "Instellingen", "Leden", "Pot"},
 	} {
 		base := "/" + strings.ToLower(root)
@@ -139,11 +125,8 @@ func TestGuideScreenPaths(t *testing.T) {
 		paths[root+" → Overzicht"] = base
 		for _, label := range labels {
 			id := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(label, "Mijn "), " ", ""))
-			switch label {
-			case "Wie betaalde wat":
+			if label == "Wie betaalde wat" {
 				id = "wiebetaaldwat"
-			case "Eigen aantekeningen":
-				id = "aantekeningen"
 			}
 			if strings.Contains("|"+sub+"|", "|"+id+"|") {
 				paths[root+" → "+label] = base + "/" + id
@@ -153,16 +136,10 @@ func TestGuideScreenPaths(t *testing.T) {
 	_, order, _ := strings.Cut(ik, "const ORDER: GroupId[] = [")
 	order, _, _ = strings.Cut(order, "]")
 	for id, label := range map[string]string{
-		"account": "Account", "apparaten": "Apparaten", "dit-apparaat": "App en offline", "gegevens": "Je gegevens en hulp", "ingrijpend": "Ingrijpend",
-		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Privacy", "weergave": "Weergave", "muziek": "Grepen en akkoorden",
+		"account": "Account", "apparaten": "Apparaten", "dit-apparaat": "Dit apparaat", "gegevens": "Je gegevens en hulp", "ingrijpend": "Ingrijpend",
+		"luisteren": "Luisteren en diensten", "meldingen": "Meldingen", "privacy": "Privacy", "weergave": "Weergave en muziek",
 	} {
 		if strings.Contains(order, "'"+id+"'") {
-			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id
-		}
-	}
-	// The four tabs of Instellingen (P0-30): #apparaat, #muzikant, #veilig, #ingrijpend.
-	for id, label := range map[string]string{"apparaat": "Dit apparaat", "muzikant": "Ik als muzikant", "veilig": "Account en veiligheid"} {
-		if strings.Contains(ik, "'"+id+"'") {
 			paths["Ik → Instellingen → "+label] = paths["Ik → Instellingen"] + "#" + id
 		}
 	}

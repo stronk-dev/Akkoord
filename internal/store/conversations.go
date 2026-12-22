@@ -145,10 +145,6 @@ type ThreadVote struct {
 	Member int64  `json:"member"`
 	Name   string `json:"name"`
 	Choice string `json:"choice"`
-	// By: who gave this vote for the member through the group link (G22):
-	// a lid (ByName their first name), -1 someone who did not say, 0 their own.
-	By     int64  `json:"by,omitempty"`
-	ByName string `json:"by_name,omitempty"`
 }
 
 // Voter is a lid who may still vote on an open proposal.
@@ -190,7 +186,6 @@ type Conv struct {
 	LastAt        int64     `json:"last_at"`    // unix ms
 	LastBy        string    `json:"last_by,omitempty"`
 	LastBody      string    `json:"last_body,omitempty"`
-	LastAttach    string    `json:"last_attach,omitempty"` // the last message carries a photo, video, voice message or file (its first)
 	LastMember    int64     `json:"last_member,omitempty"` // who wrote the last message (for a face); 0 for a label or a blocked person
 	Messages      int       `json:"messages"`
 	Unread        int       `json:"unread"` // messages by others I have not read (1 for a new thread without any)
@@ -245,31 +240,11 @@ type Thread = Conv
 // Band is the band of a band or private conversation (0 in a space).
 func (c Conv) Band() int64 { return c.ws }
 
-// ProposalResult is the standing of a song proposal (add or drop). Silence
-// counts nothing (band leader's decision, 23 Dec 2026, as for dates): only the
-// votes given decide it, so a member who never votes does not block it.
-// aangenomen when more said ja than nee, verworpen when more said nee; a tie
-// (or only maakt niet uit) stays open while someone may still vote and is
-// verworpen once everyone did. The standing is not final: voting stays open
-// until someone carries the proposal out or closes it.
+// ProposalResult: aangenomen once ja beats nee even if everyone who has not
+// voted yet says nee; verworpen once ja can no longer beat nee. Neutral votes
+// count as having voted, for neither side.
 func ProposalResult(ja, nee, neutraal, members int) string {
-	switch {
-	case ja > nee:
-		return ResultAccepted
-	case nee > ja:
-		return ResultRejected
-	case ja+nee+neutraal >= members:
-		return ResultRejected
-	}
-	return ResultOpen
-}
-
-// agreementResult keeps the stricter rule for the band's agreements
-// (Bandafspraken), which are adopted for good the moment they carry:
-// aangenomen once ja beats nee even if everyone who has not voted yet says
-// nee; verworpen once ja can no longer beat nee.
-func agreementResult(ja, nee, members int) string {
-	left := max(0, members-ja-nee)
+	left := max(0, members-ja-nee-neutraal)
 	switch {
 	case ja > nee+left:
 		return ResultAccepted
@@ -429,9 +404,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
 				AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0)),
 		coalesce((SELECT coalesce(x.author_id, 0) || char(10) || coalesce(lm.display_name, x.author_label, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
-			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), ''),
-		coalesce((SELECT a.kind FROM media a WHERE a.message_id = (SELECT x.id FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1)
-			AND a.state IN ('ready', 'processing') ORDER BY a.id LIMIT 1), '')
+			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), '')
 		FROM conversations c LEFT JOIN songs sg ON sg.id = c.song_id LEFT JOIN setlists sl ON sl.id = c.setlist_id LEFT JOIN events e ON e.id = c.event_id
 		LEFT JOIN recordings rc ON rc.id = c.recording_id LEFT JOIN spaces sp ON sp.id = c.space_id
 		LEFT JOIN members cm ON cm.id = c.created_by LEFT JOIN members xm ON xm.id = c.closed_by
@@ -456,7 +429,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
 			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &c.Quiet, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
-			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last, &c.LastAttach); err != nil {
+			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -490,7 +463,6 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			// A plein: no counts and no preview leave the store (SOCIAL §2.3);
 			// its unread dot comes from Pleinen, for joined pleinen only.
 			c.Scope, c.plSpace, c.Space, c.SpaceName, c.Messages, c.Unread, last = ScopePlein, c.Space, 0, "", 0, 0, ""
-			c.LastAttach = ""
 			if c.plState == PleinClosed && c.Archived == 0 {
 				c.Archived = c.LastAt
 			}
@@ -499,7 +471,6 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			// A post: no counts, no preview and no author leave the store
 			// (SOCIAL §2.3; a post as the band names no member).
 			c.Messages, c.Unread, last, c.CreatedBy, c.Creator = 0, 0, "", 0, ""
-			c.LastAttach = ""
 		}
 		if author, rest, ok := strings.Cut(last, "\n"); ok {
 			by, body, _ := strings.Cut(rest, "\n")
@@ -513,7 +484,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 					blocked = s.BlockedMembers(ctx, m.Account)
 				}
 				if blocked[c.LastMember] {
-					c.LastMember, c.LastBy, c.LastBody, c.LastAttach = 0, "", "", ""
+					c.LastMember, c.LastBy, c.LastBody = 0, "", ""
 				}
 			}
 		}
@@ -583,8 +554,7 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 			}
 		}
 		c.Members, c.Votes = n, []ThreadVote{}
-		vr, err := s.DB.QueryContext(ctx, `SELECT v.member_id, mm.display_name, v.choice, coalesce(v.voted_by, 0), coalesce(bm.display_name, '') FROM conversation_votes v JOIN members mm ON mm.id = v.member_id
-			LEFT JOIN members bm ON bm.id = v.voted_by AND bm.workspace_id = mm.workspace_id AND bm.removed_at IS NULL
+		vr, err := s.DB.QueryContext(ctx, `SELECT v.member_id, mm.display_name, v.choice FROM conversation_votes v JOIN members mm ON mm.id = v.member_id
 			WHERE v.conversation_id = ? AND mm.removed_at IS NULL AND mm.tier = 'lid' AND mm.workspace_id = ? ORDER BY v.at, mm.id`, c.ID, m.Workspace.ID)
 		if err != nil {
 			return err
@@ -592,18 +562,9 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 		cnt := map[string]int{}
 		for vr.Next() {
 			var v ThreadVote
-			var byName string
-			if err := vr.Scan(&v.Member, &v.Name, &v.Choice, &v.By, &byName); err != nil {
+			if err := vr.Scan(&v.Member, &v.Name, &v.Choice); err != nil {
 				vr.Close()
 				return err
-			}
-			// Given for them through the group link (G22): by a lid, or -1.
-			if v.By > 0 {
-				if f, _, _ := strings.Cut(strings.TrimSpace(byName), " "); f != "" {
-					v.ByName = f
-				} else {
-					v.By = viaLink
-				}
 			}
 			cnt[v.Choice]++
 			c.Votes = append(c.Votes, v)
@@ -1264,9 +1225,8 @@ func (s *Store) Vote(ctx context.Context, m Member, id int64, choice string) (Th
 	if t.ClosedAt != 0 {
 		return t, ErrConflict
 	}
-	// The member's own vote: it replaces one given for them through the group link (G22).
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_votes(conversation_id, member_id, choice, at) VALUES (?,?,?,?)
-		ON CONFLICT(conversation_id, member_id) DO UPDATE SET choice = excluded.choice, at = excluded.at, voted_by = NULL`, id, m.ID, choice, nowMS()); err != nil {
+		ON CONFLICT(conversation_id, member_id) DO UPDATE SET choice = excluded.choice, at = excluded.at`, id, m.ID, choice, nowMS()); err != nil {
 		return t, err
 	}
 	return s.Conv(ctx, m, id)

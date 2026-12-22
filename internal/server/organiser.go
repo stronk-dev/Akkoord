@@ -2,12 +2,9 @@ package server
 
 import (
 	"context"
-	"errors"
+	"github.com/stronk-dev/akkoord/internal/mail"
 	"net/http"
 	"strings"
-
-	"github.com/stronk-dev/akkoord/internal/mail"
-	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func (s *server) offerEvenings(w http.ResponseWriter, r *http.Request) {
@@ -116,20 +113,11 @@ func (s *server) organiserVerify(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) organiserStop(w http.ResponseWriter, r *http.Request) {
-	// A token that names no address gets the expired page, as the member
-	// unsubscribe does (mail_http.go): never "Afgemeld" for nothing.
 	if r.Method == http.MethodGet {
-		if !s.st.OrganiserStopValid(r.Context(), r.PathValue("token")) {
-			renderMailPage(w, 404, expiredLink)
-			return
-		}
 		renderMailPage(w, 200, mailPageData{Title: "Geen mail meer over deze avond?", State: "ask", Buttons: []pageButton{{"ja", "Afmelden en adres wissen", false}}})
 		return
 	}
-	if err := s.st.StopOrganiserMail(r.Context(), r.PathValue("token")); errors.Is(err, store.ErrNotFound) {
-		renderMailPage(w, 404, expiredLink)
-		return
-	} else if err != nil {
+	if err := s.st.StopOrganiserMail(r.Context(), r.PathValue("token")); err != nil {
 		renderMailPage(w, 500, expiredLink)
 		return
 	}

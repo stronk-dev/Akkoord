@@ -23,8 +23,6 @@ export interface Destination {
   scroll?:number; side?:number; panelScroll?:number;
   /** Podium in Samen: the current chunk and the shared chunk breaks (song/chunks.ts encode). */
   chunk?:number; chunks?:string;
-  /** Podium in Samen: entries of the set skipped for tonight (E90, S43), "2,5". */
-  skip?:string;
 }
 export const describe = (d?:Destination) => (d?.view==='slot'||(d?.view==='set'&&d.rev)) ? `${uiText('uiAgenda.set2')} `+((d.index??0)+1) : d?.podium ? uiText('songs.stage') : d ? pages[d.view] || details[d.view] : uiText('object.missing');
 export function destination(path:string, search:string): Destination | undefined {
@@ -36,8 +34,6 @@ export function destination(path:string, search:string): Destination | undefined
   if (view==='opnames' && q.has('dag')) return;
   // Agenda → Geweest travels as the old 'sessies' view (the Sessies page moved there, K27), so older clients follow.
   if (view==='agenda/geweest' || (view==='opnames' && q.get('tab')==='momenten')) return {view:'sessies'};
-  // Band → Geld (I09) travels as the old 'band/pot' view, so older clients follow.
-  if (view==='band/geld') return {view:'band/pot'};
   if (Object.hasOwn(pages,view)) return {view};
   let m;
   if ((m=/^planner(?:\/(\d{4}-\d{2}))?$/.exec(view))) return {view:'planner',month:m[1],id:number('event')};

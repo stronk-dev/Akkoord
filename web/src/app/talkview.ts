@@ -1,12 +1,9 @@
-import { lastAttachText } from './convattach.ts';
-import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
-import { helpDetails } from './help.ts';
-import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
 import { answerCredit } from './releaseinfo.ts';
-import { t as tr, tn, locale } from './i18n.ts';
+import { t as tr, locale } from './i18n.ts';
 import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
@@ -21,13 +18,12 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, TIER_NAME, type Tier, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, TIER_NAME, type Tier, type CtxItem } from './core.ts';
 import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
-import { firstStep } from './firststep.ts';
 import { volHtml } from './listen.ts';
 import { refreshProfileLinks, linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -38,7 +34,7 @@ import { ago } from './quorum.ts';
 import { mountConv, cardHtml, type ConvInfo, type Card, type Person } from './conv.ts';
 import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
-import { bandTalk, onCounts, openThread, refreshTalk, startTopic, type Counts } from './overleg.ts';
+import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { sceneLive } from './scene.ts';
 import { chordSign, openChords, type Chord } from './akkoorden.ts';
 import { installStaffCss } from './staff.ts';
@@ -46,10 +42,6 @@ import { decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
 import { joinedPleinen, loadPleinen, initPleinen, forumNews } from './pleinen.ts';
-
-// One evening, two bands (E80, store/doublebill.go): what changed on the shared card.
-const BILL_NOTICE: Record<string, string> = { samen: 'bill.nStart', samenja: 'bill.nConfirmed', samenrond: 'bill.nRond', samentijd: 'bill.nTime', samenregel: 'bill.nLine',
-  samenaf: 'bill.nOff', samenweg: 'bill.nGuestOff', samendag: 'bill.nDay', samengeld: 'bill.nCost', samenherinner: 'bill.nRemind' };
 
 interface Chan extends ConvInfo { unread: number; last_at: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
@@ -62,7 +54,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; subject_id?: number; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; seat?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -101,12 +93,6 @@ function parse(p: string): Route {
   if ((m = /^\/overleg\/nieuw(?:\/(\d+))?\/?$/.exec(p))) return { kind: 'new', space: m[1] ? +m[1] : 0 };
   return { kind: 'home' };
 }
-
-/** Nieuw kanaal and Onderwerpen need a lid or invaller (POST /api/convs, GET
- *  /api/threads); Nieuwe ruimte needs the band's beheer (POST /api/spaces,
- *  /api/connections). Anyone else following an old or shared link lands on
- *  their Inbox, where the side list leads (aanhang, oud-lid, geen and crew). */
-const mayOpen = (k: Route['kind']) => k === 'new' || k === 'topics' ? full() : k === 'newspace' ? full() && may('beheer') : true;
 
 let sideVersion = 0;
 async function loadSide() {
@@ -171,7 +157,7 @@ function sideHtml() {
     <h4>${tr('talk.otherBands')}</h4>
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
       ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
-    ${may('beheer') ? `<a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>` : ''}`;
+    <a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>`;
 }
 
 function drawSide() {
@@ -215,7 +201,6 @@ export async function showTalk() {
     v.onclick = click;
     v.onsubmit = submit;
   }
-  if (!mayOpen(route.kind)) { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   if (!await loadSide()) return;
   if (route.kind === 'home') {
     // Overleg always lands on the Inbox (U99c), at every width and for any
@@ -266,10 +251,10 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}, ${tr('talk.newSpace')}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
-      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" class="caret" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
+      ${full() ? `<div class="jlinks tkinlinks"><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a><a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a></div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>
@@ -279,17 +264,11 @@ async function showInbox(main: HTMLElement) {
   // J40: a private message starts where messages are read: the bandmates under +
   // (beside it from 701 px), each opening the one-on-one as Bericht on their card does (K50).
   if (add) add.onclick = async () => {
-    const links: CtxItem[] = [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a:not([data-dmpick]):not([data-thing])')].map(a => ({ label: a.textContent!, icon: 'plus', run: () => a.click() }));
+    const links: CtxItem[] = [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a:not([data-dmpick])')].map(a => ({ label: a.textContent!, icon: 'plus', run: () => a.click() }));
     const mates = await bandmateItems();
     if (!add.isConnected) return;
-    // E70: talk at the thing first; a private message and a space after it.
-    const thing: CtxItem = { label: tr('talk.aboutThing'), icon: 'chat', run: () => void startTopic() };
-    menu(add, [thing, '-', ...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
+    menu(add, [...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
   };
-  main.querySelector<HTMLAnchorElement>('.tkinlinks [data-thing]')?.addEventListener('click', e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    e.preventDefault(); void startTopic();
-  });
   const pick = main.querySelector<HTMLAnchorElement>('[data-dmpick]');
   if (pick) pick.onclick = async e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
@@ -325,7 +304,7 @@ async function showInbox(main: HTMLElement) {
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
         audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
-        by:c.last_by, who:c.last_member, body:c.last_body || lastAttachText(c.last_attach), icon:aud()[c.scope]?.[0] ?? 'hash',
+        by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
       ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
       // Keep general discussion links, but don't repeat the same post as a plein preview.
@@ -334,7 +313,7 @@ async function showInbox(main: HTMLElement) {
         group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
         audience:[t.decision?decisionLabel(t):uiText('rail.band'),t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
-        by:t.last_by, who:t.last_member, body:t.last_body || lastAttachText(t.last_attach), icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
+        by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
     const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
@@ -408,25 +387,9 @@ async function showConv(main: HTMLElement, id: number) {
       <span class="small${sp ? ' tkspace' : ''}"${tip ? ` data-tip="${tip}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(` ${tr('talk.and')} `))}` : esc(a[1])}</span><span class="sp"></span>
       <span class="tkacts">${muteButton(c)}<button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
       <button class="sm" data-a="chmore" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-haspopup="menu" aria-label="${uiAttribute('uiOverleg.meerVoorDitKanaal')} ${tr('talk.rename')}, ${arch}" data-tip="${tr('talk.rename')}, ${arch}">${icon('dots')}</button></span></header>
-    ${thingLine(c)}<div class="tkpanel" id="tConv"></div>`;
-  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.empty') });
+    <div class="tkpanel" id="tConv"></div>`;
+  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.emptyStart') });
 
-}
-
-/** Algemeen reads as optional (E70): in the band's first channel one quiet line
- *  says that talk about a song, date, set or take starts there, with Waarover?
- *  (the same chooser as Nieuw onderwerp). Once per person (S43): the first visit
- *  that shows it marks it seen in the account's settings, so it does not stand
- *  under the header again on any device; × closes it at once. */
-const THING_OFF = 'akkoord.talk.thingLine'; // the device-only flag before S43, still honoured
-let thingNow = 0; // the channel showing the line during this visit
-function thingLine(c: Chan) {
-  if (thingNow !== c.id) thingNow = 0;
-  if (!full() || c.scope !== 'band' || c.space || c.archived_at || load(THING_OFF, false) || (settings.talkThingSeen && !thingNow)) return '';
-  const first = chans.filter(x => x.scope === 'band' && !x.space).sort((a, b) => a.id - b.id)[0];
-  if (first?.id !== c.id) return '';
-  if (!settings.talkThingSeen) { thingNow = c.id; setSetting('talkThingSeen', true) }
-  return `<p class="tkthing" id="tkThing">${icon('chat')}<span>${tr('talk.thingLine')}</span><button type="button" class="sm" data-a="thing">${tr('talk.aboutWhat')}</button><button type="button" class="sm" data-a="thingoff" aria-label="${uiAttribute('common.close')}">${icon('x')}</button></p>`;
 }
 
 /** Meldingen of this channel for me (announce.go): normal; Stil (no dot,
@@ -619,7 +582,7 @@ async function showBands(main: HTMLElement) {
       <p class="small">${uiText('uiOverleg.bandsOpDezeServerDie')}</p>
       ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> ${uiText('uiOverleg.officieelEerst')}</label>
         <label>${uiText('uiOverleg.badge')} <select data-a="dirbadge"><option value="">${uiText('uiOverleg.alleBands')}</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
-      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>${uiText('uiOverleg.contactMetBeheer')}</b>${uiText('uiOverleg.deBeheerdersVanDezeServer')}</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="${uiAttribute('request.block')}" data-tip="${uiAttribute('request.block')}">${icon('block')}</button>`}</span></li>`).join('') || (dir.length ? `<li class="small">${uiText('uiOverleg.nogGeenAndereBandsIn2')}</li>` : `<li>${firstStep('dirFirst', uiText('uiOverleg.nogGeenAndereBandsIn2'), uiText('firstStep.bandsText'), [{ href: '/ik/uitnodigen', label: uiText('firstStep.invite'), icon: 'users' }])}</li>`)}</ul>
+      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>${uiText('uiOverleg.contactMetBeheer')}</b>${uiText('uiOverleg.deBeheerdersVanDezeServer')}</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="${uiAttribute('request.block')}" data-tip="${uiAttribute('request.block')}">${icon('block')}</button>`}</span></li>`).join('') || `<li class="small">${uiText('uiOverleg.nogGeenAndereBandsIn2')}</li>`}</ul>
       <h3>${uiText('uiOverleg.onzeVermelding')}</h3><p class="small" id="tDirProfile">${uiText('uiOverleg.hoeJullieInDeBandgids')} <a href="/band/bandpagina#bandgids" id="tDirLink">${uiText('uiOverleg.bandBandpaginaGevondenWorden')}</a>${uiText('uiOverleg.naastDeRestVanWat')}</p>
       ${blocks.length ? `<h3>${uiText('uiOverleg.geblokkeerd')}</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">${uiText('livechat.unblock')}</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -761,8 +724,6 @@ async function click(e: MouseEvent) {
       return;
     }
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
-    case 'thing': void startTopic(); return;
-    case 'thingoff': thingNow = 0; setSetting('talkThingSeen', true); document.getElementById('tkThing')?.remove(); return;
     case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
       if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake'); return }
@@ -944,7 +905,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     : n.what === 'unanswered' ? `${uiText('uiOverleg.hetEersteOnderwerpVan')} <b>${esc(n.by || uiText('uiOverleg.eenMuzikant'))}</b> ${uiText('uiOverleg.heeftNogGeenAntwoord')}`
     : `<b>${esc(n.by)}</b> ${uiText('uiOverleg.antwoorddeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || uiText('socialMsg.someone'))}</b>${band ? ` · ${esc(band)}` : ''} ${uiText('uiOverleg.stuurdeJe')} ${(n.count ?? 1) > 1 ? uiText('socialMsg.messages', {n:n.count ?? 0}) : uiText('uiOverleg.eenBericht')}` },
-  event: n => n.what === 'playing' || n.what === 'notplaying' ? briefAnswer(n) : `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : BILL_NOTICE[n.what ?? ''] ? uiText(BILL_NOTICE[n.what ?? '']) : n.new_day ? esc(uiText('socialMsg.movedTo', { day: new Date(n.new_day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) })) : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
+  event: n => n.what === 'playing' || n.what === 'notplaying' ? briefAnswer(n) : `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} ${uiText('uiOverleg.deeldeIetsIn')} ${esc(n.space_name || n.conv_title || uiText('uiOverleg.eenRuimte'))}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? uiText('uiOverleg.isNuMetJullieVerbonden') : n.state === 'declined' ? uiText('uiOverleg.wilNuGeenContact') : uiText('uiOverleg.wilContactMetJullieBand')}`,
   space: n => `<b>${esc(n.band)}</b> ${uiText('socialMsg.takesPart')} ${esc(n.space_name || uiText('uiOverleg.eenRuimte'))}`,
@@ -962,8 +923,6 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     return n.what === 'self' ? `<b>${uiText('uiOverleg.jeSpeeltMeeAlsInvaller')} ${d}</b>${uiText('uiOverleg.daarnaBenJe')} ${next}.`
       : `<b>${esc(n.subject)} ${uiText('socialMsg.standin', {day:d})}</b>, ${uiText('socialMsg.next', {role:next})}${uiText('uiOverleg.verlengenKanOnderLeden')}`;
   },
-  // Stil geworden (store/drift.go): to the other lids only; who and since when, never a count.
-  stil: n => `<b>${esc(uiText('drift.notice', { name: n.subject ?? '' }))}</b>${n.day ? `: ${esc(uiText('drift.since', { day: new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: n.day.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' }) }))}.` : '.'} ${esc(uiText('drift.ask'))}`,
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
   roles: n => `<b>${esc(n.by || uiText('uiOverleg.eenBandlid2'))}</b> ${uiText('uiOverleg.heeftJeRollenAangepastBekijk')}`,
   // An answer a bandmate filled in for you (E12, store/availabilityfor.go): who, what, which day part.
@@ -971,12 +930,10 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   leerlijst: n => `<b>${n.by ? uiText('socialMsg.added', {name:esc(n.by)}) : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : uiText('socialMsg.songs', {n:n.count ?? 0})} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
   opheffen: n => `<b>${uiText('uiOverleg.opheffenVanDeBandVoorgesteld')}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}${uiText('uiOverleg.gaJeAkkoordElkLid')}`,
-  // A plein without a moderator, a hand-over (store/pleinhandover.go), a report waiting for its moderators
-  // (store/pleinreports.go). n.state: why; n.subject: who offers it; n.count: open reports.
+  // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
   plein: n => {
     const t = `<b>${esc(n.plein_title ?? uiText('uiOverleg.eenPlein2'))}</b>`;
     if (n.what === 'admin' || n.what === 'orphan') return `${t} ${uiText('uiOverleg.heeftGeenModeratorKiesEen')}`;
-    if (n.what === 'report') return esc(tn('modr.bell', n.count ?? 1, {plein: n.plein_title ?? uiText('uiOverleg.eenPlein2')}));
     if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> ${uiText('uiOverleg.wilHetBeheerVan')} ${t} ${uiText('uiOverleg.aanJouOverdragenNeemJe')}`;
     return `${uiText('uiOverleg.jijBeheertNu')} ${t}${uiText('uiOverleg.jeKuntZelfModeratorenToevoegen')}`;
   },
@@ -984,15 +941,14 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   vraag: n => `<b>${uiText('uiOverleg.eenVraagViaJullieBandpagina')}</b> in ${esc(n.conv_title || uiText('uiBand.algemeen'))}`,
   // A join request that waited a day (store/invites.go): who, and since when.
   // Or someone a personal invite let in (store/personal.go): the name on the link, Toch weigeren until when, or who refused.
-  aanvraag: n => n.what === 'binnen' || n.what === 'geweigerd' ? personalNotice(n) : `<b>${esc(n.subject)}</b> ${uiText('socialMsg.waiting')}${n.day ? ` ${uiText('firstday.sinceWhen')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? uiText('socialMsg.theStandin') : n.tier === 'coach' ? uiText('socialMsg.theCoach') : n.tier === 'aanhang' ? uiText('socialMsg.theEntourage') : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
-  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilDatEenLidWeer')}` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilAanhangWordenViaDe')}` : `<b>${esc(n.subject)}</b> ${n.joining ? uiText('uiOverleg.wilErbijAls') : uiText('socialMsg.becomes')} ${n.tier === 'invaller' ? uiText('ov.tierInvaller') : n.tier === 'coach' ? uiText('ov.tierCoach') : uiText('ov.tierLid')}${uiText('uiOverleg.keurJeHetGoed')}${n.by ? ` ${uiText('uiOverleg.gevraagdDoor')} ${esc(n.by)})` : ''}`,
+  aanvraag: n => n.what === 'binnen' || n.what === 'geweigerd' ? personalNotice(n) : `<b>${esc(n.subject)}</b> ${uiText('socialMsg.waiting')}${n.day ? ` ${uiText('firstday.sinceWhen')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? uiText('socialMsg.theStandin') : n.tier === 'aanhang' ? uiText('socialMsg.theEntourage') : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
+  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilDatEenLidWeer')}` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilAanhangWordenViaDe')}` : `<b>${esc(n.subject)}</b> ${n.joining ? uiText('uiOverleg.wilErbijAls') : uiText('socialMsg.becomes')} ${n.tier === 'invaller' ? uiText('ov.tierInvaller') : uiText('ov.tierLid')}${uiText('uiOverleg.keurJeHetGoed')}${n.by ? ` ${uiText('uiOverleg.gevraagdDoor')} ${esc(n.by)})` : ''}`,
 };
 function personalNotice(n: Notice) {
   const tierName = TIER_NAME[(n.tier || 'lid') as Tier].toLowerCase();
-  // A claimed seat (V12): someone took over the seat of an imported band; refusing gives the seat back.
-  const head = `<b>${esc(uiText(n.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: n.subject ?? '', tier: tierName }))}</b>`;
-  const link = esc(n.seat ? uiText(n.by ? 'seat.linkForBy' : 'seat.linkFor', { by: n.by ?? '' }) : uiText(n.by ? 'personal.linkForBy' : 'personal.linkFor', { name: n.for ?? '', by: n.by ?? '' }));
-  if (n.what === 'geweigerd') return `${head} · ${link}. ${esc(uiText(n.seat ? 'seat.refusedBy' : 'personal.refusedBy', { name: n.refuser || uiText('uiShell.hetLid') }))}`;
+  const head = `<b>${esc(uiText('personal.joinedAs', { name: n.subject ?? '', tier: tierName }))}</b>`;
+  const link = esc(uiText(n.by ? 'personal.linkForBy' : 'personal.linkFor', { name: n.for ?? '', by: n.by ?? '' }));
+  if (n.what === 'geweigerd') return `${head} · ${link}. ${esc(uiText('personal.refusedBy', { name: n.refuser || uiText('uiShell.hetLid') }))}`;
   return `${head} · ${link}. ${esc(n.until ? uiText('personal.refuseUntil', { time: new Date(n.until * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : uiText('personal.refuseOver'))}`;
 }
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
@@ -1004,7 +960,7 @@ NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
   : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? uiText('socialMsg.cancelled') : uiText('socialMsg.moved')}`;
 NOTICE_TEXT['scene-request'] = n => `${uiText('uiOverleg.iemandWilMeeNaar')} <b>${sceneWhat(n)}</b>${uiText('uiOverleg.keurJeHetGoed')}`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
-const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet'), verrekenen: uiText('settle.noticeSent'), betaald: uiText('settle.noticePaid') }));
+const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet') }));
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? uiText('ik.tabWbw'))}${n.day ? `: ${esc(n.day)}` : ''}`;
 // "Nog eens spelen?" (samen.ts): the round opened (n.band: the host,
 // n.count: how many people), or both ticked (n.band: "Naam · Band" of the other).
@@ -1017,7 +973,7 @@ NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b
 // A band or musician you follow. Each broadcast or première has its own notice.
 NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij', {title: esc(n.subject)})}${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
 NOTICE_TEXT['scene-aanhang'] = n => `<b>${esc(tr('follow.now',{band:n.band||''}))}</b> ${tr('follow.hear')}`;
-NOTICE_TEXT['scene-live'] = n => n.what === 'replay' ? `<b>${esc(n.band)}</b>: ${uiText('uiOverleg.liveTerugkijken')}` : n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
+NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> ${uiText('socialMsg.releases', {n:n.count ?? 0})} <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> ${uiText('socialMsg.release', {title:'<b>' + esc(n.what) + '</b>'})}`;
@@ -1045,8 +1001,6 @@ NOTICE_TEXT['scene-inval'] = n => ({
 } as Record<string, string>)[n.what ?? ''] ?? `${uiText('uiOverleg.invalvraagVan')} ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
-// Vraag deze muzikant (musicianquestion.go): only that a question came in; its words are in Ik → Muzikantkaart.
-NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
@@ -1057,23 +1011,12 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : uiText('socialMsg.reports', {n:c})} ${uiText('socialMsg.review')}`;
     case 'backup_none': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.erIsGeenBackUp')}`;
     case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
-    case 'backup_sheet': return `<b>${uiText('firstday.admin')}</b>${uiText('recsheet.notice')}`;
     case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} ${uiText('socialMsg.almostFull')}`;
     case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} ${uiText('socialMsg.offline')}`;
-    case 'version': return `<b>${uiText('firstday.admin')}</b>: ${esc(uiText('versionCheck.notice',{tag:n.band ?? ''}))}`;
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
-// Photos of the night on the band page (mediapublic.ts): bell only.
-const fotoDay = (n: Notice) => n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-NOTICE_TEXT['fotos'] = n => ({
-  pub: `<b>${esc(tn('pubphotos.nPub', n.count ?? 1, { by: n.by || uiText('pubphotos.aMember'), date: fotoDay(n) }))}</b> ${uiText('pubphotos.nPubHint')}`,
-  weg: `<b>${esc(uiText('pubphotos.nDown', { by: n.by || uiText('pubphotos.aMember'), date: fotoDay(n) }))}</b>`,
-  ja: `<b>${esc(uiText('pubphotos.nYes', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
-  nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
-  req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
-} as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image', stil: 'user' };
+const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -1103,7 +1046,7 @@ async function openNotices() {
   const r = await api<Notice[]>('GET', '/api/notices');
   if (!r.ok) { b.innerHTML = `<p class="small">${uiText('firstday.load')}</p>`; return }
   notices = r.j;
-  b.innerHTML = `${helpDetails('bel', !notices.length)}<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? `<button class="sm" data-a="allread">${uiText('talk.allRead')}</button>` : ''}</div>
+  b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? `<button class="sm" data-a="allread">${uiText('talk.allRead')}</button>` : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => uiText('uiOverleg.melding')))(n)}</span>
       <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || `<li class="small">${uiText('uiOverleg.geenMeldingenHierKomtHet')}</li>`}</ul>
     <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} ${tr('set.gMeldingen')}</a></p>`;
@@ -1142,7 +1085,7 @@ export function initTalk() {
     const items = contextLink(row, tr('context.openChat'), 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
-    if (channel && !channel.archived_at && !bandReadonly()) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
     return items;
   }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {

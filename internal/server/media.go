@@ -126,7 +126,6 @@ type viewer struct {
 	id, ws    int64
 	cardOwner int64
 	tier      string
-	mem       store.Member               // who asks (attachments: the conversation's rule)
 	nights    map[string]store.NightInfo // lazily: the band's night settings
 }
 
@@ -136,7 +135,7 @@ func (s *server) viewerOf(r *http.Request) *viewer {
 		return &viewer{cardOwner: m.Account}
 	}
 	tier, _ := s.st.MemberTier(r.Context(), m)
-	return &viewer{id: m.ID, ws: m.Workspace.ID, tier: tier, mem: m}
+	return &viewer{id: m.ID, ws: m.Workspace.ID, tier: tier}
 }
 
 func (s *server) aanhangNight(ctx context.Context, v *viewer, n store.Night) bool {
@@ -153,9 +152,6 @@ func (s *server) sees(ctx context.Context, v *viewer, it store.Media) bool {
 	if it.Workspace != v.ws {
 		return false
 	}
-	if it.Conv != 0 { // an attachment: the conversation decides (attachments.go)
-		return s.seesAttachment(ctx, v, it)
-	}
 	if v.tier == store.TierOudLid { // the afscheidsmap: their own, while the band leaves it open (lineup.go)
 		return it.Uploader == v.id && it.State == "ready" && s.st.AfscheidOpen(ctx, v.id)
 	}
@@ -169,7 +165,7 @@ func (s *server) mediaAudience(ctx context.Context, ws int64, items ...store.Med
 	return func(id int64) bool {
 		tier := s.mediaTier(ctx, id)
 		for _, it := range items {
-			if it.Conv == 0 && mayViewMedia(id, tier, it, nights[it.Night.Key()].Aanhang) {
+			if mayViewMedia(id, tier, it, nights[it.Night.Key()].Aanhang) {
 				return true
 			}
 		}
@@ -180,15 +176,6 @@ func (s *server) mediaAudience(ctx context.Context, ws int64, items ...store.Med
 // announce tells those who may see any of items (before or after a change)
 // that their night changed. Never the whole band by default.
 func (s *server) announce(r *http.Request, items ...store.Media) {
-	night := items[:0:0]
-	for _, it := range items {
-		if it.Conv != 0 {
-			s.attachmentChanged(it) // its conversation's readers, never the night's
-		} else {
-			night = append(night, it)
-		}
-	}
-	items = night
 	if len(items) == 0 {
 		return
 	}
@@ -232,9 +219,6 @@ type mediaView struct {
 
 func (s *server) mview(v *viewer, it store.Media) mediaView {
 	out := mediaView{Media: it, Src: map[string]string{}, Mine: it.Uploader == v.id, Shared: it.SharedAt != 0, CanDelete: mayDeleteMedia(v.id, v.tier, it)}
-	if it.Conv != 0 {
-		out.CanDelete = it.Uploader == v.id // an attachment: its sender only
-	}
 	if v.cardOwner != 0 || v.id != 0 && v.id == it.Uploader || v.tier == tierLid {
 		out.FWExpires = it.FWExpiry
 	}
@@ -600,7 +584,7 @@ func (s *server) serveMediaFile(w http.ResponseWriter, r *http.Request, it store
 	h.Set("Content-Type", mime)
 	h.Set("Cache-Control", "private, no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	if r.URL.Query().Get("dl") == "1" || it.Kind == "file" { // a sent file is always a download
+	if r.URL.Query().Get("dl") == "1" {
 		h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(downloadName(it)))
 	} else {
 		h.Set("Content-Disposition", "inline")
@@ -770,7 +754,6 @@ func (s *server) duplicate(ctx context.Context, v *viewer, sha string, except in
 
 // purgeAbandonedMedia drops uploads nobody continued for a week.
 func (s *server) purgeAbandonedMedia(ctx context.Context) {
-	s.sweepAttachments(ctx)
 	old, err := s.st.AbandonedMedia(ctx, time.Now().Add(-mediaAbandonedAfter).UnixMilli())
 	if err != nil {
 		return
@@ -874,15 +857,12 @@ func (s *server) mediaChunk(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.ReadFull(body, head)
 		head = head[:n]
 		kind, ext, mime := sniffMedia(head)
-		code := ""
-		if it.Conv != 0 {
-			kind, ext, mime, code = s.sniffAttachment(r.Context(), it, head)
-		} else if !it.CardVideo && kind == "video" && !s.videoAllowed(w, r) {
+		if !it.CardVideo && kind == "video" && !s.videoAllowed(w, r) {
 			s.dropLocked(r.Context(), it)
 			return
 		}
+		code := ""
 		switch {
-		case code != "" || it.Conv != 0: // an attachment: sniffAttachment decided
 		case kind == "" || it.Night.Day == "" && kind != "video":
 			code = "type"
 		case ext == "heic" && !s.derives("mprep"):
@@ -989,7 +969,7 @@ func (s *server) completeMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it.SHA = sha
-	if dup, ok := s.duplicate(r.Context(), v, sha, it.ID); ok && it.Conv == 0 { // an attachment is its own copy
+	if dup, ok := s.duplicate(r.Context(), v, sha, it.ID); ok {
 		unlock()
 		s.dropMedia(r.Context(), it)
 		writeJSON(w, http.StatusOK, map[string]any{"dup": true, "item": s.mview(v, dup)})
@@ -1053,19 +1033,6 @@ func (s *server) ingest(ctx context.Context, it store.Media) (store.Media, int, 
 		case it.Warn == "" && s.derives("mprep"):
 			it.State, next = "processing", "mprep"
 		}
-	case it.Kind == "voice" && it.Conv != 0:
-		if it.Ext == "m4a" {
-			if _, err := blankMovMeta(part); err != nil {
-				it.Warn = "meta" // not sendable: the composer says so
-			}
-		}
-		if err := os.Rename(part, orig); err != nil {
-			return it, 0, err
-		}
-	case it.Kind == "file" && it.Conv != 0:
-		if err := os.Rename(part, orig); err != nil {
-			return it, 0, err
-		}
 	default:
 		return it, http.StatusUnsupportedMediaType, errNotImage
 	}
@@ -1077,7 +1044,7 @@ func (s *server) ingest(ctx context.Context, it store.Media) (store.Media, int, 
 	}
 	if next != "" { // after the row says so: the job reads it
 		s.jobs.addMedia(it.Workspace, it.ID, next)
-	} else if it.Warn == "" && it.Kind != "file" { // a file stays here (store.mediaPlacedSQL)
+	} else if it.Warn == "" {
 		s.jobs.placeMedia(it.ID)
 	}
 	return it, 0, nil
@@ -1249,10 +1216,6 @@ func (s *server) shareMedia(w http.ResponseWriter, r *http.Request) {
 func (s *server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 	it, v, ok := s.item(w, r)
 	if !ok {
-		return
-	}
-	if it.Conv != 0 {
-		s.removeAttachment(w, r, it, v)
 		return
 	}
 	if !mayDeleteMedia(v.id, v.tier, it) {

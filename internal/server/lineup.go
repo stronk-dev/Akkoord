@@ -29,7 +29,7 @@ import (
 //	PUT    /api/leerlijst/share {on}             let the band see "klaar voor de gig: N van M"
 //	GET    /api/leerlijsten                      the band's lists (counts only when shared)
 //	GET    /api/leerlijsten/liedjes              a lid: {song: [names]} whose list each song is on
-//	POST   /api/leerlijsten {member, predecessor, event?} a lid makes (or remakes) one; event: from that set only (E91)
+//	POST   /api/leerlijsten {member, predecessor} a lid makes (or remakes) one
 //	DELETE /api/leerlijsten/{member}             a lid
 //	GET    /api/rust                             resting state and votes
 //	POST   /api/rust/vote · DELETE /api/rust/vote a lid votes to rest (or withdraws)
@@ -315,8 +315,8 @@ func (s *server) afscheidTakeaway(w http.ResponseWriter, r *http.Request) {
 func (s *server) getLeerlijst(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	l, err := s.st.LearnListOf(r.Context(), m.Workspace.ID, m.ID)
-	if errors.Is(err, store.ErrNotFound) { // no list is an answer, not an error: null
-		writeJSON(w, http.StatusOK, nil)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "no list")
 		return
 	}
 	if err != nil {
@@ -398,7 +398,6 @@ func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Member      int64  `json:"member"`
 		Predecessor int64  `json:"predecessor"`
-		Event       int64  `json:"event"` // E91: from this event's set only
 		Song        *int64 `json:"song"`
 	}
 	if !readJSON(w, r, &req) {
@@ -423,7 +422,7 @@ func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	l, err := s.st.MakeLearnList(r.Context(), member(r), req.Member, req.Predecessor, req.Event)
+	l, err := s.st.MakeLearnList(r.Context(), member(r), req.Member, req.Predecessor)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
@@ -453,7 +452,7 @@ func (s *server) deleteLeerlijst(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.DeleteLearnList(r.Context(), member(r).Workspace.ID, id); err != nil {
-		storeErr(w, err) // no list for that member in this band: 404, and no change to announce
+		serverErr(w, err)
 		return
 	}
 	s.lineupChanged(r)

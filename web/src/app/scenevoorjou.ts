@@ -1,5 +1,4 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
-import { beginMark } from './beginhier.ts';
 import {mountSceneLive} from './scenelive.ts';
 // Personal overview of the Scene. Keep editing and decisions with the
 // existing post, event or planner. An invitation to play can be answered here.
@@ -41,7 +40,6 @@ export async function showForYou(main: HTMLElement) {
   const welcome = settings.sceneWelcome;
   const r = await api<Overview>('GET', '/api/scene/voorjou?overal=' + (everywhere ? '1' : '0') + (welcome ? '&welkom=' + (welcome === 'done' ? '0' : '1') : ''));
   if (!main.isConnected || owner() !== who) return;
-  if (r.ok) beginMark('scene'); // Begin hier without a band: Kijk welke jams er zijn
   if (!r.ok) {
     main.innerHTML = `<p>${uiText('uiScene.voorJouLadenLukteNiet')} <button class="sm">${uiText('uiScene.opnieuw')}</button></p>`;
     main.querySelector('button')!.onclick = () => showForYou(main);
