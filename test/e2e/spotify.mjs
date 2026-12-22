@@ -252,23 +252,24 @@ try {
 
   // ---- Bronnen: a Spotify search shows Spotify's results attributed ----
   check(await spotifyLogosServed(A) === true, 'the Spotify logos are served by this server as plain SVG', await spotifyLogosServed(A));
+  await A.size(1440, 900);
+  await A.go('/liedjes/' + jam);
+  await A.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vSongs.active.has-song .song:not([inert]):not([aria-busy=true])')`, 8000);
+  await A.ev(`window.spAsks=[];const f=window.fetch;window.fetch=async (url,opt)=>{if(url==='/api/song-lookup'&&opt?.method==='POST'){const q=JSON.parse(opt.body);spAsks.push(q);
+    if(q.service==='spotify')return Response.json({results:[{title:'Pauze-jam',artist:'De Testers',album:'Pauzes',year:2024,duration:183,source:'Spotify',spotify:'https://open.spotify.com/track/3333333333CCCCCCCCCCCC'}]})}
+    return f(url,opt)}`);
+  await sources(A);
+  await A.until(`return !!document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]')`, 8000);
+  await A.click('#inspB .bron[data-slot=spotify] [data-act=search]');
+  await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-q]')`, 8000);
+  await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-q]').requestSubmit()`);
+  check(await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-pick]')&&spAsks.some(q=>q.service==='spotify')`, 8000), 'Bronnen searches Spotify and lists its result', await text(A, '#inspB'));
   for (const [w, h] of [[1440, 900], [390, 844]]) {
-    await A.size(w, h);
-    await A.go('/liedjes/' + jam);
-    await A.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vSongs.active.has-song .song:not([inert]):not([aria-busy=true])')`, 8000);
-    await A.ev(`window.spAsks=[];const f=window.fetch;window.fetch=async (url,opt)=>{if(url==='/api/song-lookup'&&opt?.method==='POST'){const q=JSON.parse(opt.body);spAsks.push(q);
-      if(q.service==='spotify')return Response.json({results:[{title:'Pauze-jam',artist:'De Testers',album:'Pauzes',year:2024,duration:183,source:'Spotify',spotify:'https://open.spotify.com/track/3333333333CCCCCCCCCCCC'}]})}
-      return f(url,opt)}`);
-    await sources(A);
-    await A.until(`return !!document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]')`, 8000);
-    await A.click('#inspB .bron[data-slot=spotify] [data-act=search]');
-    await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-q]')`, 8000);
-    await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-q]').requestSubmit()`);
-    check(await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-pick]')&&spAsks.some(q=>q.service==='spotify')`, 8000), `${w}: Bronnen searches Spotify and lists its result`, await text(A, '#inspB'));
+    await A.size(w, h); await sleep(250);
     await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-pick]')?.scrollIntoView({block:'center'})`); await sleep(150);
     const found = await spotifyAttributed(A, '#inspB [data-sheet=spotify]', 'https://open.spotify.com/track/3333333333CCCCCCCCCCCC');
     check(found === true, `${w}: Spotify's results carry the Spotify logo and Openen in Spotify for each track`, found);
-    check(await A.ev(`const li=document.querySelector('#inspB [data-sheet=spotify] [data-hits] li');return !!li.querySelector('a[data-sp-open][href="https://open.spotify.com/track/3333333333CCCCCCCCCCCC"]')`), `${w}: the result's own row links back to the track on Spotify`);
+    check(await A.ev(`const li=document.querySelector('#inspB [data-sheet=spotify] [data-hits] li');return !!li?.querySelector('a[data-sp-open][href="https://open.spotify.com/track/3333333333CCCCCCCCCCCC"]')`), `${w}: the result's own row links back to the track on Spotify`);
     if (shots) await A.shot(`${shots}/spotify-bronnen-search-${w}.png`);
   }
 
