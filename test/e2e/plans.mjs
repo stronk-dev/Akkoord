@@ -175,6 +175,67 @@ try {
   await B.ev(`document.getElementById('noticeBtn').click()`);
   check(await B.until(`const b=${bellItem('wees jullie aanvraag af')};return !!b&&b.textContent.includes('Plus')`), 'bell: the rejection is listed');
 
+  // ---- Hosten voor andere bands (E50): usage per band and the templates ----
+  // A place that hosts bands settles up outside Akkoord: per band and month
+  // the members, storage, live hours and the plan history (capability
+  // revisions: the approval to Plus, the fall back to Basis, the edit of
+  // Basis's description); terms and a processing agreement filled from the
+  // server, marked as templates.
+  sql(`INSERT INTO live_time VALUES (9001, 1, NULL, unixepoch()-5400, unixepoch())`);
+  const hosting = `document.getElementById('admHosting')`;
+  const band1 = sql(`SELECT name FROM workspaces WHERE id=1`);
+  const lids = sql(`SELECT count(*) FROM members WHERE workspace_id=1 AND removed_at IS NULL`);
+  const grab = `window.__files=[];const make=URL.createObjectURL;URL.createObjectURL=b=>{const u=make(b);b.text().then(x=>window.__files.push({name:window.__name,text:x}));return u};
+    const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__name=this.download;return click.call(this)};`;
+  check((await call(B, 'GET', '/api/admin/usage')).status === 404 && (await call(B, 'GET', '/api/admin/hosting/template?kind=terms')).status === 404, 'hosting: not for a band member who is no admin');
+  await A.size(1440, 900);
+  await A.go('/beheer?tab=plannen&focus=admHosting');
+  const card1 = `${hosting}?.querySelector('[data-usage-band="1"]')`;
+  check(await A.until(`return !!${card1}`), 'hosting: Plannen lists each band with its usage');
+  const use = await A.ev(`const c=${card1};return Object.fromEntries([...c.querySelectorAll('[data-use]')].map(x=>[x.dataset.use,x.textContent.replace(/\\s+/g,' ').trim()]))`);
+  check(use.plan.startsWith('Basis · sinds') && use.members === `${lids} van 10 · +${lids} erbij` && use.storage === '2,1 MB van 1 MB' && use.live === '1,5 uur', 'hosting: plan since, members, storage against the plan, live hours this month', use);
+  check(['plan vastgelegd op Plus (geen uitzonderingen)', 'plan Plus → Basis', 'plan Basis zelf aangepast'].every(s => use.changes.includes(s)), 'hosting: this month\'s plan history from capability_revisions', use.changes);
+  await A.ev(grab);
+  await A.ev(`${hosting}.querySelector('[data-usage-all]').click()`);
+  const all = await A.until(`return window.__files.length===1&&window.__files[0]`);
+  const allRows = all?.text.trim().split('\r\n') ?? [];
+  check(all && /^gebruik-\d{4}-\d{2}\.csv$/.test(all.name) && allRows[1]?.startsWith('Band;Status;Plan;Plan sinds;Leden nu') && allRows.length === 2 + Number(sql(`SELECT count(*) FROM workspaces`))
+    && allRows.some(r => r.startsWith(band1 + ';Actief;Basis;') && r.includes('plan Plus → Basis')), 'hosting: Alles downloaden gives one CSV row per band', allRows);
+  await A.ev(`${card1}.querySelector('[data-usage-csv]').click()`);
+  const one = await A.until(`return window.__files.length===2&&window.__files[1]`);
+  check(one && one.name.endsWith('.csv') && one.name.includes('-' + band1.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')) && one.text.trim().split('\r\n').length === 3, 'hosting: one band\'s own CSV', one);
+  // Last month: no history, no live; a failed read offers a retry.
+  const last = await A.ev(`const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')`);
+  await A.ev(`const i=document.querySelector('#admHostUse [name=month]');i.value=${JSON.stringify(last)};i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const c=${card1};return c?.querySelector('[data-use=changes]')?.textContent==='Geen planwijzigingen deze maand.'&&c.querySelector('[data-use=live]').textContent==='0 uur'`), 'hosting: another month shows that month');
+  await A.ev(`const f=window.fetch;window.fetch=(u,...a)=>String(u).includes('/api/admin/usage')?(window.fetch=f,Promise.reject(new TypeError('offline'))):f(u,...a);
+    const i=document.querySelector('#admHostUse [name=month]');i.value='${ymd(new Date()).slice(0, 7)}';i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`return ${hosting}.querySelector('[data-usage]').textContent.includes('Het gebruik laden lukte niet.')&&!!${hosting}.querySelector('[data-usage-retry]')`), 'hosting: a failed read says so, with a retry');
+  await A.ev(`${hosting}.querySelector('[data-usage-retry]').click()`);
+  check(await A.until(`return ${card1}?.querySelector('[data-use=live]')?.textContent==='1,5 uur'`), 'hosting: the retry reads the month again');
+  // Templates: an unfilled server keeps [[…]] and says what is missing.
+  const tpl = `${hosting}.querySelector('#admHostTpl')`;
+  check(await A.until(`const f=${tpl};return f.elements.text.value.startsWith('SJABLOON · GEEN JURIDISCH ADVIES')&&/plekken tussen \\[\\[ \\]\\] vul je zelf in/.test(f.querySelector('[data-host-tpl-status]').textContent)`), 'templates: the terms in Dutch, marked as a template, the open places counted');
+  check(await A.ev(`const m=${tpl}.querySelector('[data-host-missing]');return !m.hidden&&!!m.querySelector('a[href*="tab=publiek"]')&&!!m.querySelector('a[href*="view=overdragen"]')`), 'templates: missing name, contact and host point to where they are filled in');
+  const about = await call(A, 'PUT', '/api/admin/about', { operator_name: 'Oefencomplex De Kelder', operator_contact: 'beheer@kelder.example' });
+  check(about.status < 300, 'templates: the operator fills in name and contact', about.status);
+  await A.ev(`const f=${tpl};f.elements.kind.value='dpa';f.elements.lang.value='en';f.elements.band.value='1';f.dispatchEvent(new Event('change'))`);
+  check(await A.until(`const v=${tpl}.elements.text.value;return v.startsWith('TEMPLATE · NOT LEGAL ADVICE')&&v.includes('Controller: the band '+${JSON.stringify(band1)})&&v.includes('Processor: Oefencomplex De Kelder, contact: beheer@kelder.example')`), 'templates: the processing agreement in English, filled with the band and the operator');
+  check(await A.ev(`const m=${tpl}.querySelector('[data-host-missing]');return !m.querySelector('a[href*="tab=publiek"]')`), 'templates: name and contact no longer missing');
+  await A.ev(`${tpl}.querySelector('[data-host-download]').click()`);
+  const doc = await A.until(`return window.__files.length===3&&window.__files[2]`);
+  check(doc && doc.name === 'processing-agreement-' + band1.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.txt' && doc.text === await A.ev(`return ${tpl}.elements.text.value`), 'templates: Downloaden saves what the preview shows', doc?.name);
+  await shot(A, 'hosting-wide');
+  // Phone.
+  await A.size(390, 844);
+  await A.go('/beheer?tab=plannen&focus=admHosting');
+  await A.until(`return !!${card1}&&${tpl}.elements.text.value.length>0`);
+  const fitHost = await A.ev(`const c=${hosting};return {wide:document.scrollingElement.scrollWidth<=innerWidth+1,inside:[...c.querySelectorAll('select,input,textarea,button,dd,h5')].every(x=>x.getBoundingClientRect().right<=innerWidth+1)}`);
+  check(fitHost.wide && fitHost.inside, 'hosting: the card fits a phone', fitHost);
+  await A.ev(`${card1}.scrollIntoView({block:'center'})`);
+  await shot(A, 'hosting-phone');
+  await A.size(1440, 900);
+
   // ---- phone ----
   await B.size(390, 844);
   await B.go('/band/instellingen#plan');
