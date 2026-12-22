@@ -433,123 +433,128 @@ function offer(s: any) {
 
 // ---------- start ----------
 applyTheme();
-initTips();
-// The listening volume: before the views, so its slider keys come before their key handlers.
-initListen();
+// The offline state from the first request on (the sign-in check below).
 setNetHook(noteNet);
-initOffline();
-initTravel();
-initLive();
-initInk();
-for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
-dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
-fillIcons();
-initSongs();
-initSets();
-initPlanner();
-initPractice();
-initRecordings();
-initPreviews();
-initMedia(); initVideos();
-initRehearsal();
-initAfspraak();
-initBroadcasts();
-initSessionPage();
-initSessies();
-initNeeds(); // what the band needs from a rehearsal room
-initOverleg();
-initTalk();
-initSearch();
-initAppMenus();
-initPills();
-initGrepen();
-initBand();
-initIk();
-initTour(route);
-initNotify(); // browser notifications on this device
-initPrefs();
-initTiers();
-initCrew();
-initSecurity();
-initMail();
-initReclaims();
-initBeheer();
-initAbout();
-initReport();
-initVolgen(); // Volgen buttons anywhere (volgen.ts)
-// Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
-initNowPlaying();
-initSamen(route);
-initBottom();
-on('me', drawWho);
-// The band's name or logo changed: the chip (and the list of bands) follows.
-on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });
-on('me', () => { drawLogin(); if (gated() && document.body.dataset.ready && !$('vSkel').classList.contains('active')) route() });
-addEventListener('popstate', drawLogin);
-on('profile', drawWho);
-// Your picture in the header opens the Ik menu (click, right click or long press).
-$('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
-document.addEventListener('click', rememberTab, true);
-onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, () => t('rail.ik'));
-document.addEventListener('click', e => {
-  // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
-  // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="/"]');
-  if (!a || e.defaultPrevented || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
-  const mine = '/b/' + band();
-  let h = a.getAttribute('href')!;
-  if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
-  e.preventDefault();
-  if (a.matches('nav.rail a[data-nav]')) h = sectionHome(h);
-  if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
-  route();
-});
-// In-app links carry no band; for a new tab or a copied link they get this tab's.
-const fixHref = (e: Event) => {
-  const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>('a[href^="/"]');
-  const h = a?.getAttribute('href');
-  if (a && h && !a.hasAttribute('download') && !a.hasAttribute('data-band-link')) { const p = pagePath(h); if (p !== h) a.setAttribute('href', p) }
-};
-for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
-addEventListener('popstate', async e => {
-  const restore = e.isTrusted ? returning() : null;
-  await route();
-  if (restore) requestAnimationFrame(restore);
-});
-$('inspShade').onclick = dismissInspector;
-$('railMore').onclick = () => {
-  const b = $('railMore');
-  const links = moreTabs();
-  const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
-  // By the loop (U85): Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
-  // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
-  const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
-  links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
-  // The bar's third slot (SC16): the one of Scene and Oefenen that sits here can take the other's place in one tap.
-  const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene';
-  const swap: CtxItem[] = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '') && links.some(a => a.dataset.nav === other)
-    ? ['-', { label: t('rail.toBar', { name: t('rail.' + other) }), hint: t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
-      run: () => { setSetting('bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
-    : [];
-  menu(b, [...links.flatMap((a, i): CtxItem[] => {
-    const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;
-    return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {
-      label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
-      lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML ?? (a.querySelector('[data-ic]') as HTMLElement | null)?.innerHTML,
-      on: a.classList.contains('on'), run: () => a.click()
-    }];
-  }), ...swap], t('rail.more'), 'end');
-};
-// The logo leads to the start page (UX §4ad), the mascot nods either way.
-$('logo').addEventListener('click', () => {
-  mascot('nod');
-  if (!app.me || here() === '/vandaag') return;
-  history.pushState(null, '', '/vandaag'); void route();
-});
-// A link for the keyboard too (role=link, tabindex=0): Enter follows it.
-$('logo').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); $('logo').click() } });
-addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) dismissInspector() });
+// Everything below draws text, so it runs once the interface language is known
+// (start() in the boot below): a label built before the catalogue loads stays Dutch.
+function start() {
+  initTips();
+  // The listening volume: before the views, so its slider keys come before their key handlers.
+  initListen();
+  initOffline();
+  initTravel();
+  initLive();
+  initInk();
+  for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
+  dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
+  fillIcons();
+  initSongs();
+  initSets();
+  initPlanner();
+  initPractice();
+  initRecordings();
+  initPreviews();
+  initMedia(); initVideos();
+  initRehearsal();
+  initAfspraak();
+  initBroadcasts();
+  initSessionPage();
+  initSessies();
+  initNeeds(); // what the band needs from a rehearsal room
+  initOverleg();
+  initTalk();
+  initSearch();
+  initAppMenus();
+  initPills();
+  initGrepen();
+  initBand();
+  initIk();
+  initTour(route);
+  initNotify(); // browser notifications on this device
+  initPrefs();
+  initTiers();
+  initCrew();
+  initSecurity();
+  initMail();
+  initReclaims();
+  initBeheer();
+  initAbout();
+  initReport();
+  initVolgen(); // Volgen buttons anywhere (volgen.ts)
+  // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
+  initNowPlaying();
+  initSamen(route);
+  initBottom();
+  on('me', drawWho);
+  // The band's name or logo changed: the chip (and the list of bands) follows.
+  on('band', async () => { const r = await api<Me['bands']>('GET', '/api/bands', undefined, true); if (r.ok && app.me) app.me.bands = r.j; drawChip() });
+  on('me', () => { drawLogin(); if (gated() && document.body.dataset.ready && !$('vSkel').classList.contains('active')) route() });
+  addEventListener('popstate', drawLogin);
+  on('profile', drawWho);
+  // Your picture in the header opens the Ik menu (click, right click or long press).
+  $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
+  document.addEventListener('click', rememberTab, true);
+  onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, () => t('rail.ik'));
+  document.addEventListener('click', e => {
+    // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
+    // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="/"]');
+    if (!a || e.defaultPrevented || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
+    const mine = '/b/' + band();
+    let h = a.getAttribute('href')!;
+    if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
+    if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+    e.preventDefault();
+    if (a.matches('nav.rail a[data-nav]')) h = sectionHome(h);
+    if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
+    route();
+  });
+  // In-app links carry no band; for a new tab or a copied link they get this tab's.
+  const fixHref = (e: Event) => {
+    const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>('a[href^="/"]');
+    const h = a?.getAttribute('href');
+    if (a && h && !a.hasAttribute('download') && !a.hasAttribute('data-band-link')) { const p = pagePath(h); if (p !== h) a.setAttribute('href', p) }
+  };
+  for (const t of ['pointerdown', 'focusin', 'contextmenu', 'auxclick']) document.addEventListener(t, fixHref, true);
+  addEventListener('popstate', async e => {
+    const restore = e.isTrusted ? returning() : null;
+    await route();
+    if (restore) requestAnimationFrame(restore);
+  });
+  $('inspShade').onclick = dismissInspector;
+  $('railMore').onclick = () => {
+    const b = $('railMore');
+    const links = moreTabs();
+    const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
+    // By the loop (U85): Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
+    // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
+    const group = (nav: string) => nav === 'opnames' ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
+    links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
+    // The bar's third slot (SC16): the one of Scene and Oefenen that sits here can take the other's place in one tap.
+    const now = bar3(), other = now === 'scene' ? 'oefenen' : 'scene';
+    const swap: CtxItem[] = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '') && links.some(a => a.dataset.nav === other)
+      ? ['-', { label: t('rail.toBar', { name: t('rail.' + other) }), hint: t('rail.toBarHint', { name: t('rail.' + now) }), icon: 'move',
+        run: () => { setSetting('bar3', other); toast(t('rail.toBarDone', { name: t('rail.' + other), other: t('rail.' + now) }), 4000, 'nod') } }]
+      : [];
+    menu(b, [...links.flatMap((a, i): CtxItem[] => {
+      const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;
+      return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {
+        label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
+        lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML ?? (a.querySelector('[data-ic]') as HTMLElement | null)?.innerHTML,
+        on: a.classList.contains('on'), run: () => a.click()
+      }];
+    }), ...swap], t('rail.more'), 'end');
+  };
+  // The logo leads to the start page (UX §4ad), the mascot nods either way.
+  $('logo').addEventListener('click', () => {
+    mascot('nod');
+    if (!app.me || here() === '/vandaag') return;
+    history.pushState(null, '', '/vandaag'); void route();
+  });
+  // A link for the keyboard too (role=link, tabindex=0): Enter follows it.
+  $('logo').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); $('logo').click() } });
+  addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) dismissInspector() });
+}
 
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.
@@ -573,6 +578,7 @@ onBandLost(slug => bandGone(slug));
   }
   // The interface language: its catalogue loads next to /api/me, before anything is drawn.
   const [r] = await Promise.all([api<Me>('GET', '/api/me'), startLanguage()]);
+  start();
   localize(document.body); // the rail, Ik tabs and song bar in app.html
   $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
   $('inbAgeT').textContent = t('invite.age16'); $('inbAgeLink').textContent = t('invite.age16Terms');

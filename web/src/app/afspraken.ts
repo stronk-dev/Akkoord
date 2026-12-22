@@ -32,8 +32,10 @@ export interface EveningCard {
   own_only?: boolean;
 }
 
-export const KIND: Record<string, string> = uiTable(() => ({ cafe: 'Café-avond', feest: 'Feest', buurtfeest: 'Buurtfeest', studentenfeest: 'Studentenfeest', bruiloft: 'Bruiloft of bedrijfsfeest', anders: uiText('uiAgenda.anders') }));
+export const KIND: Record<string, string> = uiTable(() => ({ cafe: uiText('uiAgenda.kindCafe'), feest: uiText('uiAgenda.kindFeest'), buurtfeest: uiText('uiAgenda.kindBuurtfeest'), studentenfeest: uiText('uiAgenda.kindStudentenfeest'), bruiloft: uiText('uiAgenda.kindBruiloft'), anders: uiText('uiAgenda.anders') }));
 export const PRESENT: Record<string, string> = uiTable(() => ({ pa: uiText('uiAgenda.geluidPA'), technicus: uiText('uiAgenda.iemandVoorHetGeluid'), podium: uiText('songs.stage'), licht: uiText('chart.light'), stroom: uiText('uiAgenda.stroomVoorEenBand'), backline: 'Backline' }));
+/** A server list of [key, Dutch label] in the reader's language: the label from table, the server's only for a key the app does not know yet. */
+export const labelled = (list: [string, string][], table: Record<string, string>): [string, string][] => list.map(([k, l]) => [k, table[k] ?? l]);
 
 const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
 export const euro = (cents: number) => money.format(cents / 100);

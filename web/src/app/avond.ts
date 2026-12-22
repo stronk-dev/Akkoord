@@ -18,7 +18,7 @@ import { icon } from './icons.ts';
 import { organiserCard } from './booking.ts';
 import { t as tr } from './i18n.ts';
 import { solve } from './pow.ts';
-import { cardHtml, CARD_CSS, KIND, eveningDay, type EveningCard } from './afspraken.ts';
+import { cardHtml, CARD_CSS, KIND, PRESENT, labelled, eveningDay, type EveningCard } from './afspraken.ts';
 import { schedule, bandWish } from './avondplan.ts';
 import { verb } from './touch.ts';
 
@@ -140,10 +140,10 @@ async function drawForm(root: HTMLElement, code = '') {
         <div class="avgrid"><label><input type="checkbox" name="indoor" checked> ${uiText('uiAgenda.binnen')}</label><label for="avGuests">${uiText('uiAgenda.gastenOngeveer')}</label><input id="avGuests" name="guests" type="number" min="0" max="100000" inputmode="numeric" value="100"></div>
       </fieldset>
       <fieldset><legend>${uiText('uiAgenda.watIsErAl')}</legend>
-        <div class="avchecks">${form.present.map(([k, l]) => `<label><input type="checkbox" name="present" value="${esc(k)}"> ${esc(l)}</label>`).join('')}</div>
+        <div class="avchecks">${labelled(form.present, PRESENT).map(([k, l]) => `<label><input type="checkbox" name="present" value="${esc(k)}"> ${esc(l)}</label>`).join('')}</div>
       </fieldset>
       <fieldset><legend>${uiText('uiAgenda.watVoorAvond')}</legend>
-        <div class="avgrid"><label for="avKind">${uiText('firstday.type')}</label><select id="avKind" name="kind">${opts(form.kinds, 'feest')}</select>
+        <div class="avgrid"><label for="avKind">${uiText('firstday.type')}</label><select id="avKind" name="kind">${opts(labelled(form.kinds, KIND), 'feest')}</select>
           <label for="avStyle">${uiText('uiAgenda.stijl')}</label><input id="avStyle" name="style" maxlength="80" placeholder="${uiAttribute('uiAgenda.rockPopBlues')}"></div>
         <div class="avgrid"><span>${uiText('uiAgenda.bands')}</span><label><input type="radio" name="bands" value="1"> 1</label><label><input type="radio" name="bands" value="2" checked> 2</label><label><input type="radio" name="bands" value="3"> ${uiText('uiAgenda.n3OfMeer')}</label></div>
         <div class="avgrid"><label><input type="radio" name="for_fun" value="0" checked> ${uiText('uiAgenda.bedragVoorDeMuziek')}</label><label><input type="radio" name="for_fun" value="1"> ${uiText('uiAgenda.voorDeLolEtenEn')}</label></div>
