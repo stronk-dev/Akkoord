@@ -15,7 +15,8 @@ let tried = false, saved: { roles?: string[]; usual?: string[] } | null = null;
 addEventListener('akkoord-tour-local', e => { if (ROLES.test((e as CustomEvent).detail?.path ?? '')) tried = true });
 
 anchors['band-invite'] = () => first('#vBand.active [data-tour~="uitnodigen"]');
-anchors['band-wait'] = () => first('#vBand.active [data-tour~="wacht"]');
+// Nobody waits (the section is hidden then): the same words go around Actieve links, where a link is withdrawn.
+anchors['band-wait'] = () => first('#vBand.active [data-tour~="wacht"]', '#vBand.active [data-tour~="links"]');
 // 11.3: the roles of Jij in {band}; the try is the row for singing (else the first row).
 anchors['band-roles'] = () => first('#vIk.active [data-tour~="rollen"]');
 const roleRow = () => {

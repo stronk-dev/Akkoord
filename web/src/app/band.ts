@@ -502,7 +502,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       </details>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
-    <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</h3>
+    <section id="links" aria-labelledby="linksH" data-tour="links"><h3 id="linksH">${icon('link')} ${lid ? uiText('uiBand.linksEnZoeken') : uiText('uiBand.iemandZoeken')}</h3>
     ${lid ? `<div class="lnblock" id="lnLinks"><h4>${uiText('bandset.links')}</h4>
     <p class="small">${uiText('uiBand.uitnodigingenDeellinksEnApparaatcodesDie')}</p>
     <div id="activeLinks"></div></div>` : ''}
