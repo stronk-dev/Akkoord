@@ -149,6 +149,9 @@ try {
   check(!!gesprek, 'Anna opens a Gesprek with Sanne');
   const d = (await call(S, 'POST', '/api/departures', {})).j;
   check((await call(A, 'POST', `/api/departures/${d.id}/finish`, { afscheid: false })).status === 200, 'Vertrek finished by a lid');
+  // Under load the account can read as without a band for a moment after the finish:
+  // open the app once the server says she is an oud-lid.
+  await S.until(`return (await (await fetch('/api/me')).json()).tier==='oud-lid'`, 15000);
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'&&!!document.getElementById('byeHome')`), 'oud-lid: the Afscheid page offers the home', await S.ev(path));
   const rail = await railShown(S);
