@@ -8,7 +8,8 @@ import (
 
 // SongView is a member's personal view of a song (Bekijken, docs/UX.md §4b3 (edit model)):
 // a transpose in semitones of sounding pitch and an optional capo. It never
-// changes the band's song; only that member sees it.
+// changes the band's song; only that member sees it, and a bandmate who
+// prints for them (Voor wie, PrintProfile) prints with it.
 type SongView struct {
 	Song  int64 `json:"song,omitempty"`
 	Semis int   `json:"semis"`
