@@ -3772,6 +3772,21 @@ async function keepAwake() {
     if ($('stage').hidden || (wake && !wake.released)) await lock?.release(); else wake = lock;
   } catch { /* optional */ }
 }
+/** Deel dit nummer (bandsession.ts): the song Podium shows now, and whether it is part of an open set. */
+export function stageChoice(){
+  if($('stage').hidden)return;
+  const e=curEntry();
+  return e?.kind==='song'&&e.id?{id:e.id,version:e.version,title:e.title,set:!!queue}:undefined;
+}
+/** Deel dit nummer, received on Podium: go to that song in the open set as a turn of one's own would; false when the set does not have it. */
+export const stageHasSong=(id:number,version?:number)=>!$('stage').hidden&&!!queue&&queue.some(e=>e.kind==='song'&&e.id===id&&(e.version??0)===(version??0));
+export function stageToSong(id:number,version?:number){
+  if(!queue||$('stage').hidden)return false;
+  const i=queue.findIndex(e=>e.kind==='song'&&e.id===id&&(e.version??0)===(version??0));
+  if(i<0)return false;
+  if(i!==qi)stageSong(i-qi);
+  return true;
+}
 export const openStage=()=>void stageOpen();
 export const closeStage=()=>stageClose();
 // Present a saved song without routing the editor, applying a draft or
