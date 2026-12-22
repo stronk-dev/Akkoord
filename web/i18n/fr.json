@@ -12840,6 +12840,7 @@
   "bfolder.extra": "Aussi dans un dossier de ce serveur",
   "bcheck.why_recordings_bad": "des enregistrements manquent ou sont faux dans la sauvegarde",
   "bcheck.why_work_full": "Trop peu d'espace sur le disque de la base de données pour chiffrer un gros fichier avant son envoi à la machine. Libérez de l'espace.",
+  "bcheck.why_originals_away": "Tous les originaux conservés ailleurs n'ont pas pu être lus : la machine des enregistrements, S3 ou Frameworks était injoignable ou a renvoyé un autre fichier. La sauvegarde a bien été faite ; la suivante réessaiera.",
   "bcheck.issue_missing": "manquant",
   "bcheck.issue_size": "une autre taille que dans la base de données",
   "bcheck.issue_digest": "un autre contenu que dans la base de données",

@@ -207,7 +207,8 @@ The simplest backup on one server is a folder Akkoord fills itself. Mount a seco
 Every 15 minutes (the same policy as below) Akkoord then puts there, sealed under `backup.key`:
 
 - a consistent snapshot of the database with `provider.key` and the storage keys, kept as on a machine (the newest 8, one per day for 7 days, one per week for 8 weeks);
-- every file in `recordings/` and `media/` (uploads in progress and hidden files excepted), each sealed on its own, once per content. Only new and changed files are copied, and each is read back before it counts.
+- every file in `recordings/` and `media/` (uploads in progress and hidden files excepted), each sealed on its own, once per content. Only new and changed files are copied, and each is read back before it counts;
+- every original whose only copy is on the [machine that keeps recordings](#optional-recordings-on-a-machine), in S3 or (a video) at Frameworks: Akkoord reads it over that link, checks it against the SHA-256 it recorded and seals it in under the same name, so each original has a second copy. When that home is unreachable, the backup is still made, Beheer says *Niet alle originelen van elders gelezen*, and the next run tries again.
 
 The folder must already exist: Akkoord never makes it, and it writes a marker file into it once. When the disk is not mounted, the empty mount point has no marker, so nothing is written to the main disk and Beheer says *Map niet bereikbaar* at once. A full disk is reported before anything is written. *Hersteltest* restores the newest snapshot into a scratch folder, runs `integrity_check` and opens every file it names; it also runs once a week by itself. A damaged file is named and copied again by the next run. Beheer shows the last good copy, what the folder holds, the space it takes and what is free on that disk; it warns when the folder is on the same disk as the database.
 
@@ -373,7 +374,7 @@ Recording originals, Partijen and media originals can go to one private S3-compa
 3. Restart. Beheer → Machines (`/beheer?tab=machines`) then shows the storage choice: keep everything here, keep a copy in the bucket, or keep originals only there. Each copy is read back and checked before a local original is removed.
 4. Tell your bands: the provider holds the original audio, private uploads included.
 
-S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machine) are alternatives; choose one. A database backup alone cannot restore objects in a bucket: keep the bucket's own versioning or a second copy.
+S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machine) are alternatives; choose one. A database backup alone cannot restore objects in a bucket; a backup folder or a machine with the duty Back-ups also keeps a sealed copy of every original that lives only there ([Backups](#backups)).
 
 ## Optional recordings on a machine
 
@@ -387,7 +388,7 @@ Instead of (or next to) Litestream, a linked machine (`akkoord machine -store �
 
 - takes a consistent snapshot of the database (`VACUUM INTO`, no downtime),
 - packs it with `provider.key` and the recordings storage settings and keys (`storage/config.json`, `storage/keys/`), and seals the lot with AES-256-GCM under **`backup.key`** (made next to the database on first use),
-- seals every new or changed file under `recordings/` and `media/` (originals and derived files) on its own under the same key,
+- seals every new or changed file under `recordings/` and `media/` (originals and derived files), and every original kept only on another machine, in S3 or at Frameworks, on its own under the same key,
 - ships it all over the machine link into `backups/` inside the machine's store folder (the first run copies everything, later runs only what changed), and keeps the newest 8, one per day for 7 days and one per week for 8 weeks, at most 20 GiB (`akkoord admin backup policy -interval 15 -keep 8 -daily 7 -weekly 8 -budget-mib 20480` changes it).
 
 You lose at most one interval of work while the machine is reachable. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows what it holds, the age and size of the last good one, the machine's state, **Nu back-up maken** and **Hersteltest** (it restores the newest snapshot into a scratch folder, opens every file and runs `check-recordings` on what came back, naming each missing or wrong original with its band; weekly by itself), and warns when the last good backup is older than an hour (four intervals).

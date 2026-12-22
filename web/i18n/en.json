@@ -12770,6 +12770,7 @@
   "bfolder.extra": "Also to a folder on this server",
   "bcheck.why_recordings_bad": "recordings are missing or wrong in the backup",
   "bcheck.why_work_full": "Too little space on the database disk to encrypt a large file before it goes to the machine. Free some space there.",
+  "bcheck.why_originals_away": "Not every original kept elsewhere was read: the machine with the recordings, S3 or Frameworks was unreachable or returned another file. The backup was made; the next one tries them again.",
   "bcheck.issue_missing": "missing",
   "bcheck.issue_size": "a different size than in the database",
   "bcheck.issue_digest": "different contents than in the database",

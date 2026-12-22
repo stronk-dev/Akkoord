@@ -44,9 +44,9 @@ type backupService struct {
 	mu   sync.Mutex
 	// running: a snapshot fetch for the CLI's restore.
 	running bool
-	// folder and machine: the backups to a folder on this server and to
-	// the machine with the duty Backups (backupdest.go).
-	folder, machine destRun
+	// runs: the background work per backup slot (backupdest.go), the
+	// folder on this server and the machine with the duty Backups today.
+	runs map[string]*destRun
 }
 
 // Error codes shown in Beheer (the page words them in Dutch).
@@ -62,7 +62,10 @@ var (
 var backupTick = 5 * time.Second
 
 func (s *server) startBackups() {
-	b := &backupService{kick: make(chan struct{}, 1)}
+	b := &backupService{kick: make(chan struct{}, 1), runs: map[string]*destRun{}}
+	for _, slot := range backupSlots {
+		b.runs[slot] = &destRun{}
+	}
 	s.backups = b
 	ctx := s.jobs.ctx
 	s.jobs.wg.Add(1)
@@ -227,7 +230,7 @@ func (s *server) backupPass(ctx context.Context) {
 }
 
 func backupCode(err error) string {
-	for _, e := range []error{errBackupNoMachine, errBackupOffline, errBackupBusy, errBackupNoFile, errFolderFull, errFolderFiles, errRecordingsBad, errWorkFull} {
+	for _, e := range []error{errBackupNoMachine, errBackupOffline, errBackupBusy, errBackupNoFile, errFolderFull, errFolderFiles, errRecordingsBad, errWorkFull, errOriginalsAway} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}
@@ -420,7 +423,7 @@ func (s *server) backupState(ctx context.Context) backupStatus {
 	out.Check = s.lastCheck(ctx, kindMachine, id)
 	b := s.backups
 	b.mu.Lock()
-	r := b.machine
+	r := *b.run(kindMachine)
 	b.mu.Unlock()
 	out.Running, out.Checking, out.Attempt, out.Error = r.running, r.checking, r.lastAttempt, r.lastErr
 	if r.running {

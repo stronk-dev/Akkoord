@@ -19,6 +19,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -97,6 +98,10 @@ func skipName(n string) bool {
 type liveFile struct {
 	class, name, path string
 	bytes, mtime      int64
+	// An original whose only copy is elsewhere (backupremote.go): its
+	// SHA-256 from the database and how to read it. path is empty.
+	digest string
+	fetch  func(context.Context) (io.ReadCloser, error)
 }
 
 func walkSources(src map[string]string) ([]liveFile, error) {
@@ -306,7 +311,7 @@ func (s *server) folderState(ctx context.Context) *folderStatus {
 	out.Check = s.lastCheck(ctx, kindFolder, folderDest)
 	if b := s.backups; b != nil {
 		b.mu.Lock()
-		f := b.folder
+		f := *b.run(kindFolder)
 		b.mu.Unlock()
 		out.Running, out.Checking, out.Attempt = f.running, f.checking, f.lastAttempt
 		if f.running {
@@ -354,7 +359,7 @@ func (s *server) adminBackupFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	b := s.backups
 	b.mu.Lock()
-	b.folder.lastErr, b.folder.lastAttempt = "", 0
+	b.run(kindFolder).lastErr, b.run(kindFolder).lastAttempt = "", 0
 	b.mu.Unlock()
 	s.adminChanged()
 	s.destKick(kindFolder)
@@ -368,7 +373,7 @@ func (s *server) adminBackupFolderOff(w http.ResponseWriter, r *http.Request) {
 	}
 	b := s.backups
 	b.mu.Lock()
-	busy := b.folder.running || b.folder.checking
+	busy := b.run(kindFolder).running || b.run(kindFolder).checking
 	b.mu.Unlock()
 	if busy {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "a backup is running", "reason": "busy"})
@@ -379,7 +384,7 @@ func (s *server) adminBackupFolderOff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.mu.Lock()
-	b.folder = destRun{}
+	*b.run(kindFolder) = destRun{}
 	b.mu.Unlock()
 	s.adminChanged()
 	writeJSON(w, http.StatusOK, s.backupState(r.Context()))
