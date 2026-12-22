@@ -9,7 +9,8 @@ import (
 
 // Someone waiting for a second lid reads nothing of the band: the waiting
 // page does not ask for the member list, the Overleg counts or the Opnames
-// badge, and the server refuses each of them.
+// badge; the server refuses the list and the badge, and answers the counts
+// as the person, without the band.
 func TestWachtReadsNoBandLists(t *testing.T) {
 	ts, st := setup(t)
 	ws, _ := st.CreateWorkspace(context.Background(), "Wolven")
@@ -20,11 +21,18 @@ func TestWachtReadsNoBandLists(t *testing.T) {
 	if got := inviteAs(t, a, a, y, "invaller", "Yuri"); got != store.TierWacht {
 		t.Fatalf("Yuri = %q, want wacht", got)
 	}
-	for _, p := range []string{"/api/members", "/api/convs/counts", "/api/recordings/unread"} {
+	for _, p := range []string{"/api/members", "/api/recordings/unread"} {
 		want(t, y.do("GET", p, nil, nil), 403)
 		if code := a.do("GET", p, nil, nil); code == 403 { // a lid may (503: no recordings folder in this test)
 			t.Errorf("lid %s = 403", p)
 		}
+	}
+	// The unread dots answer as the person (homeMember): their own
+	// Gesprekken, never the band's channels or topics.
+	var c store.Counts
+	want(t, y.do("GET", "/api/convs/counts", nil, &c), 200)
+	if len(c.Channels) != 0 || c.Topics != 0 || len(c.Songs) != 0 || len(c.Spaces) != 0 {
+		t.Errorf("wacht counts carry the band: %+v", c)
 	}
 }
 
