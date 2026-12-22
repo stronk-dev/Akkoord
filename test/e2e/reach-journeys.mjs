@@ -332,6 +332,18 @@ export const JOURNEYS = c => {
     J('lid-pad-stage', 'lid', 'weekly', 'phone', 'On Podium: jot a line without losing the song (E81)', {
       moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1, act:true,
       home:'Podium → Kladblok', ...onStage([tap('#stagePad')]), goal:'#pad:not([hidden]) #padIn' }),
+    J('lid-pad-samen', 'lid', 'weekly', 'phone', 'While leading or following: a line without leaving Samen (E81)', {
+      moment:'one-hand', hands:'one', eyes:'glance', noise:'rehearsal', momentBudget:3, act:true,
+      home:'Samen → Kladblok van vanavond (following goes on)', ...onStage([{ ...stageMenu, pre:true }, tap('#samen[data-mode=start]', { pre: true }), tap('#samen'), menu('^Kladblok van vanavond')]),
+      goal:'#pad:not([hidden]) #padIn' }),
+    J('lid-pad-loose', 'lid', 'monthly', 'phone', 'A jam outside the agenda: jot a line on a loose evening (E81)', {
+      moment:'one-hand', hands:'one', eyes:'glance', noise:'rehearsal', momentBudget:3, act:true,
+      home:'account menu → Kladblok: a Losse avond of today, Bij een afspraak zetten later', steps:[...who, menu('^Kladblok')],
+      goal:{ sel:'#pad:not([hidden]) .padEv', t:'Losse avond' } }),
+    J('lid-pad-read', 'lid', 'weekly', 'phone', 'The day after: read back what we wrote down that evening (E81)', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:3,
+      home:'Agenda → Geweest → the evening: Bandkladblok and Mijn kladblok', steps:[...sessions, lastEvening],
+      goal:'#vAfspraak.active [data-b=kladblok] .padCard' }),
     J('lid-stage-letters', 'lid', 'monthly', 'phone', 'Enlarge the sheet from the music stand', {
       moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:2,
       home:'Podium → Meer → Blad → Letters', ...onStage([stageMenu]), act:true, goal:'#stageBigger:not(:disabled)' }),

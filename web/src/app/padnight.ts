@@ -62,9 +62,9 @@ export function pickNight(events: readonly PadEvent[], now: Date, chosen = ''): 
 }
 
 /** The Kladblok button in the header: during an evening, while Samen or
- *  Podium is on, or once the kladblok was opened today on this device. */
-export function headerShows(o: { running: boolean; samen: boolean; podium: boolean; openedToday: boolean }): boolean {
-  return o.running || o.samen || o.podium || o.openedToday;
+ *  Podium is on, or while it is open; otherwise it is under ⋯ and the account menu. */
+export function headerShows(o: { running: boolean; samen: boolean; podium: boolean; open: boolean }): boolean {
+  return o.running || o.samen || o.podium || o.open;
 }
 
 /** A line's client id: random, only [a-z0-9-] (the server's check). */

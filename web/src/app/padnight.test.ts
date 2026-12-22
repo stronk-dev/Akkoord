@@ -50,10 +50,10 @@ test('the kladblok picks the running evening, a chosen one, or a loose evening',
   assert.equal(pickNight([late], at('2026-12-22', 11), 'n2026-12-22__0').night.key, 'n2026-12-22__0');
 });
 
-test('the header button shows during an evening, Samen, Podium, or after opening it today', () => {
-  const off = { running: false, samen: false, podium: false, openedToday: false };
+test('the header button shows during an evening, Samen or Podium, and while it is open', () => {
+  const off = { running: false, samen: false, podium: false, open: false };
   assert.equal(headerShows(off), false);
-  for (const k of ['running', 'samen', 'podium', 'openedToday'] as const) assert.equal(headerShows({ ...off, [k]: true }), true);
+  for (const k of ['running', 'samen', 'podium', 'open'] as const) assert.equal(headerShows({ ...off, [k]: true }), true);
 });
 
 test('a line id is random and only uses what the server accepts', () => {

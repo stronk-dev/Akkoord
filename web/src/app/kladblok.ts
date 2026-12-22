@@ -4,7 +4,7 @@
 // kanttekening: a line has no song, no section and no status.
 //
 // Open in one tap from wherever you are: the Kladblok button in the header
-// (during an evening, while Samen or Podium is on, or after opening it today),
+// (during an evening, while Samen or Podium is on, or while it is open),
 // in a phone's object header beside Samen, in the Podium bar, at the top of
 // the Samen menu, under the account menu and the object header's ⋯ (outside an
 // evening: a loose evening of today), and K on a keyboard. It slides over the
@@ -57,7 +57,6 @@ const queue = () => load<Pending[]>(k('queue'), []);
 const saveQueue = (q: Pending[]) => q.length ? store(k('queue'), q) : (removeStored(k('queue')), true);
 const scopeFor = (key: string): Scope => { const s = load<{ night: string; scope: Scope } | null>(k('scope'), null); return s?.night === key ? s.scope : 'me' };
 const setScope = (key: string, scope: Scope) => store(k('scope'), { night: key, scope });
-const openedToday = () => load<string>(k('opened'), '') === sessionDay(new Date());
 const drafts = () => load<Record<string, string>>(k('draft'), {});
 const chosen = () => load<{ day: string; key: string } | null>(k('chosen'), null);
 
@@ -86,7 +85,7 @@ const podiumOn = () => !($('stage')?.hidden ?? true);
 
 /** Paint every entry: the header button, the phone object header, the Podium bar. */
 function paint() {
-  const show = !!app.me && full() && headerShows({ running, samen: samenOn(), podium: podiumOn(), openedToday: openedToday() });
+  const show = !!app.me && full() && headerShows({ running, samen: samenOn(), podium: podiumOn(), open: isOpen });
   const b = document.getElementById('padBtn');
   if (b) { b.hidden = !show; b.setAttribute('aria-expanded', String(isOpen)) }
   const s = document.getElementById('stagePad');
@@ -215,7 +214,6 @@ function focusInput() {
 export async function openPad() {
   if (!app.me || !full()) return;
   const p = ensurePanel();
-  store(k('opened'), sessionDay(new Date()));
   isOpen = true;
   p.hidden = false;
   document.body.classList.add('padOpen');
