@@ -305,10 +305,11 @@ try {
   await sleep(2000); // what the page sent on its way out has landed
   const longAgo = Math.floor(Date.now() / 1000) - 60 * 86400;
   sql(`UPDATE members SET opened_at=${longAgo}, created_at=${longAgo} WHERE id=${joris}; UPDATE messages SET created_at=${longAgo}000 WHERE author_id=${joris};
-    UPDATE availability SET confirmed_at=${longAgo} WHERE member_id=${joris}; UPDATE weekly_answers SET updated_at=${longAgo} WHERE member_id=${joris}`);
+    UPDATE availability SET confirmed_at=${longAgo} WHERE member_id=${joris}; UPDATE weekly_answers SET updated_at=${longAgo} WHERE member_id=${joris};
+    UPDATE revisions SET created_at=${longAgo} WHERE author_id=${joris}; UPDATE recordings SET created_at=${longAgo} WHERE uploaded_by=${joris}`); // his song proposals too
   const stil = await L.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='stil');return n||false`, 75000);
   check(stil && stil.subject === 'Joris' && !stil.alert, 'Joris went quiet: the notice is in Lars\'s bell, without an alert to push or mail',
-    stil || sql(`SELECT id, display_name, tier, opened_at, created_at, drift_noticed_at, (SELECT max(created_at) FROM messages WHERE author_id=members.id), (SELECT max(confirmed_at) FROM availability WHERE member_id=members.id AND weekly=0) FROM members`));
+    stil || sql(`SELECT id, display_name, tier, opened_at, created_at, drift_noticed_at, (SELECT max(created_at) FROM messages WHERE author_id=members.id), (SELECT max(confirmed_at) FROM availability WHERE member_id=members.id AND weekly=0), (SELECT max(created_at) FROM revisions WHERE author_id=members.id) FROM members`));
   await sleep(2000);
   check(!(await notes(L)).length, 'and no notification on the open tab', await notes(L));
   void lars;
