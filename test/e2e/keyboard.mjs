@@ -48,6 +48,15 @@ try {
   const moved = await V.ev(`const r=document.querySelector('input[name=category]:checked');return r&&r===document.activeElement?r.value:''`);
   check(moved && moved !== picked, '/melden: the arrow keys move to the next category and pick it', { picked, moved });
 
+  // A member, Ilse: the band's first account and so the admin. /avond shows its
+  // form only on a server with a Bemiddelaar (E59/E61): Ilse becomes one.
+  const M = await newPage(BASE);
+  await M.size(1440, 900);
+  await M.join(INV, 'Ilse');
+  const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+  const ilse = (await call(M, 'GET', '/api/me')).j?.account;
+  check((await call(M, 'PUT', `/api/admin/accounts/${ilse}/mediator`, { on: true })).status === 204, 'setup: Ilse is the Bemiddelaar, so /avond has its form');
+
   // /avond: the organiser's request form, signed out, at 1440 and 390.
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h);
@@ -57,9 +66,6 @@ try {
   }
 
   // A member: /avond and a set's page (its date field first).
-  const M = await newPage(BASE);
-  await M.size(1440, 900);
-  await M.join(INV, 'Ilse');
   await M.go('/avond');
   await M.until(`return !!document.getElementById('avSend')`, 10000);
   await walk(M, '/avond signed in', { min: 20, inner: true });

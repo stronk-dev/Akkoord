@@ -73,6 +73,9 @@ try {
   let A = await page();
   check((await A.ev('return navigator.languages.join()')).startsWith('nl'), 'test browser asks for Dutch (--accept-lang)', await A.ev('return navigator.languages'));
   await A.join(INV, 'Anna');
+  // Avond aanvragen shows its form only on a server with a Bemiddelaar (E59/E61): Anna, the admin.
+  const annaAcct = (await call(A, 'GET', '/api/me')).j?.account;
+  check((await call(A, 'PUT', `/api/admin/accounts/${annaAcct}/mediator`, { on: true })).status === 204, 'setup: Anna is the Bemiddelaar, so /avond has its form');
   check(await A.ev(`return document.documentElement.lang`) === 'nl', 'Dutch browser: <html lang="nl">');
   const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Maanlied\n\n[Couplet]\nC   G\nla la' })).j;
   const revs = async () => (await call(A, 'GET', `/api/songs/${song.id}/revisions`)).j?.length;
@@ -627,6 +630,8 @@ async function measure(page, lang, name, selector) {
   const translated = { ...c };
   if (name === 'landing') translated.tab = c['landing.howTo'].replace('{name}', c['landing.hTab']);
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
+  // The phone bar's third slot, when left to Automatisch, names what it picked: "Automatisch (Üben)".
+  if (name === 'settings') translated.bar3 = `${c['set.auto']} (${c['rail.oefenen']})`;
   const composed = {};
   if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
   if (name === 'settings') {

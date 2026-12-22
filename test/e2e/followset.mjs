@@ -70,7 +70,7 @@ async function shot(p,w,h,section){
   await p.size(w,h); await sleep(260);
   check(await p.until(`const st=document.querySelector('#stage'),el=st.querySelector('[data-seq="${section}"]'),r=el?.getBoundingClientRect(),box=st.getBoundingClientRect();return !!r&&r.top>=box.top&&r.top<box.bottom&&r.left>=0&&r.left<box.right`),'the same section remains visible '+w);
   check(await p.ev(`const top=document.querySelector('#stage').getBoundingClientRect().top;return document.querySelector('#stageStatus').getBoundingClientRect().bottom<=top`),'clock stays clear of the sheet '+w);
-  check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#samen');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w);
+  check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#samen');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w,await p.ev(`const r=s=>{const e=document.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return [s,Math.round(b.left),Math.round(b.right),Math.round(b.top),e.parentElement?.id||e.parentElement?.className]};return {iw:innerWidth,nav:document.querySelector('#stageNav').offsetWidth,parts:['#samen','#samenGroup','#stagePad','#stageLockBtn','#stageX','#stageMore','#stageTools','#stageStrip'].map(r)}`));
   if(shots)await p.shot(`${shots}/follow-${w}.png`);
   if(w===390){
     check(await p.ev("return stageMore.offsetWidth>0&&stageTools.scrollWidth<=stageTools.clientWidth+1&&stageTools.scrollHeight<=stageTools.clientHeight+1&&!document.querySelector('#toast.background-news')?.offsetWidth"),'phone stage has no clipped tools or recording announcement');
@@ -711,6 +711,8 @@ try {
       const {x,y,unit}=line;
       await penA('mouseMoved',x,y,{hover:true});
       await a.click('#penPal .sw');
+      // The pen starts on Alleen ik, which stays with its author (E85): draw on Mijn laag.
+      await a.click('#penPal [data-target=me]');
       await penA('mousePressed',x,y);
       for(let i=1;i<=8;i++)await penA('mouseMoved',x+i*8,y+(i%2?3:-3));
       const preview=await b.until(`const g=stage.querySelector('.ak-screen:not([hidden]) svg.ak-ink g[data-preview]');

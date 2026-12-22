@@ -1536,7 +1536,7 @@ body[data-stagelight=red] :is(#inkBar,#penPal,#penDot){--sl:#ff3838;--sl-pad:#1f
 body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal){
   --bg:#000;--card:var(--sl-pad);--ink:var(--sl);--mut:var(--sl);--line:var(--sl-line);--acc:var(--sl);--sup:var(--sl);
   color-scheme:dark;accent-color:var(--sl);background:#000;color:var(--sl);border-color:var(--sl-line);box-shadow:none}
-body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal) button.on{color:#000}
+body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal) button.on{background:var(--sl);color:#000}
 body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #penPal [data-gum=locked]{box-shadow:inset 0 0 0 2px #000}
 body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #penDot{box-shadow:0 0 0 1.5px var(--sl)}
 #stageLockBtn[aria-pressed=true]{background:var(--action);color:#fff}

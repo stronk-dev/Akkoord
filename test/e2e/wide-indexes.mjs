@@ -7,11 +7,11 @@ import { check } from './cdp.mjs';
 const pages = [
   ['voorjou', '/scene', '#scForYou .fyrow', '#scWeek', '.fyrow', '#scWeek button'],
   ['luisteren', '/scene/luisteren', '#scListening .lsrows li', '#scListenFilters', '[data-play-release]', '#scListenFilters :is(select,input)'],
-  ['gids', '/scene/muzikanten', '#mkList .mkcard', 'p#mkList', 'a.mkname', '#mkViews select'],
+  ['gids', '/scene/muzikanten', '#mkList .mkcard', 'p#mkList, #mkList>#mkFirst', 'a.mkname', '#mkViews select'],
   ['bands', '/scene/bands', '#tDir>li[data-band]', '#tDirProfile', 'a.tknsb', '#dirViews select'],
   ['prikbord', '/scene/prikbord', '#pkList .pkcard', '#pkEmpty', 'a.pkcard', '#pkSum button, #pkFilters select'],
   ['pleinen', '/scene/pleinen', '#plAll [data-plein]', '#plAll', '.grow a', '#plNew'],
-  ['agenda', '/scene/spelen', '#scList [data-item]', '#scList>p', 'a[data-ev]', '#scAgenda select, #scPeriods button'],
+  ['agenda', '/scene/spelen', '#scList [data-item]', '#scList>p, #scList>#scFirst', 'a[data-ev]', '#scAgenda select, #scPeriods button'],
   ['komend', '/agenda', '#agList .agrow', '#agNone', '.aganswer', '.agconf'],
   ['maand', '/planner', '#plGrid .pday', '', '.dn', '#plHead button'],
   ['geweest', '/agenda/geweest', '#snPast a.snLine', '#snStatus:not(:empty)', 'a.snLine', '#snForm input, #snForm button'],

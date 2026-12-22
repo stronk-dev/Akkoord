@@ -814,7 +814,7 @@ try {
       const rects=controls.map(e=>e.getBoundingClientRect());
       const fits=rects.every((r,i)=>r.left>=0 && r.right<=innerWidth+1 && r.height>=36 && rects.every((b,j)=>i===j||b.right<=r.left+1||b.left>=r.right-1));
       return stageStrip.scrollWidth<=stageStrip.clientWidth+1 && fits && stagePrev.disabled && !stageSkip.disabled &&
-        (innerWidth<=1220 ? controls.map(e=>e.id).join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
+        (innerWidth<=1220 ? controls.map(e=>e.id).filter(id=>id!=='stagePad').join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
                          : !stageMore.offsetWidth&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0)`),
       'set bar shows complete, distinct buttons at '+w);
     await shot('set-'+w);
