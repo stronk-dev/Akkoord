@@ -21,6 +21,7 @@ const open=async(p,url)=>{await p.send('Page.navigate',{url});await sleep(300);a
 try{
   const sam=await page(base),kees=await page(base),noor=await page(base);
   await sam.send('Page.addScriptToEvaluateOnNewDocument',{source:`navigator.share=async d=>{window.shared=d}`});
+  await kees.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
   await sam.join(invite,'Sam');await kees.join(second,'Kees');await noor.join(third,'Noor');
   execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
   check((await post(sam,'/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'synthetic video service connected');
