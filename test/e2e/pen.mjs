@@ -755,7 +755,11 @@ try {
       }
       check(await p.ev(`return !!document.querySelector('dialog #setPaper [data-ps=punch][data-v="4"].on')&&!!document.querySelector('dialog #setPaper [data-ps=duplex][data-v=true].on')`),
         `E32 ${vw}: the dialog keeps 4 holes, double-sided`);
+      const labels = await p.ev(`return [...document.querySelectorAll('dialog #setPaper .ll')].map(l=>[l.firstChild.textContent.trim(),Math.round(l.getBoundingClientRect().width)])`);
+      check(labels.length >= 9 && labels.every(([, w]) => w >= 80), `E32 ${vw}: every paper row keeps its label readable, the wide choices wrap below it`, labels);
       await shot(`e32-dialog-${vw}`);
+      await p.ev(`document.querySelector('dialog #setPaper [data-pink]').scrollIntoView({block:'center'})`);
+      await shot(`e32-dialog-pen-${vw}`);
       await p.click('dialog[open] .pri');
       const ink = await p.until(`if(!window.__printed)return;${printedInk}`, 6000);
       const ids = ['e32a0', 'e32b0', ...Array.from({ length: 30 }, (_, n) => 'e32c' + n)];
