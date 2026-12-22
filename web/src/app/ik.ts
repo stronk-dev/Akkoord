@@ -27,7 +27,6 @@ import { sectionHome } from './sectionlinks.ts';
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
 import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
-import { padMenuItem } from './kladblok.ts';
 import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -179,7 +178,7 @@ function adminItem(): CtxItem {
   return { label: t('firstday.admin'), icon: 'lock', hint: n ? tn('menu.adminWaiting', n) : t('menu.adminHint'), badge: n > 99 ? '99+' : n || undefined, on: here().startsWith('/beheer'), run: () => nav(sectionHome('/beheer')) };
 }
 export function whoItems(): CtxItem[] {
-  const me = app.me, news = hasNews(), pad = padMenuItem();
+  const me = app.me, news = hasNews();
   const path = here(), inSettings = /^\/ik\/(instellingen|profiel|account|privacy)\/?$/.test(path);
   const onTab = inSettings ? (document.getElementById('ikSet')?.dataset.tab ?? '') : '';
   const paneItems: CtxItem[] = (['agenda', 'wiebetaaldwat', 'muzikantkaart', 'uitnodigen'] as Pane[]).filter(allowed).map(p => ({
@@ -195,8 +194,6 @@ export function whoItems(): CtxItem[] {
     '-',
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
-    // The evening's kladblok, also outside an evening (a loose evening of today).
-    ...(pad ? ['-' as const, pad] : []),
     '-',
     { label: t('account.signOut'), icon: 'logout', run: logout },
   ] : [
