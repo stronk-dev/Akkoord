@@ -19,7 +19,8 @@ export async function choose(p, sel, paths) {
     listeners.add(f);
     setTimeout(() => { listeners.delete(f); res(null) }, 6000);
   });
-  await p.click(sel);
+  // A real tap: the browser opens a file chooser only on a user gesture.
+  await p.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)}).click()`, userGesture: true });
   const ev = await opened;
   await p.send('Page.setInterceptFileChooserDialog', { enabled: false });
   if (!ev) return false;

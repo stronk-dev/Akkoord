@@ -762,9 +762,11 @@ class View implements ConvView {
     return !!c && full() && !c.archived_at && !c.plein && ['band', 'internal', 'aanhang', 'private'].includes(c.scope);
   }
   choose(accept: string) {
-    const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
+    const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true, hidden: true });
     if (accept) inp.accept = accept;
-    inp.onchange = () => { if (inp.files?.length) this.pick([...inp.files]) };
+    inp.onchange = () => { if (inp.files?.length) this.pick([...inp.files]); inp.remove() };
+    inp.oncancel = () => inp.remove();
+    this.el.append(inp); // in the document: every browser opens its chooser then
     inp.click();
   }
   pick(files: File[]) {
