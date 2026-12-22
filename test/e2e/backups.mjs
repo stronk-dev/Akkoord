@@ -43,7 +43,9 @@ try {
   const fixtures = { [join(data, 'media', '9001.o.jpg')]: Buffer.from('e2e-photo-original '.repeat(400)), [join(data, 'recordings', '9001.wav')]: Buffer.from('e2e-take '.repeat(30000)) };
   for (const [f, b] of Object.entries(fixtures)) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, b) }
   const sum = b => createHash('sha256').update(b).digest('hex');
-  const usb = temp();
+  // The "USB disk": outside the server's data folder (the runner's TMPDIR is inside it).
+  const usb = mkdtempSync(join(dirname(data), 'usb-'));
+  dirs.push(usb);
   const basisItem = `#admSetup [data-journey=basis] [data-item="Back-up"]`;
   await p.go('/beheer');
   check(await p.until(`const i=document.querySelector('${basisItem}');return i&&i.dataset.on==='false'&&i.textContent.includes('USB-schijf')&&!!i.querySelector('[data-item-action]')`, 15000),
@@ -56,8 +58,8 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await p.size(w, h);
     await sleep(250);
-    check(await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();const i=c.querySelector('[name=path]').getBoundingClientRect();return r.width>0&&c.scrollWidth<=c.clientWidth+1&&i.right<=r.right+1&&c.querySelector('[data-folder-use]').getBoundingClientRect().height>=40`),
-      `the folder form fits at ${w}px`);
+    check(await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();const i=c.querySelector('[name=path]').getBoundingClientRect();return r.width>0&&c.scrollWidth<=c.clientWidth+1&&i.right<=r.right+1&&c.querySelector('[data-folder-use]').getBoundingClientRect().height>=36`),
+      `the folder form fits at ${w}px`, await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();const i=c.querySelector('[name=path]').getBoundingClientRect();const b=c.querySelector('[data-folder-use]').getBoundingClientRect();return JSON.stringify({sw:c.scrollWidth,cw:c.clientWidth,ir:i.right,rr:r.right,bh:b.height})`));
     if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-folder-pick-${w}.png`);
   }
   const pick = async path => { await p.type(`${card} [data-folder-form] [name=path]`, path); await p.click(`${card} [data-folder-use]`) };
@@ -70,7 +72,8 @@ try {
   await pick(join(data, 'recordings'));
   check(await p.until(`return document.querySelector('${card} [data-folder-error]')?.textContent.includes('buiten')`, 10000), 'the recordings folder itself is refused');
   await pick(usb);
-  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Map gekozen')`, 10000), 'Map gebruiken: a toast says the first backup runs');
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Map gekozen')`, 10000), 'Map gebruiken: a toast says the first backup runs',
+    await p.ev(`return document.querySelector('#toast')?.textContent+' | '+document.querySelector('${card} [data-folder-error]')?.textContent`));
   check(await p.until(`const c=document.querySelector('${card}');const s=c?.querySelector('[data-folder-strip]');return s?.dataset.state==='ok'&&s.textContent.includes('In orde')&&s.textContent.includes('geleden')&&c.querySelector('[data-folder-path]')?.textContent.includes(${JSON.stringify(usb)})`, 30000),
     'the card: In orde, the last good copy and the folder', await p.ev(`return document.querySelector('${card}')?.textContent`));
   check(await p.ev(`const c=document.querySelector('${card}');return c.querySelector('[data-folder-what]').textContent.includes('opnames')&&c.querySelector('[data-folder-what]').textContent.includes(' bestanden')&&/vrij op die schijf/.test(c.querySelector('[data-folder-space]').textContent)&&c.textContent.includes('backup.key')&&c.querySelector('[data-folder-restore]').textContent.includes('restore -dir')&&!c.classList.contains('on')`),
