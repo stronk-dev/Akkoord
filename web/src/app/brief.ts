@@ -155,6 +155,7 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
       if (!m.ok) { result.textContent = m.status === 409 ? uiText('uiAgenda.alleenEenBevestigdOptredenKrijgt') : uiText('firstday.noLink'); return }
       old = { ref: m.j.ref, person: who, member, role, fee, created_at: Date.now() / 1000 };
       d.querySelector<HTMLElement>('#pbOld')!.hidden = true;
+      d.querySelectorAll<HTMLInputElement>('#pbName,#pbFee').forEach(i => { i.readOnly = true }); // the link is made: a change is a new link
       result.innerHTML = `<label class="field"><span>${uiText('pbrief.link', { name: who })}</span><input id="pbUrl" readonly value="${esc(m.j.url)}"></label>
         <div class="row"><button type="button" class="sm" data-b="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><a class="btn sm" href="${esc(m.j.url)}" target="_blank" rel="noopener">${icon('eye')} ${uiText('pbrief.view')}</a></div>`;
       t.innerHTML = `${icon('share')} ${uiText('pbrief.shareAgain')}`;
