@@ -36,9 +36,3 @@ func (s *Store) RecordReleaseNotices(ctx context.Context, x *Release, n int, at 
 	return s.DB.QueryRowContext(ctx, `UPDATE releases SET told_count=coalesce(told_count,0)+?,told_at=coalesce(told_at,?)
  WHERE id=? AND release_at IS NULL RETURNING told_count,told_at`, n, at, x.ID).Scan(&x.ToldCount, &x.ToldAt)
 }
-
-func (s *Store) ReleaseWeekPlays(ctx context.Context, id int64) int {
-	var n int
-	s.DB.QueryRowContext(ctx, "SELECT plays FROM release_plays WHERE release_id=? AND week=?", id, ISOWeek(s.nowTime())).Scan(&n)
-	return n
-}

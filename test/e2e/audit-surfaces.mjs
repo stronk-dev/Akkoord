@@ -115,7 +115,9 @@ const S = [
   ['landing', '/', 'vLanding', ['signedout', 'public']],
   ['skeleton', '/liedjes', 'vSkel', [...OUT, 'public'], { only: OUT }],
   ['gone', '/bestaat-niet-{n}', 'vGone', ALL],
-  ['gone/band', '/b/{band}/bestaat-niet-{n}', 'vGone', ALL],
+  // Under band A's prefix: for whoever belongs to band A or has no band of their own.
+  // Members of another band land in their own band; signed out, a band path asks to sign in first.
+  ['gone/band', '/b/{band}/bestaat-niet-{n}', 'vGone', SIGNED.filter(r => r !== 'mediator' && r !== 'crossband')],
   ['legacy/sessies', '/sessies', 'vAgenda', [...FULL, 'aanhang'], { redirect: true }],
   ['share-scat', '{share}', null, PUBLIC, { token: true }],
   ['share-scat/sentinel', '{sentinelShare}', null, PUBLIC, { token: true }],

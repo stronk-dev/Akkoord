@@ -100,6 +100,12 @@ A pass on retry is labelled `FLAKY`.
 - **Gaps stay visible.** A persona of `docs/PERSONAS.md` or a workflow-map step with no path on master has a journey with `noPath: '<one-line reason>'` (and `who`: the persona number when the fixture has no person for it). Reach prints each exclusion and its reason, plus the total in the combined report. The JSON also includes `none` as a compatibility alias. A measured journey must produce both widths for its start and any trigger. A missing fixture fails the measurement.
 - A journey that now fails because its goal became the real answer is the measurement working. Never loosen a goal back to a heading to make it pass.
 
+## Outside the app: buiten.mjs
+
+`buiten.mjs` checks what a person receives outside the app on the artefact itself: the link preview as the WhatsApp, Instagram, Telegram and Signal crawlers fetch it (their User-Agents, no cookies, no JavaScript), the line the share sheet or the clipboard receives, the `.ics` entry, the mail in the test sink, a brief or lesson link fetched signed out, and a public stream opened in an in-app browser. The helpers are in `buiten-lib.mjs` (unit tests in `buiten.test.mjs`, run by `go test ./test/e2e/`): `previewProblems` (og:title, og:description, an absolute PNG or JPEG of at least 600×315 under 600 KB, twitter:card), `leaks` (lyric markers and private names, rule 1), `icsLint` and `icsEntryProblems` (RFC 5545, TZID, LOCATION, URL), `mailHeaderProblems` (List-Unsubscribe, List-Unsubscribe-Post) next to `eml.mjs`, and `SHARE_CAPTURE` with `shareLineProblems` (the day in the reader's locale, time, place, a deep link).
+
+A known gap is a `gap(check, ok, msg, owner)`: it prints `GAP … (open: <item>)` and keeps the run green while it fails, and FAILs once it passes, so the build that closes it turns it into `check()`. `BUITEN_STRICT=1` makes every open gap a FAIL. A build that names something a person receives outside the app adds its case to `buiten.mjs`.
+
 ## Other passes
 
 `run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.
