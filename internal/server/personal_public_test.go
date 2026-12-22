@@ -68,6 +68,11 @@ func TestPersonalNightOpenbaar(t *testing.T) {
 	if offer.PublicAgenda {
 		t.Fatal("Openbaar offered during probation")
 	}
+	var shown struct{ Event store.SceneEvent }
+	want(t, host.do("GET", "/api/scene/events/"+itoa(e.ID), nil, &shown), 200)
+	if shown.Event.Public {
+		t.Fatal("the page says Openbaar while the night is not listed")
+	}
 	exec("UPDATE accounts SET probation_off=unixepoch() WHERE id=?", account(host))
 	exec("UPDATE accounts SET frozen_until=unixepoch()+3600 WHERE id=?", account(host))
 	if on, _ := listed(); on {

@@ -39,8 +39,9 @@ playback grants. Only the public grant permits anonymous requests.
   host could, Openbaar included under the same rights tick and probation;
   only the host saves the settings (403 otherwise). The stream, its
   recording and its live hours are the co-host's own, as for any personal
-  stream. When the co-host signs off, the right lapses at once and a running
-  stream ends; nobody has to remove them. The host may stop a public replay
+  stream. When the co-host signs off, the right lapses at once: a running
+  stream ends and a public replay of theirs is no longer served; nobody has
+  to remove them. The host may stop a public replay
   that the co-host streamed. Migration `live_settings.cohost`. A private trial (`trial: true`) disables recording, chat
   and discovery. Only the publisher can watch it.
 - Recording defaults off. `record: true` requires video capability.
