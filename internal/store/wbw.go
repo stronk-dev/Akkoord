@@ -961,6 +961,10 @@ type WbwBalance struct {
 	WbwPerson
 	Balance int64 `json:"balance"`
 	Red     bool  `json:"red,omitempty"` // they owe the viewer at least the threshold
+	// PayTo: their own account number when the viewer owes them (WbwPayTo,
+	// the read handler only); NoIBAN when they have none.
+	PayTo  *PayTo `json:"pay_to,omitempty"`
+	NoIBAN bool   `json:"no_iban,omitempty"`
 }
 
 // WbwSuggestion is a suggested Betaling: the viewer pays (FromMe) or is paid.
@@ -989,6 +993,7 @@ type WbwView struct {
 	Suggestions []WbwSuggestion `json:"suggestions"`
 	Payments    []WbwPayment    `json:"payments"`
 	Expenses    []WbwExpense    `json:"expenses"`
+	AskIBAN     bool            `json:"ask_iban,omitempty"` // someone owes the viewer, who has no account number yet
 
 	known []WbwPerson // everyone with a history with the viewer (Betaling targets)
 }

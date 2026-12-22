@@ -39,6 +39,11 @@ try {
   check(song.status === 201, 'a song with lyrics', song);
   const gig = await A.ev(req('POST', '/api/planner/events', { day: '2099-03-14', part: 'avond', kind: 'optreden', start: '21:00', place: 'Café De Kroeg', note: 'Geheime notitie' }));
   check(gig.j?.state === 'bevestigd', 'a confirmed gig', gig);
+  // E53: Anna's own account number, which only someone who owes her may ever see: never on a public page,
+  // her Muzikantkaart or the member list (checked below).
+  const IBAN = await A.ev(req('PUT', '/api/me/rekening', { iban: 'NL91 ABNA 0417 1643 00', name: 'A. Kuipers' }));
+  check(IBAN.status === 200 && IBAN.j?.iban === 'NL91 ABNA 0417 1643 00', 'E53 Anna adds her account number', IBAN);
+  const noIban = t => !/NL91\s?ABNA|A\. Kuipers/.test(t);
   const src = await A.ev(`${MAKE_WAV}
     let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie',day:'${DAY}',part:'avond',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
@@ -193,6 +198,7 @@ try {
   await visit(V, url);
   const html = await V.ev(`return await (await fetch(location.href)).text()`);
   check(!html.includes(LYRIC) && !html.includes('geheime regel') && !html.includes('Geheime notitie') && !html.includes('Anna') && !html.includes('Bas'), 'the raw HTML has no lyrics, notes or member names');
+  check(noIban(html), 'E53 the public band page has no account number');
   await V.send('Page.bringToFront');
   const started = await V.ev(`const a=document.querySelector('audio');if(!a)return 'no audio';try{return await Promise.race([a.play().then(()=>true),new Promise(r=>setTimeout(()=>r(a.paused?'play() pending':true),5000))])}catch(e){return String(e)}`);
   const played = started === true && await V.until(`const a=document.querySelector('audio');return a.currentTime>0.3&&!a.error`, 8000);
@@ -390,6 +396,8 @@ try {
   check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='gids'&&document.querySelector('#scGuide a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page under Gids → Muzikanten');
   check(await X.ev(`const l=document.querySelector('#mpPage .mklevels li');return l&&/bas/.test(l.textContent)&&/Speelt op podia · tweede stem/.test(l.textContent)&&!/\\d/.test(l.textContent)`), 'her page: the level in words with her own line, no number');
   check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
+  check(noIban(await X.ev(`return document.body.innerHTML`)) && noIban(JSON.stringify((await X.ev(req('GET', '/api/muzikanten'))).j ?? '')), 'E53 her Muzikantkaart and the Gids never show her account number');
+  check(noIban(JSON.stringify((await B.ev(req('GET', '/api/members'))).j)) && noIban(JSON.stringify((await B.ev(req('GET', '/api/pot'))).j ?? '')), 'E53 a band mate who owes her nothing never gets it');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }
   await X.size(1280, 900);
   check(await X.ev(`return !document.querySelector('#mpPage [data-coffee]')`), 'new musician: coffee is unavailable on probation');

@@ -234,6 +234,21 @@ What bands see in the app is not listed here.
   Begin hier has two newcomer rows, `begin_add` and `begin_propose`, for a lid
   in a band with fewer than five songs; `/liedjes?voorstel=1` opens the
   proposal form.
+- An optional own account number (IBAN, mod-97 checked) under Ik →
+  Instellingen → Jij, shown only to whoever owes that person: the payer of an
+  open Verrekenen transfer (every lid when the pot pays) and a person who
+  owes them in Wie betaalde wat, with Kopieer for the number, the amount and
+  a description. Migration `0233_account_iban`; routes `GET`/`PUT /api/me/rekening`;
+  `GET /api/pot` adds `pay_to`/`no_iban` to open transfers and
+  `money.ask_iban`, `GET /api/wbw` adds them to people and the overview. In
+  the person's own export (`bank_account`), never in a band export; cleared
+  on account deletion; kept when accounts are linked. One line on the
+  privacy page template.
+- An open Pot shows the receiver's account number as soon as they add,
+  change or remove it, without a reload: the live `pot` event goes only to
+  the receiver and to whoever pays them an open transfer (every lid when the
+  pot pays); it carries no number.
+
 - Verrekenen in Band → Pot: one running balance per person per band (the
   pot's ledger, the band's own Wie betaalde wat and transfers marked
   Betaald), the fewest transfers, and Betaald by the receiver. Migration

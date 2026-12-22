@@ -106,6 +106,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("account", `SELECT id, created_at, coalesce(username, '') AS username, password_at, recovery_hash IS NOT NULL AS recovery_phrase_set,
 		admin_at IS NOT NULL AS server_admin, age16_at AS declared_16_or_older_at FROM accounts WHERE id = ?`, acct)
 	q("settings", `SELECT body_json, updated_at FROM account_settings WHERE account_id = ?`, acct)
+	// The own account number (iban.go, E53): only the person's own; never
+	// in a band export or another person's.
+	q("bank_account", `SELECT iban, iban_name AS name, iban_at AS updated_at FROM accounts WHERE id = ? AND coalesce(iban, '') != ''`, acct)
 	q("passkeys", `SELECT name, synced, created_at, last_used_at FROM passkeys WHERE account_id = ? ORDER BY id`, acct)
 	q("devices", `SELECT device, created_at, last_seen_at FROM sessions WHERE account_id = ? ORDER BY created_at`, acct)
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
@@ -719,7 +722,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash = NULL, link_hash = NULL, link_until = NULL, username = NULL, username_key = NULL,
-			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
+			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, iban = NULL, iban_name = '', iban_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
 		}
 		if o.Kin != nil && o.Inactive {

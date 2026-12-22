@@ -192,6 +192,68 @@ try {
   check(sent && sent[0].includes('Jij maakt € 76,80 over aan Eva') && sent[0].includes('wacht tot Eva Betaald zet'), 'sent: each transfer waits for its receiver', sent);
   check(await S.ev(`return !document.querySelector('#potOpen [data-p=stpaid]')`), 'sent: Sanne, who pays, cannot mark it Betaald');
   check((await bal(S, eva)).includes('krijgt nog € 76,80'), 'sent: a transfer does not count before Betaald');
+
+  // ---------- E53: an optional own account number, shown only to who owes ----------
+  // Eva is owed € 76,80 and has no number yet: her Pot asks; the link opens Ik → Instellingen → Jij → Rekeningnummer.
+  // She types a wrong digit (the check says so), corrects it and saves. Sanne, who pays, then sees the number with
+  // Kopieer, the amount and a description; Bas has none, so Sanne sees that; Bas and Jan never see Eva's number.
+  const EVA_IBAN = 'NL91 ABNA 0417 1643 00';
+  check(!JSON.stringify((await call(S, 'GET', `/api/pot?year=${YEAR}`)).j).includes('NL91'), 'E53 red-first guard: no number anywhere before Eva adds one');
+  await openPot(E);
+  check(await E.until(`return !!document.querySelector('#potSettle .payask a[href="/ik/profiel#prIban"]')&&!document.querySelector('#potSettle .paybox')`), 'E53 Eva, owed and without a number: the Pot asks for it, no block for her');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await E.size(w, h);
+    await E.go('/band/pot');
+    await E.until(`return !!document.querySelector('#potSettle .payask a')`, 15000);
+    await E.click('#potSettle .payask a');
+    check(await E.until(`const i=document.getElementById('prIbanNr');return location.pathname.endsWith('/ik/profiel')&&i&&!i.disabled&&i.getClientRects().length>0`, 10000), `E53 at ${w}: the ask opens the Rekeningnummer row, ready to type`);
+    check(await E.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&/Alleen wie jou geld schuldig is/.test(document.querySelector('[data-row="jij-iban"]').textContent)`), `E53 at ${w}: the row fits and says who sees it`);
+    if (process.env.E2E_SHOTS) { await E.ev(`document.querySelector('[data-row="jij-iban"]').scrollIntoView({block:'center'})`); await sleep(250); await E.shot(`${process.env.E2E_SHOTS}/e53-rekeningnummer-${w}.png`) }
+  }
+  await E.type('#prIbanNr', 'NL91 ABNA 0417 1643 01');
+  check(await E.until(`return /klopt niet/.test(document.getElementById('prIbanMsg').textContent)&&document.getElementById('prIbanNr').getAttribute('aria-invalid')==='true'`), 'E53 a wrong digit: "klopt niet" as it is typed');
+  await E.ev(`document.getElementById('prIban').requestSubmit()`);
+  await sleep(400);
+  check((await call(E, 'GET', '/api/me/rekening')).j.iban === '', 'E53 a wrong number is not saved');
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: 'NL91ABNA0417164301' })).status === 400, 'E53 the server refuses it too (mod 97)');
+  await E.type('#prIbanNr', 'nl91abna0417164300');
+  check(await E.until(`return document.getElementById('prIbanMsg').textContent.trim()==='Klopt.'`), 'E53 the right number: Klopt');
+  // Sanne has her Pot open while Eva saves: it follows without a reload (the live channel tells only who pays Eva).
+  await S.size(1440, 900);
+  await openPot(S);
+  const evaLi = `[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'))`;
+  check(await S.until(`return !!${evaLi}?.querySelector('.paynone')`, 10000), 'E53 live: Sanne\'s open Pot says Eva has no number yet');
+  await S.ev(`window.__e53live=1`);
+  await E.type('#prIbanName', 'E. Jansen');
+  await E.ev(`document.getElementById('prIban').requestSubmit()`);
+  check(await E.until(`return document.getElementById('prIbanVal')?.textContent.includes('${EVA_IBAN}')&&document.getElementById('prIbanVal').textContent.includes('E. Jansen')`), 'E53 saved: the row shows the number grouped, with the name');
+  check(await S.until(`return window.__e53live===1&&${evaLi}?.querySelector('.paybox')?.textContent.includes('${EVA_IBAN}')`, 10000), 'E53 live: Eva adds her number, Sanne\'s open Pot shows it without a reload');
+  const OTHER_IBAN = 'DE89 3704 0044 0532 0130 00';
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: OTHER_IBAN, name: 'E. Jansen' })).status === 200, 'E53 live: Eva changes her number');
+  check(await S.until(`const b=${evaLi}?.querySelector('.paybox')?.textContent??'';return window.__e53live===1&&b.includes('${OTHER_IBAN}')&&!b.includes('${EVA_IBAN}')`, 10000), 'E53 live: Sanne\'s open Pot shows the changed number without a reload');
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: EVA_IBAN, name: 'E. Jansen' })).status === 200, 'E53 live: Eva puts the first number back');
+  check(await S.until(`return window.__e53live===1&&${evaLi}?.querySelector('.paybox')?.textContent.includes('${EVA_IBAN}')`, 10000), 'E53 live: and Sanne\'s Pot follows again');
+  // Sanne pays: the number, the holder, the amount and the description, each with Kopieer.
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await openPot(S);
+    const box = await S.until(`const li=[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'));const b=li?.querySelector('.paybox');return b&&{t:b.textContent.replace(/\\s+/g,' '),copies:[...b.querySelectorAll('[data-copy]')].map(x=>x.dataset.copy),link:!!b.querySelector('a'),fits:document.documentElement.scrollWidth<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1}`, 10000);
+    check(box && box.t.includes(EVA_IBAN) && box.t.includes('E. Jansen') && box.t.includes('€ 76,80') && box.t.includes('Verrekening De Wolven') && !box.link && box.fits, `E53 Sanne at ${w}: Eva's number, holder, amount and description, no link, fits`, box);
+    check(JSON.stringify(box?.copies) === JSON.stringify(['NL91ABNA0417164300', '76,80', 'Verrekening De Wolven']), `E53 Sanne at ${w}: Kopieer copies the number, the amount and the description`, box?.copies);
+    check(await S.ev(`return [...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Bas'))?.textContent.includes('Bas heeft geen rekeningnummer ingevuld')`), `E53 Sanne at ${w}: Bas has none, so she asks him`);
+    if (process.env.E2E_SHOTS) { await S.ev(`document.getElementById('potOpen').scrollIntoView({block:'center'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/e53-betalen-${w}.png`) }
+  }
+  const copied = await S.ev(`let got='';const c=navigator.clipboard,prior=c.writeText;c.writeText=async v=>{got=v};try{document.querySelector('#potOpen .paybox [data-copy]').click();await new Promise(r=>setTimeout(r,200))}finally{c.writeText=prior}return got`);
+  check(copied === 'NL91ABNA0417164300', 'E53 Kopieer puts the number on the clipboard', copied);
+  check(await S.until(`return /Gekopieerd: rekeningnummer/.test(document.getElementById('toast')?.textContent??document.body.textContent)`), 'E53 Kopieer says what it copied');
+  await S.size(1440, 900);
+  // Nobody else: Bas (invaller, receives), Jan (lid, not in it); not Eva herself in her Pot.
+  for (const [p, who] of [[B, 'Bas'], [J, 'Jan']]) {
+    const r = await call(p, 'GET', `/api/pot?year=${YEAR}`);
+    check(!JSON.stringify(r.j ?? {}).includes('NL91ABNA') && !JSON.stringify(r.j ?? {}).includes('NL91 ABNA'), `E53 ${who} never gets Eva's number`);
+  }
+  await openPot(E);
+  check(await E.until(`return document.querySelector('#potOpen li')?.textContent.includes('Sanne maakt € 76,80 aan je over')&&!document.querySelector('#potSettle .paybox')&&!document.querySelector('#potSettle .payask')`), 'E53 Eva, the receiver: no block and no ask once she has a number');
   // Eva receives: Betaald, and she is square.
   await openPot(E);
   check(await E.until(`return document.querySelector('#potOpen li')?.textContent.includes('Sanne maakt € 76,80 aan je over')&&!!document.querySelector('#potOpen [data-p=stpaid]')`), 'Eva: her transfer with Betaald');
