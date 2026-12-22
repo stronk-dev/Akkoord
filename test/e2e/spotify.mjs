@@ -198,9 +198,9 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     await A.go('/beheer?tab=inrichten&view=spotify');
-    check(await A.until(`const l=document.querySelector('#admSpotify [data-spa-refused] [data-reason=refused]');return l?.offsetWidth>0&&l.textContent.includes('Bert')&&l.textContent.includes('geweigerd zonder reden')&&/sinds \d/.test(l.textContent)`, 10000),
+    check(await A.until(`const l=document.querySelector('#admSpotify [data-spa-refused] [data-reason=refused]');return l?.offsetWidth>0&&l.textContent.includes('Bert')&&l.textContent.includes('geweigerd zonder reden')&&/sinds \\d/.test(l.textContent)`, 10000),
       `${w}: Beheer lists Bert as refused by Spotify, why and since when`, await text(A, '#admSpotify'));
-    check(await A.ev(`const o=document.querySelector('#admSpotify [data-spa-owner]');return o?.offsetWidth>0&&o.textContent.includes('geen Premium meer')&&!/\d{4}-\d{2}-\d{2}/.test(o.textContent)`),
+    check(await A.ev(`const o=document.querySelector('#admSpotify [data-spa-owner]');return o?.offsetWidth>0&&o.textContent.includes('geen Premium meer')&&!/\\d{4}-\\d{2}-\\d{2}/.test(o.textContent)`),
       `${w}: Beheer says when Spotify reported the owner's Premium gone, as a date in words`, await text(A, '#admSpotify [data-spa-owner]'));
     check(await fits(A, '#admSpotify'), `${w}: the Spotify card with refusals fits`);
     if (shots) { await into(A, '#admSpotify [data-spa-refused]'); await sleep(150); await A.shot(`${shots}/spotify-beheer-refused-${w}.png`) }

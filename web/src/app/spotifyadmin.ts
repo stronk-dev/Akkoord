@@ -46,7 +46,7 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
       <ul class="small" data-spa-refused>${c.refused.map(x=>`<li data-reason="${esc(x.reason)}">${esc(x.name||uiText('uiBeheer.iemandZonderBand'))} · ${esc(t(REASON[x.reason]))} · ${esc(t('slot.refusedOn',{date:day(x.at)}))}</li>`).join('')}</ul>`:''}`;
   if(!document.getElementById('spaStyle'))document.head.insertAdjacentHTML('beforeend',`<style id="spaStyle">
     .spatiers{border:0;padding:0;margin:.6em 0;display:grid;gap:.4em}.spatiers legend{font-weight:600;padding:0;margin-bottom:.2em}
-    .spatier{display:flex;gap:.6em;align-items:flex-start;min-width:0;overflow-wrap:anywhere}.spatier input{margin-top:.25em;flex:none}</style>`);
+    .spatier{display:flex;gap:.6em;align-items:flex-start;min-width:0;overflow-wrap:anywhere}.spatier input{flex:none;width:auto;height:auto;min-height:0;margin:.2em 0 0}</style>`);
   const $=(s:string)=>box.querySelector<HTMLElement>(s);
   $('[data-spa-toggle]')!.onclick=async()=>{
     if(c.on&&(c.linked.length||$('[data-spa-done]'))&&!await modal({title:uiText('uiBeheer.koppelenPerLidUitzetten'),ok: uiText('copy.disable'),note:esc(t('slot.disable'))}))return;
