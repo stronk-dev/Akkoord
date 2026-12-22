@@ -15,7 +15,7 @@ What bands see in the app is not listed here.
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
   surface as each role, including a signed-out join-ticket holder and a real waiting member.
 - Machine load checks count every veto: a machine short of memory or with a CUDA device no longer starts CPU derivations while its CPU is busy. The machine status carries `vetoes` (every reason that applies) beside `reason` (the first); older readers ignore it.
-- Batch 58 migrations are 0207 `backup_folder` and 0208 `backup_recovery`.
+- Batch 58 migrations are 0207 `backup_folder`, 0208 `backup_recovery` and 0209 `media_digests`.
 - Batch 57 migrations are 0201 `availability_via`, 0202 `answer_links`, 0203 `date_ask_default`,
   0204 `brief_person`, 0205 `crew_guests` and 0206 `personal_invites`.
 - Outer-ring journeys (O09, test only): reach measures `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` from the link as it arrives in a chat. A journey whose outcome is not built yet carries `gap: '<item>: …'`: measured without a retry, printed as `GAP … (open: <item>)`, listed under `gaps` in `reach.json`, and a FAIL once it passes (`REACH_STRICT=1` fails every gap). `noMediator: true` runs a journey with the mediator role off. `buiten.mjs` §7 checks the same artefacts: the crew link's preview, page and calendar entry (`crewbuiten.mjs`), `/avond` on a server without a mediator, a band-only stream link opened signed out, and the lesson link.
@@ -130,7 +130,7 @@ What bands see in the app is not listed here.
   their digest). A run that cannot read one still makes its snapshot and
   reports `originals_away`. A photo or video original without a placed copy
   gets its SHA-256 recorded by the first backup that copies it (migration
-  0203, `media_digests`), so Hersteltest checks it from the next snapshot on. The backup engine now works on slots (one run
+  0209, `media_digests`), so Hersteltest checks it from the next snapshot on. The backup engine now works on slots (one run
   state, check and manifest per destination) and object-store targets, so
   more destinations (S3, more copies) are configuration later.
 - The recovery sheet: once a backup is set up, the Back-up card offers the
