@@ -240,6 +240,10 @@ try {
   // ---------- 21 Een server beheren: Olaf, 1440 then 390: never an example ----------
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await O.size(w, h);
+    if (w === 1440) {
+      await O.go('/beheer');
+      check(await O.until(present('#vAdmin.active #admSetup'), 10000), 'Beheer’s Overzicht shows Server inrichten', await O.ev(`return [location.pathname+location.search,document.querySelector('#vAdmin')?.className,document.querySelector('#admWrap')?.textContent.slice(0,300)]`));
+    }
     await book(O);
     await start(O, 'server');
     for (let i = 0; i < 5; i++) {

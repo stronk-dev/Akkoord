@@ -301,7 +301,7 @@ async function show(i: number, d: 1 | -1 = 1) {
       if (s.wayfinder) await wayfind(s.wayfinder);
       if (!active()) return;
       await go(routeOf(s));
-      const els = await anchorOf(s, 2500);
+      const els = await anchorOf(s, s.wait ?? 2500);
       if (!active()) return;
       if (!els.length) { r.present[j] = false; continue } // gone since the plan: skip and recount
       r.i = j; r.tried = false; r.ring = 0;
@@ -383,7 +383,7 @@ async function plan(r: Run) {
     if (!active()) return;
     if (s.skipIf?.()) { r.present[j] = false; continue }
     await go(routeOf(s));
-    r.present[j] = (await anchorOf(s, 2500)).length > 0;
+    r.present[j] = (await anchorOf(s, s.wait ?? 2500)).length > 0;
   }
 }
 
@@ -451,9 +451,9 @@ async function after(r: Run) {
     return;
   }
   const o = r.opener;
-  try { if (o?.id) sessionStorage.setItem(FOCUS, o.id) } catch { /* private mode */ }
+  // Kept for a reload in the next seconds only (initTour reads and drops it).
+  try { if (o?.id) sessionStorage.setItem(FOCUS, o.id + ' ' + Date.now()) } catch { /* private mode */ }
   await ends(r.ch);
-  try { sessionStorage.removeItem(FOCUS) } catch { /* private mode */ }
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   await frame();
   // The page may have been drawn anew: the same control, by id or as Begin hier.
@@ -475,7 +475,11 @@ export function initTour(route: Route) {
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   // Back from a reload that cleared the examples: focus where the chapter was opened.
   let refocus = '';
-  try { refocus = sessionStorage.getItem(FOCUS) ?? ''; sessionStorage.removeItem(FOCUS) } catch { /* private mode */ }
+  try {
+    const [id, at] = (sessionStorage.getItem(FOCUS) ?? '').split(' ');
+    sessionStorage.removeItem(FOCUS);
+    if (id && Date.now() - Number(at) < 10_000) refocus = id;
+  } catch { /* private mode */ }
   if (refocus) void (async () => { for (let i = 0; i < 40; i++) { const e = document.getElementById(refocus); if (e?.getClientRects().length) { e.focus({ preventScroll: true }); return } await wait(100) } })();
   on('me', () => {
     if (replay) replay.hidden = !eligible();
