@@ -2443,7 +2443,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
      hit areas overlapped) but not the id rules of controls that sit inside a 44 px target of their
      own (the faces in the top bar). */
   html body :is(button,a.btn,[role=button],[role=tab],summary,select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden])){min-height:44px}
-  html body :is(button,a.btn,[role=button],[role=tab]){min-width:44px}
+  html body :is(button,a.btn,[role=button],[role=tab],summary){min-width:44px}
   /* Components whose own rules outweigh the line above, and links that are a row's target (O22).
      The list holds id selectors, so it outweighs every class rule of a component. */
   html body :is(.litems .t,.litems button.key,.litems .slotTempo,.sRecs .sr-a .sm,#vReh .jlinks button,#vReh .jlinks .btn,

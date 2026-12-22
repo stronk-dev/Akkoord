@@ -138,8 +138,9 @@ for(const e of (view||document.body).querySelectorAll('ul,ol,tbody,[role=list],[
 // control, a child of it or its label: its own box, padding, a transparent
 // ::before/::after or a wrapping label all count, a neighbour on top does not
 // (the method of targets.mjs, with a few candidate squares instead of a full
-// scan). Past the screen edge counts as the control's. Scroll positions are
-// put back afterwards.
+// scan). Past the screen edge counts as the control's; a control behind an
+// open modal dialog is inert and not measured. Scroll positions are put back
+// afterwards.
 const TAP='a[href],button,input:not([type=hidden]),select,summary,[role=button],[role=tab],[role=switch],[role=checkbox],[role=menuitem],[role=option]';
 OUT.taps=0;OUT.tapSamples=[];
 {const scrolled=new Map();const keep=e=>{for(let a=e.parentElement;a;a=a.parentElement)if(!scrolled.has(a)&&(a.scrollTop||a.scrollLeft||a.scrollHeight>a.clientHeight||a.scrollWidth>a.clientWidth))scrolled.set(a,[a.scrollTop,a.scrollLeft])};
@@ -148,8 +149,9 @@ const square=(e,x0,y0)=>{for(let y=0;y<=44;y+=4)for(let x=0;x<=44;x+=4){const px
 const own=e=>{keep(e);e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();if(r.right<=0||r.left>=innerWidth||r.bottom<=0||r.top>=innerHeight)return true;
   const cx=r.left+r.width/2-22,cy=r.top+r.height/2-22;
   for(const [x,y] of [[cx,cy],[r.left,cy],[r.right-44,cy],[cx,r.top],[cx,r.bottom-44]])if(square(e,x,y))return true;return false};
+const modal=document.querySelector(':modal');
 for(const e of document.querySelectorAll(TAP)){if(!shown(e)||e.closest('dialog:not([open])'))continue;const r=e.getBoundingClientRect();if(r.width>=44&&r.height>=44)continue;if(r.width===0||r.height===0)continue;
-  if(getComputedStyle(e).pointerEvents==='none'||e.disabled)continue;
+  if(getComputedStyle(e).pointerEvents==='none'||e.disabled||(modal&&!modal.contains(e)))continue; // behind a modal dialog: inert
   if(e.tagName==='A'){const p=e.parentElement;if(p&&/^(P|LI|SPAN|DD|TD|SMALL|LABEL)$/.test(p.tagName)&&(p.textContent||'').trim().length>(e.textContent||'').trim().length+8)continue}
   if(/^(checkbox|radio)$/.test(e.type||'')){const l=e.closest('label');if(l){const q=l.getBoundingClientRect();if(q.width>=44&&q.height>=44)continue}}
   if(e.tagName==='INPUT'||e.tagName==='SELECT'){if(r.height>=44)continue}

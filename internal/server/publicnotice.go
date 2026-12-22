@@ -471,15 +471,15 @@ legend,.f>span:first-child{font-weight:700;margin-bottom:4px}
 .f{display:grid;gap:4px}
 input[type=text],input[type=email],textarea{font:inherit;width:100%;padding:10px;border:1px solid #9aa79f;border-radius:8px;background:#fff;color:var(--ink)}
 textarea{min-height:140px}
-.opt{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
-.opt input{margin:0;flex:none}
+.opt{display:flex;gap:10px;align-items:flex-start;min-height:32px}
+.opt input{margin-top:5px}
 .hint{font-size:14px;color:#4d5e59}
 .err{background:#ffe1d6;border-left:4px solid var(--orange);padding:10px 14px;border-radius:6px}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 button{font:inherit;font-weight:700;min-height:44px;padding:10px 22px;border-radius:30px;border:0;background:var(--orange);color:#151c19;cursor:pointer;justify-self:start}
 .code{font:700 clamp(26px,6vw,36px)/1.2 ui-monospace,monospace;letter-spacing:.08em;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 16px;display:inline-block;margin-bottom:14px}
-.foot{margin-top:30px;font-size:14px;display:flex;gap:4px 18px;flex-wrap:wrap}
-.foot a{display:inline-flex;align-items:center;min-height:44px}`
+.foot{margin-top:30px;font-size:14px;display:flex;gap:18px;flex-wrap:wrap}
+@media(max-width:700px){.opt{align-items:center;min-height:44px;cursor:pointer}.opt input{margin:0;flex:none}.foot{row-gap:4px}.foot a{display:inline-flex;align-items:center;min-height:44px}}`
 
 var noticeFormTmpl = template.Must(template.New("n").Parse(`<!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8">

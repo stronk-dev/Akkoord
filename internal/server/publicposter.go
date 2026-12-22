@@ -118,7 +118,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .fans svg{height:42px;width:42px}.fans h2{font-size:22px;margin-bottom:5px}
 .fanact{margin:14px 0 0}.fanbtn{background:var(--ink);color:var(--cream);border-color:var(--ink)}
 .foot{justify-content:space-between;padding-block:12px 34px;font-size:14px;gap:10px 20px}
-.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+.foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
 .brand{font-weight:750;display:flex;align-items:center;gap:8px;margin-right:auto}
 .brand img{width:34px;height:34px}
 @media(max-width:900px){.hero{grid-template-columns:1.7fr 1fr}.program{gap:0;grid-template-columns:minmax(0,1fr)}}

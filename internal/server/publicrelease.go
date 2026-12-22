@@ -529,7 +529,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 #listen input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
 #listen span{font-size:13px;font-variant-numeric:tabular-nums}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
-.foot a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+.foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
 @media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
 </style></head>
 <body><main class="wrap">
