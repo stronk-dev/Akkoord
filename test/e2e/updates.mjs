@@ -237,13 +237,13 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   await engine.ready;
   await engine.up('e2e-akkoord-1', { 'com.docker.compose.project': 'e2e', 'com.docker.compose.service': 'akkoord' }, repo + ':latest', ['-addr', addr, '-data', db]);
   check(await waitVersion(running, 20000), 'the running release serves in its container', await health());
-  // A backup folder (the USB disk) and the designated admin, manual approval.
+  // The USB disk for the backup folder; it is chosen once the offer is open.
   const usb = mkdtempSync(join(dirname(work), 'usb-'));
-  admin(['backup', 'folder', '-path', usb]);
   // A box that never had a management host: the offers above came from a
-  // fixture installation, which a helper may not take over.
+  // fixture installation, which a helper may not take over. Nobody is
+  // designated yet (the first part ended with designate 0); manual approval.
   execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, "DELETE FROM server_settings WHERE key LIKE 'installation_%'"]);
-  cli('designate', { account });
+  cli('designate', { account: 0 });
   cli('policy', { auto: false, hold: false, from, until, timezone: 'UTC' });
   const hlog = createWriteStream(join(tmp, 'helper.log'));
   const helper = spawn(bin, ['updater', '-docker', join(work, 'd.sock'), '-project', 'e2e', '-data', db, '-app-data', db,
@@ -257,9 +257,32 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   const text = async sel => p.ev(`return document.querySelector(${JSON.stringify(card(sel))})?.textContent||''`);
 
   await p.size(390, 844);
-  await p.go(route);
-  check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 15000), 'Beheer sees the helper next to the running release', await text(''));
-  if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
+  const q = sql => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, sql], { encoding: 'utf8' }).trim();
+  const opened = async () => {
+    await p.go(route);
+    check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 15000), 'Beheer sees the helper next to the running release', await text(''));
+    if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
+  };
+  // With two admins nobody claims the decision in Beheer: the card names
+  // the command on the server.
+  const other = Number(q('INSERT INTO accounts(admin_at) VALUES (unixepoch()) RETURNING id'));
+  await opened();
+  const two = await p.ev(`return {claim:!!document.querySelector('${card('[data-update=claim]')}'),cli:document.querySelector('${card('[data-claim=cli]')}')?.textContent||'',form:!!document.querySelector('${card('form[data-request]')}')}`);
+  check(!two.claim && !two.form && two.cli.includes('admin update designate'), 'with two admins the card names the server command, no button', two);
+  admin(['revoke', '-account', String(other)]);
+  // The only admin designates themselves, after confirming it is them.
+  check((await p.ev(`return (await fetch('/api/account/password',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({username:'robin',password:'robin haar wachtwoord'})})).status`)) === 200, 'setup: Robin has a password');
+  q(`UPDATE sessions SET auth_at=auth_at-86400 WHERE account_id=${account}`);
+  await opened();
+  check(await p.until(`return !!document.querySelector('${card('[data-update=claim]')}')`), 'the only admin is offered to decide about updates', await text('[data-helper]'));
+  if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-claim-390.png`);
+  await p.click(card('[data-update=claim]'));
+  check(await p.until(`return document.getElementById('reauthDlg')?.open`), 'deciding asks the admin to confirm it is them');
+  await p.type('#reauthDlg [name=pw]', 'robin haar wachtwoord');
+  await p.click('#reauthDlg .pri');
+  check(await p.until(`return !!document.querySelector('${card('form[data-request] [name=version]')}')`, 15000) && (await api()).designated,
+    'after confirming, the admin is designated and can ask for a version', await text(''));
+  check(q(`SELECT count(*) FROM admin_log WHERE action='update_claim' AND actor=${account}`) === '1', 'the audit log records who took the decision');
   check((await text('[data-helper]')).includes(running) && await p.ev(`return !!document.querySelector('${card('form[data-request] [name=version]')}')`),
     'the designated admin can ask for a version; the helper names the running one', await text('[data-helper]'));
   const ask = async v => {
@@ -279,6 +302,18 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
       approve:!!document.querySelector('${card('[data-update=approve]')}'), dev:!!document.querySelector('${card('.upDev')}')}`);
   check(offered.text === 'Testopstelling: zet na het bijwerken de back-upmap opnieuw aan.' && offered.markers === 'action' && offered.approve,
     'the offer shows the Dutch admin note with Actie nodig before the admin approves', offered);
+  // No backup yet: the card asks to check it. The folder is chosen on the
+  // server while the offer stays open; once a backup is in the folder the
+  // hint goes away by itself, and after a reload too.
+  check(await p.ev(`return !!document.querySelector('${card('[data-backup-status]')}')`), 'without a backup the offer asks to check the backup first');
+  admin(['backup', 'folder', '-path', usb]);
+  const made = async () => { for (const end = Date.now() + 60000; Date.now() < end; await sleep(500)) if (Number(q("SELECT count(*) FROM db_backups WHERE machine_id='folder'")) > 0) return true; return false };
+  check(await made(), 'the server makes a backup in the new folder');
+  check(await p.until(`return !!document.querySelector('#admUpdates details[open]')&&!document.querySelector('${card('[data-backup-status]')}')`, 20000),
+    'with a backup in the folder the open offer no longer asks to check the backup', await text(''));
+  await opened();
+  check(await p.until(`return !!document.querySelector('${card('[data-update=approve]')}')&&!document.querySelector('${card('[data-backup-status]')}')&&document.getElementById('admBackup')?.dataset.configured==='true'`),
+    'after a reload neither the offer nor the backup card says the backup is missing', await text(''));
   for (const w of [390, 1440]) {
     await p.size(w, w === 390 ? 844 : 920);
     const fit = await p.until(`const box=document.getElementById('admUpdates');if(innerWidth!==${w}||!box)return;box.scrollIntoView({block:'start',behavior:'instant'});
