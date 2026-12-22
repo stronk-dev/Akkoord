@@ -14,6 +14,7 @@ What bands see in the app is not listed here.
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
   surface as each role, including a signed-out join-ticket holder and a real waiting member.
+- Machine load checks count every veto: a machine short of memory or with a CUDA device no longer starts CPU derivations while its CPU is busy. The machine status carries `vetoes` (every reason that applies) beside `reason` (the first); older readers ignore it.
 - Batch 58 migrations are 0207 `backup_folder` and 0208 `backup_recovery`.
 - Batch 57 migrations are 0201 `availability_via`, 0202 `answer_links`, 0203 `date_ask_default`,
   0204 `brief_person`, 0205 `crew_guests` and 0206 `personal_invites`.
