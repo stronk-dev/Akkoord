@@ -34,7 +34,8 @@ func TestReadinessForOneAppointment(t *testing.T) {
 	if r := ready(a, ""); r == nil || r.Event.ID != near.ID {
 		t.Fatalf("the next gig: %+v", r)
 	}
-	if r := ready(a, fmt.Sprintf("?event=%d", later.ID)); r == nil || r.Event.ID != later.ID || r.Avail.Open != 1 {
+	// A band's only lid counts as covered (E95), so her one answer is Kan, not open.
+	if r := ready(a, fmt.Sprintf("?event=%d", later.ID)); r == nil || r.Event.ID != later.ID || r.Avail.Open+r.Avail.Kan != 1 {
 		t.Fatalf("the later gig's own readiness: %+v", r)
 	}
 	if r := ready(a, fmt.Sprintf("?event=%d", theirs.ID)); r != nil {
