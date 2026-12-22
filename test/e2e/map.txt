@@ -464,7 +464,7 @@ web/src/app/brief.ts            brief gig availability bezetting
 internal/server/brief.go        brief
 internal/store/brief.go         brief
 internal/server/briefperson.go  brief reach
-internal/db/migrations/0201_brief_person.sql brief reach
+internal/db/migrations/0204_brief_person.sql brief reach
 test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief
 web/src/song/lessongrips.ts     lesbrief
@@ -1161,7 +1161,7 @@ internal/server/overzicht.go     crew
 internal/db/migrations/0188_move_crew.sql crew availability
 test/e2e/crew.mjs                SELF
 internal/server/crewlink.go      crew gig brief
-internal/db/migrations/0202_crew_guests.sql crew gig
+internal/db/migrations/0205_crew_guests.sql crew gig
 test/e2e/crewbuiten.mjs          crew
 web/src/app/ik.ts                crew notify
 web/src/app/planner.ts           crew notify
@@ -2098,5 +2098,5 @@ internal/server/askanswer_test.go    NONE
 internal/store/answerlinks.go        buiten notify mail
 internal/store/answerlinks_test.go   NONE
 # ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
-internal/db/migrations/0201_personal_invites.sql tiers bands invaller reach
+internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
 internal/store/personal.go tiers bands invaller notify reach
