@@ -2611,7 +2611,10 @@ The first part (E1) as built. Each change says for whom it is.
   the dark theme, each pen colour is drawn in a counterpart that reads at 4.5:1 or
   more on the dark page (in the light's own hues on Amber and Rood), and the
   highlighter lightens the line instead of darkening it; the pen bar and palette
-  show the same counterparts while Podium is up. Only the drawing changes: a
+  show the same counterparts while Podium is up. The pen bar, its Lagen panel and
+  the palette take the stage's black there too, with text and icons in the light's
+  hue (white, amber or red) at 4.5:1 and the active tool filled in that hue, so
+  writing a cue at night puts no light panel in the singer's eyes. Only the drawing changes: a
   stroke keeps the colour it was saved with, so print, the paper preview and
   light pages show it as drawn. Derived from the light, so nothing to keep up.
 - **Input.** Pointer Events. In Tekenen a finger, the pen and the mouse all draw
