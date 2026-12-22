@@ -54,6 +54,8 @@ try {
   const rustig = await call(A, 'POST', '/api/songs/tags', { tag: 'rustig', add: ids.filter((_, i) => fx[i].tags.includes('rustig')) });
   check(rustig.status === 204, 'setup: rustig on 60 songs in one call', rustig);
   const list = (await call(A, 'GET', '/api/songs?all=1')).j ?? [];
+  const serverVloer = async p => ((await call(p, 'GET', '/api/songs?all=1')).j ?? []).filter(s => s.tags?.includes('vloervuller')).map(s => s.title);
+  check((await serverVloer(A)).length === nVloer, `setup: the server has ${nVloer} vloervuller songs`, (await serverVloer(A)).length);
   check(list.length === N && list.every(s => s.rev === revs[s.id]), 'labels make no revision');
   const s128 = list.find(s => s.title === fx[4].title);
   check(s128?.tempo === fx[4].tempo && s128?.duration === fx[4].duration && same(s128?.tags ?? [], fx[4].tags),
@@ -123,6 +125,7 @@ try {
   await A.type('#sFind', '');
 
   // A label from the row menu: typed once, saved for the band, no revision.
+  { const now = await serverVloer(A); check(now.length === nVloer, 'before the labels dialog: every vloervuller song', { n: now.length, missing: titles(x => x.tags.includes('vloervuller')).filter(t => !now.includes(t)) }) }
   const first = ids[1];
   await A.until(`return !!document.querySelector('[data-song-menu="${first}"]')`);
   await A.click(`[data-song-menu="${first}"]`);
@@ -157,6 +160,7 @@ try {
   await shot(B, 'panel-1440');
 
   // Labels beheren: a new label for many songs at once, then renamed.
+  { const now = await serverVloer(B); check(now.length === nVloer, 'still every vloervuller song on the server', { n: now.length, missing: titles(x => x.tags.includes('vloervuller')).filter(t => !now.includes(t)) }) }
   await B.click('#sfPanel [data-fa=manage]');
   check(await B.until(`return !!document.querySelector('#tagMgr #tagMgrNew')`), 'Labels beheren opens');
   check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'').includes('${nVloer} liedjes')`), 'each label with its count', await B.ev(`return document.getElementById('tagMgr')?.innerText.slice(0,300)`));

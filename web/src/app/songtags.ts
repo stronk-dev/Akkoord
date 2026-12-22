@@ -17,13 +17,13 @@ interface Ctx { songs: () => TagSong[]; changed: () => void }
 
 const STYLE = `
 #tagDlg,#tagMgr{width:min(560px,100vw - 24px)}
-.tgBody{display:grid;gap:12px}
+.tgBody{display:grid;gap:12px;padding:4px 18px 18px}
 .tgBody .tgLead{margin:0;color:var(--mut);font-size:13px;line-height:1.45}
 .tgChips{display:flex;flex-wrap:wrap;gap:6px}
 .tgChips button{min-height:36px;padding:0 12px;border-radius:999px;font-size:13.5px;gap:4px}
 .tgChips button[aria-pressed=true]{background:color-mix(in srgb,var(--sup) 16%,var(--bg));border-color:var(--sup)}
 .tgChips button .small{color:var(--mut)}
-.tgForm{display:flex;gap:8px}.tgForm input{flex:1;min-width:0}
+:is(#tagDlg,#tagMgr) .tgForm{display:flex;gap:8px;padding:0}.tgForm input{flex:1;min-width:0}
 .tgStatus{margin:0;font-size:12.5px;color:var(--mut);min-height:1.2em}
 .tgList{list-style:none;margin:0;padding:0;display:grid;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:min(52vh,420px);overflow:auto}
 .tgList li+li{border-top:1px solid var(--line)}
