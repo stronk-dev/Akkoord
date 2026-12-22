@@ -8,6 +8,10 @@
 //     list, and the privacy page names the number.
 //   - Anna deletes Sanne with the typed word: Sanne is signed out, her song
 //     keeps her name, her own band turns read-only and the Logboek says why.
+//   - Stil geworden (DESIGN §10.2f): Sanne showed no sign of life in Wolven for
+//     six weeks; Piet answered a date by mail. Anna gets one quiet notice about
+//     Sanne (no push, never to Sanne), it opens Sanne's card with Vraag hoe het
+//     gaat, Invaller maken and Einddatum geven, and leaves once Sanne answers.
 // Phone (390) and desktop (1440) layouts of the list and the dialog.
 // usage: node test/e2e/inactive.mjs <baseURL> <invite> <direct1> <direct2> <akkoord binary> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -59,6 +63,73 @@ try {
     check(await fits(A, w), `${w}: the list fits`);
     await shot(A, `list-${w}`);
   }
+
+  // ---- Stil geworden (DESIGN §10.2f): six weeks without a sign of life in Wolven ----
+  // Sanne has not answered or opened anything in Wolven for three years. Piet neither opened it, but answered
+  // a date by the link in a mail today: that counts. Anna (lid, using the band) gets one quiet notice.
+  const wolven = sql(`SELECT workspace_id FROM members WHERE id=${anna.id}`);
+  sql(`UPDATE members SET opened_at=${old}, created_at=${old} WHERE workspace_id=${wolven} AND id IN (${sanne.id},${piet.id});
+    INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (${wolven}, ${piet.id}, date('now','+9 days'), 'avond', 'kan', unixepoch(), unixepoch())`);
+  const quiet = async p => ((await call(p, 'GET', '/api/notices')).j || []).filter(n => n.kind === 'stil');
+  check(await A.until(`const r=await fetch('/api/notices');return (await r.json()).some(n=>n.kind==='stil')`, 75000), 'the sweep tells Anna within a minute');
+  let qn = await quiet(A);
+  const since = new Date(old * 1000);
+  const sinceDay = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+  check(qn.length === 1 && qn[0].subject === 'Sanne' && qn[0].subject_id === sanne.id && qn[0].day === sinceDay && !qn[0].alert,
+    'one notice, about Sanne only (Piet answered by mail), with the day, never pushed or mailed', qn);
+  check(sql(`SELECT count(*) FROM notices WHERE kind='stil' AND member_id IN (${sanne.id},${piet.id})`) === '0', 'never to the quiet member, nor to a lid who did not use the band');
+  await sleep(1500);
+  check((await quiet(A)).length === 1 && sql(`SELECT count(*) FROM notices WHERE kind='stil'`) === '1', 'once per quiet spell');
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/liedjes');
+    await A.until(`return !!document.getElementById('noticeBtn')`);
+    await A.ev(`document.getElementById('noticeBtn').click()`);
+    const item = `[...document.querySelectorAll('.ntl li button')].find(b=>b.textContent.includes('Sanne is stil geworden'))`;
+    check(await A.until(`return !!${item}`, 10000), `${w}: the bell says "Sanne is stil geworden"`);
+    check(await A.ev(`const t=${item}.textContent;return t.includes('niets beantwoord of geopend sinds')&&t.includes('Vraag hoe het gaat')&&!/\\d+ (leden|stil)/.test(t)`), `${w}: since when, ask how it goes, no count`);
+    await shot(A, `stil-bell-${w}`);
+    await A.ev(`${item}.click()`);
+    check(await A.until(`return location.pathname.endsWith('/band/leden')&&!!document.querySelector('#inspB [data-card="${sanne.id}"] [data-quiet]')`, 10000), `${w}: the notice opens Sanne's card with Stil geworden`);
+    check(await A.ev(`const b=document.querySelector('#inspB [data-quiet]');return b.textContent.includes('Alleen de leden zien dit')&&!!b.querySelector('[data-quiet-ask]')&&b.querySelector('[data-quiet-lower]')?.textContent.includes('Invaller maken')&&!!b.querySelector('[data-quiet-until]')`), `${w}: ask, Invaller maken, Einddatum geven`);
+    check(await A.ev(`return document.activeElement?.matches('[data-quiet-ask]')`), `${w}: Vraag hoe het gaat has the focus`);
+    check(await A.ev(`const r=document.querySelector('#inspB [data-quiet]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1`) && await fits(A, w), `${w}: the box fits`);
+    check(await A.ev(`return !location.search.includes('stil')&&!document.querySelector('#bLeden .members')?.textContent.includes('stil')`), `${w}: the list has no mark or count`);
+    await shot(A, `stil-card-${w}`);
+    await A.ev(`document.getElementById('inspX')?.click()`);
+  }
+  // The same card opened from the list: no box.
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('#bLeden .members [data-person="${sanne.id}"]')`);
+  await A.ev(`document.querySelector('#bLeden .members [data-person="${sanne.id}"]').click()`);
+  check(await A.until(`return !!document.querySelector('#inspB [data-card="${sanne.id}"]')`) && await A.ev(`return !document.querySelector('#inspB [data-quiet]')`), 'the card opened from Leden has no Stil geworden box');
+  await A.ev(`document.getElementById('inspX')?.click()`);
+  // Lower the tier, then an end date, from the box.
+  const fromBell = async () => {
+    await A.go('/liedjes'); await A.until(`return !!document.getElementById('noticeBtn')`);
+    await A.ev(`document.getElementById('noticeBtn').click()`);
+    const item = `[...document.querySelectorAll('.ntl li button')].find(b=>b.textContent.includes('Sanne is stil geworden'))`;
+    await A.until(`return !!${item}`, 10000);
+    await A.ev(`${item}.click()`);
+    return A.until(`return !!document.querySelector('#inspB [data-quiet]')`, 10000);
+  };
+  check(await fromBell(), 'back to the card from the bell');
+  await A.ev(`document.querySelector('#inspB [data-quiet-lower]').click()`);
+  check(await A.until(`return document.querySelector('#inspB [data-tier-seg] .on')?.dataset.tier==='invaller'`, 8000) && sql(`SELECT tier FROM members WHERE id=${sanne.id}`) === 'invaller', 'Invaller maken: Sanne is invaller');
+  check(await A.ev(`return document.querySelector('#inspB [data-quiet-lower]')?.textContent.includes('Aanhang maken')`), 'the box stays, now offering Aanhang maken');
+  await A.ev(`document.querySelector('#inspB [data-quiet-until]').click()`);
+  check(await A.until(`return !!document.querySelector('#inspB [data-until-form] #untilDate')`, 8000), 'Einddatum geven opens the last-day form');
+  await shot(A, 'stil-until-390');
+  await A.ev(`document.querySelector('[data-until-cancel]').click()`);
+  check((await quiet(A)).length === 1, 'an invaller still counts: the notice stays');
+  // Vraag hoe het gaat: a Bericht with Sanne.
+  await A.ev(`document.querySelector('#inspB [data-quiet-ask]').click()`);
+  check(await A.until(`return /^\\/overleg\\/\\d+/.test(location.pathname)&&!!document.querySelector('#vTalk .tkdirect, #vTalk .cvf textarea')`, 10000), 'Vraag hoe het gaat opens a Bericht with Sanne', await A.ev('return location.pathname'));
+  // Sanne answers a date by the link in a mail: she is back, the notice leaves the bell by itself.
+  sql(`INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (${wolven}, ${sanne.id}, date('now','+9 days'), 'avond', 'kan', unixepoch(), unixepoch())`);
+  check((await quiet(A)).length === 0, 'Sanne answered: the notice is gone');
+  sql(`DELETE FROM availability WHERE member_id=${sanne.id}`);
+  sql(`UPDATE members SET tier='lid' WHERE id=${sanne.id}`);
 
   // ---- the threshold is a setting, and the privacy text follows it ----
   await A.size(1440, 900);

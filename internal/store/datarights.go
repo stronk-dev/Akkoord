@@ -156,7 +156,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
-		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at,
+		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at, m.opened_at AS last_opened,
 		m.minor AS marked_under_16
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
 	// What I made is found by my account, not by my band members: it

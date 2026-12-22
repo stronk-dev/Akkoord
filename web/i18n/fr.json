@@ -12836,5 +12836,16 @@
   "personal.refusedBy": "{name} a refusé.",
   "personal.joinPage": "Invitation personnelle pour {name} : tu entres tout de suite.",
   "personal.trialSees": "Avec ce lien, le remplaçant entre tout de suite et voit aussi vos paroles, setlists, agenda et enregistrements du groupe. Vous pouvez encore refuser pendant 24 heures ; cet accès reste jusqu’à ce que vous le changiez dans Groupe → Membres.",
-  "personal.trialCare": "Le lien est seulement pour {name} : il fonctionne une fois, pendant 7 jours. Partage-le en privé."
+  "personal.trialCare": "Le lien est seulement pour {name} : il fonctionne une fois, pendant 7 jours. Partage-le en privé.",
+  "drift.notice": "{name} ne donne plus de nouvelles",
+  "drift.since": "rien répondu ni ouvert depuis le {day}",
+  "drift.ask": "Demande comment ça va.",
+  "drift.head": "Plus de nouvelles",
+  "drift.body": "{name} n’a rien répondu ni ouvert dans ce groupe depuis le {day}. Peut-être occupé, peut-être perdu de vue : demande comment ça va.",
+  "drift.private": "Seuls les membres voient ceci, une seule fois. {name} n’en voit rien, et rien ne change de soi-même.",
+  "drift.askBtn": "Demander comment ça va",
+  "drift.until": "Fixer une date de fin",
+  "drift.pending": "Demandé : remplaçant dès qu’un deuxième membre approuve. Tu pourras ensuite fixer une date de fin.",
+  "drift.toInvaller": "Passer en remplaçant",
+  "drift.toAanhang": "Passer en entourage"
 }

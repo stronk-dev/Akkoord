@@ -22,7 +22,7 @@ import (
 type Notice struct {
 	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen | stil
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -47,6 +47,7 @@ type Notice struct {
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
+	SubjectID  int64    `json:"subject_id,omitempty"` // stil (drift.go): the quiet member, whose card the notice opens
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
@@ -384,6 +385,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "invaller" && !s.currentInvallerNotice(ctx, m, tier, &n) {
 			continue
+		}
+		if n.Kind == "stil" && !s.currentQuietNotice(ctx, m, tier, &n) {
+			continue // a bandmate quiet for six weeks, while still true (drift.go)
 		}
 		if n.Kind == "invullen" && (!Full(tier) || !s.currentFillNotice(ctx, m, &n)) {
 			continue // an answer a bandmate filled in for you (availabilityfor.go)

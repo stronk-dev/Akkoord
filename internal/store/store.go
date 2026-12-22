@@ -191,11 +191,12 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	if err != nil {
 		return m, false, err
 	}
-	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m JOIN workspaces w ON w.id = m.workspace_id
+	var opened int64 // the member's band opened (drift.go), stamped at most daily
+	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier, coalesce(m.opened_at, 0) FROM members m JOIN workspaces w ON w.id = m.workspace_id
 		JOIN band_cells bc ON bc.workspace_id = w.id AND bc.cell_id = 'local'
 		WHERE m.account_id = ? AND m.removed_at IS NULL`
 	if slug != "" {
-		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
+		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &opened)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Still say whether the session itself is alive.
 			var any bool
@@ -207,7 +208,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 		}
 	} else {
 		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
-			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
+			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &opened)
 		if errors.Is(err, sql.ErrNoRows) {
 			return s.bandless(ctx, m)
 		}
@@ -225,6 +226,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 			return m, false, err
 		}
 	}
+	s.touchOpened(ctx, m.ID, opened)
 	if !lastWS.Valid || lastWS.Int64 != m.Workspace.ID {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET last_ws = ? WHERE token_hash = ?`, m.Workspace.ID, h)
 	}

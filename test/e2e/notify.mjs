@@ -4,7 +4,8 @@
 // subscription (pushManager is stubbed: headless has no push service). Joris
 // mentions him: the open tab shows a local notification (Notification and
 // showNotification are spied), not for the page he is looking at, and not for
-// a kind he switched off. Ik → Instellingen → Apparaten lists the device. The admin switches
+// a kind he switched off. A Stil geworden notice (a bandmate quiet for six
+// weeks) stays in the bell and never notifies. Ik → Instellingen → Apparaten lists the device. The admin switches
 // push off with the CLI: the setting says "Uitgezet door de beheerder", the
 // subscription is gone, local notifications still come.
 // usage: node test/e2e/notify.mjs <baseURL> <newWolven> <directWolven> <bin> <db>   (see runner.mjs)
@@ -295,6 +296,19 @@ try {
   const another = (await call(J, 'POST', '/api/convs', { kind: 'add', title: 'Vuurvlieg' })).j;
   const muted = await call(J, 'POST', '/api/reminders', { conv: another.id });
   check(muted.status === 200 && (await reminders()).length === 0, 'per-band opt-out silences even device-enabled reminders');
+  // Stil geworden (DESIGN §10.2f): Joris shows no sign of life in the band for two months. Lars has one quiet
+  // notice in his bell, and it never becomes a notification: not in the open tab, never pushed.
+  await L.go('/liedjes');
+  await L.ev(`window.__notes.length=0`);
+  const joris = (await call(J, 'GET', '/api/me')).j.id;
+  await J.go('/privacy'); // a page without script: Joris's device stays quiet from here
+  const longAgo = Math.floor(Date.now() / 1000) - 60 * 86400;
+  sql(`UPDATE members SET opened_at=${longAgo}, created_at=${longAgo} WHERE id=${joris}; UPDATE messages SET created_at=${longAgo}000 WHERE author_id=${joris};
+    UPDATE availability SET confirmed_at=${longAgo} WHERE member_id=${joris}; UPDATE weekly_answers SET updated_at=${longAgo} WHERE member_id=${joris}`);
+  const stil = await L.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='stil');return n||false`, 75000);
+  check(stil && stil.subject === 'Joris' && !stil.alert, 'Joris went quiet: the notice is in Lars\'s bell, without an alert to push or mail', stil);
+  await sleep(2000);
+  check(!(await notes(L)).length, 'and no notification on the open tab', await notes(L));
   void lars;
   finish();
 } catch (e) { finish(e) }

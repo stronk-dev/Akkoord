@@ -54,7 +54,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; subject_id?: number; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -923,6 +923,8 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     return n.what === 'self' ? `<b>${uiText('uiOverleg.jeSpeeltMeeAlsInvaller')} ${d}</b>${uiText('uiOverleg.daarnaBenJe')} ${next}.`
       : `<b>${esc(n.subject)} ${uiText('socialMsg.standin', {day:d})}</b>, ${uiText('socialMsg.next', {role:next})}${uiText('uiOverleg.verlengenKanOnderLeden')}`;
   },
+  // Stil geworden (store/drift.go): to the other lids only; who and since when, never a count.
+  stil: n => `<b>${esc(uiText('drift.notice', { name: n.subject ?? '' }))}</b>${n.day ? `: ${esc(uiText('drift.since', { day: new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }))}.` : '.'} ${esc(uiText('drift.ask'))}`,
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
   roles: n => `<b>${esc(n.by || uiText('uiOverleg.eenBandlid2'))}</b> ${uiText('uiOverleg.heeftJeRollenAangepastBekijk')}`,
   // An answer a bandmate filled in for you (E12, store/availabilityfor.go): who, what, which day part.
@@ -1016,7 +1018,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
+const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users', stil: 'user' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

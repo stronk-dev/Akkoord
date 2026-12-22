@@ -12767,5 +12767,16 @@
   "personal.refusedBy": "{name} weigerde toch.",
   "personal.joinPage": "Persoonlijke uitnodiging voor {name}: je bent meteen binnen.",
   "personal.trialSees": "Met deze link is de invaller meteen binnen en ziet ook jullie songteksten, setlijsten, agenda en bandopnames. Jullie kunnen 24 uur lang toch weigeren; die toegang blijft tot jullie die wijzigen bij Band → Leden.",
-  "personal.trialCare": "De link is alleen voor {name}: hij werkt één keer, 7 dagen lang. Deel hem privé."
+  "personal.trialCare": "De link is alleen voor {name}: hij werkt één keer, 7 dagen lang. Deel hem privé.",
+  "drift.notice": "{name} is stil geworden",
+  "drift.since": "niets beantwoord of geopend sinds {day}",
+  "drift.ask": "Vraag hoe het gaat.",
+  "drift.head": "Stil geworden",
+  "drift.body": "{name} heeft sinds {day} in deze band niets beantwoord of geopend. Misschien druk, misschien uit beeld: vraag hoe het gaat.",
+  "drift.private": "Alleen de leden zien dit, één keer. {name} krijgt er niets van te zien en er verandert niets vanzelf.",
+  "drift.askBtn": "Vraag hoe het gaat",
+  "drift.until": "Einddatum geven",
+  "drift.pending": "Gevraagd: invaller zodra een tweede lid het goedkeurt. Daarna kun je een einddatum geven.",
+  "drift.toInvaller": "Invaller maken",
+  "drift.toAanhang": "Aanhang maken"
 }

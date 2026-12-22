@@ -2101,3 +2101,8 @@ internal/store/answerlinks_test.go   NONE
 # ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
 internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
 internal/store/personal.go tiers bands invaller notify reach
+# ---- Stil geworden: a bandmate quiet for six weeks (DESIGN §10.2f, E72) ----
+internal/db/migrations/0207_drift.sql inactive notify reach
+internal/store/drift.go inactive notify reach
+internal/store/drift_test.go NONE
+internal/server/drift_test.go NONE

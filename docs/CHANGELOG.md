@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Stil geworden (DESIGN §10.2f): a lid or invaller with no sign of life in their band for six weeks
+  gives the band's other active lids one quiet bell notice (kind `stil`; never pushed or mailed, never to
+  the member), once per quiet spell, from the minute sweep. Migration 0207 (provisional) adds
+  `members.opened_at` (stamped at most daily when a session resolves the member, backfilled from the
+  account's newest device visit) and `members.drift_noticed_at`. The data export lists `last_opened`
+  per membership; the privacy template names it.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

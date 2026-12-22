@@ -12767,5 +12767,16 @@
   "personal.refusedBy": "{name} refused.",
   "personal.joinPage": "A personal invite for {name}: you are in at once.",
   "personal.trialSees": "With this link the stand-in is in at once and also sees your lyrics, setlists, calendar and band recordings. You can still refuse for 24 hours; the access stays until you change it under Band → Members.",
-  "personal.trialCare": "The link is only for {name}: it works once, for 7 days. Share it privately."
+  "personal.trialCare": "The link is only for {name}: it works once, for 7 days. Share it privately.",
+  "drift.notice": "{name} has gone quiet",
+  "drift.since": "nothing answered or opened since {day}",
+  "drift.ask": "Ask how it's going.",
+  "drift.head": "Gone quiet",
+  "drift.body": "{name} has not answered or opened anything in this band since {day}. Busy, perhaps, or out of the picture: ask how it's going.",
+  "drift.private": "Only the members see this, once. {name} sees none of it, and nothing changes by itself.",
+  "drift.askBtn": "Ask how it's going",
+  "drift.until": "Set an end date",
+  "drift.pending": "Asked: stand-in once a second member approves. Then you can set an end date.",
+  "drift.toInvaller": "Make stand-in",
+  "drift.toAanhang": "Make entourage"
 }

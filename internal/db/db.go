@@ -445,6 +445,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_drift.sql") {
+		// Stil geworden: a bandmate quiet for six weeks, in the other lids' bell (store/drift.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'roles', 'invullen')`, `'roles', 'invullen', 'stil')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},
