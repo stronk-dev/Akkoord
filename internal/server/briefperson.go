@@ -26,6 +26,7 @@ import (
 type briefSong struct {
 	Item SetItem
 	Doc  store.SongDoc
+	Join bool // runs on from the song before it in the brief: one medley slot (E88)
 }
 
 // briefSet: the songs of a setlist in order, each in the version the set
@@ -39,7 +40,8 @@ func (s *server) briefSet(r *http.Request, ws, setlist int64) []briefSong {
 	var body setBody
 	json.Unmarshal(sl.Body, &body)
 	var out []briefSong
-	for _, it := range body.Items {
+	prev := -2 // the item index of the last song kept
+	for i, it := range body.Items {
 		if it.Song == 0 {
 			continue
 		}
@@ -47,12 +49,14 @@ func (s *server) briefSet(r *http.Request, ws, setlist int64) []briefSong {
 		if err != nil || d.VersionOf != 0 {
 			continue
 		}
+		join := it.Join && prev == i-1
+		prev = i
 		if it.Version != 0 {
 			if x, err := s.st.Song(ctx, ws, it.Version); err == nil && x.VersionOf == it.Song {
 				d = x
 			}
 		}
-		out = append(out, briefSong{it, d})
+		out = append(out, briefSong{it, d, join})
 	}
 	return out
 }
@@ -176,7 +180,9 @@ type personalView struct {
 type personalSong struct {
 	Song int64
 	lessonSongView
-	Ref string // "play", "wait" or ""
+	Ref    string // "play", "wait" or ""
+	Join   bool   // runs on from the song before it: the same medley slot (E88)
+	Medley string // the medley's name, on its first song
 }
 
 func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
@@ -223,7 +229,7 @@ func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Eve
 	for _, x := range set {
 		sv := s.lessonSong(x.Doc, x.Item, scat)
 		sv.Grips, sv.Moved = nil, false
-		ps := personalSong{Song: x.Item.Song, lessonSongView: sv}
+		ps := personalSong{Song: x.Item.Song, lessonSongView: sv, Join: x.Join, Medley: x.Item.Medley}
 		if ref, ok := refs[x.Item.Song]; ok {
 			var rec store.Recording
 			var c recChapter
@@ -347,6 +353,19 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 	}
 	if len(v.Songs) > 0 {
 		sb.WriteString(`<h2>Setlijst</h2><ol class="over">`)
+		// One numbered slot per song or medley (E88): a medley's songs follow
+		// one another in its line, each with its own key and tempo.
+		slot := make([]int, len(v.Songs)) // the slot number of each song
+		size := map[int]int{}             // songs per slot
+		n := 0
+		for i, x := range v.Songs {
+			if !x.Join || i == 0 {
+				n++
+			}
+			slot[i] = n
+			size[n]++
+		}
+		pos := map[int]int{}
 		for i, x := range v.Songs {
 			var meta []string
 			if x.Key != "" {
@@ -355,15 +374,35 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			if x.Tempo > 0 {
 				meta = append(meta, strconv.Itoa(x.Tempo)+" bpm")
 			}
-			sb.WriteString(`<li><a href="#s` + strconv.Itoa(i+1) + `">` + e(x.Title) + `</a>`)
+			medley := size[slot[i]] > 1
+			first := i == 0 || slot[i-1] != slot[i]
+			if first {
+				sb.WriteString(`<li>`)
+				if medley {
+					label := "Medley"
+					if x.Medley != "" {
+						label += " · " + e(x.Medley)
+					}
+					sb.WriteString(`<b class="medley">` + label + `:</b> `)
+				}
+			} else {
+				sb.WriteString(` → `)
+			}
+			sb.WriteString(`<a href="#s` + strconv.Itoa(i+1) + `">` + e(x.Title) + `</a>`)
 			if len(meta) > 0 {
 				sb.WriteString(` <span>· ` + strings.Join(meta, " · ") + `</span>`)
 			}
-			sb.WriteString(`</li>`)
+			if i == len(v.Songs)-1 || slot[i+1] != slot[i] {
+				sb.WriteString(`</li>`)
+			}
 		}
 		sb.WriteString(`</ol><p class="meta">Per nummer de akkoorden en de opbouw; waar de tekst staat, staan klanken (geen songtekst).</p>`)
 		for i, x := range v.Songs {
-			sb.WriteString(`<section class="song" id="s` + strconv.Itoa(i+1) + `"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
+			pos[slot[i]]++
+			sb.WriteString(`<section class="song" id="s` + strconv.Itoa(i+1) + `"><h3>` + strconv.Itoa(slot[i]) + `. ` + e(x.Title) + `</h3>`)
+			if size[slot[i]] > 1 {
+				sb.WriteString(`<p class="meta medley">Medley, ` + strconv.Itoa(pos[slot[i]]) + ` van ` + strconv.Itoa(size[slot[i]]) + `: zonder stop door</p>`)
+			}
 			var meta []string
 			if x.Artist != "" {
 				meta = append(meta, e(x.Artist))

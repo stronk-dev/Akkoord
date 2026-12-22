@@ -120,7 +120,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-  `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
+  `lid-print`, `leider-setbinder`, `leider-print-stil-lid`, `leider-set-flow`, `leider-welke-set`, `cover-medley`, `inv-chart`,
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
@@ -812,7 +812,8 @@ band-wide default grips; song status funnel; keep the current visual style.
 Grip            one way to play a chord (frets, fingers, base fret)
 Grepenset       chord symbol -> Grip   (optionally per section)
 Song            text (metadata + [Sections] with chords) + arrangement + its grepenset
-Setlist         ordered songs, each with per-gig transpose/capo/notes
+Setlist         ordered songs, each with per-gig transpose/capo/notes;
+                consecutive songs may form a medley: one slot
 Band            members, defaults, everything above
 ```
 A chord in a song is **resolved to a grip** in this order:
@@ -1375,6 +1376,7 @@ and also browsable on its own.
   *Weghalen*, with one line on the gig scope. The title still opens the song.
   The handle drags a row (mouse, or a finger on a phone) and moves it one
   place with the arrow keys. *Vul aan tot* sits under the list.
+- **A medley is one slot** (E88, coverbands): *Medley met vorige* in a row's controls (and its context menu) makes the song run on from the song before it. The medley gets one numbered line above its songs (name, how many songs, the sum of their lengths; *Naam*, one place up or down, *Opheffen*); its songs keep their own key, capo, version, tempo and note and carry no number of their own. The handle or the medley's arrows move it whole; a song's arrows move it within the medley; *Los van vorige* splits it there. *Dubbel* and *Pauze hierna* go after the medley. Derived from the order (rule 7): a mark after a break or at the top is ignored, removing the first song passes the medley on. Podium counts slots (*2/12 · medley 1/3*); inside a medley the next song starts without count-in and, with *Bladeren*, without the wait. Print, brief and personal brief show one numbered slot; readers that do not know medleys see consecutive songs. `app/medley.ts`.
 - Each song has its own transpose, capo, note and tempo. Click its BPM to override the selected version for this slot. Clear the number to follow the chart. A dash means unknown.
 - A personal tempo survives rotation and pauses. The next slot starts fresh, even on a repeat. Open the saved song itself for *Als liedtempo bewaren*. Review the song, version and old and new values. A disconnected save offers review on return.
 - *Klik bij de opname* follows a playable audio source. Tap to align, mark beat one for accents, then adjust the offset. After a cut, tap again. The click leaves speed and lyric cues alone.

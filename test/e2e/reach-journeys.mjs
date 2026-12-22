@@ -278,6 +278,9 @@ export const JOURNEYS = c => {
     J('lid-wie-speelt', 'lid', 'weekly', 'phone', 'Who plays on the next date: every part and who plays it (K47)', { home: 'the afspraak page → Kom je? → the parts', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3,
       steps: [tap('#tStraks a.tmain')], goal: '#vAfspraak [data-b=kom] .plslots .plslot' }),
     // K47 step 2: one date in another line-up (an acoustic set, an invaller on bass), without touching the standing one.
+    // E88 (segment C20, coverbands): the second song of the set runs on from the first, one medley slot: the row's controls, Medley met vorige.
+    J('cover-medley', 'leider', 'weekly', 'desk', 'Make two songs of the set one medley: one slot, one count-in (E88)', { home: 'the setlist → the row → Medley met vorige', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, act: true,
+      start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li[data-i="1"] .n')], goal: '#lItems li[data-i="1"] .led:not([hidden]) [data-a=join][aria-pressed=false]' }),
     J('leider-date-lineup', 'leider', 'monthly', 'desk', 'Switch a player off for one date and see who can take each part', { home: 'the afspraak page → Bezetting aanpassen', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=kom] [data-a=lineup]')], goal: 'dialog.lued .luedl .luedm' }),
     // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.

@@ -37,8 +37,10 @@ import { transitions } from './sethints.ts';
 import { biggestChange, silhouette, nextDated, layout as curveLayout, draw as curveDraw, legend as curveLegend, CURVE_CSS, type CurveItem } from './setcurve.ts';
 import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
+import * as M from './medley.ts';
 
-interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
+/** join: runs on from the song before it (one medley slot, E88); medley: that medley's name, on its first song. */
+interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string; join?: boolean; medley?: string }
 interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
 interface SongInfo { rev:number; id: number; title: string; artist: string; key: string; status: string; versions?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
@@ -263,11 +265,15 @@ async function gigOf(c: SetDoc): Promise<GigTimes | null> {
 const openRows = new Set<number>();
 /** One row of the running order: read first (number, title, key, tempo,
  *  duration, whose Leerlijst it is on), its controls one tap away. */
-function rowHtml(it: Item, i: number, n: number, event: number) {
+function rowHtml(it: Item, i: number, n: number, event: number, p?: M.Place) {
   const name = it.break ? msg('context.pause') : titleOf(it), open = openRows.has(i);
+  const items = cur?.items ?? [], med = !!p && p.size > 1;
   const handle = `<button type="button" class="hd" data-a="grab" aria-label="${msg('setlist.move')}: ${esc(name)}" aria-describedby="lMoveHelp" data-tip="${esc(msg('setlist.drag'))}">${icon('move')}</button>`;
   const toggle = `<button type="button" class="lx" data-a="expand" aria-expanded="${open}" aria-controls="lEd${i}" aria-label="${msg('setlist.edit')}: ${esc(name)}" data-tip="${esc(msg('setlist.editHint'))}">${icon('down')}</button>`;
-  const move = `<span class="mv"><button data-a="mvup" aria-label="${esc(msg('setlist.up'))}" data-tip="${esc(msg('setlist.oneUp'))}"${i === 0 ? ' disabled' : ''}>${icon('up')}</button><button data-a="mvdn" aria-label="${esc(msg('setlist.down'))}" data-tip="${esc(msg('setlist.oneDown'))}"${i === (cur?.items.length ?? 1) - 1 ? ' disabled' : ''}>${icon('down')}</button></span>`;
+  // Inside a medley the arrows move a song within it; the medley's own line moves it whole (E88).
+  const move = `<span class="mv"><button data-a="mvup" aria-label="${esc(msg(med ? 'setlist.upInMedley' : 'setlist.up'))}" data-tip="${esc(msg(med ? 'setlist.upInMedley' : 'setlist.oneUp'))}"${M.step(items, i, -1) ? '' : ' disabled'}>${icon('up')}</button><button data-a="mvdn" aria-label="${esc(msg(med ? 'setlist.downInMedley' : 'setlist.down'))}" data-tip="${esc(msg(med ? 'setlist.downInMedley' : 'setlist.oneDown'))}"${M.step(items, i, 1) ? '' : ' disabled'}>${icon('down')}</button></span>`;
+  // Runs on from the song before it: a gig setting of the row like −½/+½, also in read mode on a phone.
+  const join = !it.break && M.canJoin(items, i) ? `<button type="button" class="ljoin" data-a="join" aria-pressed="${!!it.join}" data-tip="${esc(msg(it.join ? 'setlist.joinOffHint' : 'setlist.joinHint'))}">${icon('merge')} ${msg('setlist.medleyJoin')}</button>` : '';
   const rm = `<button data-a="rm" class="rm" data-tip="${esc(msg('setlist.removeHint'))}">${icon('x')} ${msg('setlist.remove')}</button>`;
   const note = `<label class="lnote"><span class="vh">${msg('setlist.note')}</span><input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? msg('setlist.breakHint') : msg('setlist.noteHint')}"></label>`;
   const noteLine = it.note ? `<span class="lnoteline">${esc(it.note)}</span>` : '';
@@ -284,14 +290,25 @@ function rowHtml(it: Item, i: number, n: number, event: number) {
   }
   const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="${esc(msg('setlist.verHint'))}">${msg('setlist.version')} <select data-a="ver"><option value="">${msg('setlist.bandVersion')}${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${options.map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
   const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${esc(statusLabel(s.status))}</span>` : '';
-  return `<li class="${open ? 'open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
+  const medCls = med ? ` med${p!.pos === p!.size - 1 ? ' med-end' : ''}` : '';
+  return `<li class="${open ? 'open' : ''}${medCls}" draggable="true" data-i="${i}"${med ? ` data-med="${p!.start}"` : ''}>${handle}<span class="n">${med ? '' : n}</span>
     <span class="tw"><span class="tl"><a class="t" href="${esc(setSongPath(it.song!, it.version, cur?.id, event))}" data-tip="${esc(msg('setlist.openSong'))}">${status}<b>${esc(s?.title || msg('setlist.gone'))}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? msg('setlist.version'))}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
     <span class="lmeta"><span class="ktr" data-tip="${esc(msg('setlist.stepHint'))}"><button type="button" data-a="dn" aria-label="${msg('setlist.stepDown')}: ${esc(s?.title || msg('setlist.song'))}">−½</button><button type="button" data-a="up" aria-label="${msg('setlist.stepUp')}: ${esc(s?.title || msg('setlist.song'))}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="${esc(msg('setlist.keyHint'))}">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="${esc(msg('setlist.duration'))}">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
       <span class="tr" data-tip="${esc(msg('setlist.transpose'))}"><button data-a="dn" aria-label="${esc(msg('setlist.stepDown'))}">−½</button><b data-tip="${tr ? msg(tr > 0 ? 'setlist.higher' : 'setlist.lowerBy', {steps:tn('setlist.steps',Math.abs(tr))}) : msg('setlist.orig')}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="${esc(msg('setlist.stepUp'))}">+½</button></span>
       ${ver}<label class="cp" data-tip="${esc(msg('setlist.capoHint'))}">capo <select data-a="capo"><option value="">${msg('setlist.song')}</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? msg('setlist.none') : c}</option>`).join('')}</select></label>
-      ${note}<button data-a="play" data-tip="${esc(msg('setlist.stageFrom'))}">${icon('play')} ${msg('setlist.from')}</button>${move}${rm}
+      ${join}${note}<button data-a="play" data-tip="${esc(msg('setlist.stageFrom'))}">${icon('play')} ${msg('setlist.from')}</button>${move}${rm}
       <p class="small lcolhelp">${msg('setlist.gigHint')}</p></div>${listenLine(it)}</li>`;
+}
+/** The line above a medley's songs (E88): its number, name, how many songs and the sum of their lengths; rename, move it whole, dissolve. */
+function medleyHtml(c: SetDoc, p: M.Place, n: number) {
+  const name = M.nameOf(c.items, p), len = M.slotSeconds(c.items, p, it => duration(it.song));
+  const title = name ? `${msg('setlist.medley')} · ${esc(name)}` : msg('setlist.medley');
+  const known = len.known < len.songs ? ` (${msg('setlist.known', { n: len.known })})` : '';
+  return `<li class="lmed" data-med="${p.start}" aria-label="${esc(msg('setlist.medleyLabel', { n, name: name || msg('setlist.medley'), songs: len.songs }))}"><span class="hd"></span><span class="n">${n}</span>
+    <span class="mt">${icon('merge')} <b>${title}</b> <span class="small mcount">${esc(tn('setlist.songs', len.songs))}</span>
+    <span class="medact"><button type="button" class="sm" data-a="medname" data-tip="${esc(msg('setlist.medleyNameHint'))}">${icon('pencil')} ${msg('setlist.medleyName')}</button><span class="mv"><button data-a="medup" aria-label="${esc(msg('setlist.medleyUp'))}" data-tip="${esc(msg('setlist.medleyUp'))}"${M.step(c.items, p.start, -1, true) ? '' : ' disabled'}>${icon('up')}</button><button data-a="meddn" aria-label="${esc(msg('setlist.medleyDown'))}" data-tip="${esc(msg('setlist.medleyDown'))}"${M.step(c.items, p.start, 1, true) ? '' : ' disabled'}>${icon('down')}</button></span><button type="button" class="sm" data-a="medoff" data-tip="${esc(msg('setlist.medleyOffHint'))}">${icon('x')} ${msg('setlist.medleyOff')}</button></span></span>
+    <span class="lmeta"><span class="dur" data-tip="${esc(msg('setlist.medleyLength'))}">${len.sec ? clock(len.sec) + known : '–:–'}</span></span></li>`;
 }
 function tempoButton(it:Item) {
   const song = factsOf(it.version || it.song!)?.tempo;
@@ -393,7 +410,7 @@ function drawMain() {
       ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     <div id="lRoles"></div>
-    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0, fromEvent)).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
+    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; return hintHtml(hs[i]) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
     <div class="ladd">
       <div class="lsearch"><input id="lAdd" placeholder="${esc(msg('setlist.find'))}" autocomplete="off" aria-label="${esc(msg('songs.addLabel'))}"><div id="lAddRes" class="lres" hidden></div></div>
       <button data-a="brk" data-tip="${esc(msg('setlist.breakHelp'))}">${icon('plus')} ${msg('context.pause')}</button>
@@ -508,10 +525,19 @@ async function entries(from = 0): Promise<SetEntry[]> {
 interface MyView { song: number; semis: number; capo: number | null }
 function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views: MyView[], title: (id:number) => string | undefined) {
   const mine = new Map(views.map(v => [v.song, { semis: v.semis, capo: v.capo ?? null }]));
+  // A medley's songs run on from each other on stage (E88): no count-in, no wait.
+  // Only when the song before it is on stage too (not when starting mid-medley).
+  let prev = -2;
   return c.items.slice(from).flatMap((it,index): SetEntry[] => {
-    if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
+    const at = from + index;
+    if (it.break) { prev = -2; return [{ kind: 'break', note: it.note ?? '' }] }
     const d = docs.get(it.version || it.song!);
-    return d ? [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, bpm:it.bpm,occurrence:`${c.id}:${c.rev}:${from+index}`, title: title(it.song!) || msg('songs.untitled'), body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
+    if (!d) { prev = -2; return [] }
+    const join = M.runsOn(c.items, at) && prev === at - 1;
+    prev = at;
+    const head = M.places(c.items)[at];
+    return [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, bpm:it.bpm,occurrence:`${c.id}:${c.rev}:${at}`, title: title(it.song!) || msg('songs.untitled'), body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!),
+      ...(join ? { join: true } : {}), ...(head.size > 1 && head.pos === 0 && M.nameOf(c.items, head) ? { medley: M.nameOf(c.items, head) } : {}) }];
   });
 }
 
@@ -585,23 +611,29 @@ function toggleRow(li: HTMLElement) {
   li.querySelector('.led')?.toggleAttribute('hidden', !open);
   li.querySelector('[data-a=expand]')?.setAttribute('aria-expanded', String(open));
 }
-/** Swap a row with its neighbour (buttons and arrow keys): saved for the band like any edit. */
-function moveRow(i: number, j: number): boolean {
+/**
+ * One place up or down (buttons and arrow keys): saved for the band like any edit. A song
+ * past a medley jumps the whole medley; inside a medley a song moves within it; `whole`
+ * (the medley's line) moves the medley (E88). Returns where the row went, or -1.
+ */
+function moveRow(i: number, dir: -1 | 1, whole = false): number {
   const c = cur;
-  if (!c || j < 0 || j >= c.items.length || i === j) return false;
-  [c.items[i], c.items[j]] = [c.items[j], c.items[i]];
-  const a = openRows.has(i), b = openRows.has(j);
-  openRows.delete(i); openRows.delete(j); if (a) openRows.add(j); if (b) openRows.add(i);
+  if (!c) return -1;
+  const r = M.step(c.items, i, dir, whole);
+  if (!r) return -1;
+  const open = openRows.has(i);
+  openRows.clear(); if (open && !whole) openRows.add(r.at);
+  c.items = r.items;
   queueSave(); drawMain();
   const live = document.getElementById('lLive');
-  if (live) live.textContent = msg('setlist.position',{title:titleOf(c.items[j]), pos:j+1, total:c.items.length});
-  return true;
+  if (live) live.textContent = msg('setlist.position',{title:titleOf(c.items[r.at]), pos:r.at+1, total:c.items.length});
+  return r.at;
 }
-/** Drag and drop (mouse, or the handle on a touch screen): one band edit with undo. */
+/** Drag and drop (mouse, or the handle on a touch screen): one band edit with undo. A medley moves whole. */
 function dropRow(f: number, to: number) {
   if (!cur || f === to) return;
   openRows.clear();
-  bandEdit(msg('setlist.moved',{title:titleOf(cur.items[f])}), c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
+  bandEdit(msg('setlist.moved',{title:titleOf(cur.items[f])}), c => { c.items = M.drop(c.items, f, to) });
 }
 
 function bind() {
@@ -652,8 +684,8 @@ function bind() {
     const h = (e.target as HTMLElement).closest<HTMLElement>('#lItems .hd');
     if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
-    const i = +h.closest<HTMLElement>('[data-i]')!.dataset.i!, j = i + (e.key === 'ArrowUp' ? -1 : 1);
-    if (moveRow(i, j)) document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] .hd`)?.focus();
+    const i = +h.closest<HTMLElement>('[data-i]')!.dataset.i!, j = moveRow(i, e.key === 'ArrowUp' ? -1 : 1);
+    if (j >= 0) document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] .hd`)?.focus();
   });
   // Touch: drag a row by its handle (HTML drag and drop is mouse-only on phones).
   m.addEventListener('pointerdown', e => {
@@ -741,8 +773,32 @@ function bind() {
         const inline = !!b.closest('.ktr');
         document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] ${inline ? '.ktr' : '.led'} [data-a="${b.dataset.a}"]`)?.focus(); break;
       }
-      case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (!moveRow(i, j)) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
-      case 'rm': openRows.clear(); bandEdit(msg('setlist.removed',{title:titleOf(it)}), c => { c.items.splice(i, 1) }); break;
+      case 'mvup': case 'mvdn': { const j = moveRow(i, b.dataset.a === 'mvup' ? -1 : 1); if (j < 0) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
+      case 'rm': openRows.clear(); bandEdit(msg('setlist.removed',{title:titleOf(it)}), c => { c.items = M.remove(c.items, i) }); break;
+      // A medley (E88): this song runs on from the one before it, or no longer (the medley splits here).
+      case 'join': {
+        const on = !it.join;
+        bandEdit(msg(on ? 'setlist.joined' : 'setlist.unjoined', { title: titleOf(it) }), c => { c.items = M.setJoin(c.items, i, on) });
+        document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a=join]`)?.focus();
+        break;
+      }
+      case 'medname': case 'medoff': case 'medup': case 'meddn': {
+        const at = Number(b.closest<HTMLElement>('[data-med]')?.dataset.med ?? -1);
+        if (!(at >= 0) || !c.items[at]) break;
+        if (b.dataset.a === 'medup' || b.dataset.a === 'meddn') {
+          const to = moveRow(at, b.dataset.a === 'medup' ? -1 : 1, true);
+          if (to >= 0) document.querySelector<HTMLElement>(`#lItems [data-med="${to}"] [data-a=${b.dataset.a}]:not(:disabled), #lItems [data-med="${to}"] [data-a=medname]`)?.focus();
+          break;
+        }
+        if (b.dataset.a === 'medoff') { openRows.clear(); bandEdit(msg('setlist.medleyGone'), c => { c.items = M.dissolve(c.items, at) }); break }
+        const p = M.places(c.items)[at];
+        const v = await modal({ title: msg('setlist.medleyName'), icon: 'merge', note: msg('setlist.medleyNameNote'),
+          field: { label: msg('setlist.medleyName'), optional: true, value: M.nameOf(c.items, p) }, ok: msg('setlist.apply') });
+        if (typeof v !== 'string' || c !== cur) break;
+        if (M.places(c.items)[at]?.start !== at) { toast(msg('setlist.changedPos')); break }
+        bandEdit(msg('setlist.medleyRenamed'), c => { c.items = M.rename(c.items, at, v) });
+        break;
+      }
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
       case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast(msg('setlist.unavailable'));break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast(msg('setlist.noSongs')); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
@@ -848,17 +904,20 @@ function bind() {
   onCtx(m, t => {
     const li = t.closest<HTMLElement>('#lItems [data-i]'); if (!li || !cur) return null;
     const c = cur, i = +li.dataset.i!, it = c.items[i], n = c.items.length;
-    const move = (j: number) => { openRows.clear(); bandEdit(msg('setlist.moved',{title:titleOf(it)}), c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) }) };
+    const move = (top: boolean) => { openRows.clear(); bandEdit(msg('setlist.moved',{title:titleOf(it)}), c => { c.items = M.toEnd(c.items, i, top) }) };
+    const p = M.places(c.items)[i], first = p.start === 0, last = p.end === n;
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: msg('setlist.playHere'), icon: 'play', run: () => act(i, 'play') },
       { label: msg('context.song'), icon: 'open', run: () => { nav(setSongPath(it.song!, it.version, c.id, setEvent())) } },
       ...(may('beheer') ? [{ label: msg('context.assign'), icon: 'people', hint: learnOwners[it.song!]?.length ? msg('setlist.current', {names: learnOwners[it.song!].join(', ')}) : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
       { label: msg('setlist.raise'), icon: 'up', run: () => act(i, 'up') }, { label: msg('setlist.lower'), icon: 'down', run: () => act(i, 'dn') }, '-');
-    items.push({ label: msg('setlist.moveUp'), icon: 'up', off: i === 0, run: () => move(0) },
-      { label: msg('setlist.moveDown'), icon: 'down', off: i === n - 1, run: () => move(n - 1) },
-      { label: msg('setlist.after'), icon: 'pause', run: () => { openRows.clear(); c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
-    if (it.song) items.push({ label: msg('setlist.double'), icon: 'copy', run: () => { openRows.clear(); bandEdit(msg('setlist.again',{title:titleOf(it)}), c => { c.items.splice(i + 1, 0, { ...it }) }) } });
+    // A medley moves whole; a break or a repeat goes after it, never inside (E88).
+    if (it.song && M.canJoin(c.items, i)) items.push({ label: msg(it.join ? 'setlist.medleyUnjoin' : 'setlist.medleyJoin'), icon: 'merge', hint: msg(it.join ? 'setlist.joinOffHint' : 'setlist.joinHint'), run: () => act(i, 'join') }, '-');
+    items.push({ label: msg('setlist.moveUp'), icon: 'up', off: first, run: () => move(true) },
+      { label: msg('setlist.moveDown'), icon: 'down', off: last, run: () => move(false) },
+      { label: msg('setlist.after'), icon: 'pause', run: () => { openRows.clear(); c.items = M.insertAfterSlot(c.items, i, { break: true }).items; queueSave(); drawMain() } });
+    if (it.song) items.push({ label: msg('setlist.double'), icon: 'copy', run: () => { openRows.clear(); bandEdit(msg('setlist.again',{title:titleOf(it)}), c => { c.items = M.insertAfterSlot(c.items, i, { ...it }).items }) } });
     items.push('-', { label: msg('setlist.remove'), icon: 'x', danger: true, run: () => act(i, 'rm') });
     return items;
   });
@@ -931,6 +990,14 @@ export function initSets() {
    move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
 const PHONE_CSS = `
 .lplay .lklaar{display:none}
+/* A medley (E88): one numbered line above its songs, which hang under it on one accent bar. */
+.litems>li.lmed{display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;background:color-mix(in srgb,var(--acc) 7%,var(--card));border-left:4px solid var(--acc);border-bottom-left-radius:0}
+.litems>li.lmed .mt{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.litems>li.lmed .mt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.litems>li.lmed .medact{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.litems>li.med{border-left:4px solid var(--acc);border-top-left-radius:0;border-bottom-left-radius:0;margin-top:-3px}
+.litems>li.med.med-end{border-bottom-left-radius:10px}
+.litems .ljoin[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
 @media(max-width:700px){
   #vSets:has(.setl>.objhead) #lBack{display:none}
@@ -963,6 +1030,8 @@ const PHONE_CSS = `
   .setl:not(.arrange) .litems{grid-template-columns:1.4em minmax(0,1fr) auto;column-gap:8px}
   .setl:not(.arrange) .litems :is(.hd,.lx){display:none}
   .setl:not(.arrange) .litems .led :is(.mv,.rm){display:none}
+  .setl:not(.arrange) .litems>li.lmed .medact{display:none}
+  .litems>li.lmed{min-height:44px;padding:6px 8px}
   .setl:not(.arrange) .litems>li[data-i]{min-height:52px;padding:6px 8px}
   .setl:not(.arrange) .litems .n{font-size:16px}
   .setl:not(.arrange) .litems .t b{font-size:17px;line-height:22px}

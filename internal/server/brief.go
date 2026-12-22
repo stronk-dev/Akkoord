@@ -203,9 +203,7 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 	}
 	if show.Setlist && ev.Setlist != 0 {
 		if sl, err := s.st.Setlist(ctx, ws.ID, ev.Setlist); err == nil {
-			for _, x := range s.setlistSongs(ctx, ws.ID, sl) {
-				v.Titles = append(v.Titles, x.Title)
-			}
+			v.Titles = s.setlistSlotTitles(ctx, ws.ID, sl)
 		}
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")

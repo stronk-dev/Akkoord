@@ -509,9 +509,9 @@ web/src/app/zip.ts              gig import
 web/src/song/library.ts         import gig
 web/src/app/draaiboek.ts        gig availability brief
 web/src/app/brief.ts            brief gig availability bezetting
-internal/server/brief.go        brief
+internal/server/brief.go        brief setlists
 internal/store/brief.go         brief
-internal/server/briefperson.go  brief reach buiten
+internal/server/briefperson.go  brief reach buiten setlists
 internal/db/migrations/0204_brief_person.sql brief reach
 test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief
@@ -1228,9 +1228,11 @@ web/src/app/recordings.ts                objectpage
 web/src/app/sessionpage.ts               objectpage
 web/src/app/reclib.ts                    objectpage
 test/e2e/objectpage.mjs                  SELF
-web/src/app/setlists.ts                  setphone reach
+web/src/app/setlists.ts                  setphone reach setlists
 web/src/app/objectpage.ts                setphone
 test/e2e/setphone.mjs                    SELF
+test/e2e/setlists.mjs                    SELF
+web/src/app/medley.ts                    setlists setphone followset
 # Het verloop (J53-1) and the shared music-sign renderer (J53-0)
 web/src/app/setcurve.ts                  setphone journeys
 web/src/app/staff.ts                     setphone afspraak bezetting practice signin admin reach
@@ -1269,7 +1271,7 @@ web/src/song/rhythm.ts             tempo songs layout gig play kant review reach
 testdata/rhythm.json               NONE
 web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
-internal/server/setlists.go       tempo setphone reach versions afspraak
+internal/server/setlists.go       tempo setphone reach versions afspraak setlists
 web/src/app/draaiboek.ts          tempo
 web/src/app/songs.ts              tempo layout band reach
 web/src/app/follow.ts             tempo tracksplay gig play followset player setphone reach judge recordings playerfull pitch pitchnofx

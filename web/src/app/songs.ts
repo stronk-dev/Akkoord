@@ -3001,7 +3001,18 @@ let stagePage = 0, stagePages = 1, wake: any = null;
 let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
-export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
+/** join: the song runs on from the entry before it, one medley slot (E88); medley: the medley's name, on its first song. */
+export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
+/** Where entry i sits among the set's slots on stage (E88): a medley is one slot; breaks count as before. */
+export function entrySlot(entries: SetEntry[], i: number) {
+  const runs = (k: number) => k > 0 && entries[k]?.kind === 'song' && !!(entries[k] as { join?: boolean }).join && entries[k - 1]?.kind === 'song';
+  let slot = 0, total = 0;
+  entries.forEach((_, k) => { if (!runs(k)) { total++; if (k <= i) slot++ } });
+  let start = i, end = i + 1;
+  while (start > 0 && runs(start)) start--;
+  while (end < entries.length && runs(end)) end++;
+  return { slot, total, pos: i - start + 1, size: end - start, runsOn: runs(i), lastInMedley: end - start > 1 && i === end - 1 };
+}
 let queue: SetEntry[] | null = null, qi = 0;
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
@@ -3040,7 +3051,9 @@ function stageQueueInfo() {
   const next = queue.slice(qi + 1).find(e => e.kind === 'song');
   prev.disabled = !songDistance(-1);
   skip.disabled = !next;
-  $('stageQ').textContent = `${qi + 1}/${queue.length}`;
+  // Slots, not entries: a medley counts once, and says where in it we are (E88).
+  const at = entrySlot(queue, qi);
+  $('stageQ').textContent = `${at.slot}/${at.total}` + (at.size > 1 ? ' · ' + tr('set.medleyPos', { pos: at.pos, size: at.size }) : '');
   $('stageNextTitle').textContent = next?.title || '';
   skip.dataset.tip = next ? tr('tour.next') + ' · ' + next.title : tr('chart.last');
   skip.setAttribute('aria-label', `${tr('learn.progress', {position:qi+1,total:queue.length})} · ${next ? tr('tour.next') + ': ' + next.title : tr('chart.last')}`);
@@ -3505,9 +3518,15 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
   let html = '', k = 0;
   if (settings.setIndex) {
     let n = 0;
-    const rows = entries.map(e => e.kind === 'break'
-      ? `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`
-      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+    const facts1 = (e: Extract<SetEntry, { kind: 'song' }>) => `${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}`;
+    // A medley is one numbered slot with its songs under it, each with its own facts (E88).
+    const rows = entries.map((e, i) => {
+      if (e.kind === 'break') return `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`;
+      const at = entrySlot(entries, i), title = esc(e.title || tr('songs.untitled'));
+      if (at.size < 2) return `<li><b>${++n}. ${title}</b>${facts1(e)}</li>`;
+      const head = at.pos === 1 ? `<li class="med"><b>${++n}. ${esc(tr('setlist.medley'))}${e.medley ? ' · ' + esc(e.medley) : ''}</b><ol type="a">` : '';
+      return `${head}<li><b>${title}</b>${facts1(e)}</li>${at.pos === at.size ? '</ol></li>' : ''}`;
+    }).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     const forLine = who ? `<p class="for">${esc(tr('chart.printForCover', { name: who.name }))}</p>` : '';
     html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${coverTimes(gig, entries)}<ol>${rows}</ol></div>`;
@@ -3810,7 +3829,7 @@ function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
   const stage = $('stage').hidden ? undefined : viewSemis;
-  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.mine?.semis, transpose: e === soloEntry ? undefined : e.transpose, stage };
+  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.mine?.semis, transpose: e === soloEntry ? undefined : e.transpose, stage, segue: e !== soloEntry && runsOnHere() };
   return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), tap: !viewing && !sheetGig() && (!trying || !!trying.fill), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: trying ? 0 : mine.semis, transpose: sheetGig()?.transpose, stage };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
@@ -3995,7 +4014,9 @@ function autoToggle() {
   if (autoPlan) stageToast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
-function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn, true) }
+/** Inside a medley (E88) the next song follows at once: no wait, and its source starts without a count-in. */
+const runsOnHere = () => !!queue && entrySlot(queue, qi).runsOn;
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn && !runsOnHere(), true) }
 /**
  * Next or previous section (the pedal, or a turn while Bladeren runs). Running,
  * it re-anchors the clock (song/autoscroll.ts correct): pressing is a
