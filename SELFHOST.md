@@ -351,8 +351,7 @@ Everything below is optional. Akkoord works fully without it. In Beheer the modu
 
 | Flag | Default | What it does |
 |---|---|---|
-| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`; a machine on another network over a LAN, WireGuard or Tailscale: [On another network](deploy/machine/README.md#on-another-network)). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
-| `-machines-advertise` | `$AKKOORD_MACHINES_ADVERTISE`, off | The address machines dial when it is not the listener's own: an app in Docker behind a port published on a private host address (comma-separated ip[:port]; a bare ip takes the listener's port; the same limits as `-machines-listen`). Join codes and the listener certificate carry it. Fixes Beheer → Machines → *Adres voor machines*. [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host). |
+| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
 | `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
 | `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-s3-endpoint`, `-s3-bucket`, `-s3-region` | `$AKKOORD_S3_ENDPOINT`, `$AKKOORD_S3_BUCKET`, `$AKKOORD_S3_REGION`, off | A private S3-compatible bucket for recording originals ([S3](#s3-compatible-storage)). |
@@ -393,7 +392,7 @@ S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machi
 
 ## Optional recordings on a machine
 
-An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. Machine toevoegen in Beheer → Machines (`/beheer?tab=machines`) shows a `docker run` line for the machine image (`ghcr.io/stronk-dev/akkoord-machine`, `:cuda` for an NVIDIA host) or a download of the static binary; no checkout is needed. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
+An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. Beheer → Machines → Machine toevoegen shows a `docker run` line for the machine image (`ghcr.io/stronk-dev/akkoord-machine`, `:cuda` for an NVIDIA host) or a download of the static binary; no checkout is needed. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
 
 The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The machine has no visibility into playback permissions. Giving the duty leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
 
@@ -451,10 +450,6 @@ Stop if the replica is missing or the restore fails. Verify the restored databas
 `litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
 
 Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
-
-#### Linking machines to an app in Docker
-
-The [machine listener](deploy/machine/README.md) binds the container's own address. For a machine container on the same host, give the app a fixed address on the compose network and listen there. For a machine on another host, publish the listener's port on a private address of the Docker host (LAN, WireGuard or tailnet IPv6; never `0.0.0.0` or a public address) and set that address as the **address for machines**, in Beheer → Machines or with `AKKOORD_MACHINES_ADVERTISE`; join codes and the listener certificate then carry it. `network_mode: host` is not needed. The commented `AKKOORD_MACHINES_*` lines in compose.yaml and [App in Docker, machine on another host](deploy/machine/README.md#app-in-docker-machine-on-another-host) show both.
 
 ## Optional Frameworks connection
 

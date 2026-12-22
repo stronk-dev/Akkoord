@@ -99,10 +99,6 @@ func crewLinkByToken(ctx context.Context, db crewQuery, token string) (crewLink,
 func (s *server) gigLink(w http.ResponseWriter, r *http.Request) {
 	tok := r.PathValue("token")
 	if tok != "" && len(tok) <= 64 {
-		// A camera link (camera.go), also one riding on a personal brief.
-		if s.cameraPage(w, r, tok) {
-			return
-		}
 		ctx := r.Context()
 		c, err := crewLinkByToken(ctx, s.st.DB, tok)
 		if err == nil {
@@ -145,7 +141,7 @@ func (s *server) gigLinkICS(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
 			h.Set("Content-Type", "text/calendar; charset=utf-8")
 			h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
-			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}, nil))
+			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}))
 			return
 		}
 		if !errors.Is(err, store.ErrNotFound) {

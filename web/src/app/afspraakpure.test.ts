@@ -50,15 +50,6 @@ test('afterwards: the avondstrook, the takes, one Afronden and the thread; never
   assert.ok(blocksFor('repetitie', 'erna').includes('agenda'), 'the summary and Doorschuiven live in the agenda');
 });
 
-test('the kladblok is at the evening on the day and afterwards, never before or when cancelled', () => {
-  for (const kind of ['repetitie', 'optreden', 'studio']) {
-    assert.ok(blocksFor(kind, 'dag').includes('kladblok'));
-    assert.deepEqual(blocksFor(kind, 'erna').filter(b => b === 'afronden' || b === 'kladblok'), ['afronden', 'kladblok'], 'right after Afronden');
-    assert.ok(!blocksFor(kind, 'voor').includes('kladblok'));
-    assert.ok(!blocksFor(kind, 'erna', 'geschrapt').includes('kladblok'));
-  }
-});
-
 test('every phase ends with the thread', () => {
   for (const kind of ['repetitie', 'optreden']) for (const p of ['voor', 'dag', 'erna'] as const) assert.equal(blocksFor(kind, p).at(-1), 'overleg');
 });

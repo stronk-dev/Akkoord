@@ -38,8 +38,6 @@ import (
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
 //	PUT    /api/admin/pleinen/{id}/owner {band}      another band runs it (a plein without a moderator)
-//	POST   /api/admin/pleinen/starter {moderator, pleinen} the first day's set of instrument and topic pleinen
-//	PUT    /api/admin/pleinen/{id}/moderators {members}  the roster; the Café's only here, zero to five (pleinreports.go)
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
@@ -48,7 +46,6 @@ import (
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
 //	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
 //	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
-//	PUT    /api/admin/public-house   {name, intro}  the place's name and intro on the public pages (publichouse.go)
 //	GET    /api/admin/lifecycle, PUT/DELETE /api/admin/shutdown, GET /api/admin/settings-export,
 //	POST   /api/admin/handover {to}            stopping the server and handing it over (shutdown.go)
 //
@@ -80,8 +77,6 @@ var adminRoutes = []string{
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner",
-	"POST /api/admin/pleinen/starter", // pleinstarter.go
-	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner", "PUT /api/admin/pleinen/{id}/moderators",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
@@ -89,14 +84,13 @@ var adminRoutes = []string{
 	"PUT /api/admin/push",            // push.go
 	"PUT /api/admin/public-discover", // publicdiscover.go
 	"PUT /api/admin/public-agenda",   // publicagenda.go
-	"PUT /api/admin/public-house",    // publichouse.go
 	// shutdown.go
 	"GET /api/admin/lifecycle", "PUT /api/admin/shutdown", "DELETE /api/admin/shutdown", "GET /api/admin/settings-export", "POST /api/admin/handover",
 	// machines.go
 	"GET /api/admin/machines", "GET /api/admin/machines/overview", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
-	"GET /api/admin/machines/reach", "GET /api/admin/machine-checks/{check}", // machinereach.go
-	"PUT /api/admin/machines/advertise", // machineadvertise.go
 	"GET /api/admin/video-placement", "PUT /api/admin/video-placement", "PUT /api/admin/machines/{id}/status-account", "PUT /api/admin/machines/{id}/folders", "PUT /api/admin/machines/{id}/duties", "PUT /api/admin/machines/{id}/recordings", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
+	// machinereplace.go
+	"PUT /api/admin/machines/{id}/replace", "DELETE /api/admin/machines/{id}/replace", "POST /api/admin/machines/{id}/replace/retry", "POST /api/admin/machines/{id}/replace/cleanup",
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 	"PUT /api/admin/backups/folder", "DELETE /api/admin/backups/folder", "POST /api/admin/backups/folder/run", "POST /api/admin/backups/folder/check",
@@ -140,22 +134,20 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
 		"POST /api/admin/pleinen/{id}/archive": s.archiveRegion, "PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
-		"POST /api/admin/pleinen/starter": s.adminStarterPleinen, // the first day's set (pleinstarter.go)
-		"PUT /api/admin/pleinen/{id}/moderators": s.adminPleinModerators,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
 		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
 		"PUT /api/admin/public-discover": s.adminPublicDiscover,
 		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)
-		"PUT /api/admin/public-house":    s.adminPublicHouse,   // the place's name and intro (publichouse.go)
 		"PUT /api/admin/release-covers":  s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		"PUT /api/admin/secret-links":    s.adminSecretCaps,
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
-		"GET /api/admin/machines/reach": s.adminMachinesReach, "GET /api/admin/machine-checks/{check}": s.adminMachineCodeCheck, "PUT /api/admin/machines/advertise": s.adminMachineAdvertise,
 		"GET /api/admin/video-placement": s.adminVideoPlacement, "PUT /api/admin/video-placement": s.adminVideoPlacement,
 		"PUT /api/admin/machines/{id}/status-account": s.adminMachineReader, "PUT /api/admin/machines/{id}/folders": s.adminMachineFolder, "PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "PUT /api/admin/machines/{id}/recordings": s.adminMachineRecordings, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
+		// Vervangen door (machinereplace.go).
+		"PUT /api/admin/machines/{id}/replace": s.adminReplaceMachine, "DELETE /api/admin/machines/{id}/replace": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/retry": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/cleanup": s.adminReplaceMachine,
 	}
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun
@@ -302,28 +294,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
 		"shutdown": s.st.ShutdownPlan(r.Context()), // the nudge and a planned stop on Overzicht (shutdown.go)
-		"advanced": s.advanced(r), "public": s.publicFacts(r)})
-}
-
-// publicFacts: what anyone can see on this server and who moderates, for
-// the one line under Basis (admindashboard.ts). Each surface as the server
-// serves it now (the same switches as the privacy page's modules); the
-// Café's moderators by name (none: beheer).
-func (s *server) publicFacts(r *http.Request) map[string]any {
-	ctx := r.Context()
-	cafe := []string{}
-	if p, err := s.st.Cafe(ctx); err == nil {
-		for _, m := range p.Moderators {
-			cafe = append(cafe, m.Name)
-		}
-	}
-	return map[string]any{
-		"pages":    !s.publicOff,
-		"agenda":   !s.publicOff && !s.st.PublicAgendaOff(ctx),
-		"discover": !s.publicOff && s.st.PublicDiscoverOn(ctx),
-		"musician": !s.publicOff && s.st.MusicianPagesOn(ctx),
-		"cafe":     cafe,
-	}
+		"advanced": s.advanced(r)})
 }
 
 // advanced says which infrastructure beyond one box the operator set up:

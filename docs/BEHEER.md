@@ -16,9 +16,9 @@ All commands in the last column follow `akkoord admin`. Run `akkoord admin help`
 | Find an account | [Mensen → Accounts](/beheer?tab=mensen) lists names, bands, sign-in state, invitations, probation and freezes. Grant or revoke an admin, lift probation or unfreeze. The last admin remains. | `list`, `grant`, `revoke`, `trust` |
 | Answer a prospective band | [Toelaten → Aanvragen](/beheer?tab=toelaten&view=aanvragen) includes previous decisions. Approval gives a start code on the applicant’s status page. | `requests`, `approve`, `reject` |
 | Review a held link | [Toelaten → Uitnodigingen](/beheer?tab=toelaten&view=uitnodigingen) approves or deletes individual held invitations. The band page can release future invitations from review. | `invites`, `invite` |
-| Review a report | [Moderatie → Meldingen](/beheer?tab=moderatie) shows the supplied snapshot, reason field and actions to hide, freeze, make read-only or dismiss. A report about a plein is labelled with it; when its moderators answer it, it is left out of the count. | `reports`, `report` |
+| Review a report | [Moderatie → Meldingen](/beheer?tab=moderatie) shows the supplied snapshot, reason field and actions to hide, freeze, make read-only or dismiss. | `reports`, `report` |
 | Handle a technical problem | [Bewaken → Problemen](/beheer?tab=bewaken&view=problemen) supports copy, resolve and reopen. Check for personal details before sharing an issue. | Web |
-| Run a plein | [Moderatie → Pleinen](/beheer?tab=moderatie&view=pleinen) creates a plein, reviews proposals, edits title and description, controls audience and closes or reopens it. The Café card chooses its moderators (up to five; none: beheer moderates). | Web |
+| Run a plein | [Moderatie → Pleinen](/beheer?tab=moderatie&view=pleinen) creates a plein, reviews proposals, edits title and description, controls audience and closes or reopens it. | Web |
 | Check moderation outcomes | [Moderatie → Geschiedenis](/beheer?tab=moderatie&view=geschiedenis) combines moderation decisions, plein actions and problem changes. | `modlog` for report actions |
 | Check health | [Bewaken](/beheer?tab=bewaken) shows version, uptime, FFmpeg, disks and backup health. [Taken](/beheer?tab=bewaken&view=taken) lists running and completed work, waits and retries. | `status` |
 | Assign duties | [Machines](/beheer?tab=machines) shows duties, placement, transfer health, pause, retirement and revocation. Each machine links to its filtered task list in Bewaken. | `machine` |
@@ -35,7 +35,7 @@ All commands in the last column follow `akkoord admin`. Run `akkoord admin help`
 
 ## Plans and exceptions
 
-A new band receives `basis`. Editing that plan changes the defaults for all current bands using it. To change one band, change its assigned plan or apply individual exceptions for Partijen, video, automatic alignment and live. **Alles volgens plan** clears the proposed exceptions. Save to apply. Server switches and the worker’s workspace scope still apply. The live exception lets that band go live through Frameworks once the server admin has connected a tenant in Video en live.
+A new band receives `basis`. Editing that plan changes the defaults for all current bands using it. To change one band, change its assigned plan or apply individual exceptions for Partijen, video, automatic alignment and live. **Alles volgens plan** clears the proposed exceptions. Save to apply. Server switches and the worker’s workspace scope still apply. The live setting reserves the choice for Frameworks and does not start a live service.
 
 Plan limits cover member count, total storage, media storage and individual file size. Total storage includes recordings, generated parts and media. Zero imposes no extra plan limit. For media quota and file size the smaller positive server or plan limit applies. The 80% filter includes members, storage and media. Compare the configured allowance with the actual worker and disk status on Server.
 
@@ -116,7 +116,7 @@ The effective setting is the plan with the band's overrides applied. Deployment 
 | `parts: "off"` | Reject new requests and prevent automatic work. Installed mixes remain playable under recording visibility rules. |
 | `video` | Controls video upload and processing. The upload is checked again after detecting the file format. HEIC photo processing is independent. |
 | `alignment` | Controls automatic performance suggestions. Manual cues and their history remain available. A disabled band keeps pending work until re-enabled. |
-| `live` | Lets the band go live and stream through Frameworks (docs/LIVE.md) while the server admin has connected a Frameworks tenant in Video en live; the plan's live hours and gigabytes apply. Without a connected tenant the switch is hidden and nothing streams. A musician's own stream from the musician card follows the `basis` plan. Video en live lists the plans with live on and links each to its switch. |
+| `live` | Records the operator's intent. The deployment ceiling stays off until a live provider exists. No stream or integration is started. |
 
 Migration 0075 preserves existing processing behaviour by enabling video and alignment and setting Partijen to `auto` for existing plans. It preserves all existing `all` and `takes` overrides. Plan and band capability revisions are stored with their base in `capability_revisions`. A downgrade fences affected worker leases inside the transaction. Existing queued work keeps its identity and retry budget while disabled. A durable wake lets the running server reconcile a CLI change using its current worker scope and generation.
 

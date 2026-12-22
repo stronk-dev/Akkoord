@@ -1,9 +1,9 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
 import { answerCredit } from './releaseinfo.ts';
-import { t as tr, tn, locale } from './i18n.ts';
+import { t as tr, locale } from './i18n.ts';
 import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
@@ -24,7 +24,6 @@ import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
-import { firstStep } from './firststep.ts';
 import { volHtml } from './listen.ts';
 import { refreshProfileLinks, linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -55,7 +54,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; new_day?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -583,7 +582,7 @@ async function showBands(main: HTMLElement) {
       <p class="small">${uiText('uiOverleg.bandsOpDezeServerDie')}</p>
       ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> ${uiText('uiOverleg.officieelEerst')}</label>
         <label>${uiText('uiOverleg.badge')} <select data-a="dirbadge"><option value="">${uiText('uiOverleg.alleBands')}</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
-      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>${uiText('uiOverleg.contactMetBeheer')}</b>${uiText('uiOverleg.deBeheerdersVanDezeServer')}</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="${uiAttribute('request.block')}" data-tip="${uiAttribute('request.block')}">${icon('block')}</button>`}</span></li>`).join('') || (dir.length ? `<li class="small">${uiText('uiOverleg.nogGeenAndereBandsIn2')}</li>` : `<li>${firstStep('dirFirst', uiText('uiOverleg.nogGeenAndereBandsIn2'), uiText('firstStep.bandsText'), [{ href: '/ik/uitnodigen', label: uiText('firstStep.invite'), icon: 'users' }])}</li>`)}</ul>
+      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>${uiText('uiOverleg.contactMetBeheer')}</b>${uiText('uiOverleg.deBeheerdersVanDezeServer')}</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="${uiAttribute('request.block')}" data-tip="${uiAttribute('request.block')}">${icon('block')}</button>`}</span></li>`).join('') || `<li class="small">${uiText('uiOverleg.nogGeenAndereBandsIn2')}</li>`}</ul>
       <h3>${uiText('uiOverleg.onzeVermelding')}</h3><p class="small" id="tDirProfile">${uiText('uiOverleg.hoeJullieInDeBandgids')} <a href="/band/bandpagina#bandgids" id="tDirLink">${uiText('uiOverleg.bandBandpaginaGevondenWorden')}</a>${uiText('uiOverleg.naastDeRestVanWat')}</p>
       ${blocks.length ? `<h3>${uiText('uiOverleg.geblokkeerd')}</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">${uiText('livechat.unblock')}</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -906,7 +905,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     : n.what === 'unanswered' ? `${uiText('uiOverleg.hetEersteOnderwerpVan')} <b>${esc(n.by || uiText('uiOverleg.eenMuzikant'))}</b> ${uiText('uiOverleg.heeftNogGeenAntwoord')}`
     : `<b>${esc(n.by)}</b> ${uiText('uiOverleg.antwoorddeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || uiText('socialMsg.someone'))}</b>${band ? ` · ${esc(band)}` : ''} ${uiText('uiOverleg.stuurdeJe')} ${(n.count ?? 1) > 1 ? uiText('socialMsg.messages', {n:n.count ?? 0}) : uiText('uiOverleg.eenBericht')}` },
-  event: n => n.what === 'playing' || n.what === 'notplaying' ? briefAnswer(n) : `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : n.new_day ? esc(uiText('socialMsg.movedTo', { day: new Date(n.new_day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) })) : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
+  event: n => n.what === 'playing' || n.what === 'notplaying' ? briefAnswer(n) : `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} ${uiText('uiOverleg.deeldeIetsIn')} ${esc(n.space_name || n.conv_title || uiText('uiOverleg.eenRuimte'))}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? uiText('uiOverleg.isNuMetJullieVerbonden') : n.state === 'declined' ? uiText('uiOverleg.wilNuGeenContact') : uiText('uiOverleg.wilContactMetJullieBand')}`,
   space: n => `<b>${esc(n.band)}</b> ${uiText('socialMsg.takesPart')} ${esc(n.space_name || uiText('uiOverleg.eenRuimte'))}`,
@@ -931,12 +930,10 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   leerlijst: n => `<b>${n.by ? uiText('socialMsg.added', {name:esc(n.by)}) : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : uiText('socialMsg.songs', {n:n.count ?? 0})} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
   opheffen: n => `<b>${uiText('uiOverleg.opheffenVanDeBandVoorgesteld')}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}${uiText('uiOverleg.gaJeAkkoordElkLid')}`,
-  // A plein without a moderator, a hand-over (store/pleinhandover.go), a report waiting for its moderators
-  // (store/pleinreports.go). n.state: why; n.subject: who offers it; n.count: open reports.
+  // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
   plein: n => {
     const t = `<b>${esc(n.plein_title ?? uiText('uiOverleg.eenPlein2'))}</b>`;
     if (n.what === 'admin' || n.what === 'orphan') return `${t} ${uiText('uiOverleg.heeftGeenModeratorKiesEen')}`;
-    if (n.what === 'report') return esc(tn('modr.bell', n.count ?? 1, {plein: n.plein_title ?? uiText('uiOverleg.eenPlein2')}));
     if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> ${uiText('uiOverleg.wilHetBeheerVan')} ${t} ${uiText('uiOverleg.aanJouOverdragenNeemJe')}`;
     return `${uiText('uiOverleg.jijBeheertNu')} ${t}${uiText('uiOverleg.jeKuntZelfModeratorenToevoegen')}`;
   },
@@ -963,7 +960,7 @@ NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
   : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? uiText('socialMsg.cancelled') : uiText('socialMsg.moved')}`;
 NOTICE_TEXT['scene-request'] = n => `${uiText('uiOverleg.iemandWilMeeNaar')} <b>${sceneWhat(n)}</b>${uiText('uiOverleg.keurJeHetGoed')}`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
-const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet'), verrekenen: uiText('settle.noticeSent'), betaald: uiText('settle.noticePaid') }));
+const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet') }));
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? uiText('ik.tabWbw'))}${n.day ? `: ${esc(n.day)}` : ''}`;
 // "Nog eens spelen?" (samen.ts): the round opened (n.band: the host,
 // n.count: how many people), or both ticked (n.band: "Naam · Band" of the other).
@@ -976,7 +973,7 @@ NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b
 // A band or musician you follow. Each broadcast or première has its own notice.
 NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij', {title: esc(n.subject)})}${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
 NOTICE_TEXT['scene-aanhang'] = n => `<b>${esc(tr('follow.now',{band:n.band||''}))}</b> ${tr('follow.hear')}`;
-NOTICE_TEXT['scene-live'] = n => n.what === 'replay' ? `<b>${esc(n.band)}</b>: ${uiText('uiOverleg.liveTerugkijken')}` : n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
+NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> ${uiText('socialMsg.releases', {n:n.count ?? 0})} <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> ${uiText('socialMsg.release', {title:'<b>' + esc(n.what) + '</b>'})}`;
@@ -1004,8 +1001,6 @@ NOTICE_TEXT['scene-inval'] = n => ({
 } as Record<string, string>)[n.what ?? ''] ?? `${uiText('uiOverleg.invalvraagVan')} ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
-// Vraag deze muzikant (musicianquestion.go): only that a question came in; its words are in Ik → Muzikantkaart.
-NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
@@ -1022,16 +1017,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
-// Photos of the night on the band page (mediapublic.ts): bell only.
-const fotoDay = (n: Notice) => n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-NOTICE_TEXT['fotos'] = n => ({
-  pub: `<b>${esc(tn('pubphotos.nPub', n.count ?? 1, { by: n.by || uiText('pubphotos.aMember'), date: fotoDay(n) }))}</b> ${uiText('pubphotos.nPubHint')}`,
-  weg: `<b>${esc(uiText('pubphotos.nDown', { by: n.by || uiText('pubphotos.aMember'), date: fotoDay(n) }))}</b>`,
-  ja: `<b>${esc(uiText('pubphotos.nYes', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
-  nee: `<b>${esc(uiText('pubphotos.nNo', { name: n.subject ?? '', date: fotoDay(n) }))}</b>`,
-  req: `<b>${esc(uiText('pubphotos.nReq', { date: fotoDay(n) }))}</b> ${uiText(n.state ? 'pubphotos.nReqDone' : 'pubphotos.nReqHint')}`,
-} as Record<string, string>)[n.what ?? ''] ?? uiText('uiOverleg.melding');
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users', fotos: 'image' };
+const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

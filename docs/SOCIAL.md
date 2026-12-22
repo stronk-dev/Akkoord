@@ -26,7 +26,7 @@ The social layer reuses existing parts: spaces between bands (with their request
 - **Counts:** none in public and none between bands. The owner of a channel (a band's lids, or the musician) sees its own follower total, never who; plays stay hidden until they count honestly (E17). Earlier "a band does not get a follower number" is replaced by this (band leader's decision, 18 Dec 2026).
 - **Posts and replies:** the band (or the musician) posts; any signed-in account replies at once, without a probation wait (links still wait). The owner switches replies off in one tap, hides a reply and blocks a person; *Melden* applies to every post, reply and release.
 - **Aanhang:** the pleinen are for musicians only (band leader's decision, 20 Dec 2026); aanhang with their Muzikantkaart on count as musicians. Aanhang sign up for events in their own category.
-- **Moderation:** reports go to `/beheer` → Meldingen with a moderator view, a statement of reasons per action (DSA notice-and-action) and a moderation log (DESIGN §10.5). A report about a plein reaches that plein's moderators too, who hide or take no action on the plein with a short guide pinned on top; unlawful content and under-16 stay with beheer. The admin chooses the Café's moderators (band leader's decision, 22 Dec 2026).
+- **Moderation:** reports go to `/beheer` → Meldingen with a moderator view, a statement of reasons per action (DSA notice-and-action) and a moderation log (DESIGN §10.5).
 - **Open jams vs probation:** accounts on probation may sign up for a jam, but the host approves them.
 
 ## 6. Decisions
@@ -54,7 +54,7 @@ The song, not the person, is the social object, and many real needs are band-int
 
 Decided and built:
 - **Repertoire:** opt-in per band, titles and artists only; other bands only ever get answers ("kent 9 van de 14"), never browse a list. See §8.4 and DESIGN §10.12.
-- **Band pot, shared costs and Verrekenen:** a ledger only. Akkoord never processes a payment and carries no payment links. Each person has one running balance per band (gages, costs, the band's own outings and advances); *Verrekenen* suggests the fewest transfers or lets the balance run on, the transfer itself happens outside the app, and whoever receives it marks it *Betaald*. Costs can be split across bands sharing a jam or a rehearsal room; shared rooms have their own calendar (DESIGN §10.6).
+- **Band pot and shared costs:** a ledger only, no payments or payment links. Costs can be split across bands sharing a jam or a rehearsal room; shared rooms have their own calendar (DESIGN §10.6).
 - **Transitions:** a line-up handover (*Overdracht*, oud-lid), a learning list for newcomers, *Rustend* / *Wekken* (a band rests read-only and can be woken), and versioned band agreements (DESIGN §10.2b).
 - **Removed:** a performing-rights setlist export and per-song credits and splits were built and then removed, since the band plays covers and its own songs.
 

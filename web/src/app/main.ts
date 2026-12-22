@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -22,7 +22,6 @@ import { initTravel, resumeTravel } from './travel.ts';
 import { initOffline, noteNet } from './offline.ts';
 import { initLive } from './live.ts';
 import { initInk } from './ink.ts';
-import { initOwnMargin } from './ownmargin.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
@@ -59,7 +58,6 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
-import { initKladblok } from './kladblok.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -177,8 +175,6 @@ async function route(following?:()=>boolean) {
   for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
   // Grepen is a tool of Oefenen (no tab of its own): Oefenen is lit on it.
   const selected = v === 'grepen' ? 'oefenen' : v === 'afspraak' ? 'planner' : v;
-  // The bar's third slot follows what this person opens (E51): the day counts for Automatisch.
-  if (!skel && (selected === 'scene' || selected === 'oefenen')) noteBar3(selected);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -291,12 +287,11 @@ function welcome(me: Me, joining: boolean) {
 }
 
 /** Signed up with a musician invite: a fresh start on Vandaag in no band, then K54's second-way sheet. */
-// to: the night the request came from ("Ik wil meespelen", publicnight.go): the new account lands on it.
-function welcomeMusician(me: Me, to = '/') {
+function welcomeMusician(me: Me) {
   sessionStorage.setItem('akkoord.hello', uiText('adminMsg.hello', {name:me.name}));
   markWelcome();
   try { localStorage.removeItem('akkoord.band') } catch { /* storage disabled */ }
-  location.assign(to);
+  location.assign('/');
 }
 
 // Keep the random claim ticket out of the URL. It stays in this browser
@@ -449,7 +444,6 @@ initOffline();
 initTravel();
 initLive();
 initInk();
-initOwnMargin();
 for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
 dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
 fillIcons();
@@ -486,7 +480,6 @@ initBeheer();
 initAbout();
 initReport();
 initVolgen(); // Volgen buttons anywhere (volgen.ts)
-initKladblok(); // the evening's kladblok (kladblok.ts): after Samen and the stage exist
 // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
 initNowPlaying();
 initSamen(route);

@@ -56,7 +56,7 @@ try {
   check(await status(B, '/beheer') === 404 && await status(B, '/api/admin') === 404 && await status(B, '/api/admin/bands') === 404, 'non-admin: /beheer and /api/admin are 404');
   await P.go('/');
   check(await status(P, '/beheer') === 404 && await status(P, '/api/admin') === 404, 'signed out: /beheer and /api/admin are 404');
-  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu');
+  check(!(await whoItems(B)).some(t => t.includes('Beheer')), 'non-admin: no Beheer in the Ik menu (only the header lock, for admins)');
   check(await B.ev(`return document.getElementById('admBtn')?.hidden!==false`), 'non-admin: no Beheer button in the header');
 
   // ---- the CLI grants (ids from `admin list`) ----
@@ -65,19 +65,7 @@ try {
   check(!!id && list.includes('Wolven'), 'CLI: admin list shows names and bands', list);
   cli('grant', '-account', id);
   await A.go('/liedjes');
-  // Beheer by name (E57): a labelled row in the avatar menu beside the header lock, at both widths.
-  for (const [w, h] of [[390, 844], [1440, 900]]) {
-    await A.size(w, h);
-    const items = await whoItems(A);
-    check(items.some(t => t.startsWith('Beheer')) && items.findIndex(t => t.startsWith('Beheer')) < items.findIndex(t => t.startsWith('Probleem melden')), `admin: a labelled Beheer row in the Ik menu at ${w}`, items);
-  }
-  await A.ev(`document.getElementById('whoBtn').click()`);
-  await A.until(`return !!document.querySelector('.pop.ctx [role=menuitem]')`);
-  check(await A.ev(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Beheer'));return !!b&&!!b.querySelector('svg')&&/Deze server|wacht/.test(b.textContent)`), 'admin: the Beheer row has the lock icon and says what is behind it', await A.ev(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(x=>x.textContent.trim()).join(' | ')`));
-  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim().startsWith('Beheer')).click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/beheer'`), 'admin: the Beheer row opens Beheer', await A.ev(path));
-  await A.size(1440, 900);
-  await A.go('/liedjes');
+  check(!(await whoItems(A)).some(t => t.includes('Beheer')), 'admin: Beheer is not in the Ik menu (the header lock is the way in)');
   check(await A.until(`const b=document.getElementById('admBtn'),s=document.getElementById('srchBtn');return b&&!b.hidden&&b.getBoundingClientRect().width>0&&(!s||b.getBoundingClientRect().right<=s.getBoundingClientRect().left+1)`), 'admin: a Beheer button in the header, left of search');
   await A.go('/beheer');
   check(await A.until(`return document.getElementById('vAdmin').classList.contains('active')&&document.getElementById('admH')?.textContent.includes('Beheer')`), 'admin: /beheer opens', await A.ev(path));
@@ -117,18 +105,6 @@ try {
   check(pub.state==='aan' && pub.text.includes('Openbare agenda') && !pub.text.includes('Naam en contact'),'public pages: the agenda is an extra; the contact moved to Basis', pub);
   check(await A.ev(`const li=document.querySelector('#admSetup [data-journey=basis] [data-item="Naam en contact"]');return li?.dataset.on==='false'&&li.querySelector('[data-item-action]')?.getAttribute('href').includes('tab=publiek')&&li.textContent.includes('Contact invullen')`),
     'Basis: the required contact is missing, with its own step to Publiek');
-  // One line under Basis (E63): what is public here and who moderates, from the server's switches.
-  const line = await A.until(`const p=document.querySelector('#admSetup [data-public-line]'),b=document.querySelector('#admSetup [data-basis]');return p&&b&&(b.compareDocumentPosition(p)&Node.DOCUMENT_POSITION_FOLLOWING)&&{text:p.textContent.replace(/\\s+/g,' '),href:p.querySelector('a')?.getAttribute('href')}`);
-  check(line && /Openbaar op deze server: bandpagina's met hun releases/.test(line.text) && /de uitagenda/.test(line.text) && /over een plein ook bij zijn moderatoren/.test(line.text) && /Het Café modereert beheer\./.test(line.text) && line.href?.includes('tab=publiek'),
-    'Basis: one line says what is public and who moderates, with a link to Publiek', line);
-  check((await call(A,'PUT','/api/admin/public-agenda',{on:false})).status<300,'setup: the public agenda off');
-  await A.go('/beheer');
-  check(await A.until(`const t=document.querySelector('#admSetup [data-public-line]')?.textContent??'';return !!t&&!/uitagenda/.test(t)&&/bandpagina's/.test(t)`),'Basis: the line follows the switch (no uitagenda once off)', await A.ev(`return document.querySelector('#admSetup [data-public-line]')?.textContent`));
-  if (process.env.E2E_SHOTS) for (const w of [390,1440]) { mkdirSync(process.env.E2E_SHOTS,{recursive:true}); await A.size(w, w===390?844:900); await sleep(200); await A.ev(`document.querySelector('#admSetup [data-public-line]').scrollIntoView({block:'center'})`); await A.shot(`${process.env.E2E_SHOTS}/e63-basis-public-${w}.png`) }
-  check((await call(A,'PUT','/api/admin/public-agenda',{on:true})).status<300,'setup: the public agenda on again');
-  await A.size(1366,844);
-  await A.go('/beheer');
-  await A.until(journey('publiek'));
   const states = await A.ev(`return Object.fromEntries([...document.querySelectorAll('#admSetup [data-journey]')].map(j=>[j.dataset.journey,j.dataset.state]))`);
   check(states.meldingen==='aan' && ['aan','deels','uit'].includes(states.opnames) && states.basis==='uit' && !('partijen' in states),'notifications and recordings show a derived state; Basis is not green on a fresh server', states);
   for (const w of [1440,390]) {

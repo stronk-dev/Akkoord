@@ -64,7 +64,6 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	// The band's own numbers (numbers.go).
 	s.numbersRoutes(mux)
 	s.cardPublishRoutes(mux)
-	s.musicianQuestionRoutes(mux) // Vraag deze muzikant: the musician reads and removes (musicianquestion.go)
 	s.listenRoutes(mux)
 }
 

@@ -37,8 +37,7 @@ that duty, so no folder is written before you choose.
 On the app host, open the machine listener on an address the machine can
 reach. Deploy defaults it to loopback (`127.0.0.1:42090`), enough for a
 machine on the app host itself. For another host, set a private address in
-the app's environment, never a public one, and keep it off the proxy (a
-machine on another network: [below](#on-another-network)):
+the app's environment, never a public one, and keep it off the proxy:
 
 ```sh
 # /etc/akkoord/env or the unit's drop-in
@@ -73,22 +72,11 @@ docker run -d --name akkoord-machine-kelder --restart unless-stopped \
   choose **Map kiezen** in Beheer → Machines → Bewaren. Leave the folder empty
   for a machine that only processes.
 - `--network host` is added when the app's listener is loopback only (a
-  machine container on the app host itself) or IPv6 only (a tailnet).
-  Elsewhere the default bridge network reaches the app's private address
-  ([On another network](#on-another-network)).
+  machine container on the app host itself). Elsewhere the default bridge
+  network reaches the app's private address.
 - GPU host: `:vX-cuda` with `--gpus all` needs the NVIDIA driver and the
   NVIDIA Container Toolkit; the self-check then tests NVENC for video work.
-  For Partijen tick **Ook Sporen maken** (it ticks the NVIDIA box too): the line runs `:vX-parts`, the
-  CUDA machine with the Partijen runtime, and mounts the models volume
-  read-only; the dialog first shows the one-time line that fetches the two
-  models into it ([Partijen runtime](../stems/README.md#container)).
-- A GPU host shows **Gereedheid voor GPU-werk** in its card's Details: the
-  NVIDIA driver and the CUDA it supports, per card the free NVENC sessions
-  (of `-nvenc-sessions`) and why video or Sporen wait now, and which Sporen
-  models are in place. The machine measures it every 30 seconds; while it
-  is out of contact the card labels the last measurement as such. A
-  container started without `--gpus all` says *Geen NVIDIA-stuurprogramma
-  zichtbaar*. A machine without a GPU or Partijen runtime shows no block.
+  Partijen still need their own runtime ([Partijen runtime](../stems/README.md)).
 - More flags go after the image, as for the binary (`-kinds`, `-slots`,
   `-store-budget-mib`, `-devices`).
 - Upgrade: `docker pull` the new tag, `docker rm -f akkoord-machine-kelder`
@@ -99,9 +87,8 @@ docker run -d --name akkoord-machine-kelder --restart unless-stopped \
 - Remove: `docker rm -f akkoord-machine-kelder`, then **Uitfaseren** or
   **Toegang intrekken** in Beheer, and `docker volume rm akkoord-machine-kelder`.
 
-Building the images yourself: `docker build --target machine -t akkoord-machine .`,
-`--target machine-cuda` (`--build-arg CUDA_BASE=…` picks another CUDA base)
-or `--target machine-parts`.
+Building the images yourself: `docker build --target machine -t akkoord-machine .`
+or `--target machine-cuda` (`--build-arg CUDA_BASE=…` picks another CUDA base).
 
 ### Without Docker
 
@@ -137,163 +124,6 @@ Host limits: `STORE_MOUNT` (the mount the store must stay on),
 `STORE_BACKING` (its devices), `STORE_BUDGET_MIB`, `CATALOGUE_BUDGET_MIB`,
 `DEVICES` (Partijen: `cpu`, `cuda` or GPU indices). A processing machine
 with a GPU needs the [Partijen runtime](../stems/README.md) installed first.
-
-## On another network
-
-The listener takes loopback, private (RFC 1918, RFC 4193) and link-local
-addresses only, never a public one, and it never sits behind the reverse
-proxy. A machine somewhere else (a friend's NAS, a GPU host at home) reaches
-it over a private network you set up between the two hosts. Pick one below,
-put the app host's address on that network in `AKKOORD_MACHINES_LISTEN`
-(keep `127.0.0.1:42090` for a machine on the app host itself) and restart
-Akkoord: with deploy, set it in `deploy/deploy.env` and deploy; elsewhere
-in `/etc/akkoord/env`, the unit's drop-in, `-machines-listen` or the
-container's environment. The interface must exist before Akkoord starts,
-or the listener stays closed (Beheer says so): order the unit after it
-(`After=wg-quick@wg0.service` or `After=tailscaled.service`, with `Wants=`).
-
-**Test before you enroll.** Machine toevoegen lists each listener address
-with its network (*alleen deze server zelf*, *privénetwerk*, *WireGuard*,
-*Tailscale*, *Docker-netwerk*) and whether it answers on the app host, and
-shows a test line for the machine:
-
-```sh
-docker run --rm -e AKKOORD_MACHINE_CODE=AKM1-… ghcr.io/stronk-dev/akkoord-machine:vX -check
-# without Docker
-AKKOORD_MACHINE_CODE=AKM1-… ./akkoord machine -check
-```
-
-`-check` dials every address in the code, checks the listener's certificate
-against the code and prints one line per address (`ok` or `fail` with the
-reason: no route, refused, another server, an expired code). The code stays
-unused, and the dialog shows *Test gehoord … via …* once a check arrives.
-An enrolled machine runs `akkoord machine -check` without a code to test its
-saved link. A machine that cannot reach the listener logs that at every
-attempt and keeps trying until the code expires.
-
-### Same LAN
-
-```sh
-AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,192.168.1.10:42090
-```
-
-Allow TCP 42090 from the LAN only (`ufw allow from 192.168.1.0/24 to any port 42090 proto tcp`).
-
-### WireGuard
-
-The app host gets a WireGuard interface with a private address; the machine
-dials out to it, so a machine behind NAT needs no open port. Only the app
-host opens one UDP port (51820 below) to the internet; port 42090 stays on
-the tunnel.
-
-```ini
-# app host: /etc/wireguard/wg0.conf
-[Interface]
-Address = 10.8.0.1/24
-ListenPort = 51820
-PrivateKey = <app host private key>
-
-[Peer]
-# the machine
-PublicKey = <machine public key>
-AllowedIPs = 10.8.0.2/32
-```
-
-```ini
-# machine: /etc/wireguard/wg0.conf
-[Interface]
-Address = 10.8.0.2/24
-PrivateKey = <machine private key>
-
-[Peer]
-PublicKey = <app host public key>
-Endpoint = <app host public name or address>:51820
-AllowedIPs = 10.8.0.1/32
-PersistentKeepalive = 25
-```
-
-Make each key pair with `wg genkey | tee wg.key | wg pubkey > wg.pub`, start
-both with `systemctl enable --now wg-quick@wg0`, then on the app host:
-
-```sh
-AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,10.8.0.1:42090
-ufw allow 51820/udp && ufw allow in on wg0 to any port 42090 proto tcp
-```
-
-The machine container needs nothing extra: the default bridge network
-reaches `10.8.0.1` through the host's tunnel.
-
-### Tailscale
-
-Put both hosts in the same tailnet (`tailscale up`). Tailscale's IPv4
-addresses (`100.64.0.0/10`) are shared address space, not private, so the
-listener refuses them and says so; use the app host's tailnet IPv6 address,
-which is private (RFC 4193):
-
-```sh
-tailscale ip -6          # on the app host, e.g. fd7a:115c:a1e0::1234
-AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,[fd7a:115c:a1e0::1234]:42090
-```
-
-Limit who may reach the port with a tailnet access rule (the machine's tag
-to the app host's port 42090). Docker's default bridge has no IPv6, so with
-a listener on IPv6 alone the dialog's lines add `--network host`.
-
-### Docker network (app and machine containers on one host)
-
-When the app runs in Docker (compose.yaml) and the machine container runs
-on the same host, give the app a fixed address on the compose network and
-listen there:
-
-```yaml
-  akkoord:
-    environment:
-      AKKOORD_MACHINES_LISTEN: 172.30.80.3:42090
-    networks:
-      akkoord:
-        ipv4_address: 172.30.80.3
-```
-
-Then add `--network <project>_akkoord` to the dialog's `docker run` line
-(`docker network ls` shows the name).
-
-### App in Docker, machine on another host
-
-The listener binds the container's own address, which a machine on another
-host cannot reach. Publish the port on a private address of the Docker host
-(its LAN, WireGuard or tailnet IPv6 address, never `0.0.0.0` or a public
-one) and tell Akkoord that address: the **address for machines**. New join
-codes and the listener's certificate carry it instead of the container's.
-No `network_mode: host` needed.
-
-```yaml
-  akkoord:
-    ports:
-      - "10.8.0.1:42090:42090"          # the host's WireGuard address
-    environment:
-      AKKOORD_MACHINES_LISTEN: 172.30.80.3:42090
-      AKKOORD_MACHINES_ADVERTISE: 10.8.0.1:42090
-    networks:
-      akkoord:
-        ipv4_address: 172.30.80.3
-```
-
-Set it in **Beheer → Machines → Adres voor machines** instead of
-`AKKOORD_MACHINES_ADVERTISE` (`-machines-advertise`) when you prefer; the
-flag wins and Beheer then shows it as fixed. A bare address takes the
-listener's port. The same limits as the listener apply (loopback, private
-or link-local; Tailscale's `100.64.0.0/10` is refused, use the tailnet's
-IPv6 address). Linked machines follow a change: the control heartbeat
-gives them the new address, which they keep in their state under the same
-CA pin and dial first, with the address that answered last behind it. A
-machine that was off during the change and can no longer reach the old
-address needs a new code. Machine toevoegen's
-reachability block then lists the address for machines; from inside the
-container it may not answer (*antwoordt hier niet*) while the machine
-reaches it, so the `-check` line on the machine is the test that counts.
-For a tailnet IPv6 address, Docker needs IPv6 on its bridge or publish
-through the host's IPv6 (`enable_ipv6` in the daemon), or keep
-`network_mode: host`.
 
 ## Granting disk space to Beheer
 
@@ -392,6 +222,42 @@ until you remove them.
   survives restarts. **Hervatten** (or `akkoord admin machine resume
   kelder`) is one step; nothing needs re-ticking. Use it for maintenance or
   a host that is needed for something else for a while.
+- **Vervangen door…** (on the machine's card, on Opnames, and in the
+  Uitfaseren plan; `akkoord admin machine replace kelder nas`) hands every
+  duty of a machine to another one, without this server needing room for
+  what it keeps, so the old one can be retired with nothing to bring back.
+  The new machine needs a folder for each data class the old one keeps. The
+  preview lists the files and bytes and the new machine's free space, the
+  sealed backups, the catalogue datasets it builds and the processing kinds
+  that go with it (a kind it cannot run goes back to this server). The move
+  goes in steps, each switching in one go once its part is there:
+  1. *Recordings.* Each object streams from the old machine to the new one
+     through this server in blocks; the new machine commits it only when its
+     bytes match the old machine's checksum, and this server reads it back
+     and compares the original's checksum before it counts. Playing,
+     uploading and deleting go on; new objects follow before the switch, and
+     for that moment new copies wait on this server. An object that does not
+     match on the old machine is written from this server's own original
+     when there is one; otherwise the card says how many, the old machine
+     keeps serving everything, and you choose *Opnieuw proberen* or
+     *Stoppen*.
+  2. *Backups.* The sealed snapshots go over as they are, never opened
+     (backup.key stays on this server), are read back on the new machine and
+     compared with the checksum this server recorded when it shipped them.
+     A snapshot already damaged on the old machine stays behind and is no
+     longer listed. The next backup waits for the moment of the switch.
+  3. *Catalogue.* The new machine downloads and builds the datasets from the
+     fixed hosts while the old one keeps answering; once the new one answers
+     the canary queries it takes over and the old one drops its datasets.
+  4. *Processing.* The kinds the new machine offers go with it.
+  An interruption (either machine away, a restart) resumes where the new
+  machine's partial object ends; objects it already has are checked, not
+  sent again. After *Stoppen* the copies on the new machine stay in its
+  folder (encrypted when the store is) for a later replacement; its card
+  says so with *Kopieën opruimen* (`akkoord admin machine replace cleanup`),
+  which deletes them. `akkoord admin machine replace status|retry|stop`
+  follows the move the running server carries out. The old machine keeps
+  its own files until you remove its folder (`ACTION=uninstall PURGE=yes`).
 - **Uitfaseren** in Beheer checks that nothing is left on the machine and
   then closes its link.
 - **Toegang intrekken** is for emergencies: the link closes at once, the

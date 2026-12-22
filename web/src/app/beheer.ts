@@ -1,18 +1,14 @@
 import { serverProblem } from './serverproblem.ts';
-import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
-import { showInst } from './instpick.ts';
-import { nightLabel } from './nightlabel.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
 import { sectionHome } from './sectionlinks.ts';
 import { tabs as tabRoutes, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
-import type { PublicFacts } from './serversetup.ts';
 import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { lastDay } from './bandplan.ts';
 import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
-import { missingStarter, starterCard } from './pleinstarter.ts';
 import { row } from './settingsui.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -23,7 +19,6 @@ import { paintMove, drawMachineCards, linkedCSS, machinesLayout, showCard } from
 import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
 import { bytes } from './units.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
-import { readyKey } from './machineready.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
@@ -39,18 +34,16 @@ type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { live_hours?: number; frameworks_gb?: number; rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
-interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null; advanced?: { machines: boolean; video: boolean }; public?: PublicFacts }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null; advanced?: { machines: boolean; video: boolean } }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
-  /** Said in a plein (store/pleinreports.go); moderators: its moderators answer it, so it is not in Beheer's count. */
-  plein?: number; plein_title?: string; moderators?: boolean;
   /** Sent without an account through /melden: the reference and the notifier's contact (admins only, never the band). */
   notice?: { code: string; target_kind: string; work?: string; role?: string; name?: string; contact?: string; state: string } }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
 interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number; musician_invited_by?: string; invites_paused?: boolean }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
-interface Req { region?: string; instruments?: string[]; known?: string; id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number; night?: { id: number; kind: string; host: string; day: string; instrument?: string } }
+interface Req { region?: string; instruments?: string[]; known?: string; id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; since?: number; closes?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
@@ -130,7 +123,6 @@ ${lifecycleCSS}
 .admwrap>section,.admpanel>section,.admcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .admpanel>section:has(.admgrid),.admpanel>section.admplans{background:none;border:0;padding:4px 0}
 .admpanel>details summary{cursor:pointer;padding:8px 0;font-weight:600}
-.admcard.admfocus{border-color:var(--accent,var(--ink));box-shadow:0 0 0 2px var(--accent,var(--ink))}
 .admgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .admgrid>p:only-child{grid-column:1/-1}
 .admgrid>.admcard{display:flex;flex-direction:column;gap:10px}
@@ -480,7 +472,7 @@ async function drawTab() {
       break;
     }
     case 'bands': await (band?drawBand(panel,band):drawBands(panel));break;
-    case 'plannen': drawPlans(panel,params.get('plan')||'');break;
+    case 'plannen': drawPlans(panel);break;
     case 'mensen': await (view==='keten'?drawChain:drawAdmins)(panel);break;
     case 'moderatie': await (view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
     case 'publiek':
@@ -624,7 +616,7 @@ function drawAccess(body:HTMLElement) {
     if (saved(await adm('PUT', '/api/admin/numbers', values))) Object.assign(c, values);
   };
 }
-function drawPlans(body:HTMLElement,focus='') {
+function drawPlans(body:HTMLElement) {
   const c=ov!.config;
   body.innerHTML=`<section class="admcard" id="admPlanReqs" tabindex="-1" hidden></section>
     <section class="admplans"><h3>${icon('layers')} ${uiText('uiBeheer.plannen')}</h3>
@@ -697,14 +689,6 @@ function drawPlans(body:HTMLElement,focus='') {
     f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan+'?rev='+f.dataset.rev), 'Plan verwijderd.')) await refreshPlan(f) }));
   }
   plans.querySelectorAll<HTMLFormElement>('form').forEach(bindPlan);
-  // From Video en live: open on that plan's Live switch.
-  const target=focus?[...plans.querySelectorAll<HTMLFormElement>('form[data-plan]')].find(f=>f.dataset.plan===focus):undefined;
-  const live=target?.querySelector<HTMLInputElement>('input[name=live]:not([hidden])');
-  if(target){
-    target.classList.add('admfocus');
-    (live??target).scrollIntoView({block:'center'});
-    live?.focus({preventScroll:true});
-  }
 }
 
 // A period end covers the whole named day: it ends at the next midnight.
@@ -805,7 +789,6 @@ async function drawRequests(body: HTMLElement) {
   const rows=ui.local(r.j,x=>({at:x.created,category:x.state==='open'?'open':'done',terms:[x.name,x.band,x.note,x.contact,x.region,x.instruments?.join(' ')]}));
   const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${x.region ? `${uiText('uiBeheer.muzikant')} ${esc(x.name)}` : `${esc(x.band)} <span class="small">${uiText('uiBeheer.van')} ${esc(x.name)}</span>`}${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
     ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">${uiText('uiBeheer.kentHierAlIemand')} ${esc(x.known)}</p>` : ''}` : ''}
-    ${x.night ? `<p class="small" data-req-night="${x.night.id}">${uiText('night.adminFrom', { night: esc(nightLabel(x.night) + (x.night.instrument ? ' · ' + showInst(x.night.instrument) : '')) })}</p>` : ''}
     <p>${esc(x.note)}</p>${x.contact ? `<p class="small">${uiText('uiLanding.contact')} ${esc(x.contact)}</p>` : ''}
     <p class="small">${uiText('uiBeheer.verstuurd')} ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : uiText('uiBeheer.deEnigeVanafDitNetwerk')}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}${x.decision_note ? ': “' + esc(x.decision_note) + '”' : ''}</p>` : ''}
@@ -1308,7 +1291,6 @@ async function drawReports(body: HTMLElement) {
   const ui=list({title:uiText('shell.noticesLabel'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
-      ${x.plein ? `<span class="admpill" data-report-plein="${x.plein}">${esc(uiText(x.moderators ? 'modr.withMods' : 'modr.inPlein', {plein: x.plein_title ?? ''}))}</span>` : ''}
       ${x.probation ? `<span class="admpill">${uiText('uiBeheer.nieuwAccount')}</span>` : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
     <p class="small">${uiText('uiBeheer.gemeldDoor')} ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: planText('publish.releaseItem'), secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: planText('publish.comment'), live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
@@ -1519,7 +1501,7 @@ async function drawMachines(panel:HTMLElement) {
   // What a redraw would change: states, duties and the summary, not the
   // queue counts that move with every job.
   const key=(o:MachinesOverview)=>JSON.stringify([o.listener,o.storage_encrypted,o.summary,o.subjects.map(x=>[x.subject,x.waiting,Object.entries(x.cells).map(([id,c])=>[id,c.mark,c.delay_s])]),
-    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status,r.mode,r.left,r.cleanup,r.bands]),readyKey(m.offers?.ready)])]);
+    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status,r.mode,r.left,r.cleanup,r.bands])]),(o as {replace?:unknown}).replace]);
   let last=current?key(current):'';
   const timer=setInterval(async()=>{
     if(!root.isConnected){clearInterval(timer);return}
@@ -1866,20 +1848,7 @@ async function drawPleinen(body: HTMLElement) {
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
   const owners = r.j.people;
   const options = (chosen?: number) => owners.map(m => `<option value="${m.id}"${m.id === chosen ? ' selected' : ''}>${esc(label(m))}</option>`).join('');
-  const firstDay = !r.j.pleinen.some(p => p.kind !== 'cafe'), starter = missingStarter(r.j.pleinen.map(p => p.title));
-  // The Café: every musician is in it; beheer chooses up to five moderators (none: beheer moderates).
-  const cafeCard = (p: Plein) => {
-    // The current ones as ticks to keep, one more from a list (a server may have many musicians).
-    const on = new Set(p.moderators.map(m => m.id)), more = owners.filter(m => !on.has(m.id));
-    return `<div class="admcard" data-cafe="${p.id}"><h3>${uiText('uiBeheer.cafe')}</h3><p>${uiText('uiBeheer.iedereMuzikantDoetMeeEn')}</p>
-      <form class="form" data-cafe-mods><h4>${uiText('modr.cafeModsTitle')}</h4>
-        <p class="small">${uiText('modr.cafeModsHint')}</p>
-        ${p.moderators.length ? `<div class="checks">${p.moderators.map(m => `<label class="check"><input type="checkbox" name="m" value="${m.id}" checked><span>${esc(label(m))}</span></label>`).join('')}</div>`
-          : `<p class="small" data-cafe-now>${uiText('modr.cafeNone')}</p>`}
-        ${more.length && p.moderators.length < 5 ? `<label class="field"><span>${uiText('uiBeheer.moderatorKiezen')}</span><select name="add"><option value="">${uiText('uiBeheer.kiesEenMuzikant')}</option>${more.map(m => `<option value="${m.id}">${esc(label(m))}</option>`).join('')}</select></label>` : ''}
-        <div class="admrow"><button class="sm pri">${uiText('firstcard.save')}</button></div></form></div>`;
-  };
-  body.innerHTML = `${ui.controls(rows)}${starterCard(starter, firstDay, owners.length ? options(app.me?.id) : '')}<details class="admcard" id="admCreatePlein"><summary>${uiText('uiBeheer.eenPleinKlaarzetten')}</summary>
+  body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>${uiText('uiBeheer.eenPleinKlaarzetten')}</summary>
     <p class="small">${uiText('uiBeheer.kiesWieHetPleinBeheert')}</p>
     <form class="form" id="admPlein">
       <div class="field-pair"><label class="field"><span>${uiText('set.name')}</span><input name="title" maxlength="60" required></label>
@@ -1892,7 +1861,7 @@ async function drawPleinen(body: HTMLElement) {
     <section${prop.length?'':' hidden'}><h3>${uiText('uiBeheer.voorstellenVanMuzikanten')}${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.eersteModerator2')} ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} ${uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-preject="${p.id}">${uiText('uiBeheer.afwijzen2')}</button></div></div>`).join('') || `<p class="small">${uiText('uiBeheer.geenOpenVoorstellen')}</p>`}</div></section>
-    <section${live.length?'':' hidden'}><h3>${uiText('uiBeheer.pleinen')}${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? cafeCard(p) : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">${uiText('uiBeheer.archiverenInCafe')}</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ` <span class="admpill warn">${uiText('uiOverleg.geenModerator2')}</span>` : ''}</h3>
+    <section${live.length?'':' hidden'}><h3>${uiText('uiBeheer.pleinen')}${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? `<div class="admcard"><h3>${uiText('uiBeheer.cafe')}</h3><p>${uiText('uiBeheer.iedereMuzikantDoetMeeEn')}</p></div>` : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">${uiText('uiBeheer.archiverenInCafe')}</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ` <span class="admpill warn">${uiText('uiOverleg.geenModerator2')}</span>` : ''}</h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.moderatie')} ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
       ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? uiText('uiBeheer.moderatorKiezen') : uiText('uiBeheer.moderatorenVervangenDoor')}</span><select name="moderator" required><option value="">${uiText('uiBeheer.kiesEenMuzikant')}</option>${options()}</select></label>
         <button class="sm${p.orphan ? ' pri' : ''}">${uiText('chart.assign')}</button></form>` : ''}
@@ -1904,18 +1873,7 @@ async function drawPleinen(body: HTMLElement) {
     ${ui.paging(rows)}`;
   ui.bind(body);
   const f = $<HTMLFormElement>('admPlein');
-  // The first day opens the starter set; the single form stays folded beside it.
-  if (firstDay && !starter.length) (f.parentElement as HTMLDetailsElement).open=true;
-  const sf = document.getElementById('admStarterForm') as HTMLFormElement | null;
-  if (sf) sf.onsubmit = async e => {
-    e.preventDefault();
-    const btn = sf.querySelector('button')!;
-    if (btn.disabled) return;
-    btn.disabled = true;
-    const x = await adm('POST', '/api/admin/pleinen/starter', { moderator: +(sf.elements.namedItem('owner') as HTMLSelectElement).value, pleinen: starter });
-    btn.disabled = false;
-    if (saved(x, uiText('firstStep.starterDone'))) drawPleinen(body);
-  };
+  if (!r.j.pleinen.some(p=>p.kind!=='cafe')) (f.parentElement as HTMLDetailsElement).open=true;
   f.onsubmit = async e => {
     e.preventDefault();
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
@@ -1950,15 +1908,6 @@ async function drawPleinen(body: HTMLElement) {
     }
   };
   body.onsubmit = async e => {
-    const cafe = (e.target as HTMLElement).closest<HTMLFormElement>('[data-cafe-mods]');
-    if (cafe) {
-      e.preventDefault();
-      const add = +((cafe.elements.namedItem('add') as HTMLSelectElement | null)?.value || 0);
-      const ids = [...cafe.querySelectorAll<HTMLInputElement>('[name=m]:checked')].map(x => +x.value).concat(add ? [add] : []);
-      if (ids.length > 5) { toast(uiText('modr.tooMany'), 4000, 'shake'); return }
-      if (saved(await adm('PUT', `/api/admin/pleinen/${cafe.closest<HTMLElement>('[data-cafe]')!.dataset.cafe}/moderators`, { members: ids }), uiText('modr.cafeSaved'))) drawPleinen(body);
-      return;
-    }
     const as = (e.target as HTMLElement).closest<HTMLFormElement>('[data-passign]');
     if (as) {
       e.preventDefault();
@@ -2073,8 +2022,7 @@ async function drawAdmBtn(refresh = false) {
   const n = r.ok ? attentionCount(r.j) : 0;
   b.querySelector('.nb')?.remove();
   if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
-  b.setAttribute('aria-label', n ? `${uiText('firstday.admin')}: ${tn('menu.adminWaiting', n)}` : uiText('firstday.admin'));
-  b.dataset.waiting = String(n);
+  b.setAttribute('aria-label', n ? `${uiText('uiBeheer.beheer')} ${n} ${n === 1 ? uiText('uiBeheer.dingWacht') : 'dingen wachten'}` : uiText('firstday.admin'));
 }
 export function initBeheer() {
   style();
