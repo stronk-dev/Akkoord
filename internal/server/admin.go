@@ -46,6 +46,7 @@ import (
 //	GET/POST/PUT /api/admin/parts-policy      Partijen policy, preview and revision-checked save
 //	GET    /api/admin/health                   disk, database, version, uptime, backup age
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
+//	GET/PUT/POST /api/admin/version-check {on}  the optional version check, off by default (versioncheck.go)
 //	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
 //	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
 //	PUT    /api/admin/public-house   {name, intro}  the place's name and intro on the public pages (publichouse.go)
@@ -98,6 +99,8 @@ var adminRoutes = []string{
 	"GET /api/admin/video-placement", "PUT /api/admin/video-placement", "PUT /api/admin/machines/{id}/status-account", "PUT /api/admin/machines/{id}/folders", "PUT /api/admin/machines/{id}/duties", "PUT /api/admin/machines/{id}/recordings", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
 	// machinereplace.go
 	"PUT /api/admin/machines/{id}/replace", "DELETE /api/admin/machines/{id}/replace", "POST /api/admin/machines/{id}/replace/retry", "POST /api/admin/machines/{id}/replace/cleanup",
+	// versioncheck.go
+	"GET /api/admin/version-check", "PUT /api/admin/version-check", "POST /api/admin/version-check",
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 	"PUT /api/admin/backups/folder", "DELETE /api/admin/backups/folder", "POST /api/admin/backups/folder/run", "POST /api/admin/backups/folder/check",
@@ -159,6 +162,10 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/machines/{id}/status-account": s.adminMachineReader, "PUT /api/admin/machines/{id}/folders": s.adminMachineFolder, "PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "PUT /api/admin/machines/{id}/recordings": s.adminMachineRecordings, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
 		// Vervangen door (machinereplace.go).
 		"PUT /api/admin/machines/{id}/replace": s.adminReplaceMachine, "DELETE /api/admin/machines/{id}/replace": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/retry": s.adminReplaceMachine, "POST /api/admin/machines/{id}/replace/cleanup": s.adminReplaceMachine,
+	}
+	// The optional version check, off by default (versioncheck.go).
+	for _, m := range []string{"GET", "PUT", "POST"} {
+		h[m+" /api/admin/version-check"] = s.adminVersionCheck
 	}
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun

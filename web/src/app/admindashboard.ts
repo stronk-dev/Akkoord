@@ -9,7 +9,7 @@ import { type VersionNotes } from './adminversion.ts';
 
 export interface Attention {
   open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
-  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[] };
+  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[]; new_version?:string };
 }
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; notes?:VersionNotes; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
@@ -38,6 +38,7 @@ function tasks(o: Attention):Task[] {
     {n:a?.stale_backup?1:0,flag:true,title: uiText('copy.age'),url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
     {n:a?.no_sheet?1:0,flag:true,title:uiText('recsheet.attention'),url:path('bewaken',{focus:'admBackup',row:'recovery'}),key:'backup_sheet'},
     ...(a?.disks || []).map(k=>({n:1,flag:true,title: uiText('copy.diskLimit') + ' '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
+    {n:a?.new_version?1:0,flag:true,title:uiText('versionCheck.overview',{tag:a?.new_version||''}),url:path('bewaken',{view:'status',focus:'admVersionCheck'}),key:'version'},
   ];
   return list.filter(x=>x.n>0);
 }

@@ -24,7 +24,7 @@ What one server needs, in order. Beheer checks the five Basis items from your ow
 - **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups (see [Uitgebreid](#backups-with-litestream)).
 - **Or:** Docker, with the published images ([below](#with-docker)).
 
-The core works without any external service. Akkoord sends no telemetry and checks for no updates. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
+The core works without any external service. Akkoord sends no telemetry and checks for no updates unless an admin switches on the [optional version check](#the-optional-version-check) (off by default). What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
 
 ## Build and run
 
@@ -291,7 +291,7 @@ Back up remote objects and any encryption keys separately. This check covers loc
 
 ## The server calls you
 
-You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a disk is more than 80% full, and when a machine with a duty has been offline for six hours. One notice per condition until it is resolved. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
+You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a disk is more than 80% full, when a machine with a duty has been offline for six hours, and, with the [optional version check](#the-optional-version-check) on, when a newer release is out. One notice per condition until it is resolved. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
 
 ## Local recording space
 
@@ -381,6 +381,15 @@ echo '{"account":1}' | docker compose exec -T akkoord akkoord admin update desig
 4. If the new version does not come up healthy, the helper puts the previous container and the database copy back; Beheer says so and offers *Opnieuw proberen*. If the helper itself was stopped halfway, it puts the previous version back when it starts again.
 
 When your compose file uses `:latest` or `:slim`, the helper points that tag at the new image, so a later `docker compose up -d` keeps it. When it names a fixed version, Beheer shows the image to put in the file. Pinning (`AKKOORD_UPDATE_PIN`) offers that version as soon as it is newer than the running one; together with automatic approval the box updates itself in the window to exactly the version you pinned, and to nothing else. `docker compose logs updater` shows what it did. Do not combine the helper with the [verified upgrades](deploy/UPDATES.md) of a management host on the same installation.
+
+### The optional version check
+
+Akkoord does not look for new versions by itself. If you want to be told, switch on **Elke dag kijken of er een nieuwe versie is** under the running version in Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), or run `akkoord admin set version_check on` (`off` switches it off again). It is off by default.
+
+- **What it sends.** Once a day, and when an admin taps *Nu kijken* (at most once a minute), the server asks `api.github.com` for the tags of the Akkoord repository: a plain HTTPS GET of a fixed address with the fixed User-Agent `Akkoord`. Nothing else goes with it: no version, no address, no band or member data. GitHub sees the server's IP address, as with any request. Redirects are not followed.
+- **What it keeps.** Only the newest release tag (`vYYYY.MM.DD[.N]`) and when it last asked; switching it off forgets both.
+- **What you see.** Bewaken says whether this server runs the newest release, links to the admin note of a newer one, and says why a check failed. An answer older than three days is shown with its date, never as the current state. A newer release reaches every admin once as a notice in the bell (and by push or e-mail with *Serverpunten (beheer)* on), and Overzicht lists it until the server runs it.
+- **It never updates anything.** Updating stays your step: the [verified upgrades](deploy/UPDATES.md) or the steps above. A firewall that blocks `api.github.com` only stops the check; Bewaken then says it could not reach the host.
 
 ## Security
 
@@ -544,6 +553,7 @@ the dataset downloads. A blocked service affects only the workflows that use it.
 | --- | --- |
 | catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
 | lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
+| updates | `api.github.com` (only with the optional version check on) |
 | push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
 
 An operator can also configure a private storage service, machine listeners, a mail relay and

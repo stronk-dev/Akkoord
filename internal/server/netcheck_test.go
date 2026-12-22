@@ -77,7 +77,7 @@ func TestNetworkCheck(t *testing.T) {
 	}
 	// Beheer decides by use whether a host matters on this server.
 	for _, h := range netcheck.Hosts {
-		ok := map[string][]string{"catalogue": {"musicbrainz", "chordonomicon", "choco"}, "lookup": {"always", "deezer", "spotify", "youtube"}, "push": {"push"}}[h.Group]
+		ok := map[string][]string{"catalogue": {"musicbrainz", "chordonomicon", "choco"}, "lookup": {"always", "deezer", "spotify", "youtube"}, "push": {"push"}, "updates": {"version_check"}}[h.Group]
 		if !slices.Contains(ok, h.Use) {
 			t.Errorf("%s: unknown use %q", h.Host, h.Use)
 		}
@@ -91,6 +91,8 @@ func TestNetworkCheck(t *testing.T) {
 			_, ok = lookupIntervals[h]
 		case "push":
 			ok = pushHost(&url.URL{Scheme: "https", Host: h})
+		case "updates":
+			ok = h == versionCheckHost
 		}
 		if !ok {
 			t.Errorf("probed host %s (%s) is not on its fixed list", h, g)

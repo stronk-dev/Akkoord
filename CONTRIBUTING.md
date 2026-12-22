@@ -41,7 +41,7 @@ If you change `web/src`, run `make web` and commit `web/dist` (a Go test fails w
 These come from [AGENTS.md](AGENTS.md); read it for the full list.
 
 - **Lyrics are never public.** Song text stays inside the band. Anything shown without signing in gets the server-side *scat* rendering only, and scat must be irreversible. A change that could leak lyrics is the worst bug this project can have.
-- **No external services at runtime**, beyond the exceptions listed in AGENTS.md rule 5. No analytics, no update checks, no CDNs.
+- **No external services at runtime**, beyond the exceptions listed in AGENTS.md rule 5. No analytics, no CDNs, and no update checks beyond the optional version check (off by default).
 - **Every save is a revision.** Never overwrite on a stale base.
 - **Share codes** (`ak2-`, `ak2z-`, `AK1:`) stay importable forever.
 - **Test songs must be original or public domain.** Never commit copyrighted lyrics, not even a line, not even in a test or a comment. For real band files use `make corpus DIR=…`, which prints structure only.

@@ -231,3 +231,19 @@ func (r ReleaseNotes) Since(running string) []AdminNote {
 	}
 	return out
 }
+
+// Older reports whether release tag a is older than release tag b (the
+// optional version check compares the newest tag with the running one).
+func Older(a, b string) bool { return IsRelease(a) && IsRelease(b) && before(a, b) }
+
+// ReleaseOf is the release a version is or builds on: the tag itself, the
+// tag of a build between releases, or "" for a development build.
+func ReleaseOf(v string) string {
+	if IsRelease(v) {
+		return v
+	}
+	if m := betweenBuild.FindStringSubmatch(v); m != nil {
+		return m[1]
+	}
+	return ""
+}

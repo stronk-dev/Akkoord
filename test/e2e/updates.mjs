@@ -86,6 +86,66 @@ try {
   await p.until(`return !!document.querySelector('[data-lang=""]')`);
   await p.click('[data-lang=""]');
   await p.until(`return document.documentElement.lang==='nl'`);
+
+  // The optional version check (E48): off by default and then nothing is
+  // asked; switched on, the server asks its one fixed host (an in-memory
+  // stand-in on this instance, -fake-version-check) at once, Bewaken says
+  // what it found, Overzicht and the bell tell the admins of a newer
+  // release once, and off forgets the answer. The admin CLI switches it too.
+  const vcApi = () => p.ev(`return (await fetch('/api/admin/version-check')).json()`);
+  const vcBox = `const b=document.getElementById('admVersionCheck');return b&&{state:b.dataset.state,checked:b.querySelector('[name=versioncheck]').checked,
+    text:b.querySelector('[data-vc-status]')?.textContent||'',help:b.querySelector('p.small')?.textContent||'',
+    link:b.querySelector('a[href*="adminnotes.md"]')?.getAttribute('href')||'',focus:document.activeElement?.name||document.activeElement?.dataset?.vcNow!==undefined&&'now'}`;
+  await p.size(390,844);
+  await p.go(route);
+  const vcOff = await p.until(vcBox);
+  check(vcOff?.state==='off' && !vcOff.checked && /api\.github\.com/.test(vcOff.help) && /version_check/.test(vcOff.help) && !vcOff.text,
+    'the version check is off by default and names its one host', vcOff);
+  check(!(await vcApi()).tried, 'nothing was asked while it is off');
+  await p.click('#admVersionCheck [name=versioncheck]');
+  const vcOn = await p.until(`if(document.getElementById('admVersionCheck')?.dataset.state==='off')return;${vcBox}`, 25000);
+  const vc = await vcApi();
+  check(vc.on && vc.newest==='v2099.01.01' && vc.tried>0 && !vc.cause, 'switched on, the server looked at once and kept the newest tag', vc);
+  // This instance runs a development build; -fake-version-check has the
+  // check compare with v2031.01.01, a release behind the newest.
+  check(vc.newer && vc.running==='v2031.01.01' && vcOn?.state==='newer' && vcOn.text.includes('Versie v2099.01.01 is uit. Deze server draait v2031.01.01.')
+    && vcOn.link.includes('/blob/v2099.01.01/'), 'Bewaken says what the check found', {vcOn, vc});
+  check(vcOn?.checked && vcOn.focus==='versioncheck', 'the switch stays on and keeps the focus', vcOn);
+  for (const w of [390,1440]) {
+    await p.size(w, w===390?844:920);
+    const fits = await p.until(`const b=document.getElementById('admVersionCheck');if(!b||innerWidth!==${w})return;
+      b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();
+      const t=[...b.querySelectorAll('.admswitch,[data-vc-now]')].map(x=>x.getBoundingClientRect());
+      return {fits:r.left>=0&&r.right<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1,targets:t.length===2&&t.every(x=>x.height>=44&&x.right<=innerWidth+1)}`);
+    check(fits?.fits && fits.targets, w+': the version check fits with full-size targets', fits);
+    if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/version-check-${w}.png`);
+  }
+  await p.size(390,844);
+  {
+    const told = await p.until(`const ns=await (await fetch('/api/notices')).json();const n=ns.filter(x=>x.kind==='scene-server'&&x.what==='version');return n.length&&n`, 15000);
+    check(told?.length===1 && told[0].band==='v2099.01.01', 'the admins hear of the new release once', told);
+    await p.go('/beheer');
+    const attn = await p.until(`return document.querySelector('#admAttention [data-attn=version]')?.textContent`);
+    check(attn?.includes('v2099.01.01'), 'Overzicht lists the new release', attn);
+    await p.click('#admAttention [data-attn=version]');
+    check(await p.until(`return document.activeElement?.id==='admVersionCheck'`), 'Overzicht leads to the version check');
+  }
+  await p.go(route);
+  await p.until(vcBox);
+  await p.click('#admVersionCheck [data-vc-now]');
+  const again = await p.until(`const b=document.getElementById('admVersionCheck');return b&&document.activeElement?.matches('[data-vc-now]')&&!document.activeElement.disabled&&b.dataset.state`);
+  check(again && again!=='off', 'Nu kijken answers in place and keeps the focus', again);
+  await p.click('#admVersionCheck [name=versioncheck]');
+  const vcGone = await p.until(`const b=document.getElementById('admVersionCheck');return b?.dataset.state==='off'&&{text:b.textContent}`);
+  const forgotten = await vcApi();
+  check(vcGone && !forgotten.on && !forgotten.newest && !forgotten.tried, 'off forgets the answer', forgotten);
+  const attnOff = await p.ev(`return (await (await fetch('/api/admin')).json()).attention?.new_version||''`);
+  check(!attnOff, 'off: Overzicht no longer lists it', attnOff);
+  admin(['set','version_check','on']);
+  check((await vcApi()).on, 'the admin CLI switches it on');
+  admin(['set','version_check','off']);
+  check(!(await vcApi()).on, 'and off');
+
   await p.size(390,844);
   cli('designate',{account});
   const first = publish('v2031.01.01');

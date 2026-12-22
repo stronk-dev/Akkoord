@@ -431,6 +431,16 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
   never looks for a new version by itself, so without a request or a pin the
   card only shows the running release; a helper that stopped reporting is
   shown with when it was last seen, never as connected. See `updates.mjs`.
+- An admin who wants to be told of a new release switches on *Elke dag
+  kijken of er een nieuwe versie is* under the running version (or
+  `akkoord admin set version_check on`); it is off by default. The server
+  then asks one fixed host once a day for the newest release tag and sends
+  nothing else. The block says whether this server runs the newest release,
+  links to the admin note of a newer one and says why a check failed; *Nu
+  kijken* asks again. A newer release reaches every admin once as a notice
+  and Overzicht lists it until the server runs it. When nobody keeps it up:
+  an answer older than three days keeps its date and never reads as the
+  current state, and switching off forgets the answer (`updates.mjs`).
 - A machine never receives song text, member or band data (AGENTS rule 5).
 
 ### 8. Mijn account en gegevens

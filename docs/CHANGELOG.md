@@ -69,6 +69,17 @@ What bands see in the app is not listed here.
   `none`, the server's backup state), which the card's backup hint follows
   instead of the Back-up card's attributes; Beheer refreshes the update and
   backup cards on an admin change while an offer is open.
+- Optional version check, off by default: `akkoord admin set version_check
+  on|off`, Beheer → Bewaken → Status en back-ups, and
+  `GET/PUT/POST /api/admin/version-check`. When on, the server asks
+  `api.github.com` once a day for the repository's tags (a fixed GET, the
+  fixed User-Agent `Akkoord`, nothing else) and keeps the newest release
+  tag; `GET /api/admin/health` adds `version_check` and the Overzicht
+  attention adds `new_version`. A newer release is an operator notice
+  (`what: version`) once per tag. `api.github.com` joins the connection
+  test (group `updates`). Test instances answer it in memory with
+  `-fake-version-check TAG[,RUNNING]` (`fail`: a blocked host; RUNNING:
+  the release the check compares with).
 
 - Admin notes: one short note per release for operators, in
   `internal/version/adminnotes.md` (Dutch required; English, German, French

@@ -311,6 +311,12 @@ var noticePhrases = map[string][4]string{
 	"disk":     {"De schijf van %s is bijna vol", "The disk for %s is almost full", "Das Laufwerk für %s ist fast voll", "Le disque pour %s est presque plein"},
 	"machine":  {"Een machine", "A machine", "Eine Maschine", "Une machine"},
 	"offline":  {"%s is offline", "%s is offline", "%s ist offline", "%s est hors ligne"},
+	"version": {
+		"Akkoord %s is uit: lees in Beheer wat er verandert",
+		"Akkoord %s is out. See what changes in Admin.",
+		"Akkoord %s ist erschienen. Lies in der Verwaltung, was sich ändert.",
+		"Akkoord %s est sorti. Vois dans l’administration ce qui change.",
+	},
 	"recoverPush": {
 		"Iemand vraagt je account terug via de beheerder. Was jij dit niet? Stop het in Akkoord.",
 		"Someone requested account recovery through the admin. Wasn’t you? Stop it in Akkoord.",

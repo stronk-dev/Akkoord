@@ -77,6 +77,7 @@ func main() {
 			return nil
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
+		fakeVersion := flag.String("fake-version-check", "", "TEST INSTANCES ONLY: answer the optional version check in memory with this newest release tag (fail: as a blocked host; NEWEST,RUNNING also compares with RUNNING)")
 		fakeSpotify := flag.Bool("fake-spotify", false, "TEST INSTANCES ONLY: a stand-in for Spotify's consent page, token endpoint and Web API on this origin")
 		fakeCatalogue := flag.Bool("fake-catalogue-worker", false, "TEST INSTANCES ONLY: an in-process storage worker that offers the catalogue, with synthetic dataset downloads")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
@@ -173,6 +174,11 @@ func main() {
 				slog.Warn("fake Spotify enabled, test instances only")
 				spotifyStandIn = server.WithFakeSpotify()
 			}
+			versionStandIn := server.Option(nil)
+			if *fakeVersion != "" {
+				slog.Warn("fake version check enabled, test instances only")
+				versionStandIn = server.WithFakeVersionCheck(*fakeVersion)
+			}
 			catalogueStandIn := server.Option(nil)
 			if *fakeCatalogue {
 				slog.Warn("fake catalogue worker enabled, test instances only")
@@ -209,7 +215,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn, versionStandIn)
 		}
 	}
 	if err != nil {
