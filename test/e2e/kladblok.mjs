@@ -126,7 +126,7 @@ try {
   await key(A, 'k');
   check(await A.until(`return !document.getElementById('pad').hidden`), 'K opens the kladblok', await A.ev(`return {k:window.__kLog,active:document.activeElement?.id||document.activeElement?.localName,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id||d.className),path:location.pathname}`));
   await write(A, 'setlijst printen');
-  await A.until(`const l=${lineWith('setlijst printen')};return !!l&&l.textContent.includes('nog niet verstuurd')`);
+  check(await A.until(`const l=${lineWith('setlijst printen')};return !!l&&l.textContent.includes('nog niet verstuurd')`), 'offline on Ik: the new line waits on the device', await A.ev(`return {lines:[...document.querySelectorAll('#pad .padLines li')].map(l=>l.textContent.trim().slice(0,60)),input:document.getElementById('padIn')?.value,online:navigator.onLine}`));
   await A.ev(`document.querySelector('#pad .padX').click()`);
   await A.click('[data-b=out]');
   const warned = await A.until(`const d=document.querySelector('dialog[open]');return !!d&&d.textContent.includes('Regels nog niet verstuurd')&&d.textContent.includes('1 kladblokregel')`, 8000);
