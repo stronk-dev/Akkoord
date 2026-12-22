@@ -8,8 +8,11 @@ import { t as uiText } from './i18n.ts';
 // marker with a lock beside its first line. A band revision keeps the anchor:
 // the page places the note again when that is certain (song/ownmargin.ts) and
 // saves the new place; otherwise it waits under Nog te plaatsen.
+// Paper (leader, 22 Dec): with Meeprinten on, my own notes print on my own
+// paper, written out in full beside their lines; a print for someone else
+// (Voor wie, core.ts standIn) never carries them.
 
-import { api, esc, on, toast } from './core.ts';
+import { api, esc, on, standIn, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { moveAnchor, type OwnAnchor } from '../song/ownmargin.ts';
@@ -91,7 +94,9 @@ const CSS = `
 .ak-own .ak-ko svg,.ak-own .ak-kom svg{width:.85em;height:.85em;vertical-align:-.1em;margin-right:.2em;fill:none;stroke:currentColor;stroke-width:2.2}
 .ak-own .ak-kom{position:absolute;pointer-events:auto;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:.35em;background:color-mix(in srgb,var(--ak-own) 14%,transparent);color:var(--ak-own);font:inherit}
 .ak-own .ak-kom svg{margin:0}
-@media print{.ak-own{display:none}}
+@media print{.ak-own:not(.ak-own-p){display:none}}
+.ak-own-p .ak-ko{pointer-events:none}
+.ak-own-p .ak-ko svg{stroke:currentColor}
 #ownNotes .ownList{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
 #ownNotes .ownList li{display:grid;gap:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
 #ownNotes .on-t{display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere}
@@ -102,10 +107,12 @@ const CSS = `
 `;
 export function css() { if (!document.getElementById('ownCss')) { const s = document.createElement('style'); s.id = 'ownCss'; s.textContent = CSS; document.head.append(s) } }
 
-/** The rendered element of a source row: a header, a line, or a chord line over its lyric. */
-function rowEl(root: HTMLElement, r: number): HTMLElement | null {
-  return root.querySelector<HTMLElement>(`.ak-page .ak-sh[data-hr="${r}"],.ak-page [data-r="${r}"],.ak-page [data-ln="${r}"]`);
+/** The rendered element of a source row on these pages: a header, a line, or a chord line over its lyric. */
+function rowEl(pages: HTMLElement[], r: number): HTMLElement | null {
+  for (const pg of pages) { const e = pg.querySelector<HTMLElement>(`.ak-sh[data-hr="${r}"],[data-r="${r}"],[data-ln="${r}"]`); if (e) return e }
+  return null;
 }
+const pagesOf = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.ak-page')];
 /** The bottom of a line in its block: a chord line includes the lyric under it. */
 function bottomOf(el: HTMLElement): number {
   const ly = el.matches('.ak-cl') && el.nextElementSibling?.matches('.ak-ly') ? el.nextElementSibling as HTMLElement : el;
@@ -124,13 +131,15 @@ function inkRight(el: HTMLElement): number {
 }
 const lockSvg = () => icon('lock');
 
-function drawRoot(root: HTMLElement, c: OwnCtx, list: Placed[]) {
-  root.querySelectorAll('.ak-own').forEach(e => e.remove());
+/** Draw my placed notes on pages. paper: a print on my own paper, every note written out
+ *  (no buttons, no markers: a sheet cannot be tapped). */
+function drawPages(pages: HTMLElement[], list: Placed[], paper = false) {
+  for (const pg of pages) pg.querySelectorAll('.ak-own').forEach(e => e.remove());
   if (hidden) return;
   css();
   for (const p of list) {
     if (!p.at) continue;
-    const first = rowEl(root, p.at.from), last = p.at.whole ? first : rowEl(root, p.at.to);
+    const first = rowEl(pages, p.at.from), last = p.at.whole ? first : rowEl(pages, p.at.to);
     const sec = first?.closest<HTMLElement>('.ak-b');
     if (!first || !sec) continue;
     const top = first.offsetTop, bottom = p.at.whole ? sec.offsetHeight : last?.closest('.ak-b') === sec ? bottomOf(last!) : sec.offsetHeight;
@@ -139,10 +148,16 @@ function drawRoot(root: HTMLElement, c: OwnCtx, list: Placed[]) {
     box.className = 'ak-own'; box.style.cssText = 'left:0;top:0;width:100%;height:100%';
     // The margin of the band's notes, when the sheet has one wide enough to write in.
     const band = [...sec.querySelectorAll<HTMLElement>(':scope>.ak-kt')];
-    const width = sec.classList.contains('ak-km') ? Math.max(0, ...[...root.querySelectorAll<HTMLElement>('.ak-b>.ak-kt')].map(k => k.offsetWidth)) : 0;
+    const width = sec.classList.contains('ak-km') ? Math.max(0, ...pages.flatMap(pg => [...pg.querySelectorAll<HTMLElement>('.ak-b>.ak-kt')]).map(k => k.offsetWidth)) : 0;
     const free = width >= 60 && !band.some(k => k.offsetTop < bottom && k.offsetTop + k.offsetHeight > top);
     const label = `${uiText('ownNotes.ownNote')}: ${p.note.text}`;
-    if (free) {
+    if (paper) {
+      // On paper: in the margin when it is free, else just past the line's own text, to the edge.
+      box.classList.add('ak-own-p');
+      const x = free ? sec.offsetWidth - width : Math.max(0, Math.min(inkRight(first) + 6, sec.offsetWidth - 80));
+      box.innerHTML = `<span class="ak-ob" style="left:${x - 3}px;top:${top}px;height:${bottom - top}px"></span>` +
+        `<span class="ak-ko" data-own="${p.note.id}" style="top:${top}px;left:${x}px;right:auto;width:${sec.offsetWidth - x}px;max-height:${Math.max(row, bottom - top) * (free ? 1 : 2)}px;line-height:${row}px;font-size:${(row * 0.62).toFixed(1)}px">${lockSvg()}${esc(p.note.text)}</span>`;
+    } else if (free) {
       const x = sec.offsetWidth - width;
       box.innerHTML = `<span class="ak-ob" style="left:${x - 3}px;top:${top}px;height:${bottom - top}px"></span>` +
         `<button type="button" class="ak-ko" data-own="${p.note.id}" aria-label="${esc(label)}" title="${esc(uiText('ownNotes.onlyYouSee'))}" style="top:${top}px;width:${width}px;max-height:${Math.max(row, bottom - top)}px;line-height:${row}px;font-size:${(row * 0.62).toFixed(1)}px">${lockSvg()}${esc(p.note.text)}</button>`;
@@ -158,10 +173,11 @@ function drawRoot(root: HTMLElement, c: OwnCtx, list: Placed[]) {
     sec.append(box);
   }
 }
+function drawRoot(root: HTMLElement, list: Placed[]) { drawPages(pagesOf(root), list) }
 function redraw() {
   for (const [root, c] of [...surfaces]) {
     if (!root.isConnected) { surfaces.delete(root); continue }
-    void place(c).then(list => { if (surfaces.get(root) === c) drawRoot(root, c, list) });
+    void place(c).then(list => { if (surfaces.get(root) === c) drawRoot(root, list) });
   }
   for (const f of changed) f();
 }
@@ -172,7 +188,29 @@ export function ownAttach(root: HTMLElement, c: OwnCtx | null) {
   if (!c) { surfaces.delete(root); root.querySelectorAll('.ak-own').forEach(e => e.remove()); return }
   surfaces.set(root, c);
   if (!notes.has(c.song)) { void load(c.song); return }
-  void place(c).then(list => { if (surfaces.get(root) === c) drawRoot(root, c, list) });
+  void place(c).then(list => { if (surfaces.get(root) === c) drawRoot(root, list) });
+}
+
+/**
+ * Print on my own paper (Meeprinten on): each song's pages in the print box get my
+ * notes on the version printed. Never while a print renders for someone else
+ * (standIn) or when the caller says it is for someone else; never for a song I
+ * have no notes on. A song whose notes fail to load prints without them.
+ */
+export async function ownPrint(box: HTMLElement, songs: { ctx: OwnCtx; pages: HTMLElement[] }[], forOther: boolean) {
+  for (const pg of pagesOf(box)) pg.querySelectorAll('.ak-own').forEach(e => e.remove());
+  if (forOther || standIn() || hidden || !songs.length) return;
+  const g = gen;
+  const placedAll = await Promise.all(songs.map(async s => {
+    if (!notes.has(s.ctx.song)) await load(s.ctx.song).catch(() => null);
+    return (notes.get(s.ctx.song)?.list.length ?? 0) ? place(s.ctx).catch(() => [] as Placed[]) : [] as Placed[];
+  }));
+  if (g !== gen || standIn()) return;
+  // The print box is display:none on screen: lay it out off-screen just to measure.
+  const old = box.style.cssText;
+  box.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
+  songs.forEach((s, i) => { if (placedAll[i].length) drawPages(s.pages, placedAll[i], true) });
+  box.style.cssText = old;
 }
 
 // ---------- the author's actions ----------

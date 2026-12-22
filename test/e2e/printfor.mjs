@@ -35,7 +35,7 @@ const ronde = `Title: Ronde\nKey: C\n\n[Refrein]\nC          F\nRond en rond de 
 // What the print tree holds: page widths, the cover, chords per song, the staves per song, ink layers.
 const printed = `const box=document.getElementById('print'), old=box.style.cssText;
   box.style.cssText='display:block;position:absolute;left:0;top:0';
-  const out={pages:[], cover:box.querySelector('.ak-cover')?.textContent||'', songs:{}, ink:[]};
+  const out={pages:[], cover:box.querySelector('.ak-cover')?.textContent||'', songs:{}, ink:[], own:[]};
   let song='';
   for(const pg of box.querySelectorAll('.ak-page')){
     if(pg.classList.contains('ak-cover')||pg.classList.contains('ak-blank'))continue;
@@ -45,6 +45,7 @@ const printed = `const box=document.getElementById('print'), old=box.style.cssTe
     s.chords.push(...[...pg.querySelectorAll('.ak-c')].map(c=>c.dataset.c||c.textContent));
     s.text+=pg.textContent;
     for(const x of pg.querySelectorAll('svg.ak-ink path[data-id]'))out.ink.push({id:x.dataset.id,l:x.dataset.l,song});
+    for(const x of pg.querySelectorAll('.ak-own'))out.own.push({text:x.textContent,song,w:x.querySelector('.ak-ko')?.offsetWidth||0});
   }
   box.style.cssText=old;return out`;
 const bas = t => /Bas/.test(t), gitaar = t => /Gitaar/.test(t);
@@ -85,6 +86,12 @@ try {
   for (const [song, sec] of [[walsId, 'Couplet'], [rondeId, 'Refrein']]) {
     check((await putInk(L, song, 0, 'band' + song, sec)).ok && (await putInk(L, song, lena, 'lena' + song, sec)).ok && (await putInk(H, song, henk, 'henk' + song, sec)).ok,
       `setup: band, Lena's and Henk's own ink on song ${song}`);
+    // Their private pen and own kanttekening (E85): theirs alone, on paper only for themselves.
+    const rev = (await api(L, 'GET', `/api/songs/${song}`)).j.rev;
+    for (const [p, who] of [[L, 'lena'], [H, 'henk']]) {
+      check((await api(p, 'PUT', `/api/ink/${song}/private`, { base: 0, strokes: [{ id: who + 'priv' + song, tool: 'pen', color: '#2c7a7b', w: 0.12, s: sec, o: 0, k: '', p: [[2, 0.4], [6, 0.5]] }] })).ok
+        && (await api(p, 'POST', `/api/margin/${song}`, { rev_id: rev, from: 3, to: 3, whole: true, text: who + '-eigen' })).ok, `setup: ${who}'s private pen and own note on song ${song}`);
+    }
   }
 
   // 1. One song from Opmaak → Papier, for Henk.
@@ -100,7 +107,7 @@ try {
     if(!h||h.hidden||!pg||parseFloat(pg.style.width)!==612)return;
     return {hint:h.textContent, w:pg.style.width, chord:pg.querySelector('.ak-c')?.dataset.c, text:pg.textContent, holes:pg.querySelectorAll('.ak-holes i').length,
       punch:document.querySelector('#pLpPaper [data-ps=punch].on')?.dataset.v, paper:document.querySelector('#pLpPaper [data-ps=paper].on')?.dataset.v, size:document.querySelector('#pLpPaper [data-pv=textSize]')?.textContent,
-      info:pInfo.textContent, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.l), pen:document.querySelector('#pLpPaper [id$=inkPrint] small')?.textContent}`, 8000);
+      info:pInfo.textContent, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.l), own:document.querySelectorAll('#pages .ak-own').length, pen:document.querySelector('#pLpPaper [id$=inkPrint] small')?.textContent}`, 8000);
   check(prev && /Henk/.test(prev.hint) && /laag van Henk/.test(prev.hint) && /jouw laag/.test(prev.hint), 'the line under Voor wie says whose part, key and paper, and that the band\'s pen and Henk\'s own layer print, not mine', prev);
   check(prev && prev.paper === 'letter' && prev.punch === '4' && prev.size === 'Groot' && prev.holes === 4, 'the rows and the preview show Henk\'s paper: Letter, four holes, large', prev);
   check(prev && prev.chord === 'D' && bas(prev.text) && !gitaar(prev.text), 'the preview is Henk\'s: a whole tone up, his bass staff, not the guitar', prev);
@@ -108,6 +115,7 @@ try {
   const theirs = ls => ls.includes('0') && ls.includes(String(henk)) && ls.every(l => l === '0' || l === String(henk));
   check(prev && theirs(prev.ink), 'the preview shows the band\'s ink and Henk\'s own layer, not mine', prev && prev.ink);
   check(prev && /band/.test(prev.pen) && /Henk/.test(prev.pen), 'Pen says the band\'s layer and Henk\'s print', prev && prev.pen);
+  check(prev && prev.own === 0, 'E85: the preview for Henk has no own kanttekening, mine or his', prev && prev.own);
   await shot(L, 'papier-1440');
   // A change for this print only: Henk's account and mine stay as they were.
   const myAcct = await L.ev("return JSON.parse(localStorage.getItem('akkoord.settings')||'{}')");
@@ -118,6 +126,7 @@ try {
   const w1 = one1 && one1.songs.Wals;
   check(one1 && one1.pages.every(w => parseFloat(w) === 612) && w1 && w1.chords[0] === 'D' && bas(w1.text) && !gitaar(w1.text), 'Afdrukken prints Wals for Henk: Letter, his key, his bass staff', one1);
   check(one1 && one1.ink.some(x => x.id === 'band' + walsId) && one1.ink.some(x => x.id === 'henk' + walsId) && !one1.ink.some(x => x.id === 'lena' + walsId), 'the band\'s ink and Henk\'s own layer print, never Lena\'s', one1 && one1.ink);
+  check(one1 && one1.own.length === 0, 'E85: no own kanttekening on the print for Henk, mine or his', one1 && one1.own);
   check(await L.ev("return document.getElementById('pageRule')?.textContent") === '@page{size:letter portrait;margin:0}', '@page follows Henk\'s Letter');
   const henkAfter = (await api(H, 'GET', '/api/me/settings')).j.settings;
   check(henkAfter.punch === '4' && henkAfter.paper === 'letter', 'Henk\'s own settings are unchanged', henkAfter);
@@ -126,6 +135,12 @@ try {
   await L.type('#pLpPaper select[data-pwho]', '');
   const back = await L.until("const pg=document.querySelector('#pages .ak-page');if(!pg||parseFloat(pg.style.width)===612||!document.querySelector('#pLpPaper [data-pwhohint]').hidden)return;return {chord:pg.querySelector('.ak-c')?.dataset.c, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.id)}", 6000);
   check(back && back.chord === 'C' && back.ink.includes('lena' + walsId), 'Mij again: my key and my own ink back', back);
+  // On my own paper, with Pen on: my private strokes and my own kanttekening print, written out (E85).
+  await L.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#pLayBar [data-ly=print]').click()");
+  const me1 = await L.until(`if(!window.__printed)return;${printed}`, 6000);
+  check(me1 && me1.ink.some(x => x.id === 'lenapriv' + walsId && x.l === '-1') && !me1.ink.some(x => x.id.startsWith('henkpriv')), 'E85: my own paper carries my private pen, never Henk\'s', me1 && me1.ink);
+  check(me1 && me1.own.length === 1 && /lena-eigen/.test(me1.own[0].text) && me1.own[0].w > 40, 'E85: my own kanttekening prints on my own paper, written out', me1 && me1.own);
+  check(me1 && !me1.own.some(x => /henk-eigen/.test(x.text)), 'E85: Henk\'s own kanttekening never prints on mine', me1 && me1.own);
 
   // A failed load says so and stays with me.
   await L.ev(`window.__f=window.fetch;window.fetch=(u,o)=>String(u).includes('/print')?Promise.resolve(new Response('{}',{status:500})):window.__f(u,o)`);
@@ -163,6 +178,7 @@ try {
     check(s && Object.values(s.songs).every(x => bas(x.text) && !gitaar(x.text)), `set ${vw}: Henk's bass staff on every song, not the guitar`, s && Object.keys(s.songs));
     check(s && theirs(s.ink.map(x => x.l)) && s.ink.some(x => x.id === 'henk' + rondeId), `set ${vw}: the band's ink and Henk's own layer, never Lena's`, s && s.ink);
     check(s && times(s.cover), `set ${vw}: the cover gives the gig's times from the draaiboek`, s && s.cover);
+    check(s && s.own.length === 0, `set ${vw}: E85: no own kanttekening on Henk's set, mine or his`, s && s.own);
   }
   // The next set print starts at me again: my paper, my staves, my own ink.
   await L.size(1440, 900); await sleep(300);
@@ -174,6 +190,8 @@ try {
   const m = await L.until(`if(!window.__printed)return;${printed}`, 8000);
   check(m && !/Voor/.test(m.cover) && m.pages.every(w => parseFloat(w) !== 612) && m.songs.Ronde?.chords[0] === 'C' && Object.values(m.songs).every(x => gitaar(x.text) && !bas(x.text)) && m.ink.some(x => x.l === String(lena)),
     'for me: my paper, the band\'s key and capo, my guitar staff and my own ink', m);
+  check(m && ['Wals', 'Ronde'].every(t => m.own.some(x => x.song === t && /lena-eigen/.test(x.text))) && !m.own.some(x => /henk-eigen/.test(x.text)) && m.ink.some(x => x.l === '-1'),
+    'E85: my set print carries my own kanttekeningen and private pen on each song', m && { own: m.own, ink: m.ink });
   check(m && times(m.cover), 'for me too: the cover gives the gig\'s times', m && m.cover);
   // A set without a gig has no times on its cover.
   const loose = (await api(L, 'POST', '/api/setlists', { name: 'Losse set', items: [{ song: walsId }] })).j.id;
@@ -184,5 +202,14 @@ try {
   await L.click('dialog[open] .pri');
   const lz = await L.until(`if(!window.__printed)return;${printed}`, 8000);
   check(lz && /Losse set/.test(lz.cover) && !/Laden|Soundcheck|\d\d:\d\d/.test(lz.cover), 'a set without a gig: no times on the cover', lz && lz.cover);
+  // Pen off: neither ink nor my own notes go on paper.
+  await L.go('/setlijsten/' + set);
+  await L.until("return !!document.querySelector('#lMain [data-a=print]')", 8000);
+  await L.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#lMain [data-a=print]').click()");
+  await L.until("return !!document.querySelector('dialog[open] #setPaper [data-pink][data-v=false]')", 6000);
+  await L.click('dialog[open] #setPaper [data-pink][data-v=false]');
+  await L.click('dialog[open] .pri');
+  const off = await L.until(`if(!window.__printed)return;${printed}`, 8000);
+  check(off && off.ink.length === 0 && off.own.length === 0, 'E85: with Pen off my set prints without ink or own notes', off && { own: off.own, ink: off.ink });
   finish();
 } catch (e) { finish(e) }

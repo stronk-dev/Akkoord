@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // Own notes (P61 A/B/C, DESIGN §4d): a member's private pen layer and own
@@ -199,4 +200,196 @@ func (s *Store) DeleteMarginNote(ctx context.Context, workspaceID, songID, membe
 		return ErrNotFound
 	}
 	return nil
+}
+
+// ---------- when a membership ends ----------
+
+// OwnNotesLeft is a member's own notes as they go with them when their
+// membership ends (leader, 22 Dec): their private ink and own
+// kanttekeningen, by song title, with the section name and rows of the
+// revision a note was anchored to. Never a line of the song.
+type OwnNotesLeft struct {
+	Ink   []LeftInk  `json:"eigen_inkt"`
+	Notes []LeftNote `json:"kanttekeningen"`
+}
+
+// LeftInk is one song's private strokes.
+type LeftInk struct {
+	Song    int64           `json:"song"`
+	Title   string          `json:"title"`
+	Strokes json.RawMessage `json:"strokes"`
+	At      int64           `json:"updated_at"`
+}
+
+// LeftNote is one own kanttekening.
+type LeftNote struct {
+	Song    int64  `json:"song"`
+	Title   string `json:"title"`
+	Section string `json:"section,omitempty"`
+	Text    string `json:"text"`
+	Row     int64  `json:"row"`
+	RevID   int64  `json:"rev_id"`
+	From    int64  `json:"from"`
+	To      int64  `json:"to"`
+	Whole   bool   `json:"whole"`
+	At      int64  `json:"updated_at"`
+}
+
+// Empty: nothing of their own on any song.
+func (o OwnNotesLeft) Empty() bool { return len(o.Ink) == 0 && len(o.Notes) == 0 }
+
+// ownNotesOf reads member's own notes (for their takeaway or before they go).
+func ownNotesOf(ctx context.Context, q queryer, member int64) (OwnNotesLeft, error) {
+	o := OwnNotesLeft{Ink: []LeftInk{}, Notes: []LeftNote{}}
+	rows, err := q.QueryContext(ctx, `SELECT i.song_id, s.title, i.strokes, i.updated_at FROM ink_private i JOIN songs s ON s.id = i.song_id
+		WHERE i.member_id = ? AND i.strokes != '[]' ORDER BY s.title COLLATE NOCASE, s.id`, member)
+	if err != nil {
+		return o, err
+	}
+	for rows.Next() {
+		var l LeftInk
+		var strokes string
+		if err := rows.Scan(&l.Song, &l.Title, &strokes, &l.At); err != nil {
+			rows.Close()
+			return o, err
+		}
+		l.Strokes = json.RawMessage(strokes)
+		o.Ink = append(o.Ink, l)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return o, err
+	}
+	rows, err = q.QueryContext(ctx, `SELECT n.song_id, s.title, coalesce(r.body, ''), n.text, n.row_id, n.rev_id, n.from_row, n.to_row, n.whole, n.updated_at
+		FROM margin_notes n JOIN songs s ON s.id = n.song_id LEFT JOIN revisions r ON r.id = n.rev_id
+		WHERE n.member_id = ? ORDER BY s.title COLLATE NOCASE, s.id, n.id`, member)
+	if err != nil {
+		return o, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n LeftNote
+		var body string
+		if err := rows.Scan(&n.Song, &n.Title, &body, &n.Text, &n.Row, &n.RevID, &n.From, &n.To, &n.Whole, &n.At); err != nil {
+			return o, err
+		}
+		n.Section = sectionNameAt(body, n.From)
+		o.Notes = append(o.Notes, n)
+	}
+	return o, rows.Err()
+}
+
+// sectionNameAt is the name of the [Section] that source row r is in (or
+// heads); "" before the first one. Only the header's name, never a line.
+func sectionNameAt(body string, r int64) string {
+	name := ""
+	for i, line := range strings.Split(body, "\n") {
+		if int64(i) > r {
+			break
+		}
+		t := strings.TrimSpace(line)
+		if len(t) > 2 && t[0] == '[' && t[len(t)-1] == ']' {
+			name = strings.TrimSpace(t[1 : len(t)-1])
+		}
+	}
+	return name
+}
+
+// leaveOwnNotesTx: member's membership ends. Their own notes are handed to
+// them first (own_notes_left, read by their own export; the copy returned
+// goes into a departure's takeaway) and then removed from the band.
+func (s *Store) leaveOwnNotesTx(ctx context.Context, tx *sql.Tx, member int64) (OwnNotesLeft, error) {
+	o, err := ownNotesOf(ctx, tx, member)
+	if err != nil || o.Empty() {
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `DELETE FROM ink_private WHERE member_id = ?`, member)
+		}
+		return o, err
+	}
+	b, _ := json.Marshal(o)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO own_notes_left(account_id, member_id, band, left_at, notes)
+		SELECT m.account_id, m.id, w.name, ?, ? FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id = ?`, s.clock(), string(b), member); err != nil {
+		return o, err
+	}
+	for _, q := range []string{`DELETE FROM ink_private WHERE member_id = ?`, `DELETE FROM margin_notes WHERE member_id = ?`} {
+		if _, err := tx.ExecContext(ctx, q, member); err != nil {
+			return o, err
+		}
+	}
+	return o, nil
+}
+
+// restoreOwnNotesTx puts back what member's membership handed over since
+// (unix s): an In memoriam that the person undid. A song or version that
+// went meanwhile stays out; the copy in own_notes_left goes.
+func restoreOwnNotesTx(ctx context.Context, tx *sql.Tx, member, since int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, notes FROM own_notes_left WHERE member_id = ? AND left_at >= ? ORDER BY id`, member, since)
+	if err != nil {
+		return err
+	}
+	type kept struct {
+		id int64
+		o  OwnNotesLeft
+	}
+	var all []kept
+	for rows.Next() {
+		var k kept
+		var b string
+		if err := rows.Scan(&k.id, &b); err != nil {
+			rows.Close()
+			return err
+		}
+		if json.Unmarshal([]byte(b), &k.o) == nil {
+			all = append(all, k)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, k := range all {
+		for _, l := range k.o.Ink {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO ink_private(song_id, member_id, strokes, rev, updated_at)
+				SELECT id, ?, ?, 1, ? FROM songs WHERE id = ? ON CONFLICT(song_id, member_id) DO NOTHING`, member, string(l.Strokes), l.At, l.Song); err != nil {
+				return err
+			}
+		}
+		for _, n := range k.o.Notes {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO margin_notes(song_id, member_id, row_id, rev_id, from_row, to_row, whole, text, rev, created_at, updated_at)
+				SELECT s.id, ?, ?, ?, ?, ?, ?, ?, 1, ?, ? FROM songs s WHERE s.id = ?`, member, n.Row, n.RevID, n.From, n.To, n.Whole, n.Text, n.At, n.At, n.Song); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM own_notes_left WHERE id = ?`, k.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SweepOwnNotes hands over the own notes of any membership that ended by
+// a path that did not do it itself. Returns how many memberships it handled.
+func (s *Store) SweepOwnNotes(ctx context.Context) (int, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT m.id FROM members m
+		WHERE (m.tier = 'oud-lid' OR m.removed_at IS NOT NULL)
+		AND (EXISTS (SELECT 1 FROM ink_private i WHERE i.member_id = m.id) OR EXISTS (SELECT 1 FROM margin_notes n WHERE n.member_id = m.id))`)
+	if err != nil {
+		return 0, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		if err := s.tx(ctx, func(tx *sql.Tx) error { _, err := s.leaveOwnNotesTx(ctx, tx, id); return err }); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
 }
