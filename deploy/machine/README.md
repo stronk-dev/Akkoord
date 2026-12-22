@@ -44,7 +44,66 @@ the app's environment, never a public one, and keep it off the proxy:
 AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,10.0.0.2:42090
 ```
 
-Then, from this checkout:
+Then add the machine in **Beheer → Machines → Machine toevoegen**: give it
+a name and the dialog shows a single-use code (valid an hour) and the
+lines to paste on the machine. No checkout is needed.
+
+### With Docker
+
+The dialog's first line runs the machine image of the release the app runs
+(`ghcr.io/stronk-dev/akkoord-machine:vX`; a build that is not a release
+offers `:latest`). Fill in a folder and the line grants it; tick the
+NVIDIA box for the CUDA image:
+
+```sh
+sudo install -d -o 65532 -g 65532 -m 0750 /srv/akkoord && \
+docker run -d --name akkoord-machine-kelder --restart unless-stopped \
+  -e AKKOORD_MACHINE_CODE=AKM1-… -v akkoord-machine-kelder:/state \
+  -v /srv/akkoord:/srv/akkoord ghcr.io/stronk-dev/akkoord-machine:vX -spaces /srv/akkoord
+```
+
+- The image runs `akkoord machine -state /state -join /state/join` as uid
+  65532, listens on nothing and only dials the app's machine listener. The
+  code is used once; the named volume keeps the key and certificate, so a
+  restart or upgrade keeps the link.
+- The folder belongs to uid 65532 and is not group or world writable (the
+  `install` prefix does both). It is mounted at the same path, so Beheer
+  shows the host's path; the machine creates only `akkoord/` inside it. Then
+  choose **Map kiezen** in Beheer → Machines → Bewaren. Leave the folder empty
+  for a machine that only processes.
+- `--network host` is added when the app's listener is loopback only (a
+  machine container on the app host itself). Elsewhere the default bridge
+  network reaches the app's private address.
+- GPU host: `:vX-cuda` with `--gpus all` needs the NVIDIA driver and the
+  NVIDIA Container Toolkit; the self-check then tests NVENC for video work.
+  Partijen still need their own runtime ([Partijen runtime](../stems/README.md)).
+- More flags go after the image, as for the binary (`-kinds`, `-slots`,
+  `-store-budget-mib`, `-devices`).
+- Upgrade: `docker pull` the new tag, `docker rm -f akkoord-machine-kelder`
+  and run the same line without `-e AKKOORD_MACHINE_CODE=…` (the volume
+  holds the link). The machine's card shows its version next to the app's;
+  nothing upgrades a container by itself, so an old machine keeps running
+  the old release until you do.
+- Remove: `docker rm -f akkoord-machine-kelder`, then **Uitfaseren** or
+  **Toegang intrekken** in Beheer, and `docker volume rm akkoord-machine-kelder`.
+
+Building the images yourself: `docker build --target machine -t akkoord-machine .`
+or `--target machine-cuda` (`--build-arg CUDA_BASE=…` picks another CUDA base).
+
+### Without Docker
+
+Under *Zonder Docker* the dialog offers the static Linux binary attached to
+each release (`akkoord-linux-amd64`, `akkoord-linux-arm64`, `SHA256SUMS`):
+
+```sh
+curl -fLo akkoord https://github.com/stronk-dev/Akkoord/releases/download/vX/akkoord-linux-amd64 && chmod +x akkoord && \
+AKKOORD_MACHINE_CODE=AKM1-… ./akkoord machine -state ~/.akkoord-machine -join ~/.akkoord-machine/join -spaces /srv/akkoord
+```
+
+That runs in the foreground; for a service use the unit in this folder
+(`akkoord-machine.service.in`) or the checkout route below.
+
+### From a checkout
 
 ```sh
 make machine HOST=user@kelder NAME=kelder STORE=/srv/akkoord CATALOGUE=/srv/catalogus

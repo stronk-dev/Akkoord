@@ -79,7 +79,7 @@ UNLICENSE                       NONE
 .gitignore                      NONE
 .github/**                      NONE
 .dockerignore                   NONE
-Dockerfile                      NONE
+Dockerfile                      machinelink
 compose.yaml                    NONE
 deploy/**                       NONE
 testdata/**                     NONE
@@ -132,6 +132,7 @@ internal/store/machine_status.go machinelink ik reach
 internal/server/overzicht.go    machinelink
 web/src/app/ikoverzicht.ts      machinelink
 web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
+web/src/app/machineinstall.ts   machinelink machines
 internal/server/machinesview.go machines machinelink workerjobs admin backups
 web/src/app/machinesview.ts     machines machinelink admin jobs backups
 web/src/app/units.ts            machines admin jobs catworker bestanden

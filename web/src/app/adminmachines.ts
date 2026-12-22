@@ -17,6 +17,7 @@ import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyTex
   type OvMachine, type OvRow, type Overview } from './machinesview.ts';
 import type { PlacementReport } from './adminworkers.ts';
 import { typical } from './adminruns.ts';
+import { binaryLine, dockerLine, folderOK, type InstallFrom } from './machineinstall.ts';
 
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Pool { id:string; classes:string[]; path:string; free:number; total:number; ok:boolean; reason?:string }
@@ -113,6 +114,12 @@ export const linkedCSS=`${videoCSS}
 #admMachineDlg .route>div{display:flex;gap:8px;align-items:start}
 #admMachineDlg .route code{flex:1;min-width:0}
 #admMachineDlg [data-wait]{display:flex;gap:8px;align-items:center}
+#admMachineDlg p code{display:inline;padding:1px 4px;user-select:text}
+#admMachineDlg fieldset[data-install]{border:0;margin:0;padding:0;display:grid;gap:6px;min-width:0}
+#admMachineDlg fieldset[data-install] p{margin:0}
+#admMachineDlg .chk{display:flex;gap:8px;align-items:center;min-height:44px}
+#admMachineDlg [data-other-routes]{display:grid;gap:10px}
+#admMachineDlg [data-other-routes] summary{cursor:pointer;min-height:44px;line-height:44px}
 @container admin (max-width:620px){
  #admOverview table{display:none}
  #admOverview ul{display:grid}
@@ -858,14 +865,14 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     const make=form.querySelector<HTMLButtonElement>('[data-make]')!, err=form.querySelector<HTMLElement>('[data-error]')!;
     if(!name||make.disabled)return;
     make.disabled=true;
-    const r=await adm<{code:string;name:string;expires:number}>('POST','/api/admin/machines/codes',{name});
+    const r=await adm<InstallFrom&{expires:number}>('POST','/api/admin/machines/codes',{name});
     if(closed)return;
     if(!r.ok){
       make.disabled=false; err.hidden=false;
       err.textContent=(r.j as any)?.taken?uiText('uiBeheer.erIsAlEenGekoppelde'):(r.j as any)?.off?uiText('uiBeheer.koppelenStaatUitOpDeze'):r.status===400?uiText('uiBeheer.kiesEenNaamMetLetters'):uiText('uiBeheer.eenCodeMakenLukteNiet');
       return;
     }
-    const {code,name:n,expires}=r.j;
+    const {code,name:n,expires}=r.j, from:InstallFrom=r.j;
     const until=new Date(expires*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
     const route=(label:string,text:string,id:string)=>`<div class="route"><span class="small">${label}</span><div><code data-copy-text="${id}">${esc(text)}</code>
       <button type="button" class="sm" data-copy="${id}" aria-label="${esc(label)} kopiëren">${icon('copy')}</button></div></div>`;
@@ -874,12 +881,35 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     form.innerHTML=`
       ${route(`${uiText('uiBeheer.koppelcodeEenKeerTeGebruiken')} ${until}`,code,'code')}
       <p class="small">${uiText('uiBeheer.installeerAkkoordOpDieMachine')}</p>
-      ${route(uiText('uiBeheer.vanafJeBeheerlaptopCheckout'),`make machine HOST=beheer@${n.replace(/\s+/g,'-')} CODE=${code}`,'make')}
-      ${route(uiText('uiBeheer.alGeinstalleerdZetDeCode'),`sudo sh -c 'echo ${code} > /etc/akkoord-machine/join && systemctl restart akkoord-machine'`,'join')}
+      <fieldset class="machinst" data-install>
+        <label class="dlgf"><span>${uiText('uiBeheer.machineMap')}</span><input name="folder" autocomplete="off" spellcheck="false" inputmode="url" placeholder="/srv/akkoord" maxlength="180"></label>
+        <p class="small" data-folder-hint>${uiText('uiBeheer.machineMapHint')}</p>
+        <p class="small warn" role="alert" data-folder-error hidden>${uiText('uiBeheer.machineMapFout')}</p>
+        <label class="chk"><input type="checkbox" name="gpu"> <span>${uiText('uiBeheer.machineGpu')}</span></label>
+      </fieldset>
+      ${route(uiText('uiBeheer.machineMetDocker'),dockerLine(from,{folder:'',gpu:false}),'docker')}
+      ${from.loopback?`<p class="small" data-loopback>${uiText('uiBeheer.machineLoopback')} <code>AKKOORD_MACHINES_LISTEN</code>.</p>`:''}
+      <details data-other-routes><summary class="small">${uiText('uiBeheer.machineZonderDocker')}</summary>
+        ${route(uiText('uiBeheer.machineDownload'),binaryLine(from,{folder:'',gpu:false}),'binary')}
+        ${route(uiText('uiBeheer.vanafJeBeheerlaptopCheckout'),`make machine HOST=beheer@${n.replace(/\s+/g,'-')} CODE=${code}`,'make')}
+        ${route(uiText('uiBeheer.alGeinstalleerdZetDeCode'),`sudo sh -c 'echo ${code} > /etc/akkoord-machine/join && systemctl restart akkoord-machine'`,'join')}
+      </details>
       <p class="small">${uiText('uiBeheer.deCodeStaatAlleenHier')}</p>
       <p class="small" data-wait role="status" aria-live="polite">${icon('auto')} ${uiText('uiBeheer.wachtTot')} ${esc(n)} zich meldt…</p>
       <p class="small">${uiText('uiBeheer.eenNieuweMachineDoetNiets2')}</p>
       <div class="dlga"><button class="pri" data-close>${uiText('firstcard.close')}</button></div>`;
+    // The folder and GPU choice rewrite the Docker and download lines; a
+    // folder that is not a clean absolute path is explained and left out.
+    const folderIn=form.querySelector<HTMLInputElement>('[name=folder]')!, gpuIn=form.querySelector<HTMLInputElement>('[name=gpu]')!;
+    const lines=()=>{
+      const folder=folderIn.value.trim(), ok=folderOK(folder), c={folder,gpu:gpuIn.checked};
+      folderIn.setAttribute('aria-invalid',String(!ok));
+      form.querySelector<HTMLElement>('[data-folder-error]')!.hidden=ok;
+      form.querySelector<HTMLElement>('[data-copy-text=docker]')!.textContent=dockerLine(from,c);
+      form.querySelector<HTMLElement>('[data-copy-text=binary]')!.textContent=binaryLine(from,c);
+    };
+    folderIn.oninput=lines; gpuIn.onchange=lines;
+    folderIn.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
     for(const b of form.querySelectorAll<HTMLButtonElement>('[data-copy]'))b.onclick=async()=>{
       const text=form.querySelector<HTMLElement>(`[data-copy-text="${b.dataset.copy}"]`)!.textContent||'';
       toast(await copy(text)?uiText('firstday.copied'):uiText('uiBeheer.kopierenLukteNietSelecteerDe'),2500);

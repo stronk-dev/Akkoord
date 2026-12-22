@@ -17,10 +17,15 @@
 // original is copied and verified, reads by Range, comes back after its
 // local file is lost, and goes back to this server only. Uitfaseren checks
 // nothing is left first; Toegang intrekken disconnects at once, the machine
-// notices and its duty goes back to this server. 1440 and 390 px.
+// notices and its duty goes back to this server. Without a checkout (E65):
+// the dialog's docker run line carries the code, a state volume, the
+// folder (owned by the image's user, granted with -spaces) and the CUDA
+// image for a GPU host; a machine enrolls from that line, run as the
+// machine image's own ENTRYPOINT (Dockerfile) with its env, volumes and
+// arguments, and offers the folder in Beheer. 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -36,6 +41,45 @@ function machine(code, grant = false) {
   const proc = spawn(bin, ['machine', '-state', join(dir, 'state'), '-join', join(dir, 'join'), '-store', join(dir, 'pool'), ...(grant ? ['-spaces',dir] : [])],
     { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'pipe', 'pipe'] });
   const m = { proc, dir, log: '' };
+  proc.stdout.on('data', d => { m.log += d });
+  proc.stderr.on('data', d => { m.log += d });
+  machines.push(m);
+  return m;
+}
+// A machine from the image: the Dockerfile machine stage's ENTRYPOINT,
+// run as the dialog's docker run line asks (env, volumes as folders here,
+// the arguments after the image). The install prefix makes the folder
+// 0750 like `install -d -m 0750` does on the host.
+function fromImage(line) {
+  const df = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+  const stage = df.slice(df.indexOf(' AS machine\n'));
+  const entry = JSON.parse(stage.match(/^ENTRYPOINT (\[.*\])$/m)[1]);
+  const dir = mkdtempSync(join(tmpdir(), 'akkoord-image-'));
+  const [prep, run] = line.includes(' && docker run ') ? line.split(' && ') : ['', line];
+  const t = run.split(' ');
+  if (t[0] !== 'docker' || t[1] !== 'run') throw Error('not a docker run line: ' + line);
+  const env = {}, vols = [];
+  let i = 2, image = '';
+  for (; i < t.length; i++) {
+    const a = t[i];
+    if (a === '-d') continue;
+    if (['--name', '--restart', '--network', '--gpus'].includes(a)) { i++; continue }
+    if (a === '-e') { const [k, ...v] = t[++i].split('='); env[k] = v.join('='); continue }
+    if (a === '-v') { const [h, c] = t[++i].split(':'); vols.push({ h, c }); continue }
+    if (a.startsWith('-')) throw Error('unknown docker flag ' + a);
+    image = a; i++; break;
+  }
+  const map = {};
+  for (const { h, c } of vols) {
+    const local = h.startsWith('/') ? join(dir, 'host', h) : join(dir, 'volumes', h);
+    mkdirSync(local, { recursive: true, mode: 0o700 });
+    if (h.startsWith('/')) { if (!prep.includes(`-m 0750 ${h}`)) throw Error('folder not prepared: ' + prep); chmodSync(local, 0o750) }
+    map[c] = local;
+  }
+  const at = a => { for (const [c, l] of Object.entries(map)) if (a === c || a.startsWith(c + '/')) return l + a.slice(c.length); return a };
+  const args = [...entry.slice(1), ...t.slice(i)].map(at);
+  const proc = spawn(bin, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const m = { proc, dir, log: '', image, args, map };
   proc.stdout.on('data', d => { m.log += d });
   proc.stderr.on('data', d => { m.log += d });
   machines.push(m);
@@ -384,5 +428,55 @@ try {
   const audit = sql(`SELECT group_concat(action, '|') FROM admin_log WHERE action LIKE 'machine%'`).split('|');
   check(audit.includes('machine revoked') && audit.includes('machine duty') && audit.includes('machine paused') && audit.includes('machine resumed'), 'the audit log has the duty, the pause and resume and the revocation', audit);
   await fits(p, 'after revoking');
+
+  // ---- Without a checkout (E65): a NAS from the machine image ----
+  await p.click(`${linked} [data-machine-add]`);
+  await p.until(`return !!document.querySelector('#admMachineDlg[open] [name=name]')`);
+  await p.type('#admMachineDlg [name=name]', 'NAS van Kim');
+  await p.click('#admMachineDlg [data-make]');
+  const nasCode = await p.until(`return document.querySelector('#admMachineDlg [data-copy-text=code]')?.textContent`);
+  const dockerText = () => p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=docker]')?.textContent`);
+  const plain = await dockerText();
+  check(/^docker run -d --name akkoord-machine-nas-van-kim --restart unless-stopped --network host /.test(plain || '') && plain.includes(` -e AKKOORD_MACHINE_CODE=${nasCode} `) &&
+    plain.includes(' -v akkoord-machine-nas-van-kim:/state ') && / ghcr\.io\/stronk-dev\/akkoord-machine:(latest|v[0-9.]+)$/.test(plain),
+    'Docker comes first: the code, a state volume and the machine image; the host network for a loopback listener', plain);
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return d.querySelector('[data-loopback]')?.textContent.includes('AKKOORD_MACHINES_LISTEN')&&!d.querySelector('[data-other-routes]').open&&
+    d.querySelector('[data-copy-text=binary]').textContent.includes('/akkoord-linux-amd64')&&d.querySelector('[data-copy-text=make]').textContent.includes('make machine')`),
+    'the loopback listener is explained; the download, checkout and join-file routes wait under Zonder Docker');
+  await p.type('#admMachineDlg [name=folder]', 'srv/akkoord');
+  check(await p.until(`return !document.querySelector('#admMachineDlg [data-folder-error]').hidden`) && !(await dockerText()).includes('-spaces') &&
+    true, 'a relative folder is explained and left out of the line');
+  await p.type('#admMachineDlg [name=folder]', '/srv/akkoord');
+  await p.ev(`document.querySelector('#admMachineDlg [name=folder]').focus()`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await sleep(200);
+  check(await p.ev(`return !!document.getElementById('admMachineDlg')?.open`), 'Enter in the folder field does not close the dialog');
+  const withFolder = await dockerText();
+  check(withFolder.startsWith('sudo install -d -o 65532 -g 65532 -m 0750 /srv/akkoord && docker run ') && withFolder.includes(' -v /srv/akkoord:/srv/akkoord ') && withFolder.endsWith(' -spaces /srv/akkoord') &&
+    await p.ev(`return document.querySelector('#admMachineDlg [data-folder-error]').hidden&&document.querySelector('#admMachineDlg [data-copy-text=binary]').textContent.endsWith('-spaces /srv/akkoord')`),
+    'a folder: owned by the image user, mounted at the same path and granted', withFolder);
+  await p.click('#admMachineDlg [name=gpu]');
+  const gpu = await dockerText();
+  check(gpu.includes(' --gpus all ') && /akkoord-machine:(cuda|v[0-9.]+-cuda) -spaces/.test(gpu), 'NVIDIA: the CUDA image with the GPUs', gpu);
+  await p.click('#admMachineDlg [name=gpu]');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h);
+    await sleep(200);
+    check(await p.ev(`const d=document.getElementById('admMachineDlg');const r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1&&
+      [...d.querySelectorAll('input,button,summary')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=r.right+1})`), `the install choices fit at ${w}px`);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/machinelink-docker-${w}.png`);
+  }
+  await p.size(1440, 900);
+  const nas = fromImage(await dockerText());
+  check(nas.args[0] === 'machine' && nas.args.includes('-spaces') && nas.args[nas.args.indexOf('-state') + 1] === nas.map['/state'], 'the image entrypoint runs machine mode with the state volume', nas.args);
+  check(await p.until(`return document.querySelector('#admMachineDlg [data-wait]')?.hasAttribute('data-linked')`, 25000), 'the NAS enrolls from the image line and the dialog says so', nas.log);
+  check(!nas.log.includes(nasCode) && !nas.log.includes(nasCode.replaceAll('-', '').slice(4)), 'the image machine never logs the code');
+  const nasRow = async () => { for (let i = 0; i < 60; i++) { const r = JSON.parse(cli('list', '-json')).find(m => m.name === 'NAS van Kim' && m.fresh); if (r) return r; await sleep(250) } return null };
+  const nr = await nasRow();
+  check(!!nr && JSON.stringify(nr).includes(nas.map['/srv/akkoord']) && nr.duties.length === 0, 'it offers the granted folder and does nothing yet', nr);
+  await p.click('#admMachineDlg [data-close]');
+  check(await p.until(`return [...document.querySelectorAll('${others}')].some(c=>c.textContent.includes('NAS van Kim')&&c.dataset.status==='connected')`, 10000), 'the NAS card is connected');
+  await fits(p, 'with the NAS');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }
