@@ -1129,7 +1129,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
 .rl-top #rlFiltBtn{min-height:36px}
 .rl-night .rl-cover:not(:has(img)){display:none}
 .rl-night .rl-cover.big:has(img){justify-self:start;width:min(180px,100%)}
-.rl-fb b{color:var(--acc)}
+.rl-fb b{color:var(--accent-text)}
 .rl-filters{display:none;flex-wrap:wrap;gap:6px 12px;align-items:end;padding:0 16px 10px;border-bottom:1px solid var(--line)}.rlib.rl-fopen .rl-filters{display:flex}
 .rl-filters label{display:grid;gap:2px;font-size:12px;color:var(--mut)}.rl-filters select,.rl-filters input{min-height:32px;max-width:220px;color:var(--ink)}
 .rl-sheet-h{display:none}

@@ -842,7 +842,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along #dkSlow b{font-variant-numeric:tabular-nums}
 /* On the sheet: the repeating section says so by its name, where the next tap goes. */
 #pages .ak-b.ak-rep{outline:.18em solid var(--ak-chord,#2f9e44);outline-offset:.25em;border-radius:.2em}
-#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:#fff;font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
+#pages .ak-b.ak-rep .ak-sh::after{content:"herhaalt";margin-left:.6em;padding:.05em .5em;border-radius:1em;background:var(--ak-chord,#2f9e44);color:var(--st-paper,#fff);font:600 .7em/1.4 Inter,system-ui,sans-serif;vertical-align:.15em;letter-spacing:.02em}
 @media print{#pages .ak-b.ak-rep{outline:0}#pages .ak-b.ak-rep .ak-sh::after{content:none}}
 .np-along .dk-grp,.np-along .dk-klik{display:inline-flex;align-items:center;gap:4px}
 .np-along #dkTempoActions{flex-wrap:wrap;max-width:100%}

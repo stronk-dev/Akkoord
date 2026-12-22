@@ -786,7 +786,7 @@ const MEDIA_CSS = `
 .mlb-stage[data-kind=video]~.mlb-f{position:static;max-height:48dvh;overflow:auto;overscroll-behavior:contain}
 .mlb-f .small{color:#ccc}.mlb-a{display:flex;flex-wrap:wrap;gap:6px}
 .mlb-files{flex-basis:100%}.mlb-files .rfiles{max-width:none;max-height:45vh;overflow:auto;border-color:#444}.mlb-files .rfiles-w{color:#aaa}
-.mlb-a .btn,.mlb-a button{background:#2a2a2a;color:#fff;border-color:#444}.mlb-a .pri{background:var(--acc);color:#fff}
+.mlb-a .btn,.mlb-a button{background:#2a2a2a;color:#fff;border-color:#444}.mlb-a .pri{background:var(--action);color:#fff}
 .mlb a.btn{display:inline-flex;gap:4px;align-items:center;text-decoration:none;border:1px solid #444;border-radius:8px;padding:0 10px;min-height:32px;font-size:13px}
 @media (max-width:700px){.mlb-nav{display:none}.mlb-stage{inset:0 0 96px 0}.mlb-f{min-height:96px}}
 .rcl .mmk{position:absolute;top:2px;transform:translateX(-50%);height:24px;width:24px;padding:0;border:2px solid var(--bg);border-radius:6px;background:var(--card);overflow:hidden;display:grid;place-items:center;cursor:zoom-in;z-index:1}

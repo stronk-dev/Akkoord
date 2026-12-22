@@ -340,7 +340,7 @@ ${updateCSS}
 .admwrap [hidden]{display:none!important}
 .admwrap .admpanel section:not(.admcard){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .admwrap :is(#admPushBox,#admAgendaBox,#admDiscoverBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
-#bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
+#bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--action);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hidden])) main,body:has(#bandPausedBar:not([hidden])) #insp{grid-row:3}

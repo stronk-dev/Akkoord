@@ -118,6 +118,12 @@ What bands see in the app is not listed here.
   answer 2xx for such ids, and `/m/avond-stop/{token}` answers the expired page
   with 404 for a token that names no address. The app treats a 404 on delete as
   already gone. The permission matrix baseline (`audit_known.tsv`) is empty.
+- Text contrast meets WCAG AA in both themes: theme tokens `--ok-fill`,
+  `--sup-fill`, `--maybe` (app.html) and `--action` on the public agenda; white
+  text moves from `--acc` to `--action`, accent text to `--accent-text`, and
+  faded rows lose their opacity. New browser check `contrast` (the audit
+  crawler's probe on the band, public and landing pages, light and dark, 1440
+  and 390).
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
