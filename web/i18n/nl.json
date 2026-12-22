@@ -2697,6 +2697,7 @@
   "spShare.bandHint": "Zet de link op de setlijst: iedereen in de band opent hem, ook zonder eigen Spotify-koppeling.",
   "spShare.shared": "Op de setlijst voor de band.",
   "spShare.unshare": "Niet meer delen",
+  "spShare.gone": "Ontkoppel je Spotify, dan verdwijnt de gedeelde afspeellijst van de setlijst. In Spotify blijft hij van jou.",
   "spShare.delen": "Delen",
   "spShare.delenTip": "Stuur de link naar de groepsapp of kopieer hem",
   "spShare.copied": "Link gekopieerd. Plak hem in de groepsapp.",

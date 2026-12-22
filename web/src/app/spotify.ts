@@ -277,6 +277,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
       ? `<p class="small spband" data-sp-shared>${icon('check')} <span>${esc(t('spShare.shared'))}</span> <button type="button" class="sm" data-sp-unshare>${esc(t('spShare.unshare'))}</button></p>`
       : `<p class="small spband"><button type="button" class="sm" data-sp-band>${icon('share')} ${esc(t('spShare.band'))}</button> <span>${esc(t('spShare.bandHint'))}</span></p>` : ''}
       <p class="small spband"><button type="button" class="sm" data-sp-delen data-tip="${esc(t('spShare.delenTip'))}">${icon('share')} ${esc(t('spShare.delen'))}</button></p>
+      ${kind === 'setlist' ? `<p class="small" data-sp-gone>${esc(t('spShare.gone'))}</p>` : ''}
       ${note ? `<p class="small" role="status">${esc(note)}</p>` : ''}`;
   };
   drawShare();

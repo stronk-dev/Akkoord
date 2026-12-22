@@ -2697,6 +2697,7 @@
   "spShare.bandHint": "Setzt den Link auf die Setliste: alle in der Band können sie öffnen, auch ohne eigene Spotify-Verknüpfung.",
   "spShare.shared": "Für die Band auf der Setliste.",
   "spShare.unshare": "Nicht mehr teilen",
+  "spShare.gone": "Trennst du Spotify, verschwindet die geteilte Playlist von der Setliste. In Spotify bleibt sie deine.",
   "spShare.delen": "Teilen",
   "spShare.delenTip": "Den Link in den Gruppenchat schicken oder kopieren",
   "spShare.copied": "Link kopiert. Füge ihn im Gruppenchat ein.",

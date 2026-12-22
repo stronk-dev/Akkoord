@@ -3876,6 +3876,7 @@
   "spShare.bandHint": "Puts the link on the set: everyone in the band can open it, also without linking their own Spotify.",
   "spShare.shared": "On the set for the band.",
   "spShare.unshare": "Stop sharing",
+  "spShare.gone": "If you unlink Spotify, the shared playlist disappears from the set. In Spotify it stays yours.",
   "spShare.delen": "Share",
   "spShare.delenTip": "Send the link to the group chat or copy it",
   "spShare.copied": "Link copied. Paste it in the group chat.",

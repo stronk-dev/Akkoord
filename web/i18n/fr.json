@@ -3925,6 +3925,7 @@
   "spShare.bandHint": "Met le lien sur la setlist : tout le groupe peut l’ouvrir, même sans lier son propre Spotify.",
   "spShare.shared": "Sur la setlist pour le groupe.",
   "spShare.unshare": "Ne plus partager",
+  "spShare.gone": "Si tu dissocies Spotify, la playlist partagée disparaît de la setlist. Dans Spotify, elle reste à toi.",
   "spShare.delen": "Partager",
   "spShare.delenTip": "Envoyer le lien dans le groupe ou le copier",
   "spShare.copied": "Lien copié. Colle-le dans le groupe.",
