@@ -164,6 +164,7 @@ test/e2e/release.test.mjs       NONE
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
 test/e2e/auditcrawl.mjs         SELF
+test/e2e/alreadygone.mjs        SELF
 test/e2e/audit-crawl.mjs        auditcrawl
 test/e2e/audit-checks.mjs       auditcrawl
 test/e2e/audit-surfaces.mjs     auditcrawl
@@ -2052,3 +2053,21 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# ---- ids that are gone or not this band's: 404, the client drops them (O20) ----
+internal/server/organiser.go    alreadygone
+internal/server/gig.go          alreadygone
+internal/server/needs.go        alreadygone
+internal/store/gig.go           alreadygone
+internal/store/begin.go         alreadygone
+internal/store/transitions.go   alreadygone
+internal/server/sheets.go       alreadygone
+internal/server/lineup.go       alreadygone
+internal/store/sheets.go        alreadygone
+web/src/app/grepen.ts           alreadygone
+web/src/app/lineup.ts           alreadygone
+web/src/app/songs.ts            alreadygone
+web/src/app/setlists.ts         alreadygone
+internal/server/songs.go        alreadygone
+internal/server/setlists.go     alreadygone
+internal/store/setlists.go      alreadygone
