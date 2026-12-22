@@ -70,8 +70,8 @@ try {
   check(opened.menu && opened.scroll > 0, 'late panel: the row menu opens on a scrolled Leden', opened);
   const grown = await A.ev(`const box=document.getElementById('lnExtras'),v=document.getElementById('vBand'),before=v.scrollTop;
     const row0=document.querySelector('#bLeden [data-mid="${sid}"]'),log=[],at0=row0.getBoundingClientRect().top;
-    addEventListener('scroll',e=>log.push([e.target.id||e.target.nodeName,row0.isConnected,row0.getBoundingClientRect().top,!!document.querySelector('.pop.ctx')]),true);
-    box.hidden=false;const d=document.createElement('div');d.id='lateGrow';d.style.height='240px';box.append(d);${frames};${frames};
+    const seen=e=>log.push([e.target.id||e.target.nodeName,row0.getBoundingClientRect().top,!!document.querySelector('.pop.ctx')]);addEventListener('scroll',seen,true);
+    box.hidden=false;const d=document.createElement('div');d.id='lateGrow';d.style.height='240px';box.append(d);${frames};${frames};removeEventListener('scroll',seen,true);
     const row=document.querySelector('#bLeden [data-mid="${sid}"]');
     return {anchored:v.scrollTop-before,at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
   check(grown.menu && grown.anchored > 0, 'late panel: a panel growing above the row keeps its menu open', grown);
