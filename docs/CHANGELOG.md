@@ -119,6 +119,18 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
+- Camera link (E78, DESIGN §13, docs/LIVE.md): migration 0203
+  (`live_cameras`, `live_streams.camera_id`; number provisional until the
+  batch integrates). A lid hands one night's camera to a named helper
+  without an account: `GET|POST /api/live/events/{id}/cameras`,
+  `DELETE /api/live/events/{id}/cameras/{cam}`,
+  `POST /api/live/events/{id}/cameras/{cam}/device` and
+  `POST /api/live/streams/{id}/hint`; the helper's sessionless routes
+  `POST /optreden/{token}/camera/{pair,start,ingest,live,stop}` and
+  `GET /optreden/{token}/camera/status`, with the page on `/optreden/{token}`
+  and its own bundle `camera.js`. The stream is the maker's; its key is
+  shown once on the paired device and replaced at every stop. Camera links
+  are swept with the brief links the day after the event.
 - One gig link for crew and the room (E15, DESIGN §13): `/optreden/{token}`
   also serves a crew task's invite link and stage plot links;
   `GET /podiumplan/{token}` now answers 308 to `/optreden/{token}`, and new
@@ -272,7 +284,7 @@ What bands see in the app is not listed here.
   AGENTS.md rule 5 records this, the camera link for a helper and the
   *kijklink* audience (built later).
 
-- Migration 0201 adds `live_event_moderators`: up to three chat moderators
+- Migration 0204 (provisional) adds `live_event_moderators`: up to three chat moderators
   picked before the show in a night's Live settings, by membership. New route
   `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart
   from the settings, so a running stream keeps going; `GET /api/live/options?event=`

@@ -137,6 +137,9 @@ var homeRoutes = []string{
 	"GET /api/me/videos/{id}/public", "DELETE /api/live/streams/{id}/replay",
 	// Terugkijken (livereplay.go): each handler checks the stream's audience as the person.
 	"GET /api/live/events/{id}/replays", "GET /api/live/streams/{id}/archive", "GET /api/live/streams/{id}/archive/file", "PUT /api/live/streams/{id}/archive",
+	// Camera links (camera.go): the organiser of a scene evening hands the camera to a helper.
+	"GET /api/live/events/{id}/cameras", "POST /api/live/events/{id}/cameras", "DELETE /api/live/events/{id}/cameras/{cam}",
+	"POST /api/live/events/{id}/cameras/{cam}/device", "POST /api/live/streams/{id}/hint",
 	"GET /api/me/videos/{id}/clips", "POST /api/me/videos/{id}/clips",
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",

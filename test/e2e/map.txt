@@ -2189,3 +2189,21 @@ internal/store/publiclive.go      buiten
 internal/store/scenelive.go       hostlive
 internal/server/watchlink.go      livehome
 internal/server/musicianlive_test.go NONE
+# ---- the camera link for a helper without an account (E78) --------------------
+internal/server/camera.go           cameralink
+internal/server/camerapage.go       cameralink
+internal/server/camera_test.go      NONE
+internal/store/camera.go            cameralink
+internal/db/migrations/0203_live_cameras.sql cameralink live
+web/src/camera.ts                   cameralink
+web/src/app/broadcastcamera.ts      cameralink live livechat
+web/src/app/broadcast*.ts           cameralink
+web/src/app/broadcastviewer.ts      cameralink
+internal/server/broadcast*.go       cameralink
+internal/store/broadcast*.go        cameralink
+internal/server/brief.go            cameralink
+internal/server/crewlink.go         cameralink
+internal/server/tiers.go            cameralink
+test/e2e/cameralink.mjs             SELF
+test/e2e/camerabuiten.mjs           cameralink
+test/e2e/live-rtc.mjs               cameralink

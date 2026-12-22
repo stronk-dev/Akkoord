@@ -135,9 +135,19 @@ func (s *server) revokeBriefLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.st.RevokeBriefLink(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
+	ctx := r.Context()
+	cams, _ := s.st.CamerasOfBrief(ctx, id, r.PathValue("ref"))
+	if err := s.st.RevokeBriefLink(ctx, member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
 		eventErr(w, err)
 		return
+	}
+	// A camera riding on this brief (camera.go) is withdrawn with it.
+	for _, cam := range cams {
+		if s.st.RevokeCamera(ctx, cam, member(r).DisplayName) == nil {
+			s.fw.broadcast.Lock()
+			s.stopCameraStream(ctx, cam)
+			s.fw.broadcast.Unlock()
+		}
 	}
 	// A confirmed outsider's part opens again (E14): the line-ups redraw.
 	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})

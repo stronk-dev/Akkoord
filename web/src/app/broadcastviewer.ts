@@ -9,9 +9,11 @@ import {beginFollow,closePlayer,following,tickFollow,updateFollow,type PlayAlong
 import {fmtTime} from './i18n.ts';
 import {followButton} from './volgen.ts';
 import {BROADCAST_CSS} from './broadcaststyle.ts';
+import {cameraStrip} from './broadcastcamera.ts';
 
 type ViewerStatus=Status&{
   archive?:Archive;
+  camera?:string; can_hint?:boolean;
   follow?:{kind:'card'|'band',id:number,following:boolean};
   watch?:string; stopped?:number; until?:number;
 };
@@ -49,7 +51,7 @@ function viewer(id:number){
         <p data-off class="small">${txt('live.cannotSeek')}</p>
         <div data-moments class="row"><button data-mark>${txt('live.mark')}</button><button data-clip>${txt('live.clip')}</button></div>
       </div>
-      <div><p data-title class="small"></p><span data-after class="row"></span><p data-members class="small" hidden></p></div>
+      <div><p data-title class="small"></p><div data-camera hidden></div><span data-after class="row"></span><p data-members class="small" hidden></p></div>
     </article>
     <aside class="bc-chat"></aside>
   </div>`;
@@ -325,6 +327,7 @@ function viewer(id:number){
     emergency.hidden=!s.can_stop||s.state==='ended'||s.state==='stopping';
     const over=['ended','stopping'].includes(s.state)&&!!s.stopped;
     get('[data-title]').textContent=[txt(s.audience),txt(s.record?(over?'live.recorded':'live.recording'):'live.offShort'),over?txt('live.endedAt',{time:fmtTime(s.stopped!)}):s.started?txt('live.since',{time:fmtTime(s.started)}):''].join(' · ');
+    cameraStrip(get('[data-camera]'),id,s.camera,!!s.can_hint&&s.state==='live');
     chat??=mountBroadcastChat(get('.bc-chat'),id,!!s.owner,s.chat);
     get('[data-controls]').hidden=s.state!=='live';
     if(!['ended','stopping'].includes(s.state))sawLive=true;

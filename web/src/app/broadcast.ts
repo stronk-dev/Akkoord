@@ -9,6 +9,7 @@ import {txt,base,path,sheet,audience,shareButton,wireShare,type Status,type Arch
 import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
+import {mountCameras} from './broadcastcamera.ts';
 
 type Target={id:number;kind:string;day:string;part:string;place:string;band?:string;slug?:string;setlist?:number};
 type Destination={events:Target[];choose:(id:number)=>void};
@@ -46,17 +47,26 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
     api<Archive[]>('GET','/api/live/events/'+e.id+'/replays',undefined,true)]);
   if(!el.isConnected)return;
   const replays=past.ok?replayLinks(past.j):'';
+  // The night's camera lines (camera link) sit under the block, for whoever may go live.
+  const cams=()=>{
+    if(!host||!opt?.ok||!opt.j.budget.live)return;
+    let slot=el.nextElementSibling as HTMLElement|null;
+    if(!slot?.classList.contains('bc-camblock')){slot=Object.assign(document.createElement('div'),{className:'bc-camblock',hidden:true});el.after(slot)}
+    void mountCameras(slot,e);
+  };
   const active=all.ok&&all.j.find(s=>s.event===e.id);
   if(active){
     el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}`;
     wireShare(el,eventName(e.kind));
     el.hidden=false;
+    cams();
     return;
   }
   if(!opt?.ok||!opt.j.budget.live){
     if(replays){el.innerHTML=replays;el.hidden=false}
     return;
   }
+  cams();
   const o=opt.j,enabled=o.settings.enabled;
   el.hidden=false;
   // A co-host starts the stream the host set up; only the host changes it.

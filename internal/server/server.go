@@ -34,6 +34,8 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
+	// cam: the camera links' hints and start pacing (camera.go).
+	cam cameraHub
 	// api: the API mux behind the band prefix, for the start page's sub-requests (start.go).
 	api              http.Handler
 	availabilityUndo sync.Map // member id → *rangeUndo
@@ -311,6 +313,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
 	s.broadcastRoutes(mux, limits)
+	s.cameraRoutes(mux, limits)
 	s.publicWatchRoutes(mux, limits)
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))

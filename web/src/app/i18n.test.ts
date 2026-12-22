@@ -118,6 +118,14 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const nightPage = readFileSync(new URL('../../../internal/server/publicnight.go', dir), 'utf8');
   for (const m of nightPage.matchAll(/"([\w.]+)"/g)) if ('night.' + m[1] in nl) used.add('night.' + m[1]);
   for (const k of Object.keys(nl)) if (/^night\.(kind|part)\./.test(k)) used.add(k);
+  // The camera link's helper page (camera.ts, camerapage.go) shares the catalogue too;
+  // its audience and hint labels are looked up by their code.
+  const camera = readFileSync(new URL('../camera.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/camerapage.go', dir), 'utf8');
+  for (const m of camera.matchAll(/'([\w.]+)'|\.Labels\.(\w+)|labels\["(\w+)"\]/g)) {
+    const k = 'cameralink.' + (m[1] ?? m[2] ?? m[3]);
+    if (k in nl) used.add(k);
+  }
+  for (const k of Object.keys(nl)) if (/^cameralink\.(aud|hint)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // The shell's static markup (localize()).
