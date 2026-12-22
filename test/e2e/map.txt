@@ -834,6 +834,11 @@ test/e2e/samenspelen.mjs        SELF
 web/src/app/invaller.ts         invaller repertoire
 internal/server/invaller.go     invaller
 internal/store/invaller.go      invaller repertoire prikbord
+# Vrij voor invalwerk (E94): the dep's free dates, the cards, the filter, the ask order.
+internal/server/invallerfree.go invaller muzikantpagina trust
+internal/store/invallerfree.go  invaller muzikantpagina trust
+web/src/app/freedays.ts         invaller muzikantpagina
+internal/db/migrations/0228_invaller_free.sql invaller muzikantpagina
 test/e2e/invaller.mjs           SELF
 web/src/app/scene.ts            jam wbw agenda invaller thuis
 internal/db/migrations/0154_scene_level.sql jam agenda reach

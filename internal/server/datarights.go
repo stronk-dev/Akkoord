@@ -107,7 +107,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("muzikantkaart.json", x.Docs["musician_card"])
 	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "geluisterd": x.Docs["release_listened"], "vermeldingen": x.Docs["release_credits"]})
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
-	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
+	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "vrij": x.Docs["invaller_free"], "antwoorden": x.Docs["invaller_answers"]})
 	o.json("invalwerk.json", x.Docs["invalwerk"])
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
 	o.json("jamvergelijkingen.json", x.Docs["jam_comparisons"])
@@ -168,9 +168,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        aanvinkte, en met wie het van beide kanten kwam.
                        Nooit wie jou aanvinkte als jij dat niet deed.
   invallen.json        de invallerlijst: voor welke instrumenten je aanstaat
-                       (en last-minute), en je antwoorden op invalvragen en
+                       (en last-minute), de dagen die je zelf vrij gaf voor
+                       invalwerk, en je antwoorden op invalvragen en
                        jam-oproepen zolang die vraag loopt. Of je vrij was
-                       wordt nergens bewaard.
+                       wordt verder nergens bewaard.
   invalwerk.json       je klussen als invaller (Ik → Invalwerk): datum,
                        band, partij, plek, de gage van de band en je eigen
                        bedrag, of je ze op Betaald zette en je notitie.

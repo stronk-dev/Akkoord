@@ -80,6 +80,10 @@ type PublicCard struct {
 	Sample    int64            `json:"-"` // the chosen release; the server checks it per viewer
 	SampleRec int64            `json:"-"` // or a direct upload
 	SampleOwn int64            `json:"-"` // or a detached private recording
+	// Free: the days the holder marked free for dep work and that are still
+	// free (Vrij voor invalwerk, invallerfree.go); filled by the server only
+	// for a viewer who may ask, or the holder.
+	Free []string `json:"free,omitempty"`
 }
 
 func emptyCard() MusicianCard {

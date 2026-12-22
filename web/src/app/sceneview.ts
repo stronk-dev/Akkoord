@@ -165,6 +165,9 @@ const CSS = `
 .guidefilters select{flex:1 1 135px;min-width:0;max-width:100%;min-height:44px}
 .guidefilters .check,.guidefilters button{min-height:44px;display:inline-flex;align-items:center;gap:6px}
 .guidefilters button{margin-left:auto}
+.guidefilters .guidefree{min-height:44px;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.guidefilters .guidefree input{min-height:44px;color:var(--ink);min-width:0}
+.mkfree b{font-weight:600;color:var(--ink)}
 .guideboard.tkcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
 .guideboard.tkcards>li{align-items:flex-start;padding:14px;border-top:3px solid var(--acc)}
 .guideboard .mkcard{flex-wrap:wrap}
@@ -200,6 +203,8 @@ const CSS = `
   #vScene #mkList .mkcard .acts{padding-inline-start:0;margin-inline-start:0}
   #mkViews .guidefilters{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:2px 6px}
   #mkViews .guidefilters select{padding-inline:6px}
+  #mkViews .guidefilters .guidefree{grid-column:1/-1;order:1}
+  #mkViews .guidefilters .guidefree input{flex:1}
   #tDir .tknsb{display:block;max-width:100%;overflow-wrap:anywhere}
   #plAll .plcard .grow{flex-basis:144px}
   #plAll h3,#plAll .plkind{margin-block:4px}

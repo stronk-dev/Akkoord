@@ -619,6 +619,7 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 	for i := range cs {
 		s.fillCard(r.Context(), acct, &cs[i], played, follows)
 	}
+	s.fillFree(r.Context(), member(r), cs) // Vrij voor invalwerk (invallerfree.go)
 	writeJSON(w, http.StatusOK, cs)
 }
 
@@ -668,6 +669,9 @@ func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	follows, _ := s.st.CardFollows(ctx, m.Account)
 	s.fillCard(ctx, m.Account, &c, s.st.PlayedWith(ctx, m.Account), follows)
+	one := []store.PublicCard{c}
+	s.fillFree(ctx, m, one) // Vrij voor invalwerk (invallerfree.go)
+	c = one[0]
 	out := map[string]any{"card": c, "posts": []store.Post{}}
 	if s.media != nil {
 		out["videos"] = s.shownCardVideos(ctx, m.Account, c)

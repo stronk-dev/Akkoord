@@ -223,6 +223,7 @@ outside services, and outside contributors.
    - **With an account:** a personal invite admits her at once (DESIGN §6.1); the invaller tier gives songs with lyrics, setlists, the planner, practice, recordings and the band chat except *Alleen leden* (DESIGN §10.2, `tierrules.go`).
    - The leerlijst with her predecessor's part (DESIGN §10.2b), the invaller's gig sheet, the Vandaag tile *Leren voor {gig}*.
    - *Invaller zoeken*, the invallerlijst opt-in and the jam call (DESIGN §10.11, `invaller.go`); a trial invite from a match (`web/src/app/trialinvite.ts`).
+   - Vrij voor invalwerk: days she marks free for dep work show on her Muzikantkaart for lids of other bands, drop off by themselves when one of her bands claims the day, and make her the first asked for such a day (DESIGN §10.11, E94, `invallerfree.go`).
    - Her own pot line only (DESIGN §10.6).
    - Ik → Invalwerk: her own jobs across bands with the band's fee, her own amount and *Betaald*, and jobs of bands off Akkoord typed by hand; private to her and kept after the membership ends (UX §4ad, E92).
    - An end date on the invite or on her row: the day after, she is aanhang or oud-lid as the lid chose, with a notice three days before (DESIGN §10.2c, `invallerend.go`). A one-gig invite ends the day after the gig.
