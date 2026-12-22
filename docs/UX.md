@@ -1085,7 +1085,12 @@ and also browsable on its own.
   1440 the account doors share one row of four and the others one row, so no
   door sits alone); *Huisregels van de server* (the lyrics privacy promise,
   eight more commitments and links to `/afspraken` and `/privacy`); *Zelf draaien*
-  (the three commands of SELFHOST.md, guide, source, security); *Vragen*;
+  (the three commands of SELFHOST.md, guide, source, security); *Vragen*
+  (among them who Akkoord is not really for yet: harmonieën, fanfares,
+  orchestras and choirs on sheet music, worship teams with a rota, a function
+  band's clients; a small group that plays as a band can start; the invitation
+  to talk about what is possible only with the operator's contact, gone when
+  it is cleared);
   the same two doors again and the footer (language, `/afspraken`, `/privacy`,
   `/over`, `/nieuw`, source). Anchors scroll inside the page and leave the
   address alone; `/#erbij` opens at that section. Three facts come from this

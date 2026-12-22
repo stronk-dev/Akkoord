@@ -67,8 +67,8 @@ const store = (k: string, v: string | null) => { try { if (v === null) localStor
 const stored = (k: string) => { try { return localStorage.getItem(k) } catch { return null } };
 const outLink = (href: string, label: string, ic = 'open', cls = '') => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${cls ? ` class="${cls}"` : ''}>${icon(ic)} ${esc(label)}</a>`;
 const longDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
-/** Text the operator typed: escaped; http(s) addresses become links. */
-const linkify = (t: string) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+/** Text the operator typed: escaped; http(s) addresses become links (also the landing's FAQ). */
+export const linkify = (t: string) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 /** Plain text with "- " lines as a list. */
 function textBlock(t: string) {
   const out: string[] = [];
