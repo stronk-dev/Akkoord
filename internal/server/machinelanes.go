@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -47,6 +48,14 @@ const placementTTL = 2 * time.Second
 
 func (s *server) placementLoad() (map[string][]string, map[string]string, map[string]bool) {
 	c := &s.placement
+	// A duty changed elsewhere (the CLI): tell the backup loop once the
+	// cache is unlocked.
+	changed := false
+	defer func() {
+		if changed {
+			s.backupDutiesChanged()
+		}
+	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.duties != nil && time.Since(c.at) < placementTTL {
@@ -73,6 +82,7 @@ func (s *server) placementLoad() (map[string][]string, map[string]string, map[st
 	if paused == nil {
 		paused = map[string]bool{}
 	}
+	changed = c.duties != nil && !maps.EqualFunc(c.duties, d, slices.Equal)
 	c.duties, c.modes, c.paused, c.at = d, modes, paused, time.Now()
 	return d, modes, paused
 }
@@ -104,6 +114,7 @@ func (s *server) placementChanged() {
 	s.placement.mu.Lock()
 	s.placement.duties = nil
 	s.placement.mu.Unlock()
+	s.backupDutiesChanged()
 }
 
 // machineNames maps machine ids (and runner ids) to names for the console.

@@ -23,6 +23,12 @@ What bands see in the app is not listed here.
   CLI `akkoord admin machine replace FROM TO [-yes]` and `replace
   status|retry|stop|cleanup`. Migration 0210 (`machine_moves`,
   `machine_move_objects`).
+- Vervangen door also moves the sealed recording and media copies a machine
+  keeps for backups (`ako-` objects), unsealing each on this server to check
+  it; a snapshot or file copy left behind as damaged or missing is named on
+  the Back-up card (`left_behind` in `GET /api/admin/backups`). A backup the
+  machine's link cut off, or one that failed before a duty change, is tried
+  again within seconds instead of after two minutes.
 - Card recordings kept on a machine now count as objects there: the machine
   cannot be retired and its recordings duty not dropped while one is there.
 - A machine is added without a checkout. Dockerfile stages `machine` and

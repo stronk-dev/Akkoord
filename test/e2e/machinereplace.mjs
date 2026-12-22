@@ -122,8 +122,8 @@ try {
   cli('duty', '-name', 'kelder', '-add', 'class:backups');
   const snaps = () => +sql(`SELECT count(*) FROM db_backups WHERE machine_id='${kid}'`);
   // Adding the duty restarts kelder's lanes; a first attempt that meets
-  // them restarting is retried after two minutes.
-  check(await wait(() => snaps() >= 1, 200, 1000), 'the app shipped a backup to kelder by itself', kelder.log.slice(-400));
+  // them restarting is retried within seconds.
+  check(await wait(() => snaps() >= 1, 45, 1000), 'the app shipped a backup to kelder by itself', kelder.log.slice(-400));
 
   // ---- no other machine yet: the dialog says who could take over ----
   await p.go('/beheer?tab=machines');
@@ -189,6 +189,13 @@ try {
 
   // ---- the file is whole again: start over ----
   writeFileSync(victim, whole);
+  // A second snapshot, then the oldest one rots on kelder's disk: it stays
+  // behind, and Beheer names it after the move.
+  execFileSync(bin, ['admin', 'backup', 'run', '-wait', '2m', '-data', db], { encoding: 'utf8' });
+  check(snaps() >= 2, 'kelder keeps two snapshots', snaps());
+  const [rotten] = sql(`SELECT key FROM db_backups WHERE machine_id='${kid}' ORDER BY created_at LIMIT 1`).split('\n');
+  const rottenFile = join(kelder.pool, 'backups', `${rotten}.object`);
+  const rot = readFileSync(rottenFile); rot[rot.length - 1] ^= 0xff; writeFileSync(rottenFile, rot);
   kelder.proc.kill('SIGSTOP');
   await p.click(`${box(kid)} [data-machine-replace]`);
   await p.until(`return !!document.querySelector('#admReplace[open] input[name=to][value="${nid}"]')`);
@@ -216,7 +223,13 @@ try {
   check(/integrity_check ok/.test(drill), 'a restore drill opens a moved snapshot from nas', drill);
   check(/kelder → nas: done/.test(cli('replace', 'status')), 'the CLI says the replacement is done', cli('replace', 'status'));
   check(objects(nas.pool).length >= 3, 'nas’s store has the objects');
-  check(sql(`SELECT count(*) FROM machine_move_objects WHERE move_id=(SELECT max(id) FROM machine_moves) AND state='done' AND kind<>'backup'`) === '3', 'every file copied and checked');
+  check(sql(`SELECT count(*) FROM machine_move_objects WHERE move_id=(SELECT max(id) FROM machine_moves) AND state='done' AND kind NOT IN ('backup','bfile')`) === '3', 'every file copied and checked');
+  check(!existsSync(join(nas.pool, 'backups', `${rotten}.object`)) && sql(`SELECT count(*) FROM db_backups WHERE key='${rotten}'`) === '0',
+    'the rotten snapshot stayed on kelder and is no longer listed');
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  const leftBehind = await p.until(`const d=document.querySelector('#admBackup [data-backup-left-snapshots]');return d?.textContent||''`, 15000);
+  check(/kelder/.test(leftBehind) && /achter/.test(leftBehind) && /\d/.test(leftBehind), 'the Back-up card names the snapshot left behind on kelder, with its date', leftBehind || await p.ev(`return document.querySelector('#admBackup')?.textContent`));
+  await fits('#admBackup [data-backup-left]', 'replace-left-behind');
   const after = [];
   for (const u of paths) after.push(await read(u));
   check(JSON.stringify(after) === JSON.stringify(before), 'every original reads the same, now from nas', { before, after });

@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,17 +11,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/backupdir"
 	"github.com/stronk-dev/akkoord/internal/catalogue"
+	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/machine"
+	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 )
 
 // Vervangen door moves every duty, also the database backups: kelder
-// holds recordings and the sealed snapshots; after the move nas holds
-// both, each snapshot sits on nas byte for byte as kelder had it (never
-// unsealed), one that was damaged on kelder stays behind and is no longer
-// listed, the next backup and a restore drill use nas, and kelder has no
-// duty left.
+// holds recordings and the sealed snapshots and file copies; after the
+// move nas holds both, each snapshot and file copy sits on nas byte for
+// byte as kelder had it, a snapshot and a file copy that were damaged on
+// kelder stay behind, are no longer listed and are named on the Back-up
+// card, the next backup seals that file again on nas, a restore drill uses
+// nas, and kelder has no duty left.
 func TestMachineReplaceBackups(t *testing.T) {
 	x := replaceSetup(t, false)
 	ctx := t.Context()
@@ -44,6 +50,24 @@ func TestMachineReplaceBackups(t *testing.T) {
 		time.Sleep(1100 * time.Millisecond) // a new key each second
 	}
 	kb := filepath.Join(x.keldPool, vaultdisk.BackupsDir)
+	// The sealed file copies: backup_objects names each by its object id,
+	// with the size and SHA-256 of the file it seals.
+	objs, err := s.st.BackupObjects(ctx, x.kelder)
+	if err != nil || len(objs) == 0 {
+		t.Fatalf("no sealed file copies on kelder: %v %v", objs, err)
+	}
+	fileKey := func(o string) string { return backupdir.ObjectKey(o) }
+	if store.BackupObjectKey(objs[0].Obj) != fileKey(objs[0].Obj) {
+		t.Fatal("the move names file copies by another key than the backup")
+	}
+	sealedFiles := map[string][]byte{}
+	for _, o := range objs {
+		b, err := os.ReadFile(filepath.Join(kb, fileKey(o.Obj)+".object"))
+		if err != nil {
+			t.Fatal("sealed file copy not on kelder", err)
+		}
+		sealedFiles[o.Obj] = b
+	}
 	sealed := map[string][]byte{}
 	for _, k := range keys {
 		b, err := os.ReadFile(filepath.Join(kb, k+".object"))
@@ -57,9 +81,21 @@ func TestMachineReplaceBackups(t *testing.T) {
 	bad := bytes.Clone(sealed[damaged])
 	bad[len(bad)-50] ^= 0xff
 	os.WriteFile(filepath.Join(kb, damaged+".object"), bad, 0o600)
+	// One sealed file copy is damaged on kelder too, in a way the machine
+	// cannot see: its bytes and their recorded sum are consistent, but
+	// they no longer unseal to the file (rewritten under another key).
+	damagedFile := objs[0].Obj
+	other := dbbackup.Key(bytes.Repeat([]byte{7}, 32))
+	var buf bytes.Buffer
+	if _, _, err := dbbackup.SealObject(&buf, other, bytes.NewReader([]byte("not the file"))); err != nil {
+		t.Fatal(err)
+	}
+	writeMachineObject(t, kb, fileKey(damagedFile), buf.Bytes())
+	var damagedAt int64
+	s.st.DB.QueryRow(`SELECT created_at FROM db_backups WHERE key=?`, damaged).Scan(&damagedAt)
 
 	p := x.preview(200)
-	if p.Backups != 3 || p.BackupBytes == 0 || !slices.Contains(p.Duties, "class:backups") || !slices.Contains(p.Duties, "class:recordings") || p.Objects != 1 {
+	if p.Backups != int64(3+len(objs)) || p.BackupBytes == 0 || !slices.Contains(p.Duties, "class:backups") || !slices.Contains(p.Duties, "class:recordings") || p.Objects != 1 {
 		t.Fatalf("preview: %+v", p)
 	}
 	x.replace()
@@ -90,9 +126,30 @@ func TestMachineReplaceBackups(t *testing.T) {
 	if _, err := s.st.DBBackup(ctx, damaged); err == nil {
 		t.Fatal("the damaged snapshot is still listed")
 	}
+	for _, o := range objs {
+		b, err := os.ReadFile(filepath.Join(nb, fileKey(o.Obj)+".object"))
+		if o.Obj == damagedFile {
+			if err == nil {
+				t.Fatal("the damaged file copy went to nas")
+			}
+			continue
+		}
+		if err != nil || !bytes.Equal(b, sealedFiles[o.Obj]) {
+			t.Fatalf("file copy %s on nas differs: %v", o.Obj, err)
+		}
+	}
+	moved, _ := s.st.BackupObjects(ctx, x.nas)
+	if len(moved) != len(objs)-1 || slices.ContainsFunc(moved, func(o store.BackupObject) bool { return o.Obj == damagedFile }) {
+		t.Fatalf("file copies listed on nas: %+v", moved)
+	}
 	pr, _ := s.st.MoveCounts(ctx, x.move().ID)
-	if pr.BackupsDone != 2 || pr.Missing != 1 {
+	if pr.BackupsDone != int64(2+len(objs)-1) || pr.Missing != 2 {
 		t.Fatalf("progress: %+v", pr)
+	}
+	// The Back-up card names what stayed behind on kelder.
+	left := s.backupState(ctx).LeftBehind
+	if left == nil || left.From != x.kelder || left.FromName != "kelder" || !slices.Equal(left.Snapshots, []int64{damagedAt}) || left.Files != 1 {
+		t.Fatalf("left behind: %+v", left)
 	}
 	// The next backup and a restore drill use nas.
 	x.until("nas backups pool", func() bool { return s.backupState(ctx).Connected })
@@ -104,6 +161,11 @@ func TestMachineReplaceBackups(t *testing.T) {
 	})
 	if _, err := os.Stat(filepath.Join(nb, next+".object")); err != nil {
 		t.Fatal("the next backup is not on nas", err)
+	}
+	// The file whose copy stayed behind was sealed again on nas.
+	again, _ := s.st.BackupObjects(ctx, x.nas)
+	if len(again) != len(objs) {
+		t.Fatalf("the next backup did not seal the file again: %d of %d", len(again), len(objs))
 	}
 	x.until("a restore drill on nas", func() bool {
 		c := s.destCheckNow(ctx, kindMachine)
@@ -264,5 +326,18 @@ func TestMachineReplaceCatalogue(t *testing.T) {
 	})
 	if len(s.duties()[kelder]) != 0 {
 		t.Fatalf("kelder kept %v", s.duties()[kelder])
+	}
+}
+
+// writeMachineObject replaces an object in a machine folder with payload and
+// a header that matches it (vaultdisk's format: magic, size, SHA-256), so
+// the machine itself finds nothing wrong with it.
+func writeMachineObject(t *testing.T, dir, key string, payload []byte) {
+	t.Helper()
+	sum := sha256.Sum256(payload)
+	b := binary.BigEndian.AppendUint64([]byte("AKVAULT1"), uint64(len(payload)))
+	b = append(append(b, sum[:]...), payload...)
+	if err := os.WriteFile(filepath.Join(dir, key+".object"), b, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

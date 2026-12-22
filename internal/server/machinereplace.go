@@ -58,6 +58,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/catalogue"
+	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -953,6 +954,9 @@ func (s *server) moveBackups(ctx context.Context, m store.Move) time.Duration {
 // it. A backup missing or damaged on the old machine is left behind: it
 // could not restore anything.
 func (s *server) moveBackup(ctx context.Context, m store.Move, src, dst vaultlink.Objects, o store.MoveObject) bool {
+	if o.Kind == "bfile" {
+		return s.moveBackupFile(ctx, m, src, dst, o)
+	}
 	set := func(state, reason string, try bool) bool {
 		return s.st.SetMoveObject(ctx, m.ID, o.Key, state, reason, try) == nil
 	}
@@ -1015,6 +1019,93 @@ func (s *server) moveBackup(ctx context.Context, m store.Move, src, dst vaultlin
 	}
 	if !ok {
 		return set("failed", "conflict", true)
+	}
+	return set("done", "", false)
+}
+
+// moveBackupFile copies the sealed copy of a recording or media file as it
+// is. backup_objects records the size and SHA-256 of the file it seals, not
+// of the sealed bytes, so the copy is read back and unsealed here with
+// backup.key (which never leaves this host) and compared with those. The
+// raw copy is checked against the old machine's own sum on the way. One
+// that is missing on the old machine, or whose bytes there no longer
+// unseal to the recorded file, stays behind: the next backup on the new
+// machine seals that file again.
+func (s *server) moveBackupFile(ctx context.Context, m store.Move, src, dst vaultlink.Objects, o store.MoveObject) bool {
+	set := func(state, reason string, try bool) bool {
+		return s.st.SetMoveObject(ctx, m.ID, o.Key, state, reason, try) == nil
+	}
+	k, err := s.backupKey(false)
+	if err != nil {
+		// Without backup.key nothing can be checked: wait for the admin.
+		return set("failed", "key", true)
+	}
+	// verified: nil when the copy on dst unseals to the recorded file;
+	// dbbackup.ErrCorrupt when it does not.
+	verified := func() error {
+		r, err := dst.Get(ctx, o.Key)
+		if err != nil {
+			return err
+		}
+		defer r.Close()
+		n, sum, err := dbbackup.OpenObject(r, k, io.Discard)
+		if err == nil && (n != o.Size || sum != o.Digest) {
+			err = dbbackup.ErrCorrupt
+		}
+		return err
+	}
+	bad := func(err error) bool { return errors.Is(err, dbbackup.ErrCorrupt) || errors.Is(err, dbbackup.ErrKey) }
+	if _, _, err := dst.StatSum(ctx, o.Key); err == nil {
+		err := verified()
+		switch {
+		case transient(err):
+			return false
+		case err == nil:
+			return set("done", "", false)
+		}
+		return set("failed", "conflict", true)
+	} else if transient(err) {
+		return false
+	}
+	size, sum, err := src.StatSum(ctx, o.Key)
+	if transient(err) {
+		return false
+	} else if err != nil {
+		slog.Warn("machine replace: a sealed file copy is missing on the old machine and stays behind", "key", o.Key)
+		return set("missing", "lost", false)
+	}
+	r, err := src.Get(ctx, o.Key)
+	if err != nil {
+		if transient(err) {
+			return false
+		}
+		return set("missing", "lost", false)
+	}
+	err = dst.Put(ctx, o.Key, r, size, sum)
+	r.Close()
+	switch {
+	case transient(err):
+		return false
+	case errors.Is(err, vaultlink.ErrIntegrity):
+		slog.Warn("machine replace: a sealed file copy is damaged on the old machine and stays behind", "key", o.Key)
+		return set("missing", "lost", false)
+	case err != nil:
+		return set("failed", "checksum", true)
+	}
+	err = verified()
+	switch {
+	case transient(err):
+		return false
+	case bad(err):
+		// The bytes are the old machine's, but they do not unseal to the
+		// file: damaged there. Take the useless copy away again.
+		slog.Warn("machine replace: a sealed file copy is damaged on the old machine and stays behind", "key", o.Key)
+		if err := dst.Delete(ctx, o.Key); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+		return set("missing", "lost", false)
+	case err != nil:
+		return set("failed", "checksum", true)
 	}
 	return set("done", "", false)
 }
@@ -1189,7 +1280,7 @@ func (s *server) cleanupStep(ctx context.Context, m store.Move) time.Duration {
 	}
 	for _, o := range objs {
 		var err error
-		if o.Kind == "backup" {
+		if o.Kind == "backup" || o.Kind == "bfile" {
 			if !to.HasBackups() {
 				return 5 * time.Second
 			}

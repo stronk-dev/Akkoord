@@ -34,9 +34,9 @@ type Move struct {
 // MoveObject is one stored object of a move.
 type MoveObject struct {
 	Key    string
-	Kind   string // audio | parts | media | card | backup
-	Ref    int64
-	Size   int64 // of the original (a backup: of the sealed object)
+	Kind   string // audio | parts | media | card | backup | bfile
+	Ref    int64  // a backup or bfile: when it was made
+	Size   int64  // of the original (a backup: of the sealed object; a bfile: of the file it seals)
 	Digest string
 	State  string
 	Tries  int
@@ -79,15 +79,28 @@ type rowQuerier interface {
 }
 
 // moveBackupsSQL lists the sealed objects in the backups folder of machine
-// ?1: database snapshots, and the sealed file copies when this server keeps
-// them (backup_objects).
+// ?1: database snapshots (backup: key, size and SHA-256 of the sealed
+// object as shipped), and the sealed copies of recordings and media files
+// (bfile: backup_objects names the object by its id, stored under
+// BackupObjectKey, with the size and SHA-256 of the file it seals, so it
+// is checked by unsealing it on this server).
 func moveBackupsSQL(ctx context.Context, q rowQuerier) string {
-	out := `SELECT key AS object_key,'backup' AS kind,0 AS ref,bytes AS size,sha256 AS digest FROM db_backups WHERE machine_id=?1 AND bytes>0`
+	out := `SELECT key AS object_key,'backup' AS kind,created_at AS ref,bytes AS size,sha256 AS digest FROM db_backups WHERE machine_id=?1 AND bytes>0`
 	if tableExists(ctx, q, "backup_objects") {
-		out += ` UNION ALL SELECT obj,'backup',0,bytes,sha256 FROM backup_objects WHERE dest=?1 AND bytes>0`
+		out += ` UNION ALL SELECT '` + backupObjectPrefix + `'||obj,'bfile',created_at,bytes,sha256 FROM backup_objects WHERE dest=?1 AND bytes>0`
 	}
 	return out
 }
+
+// backupObjectPrefix: the pool key of a sealed file copy is this prefix and
+// its object id (backupdir.ObjectKey).
+const backupObjectPrefix = "ako-"
+
+// BackupObjectKey is the pool key of the sealed file copy obj.
+func BackupObjectKey(obj string) string { return backupObjectPrefix + obj }
+
+// backupKinds: the kinds of a move's objects that live in the backups pool.
+const backupKinds = `('backup','bfile')`
 
 func tableExists(ctx context.Context, q rowQuerier, name string) bool {
 	var ok bool
@@ -284,11 +297,11 @@ func (s *Store) MoveByID(ctx context.Context, id int64) (Move, error) {
 // MoveTodo lists up to limit objects of a move still to copy: the sealed
 // backups, or everything else.
 func (s *Store) MoveTodo(ctx context.Context, id int64, limit int, backups bool) ([]MoveObject, error) {
-	op := "<>"
+	op := " NOT IN "
 	if backups {
-		op = "="
+		op = " IN "
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,kind,ref,size,digest,state,tries FROM machine_move_objects WHERE move_id=? AND state='todo' AND kind`+op+`'backup' ORDER BY rowid LIMIT ?`, id, limit)
+	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,kind,ref,size,digest,state,tries FROM machine_move_objects WHERE move_id=? AND state='todo' AND kind`+op+backupKinds+` ORDER BY rowid LIMIT ?`, id, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -314,9 +327,9 @@ func (s *Store) SetMoveObject(ctx context.Context, id int64, key, state, reason 
 
 // MoveCounts is a move's progress.
 func (s *Store) MoveCounts(ctx context.Context, id int64) (p MoveProgress, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(kind<>'backup'),0),coalesce(sum(kind<>'backup' AND state='done'),0),coalesce(sum(state='failed'),0),coalesce(sum(state='missing' AND reason='lost'),0),
- coalesce(sum(CASE WHEN kind<>'backup' THEN size ELSE 0 END),0),coalesce(sum(CASE WHEN kind<>'backup' AND state='done' THEN size ELSE 0 END),0),
- coalesce(sum(kind='backup'),0),coalesce(sum(kind='backup' AND state='done'),0)
+	err = s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(kind NOT IN `+backupKinds+`),0),coalesce(sum(kind NOT IN `+backupKinds+` AND state='done'),0),coalesce(sum(state='failed'),0),coalesce(sum(state='missing' AND reason='lost'),0),
+ coalesce(sum(CASE WHEN kind NOT IN `+backupKinds+` THEN size ELSE 0 END),0),coalesce(sum(CASE WHEN kind NOT IN `+backupKinds+` AND state='done' THEN size ELSE 0 END),0),
+ coalesce(sum(kind IN `+backupKinds+`),0),coalesce(sum(kind IN `+backupKinds+` AND state='done'),0)
  FROM machine_move_objects WHERE move_id=? AND state<>'gone' AND NOT (state='missing' AND reason<>'lost')`, id).Scan(&p.Total, &p.Done, &p.Failed, &p.Missing, &p.Bytes, &p.BytesDone, &p.Backups, &p.BackupsDone)
 	return
 }
@@ -473,6 +486,7 @@ func (s *Store) SwitchBackups(ctx context.Context, a Actor, id int64) error {
 			return err
 		}
 		lost := `SELECT object_key FROM machine_move_objects WHERE move_id=?1 AND kind='backup' AND state='missing'`
+		lostFiles := `SELECT substr(object_key,` + fmt.Sprint(len(backupObjectPrefix)+1) + `) FROM machine_move_objects WHERE move_id=?1 AND kind='bfile' AND state='missing'`
 		if _, err := tx.ExecContext(ctx, `DELETE FROM db_backups WHERE machine_id=?2 AND key IN (`+lost+`)`, id, m.From); err != nil {
 			return err
 		}
@@ -480,22 +494,22 @@ func (s *Store) SwitchBackups(ctx context.Context, a Actor, id int64) error {
 			return err
 		}
 		// The sealed file copies (backup_objects, backup_files) follow
-		// when this server keeps them.
-		for _, t := range []string{"backup_objects", "backup_files"} {
+		// when this server keeps them. A copy left behind is forgotten with
+		// the file rows that pointed at it, so the next backup on the new
+		// machine seals those files again.
+		for _, t := range []string{"backup_files", "backup_objects"} {
 			if !tableExists(ctx, tx, t) {
 				continue
 			}
-			if t == "backup_objects" {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM backup_objects WHERE dest=?2 AND obj IN (`+lost+`)`, id, m.From); err != nil {
-					return err
-				}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+t+` WHERE dest=?2 AND obj IN (`+lostFiles+`)`, id, m.From); err != nil {
+				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE `+t+` SET dest=? WHERE dest=?`, m.To, m.From); err != nil {
 				return err
 			}
 		}
 		var n int64
-		tx.QueryRowContext(ctx, `SELECT count(*) FROM machine_move_objects WHERE move_id=? AND state='done' AND kind='backup'`, id).Scan(&n)
+		tx.QueryRowContext(ctx, `SELECT count(*) FROM machine_move_objects WHERE move_id=? AND state='done' AND kind IN `+backupKinds, id).Scan(&n)
 		return s.logTx(ctx, tx, a, "machine replace backups", m.From, fmt.Sprintf("class:backups to %s, %d objects", m.To, n))
 	})
 }
@@ -570,7 +584,7 @@ type MoveLeft struct {
 
 const leftSQL = `SELECT DISTINCT o.object_key AS object_key,o.kind AS kind,o.size AS size FROM machine_move_objects o JOIN machine_moves m ON m.id=o.move_id
  WHERE m.to_machine=?1 AND m.state IN ('stopped','cleaning') AND o.state='done'
- AND NOT EXISTS(SELECT 1 FROM placement_machines d WHERE d.machine_id=?1 AND d.subject=CASE WHEN o.kind='backup' THEN 'class:backups' ELSE 'class:recordings' END)`
+ AND NOT EXISTS(SELECT 1 FROM placement_machines d WHERE d.machine_id=?1 AND d.subject=CASE WHEN o.kind IN ` + backupKinds + ` THEN 'class:backups' ELSE 'class:recordings' END)`
 
 // LeftOn is what stopped moves left on machine to.
 func (s *Store) LeftOn(ctx context.Context, to string) (out MoveLeft, err error) {
@@ -638,7 +652,7 @@ func (s *Store) StartCleanup(ctx context.Context, a Actor, id int64) error {
 
 // MoveCopiedBackups lists the sealed backups move id copied.
 func (s *Store) MoveCopiedBackups(ctx context.Context, id int64) ([]string, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT object_key FROM machine_move_objects WHERE move_id=? AND kind='backup' AND state='done'`, id)
+	rows, err := s.DB.QueryContext(ctx, `SELECT object_key FROM machine_move_objects WHERE move_id=? AND kind IN `+backupKinds+` AND state='done'`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -657,3 +671,50 @@ func (s *Store) MoveCopiedBackups(ctx context.Context, id int64) ([]string, erro
 // BoundTarget is the recordings target this server is bound to ("" when
 // recordings were never on a machine).
 func (s *Store) BoundTarget(ctx context.Context) string { return s.Setting(ctx, workerBinding) }
+
+// LeftBehind is what the last move to a machine could not take along from
+// the machine it replaced: database snapshots and sealed file copies that
+// were missing or damaged there. Beheer names them on the Back-up card.
+type LeftBehind struct {
+	From      string  `json:"from"`
+	At        int64   `json:"at"`        // when the move finished
+	Snapshots []int64 `json:"snapshots"` // when each snapshot left behind was made
+	Files     int64   `json:"files"`     // sealed file copies left behind; the next backup seals them again
+}
+
+// BackupsLeftBehind is what the newest finished move to machine to left
+// behind (nil when it took everything, or none moved backups there).
+func (s *Store) BackupsLeftBehind(ctx context.Context, to string) (*LeftBehind, error) {
+	var id int64
+	out := LeftBehind{Snapshots: []int64{}}
+	err := s.DB.QueryRowContext(ctx, `SELECT id,from_machine,finished_at FROM machine_moves WHERE to_machine=? AND state='done' ORDER BY id DESC LIMIT 1`, to).Scan(&id, &out.From, &out.At)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT kind,ref FROM machine_move_objects WHERE move_id=? AND kind IN `+backupKinds+` AND state='missing' AND reason='lost' ORDER BY ref`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var at int64
+		if err := rows.Scan(&kind, &at); err != nil {
+			return nil, err
+		}
+		if kind == "backup" {
+			out.Snapshots = append(out.Snapshots, at)
+		} else {
+			out.Files++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out.Snapshots) == 0 && out.Files == 0 {
+		return nil, nil
+	}
+	return &out, nil
+}

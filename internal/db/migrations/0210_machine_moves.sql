@@ -31,10 +31,13 @@ CREATE TABLE machine_move_objects (
     object_key TEXT NOT NULL,
     -- what the key belongs to, to read it from this server when the copy
     -- on the old machine does not match: audio | parts | media | card; or
-    -- backup, a sealed object in the machine's backups folder
-    kind TEXT NOT NULL CHECK(kind IN ('audio','parts','media','card','backup')),
+    -- in the machine's backups folder: backup, a sealed database snapshot,
+    -- or bfile, the sealed copy of a recording or media file
+    kind TEXT NOT NULL CHECK(kind IN ('audio','parts','media','card','backup','bfile')),
+    -- the object's id in its table; for backup and bfile when it was made
     ref INTEGER NOT NULL,
-    -- of the original; of the sealed object for a backup
+    -- of the original; of the sealed object for a backup; of the file it
+    -- seals for a bfile (checked by unsealing it on this server)
     size INTEGER NOT NULL CHECK(size > 0),
     digest TEXT NOT NULL,
     -- todo; done (on the new machine and checked); missing (not on the old
