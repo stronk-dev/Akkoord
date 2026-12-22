@@ -5,8 +5,6 @@ import { showGone, goneLine, isGone } from './gone.ts';
 import { processSource, appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { afspraakPath } from './afspraakpure.ts';
-import { delen, shareButton } from './delen.ts';
-import { takeLine as takeShareLine } from './delenpure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { audioClickSlot } from './audioClick.ts';
@@ -1261,7 +1259,7 @@ function playerHtml(r: Rec) {
   if (song && full() && may('beheer')) more.push(`<button class="sm" data-a="assignTake">${uiText('context.assign')}</button>`);
   const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="${uiAttribute('uiOpnames.eenIngekorteVersieZonderDe')}">${icon('download')} ${uiText('account.download')}</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
-    : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}${r.visibility === 'band' && r.state === 'published' ? shareButton('data-a="delen"', '') : ''}
+    : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? uiText('uiOpnames.deReferentieVanDeBand2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan')}">${icon('flag')} ${uiText('learn.reference')}</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? uiText('uiOpnames.bewaard2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.bewarenDezeTakeGaatNooit')}">${icon('heart')} ${uiText('uiOpnames.bewaard')}</button>
         ${song ? `<button data-a="ab" data-tip="${uiAttribute('uiOpnames.alleTakesVanDitLiedje')}">${icon('listen')} A/B vergelijken</button>` : ''}
@@ -2299,8 +2297,6 @@ async function action(b: HTMLElement, a: string, i: number) {
       drawList(); drawMain(); break;
     }
     case 'practiceTake': if (takeSong(c)) void practiceLater(takeSong(c)); break;
-    // Naar de groepsapp (E11): the take's song title and day, and a link to it for the band.
-    case 'delen': { const n = nameOf(c); void delen(takeShareLine({ title: n.title, day: c.day }), '/opnames/' + c.id, `${n.title} · Akkoord`); break }
     case 'assignTake': if (may('beheer') && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || uiText('uiLiedjes.liedje')); break;
     case 'xshare': await shareToSpace(b, c); break;
     case 'lshare': {
@@ -2807,7 +2803,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}${gsel === key(h) ? ' glsel' : ''}" data-k="${esc(key(h))}"${h.r.take ? ' data-take' : ''}>
       <button class="sm rl-play" data-rp="${i}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.dezeVersieVanHetLiedje')}">${icon(on(h) ? 'pause' : 'play')}</button>
       <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieVanDie')}">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
-      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${h.r.master ? `<span class="rchip" data-master>${icon('flag')} ${uiText('songWork.master')}</span>` : ''}${pills}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || `<span class="rl-kind">${uiText('context.take')}</span>`}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="${uiAttribute('learn.reference')}" data-tip="${isRef ? uiText('uiOpnames.deReferentieVanDeBand4') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan2')}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="${uiAttribute('uiOpnames.mijnFavorieteTake')}" data-tip="${mine ? uiText('uiOpnames.jouwFavorieteTake2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.kiesDitAlsJouwFavoriete2')}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkenKiesTweeVersiesA')}">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.herhalenOmMeeTeOefenen')}">${icon('repeat')}</button><button class="sm" data-rm="${i}" aria-label="${uiAttribute('context.takeMore')}" data-tip="${uiAttribute('uiOpnames.knipAanpassenMeespelenNaarDe')}">${icon('dots')}</button></span>
       <span class="sr-wave" data-wk="${esc(key(h))}" aria-hidden="true">${waveHtml(h)}</span>

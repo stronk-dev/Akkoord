@@ -328,16 +328,8 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 		return err
 	}
 	defer tx.Rollback()
-	if err := removeMemberTx(ctx, tx, workspaceID, memberID, signOut); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// removeMemberTx is removeMember inside the caller's transaction.
-func removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64, signOut bool) error {
 	var acct sql.NullInt64
-	err := tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
+	err = tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -356,6 +348,8 @@ func removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64
 	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ? OR created_by = ?`, memberID, memberID); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id = ?`, memberID)
-	return err
+	if _, err := tx.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id = ?`, memberID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

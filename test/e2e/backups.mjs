@@ -82,7 +82,7 @@ try {
     await p.ev(`return document.querySelector('#toast')?.textContent+' | '+document.querySelector('${card} [data-folder-error]')?.textContent`));
   check(await p.until(`const c=document.querySelector('${card}');const s=c?.querySelector('[data-folder-strip]');return s?.dataset.state==='ok'&&s.textContent.includes('In orde')&&s.textContent.includes('geleden')&&c.querySelector('[data-folder-path]')?.textContent.includes(${JSON.stringify(usb)})`, 30000),
     'the card: In orde, the last good copy and the folder', await p.ev(`return document.querySelector('${card}')?.textContent`));
-  check(await p.ev(`const c=document.querySelector('${card}');return c.querySelector('[data-folder-what]').textContent.includes('opnames')&&c.querySelector('[data-folder-what]').textContent.includes(' bestanden')&&/vrij op die schijf/.test(c.querySelector('[data-folder-space]').textContent)&&c.textContent.includes('backup.key')&&c.querySelector('[data-folder-restore]').textContent.includes('restore -dir')&&!c.classList.contains('on')`),
+  check(await p.ev(`const c=document.querySelector('${card}');return c.querySelector('[data-folder-what]').textContent.includes('opnames')&&c.querySelector('[data-folder-what]').textContent.includes(' bestanden')&&/vrij op die schijf/.test(c.querySelector('[data-folder-space]').textContent)&&c.textContent.includes('backup.key')&&c.querySelector('[data-folder-restore]').textContent.includes('restore -dir')`),
     'what it holds (with the recordings and media), the space, the key and the way back', await p.ev(`return document.querySelector('${card}')?.textContent`));
   check(+sql(`SELECT count(*) FROM backup_files WHERE dest='folder'`) >= 2, 'the recordings and media files are in the manifest', sql(`SELECT class||'/'||name FROM backup_files`));
   const sealed = [];
@@ -92,9 +92,83 @@ try {
   const key = readFileSync(join(data, 'backup.key'), 'utf8').trim();
   check(sealed.every(f => { const b = readFileSync(f); return !b.includes('SQLite format 3') && !b.includes('e2e-photo') && !b.includes('e2e-take') && !b.includes('Back-upband') && !b.includes(key) }),
     'everything in the folder is ciphertext; backup.key is not there');
+  // ---- E20: the recovery sheet, before the backup counts ----
   await p.go('/beheer');
-  check(await p.until(`return document.querySelector('${basisItem}')?.dataset.on==='true'`, 15000), 'Basis counts the folder as the backup',
+  check(await p.until(`const i=document.querySelector('${basisItem}');return i?.dataset.on==='false'&&i.textContent.includes('herstelblad is nog niet bewaard')&&i.querySelector('[data-item-action]')?.textContent.includes('Herstelblad bewaren')`, 15000),
+    'Basis: the folder backup runs, but waits for the recovery sheet', await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  await p.click(`${basisItem} [data-item-action]`);
+  const rec = `${card} [data-recovery]`;
+  check(await p.until(`const r=document.querySelector('${rec}');return r?.dataset.recoveryState==='open'&&document.activeElement===r.querySelector('[data-recovery-print]')&&r.querySelector('[data-recovery-strip]')?.dataset.state==='warn'&&r.textContent.includes('Nog niet bewaard')&&document.querySelector('${card}').classList.contains('on')`, 15000),
+    'the step lands on the sheet: not kept yet, Print focused, the card asks for attention', await p.ev(`return location.search+' | '+document.activeElement?.outerHTML.slice(0,80)+' | '+document.querySelector('${rec}')?.textContent`));
+  check(await p.ev(`return document.querySelector('${rec}').textContent.includes('Wie dit blad heeft')`), 'the sheet part warns that the sheet opens the backups');
+  const confirm = async code => { await p.ev(`const i=document.querySelector('${rec} [name=check]');i.value=${JSON.stringify(code)};`); await p.click(`${rec} [data-recovery-confirm]`) };
+  await confirm('');
+  check(await p.until(`const e=document.querySelector('${rec} [data-recovery-error]');return e&&!e.hidden&&e.textContent.includes('Typ de controlecode')`, 5000), 'an empty check code: asked to type it');
+  await confirm('AAA-AAA');
+  check(await p.until(`return document.querySelector('${rec} [data-recovery-error]')?.textContent.includes('Print of bewaar eerst')`, 5000), 'confirming before the sheet was opened: print or save it first');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}'),r=c.getBoundingClientRect();return c.scrollWidth<=c.clientWidth+1&&[...c.querySelectorAll('${rec} button,${rec} input')].every(b=>b.getBoundingClientRect().right<=r.right+1&&b.getBoundingClientRect().height>=36)`), `the sheet part fits at ${w}px`);
+    if (process.env.E2E_SHOTS) { await p.ev(`document.querySelector('${rec}').scrollIntoView({block:'center'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-open-${w}.png`) }
+  }
+  // The sheet prints on one A4 page in each language (the admin's choice in Ik → Instellingen).
+  const cats = Object.fromEntries(['nl', 'en', 'de', 'fr'].map(l => [l, JSON.parse(readFileSync(new URL(`../../web/i18n/${l}.json`, import.meta.url), 'utf8'))]));
+  let check6 = '', recCode = '';
+  for (const lang of ['en', 'de', 'fr', '']) {
+    await p.size(1440, 900);
+    await p.go('/ik/instellingen');
+    await p.until(`return !!document.querySelector('[data-lang="${lang}"]')`, 10000);
+    if (!(await p.ev(`return document.querySelector('[data-lang="${lang}"]').classList.contains('on')`))) await p.click(`[data-lang="${lang}"]`);
+    const want = lang || 'nl';
+    check(await p.until(`return document.documentElement.lang==='${want}'`, 12000), `language ${want}`);
+    await p.go('/beheer?tab=bewaken&focus=admBackup&row=recovery');
+    await p.until(`return !!document.querySelector('${rec} [data-recovery-print]')`, 15000);
+    await p.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
+    await p.click(`${rec} [data-recovery-print]`);
+    check(await p.until(`return window.__printed===1&&!!document.querySelector('#print [data-recovery-sheet]')`, 10000), `${want}: Herstelblad printen opens the print dialog with the sheet`);
+    await p.send('Emulation.setEmulatedMedia', { media: 'print' });
+    await sleep(200);
+    const m = await p.ev(`const s=document.querySelector('#print [data-recovery-sheet]'),r=s.getBoundingClientRect();
+      const a4={height:297*96/25.4,width:210*96/25.4}; // CSS px per mm
+      return {h:s.scrollHeight,w:Math.round(r.width),a4h:a4.height,a4w:a4.width,lang:s.lang,title:s.querySelector('h1').textContent,groups:[...s.querySelector('[data-recovery-code]').childNodes].map(n=>n.textContent).join(' ').trim().split(/\\s+/).length,
+        check:s.querySelector('[data-recovery-check]').textContent,code:[...s.querySelector('[data-recovery-code]').childNodes].map(n=>n.textContent).join(' ').trim(),shown:getComputedStyle(document.getElementById('print')).display,
+        others:[...document.body.children].filter(e=>e.id!=='print'&&getComputedStyle(e).display!=='none').length,raw:/recsheet\\./.test(s.textContent)}`);
+    check(m.lang === want && m.title === cats[want]['recsheet.title'] && m.groups === 14 && /^[0-9A-Z]{3}-[0-9A-Z]{3}$/.test(m.check) && !m.raw, `${want}: the sheet in its language, the code in 14 groups and the check code`, m);
+    check(m.shown === 'block' && m.others === 0 && m.h <= m.a4h + 1 && m.w <= m.a4w + 1, `${want}: printed, only the sheet shows and it fits one A4 page (${m.h} of ${Math.round(m.a4h)} px)`, m);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-sheet-${want}.png`);
+    await p.send('Emulation.setEmulatedMedia', { media: '' });
+    check6 = m.check; recCode = m.code.replace(/\s+/g, '-');
+    await p.ev(`dispatchEvent(new Event('afterprint'))`);
+    check(await p.until(`return !document.querySelector('#print [data-recovery-sheet]')`, 3000), `${want}: after printing the sheet leaves the page`);
+  }
+  // Als bestand bewaren: the same words, the code and the bundle.
+  await p.ev(`window.__blob=null;const o=URL.createObjectURL;URL.createObjectURL=b=>{window.__blob=b;return o.call(URL,b)}`);
+  await p.click(`${rec} [data-recovery-save]`);
+  const fileText = await p.until(`return window.__blob&&await window.__blob.text()`, 10000);
+  check(typeof fileText === 'string' && fileText.includes('BEGIN AKKOORD RECOVERY') && fileText.includes(recCode) && fileText.includes(check6) && fileText.includes('media/.urlkey') && fileText.startsWith(cats.nl['recsheet.title']),
+    'Als bestand bewaren: the recovery file with the code, the check code and the bundle', String(fileText).slice(0, 400));
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Bestand bewaard')`, 5000), 'a toast says to move the file off the server');
+  const recFile = join(temp(), 'akkoord-herstel.txt');
+  writeFileSync(recFile, fileText);
+  await confirm('ZZZ-ZZZ');
+  check(await p.until(`return document.querySelector('${rec} [data-recovery-error]')?.textContent.includes('niet de controlecode')`, 5000), 'a wrong check code is refused');
+  check(await p.ev(`return document.querySelector('${rec}')?.dataset.recoveryState==='open'`), 'and the sheet stays open');
+  await confirm(check6.toLowerCase().replace('-', ' '));
+  check(await p.until(`const r=document.querySelector('${rec}');return document.querySelector('#toast')?.textContent.includes('Herstelblad bevestigd')&&r?.dataset.recoveryState==='kept'&&r.textContent.includes('Anna')&&r.querySelector('[data-recovery-strip]')?.dataset.state==='ok'&&!r.querySelector('[data-recovery-print]')&&r.textContent.includes('admin backup recovery')&&!document.querySelector('${card}').classList.contains('on')`, 10000),
+    'the check code typed in lower case: Bewaard, when and by whom, no sheet any more, the way to a new file on the server', await p.ev(`return document.querySelector('${rec}')?.textContent`));
+  check(await p.ev(`return (await fetch('/api/admin/backups/recovery',{headers:{'X-Akkoord':'1'}})).status`) === 410, 'the server never serves the confirmed sheet again');
+  check(+sql(`SELECT count(*) FROM backup_recovery WHERE confirmed_at IS NOT NULL`) === 1 && sql(`SELECT count(*) FROM admin_log WHERE action LIKE 'recovery sheet%' AND detail NOT LIKE '%${recCode.slice(0, 9)}%'`) === '2', 'the confirmation and the first showing are in the admin log, by fingerprint only');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}');return c.scrollWidth<=c.clientWidth+1`), `the kept sheet fits at ${w}px`);
+    if (process.env.E2E_SHOTS) { await p.ev(`document.querySelector('${rec}').scrollIntoView({block:'center'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-recovery-kept-${w}.png`) }
+  }
+  await p.go('/beheer');
+  check(await p.until(`return document.querySelector('${basisItem}')?.dataset.on==='true'`, 15000), 'Basis counts the folder as the backup once the sheet is kept',
     await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  check(await p.ev(`return !document.querySelector('#admAttention [data-attn^=backup]')`), 'no backup point in the attention list');
   // Hersteltest on the folder.
   await p.go('/beheer?tab=bewaken&focus=admBackup');
   await p.until(`return !!document.querySelector('${card} [data-folder-check-run]')`, 15000);
@@ -123,8 +197,12 @@ try {
   renameSync(away, usb);
   // Restore from the folder and the key alone, with matching checksums.
   const back0 = join(temp(), 'restored');
-  const restored = admin('backup', 'restore', '-dir', usb, '-key', join(data, 'backup.key'), '-to', back0);
-  check(restored.includes('integrity_check ok') && restored.includes('checksums ok') && existsSync(join(back0, 'akkoord.db')), 'admin backup restore -dir: database and files restored and checked', restored);
+  const restored = admin('backup', 'restore', '-dir', usb, '-key', recFile, '-to', back0);
+  check(restored.includes('integrity_check ok') && restored.includes('checksums ok') && existsSync(join(back0, 'akkoord.db')), 'admin backup restore -dir -key <recovery file>: database and files restored and checked', restored);
+  for (const k of ['backup.key', join('media', '.urlkey')])
+    check(existsSync(join(back0, k)) && readFileSync(join(back0, k)).equals(readFileSync(join(data, k))), `the restored data folder has ${k}, byte for byte`);
+  const typed = admin('backup', 'restore', '-dir', usb, '-code', recCode.toLowerCase(), '-to', join(temp(), 'typed'));
+  check(typed.includes('checksums ok'), 'the recovery code typed from the sheet opens the folder too', typed);
   for (const [f, b] of Object.entries(fixtures)) {
     const back = join(back0, f.includes('/media/') ? 'media' : 'recordings', f.split('/').at(-1));
     check(existsSync(back) && sum(readFileSync(back)) === sum(b), `restored ${f.split('/').slice(-2).join('/')} matches its checksum`);

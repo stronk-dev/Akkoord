@@ -400,10 +400,6 @@ func (s *server) adminBackupFolderRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no backup folder", "reason": "no_folder"})
 		return
 	}
-	if s.st.RestoredPaused(ctx) != nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "paused after a restore", "reason": errBackupRestored.Error(), "status": s.backupState(ctx)})
-		return
-	}
 	if !s.destKick(kindFolder) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "a backup is running", "reason": "busy", "status": s.backupState(ctx)})
 		return
