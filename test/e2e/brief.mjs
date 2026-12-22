@@ -181,7 +181,7 @@ try {
 
   // Ik speel mee (leader's decision, 22 Dec): the part counts as filled only
   // once Ruben confirms on his page; until then the row says so.
-  const row = `.plslot:has(${open})`;
+  const row = `.plslot:has([data-a=brief][data-member="0"][data-role="gitaar"])`;
   check(await A.until(`return /nog niet bevestigd/.test(document.querySelector('${open}')?.textContent||'') && document.querySelector('${row}')?.dataset.state==='open'`),
     'before Ruben confirms: "Briefing: Ruben, nog niet bevestigd" and the part stays open', await A.ev(`return document.querySelector('${row}')?.innerText`));
   const ask = await O.ev(`const b=document.querySelector('#meedoen button[value=ja]');return {q:document.querySelector('#meedoen')?.innerText||'',h:b?.offsetHeight||0,fits:document.documentElement.scrollWidth<=390}`);
