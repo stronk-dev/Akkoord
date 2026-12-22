@@ -17,11 +17,15 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 const (
 	updateKey      = "installation_update"
-	switchSeconds  = 20 // single target, deadline exclusive
+	helperKey      = "installation_update_helper"
+	helperFresh    = 120 // seconds a helper report counts as connected
+	switchSeconds  = 20  // single target, deadline exclusive
 	reserveSeconds = 90
 	receiptSeconds = 15 * 60
 )
@@ -44,6 +48,9 @@ type UpdateRequest struct {
 	Plan   string `json:"plan"`
 	Rev    int64  `json:"rev"`
 	Target string `json:"target"`
+	// Version is the release tag the designated admin asks the Compose
+	// helper to fetch (action request; empty cancels the request).
+	Version string `json:"version"`
 	UpdatePolicy
 }
 
@@ -57,6 +64,11 @@ type UpdateOffer struct {
 	Expires      int64    `json:"expires"`
 	Newer        bool     `json:"newer"`
 	Notes        string   `json:"notes"`
+	// AdminNotes are the admin notes of the offered version and of every
+	// version between the running and the offered one, newest first
+	// (internal/version/adminnotes.md, from the bundle's admin.json or the
+	// pulled image).
+	AdminNotes []version.AdminNote `json:"admin_notes,omitempty"`
 }
 
 type UpdateResult struct {
@@ -69,21 +81,45 @@ type UpdateCommand struct {
 	Account     int64          `json:"account"`
 	Reservation string         `json:"reservation"`
 	Results     []UpdateResult `json:"results"`
+	Helper      *HelperReport  `json:"helper"`
 	UpdateOffer
+}
+
+// HelperReport is what the Compose helper on this box reports on every pass
+// (action helper, CLI only): its step, the running release, and the last
+// problem with the tag it concerns. Compose is the image reference to pin in
+// the compose file when the service names a fixed version.
+type HelperReport struct {
+	Step    string `json:"step"`
+	Running string `json:"running"`
+	Problem string `json:"problem"`
+	Tag     string `json:"tag"`
+	Compose string `json:"compose"`
+}
+
+// HelperState is the helper's last report as admins see it. Connected is
+// decided by the server's clock: a report in the last two minutes.
+type HelperState struct {
+	HelperReport
+	Connected bool  `json:"connected"`
+	Ago       int64 `json:"ago"`
 }
 
 type UpdateStatus struct {
 	UpdatePolicy
-	Rev        int64          `json:"rev"`
-	Designated bool           `json:"designated"`
-	Plan       string         `json:"plan,omitempty"`
-	Tag        string         `json:"tag,omitempty"`
-	Notes      string         `json:"notes,omitempty"`
-	Expires    int64          `json:"expires,omitempty"`
-	Newer      bool           `json:"newer"`
-	Approved   bool           `json:"approved"`
-	Reason     string         `json:"reason,omitempty"`
-	Targets    []UpdateResult `json:"targets"`
+	Rev        int64               `json:"rev"`
+	Designated bool                `json:"designated"`
+	Plan       string              `json:"plan,omitempty"`
+	Tag        string              `json:"tag,omitempty"`
+	Notes      string              `json:"notes,omitempty"`
+	AdminNotes []version.AdminNote `json:"admin_notes,omitempty"`
+	Request    string              `json:"request,omitempty"`
+	Helper     *HelperState        `json:"helper,omitempty"`
+	Expires    int64               `json:"expires,omitempty"`
+	Newer      bool                `json:"newer"`
+	Approved   bool                `json:"approved"`
+	Reason     string              `json:"reason,omitempty"`
+	Targets    []UpdateResult      `json:"targets"`
 }
 
 type UpdateGrant struct {
@@ -102,6 +138,7 @@ type updateState struct {
 	Plan                string
 	Results             []UpdateResult
 	Approval            string // cli, admin, withdrawn, or empty
+	Request             string // a release tag for the Compose helper to fetch
 	Token, Target       string
 	Reserved, Confirmed int64
 }
@@ -111,11 +148,61 @@ var (
 	updateTag    = regexp.MustCompile(`^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$`)
 	updateCommit = regexp.MustCompile(`^([a-f0-9]{40}|[a-f0-9]{64})$`)
 	updateDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	helperImage  = regexp.MustCompile(`^[a-z0-9][a-z0-9./:_@-]{0,199}$`)
+	helperSteps  = []string{"idle", "pulling", "backup", "switching", "checking", "rollback"}
+	// pull: the tag could not be fetched; older: not newer than the running
+	// release; version: the image is not the release it is named after;
+	// backup: no fresh backup could be made; space: no room for the
+	// rollback copy; health: the new version did not come up healthy and
+	// the previous one runs again; rollback: that rollback failed as well;
+	// docker: the helper cannot reach Docker or the app's container;
+	// running: the running app is not a release, so nothing is newer.
+	helperProblems = []string{"", "pull", "older", "version", "backup", "space", "health", "rollback", "docker", "running"}
 )
 
+func (h HelperReport) valid() bool {
+	return slices.Contains(helperSteps, h.Step) && slices.Contains(helperProblems, h.Problem) &&
+		(h.Tag == "" || version.IsRelease(h.Tag)) && len(h.Running) <= 64 && plainLine(h.Running) &&
+		(h.Compose == "" || helperImage.MatchString(h.Compose))
+}
+
+func plainLine(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return utf8.ValidString(s)
+}
+
+// validNotes bounds the admin notes of an offer: release notes up to the
+// offered tag, in the known languages, each within the note limit.
+func validNotes(tag string, notes []version.AdminNote) bool {
+	if len(notes) > version.MaxEarlierNotes+1 {
+		return false
+	}
+	for _, n := range notes {
+		if !version.IsRelease(n.Version) || version.Newer(n.Version, tag) || len(n.Date) > 10 || n.Text["nl"] == "" {
+			return false
+		}
+		for lang, text := range n.Text {
+			if !slices.Contains(version.NoteLanguages, lang) || utf8.RuneCountInString(text) > version.MaxNoteRunes {
+				return false
+			}
+			for _, r := range text {
+				if unicode.IsControl(r) && r != '\n' {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 func (o UpdateOffer) valid(now int64) bool {
+	// The Compose helper knows the image, not always its commit.
 	if !updateID.MatchString(o.Installation) || len(o.Tag) > 32 || !updateTag.MatchString(o.Tag) ||
-		!updateCommit.MatchString(o.Commit) || !updateDigest.MatchString(o.Manifest) || !updateDigest.MatchString(o.Artifact) ||
+		o.Commit != "" && !updateCommit.MatchString(o.Commit) || !validNotes(o.Tag, o.AdminNotes) || !updateDigest.MatchString(o.Manifest) || !updateDigest.MatchString(o.Artifact) ||
 		o.Expires <= now || len(o.Targets) == 0 || len(o.Targets) > 128 || utf8.RuneCountInString(o.Notes) > 1500 {
 		return false
 	}
@@ -185,6 +272,25 @@ func (s *Store) saveUpdate(ctx context.Context, tx *sql.Tx, a Actor, u *updateSt
 	// Only fixed verbs and the validated public release tag reach the audit log.
 	return s.logTx(ctx, tx, a, "update_"+action, u.Offer.Tag, "")
 }
+
+type helperRecord struct {
+	HelperReport
+	Seen int64
+}
+
+func readHelper(ctx context.Context, q queryer) (helperRecord, error) {
+	var h helperRecord
+	var b string
+	err := q.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key=?", helperKey).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return h, nil
+	}
+	if err != nil {
+		return h, err
+	}
+	return h, json.Unmarshal([]byte(b), &h)
+}
+
 func (u *updateState) clear() {
 	u.Token, u.Target, u.Reserved, u.Confirmed = "", "", 0, 0
 }
@@ -222,7 +328,13 @@ func (u *updateState) status(ctx context.Context, q queryer, a Actor, now int64)
 		return UpdateStatus{}, err
 	}
 	v := UpdateStatus{UpdatePolicy: u.Policy, Rev: u.Rev, Designated: admin && a.Account == u.Operator, Targets: append([]UpdateResult{}, u.Results...),
-		Plan: u.Plan, Tag: u.Offer.Tag, Notes: u.Offer.Notes, Expires: u.Offer.Expires, Newer: u.Offer.Newer}
+		Plan: u.Plan, Tag: u.Offer.Tag, Notes: u.Offer.Notes, AdminNotes: u.Offer.AdminNotes, Expires: u.Offer.Expires, Newer: u.Offer.Newer,
+		Request: u.Request}
+	if h, err := readHelper(ctx, q); err != nil {
+		return UpdateStatus{}, err
+	} else if h.Seen != 0 {
+		v.Helper = &HelperState{HelperReport: h.HelperReport, Ago: max(0, now-h.Seen), Connected: h.Seen <= now+5 && now-h.Seen <= helperFresh}
+	}
 	if u.Plan == "" {
 		return v, nil
 	}
@@ -285,7 +397,7 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 			return nil, ErrNotFound
 		}
 		if c.Action != "status" {
-			if a.Account != u.Operator || !slices.Contains([]string{"approve", "withdraw", "policy", "retry"}, c.Action) {
+			if a.Account != u.Operator || !slices.Contains([]string{"approve", "withdraw", "policy", "retry", "request"}, c.Action) {
 				return nil, ErrNotFound
 			}
 			if c.Rev != u.Rev {
@@ -342,6 +454,32 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		g.Ready, g.Reservation = true, u.Token
 		return g, tx.Commit()
 	}
+	if c.Action == "helper" {
+		// The Compose helper's report never changes the decision or its
+		// revision, so an admin's open confirmation stays valid. Only a
+		// problem with the requested tag answers the request.
+		if web || c.Helper == nil || !c.Helper.valid() {
+			return nil, ErrUpdateRequest
+		}
+		b, err := json.Marshal(helperRecord{HelperReport: *c.Helper, Seen: now})
+		if err != nil {
+			return nil, err
+		}
+		if err = s.setSetting(ctx, tx, helperKey, string(b)); err != nil {
+			return nil, err
+		}
+		if c.Helper.Problem != "" && c.Helper.Tag != "" && c.Helper.Tag == u.Request {
+			u.Request = ""
+			if err = s.saveUpdate(ctx, tx, a, &u, "refused"); err != nil {
+				return nil, err
+			}
+		}
+		v, err := u.status(ctx, tx, a, now)
+		if err != nil {
+			return nil, err
+		}
+		return v, tx.Commit()
+	}
 	if u.Confirmed != 0 && c.Action != "finish" {
 		return nil, ErrUpdateBusy
 	}
@@ -376,11 +514,23 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		}
 		u.Offer = c.UpdateOffer
 		u.Approval = ""
+		if u.Request == c.Tag {
+			u.Request = ""
+		}
 		u.Plan = fmt.Sprintf("%x", sha256.Sum256(append(b, rand.Text()...)))
 		u.Results = nil
 		for _, id := range c.Targets {
 			u.Results = append(u.Results, UpdateResult{Target: id, State: "pending"})
 		}
+	case "request":
+		// Fetch this release with the Compose helper, or cancel with "".
+		if c.Version != "" && !version.IsRelease(c.Version) || len(c.Version) > 32 {
+			return nil, ErrUpdateRequest
+		}
+		if u.Request == c.Version {
+			return u.status(ctx, tx, a, now)
+		}
+		u.Request = c.Version
 	case "policy":
 		if _, err = c.UpdatePolicy.location(); err != nil {
 			return nil, err

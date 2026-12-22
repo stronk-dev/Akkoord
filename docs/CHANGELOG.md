@@ -6,6 +6,24 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Update from Beheer on one box: `akkoord updater`, an optional Compose
+  service with the Docker socket and the data volume (commented out in
+  compose.yaml; SELFHOST.md "Updating from Beheer on one box"). It fetches
+  only a release pinned with `-pin`/`AKKOORD_UPDATE_PIN` or asked for by the
+  designated admin, never polls, offers it with the admin notes since the
+  running release, and switches through the existing decision (approval or
+  automatic, window, quiet server): a backup first (new
+  `akkoord admin backup before-update`, folder else machine), a copy of the
+  stopped database, the new container, its health; on failure the previous
+  container and the database copy come back. `akkoord -admin-note` prints a
+  release's notes as JSON. `admin update` gains the actions `request`
+  (`version`, also from Beheer for the designated admin) and `helper` (CLI
+  only; kept outside the decision's revision); `GET /api/admin/update` adds
+  `admin_notes`, `request` and `helper`. Offers may omit `commit`. The
+  verified bundle is format 2 with `admin.json` (format 1 still verifies);
+  `deploy/update.mjs` offers its notes since the installed release. No
+  migration.
+
 - Admin notes: one short note per release for operators, in
   `internal/version/adminnotes.md` (Dutch required; English, German, French
   optional; markers `action` and `security`), embedded in the binary.

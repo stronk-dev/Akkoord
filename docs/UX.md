@@ -409,6 +409,20 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
   with the binary, and `make release` refuses a version without a Dutch
   note. A version from before the notes, or a build between releases with
   nothing written yet, says so instead of showing an empty note.
+- **One box with Compose** (R19 on a NAS or VPS, at home in a quiet week):
+  with the update helper running next to the app, the same card names the
+  running release and lets the designated admin type a version and *Ophalen*.
+  The helper fetches only that tag (or the one the operator pinned), and the
+  offer shows the admin notes of every version between the running and the
+  offered one, *Actie nodig* first in mind; the English developer notes
+  fold under *Technische wijzigingen*. *Deze versie goedkeuren* says the
+  helper backs up first and puts the previous release back if the new one
+  does not start healthy. While Akkoord restarts the card says so and looks
+  again by itself; afterwards it shows *Afgerond* or why it went back, with
+  *Opnieuw proberen*. Nobody has to keep anything up to date: the helper
+  never looks for a new version by itself, so without a request or a pin the
+  card only shows the running release; a helper that stopped reporting is
+  shown with when it was last seen, never as connected. See `updates.mjs`.
 - A machine never receives song text, member or band data (AGENTS rule 5).
 
 ### 8. Mijn account en gegevens

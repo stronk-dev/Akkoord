@@ -4,6 +4,8 @@
 //	akkoord preview-band [-sha256 HEX] bundle.zip   check a local preview package without opening an installation
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
+//	akkoord -admin-note                   print this version's admin notes as JSON (updater.go)
+//	akkoord updater -project NAME …       the Compose update helper on one box (updater.go)
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
@@ -48,12 +50,15 @@ func main() {
 		err = admin(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		err = healthcheck(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "updater" {
+		err = updaterMode(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "machine" {
 		err = machineMode(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		protocols := flag.Bool("worker-protocols", false, "print supported worker contracts and exit")
 		showVersion := flag.Bool("version", false, "print the version and exit")
+		adminNote := flag.Bool("admin-note", false, "print this version's admin notes as JSON and exit (read by the update helper and the release bundle)")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
 		recDir := flag.String("recordings", "", "directory for session recordings (default: recordings/ next to the database)")
@@ -100,6 +105,14 @@ func main() {
 		}
 		if *showVersion {
 			fmt.Println(version.Version)
+			return
+		}
+		if *adminNote {
+			err = printAdminNotes(os.Stdout)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
 			return
 		}
 		urlGiven := false
