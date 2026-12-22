@@ -103,7 +103,7 @@ let pendingStart: (() => void) | undefined;
 let loop: Loop | null = null, rate = 1;
 
 const stageOpen = () => !$('stage').hidden;
-// E88 (leader 22 Dec 2026): while a Spotify track plays (embed, SDK or
+// O29 (leader 22 Dec 2026): while a Spotify track plays (embed, SDK or
 // Connect) the sheet does not follow it by itself: no lit section, no stage
 // turn, no Meezingen and so no LRCLIB line times on its clock. Taps still
 // seek. The band's own recordings and YouTube keep following.
@@ -869,7 +869,7 @@ function drawMix() {
     sp.dataset.gain = String(g[i]); sp.classList.toggle('off', g[i] === 0);
   }
 }
-/** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), only with lines to sing, never over Spotify (E88). */
+/** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), only with lines to sing, never over Spotify (O29). */
 const canSing = () => !!app.me && full() && sungLines(song) > 0 && !spotifyPlays();
 
 // ---------- Meetikken (AANVULLEN.md A7) ----------

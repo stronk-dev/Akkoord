@@ -26,7 +26,7 @@ const fits = (p, sel) => p.ev(`const c=document.querySelector(${JSON.stringify(s
   return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&c.scrollWidth<=c.clientWidth+1&&[...c.querySelectorAll('button')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=innerWidth+1&&q.height>=28})`);
 const into = (p, sel) => p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
 const text = (p, sel) => p.ev(`return document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
-// E88 (leader 22 Dec): while Spotify plays, the sheet does not follow the
+// O29 (leader 22 Dec): while Spotify plays, the sheet does not follow the
 // track by itself: no highlighted section, no stage turn, no Meezingen; the
 // dock says so in one plain line. Own recordings and YouTube keep following.
 const noFollow = async (p, label) => {
