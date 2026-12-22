@@ -371,6 +371,18 @@ try {
     await L.go(`/afspraak/${askEv?.id}`);
     check(await L.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=niet][aria-pressed=true],#vAfspraak .plkom [data-ans=niet].on,#vAfspraak .plkom [data-ans=niet][aria-checked=true]')`), 'in the app, Kom je? shows Kan niet as his own answer');
   }
+  // Several new dates in a row (askbundle.go): one mail, every date with its own Kan and Kan niet.
+  const runDays = [12, 13].map(k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10) });
+  const runEvs = [];
+  for (const d of runDays) runEvs.push((await call(A, 'POST', '/api/planner/events', { day: d, part: 'avond', kind: 'repetitie', state: 'voorstel' })).j);
+  const runMail = await mailTo('lars@', m => m.name > (ask?.name || '') && /2 nieuwe datums: kun je\?/.test(m.text), 20000);
+  const runLinks = runMail ? mailLinks(runMail, BASE).filter(u => /\/m\/a\//.test(u)) : [];
+  check(runMail && runLinks.length === 4 && runLinks.every(u => runMail.html.includes(u)), 'two new dates in a row: one mail "2 nieuwe datums: kun je?" with Kan and Kan niet for each date', runMail?.text);
+  if (runMail) {
+    const ok = await fetch(new URL(runLinks[0], BASE), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', Origin: new URL(BASE).origin }, body: 'antwoord=kan', redirect: 'manual' });
+    const larsRun = sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day IN ('${runDays[0]}','${runDays[1]}')`);
+    check(ok.status === 200 && String(larsRun).trim() === '1', 'each date in the run mail answers only that date', [ok.status, larsRun]);
+  }
 
   // ---------- 5. brief and lesson links: the set without lyrics ----------
   const brief = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { contact: true, setlist: true })).j;

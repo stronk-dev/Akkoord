@@ -81,6 +81,8 @@ func TestAnswerFromMail(t *testing.T) {
 		want(t, anna.do("POST", "/api/reminders", store.Reminder{Event: ev.ID, Day: ev.Day, Part: ev.Part}, nil), 200)
 		n := len(e.box.all())
 		e.later(t, time.Now().Add(time.Duration(offset)*time.Minute))
+		// Each ask of this test on its own: the earlier ones an hour back, out of a run (askbundle.go).
+		e.st.DB.Exec(`UPDATE notices SET created_at = created_at - 3600000 WHERE event_id != ?`, ev.ID)
 		e.m.round(ctx)
 		m := e.box.wait(t, n+1)[n]
 		var paths []string
@@ -234,10 +236,16 @@ func TestDateAskOnCreate(t *testing.T) {
 	// A weekly series asks for its first date only.
 	var series store.Event
 	want(t, jo.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(5), "part": "avond", "kind": "repetitie", "repeat_until": dayAhead(40)}, &series), 201)
+	// Right after the first date: one run of two (askbundle.go), replacing the first notification.
 	fp.waitFor(t, "/pim", 2)
 	time.Sleep(300 * time.Millisecond)
-	if ms := fp.messages("/pim"); len(ms) != 2 || ms[1].Answer == nil || ms[1].Answer.Day != dayAhead(5) {
+	if ms := fp.messages("/pim"); len(ms) != 2 || ms[1].Body != "2 nieuwe datums: kun je?" || ms[1].Tag != ms[0].Tag {
 		t.Fatalf("series: %+v", ms)
+	}
+	var seriesAsks int
+	st.DB.QueryRow(`SELECT count(*) FROM notices WHERE kind = 'reminder' AND event_id = ?`, series.ID).Scan(&seriesAsks)
+	if seriesAsks != 1 {
+		t.Fatalf("the series asked %d times", seriesAsks)
 	}
 	// Answered before it was asked: nothing.
 	day := dayAhead(9)
@@ -279,6 +287,112 @@ func TestDateAskDefaultMigration(t *testing.T) {
 		if got != want {
 			t.Errorf("%d: %q", i, got)
 		}
+	}
+}
+
+// Several new dates in a row (band leader's journey: ten dates entered at
+// once must not be ten buzzes or ten mails): the asks of one sender in one
+// band within askBundleWindow of each other become one notice, "N nieuwe
+// datums: kun je?", replacing the first on the device and opening the first
+// date's Kom je? (Volgende › walks the rest). One date alone keeps its
+// Kan and Kan niet.
+func TestDateAskBundlePush(t *testing.T) {
+	ts, st, _ := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	jo, pim := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
+	want(t, fp.subscribe(pim, "/pim", "datum"), 200)
+	first := mkEvent(t, jo, dayAhead(6), "avond", "repetitie")
+	one := fp.waitFor(t, "/pim", 1)[0]
+	if one.Answer == nil {
+		t.Fatalf("a single date: %+v", one)
+	}
+	mkEvent(t, jo, dayAhead(3), "avond", "repetitie")
+	mkEvent(t, jo, dayAhead(9), "middag", "repetitie")
+	var last Alert
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		ms := fp.messages("/pim")
+		if last = ms[len(ms)-1]; strings.Contains(last.Body, "3 nieuwe datums") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	ms := fp.messages("/pim")
+	if last.Body != "3 nieuwe datums: kun je?" || last.Answer != nil || last.Kind != "datum" || last.Tag != one.Tag || !strings.Contains(last.Path, "/planner/"+dayAhead(3)[:7]) || len(ms) > 3 {
+		t.Fatalf("bundle: %+v (%d pushes, first tag %s)", last, len(ms), one.Tag)
+	}
+	for _, m := range ms[1:] {
+		if m.Tag != one.Tag {
+			t.Fatalf("a second notification: %+v", m)
+		}
+	}
+	// The bell list carries the same bundle (the open tab shows it, notify.ts).
+	var bell []struct {
+		Kind  string
+		Alert *Alert
+	}
+	want(t, pim.do("GET", "/api/notices", nil, &bell), 200)
+	n := 0
+	for _, b := range bell {
+		if b.Kind == "reminder" {
+			n++
+			if b.Alert == nil || b.Alert.Body != "3 nieuwe datums: kun je?" || b.Alert.Tag != one.Tag {
+				t.Fatalf("bell: %+v", b.Alert)
+			}
+		}
+	}
+	if n != 3 {
+		t.Fatalf("%d asks in the bell", n)
+	}
+	// An answer takes a date out: the bundle counts what still asks.
+	want(t, pim.do("PUT", "/api/planner/availability", map[string]string{"day": first.Day, "part": "avond", "answer": "kan"}, nil), 204)
+	want(t, pim.do("GET", "/api/notices", nil, &bell), 200)
+	for _, b := range bell {
+		if b.Kind == "reminder" && b.Alert.Body != "2 nieuwe datums: kun je?" {
+			t.Fatalf("after one answer: %+v", b.Alert)
+		}
+	}
+	// Later (past the window), one new date is one ask with its buttons again.
+	st.DB.Exec(`UPDATE notices SET created_at = created_at - ?`, (askBundleWindow + time.Minute).Milliseconds())
+	mkEvent(t, jo, dayAhead(12), "avond", "repetitie")
+	got := fp.waitFor(t, "/pim", len(ms)+1)
+	if a := got[len(got)-1]; a.Answer == nil || a.Tag == one.Tag {
+		t.Fatalf("after the window: %+v", a)
+	}
+}
+
+// The mail waits for the run of dates to end and lists them in one mail,
+// each date with its own Kan and Kan niet.
+func TestDateAskBundleMail(t *testing.T) {
+	e, anna, bas, _ := noticeEnv(t)
+	ctx := context.Background()
+	n := len(e.box.all())
+	for _, d := range []int{5, 3, 8} {
+		want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(d), "part": "avond", "kind": "repetitie", "start": "20:00"}, nil), 201)
+	}
+	e.later(t, time.Now().Add(time.Hour))
+	e.m.round(ctx)
+	m := e.box.wait(t, n+1)[n]
+	time.Sleep(200 * time.Millisecond)
+	if len(e.box.all()) != n+1 {
+		t.Fatal("more than one mail")
+	}
+	links := askLinkRe.FindAllStringSubmatch(m.msg.Body, -1)
+	h := htmlOf(t, m)
+	if len(links) != 6 || !strings.Contains(m.msg.Body, "3 nieuwe datums: kun je?") || strings.Count(h, "/m/a/") != 6 {
+		t.Fatalf("bundle mail: %s", m.msg.Body)
+	}
+	// The first date's own link answers that date only.
+	code, _ := newClient(t, e.ts.URL).form(links[0][1], nil, url.Values{"antwoord": {"kan"}})
+	if code != 200 {
+		t.Fatalf("answer = %d", code)
+	}
+	var answered int
+	e.st.DB.QueryRow(`SELECT count(*) FROM availability WHERE member_id = ?`, meID(bas)).Scan(&answered)
+	if answered != 1 {
+		t.Fatalf("%d answers", answered)
 	}
 }
 

@@ -376,6 +376,7 @@ var noticePhrases = map[string][4]string{
 	"topic.events":     {"Optredens en repetities", "Gigs and rehearsals", "Auftritte und Proben", "Concerts et répétitions"},
 	"topic.requests":   {"Vragen aan jou", "Requests for you", "Anfragen an dich", "Demandes qui te concernent"},
 	"topic.reminders":  {"Herinneringen", "Reminders", "Erinnerungen", "Rappels"},
+	"asks":             {"%d nieuwe datums: kun je?", "%d new dates: can you make it?", "%d neue Termine: kannst du?", "%d nouvelles dates : tu peux venir ?"},
 	"topic.datum":      {"Datumvragen", "Date questions", "Terminfragen", "Questions de date"},
 	"topic.talk":       {"Overleg", "Talk", "Austausch", "Échanges"},
 	"topic.mededeling": {"Mededelingen van je band", "Band announcements", "Mitteilungen deiner Band", "Annonces de ton groupe"},

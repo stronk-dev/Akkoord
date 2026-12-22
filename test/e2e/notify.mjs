@@ -259,6 +259,21 @@ try {
     // Signed out on this device, the button cannot answer: the day opens instead.
     const how2 = await swEv(`const d={path:'/planner/${day2.slice(0, 7)}?event=${ev2.id}',answer:{api:'/api/b/nobody-here/planner/availability',day:'${day2}',part:'avond',done:{},other:''}};return await answerFromNotice({title:'x',tag:'t',data:d},'niet')`);
     check(how2 === 'opened' && larsAns() === 'kan', 'when the answer cannot be given, the day opens and nothing changes', [how2, larsAns()]);
+    // Several new dates in a row (askbundle.go): one notice, "N nieuwe datums: kun je?", replacing the first, opening the earliest date.
+    await L.ev(`window.__notes.length=0`);
+    const dayB = new Date(Date.now() + 11 * 86400000).toISOString().slice(0, 10), dayA = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+    const evB = (await call(J, 'POST', '/api/planner/events', { day: dayB, part: 'avond', kind: 'repetitie' })).j;
+    const evA = (await call(J, 'POST', '/api/planner/events', { day: dayA, part: 'avond', kind: 'repetitie' })).j;
+    const run = await L.until(`const n=window.__notes.filter(n=>n.body==='2 nieuwe datums: kun je?');return n.length?n[n.length-1]:false`, 8000);
+    const tags = new Set((await notes(L)).map(n => n.tag));
+    check(run && !run.actions?.length && run.path?.includes('event=' + evA.id) && tags.size === 1, 'two new dates in a row: one notification "2 nieuwe datums: kun je?", no buttons, opening the earliest date', [run, await notes(L)]);
+    const both = (await reminders()).filter(n => n.event === evA.id || n.event === evB.id);
+    check(both.length === 2 && both.every(n => n.alert?.body === '2 nieuwe datums: kun je?' && n.alert.tag === both[0].alert.tag && !n.alert.answer), 'the bell keeps both dates, each pointing at the one bundle', both.map(n => n.alert));
+    await L.send('ServiceWorker.deliverPushMessage', { origin: new URL(BASE).origin, registrationId: reg.registrationId, data: JSON.stringify(both[0].alert) });
+    const pushed = await swEv(`for(let i=0;i<40;i++){const n=await self.registration.getNotifications({tag:${JSON.stringify(both[0].alert.tag)}});if(n.length)return n.map(x=>({body:x.body,actions:x.actions.length}));await new Promise(r=>setTimeout(r,100))}return null`);
+    check(pushed?.length === 1 && pushed[0].body === '2 nieuwe datums: kun je?' && pushed[0].actions === 0, 'pushed, the bundle is one notification without buttons', pushed);
+    for (const x of [evA, evB]) await call(L, 'PUT', '/api/planner/availability', { day: x.day, part: 'avond', answer: 'kan' });
+    check(!(await reminders()).length, 'answered, the bell is clear again');
     await L.go('/liedjes');
   }
   const prop = (await call(J, 'POST', '/api/convs', { kind: 'add', title: 'Wolken boven zee' })).j;
