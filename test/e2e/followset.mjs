@@ -1,5 +1,6 @@
 // Two independent members, plus a second device. Start in an empty band.
 import { stagePassage } from './stagepassage.mjs';
+import { songChoice } from './songchoice.mjs';
 import { sources } from './song-actions.mjs';
 import {page, check, finish, sleep} from './cdp.mjs';
 const [base,invite,second]=process.argv.slice(2);
@@ -835,5 +836,6 @@ try {
     await b.click('#stageX');
   }
   await stagePassage({a,b,add,key,action,status,settled,shots});
+  await songChoice({a,b,add,action,shots});
 } catch(e){finish(e)}
 finish();
