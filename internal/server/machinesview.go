@@ -17,6 +17,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Kinds in the order a card lists them. Placeable on a machine: the
@@ -412,7 +413,9 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 		session = s.vault.session
 	}
 	view := map[string]any{"video": video, "listener": listener, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(), "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
-		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}
+		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote,
+		// The Partijen image of this release: the models line in a GPU host's readiness.
+		"image_parts": machineInstall(version.Version).Parts}
 	if rp := s.repointView(ctx); rp != nil {
 		view["repoint"] = rp
 	}

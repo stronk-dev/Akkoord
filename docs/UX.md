@@ -384,7 +384,7 @@ plein moderator for escalation (2.17), providers (2.22).
 - **7.2 Toelaten** · `adm-admission`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`,
   `adm-plan`, `adm-mediator`, `adm-call-request`, `nabestaand-often`
 - **7.3 Bewaken** · `adm-attention`, `adm-find`, `adm-frameworks`, `adm-live-plan`, `adm-spotify`, `adm-no-band`, `adm-health`,
-  `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-machine-reach`, `adm-video-placement`, `adm-video-delivery`,
+  `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-gpu-machine`, `adm-machine-reach`, `adm-video-placement`, `adm-video-delivery`,
   `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `lid-report`, `adm-call-backup`, `adm-call-disk`,
   `adm-call-machine`, `machine-first`
 - **7.4 Modereren** · `adm-reports`, `adm-plein`, `adm-call-report`, `minder-report`

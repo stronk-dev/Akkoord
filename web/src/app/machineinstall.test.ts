@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { binaryLine, checkLine, containerName, dockerLine, folderOK } from './machineinstall.ts';
+import { binaryLine, checkLine, containerName, dockerLine, folderOK, modelsLine } from './machineinstall.ts';
 
 const from = { code: 'AKM1-AAAAA-BBBBB', name: 'NAS van Kim', image: 'ghcr.io/stronk-dev/akkoord-machine:v2026.12.22',
   image_cuda: 'ghcr.io/stronk-dev/akkoord-machine:v2026.12.22-cuda', binary: 'https://example.org/akkoord-linux-amd64', loopback: false };
@@ -50,4 +50,16 @@ test('a listener on a tailnet IPv6 address alone: the host network, as the defau
   const t = { ...from, host_network: true };
   assert.match(dockerLine(t, { folder: '', gpu: false }), /--restart unless-stopped --network host -e /);
   assert.match(checkLine(t, true), /^docker run --rm --network host -e /);
+});
+
+test('a GPU host that also makes Sporen: the Sporen image, the GPUs and the models volume read-only', () => {
+  const f = { ...from, image_parts: 'ghcr.io/stronk-dev/akkoord-machine:v2026.12.22-parts' };
+  const l = dockerLine(f, { folder: '', gpu: true, parts: true });
+  assert.match(l, / --gpus all /);
+  assert.match(l, / -v akkoord-models:\/opt\/akkoord-stems\/models:ro /);
+  assert.ok(l.endsWith(' ghcr.io/stronk-dev/akkoord-machine:v2026.12.22-parts'));
+  // Without a Sporen image from the server the line stays the CUDA one.
+  assert.ok(dockerLine(from, { folder: '', gpu: true, parts: true }).endsWith(from.image_cuda));
+  assert.equal(modelsLine(f.image_parts),
+    'docker run --rm -v akkoord-models:/opt/akkoord-stems/models --entrypoint python ghcr.io/stronk-dev/akkoord-machine:v2026.12.22-parts /opt/akkoord-stems/weights.py /opt/akkoord-stems/models --download');
 });

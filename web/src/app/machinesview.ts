@@ -19,7 +19,7 @@ export interface OvSummary { only_app:boolean; problems:{machine:string;name:str
 /** The address for machines (machineadvertise.go): what codes carry instead of the listener's own. */
 export interface Advertise { addrs:string[]; fixed:boolean; container:boolean }
 export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; bound?:string[]; advertise?:Advertise; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
-  attention:{code:string;subject:string;n:number}[];
+  attention:{code:string;subject:string;n:number}[]; image_parts?:string;
   /** After the listener moved (a restore onto another host): the code and the machines still dialling the old address. */
   repoint?:{code:string;from:string[];at:number;waiting:{id:string;name:string;seen:number}[]} }
 
@@ -82,6 +82,12 @@ export function whyText(why:string|undefined, subject:string, name:string) {
 }
 
 /** "45 s", "1 min", "10 min". */
+/** The storage classes a machine's folder offers; an offer without them (an
+ *  older or odd machine) holds nothing rather than breaking Beheer. */
+export function poolClasses(p:{classes?:string[]|null}|null|undefined):string[] { return Array.isArray(p?.classes)?p!.classes!:[] }
+/** Whether any offered folder holds this storage class. */
+export function poolHolds(pools:{classes?:string[]|null}[]|null|undefined, kind:string) { return (pools||[]).some(p=>poolClasses(p).includes(kind)) }
+
 export function delay(s:number) { return s<60?`${s} s`:`${Math.round(s/60)} min` }
 
 /** The short state next to a ticked row. */

@@ -162,6 +162,43 @@ try {
   check(await p.until(`return !!document.querySelector('${card(kid)} details[open] #admLoad #admStemList')&&!!document.querySelector('${row(kid, 'job:parts')} [data-parts-state]')`, 10000),
     'devices in the Details of kelder, its Sporen state in its row', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
 
+  // ---- J3: a GPU host's readiness, in its Details ----
+  // kelder reports what the GPU journey needs (E67): the NVIDIA driver and
+  // the CUDA it supports, free NVENC sessions per GPU, the Partijen models
+  // present, and why work waits now. Before: a NAS without a GPU shows no
+  // block. Each state redraws the card on the next poll.
+  check(await p.ev(`return !document.querySelector('${card(kid)} [data-ready]')`), 'no readiness block while the machine reports none (a NAS, an older machine)');
+  const gpu = (o = {}) => ({ index: 0, name: 'NVIDIA GeForce RTX 3060', busy: 12, encode: 0, decode: 0, free: 10240, nvenc_used: 1, video: '', parts: 'memory', ...o });
+  const parts = ok => ({ script: true, python: true, models: [{ name: 'mel-roformer.fp16.onnx', ok: true }, { name: 'htdemucs_fp16weights.onnx', ok }] });
+  const openReady = () => p.until(`const d=document.querySelector('${card(kid)} details[data-details]');if(!d?.querySelector('[data-ready]'))return false;d.open=true;return true`, 15000);
+  const readyText = `return document.querySelector('${card(kid)} [data-ready]')?.textContent.replace(/\\s+/g,' ')||''`;
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'ok', driver: '570.86.15', cuda: '12.8', nvenc_limit: 3, gpus: [gpu()], parts: parts(false) } });
+  check(await openReady(), 'a GPU host gets a readiness block in its Details', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
+  let t = await p.ev(readyText);
+  check(t.includes('570.86.15') && t.includes('CUDA 12.8'), 'readiness: the NVIDIA driver and the CUDA it supports', t);
+  check(t.includes('NVIDIA GeForce RTX 3060') && t.includes('2 van 3 NVENC-sessies vrij'), 'readiness: free NVENC sessions per GPU', t);
+  check(t.includes('Nog nodig: htdemucs_fp16weights.onnx') && t.includes('1 van 2'), 'readiness: which Partijen model is missing', t);
+  check(await p.ev(`return !!document.querySelector('${card(kid)} [data-ready] [data-ready-models] code')`), 'readiness: how to put the models in place, as a line to copy');
+  check(/Sporen wachten: te weinig vrij geheugen/i.test(t) && /Video: kan nu/i.test(t), 'readiness: the yield reason per kind of work', t);
+  check(/Gemeten/.test(t), 'readiness: when it was measured', t);
+  if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await openReady(); await p.ev(`document.querySelector('${card(kid)} [data-ready]').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(200); await p.shot(`${shots}/machines-ready-${w}.png`) }
+  await p.size(1440, 900);
+  // Every NVENC session in use, models complete.
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'ok', driver: '570.86.15', cuda: '12.8', nvenc_limit: 3, gpus: [gpu({ nvenc_used: 3, encode: 70, video: 'sessions', parts: 'video' })], parts: parts(true) } });
+  check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('0 van 3 NVENC-sessies vrij')`, 15000), 'readiness follows the machine: no session free', await p.ev(readyText));
+  await openReady();
+  t = await p.ev(readyText);
+  check(/Video wacht: alle NVENC-sessies in gebruik/i.test(t) && /Sporen wachten: videoverwerking bezig/i.test(t) && t.includes('Sporen-modellen aanwezig (2 van 2)'), 'readiness: video and Sporen wait, with the reason; both models present', t);
+  // No driver visible (a container started without --gpus all).
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'missing', gpus: [], parts: parts(true) } });
+  check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('Geen NVIDIA-stuurprogramma zichtbaar')&&t.includes('--gpus all')`, 15000), 'readiness: no driver visible, and what to do', await p.ev(readyText));
+  await openReady();
+  check(await p.ev(fits), 'the readiness block fits at 1440');
+  await p.size(390, 844); await sleep(250);
+  check(await p.ev(fits), 'the readiness block fits at 390');
+  await p.size(1440, 900);
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'ok', driver: '570.86.15', cuda: '12.8', nvenc_limit: 3, gpus: [gpu()], parts: parts(true) } });
+
   // ---- fits, and screenshots at 1440 and 390 ----
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);

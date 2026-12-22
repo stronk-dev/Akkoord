@@ -137,6 +137,7 @@ web/src/app/machinereach.ts     machines machinelink
 internal/server/machinereach.go machines machinelink
 internal/server/machineadvertise.go machinelink machines
 internal/machine/reach.go       machines machinelink
+web/src/app/machineready.ts     machines machinelink
 internal/server/machinesview.go machines machinelink workerjobs admin backups
 web/src/app/machinesview.ts     machines machinelink admin jobs backups
 web/src/app/units.ts            machines admin jobs catworker bestanden

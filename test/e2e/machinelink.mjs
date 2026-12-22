@@ -27,7 +27,8 @@
 // it before the machine enrolls. An app in Docker (E66 follow-up): the
 // address for machines in Beheer (a published port on a private host
 // address) is what new codes carry; a Tailscale IPv4 or public address is
-// refused; a machine checks and enrolls through it. 1440 and 390 px.
+// refused; a machine checks and enrolls through it. A GPU machine reports
+// its readiness over the same heartbeat (E67). 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -462,10 +463,31 @@ try {
   check(withFolder.startsWith('sudo install -d -o 65532 -g 65532 -m 0750 /srv/akkoord && docker run ') && withFolder.includes(' -v /srv/akkoord:/srv/akkoord ') && withFolder.endsWith(' -spaces /srv/akkoord') &&
     await p.ev(`return document.querySelector('#admMachineDlg [data-folder-error]').hidden&&document.querySelector('#admMachineDlg [data-copy-text=binary]').textContent.endsWith('-spaces /srv/akkoord')`),
     'a folder: owned by the image user, mounted at the same path and granted', withFolder);
+  // E67: Ook Sporen maken shows from the start; it needs the NVIDIA image, so
+  // ticking it ticks NVIDIA too (one tap for a GPU host that makes Sporen).
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&!d.querySelector('[name=gpu]').checked&&!d.querySelector('[name=parts]').checked&&d.querySelector('[data-models-route]').hidden`),
+    'Ook Sporen maken is offered before NVIDIA is ticked, without a models line');
   await p.click('#admMachineDlg [name=gpu]');
   const gpu = await dockerText();
   check(gpu.includes(' --gpus all ') && /akkoord-machine:(cuda|v[0-9.]+-cuda) -spaces/.test(gpu), 'NVIDIA: the CUDA image with the GPUs', gpu);
+  // E67: a GPU host may also make Sporen: the Sporen image with the models
+  // volume read-only, and first the one-time line that fetches the models.
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&d.querySelector('[data-models-route]').hidden`),
+    'with the NVIDIA box: Ook Sporen maken stays, no models line yet');
   await p.click('#admMachineDlg [name=gpu]');
+  await p.click('#admMachineDlg [name=parts]');
+  check(await p.ev(`return document.querySelector('#admMachineDlg [name=gpu]').checked`), 'ticking Ook Sporen maken alone ticks NVIDIA too');
+  const partsLine = await dockerText();
+  check(partsLine.includes(' --gpus all ') && partsLine.includes(' -v akkoord-models:/opt/akkoord-stems/models:ro ') && /akkoord-machine:(parts|v[0-9.]+-parts) -spaces/.test(partsLine),
+    'Ook Sporen maken: the Sporen image, the GPUs and the models read-only', partsLine);
+  check(await p.ev(`const d=document.getElementById('admMachineDlg'),b=d.querySelector('[data-models-route]');return !b.hidden&&b.textContent.includes('licenties')&&!!(b.compareDocumentPosition(d.querySelector('[data-copy-text=docker]'))&4)&&!!
+    d.querySelector('[data-copy-text=models]').textContent`) && /^docker run --rm -v akkoord-models:\/opt\/akkoord-stems\/models --entrypoint python \S+akkoord-machine:(parts|v[0-9.]+-parts) \/opt\/akkoord-stems\/weights\.py \/opt\/akkoord-stems\/models --download$/.test(await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=models]').textContent`)),
+    'the one-time models line comes first, after the licences', await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=models]')?.textContent`));
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-parts-${w}.png`) }
+  await p.size(1440, 900);
+  await p.click('#admMachineDlg [name=gpu]');
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[name=parts]').checked&&d.querySelector('[data-models-route]').hidden&&!d.querySelector('[data-copy-text=docker]').textContent.includes('--gpus')`),
+    'unticking NVIDIA also unticks Sporen: no models line, no GPUs');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
     await sleep(200);
@@ -563,5 +585,31 @@ try {
   const kastAfter = await savedUntil(join(kast.dir, 'state'), s => s.addrs?.[0] === listenAt);
   check(kastAfter?.addrs?.[0] === listenAt, 'the machine linked via the published port follows back to the listener address', JSON.stringify(kastAfter));
   check(!kast.log.includes(kastCode), 'the machine never logs the code');
+  // E67: the real binary on a NAS reports no GPU readiness. The same binary
+  // as the CUDA images start it (AKKOORD_MACHINE_GPU=1) on this runner, which
+  // has no usable NVIDIA GPU, is a container started without --gpus all: its
+  // Details say so and what to do. A runner with nvidia-smi installed but no
+  // device reachable (a sandbox) reports that the driver does not answer,
+  // also for the NAS: NVIDIA tools are there, so it is worth showing.
+  const smi = spawnSync('sh', ['-c', 'command -v nvidia-smi']).status === 0;
+  const nasReady = JSON.parse(cli('list', '-json')).find(m => m.name === 'NAS van Kim')?.offers?.ready;
+  check(smi ? nasReady?.nvidia === 'failed' : !nasReady && await p.ev(`return ![...document.querySelectorAll('${others}')].find(c=>c.textContent.includes('NAS van Kim'))?.querySelector('[data-ready]')`),
+    smi ? 'nvidia-smi without a device: even the NAS says the driver does not answer' : 'the NAS reports no GPU readiness and its card shows none', nasReady);
+  const gpuCode = JSON.parse(cli('code', '-name', 'gpu-doos', '-ttl', '10m', '-json')).code;
+  const gdir = mkdtempSync(join(tmpdir(), 'akkoord-machine-'));
+  const gproc = spawn(bin, ['machine', '-state', join(gdir, 'state'), '-join', join(gdir, 'join')],
+    { env: { ...process.env, AKKOORD_MACHINE_CODE: gpuCode, AKKOORD_MACHINE_GPU: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const gm = { proc: gproc, dir: gdir, log: '' };
+  gproc.stdout.on('data', d => { gm.log += d }); gproc.stderr.on('data', d => { gm.log += d });
+  machines.push(gm);
+  await p.ev(`document.activeElement?.blur?.()`);
+  const gpuCard = `[...document.querySelectorAll('${others}')].find(c=>c.querySelector('h4')?.textContent.includes('gpu-doos'))`;
+  check(await p.until(`const c=${gpuCard};if(!c?.querySelector('[data-ready]'))return false;c.querySelector('details[data-details]').open=true;return true`, 30000),
+    'a GPU machine reports its readiness over the real heartbeat', gm.log);
+  const gt = await p.ev(`return ${gpuCard}.querySelector('[data-ready]').textContent.replace(/\\s+/g,' ')`);
+  check(gt.includes(smi ? 'Het NVIDIA-stuurprogramma antwoordt niet' : 'Geen NVIDIA-stuurprogramma zichtbaar') && gt.includes('--gpus all') && /Gemeten/.test(gt),
+    'without a usable driver: said, with what to do and when it was measured', gt);
+  check(JSON.parse(cli('list', '-json')).find(m => m.name === 'gpu-doos')?.offers?.ready?.nvidia === (smi ? 'failed' : 'missing'), 'the app keeps the report as sent', smi);
+  await fits(p, 'with a GPU machine');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }

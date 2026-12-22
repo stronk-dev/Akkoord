@@ -9,6 +9,7 @@
 #
 #   akkoord-machine:latest, :vX     --target machine, with ffmpeg
 #   akkoord-machine:cuda,   :vX-cuda --target machine-cuda, NVIDIA's CUDA base (amd64)
+#   akkoord-machine:parts,  :vX-parts --target machine-parts, with the Partijen runtime (amd64, no models)
 #
 # A tag also attaches static Linux binaries (akkoord-linux-amd64,
 # akkoord-linux-arm64, SHA256SUMS) to the tag's GitHub release, for a machine
@@ -69,7 +70,7 @@ jobs:
             echo "::notice::No DOCKERHUB_USERNAME/DOCKERHUB_TOKEN secrets: pushing to GHCR only"
           fi
           if [ "$GITHUB_REF_TYPE" = tag ]; then names="$GITHUB_REF_NAME latest"; else names="$version"; fi
-          full=; slim=; machine=; cuda=
+          full=; slim=; machine=; cuda=; parts=
           for i in $images; do
             for n in $names; do
               full="$full,$i:$n"
@@ -79,6 +80,7 @@ jobs:
           for n in $names; do
             machine="$machine,$GHCR_MACHINE:$n"
             if [ "$n" = latest ]; then cuda="$cuda,$GHCR_MACHINE:cuda"; else cuda="$cuda,$GHCR_MACHINE:$n-cuda"; fi
+            if [ "$n" = latest ]; then parts="$parts,$GHCR_MACHINE:parts"; else parts="$parts,$GHCR_MACHINE:$n-parts"; fi
           done
           {
             echo "version=$version"
@@ -86,10 +88,11 @@ jobs:
             echo "slim=${slim#,}"
             echo "machine=${machine#,}"
             echo "cuda=${cuda#,}"
+            echo "parts=${parts#,}"
             echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
           echo "version $version"; echo "full ${full#,}"; echo "slim ${slim#,}"
-          echo "machine ${machine#,}"; echo "cuda ${cuda#,}"
+          echo "machine ${machine#,}"; echo "cuda ${cuda#,}"; echo "parts ${parts#,}"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
@@ -183,6 +186,25 @@ jobs:
             org.opencontainers.image.licenses=Unlicense
             org.opencontainers.image.title=Akkoord machine (CUDA)
             org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/master/deploy/machine/README.md
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build and push (machine, Partijen)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: machine-parts
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.parts }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+            org.opencontainers.image.licenses=Unlicense
+            org.opencontainers.image.title=Akkoord machine (Partijen, CUDA)
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/master/deploy/stems/README.md
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # The Docker Hub page: a short description plus deploy/docker/DOCKERHUB.md,

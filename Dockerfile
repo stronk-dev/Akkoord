@@ -5,6 +5,7 @@
 #   ghcr.io/stronk-dev/akkoord:slim,   :vX-slim       distroless, no ffmpeg
 #   ghcr.io/stronk-dev/akkoord-machine:latest, :vX    a machine (`akkoord machine`), with ffmpeg
 #   ghcr.io/stronk-dev/akkoord-machine:cuda, :vX-cuda the same on NVIDIA's CUDA base (NVENC)
+#   ghcr.io/stronk-dev/akkoord-machine:parts, :vX-parts the CUDA machine with the Partijen runtime
 #
 # Building it yourself:
 #
@@ -12,6 +13,7 @@
 #   docker build -t akkoord:slim --target slim .               # distroless, no ffmpeg
 #   docker build -t akkoord-machine --target machine .         # a machine (deploy/machine/README.md)
 #   docker build -t akkoord-machine:cuda --target machine-cuda .
+#   docker build -t akkoord-machine:parts --target machine-parts .
 #   docker build --build-arg VERSION=$(deploy/version.sh) .    # the version /healthz shows
 #
 # web/dist is committed, so the build needs Go only (CGO_ENABLED=0). The Go
@@ -85,8 +87,11 @@ LABEL org.opencontainers.image.title="Akkoord machine (CUDA)" \
       org.opencontainers.image.description="An operator's machine for Akkoord on a GPU host: NVENC video processing over a mutual TLS link" \
       org.opencontainers.image.source="https://github.com/stronk-dev/Akkoord" \
       org.opencontainers.image.licenses="Unlicense"
+# AKKOORD_MACHINE_GPU=1: Beheer shows this machine's GPU readiness, also
+# when the container was started without --gpus all and sees no driver.
 ENV NVIDIA_VISIBLE_DEVICES=all \
-    NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+    NVIDIA_DRIVER_CAPABILITIES=compute,video,utility \
+    AKKOORD_MACHINE_GPU=1
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 65532 akkoord \
@@ -96,6 +101,42 @@ COPY --from=build --chown=65532:65532 /out/state /state
 USER 65532:65532
 VOLUME ["/state"]
 ENTRYPOINT ["/usr/local/bin/akkoord", "machine", "-state", "/state", "-join", "/state/join"]
+
+# machine-parts: the CUDA machine with the Partijen runtime (deploy/stems/
+# README.md): Python 3.14, the pinned CUDA packages and the separator
+# scripts, so a GPU host needs no checkout, no Python of its own and no
+# root. No models: read their licences (tools/stems/README.md), fetch them
+# once into a volume with this image's weights.py and mount it read-only:
+#   docker run --rm -v akkoord-models:/opt/akkoord-stems/models --entrypoint python \
+#     ghcr.io/stronk-dev/akkoord-machine:parts /opt/akkoord-stems/weights.py /opt/akkoord-stems/models --download
+#   docker run -d --gpus all -e AKKOORD_MACHINE_CODE=… -v akkoord-machine:/state \
+#     -v akkoord-models:/opt/akkoord-stems/models:ro ghcr.io/stronk-dev/akkoord-machine:parts
+# The pip wheels bring CUDA 13 and cuDNN; only the driver comes from the
+# host (NVIDIA Container Toolkit). Linux x86_64 only.
+FROM python:3.14-slim-trixie AS machine-parts
+LABEL org.opencontainers.image.title="Akkoord machine (Partijen, CUDA)" \
+      org.opencontainers.image.description="An operator's machine for Akkoord on a GPU host: Partijen and NVENC video processing over a mutual TLS link" \
+      org.opencontainers.image.source="https://github.com/stronk-dev/Akkoord" \
+      org.opencontainers.image.licenses="Unlicense"
+ENV NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,video,utility \
+    AKKOORD_MACHINE_GPU=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 65532 akkoord \
+ && useradd --system --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin akkoord \
+ && install -d -m 0755 /opt/akkoord-stems \
+ && install -d -o 65532 -g 65532 -m 0755 /opt/akkoord-stems/models
+WORKDIR /opt/akkoord-stems
+COPY tools/stems/requirements-cuda.txt ./
+RUN python -m pip install --no-cache-dir -r requirements-cuda.txt
+COPY tools/stems/worker.py tools/stems/trial.py tools/stems/separate.py tools/stems/weights.py ./
+COPY --from=build /out/akkoord /usr/local/bin/akkoord
+COPY --from=build --chown=65532:65532 /out/state /state
+USER 65532:65532
+VOLUME ["/state"]
+ENTRYPOINT ["/usr/local/bin/akkoord", "machine", "-state", "/state", "-join", "/state/join", "-python", "python", "-script", "/opt/akkoord-stems/worker.py", "-models", "/opt/akkoord-stems/models"]
 
 # ffmpeg (the default, last stage): with ffmpeg the server makes listening
 # proxies, zoomable waveforms and renders of recordings, and video thumbnails.

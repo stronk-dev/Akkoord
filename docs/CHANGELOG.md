@@ -407,6 +407,17 @@ What bands see in the app is not listed here.
   `-machines-listen` refuses Tailscale's `100.64.0.0/10` with a pointer to the
   tailnet's IPv6 address. deploy/machine/README.md, *On another network*: LAN,
   WireGuard, Tailscale and Docker network recipes. No migration.
+- A GPU host reports its readiness: the machine heartbeat carries `ready`
+  (NVIDIA driver and supported CUDA, per card the NVENC sessions in use and
+  why video or Partijen would wait, the Partijen models present; measured
+  every 30 s, never UUIDs or paths), shown as *Gereedheid voor GPU-werk* in
+  the machine's Details. New Dockerfile stage `machine-parts`, published as
+  `ghcr.io/stronk-dev/akkoord-machine:vX-parts` (`:parts`): the CUDA machine
+  with the Partijen runtime, no models. `POST /api/admin/machines/codes` and
+  the machines overview return `image_parts`; Machine toevoegen's *Ook Sporen
+  maken* adds the one-time model download and a read-only models volume.
+  The CUDA images set `AKKOORD_MACHINE_GPU=1`. `deploy/stems/Dockerfile` is
+  gone; build `--target machine-parts` instead.
 - A machine is added without a checkout. Dockerfile stages `machine` and
   `machine-cuda` (`akkoord machine -state /state`, uid 65532, no port); the
   image workflow publishes `ghcr.io/stronk-dev/akkoord-machine:vX` and

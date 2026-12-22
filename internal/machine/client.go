@@ -38,8 +38,13 @@ type Config struct {
 	StoreBudgetMiB, CatalogueBudgetMiB int64
 	folders                            []FolderStatus
 	pools                              []Pool
-	Probe                              Probe
-	Version                            string
+	// Ready measures a GPU host's readiness (ready.go), at enrollment and
+	// every ReadyEvery while linked; nil reports none.
+	Ready   func(context.Context) *Ready
+	ready   *Ready
+	readyAt time.Time
+	Probe   Probe
+	Version string
 
 	// Lanes runs the duties the app assigns; Run restarts it when they
 	// change and stops it when the app refuses the machine. nil: the
@@ -158,6 +163,7 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		if code != "" {
 			cfg.folders, cfg.pools = nil, nil
+			cfg.measure(ctx)
 			next, err := cfg.enroll(ctx, code, cfg.offers(*proc))
 			if err == nil {
 				st, refused, waiting = next, false, false
@@ -258,8 +264,17 @@ func (c *Config) offers(p Processing) Offers {
 		o.Pools = append(o.Pools, pool("catalogue", []string{"catalogue"}, c.Catalogue))
 	}
 	o.Spaces, o.Folders = c.spaces(), c.folders
+	o.Ready = c.ready
 	o.Pools = append(o.Pools, c.pools...)
 	return o
+}
+
+// measure refreshes the readiness report when it is older than ReadyEvery.
+func (c *Config) measure(ctx context.Context) {
+	if c.Ready == nil || !c.readyAt.IsZero() && c.now().Sub(c.readyAt) < ReadyEvery {
+		return
+	}
+	c.ready, c.readyAt = c.Ready(ctx), c.now()
 }
 
 // client is an HTTPS client that pins the CA and dials the listener.
@@ -393,6 +408,7 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 			// A re-point code was put in the join file: Run applies it.
 			return errRelink
 		}
+		c.measure(ctx)
 		var rep ControlReply
 		if err := st.post(ctx, hc, PathControl, c.offers(*proc), &rep); err != nil {
 			return err
