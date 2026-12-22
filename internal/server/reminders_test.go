@@ -33,6 +33,7 @@ func TestReminderAvailability(t *testing.T) {
 	mkEvent(t, x, day, "avond", "optreden") // automatic answer in the first band
 	ev := mkEvent(t, a, day, "avond", "repetitie")
 	ev2 := mkEvent(t, a, day, "avond", "optreden")
+	forgetAsks(t, st) // the asks the new dates sent (askDate): this test is about Herinner
 	if _, err := st.DB.Exec(`INSERT INTO learn_lists(workspace_id, member_id, event_id, created_at) VALUES (?,?,?,1)`, ws, memberID(t, inv), ev.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +162,7 @@ func TestReminderByInvallerWhoPlanned(t *testing.T) {
 	day := time.Now().AddDate(0, 0, 6).Format(time.DateOnly)
 	theirs := mkEvent(t, a, day, "middag", "repetitie")
 	mine := mkEvent(t, inv, day, "avond", "repetitie")
+	forgetAsks(t, st)
 	const path = "/api/reminders"
 	want(t, inv.do("POST", path, store.Reminder{Event: theirs.ID, Day: day, Part: "middag"}, nil), 403)
 	var out struct{ Already bool }

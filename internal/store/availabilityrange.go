@@ -82,7 +82,7 @@ func (s *Store) changeAnswers(ctx context.Context, m Member, base []Availability
 				return ErrStale
 			}
 			a := Availability{Member: m.ID, Day: b.Day, Part: b.Part}
-			err := tx.QueryRowContext(ctx, `SELECT answer,updated_at,confirmed_at,weekly,set_ms FROM availability WHERE member_id=? AND day=? AND part=?`, m.ID, b.Day, b.Part).Scan(&a.Answer, &a.Updated, &a.Confirmed, &a.Weekly, &a.setMS)
+			err := tx.QueryRowContext(ctx, `SELECT answer,updated_at,confirmed_at,weekly,set_ms,coalesce(answered_by,0) FROM availability WHERE member_id=? AND day=? AND part=?`, m.ID, b.Day, b.Part).Scan(&a.Answer, &a.Updated, &a.Confirmed, &a.Weekly, &a.setMS, &a.By)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}

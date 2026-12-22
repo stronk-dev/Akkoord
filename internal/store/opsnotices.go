@@ -16,7 +16,7 @@ import (
 // OpsCondition is one active server condition.
 type OpsCondition struct {
 	Key   string        // stable per condition: "requests", "backup_none", "disk:db", "machine:<id>"
-	What  string        // requests | reports | backup_none | backup_stale | disk | machine
+	What  string        // requests | reports | backup_none | backup_stale | backup_sheet | disk | machine
 	Label string        // the disk ("db", "recordings", "media") or the machine's name; never an address or a secret
 	Count int           // how many wait (requests, reports)
 	After time.Duration // how long the condition must hold before the admins hear of it

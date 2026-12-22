@@ -106,6 +106,46 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 	return j.String(), cleaned, expires, nil
 }
 
+// RepointCode is the AKP1 code for the addresses the running app listens
+// on: machines enrolled with an earlier address take it after a restore
+// onto another host (`akkoord machine repoint`). It holds no secret.
+func RepointCode(ctx context.Context, st *store.Store) (string, error) {
+	addrs := st.MachinesListen(ctx)
+	if len(addrs) == 0 {
+		return "", errMachinesOff
+	}
+	ca, err := loadMachineCA(ctx, st)
+	if err != nil {
+		return "", err
+	}
+	r, err := machine.NewRepoint(addrs, machine.Fingerprint(ca.Cert))
+	if err != nil {
+		return "", err
+	}
+	return r.String(), nil
+}
+
+// repointView: after the listener moved, the machines still dialling the
+// old address and the code that brings them here (Beheer → Machines).
+func (s *server) repointView(ctx context.Context) map[string]any {
+	if s.machines == nil || len(s.machines.addrs) == 0 {
+		return nil
+	}
+	mv, ok, err := s.st.MachinesMoved(ctx)
+	if err != nil || !ok {
+		return nil
+	}
+	code, err := RepointCode(ctx, s.st)
+	if err != nil {
+		return nil
+	}
+	waiting := []map[string]any{}
+	for _, m := range mv.Waiting {
+		waiting = append(waiting, map[string]any{"id": m.ID, "name": m.Name, "seen": m.Seen})
+	}
+	return map[string]any{"code": code, "from": mv.From, "at": mv.At, "waiting": waiting}
+}
+
 var errMachinesOff = errors.New("the machine listener is off: set -machines-listen (AKKOORD_MACHINES_LISTEN) to a private address")
 
 func (s *server) startMachines() {

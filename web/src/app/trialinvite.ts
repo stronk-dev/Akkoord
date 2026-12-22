@@ -1,6 +1,8 @@
 import { t as uiText } from './i18n.ts';
 // A match or a place on the lineup is not permission to read the band.
-// Use the ordinary Invaller link, number check and second approval flow.
+// For a named musician the link is personal (DESIGN §6.1): single use, in
+// at once, and the lids may refuse for 24 hours; four eyes still holds.
+// Without a name it is the ordinary Invaller link with the number check.
 // Never post a bearer link automatically or into a shared conversation.
 import { formDialog, api, app, copy, esc, owner, may } from './core.ts';
 import { t, locale } from './i18n.ts';
@@ -32,8 +34,8 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
     </ul>
     <p class="small">${uiText('uiLanding.totDanZietEenInvaller')}</p>`
     : `<p>${uiText('uiLanding.vraag')} ${esc(who || 'de muzikant')} ${uiText('uiIk.als')} <b>invaller</b> ${uiText('uiLanding.bij')} ${esc(band)}.</p>
-    <p class="small">${uiText('uiLanding.naGoedkeuringZietEenInvaller')}</p>`}
-    <p class="small">${t('gigsub.care')}</p>
+    <p class="small">${uiText(who ? 'personal.trialSees' : 'uiLanding.naGoedkeuringZietEenInvaller')}</p>`}
+    <p class="small" id="trialCare">${esc(who ? t('personal.trialCare', { name: who }) : t('gigsub.care'))}</p>
     <div role="status" id="trialResult" hidden></div>
     <div class="dlga"><button value="close">${t('common.close')}</button><button type="button" class="pri" data-create>${t('gigsub.make')}</button></div>
   </form>`;
@@ -45,7 +47,8 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
   create.onclick = async () => {
     if (member !== owner() || !may('beheer')) { d.close(); return }
     create.disabled = true;
-    const r = await api<{path:string;held?:boolean}>('POST','/api/invites',date ? {tier:'invaller', event: date.event, role: date.role, after:date.after} : {tier:'invaller'});
+    const personal = who ? { for: who } : {};
+    const r = await api<{path:string;held?:boolean}>('POST','/api/invites',date ? {tier:'invaller', event: date.event, role: date.role, after:date.after, ...personal} : {tier:'invaller', ...personal});
     if (!d.open || member !== owner() || (!button.isConnected && !date?.prepare)) { d.close(); return }
     result.hidden = false;
     if (!r.ok) {

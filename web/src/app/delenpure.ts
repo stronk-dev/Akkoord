@@ -1,0 +1,59 @@
+import { t, tn, locale } from './i18n.ts';
+import { eventName } from './firstday.ts';
+// Naar de groepsapp (E11, UX §4ax): the one line a member puts in the band's
+// group chat for a date ask, a date, a set, a werklijst or a take. It reads
+// in the sharer's language (the group's), carries what the reader needs
+// without opening anything (the day, the time, the place) and ends with a
+// deep link to the page itself. Never lyrics: the line names titles, days and
+// places only, the same words a member would type in the chat.
+
+export interface DateLike { kind: string; day: string; part?: string; start?: string; place?: string; state?: string }
+export interface SetLike { name: string; date?: string; place?: string; songs: number; minutes?: number }
+export interface ListLike { name?: string; songs: number; day?: string; place?: string }
+export interface TakeLike { title: string; day?: string; when?: string }
+
+/** "do 24 dec" in the locale: weekday, day of the month, month (never an ISO date). */
+export const shortDay = (day: string, loc = locale()) =>
+  new Date(day + 'T12:00:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.(?=\s|$)/g, '').replace(/,/g, '');
+
+/** "19:30" (nl), "7:30 pm" (en): the start time in the locale. */
+export function clockTime(start: string, loc = locale()) {
+  const [h, m] = start.split(':').map(Number);
+  return new Intl.DateTimeFormat(loc, { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, h, m));
+}
+
+/** The question the line ends with: Kun je? for an ask (voorstel, optie),
+ *  Kom je? for a confirmed date to come, a plain note when it was called off,
+ *  nothing for a date in the past. */
+export function dateQuestion(e: DateLike, today: string) {
+  if (e.state === 'geschrapt') return t('delen.off');
+  if (e.day < today) return '';
+  return e.state === 'voorstel' || e.state === 'optie' ? t('delen.canYou') : t('delen.comeYou');
+}
+
+/** "Repetitie do 24 dec · 19:30 · Oefenhok Noord · Kun je?" */
+export function dateLine(e: DateLike, today: string, loc = locale()) {
+  const when = e.start ? clockTime(e.start, loc) : e.part === 'middag' ? t('agenda.afternoon').toLowerCase() : t('agenda.evening').toLowerCase();
+  return [`${eventName(e.kind) ?? e.kind} ${shortDay(e.day, loc)}`, when, e.place, dateQuestion(e, today)].filter(Boolean).join(' · ');
+}
+
+/** "Setlijst Winterset · za 16 jan · De Kroeg · 12 nummers, 48 min" */
+export function setLine(s: SetLike, loc = locale()) {
+  const size = [tn('setlist.songs', s.songs), s.minutes ? `${s.minutes} min` : ''].filter(Boolean).join(', ');
+  return [`${t('agenda.setlist')} ${s.name}`.trim(), s.date ? shortDay(s.date, loc) : '', s.place, size].filter(Boolean).join(' · ');
+}
+
+/** "Werklijst voor Lars · 8 nummers · voor za 16 jan, De Kroeg" */
+export function listLine(l: ListLike, loc = locale()) {
+  const head = l.name ? t('delen.listFor', { name: l.name }) : t('learn.list');
+  const gig = l.day ? t('delen.forGig', { when: [shortDay(l.day, loc), l.place].filter(Boolean).join(', ') }) : '';
+  return [head, tn('setlist.songs', l.songs), gig].filter(Boolean).join(' · ');
+}
+
+/** "Take Kadelicht · repetitie do 14 jan · Luister even" */
+export function takeLine(k: TakeLike, loc = locale()) {
+  return [`${t('delen.take')} ${k.title}`.trim(), k.when || (k.day ? shortDay(k.day, loc) : ''), t('delen.listen')].filter(Boolean).join(' · ');
+}
+
+/** What the share sheet or the clipboard receives: the line, an arrow and the link. */
+export const shareText = (line: string, url: string) => `${line} → ${url}`;

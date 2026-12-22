@@ -56,9 +56,9 @@ test('the order, and the lid-only tiles only with their figures', () => {
   assert.deepEqual(overviewTiles(ov, leden)[0].lines, ['2 online', '2 wachten op jullie']);
 });
 
-test('Releases: weekly activity is marked without showing a count', () => {
+test('Releases: what is out and public, never a play count or a plays marker (E17)', () => {
   assert.deepEqual(releasesTile({ live: 3, public: 1 }).lines, ['1 openbaar']);
-  assert.deepEqual(releasesTile({ live: 3, public: 1, week_plays: 12 }).lines, ['1 openbaar', 'nieuw']);
+  assert.deepEqual(releasesTile({ live: 0, public: 0 }).lines.length, 1);
 });
 
 test('Klaar voor: the line-up in words', () => {
@@ -79,7 +79,6 @@ test('the phone section list: one line per Band tab, band totals only (U92)', ()
   assert.equal(gearSum([]), 'Nog niets: zet gear in de lijst');
   assert.equal(paginaSum(undefined), 'Wat anderen van de band zien');
   assert.equal(paginaSum({ live: 2, public: 1 }), '2 releases · 1 openbaar');
-  assert.equal(paginaSum({ live: 2, public: 1, week_plays: 3 }), '2 releases · 1 openbaar · nieuw');
   assert.equal(instSum(undefined), 'Naam, toegang en je gegevens');
   assert.match(instSum({ label: 'Basis', storage: 3.2e9, storage_max: 20e9, members: 5, max_members: 8 }), /^Basis · .+ van .+$/);
 });

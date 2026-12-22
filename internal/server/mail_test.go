@@ -336,7 +336,7 @@ func TestMailVerify(t *testing.T) {
 		t.Fatalf("POST = %d %s", code, body)
 	}
 	want(t, bas.do("GET", "/api/mail", nil, &me), 200)
-	if !me.Verified || strings.Join(me.Kinds, ",") != "requests,events" {
+	if !me.Verified || strings.Join(me.Kinds, ",") != "requests,events,datum" {
 		t.Fatalf("verified: %+v", me)
 	}
 	// Single use.

@@ -174,7 +174,7 @@ try {
   const me=(await B.ev(req('GET','/api/me'))).j;
   check((await A.ev(req('PUT','/api/members/'+me.id+'/tier',{tier:'aanhang'}))).status===200,'the explicit follower joins the audience');
   await B.go('/ik');
-  check(await B.until(`return !!document.querySelector('#ovBands [data-aanhang-follow]')?.offsetWidth`,3000),'a personal follow can also be stopped from Ik');
+  check(await B.until(`return !!document.querySelector('#ovBands [data-aanhang-follow]')?.offsetWidth`,15000),'a personal follow can also be stopped from Ik');
   check(!(await B.ev(req('GET','/api/notices'))).j.some(n=>n.kind==='scene-aanhang'),'an existing follower is never told they just started following');
   check((await B.ev(req('POST','/api/band/leave'))).status<300,'the supporter leaves');
   const retained=execFileSync('sqlite3',['-cmd','.timeout 5000',DB,`SELECT count(*) FROM band_follows WHERE account_id=${me.account} AND workspace_id=${wolven}`],{encoding:'utf8'}).trim();

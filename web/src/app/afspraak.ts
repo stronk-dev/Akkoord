@@ -34,7 +34,9 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, afspraakPath, type Phase, type Block } from './afspraakpure.ts';
+import { delen, shareButton } from './delen.ts';
+import { dateLine } from './delenpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
 const today = () => isoLocal(new Date());
@@ -129,16 +131,18 @@ function head() {
   const announce = announceButton(e);
   if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(eventName(e.kind) ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
     <h2>${esc(e.place || eventName(e.kind) || tr('firstday.event'))}</h2><p class="small">${esc(when)}</p>
-    <div class="row afacts">${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="${esc(tr('firstday.manageEvent'))}">${icon('calendar')} ${tr('firstday.inPlanner')}</a></div>`;
+    <div class="row afacts">${shareButton('data-a="delen"')}${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="${esc(tr('firstday.manageEvent'))}">${icon('calendar')} ${tr('firstday.inPlanner')}</a></div>`;
   h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
     back: eventPath(e.day, e.id), backLabel: tr('firstday.planner'), title: label(e),
     sub: [time, e.place, state].filter(Boolean).join(' · '),
+    // Delen sits beside ⋯ unless the gig's Laten weten has that place; then it heads the sheet (2 taps).
     tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? tr('firstday.went') : tr('firstday.notify'),
-      run: () => void gigSheet(e.id) } : undefined,
+      run: () => void gigSheet(e.id) } : { icon: 'share', label: tr('delen.label'), tip: tr('delen.tip'), run: () => void share() },
     more: () => moreItems(), moreLabel: tr('firstday.moreEvent'),
   });
+  wrap?.querySelector('.objhead .objtool')?.toggleAttribute('data-share', !announce);
   document.title = `${label(e)} · Akkoord`;
 }
 
@@ -146,6 +150,7 @@ function moreItems(): CtxItem[] {
   const e = ev!;
   return [
     { label: tr('firstday.inPlanner'), hint: tr('firstday.manageEvent'), icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
+    { label: tr('delen.label'), hint: tr('delen.tip'), icon: 'share', run: () => void share() },
     { label: tr('rail.overleg'), icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
 }
@@ -163,6 +168,8 @@ async function setBeats(id: number) {
 function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
+  // A link from the group chat (?kom=1, E11) puts Kom je? on top in every phase.
+  if (new URLSearchParams(location.search).has('kom') && blocks.includes('kom')) blocks.unshift(...blocks.splice(blocks.indexOf('kom'), 1));
   const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'overleg'];
   // The avondstrook spans the page, above both columns (K27 step 2).
   const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
@@ -365,8 +372,15 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   return ids;
 }
 
+/** Naar de groepsapp (E11): the date's line and a link that opens this page with Kom je? on top. */
+function share() {
+  const e = ev;
+  if (e) return delen(dateLine(e, today()), afspraakPath(e.id) + '?kom=1', `${eventName(e.kind) ?? e.kind} · Akkoord`);
+}
+
 function onClick(ev0: MouseEvent) {
   const t = ev0.target as HTMLElement;
+  if (t.closest('[data-a=delen]')) { void share(); return }
   const tab = t.closest<HTMLElement>('[data-fase]');
   if (tab && ev) {
     phase = tab.dataset.fase as Phase;

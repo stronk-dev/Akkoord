@@ -113,13 +113,81 @@ func (s *Store) MachinesListen(ctx context.Context) []netip.AddrPort {
 	return out
 }
 
+// machinesKnownKey keeps the last listener addresses that were on, also
+// while the listener is off; MachinesMovedKey records a move (E21).
+const (
+	machinesKnownKey = "machines_listen_known"
+	MachinesMovedKey = "machines_moved"
+)
+
 // SetMachinesListen records the listener's addresses ("" when it is off).
+// When it opens at other addresses than it last had (a restore onto another
+// host, or a new -machines-listen), the move is recorded: machines that
+// still dial the old address need a re-point code (MachinesMoved).
 func (s *Store) SetMachinesListen(ctx context.Context, addrs []netip.AddrPort) error {
 	var f []string
 	for _, a := range addrs {
 		f = append(f, a.String())
 	}
-	return s.setSetting(ctx, nil, MachinesListenKey, strings.Join(f, ","))
+	cur := strings.Join(f, ",")
+	if cur != "" {
+		known := s.Setting(ctx, machinesKnownKey)
+		if known == "" {
+			known = s.Setting(ctx, MachinesListenKey)
+		}
+		if known != "" && known != cur {
+			b, _ := json.Marshal(machinesMove{From: strings.Split(known, ","), At: s.clock()})
+			if err := s.setSetting(ctx, nil, MachinesMovedKey, string(b)); err != nil {
+				return err
+			}
+		}
+		if err := s.setSetting(ctx, nil, machinesKnownKey, cur); err != nil {
+			return err
+		}
+	}
+	return s.setSetting(ctx, nil, MachinesListenKey, cur)
+}
+
+type machinesMove struct {
+	From []string `json:"from"`
+	At   int64    `json:"at"`
+}
+
+// MachinesMove is a move of the machine listener that machines have not
+// all followed yet.
+type MachinesMove struct {
+	From    []string  `json:"from"`
+	At      int64     `json:"at"`
+	Waiting []Machine `json:"-"`
+}
+
+// MachinesMoved reports the last move of the listener and the linked
+// machines that have not reached the app since (derived from their last
+// contact; nothing to keep up to date). ok is false once none is waiting.
+func (s *Store) MachinesMoved(ctx context.Context) (MachinesMove, bool, error) {
+	var mv MachinesMove
+	raw := s.Setting(ctx, MachinesMovedKey)
+	if raw == "" {
+		return mv, false, nil
+	}
+	var m machinesMove
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return mv, false, nil
+	}
+	mv.From, mv.At = m.From, m.At
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+machineCols+` FROM machines WHERE state = 'active' AND transport <> 'builtin' AND seen_at <= ? ORDER BY name COLLATE NOCASE, id`, m.At)
+	if err != nil {
+		return mv, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		x, err := scanMachine(rows)
+		if err != nil {
+			return mv, false, err
+		}
+		mv.Waiting = append(mv.Waiting, x)
+	}
+	return mv, len(mv.Waiting) > 0, rows.Err()
 }
 
 // CreateMachineCode keeps a new join code's hash for a proposed name. The

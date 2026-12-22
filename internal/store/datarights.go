@@ -761,7 +761,7 @@ func (s *Store) farewellAll(ctx context.Context, tx *sql.Tx, acct int64, bands m
 		}
 		if fw.Name == NameOudLid {
 			for _, q := range []string{
-				`UPDATE members SET display_name = '` + OudLidName + `' WHERE id = ?`,
+				`UPDATE members SET display_name = '` + OudLidName + `', personal_for = '' WHERE id = ?`, // also the name on a personal invite (personal.go)
 				`UPDATE band_parts SET label = 'Partij van een oud-lid' WHERE member_id = ?`,
 				`UPDATE space_bands SET accepted_name = '` + OudLidName + `' WHERE accepted_by = ?`,
 			} {

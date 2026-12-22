@@ -92,3 +92,36 @@ func TestCAChain(t *testing.T) {
 		t.Fatal("bad CSR signed")
 	}
 }
+
+// A re-point code carries the listener addresses and the CA fingerprint,
+// no secret; it is never mistaken for a join code or the other way round.
+func TestRepointCode(t *testing.T) {
+	addrs := []netip.AddrPort{netip.MustParseAddrPort("10.0.0.7:42090"), netip.MustParseAddrPort("[fd00::7]:42090")}
+	var ca [32]byte
+	ca[3] = 9
+	r, err := NewRepoint(addrs, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := r.String()
+	if !strings.HasPrefix(code, "AKP1-") || !IsRepoint(" "+strings.ToLower(code)) {
+		t.Fatal(code)
+	}
+	back, err := ParseRepoint(strings.ToLower(code[:5] + strings.ReplaceAll(code[5:], "-", " ")))
+	if err != nil || back.CA != ca || len(back.Addrs) != 2 || back.Addrs[1] != addrs[1] {
+		t.Fatal(back, err)
+	}
+	if _, err := ParseJoin(code); err == nil {
+		t.Fatal("a re-point code parsed as a join code")
+	}
+	j, _ := NewJoin(addrs, ca)
+	if _, err := ParseRepoint(j.String()); err == nil || IsRepoint(j.String()) {
+		t.Fatal("a join code parsed as a re-point code")
+	}
+	if _, err := NewRepoint([]netip.AddrPort{netip.MustParseAddrPort("8.8.8.8:1")}, ca); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseRepoint(Repoint{Addrs: []netip.AddrPort{netip.MustParseAddrPort("8.8.8.8:1")}, CA: ca}.String()); err == nil {
+		t.Fatal("a public address in a re-point code")
+	}
+}

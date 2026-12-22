@@ -487,6 +487,8 @@ const backupStale = 36 * time.Hour
 // a folder on this server (backupfolder.go) and a machine with the duty
 // Backups (class:backups); with both, each must be recent. Without either,
 // the operator's stamp file (-backup-stamp) speaks for their own backup job.
+// Whichever it is, the backup counts only once an admin confirmed the
+// recovery sheet: without the keys outside the database no backup opens.
 type backupTruth struct {
 	Configured bool   // a folder or machine holds backups, or a stamp file is set
 	OnMachine  bool   // the machine with class:backups is a source
@@ -498,21 +500,33 @@ type backupTruth struct {
 	StaleAfter int64  // seconds
 	Bytes      int64  // the last snapshot's size
 	Error      string // the last error code (machine first, then folder)
+	Sheet      bool   // the recovery sheet of the current backup.key is confirmed (recovery.go)
 }
 
 // need is what the operator must do: "none" (no backup set up), "stale"
-// (set up, but old or never ran) or "" (in order).
+// (set up, but old or never ran), "sheet" (the recovery sheet of the
+// current backup.key is not confirmed, E20) or "" (in order).
 func (b backupTruth) need() string {
 	switch {
 	case !b.Configured:
 		return "none"
 	case b.Stale || b.Missing:
 		return "stale"
+	case !b.Sheet:
+		return "sheet"
 	}
 	return ""
 }
 
 func (s *server) backupTruth(ctx context.Context) backupTruth {
+	out := s.backupSources(ctx)
+	if out.Configured {
+		out.Sheet = s.recoveryConfirmed(ctx)
+	}
+	return out
+}
+
+func (s *server) backupSources(ctx context.Context) backupTruth {
 	machine := s.backups != nil && s.classHolder("backups") != ""
 	var b backupStatus
 	if s.backups != nil {
@@ -567,7 +581,7 @@ func (s *server) backupTruth(ctx context.Context) backupTruth {
 // backupHealth is backupTruth as Beheer → Server shows it.
 func (s *server) backupHealth(ctx context.Context) map[string]any {
 	b := s.backupTruth(ctx)
-	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter}
+	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter, "recovery": b.Sheet}
 	if b.OnMachine || b.Folder != "" {
 		out["stale"], out["error"] = b.Stale, b.Error
 		if b.OnMachine {

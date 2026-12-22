@@ -358,6 +358,8 @@ async function links(): Promise<boolean> {
     const until = r.j?.until ? new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     const as = r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
+    // A personal invite (DESIGN §6.1): made for one person, in at once.
+    const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> ` : '';
     // Keep the account the person saw, even if a different tab signs out or switches accounts.
     const expected = app.me?.account ?? 0;
     let sending = false;
@@ -393,7 +395,7 @@ async function links(): Promise<boolean> {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       const mine = (app.me.bands ?? [app.me.workspace]).map(b => b.name).filter(Boolean);
-      banner(t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }),
+      banner(personal + t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }),
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else { // a new account: name and the 16+ tick
@@ -404,9 +406,10 @@ async function links(): Promise<boolean> {
         join(n);
       };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${t('invite.join', { band: esc(r.j.workspace.name), as })}`,
+      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${personal}${t('invite.join', { band: esc(r.j.workspace.name), as })}`,
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
       $('inbLogin').onclick = openLogin;
+      if (r.j.for) $<HTMLInputElement>('inbName').value = r.j.for; // the name the lid typed; theirs to change
     }
     return true;
   }

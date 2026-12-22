@@ -693,7 +693,7 @@ func (p *rolePlan) followDate(ctx context.Context, tx *sql.Tx, ws, ev int64) err
 		if !ok {
 			i = len(parts)
 			index[NormRole(sl.Role)] = i
-			parts = append(parts, SongPart{Key: "role:" + sl.Role, Label: sl.Role, Instrument: sl.Role, State: "assigned", Source: "lineup"})
+			parts = append(parts, SongPart{Key: "role:" + sl.Role, Label: sl.Role, Instrument: sl.Role, State: "assigned", Source: "lineup", Players: []SongPlayer{}}) // an open part has no players, never null
 		}
 		if sl.Member != 0 {
 			parts[i].Players = append(parts[i].Players, SongPlayer{ID: sl.Member})

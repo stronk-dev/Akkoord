@@ -1,12 +1,13 @@
-// Browser test of the band's own numbers (DESIGN §7.0.5, U29). Journey: a
-// lid wants to check recent activity on a release. The overview tile (on a
-// phone, the Bandpagina row) indicates new activity without a play count.
-// Only the owner's release list shows plays or downloads, the weekly bars
-// and anonymous follower total. A musician from another band plays twice
-// within the hour (one play), seeks (none) and follows (a second follower after the aanhang, who
-// follows automatically); the
-// lid's own listening does not count. An invaller and the aanhang see no
-// numbers and get 403 from the endpoint. Screenshots at 1440 and 390.
+// Browser test of the band's own numbers (DESIGN §7.0.5, U29, E17). Journey:
+// a lid wants to know who a release reached. The overview tile (on a phone,
+// the Bandpagina row) says what is out and public. Bandpagina → Releases
+// shows the anonymous follower total and says that listens are not counted
+// yet: no play or download count, no weekly bars, no "nieuw" for plays,
+// until one real listen counts once per person. A musician from another
+// band plays the file and follows (a second follower after the aanhang, who
+// follows automatically); nothing about the play reaches the band. An
+// invaller and the aanhang see no numbers and get 403 from the endpoint.
+// Screenshots at 1440 and 390.
 // usage: node test/e2e/cijfers.mjs <baseURL> <invite (new band)> <invite2 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
@@ -16,6 +17,7 @@ const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
 const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
+const PLAYCOUNT = `/afgespeeld|gedownload|beluisterd|luisterbeurt|deze week|[0-9]+ keer|\\bnieuw\\b/i`;
 
 // invite: as in release.mjs (tiers.mjs): Band → Leden, a link for a tier, the lid lets them in.
 async function invite(A, P, tier, name) {
@@ -54,9 +56,9 @@ async function fromStart(A, w) {
     await A.ev(`[...document.querySelectorAll('.pop [role=menuitem],.pop button')].find(b=>/(^|\\s)Band(\\s|$)/.test(b.textContent)).click()`); taps++;
   }
   const target = w === 390 ? '#bSecs [data-tab=bandpagina]' : '#bRelTile a.tmain';
-  check(await A.until(`const a=document.querySelector('${target}');return a?.offsetWidth>0 && a.innerText.includes('nieuw') &&
-    !/beluisterd|deze week|afgespeeld|gedownload|[0-9]+ keer/.test(a.innerText)`, 8000),
-    `${w}: recent activity in the visible overview has no play or download count`);
+  check(await A.until(`const a=document.querySelector('${target}');return a?.offsetWidth>0 && /releases/.test(a.innerText) &&
+    !${PLAYCOUNT}.test(a.innerText)`, 8000),
+    `${w}: the visible overview says what is out, with no play count and no "nieuw" for plays`, await A.ev(`return document.querySelector('${target}')?.innerText`));
   await A.ev(`document.querySelector('${target}').scrollIntoView({block:'center'})`);
   await A.click(target); taps++;
   check(await A.until(`const n=document.getElementById('relNums');return n?.offsetWidth>0&&!document.getElementById('uitgaven').hidden&&location.pathname.endsWith('/band/bandpagina')`, 8000), `${w}: the overview opens Band → Bandpagina with Releases`);
@@ -106,8 +108,10 @@ try {
 
   // ----- before anyone listened -----
   await A.go('/band/bandpagina#uitgaven');
-  check(await A.until(`return /1 volger\\b/.test(document.getElementById('relFollowers')?.textContent||'')&&/nog niet afgespeeld of gedownload/i.test(document.getElementById('relWeek')?.textContent||'')&&/Nog niet afgespeeld of gedownload/.test(document.querySelector('#bRelList [data-release="${rel.id}"] .relplays')?.textContent||'')`, 8000),
-    'Releases before anyone listened: the aanhang already follows (1 volger), nog niet afgespeeld of gedownload');
+  check(await A.until(`return /1 volger\\b/.test(document.getElementById('relFollowers')?.textContent||'')&&!!document.querySelector('#bRelList [data-release="${rel.id}"]')`, 8000),
+    'Releases: the aanhang already follows (1 volger)');
+  check(await A.ev(`return !document.querySelector('#relWeek,#uitgaven .relplays,#uitgaven .relbars')&&!${PLAYCOUNT}.test(document.getElementById('uitgaven').innerText.replace(/telt Akkoord nog niet[^.]*\\./,''))`),
+    'Releases shows no play count, weekly bars or activity marker', await A.ev(`return document.getElementById('uitgaven').innerText`));
 
   // ----- a musician of another band listens and follows -----
   await X.send('Page.bringToFront');
@@ -123,19 +127,18 @@ try {
   await A.send('Page.bringToFront');
   await A.ev(`await fetch(${JSON.stringify(url)},{headers:{Range:'bytes=0-15'}});return 1`);
   const nums = (await A.ev(req('GET', '/api/band/numbers'))).j;
-  const mine = nums?.releases?.find(r => r.id === rel.id);
-  check(nums?.followers === 2 && mine?.total === 1 && mine.weeks.length === 1, 'counted: one play (twice within the hour is once; a seek and the lid are none), two followers (the aanhang and the listener)', nums);
+  check(JSON.stringify(nums) === '{"followers":2}', 'the numbers are the follower total only (the aanhang and the listener), no plays', nums);
+  const ov = (await A.ev(req('GET', '/api/band/overzicht'))).j, mineRel = (await A.ev(req('GET', `/api/releases/${rel.id}`)));
+  check(ov?.releases && !('week_plays' in ov.releases) && !/plays/.test(JSON.stringify(mineRel.j)), 'the overview and the release carry no play count', [ov?.releases, mineRel.status]);
   check(!/Xander|Buurband|account|name/i.test(JSON.stringify(nums)), 'the numbers never say who', nums);
 
   // ----- the journey from the start page, at 1440 and at 390 -----
   for (const w of [1440,390]) {
     await fromStart(A, w);
-    check(await A.ev(`return /2 volgers/.test(document.getElementById('relFollowers').textContent)&&document.getElementById('relWeek').textContent.trim()==='Deze week 1 keer afgespeeld of gedownload'`), `${w}: honest weekly total and two followers`);
-    check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${rel.id}"] .relplays');return r?.offsetWidth>0&&r.textContent.trim()==='1 keer afgespeeld of gedownload · 1 deze week'&&r.querySelectorAll('.relbars i').length===12&&r.querySelectorAll('.relbars i.on').length===1&&/Afgespeeld of gedownload.*laatste 12 weken/.test(r.querySelector('[role=img]').getAttribute('aria-label'))&&r.scrollWidth<=r.clientWidth+1`),
-      `${w}: the release's row and accessible 12-week chart count downloads too`);
-    check(await A.ev(`const r=document.querySelector('#bRelList [data-release="${quiet.j.id}"] .relplays');return r?.offsetWidth>0&&r.textContent.trim()==='Nog niet afgespeeld of gedownload'&&!r.querySelector('.relbars .on')&&r.scrollWidth<=r.clientWidth+1`),
-      `${w}: no activity on the second release`);
-    check(await A.ev(`return /automatische downloads, zonder te bewaren wie/.test(document.getElementById('relNumsWhy').textContent)&&!/Xander|beluisterd/.test(document.getElementById('uitgaven').textContent)`), `${w}: automatic downloads explained, nobody named`);
+    check(await A.ev(`return /2 volgers/.test(document.getElementById('relFollowers').textContent)&&!document.getElementById('relWeek')`), `${w}: two followers, no weekly play total`);
+    check(await A.ev(`return [${rel.id},${quiet.j.id}].every(id=>{const r=document.querySelector('#bRelList [data-release="'+id+'"]');return r?.offsetWidth>0&&!r.querySelector('.relplays,.relbars,[role=img]')&&!${PLAYCOUNT}.test(r.innerText)})`),
+      `${w}: neither release's row shows a play count or chart, listened to or not`);
+    check(await A.ev(`return /telt Akkoord nog niet/.test(document.getElementById('relNumsWhy').textContent)&&!/Xander/.test(document.getElementById('uitgaven').textContent)`), `${w}: says listens are not counted yet, nobody named`);
   }
   await A.size(1280, 900);
 

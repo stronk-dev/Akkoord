@@ -1,0 +1,506 @@
+// Outside the app (O08): what a person receives, checked on the artefact
+// itself, not on taps. The organiser pastes links in the band's group app,
+// the passive and the quiet member live in mail and their calendar, a fan
+// or an invaller opens a link from a chat. Each part fetches what they get,
+// signed out and without JavaScript where they would:
+//   1. the link preview as the WhatsApp, Instagram, Telegram and Signal
+//      crawlers see it (their User-Agents, no cookies): og:title,
+//      og:description, an absolute og:image (PNG or JPEG, at least 600×315,
+//      under 600 KB), twitter:card; never lyrics or private names;
+//   2. the share line the OS share sheet or the clipboard receives: the day
+//      in the reader's locale, the time, the place and a deep link;
+//   3. the .ics entry: RFC 5545 lint, SUMMARY, DTSTART and DTEND with
+//      TZID, LOCATION, URL, a UID that stays the same across an edit;
+//   4. the mail from the test sink: plain and HTML part, subject,
+//      List-Unsubscribe and List-Unsubscribe-Post, no remote images, a link
+//      that opens the right page (signed in) or the sign-in on that page;
+//   5. a brief or lesson link: the set without lyrics (rule 1 marker scan);
+//   6. a public stream opened in an in-app browser plays or says what to do.
+// A known gap prints GAP with the item that closes it (buiten-lib.mjs gap());
+// later builds that name something outside the app add their case here.
+// usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { parseEml, brandProblems } from './eml.mjs';
+import { fake } from './live-rtc.mjs';
+import { MAKE_WAV } from './listenshots.mjs';
+import { checkCrewLinkOutside } from './crewbuiten.mjs';
+import { CRAWLERS, IN_APP, fetchAs, metaTags, previewProblems, previewText, visibleText, leaks, icsLint, icsEvents, icsEntryProblems, icsText, mailHeaderProblems, mailLinks, SHARE_CAPTURE, shareLine, shareLineProblems, gap, openGaps } from './buiten-lib.mjs';
+
+const [BASE, INV, DIR, BIN, DB, MAILDIR] = process.argv.slice(2);
+const G = (ok, msg, owner, extra) => gap(check, ok, msg, owner, extra);
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:${JSON.stringify(JSON.stringify(body))}`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`);
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const REH = ymd(new Date(Date.now() + 16 * 864e5)), MOVED = ymd(new Date(Date.now() + 17 * 864e5)), GIG = ymd(new Date(Date.now() + 23 * 864e5)), ASK = ymd(new Date(Date.now() + 30 * 864e5));
+// Lyric markers (rule 1): invented words that occur nowhere in the interface.
+const LYRIC = ['vlinderkoorts', 'zilverspoor', 'nachtegaalpraat'];
+const PRIVATE = ['Anna', 'Lars', 'Geheimpje', 'Zijdeur'];
+const SONG = `Title: Kadelicht\nKey: G\n\n[Couplet]\nG D\n${LYRIC[0]} in de stille straat\nEm C\n${LYRIC[1]} langs de kade\n\n[Refrein]\nC G\n${LYRIC[2]} tot de ochtend\n`;
+
+function mails() {
+  let names = [];
+  try { names = readdirSync(MAILDIR).filter(n => n.endsWith('.eml') && !n.startsWith('.')).sort() } catch { }
+  return names.map(n => ({ name: n, ...parseEml(readFileSync(join(MAILDIR, n), 'utf8')) }));
+}
+async function mailTo(addr, has, ms = 15000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) {
+    const m = mails().filter(m => m.to.toLowerCase().includes(addr) && has(m));
+    if (m.length) return m.at(-1);
+  }
+  return null;
+}
+async function plain(p, url) { // a server page or a link from outside, not an app route
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate', { url });
+  await sleep(300);
+  await p.until(`return document.readyState==='complete'`);
+}
+
+// One preview, as each crawler sees it: privacy always, the full card as a check or a gap.
+async function previews(name, path, owner) {
+  for (const [app, ua] of Object.entries(CRAWLERS)) {
+    const r = await fetchAs(BASE, path, ua);
+    const shown = previewText(r.text);
+    check(r.status === 200 && !leaks(shown, [...LYRIC, ...PRIVATE]).length, `${name}: the ${app} crawler gets a page without lyrics or private names`, { status: r.status, leaks: leaks(shown, [...LYRIC, ...PRIVATE]) });
+    const problems = r.status === 200 ? await previewProblems(BASE, r.text, ua) : ['status ' + r.status];
+    if (owner) G(!problems.length, `${name}: ${app} shows a full preview card`, owner, problems);
+    else check(!problems.length, `${name}: ${app} shows a full preview card`, problems);
+  }
+}
+
+try {
+  const A = await newPage(BASE), L = await newPage(BASE);
+  await A.send('Page.addScriptToEvaluateOnNewDocument', { source: SHARE_CAPTURE });
+  await A.join(INV, 'Anna');
+  await L.join(DIR, 'Lars');
+  for (const P of [A, L]) await P.size(390, 844);
+  execFileSync(BIN, ['admin', 'grant', '-account', sql("SELECT account_id FROM members WHERE display_name='Anna'"), '-data', DB]);
+  sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Anna')");
+
+  // ---------- the band: a song with lyrics, a set, a rehearsal, a gig, a public page ----------
+  const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j;
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Winterset', items: [{ song: song.id }] })).j;
+  const reh = (await call(A, 'POST', '/api/planner/events', { day: REH, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', note: 'Geheimpje van de band' })).j;
+  const gig = (await call(A, 'POST', '/api/planner/events', { day: GIG, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Kroeg', note: 'Binnenkomst Zijdeur', setlist: set.id,
+    details: { address: 'Markt 1, Utrecht', contact: 'Joost', phone: '06-12345678', set_end: '22:30' } })).j;
+  check(song?.id && set?.id && reh?.id && gig?.id, 'a song with lyrics, a set, a rehearsal and a gig', [song?.id, set?.id, reh?.id, gig?.id]);
+  const page = await call(A, 'PUT', '/api/band/page', { region: 'amsterdam', public: { on: true, bio: true, takes: true, gigs: true } });
+  const slug = page.j?.public?.slug;
+  check(page.status === 200 && slug && (await call(A, 'PUT', `/api/band/page/gigs/${gig.id}`, { public: true })).status === 204, 'a public band page with the gig on it', page);
+
+  // A public release of a take (a short tone; the song stays private).
+  const rec = await A.ev(`${MAKE_WAV}
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie',day:'${REH}',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+  const ready = await A.until(`const r=await (await fetch('/api/recordings/${rec.id}')).json();return r.duration>11&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')&&r`, 30000);
+  const draft = await call(A, 'PUT', `/api/recordings/${rec.id}`, { name: 'Repetitie', day: REH, part: 'avond', state: 'draft', duration: ready?.duration ?? 12, rev: ready?.rev ?? 0, chapters: [{ start: 1, end: 9, title: 'Kadelicht', song: song.id }], skips: [] });
+  await call(A, 'POST', `/api/recordings/${rec.id}/publish`, { rev: draft.j?.rev ?? 0 });
+  const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state==='published')`, 30000);
+  const rel = (await call(A, 'POST', '/api/band/releases', { recording: take?.id, title: 'Kadelicht', kind: 'studio', audience: 'public', own_work: true, download: false, rights: true })).j;
+  check(rel?.public_url?.startsWith('/p/' + slug + '/r/'), 'a public release of a take', rel);
+
+  // ---------- 1. link previews as the crawlers see them ----------
+  await previews('the release page', rel.public_url);
+  await previews('the band page', '/p/' + slug, 'O10');
+  await previews('the public agenda', '/uitagenda', 'O10');
+  // A band-only page: the crawler has no session, so the card may name the
+  // app and the kind of page, never what is on it (E11).
+  await previews('a rehearsal link (band-only)', `/afspraak/${reh.id}`);
+
+  // ---------- 2. the share line ----------
+  // The release: Delen hands the OS share sheet the title and the public link.
+  await A.go('/scene/luisteren');
+  const shareBtn = `[data-listen=eigen] [data-release="${rel.id}"] [data-ls-share]`;
+  check(await A.until(`return !!document.querySelector('${shareBtn}')`, 8000), 'the release has Delen in Luisteren');
+  await A.click(shareBtn);
+  await A.until(`return document.querySelector('#relShare[open] [data-share-native]')`);
+  await A.ev(`window.__shared.length=0`);
+  await A.click('#relShare [data-share-native]');
+  const shared = await A.until(`return window.__shared[0]`);
+  const line = shared ? shareLine(shared) : '';
+  check(shared?.share?.url === BASE + rel.public_url && /Kadelicht/.test(line) && !leaks(line, [...LYRIC, ...PRIVATE]).length, 'the release share line: title, band and the public link', shared);
+  const opened = await fetchAs(BASE, new URL(shared?.share?.url || BASE).pathname, CRAWLERS.whatsapp);
+  check(opened.status === 200 && metaTags(opened.text)['og:title']?.includes('Kadelicht'), 'the shared link opens the release for someone without an account', opened.status);
+  await A.ev(`document.getElementById('relShare')?.close()`);
+  // A date: Delen on the rehearsal gives "Repetitie do 14 · 19:30 · Oefenhok Noord · Kun je? → link" in the reader's language.
+  await A.go(`/afspraak/${reh.id}`);
+  await A.until(`return !!document.querySelector('main,#app')`);
+  await A.ev(`window.__shared.length=0`);
+  const dateShare = await A.ev(`const b=[...document.querySelectorAll('button,a')].find(b=>b.offsetWidth&&(b.matches('[data-share],[data-share-native]')||/^\\s*Delen\\b/.test(b.textContent)));if(!b)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]||null`);
+  const dateLine = dateShare ? shareLine(dateShare) : '';
+  const dateProblems = dateShare ? shareLineProblems(dateLine, { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }) : ['no Delen on the date'];
+  check(!dateProblems.length, 'a date shares one line with the day, time, place and a deep link', dateProblems);
+  check(/Kom je\?|Kun je\?/.test(dateLine) && !leaks(dateLine, [...LYRIC, 'Geheimpje', 'Lars']).length, 'the date line asks Kom je? and carries no notes or lyrics', dateLine);
+  // The date page with Delen at both widths, as evidence for the queue.
+  const SHOT = process.env.E2E_SHOTS;
+  if (SHOT) {
+    mkdirSync(SHOT, { recursive: true });
+    await A.shot(join(SHOT, 'e11-date-390.png'));
+    await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-date-1440.png')); await A.size(390, 844);
+  }
+  {
+    // On the desk Delen sits in the page's own header row.
+    await A.size(1440, 900);
+    await A.ev(`window.__shared.length=0`);
+    const wide = await A.until(`const b=document.querySelector('#vAfspraak.active .afacts [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+    check(wide && shareLine(wide) === dateLine, '1440: Delen in the date\'s header shares the same line', wide);
+    await A.size(390, 844);
+  }
+  // E11: what the group chat does with that line, end to end.
+  const dateURL = (dateLine.match(/https?:\/\/\S+/) || [])[0] || BASE + '/afspraak/0';
+  const datePath = new URL(dateURL).pathname + new URL(dateURL).search;
+  await previews('the shared date link', datePath);
+  // Lars taps it in the group chat, signed in: the rehearsal with Kom je? on top.
+  await plain(L, dateURL);
+  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('[data-ans=kan]')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
+    'signed in, the shared date opens the rehearsal with Kom je? on top', await L.ev(`return location.pathname+location.search`));
+  await L.click('#vAfspraak [data-b=kom] [data-ans=kan]');
+  const larsAnswer = async () => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(250)) { const a = sql(`SELECT answer FROM availability WHERE member_id=(SELECT id FROM members WHERE display_name='Lars') AND day='${REH}' AND part='avond'`); if (a) return a } return '' };
+  check(await larsAnswer() === 'kan', 'Lars answers Kan from the link in one tap');
+  {
+    const O = await newPage(BASE);
+    await O.size(390, 844);
+    await plain(O, dateURL);
+    check(await O.until(`const d=document.getElementById('loginCard');return d?.open&&location.pathname===${JSON.stringify(new URL(dateURL).pathname)}`, 10000), 'signed out, the shared date asks to sign in and keeps the page', await O.ev(`return location.pathname`));
+    check(!leaks(await O.ev(`return document.body.innerText`), [...LYRIC, ...PRIVATE, 'Oefenhok']).length, 'signed out, nothing of the rehearsal shows behind the sign-in');
+    await O.closeTab();
+  }
+  // The planner's day sheet: Delen on the date's card, one tap after opening the day.
+  await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
+  await A.ev(`window.__shared.length=0`);
+  const plShare = await A.until(`const b=document.querySelector('.plev[data-ev="${reh.id}"] [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  if (SHOT) { await A.shot(join(SHOT, 'e11-planner-390.png')); await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-planner-1440.png')); await A.size(390, 844) }
+  // A confirmed gig (leader 22 Dec, "Open zetten"): Delen in view on its card, one tap from the day view, at both widths;
+  // the card keeps three actions and Meer, Taken sits under Meer.
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go(`/planner/${GIG.slice(0, 7)}?event=${gig.id}`);
+    await A.ev(`window.__shared.length=0`);
+    const card = `.plev[data-ev="${gig.id}"]`;
+    const gs = await A.until(`const b=document.querySelector('${card} .plactions [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+    check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE, path: `/afspraak/${gig.id}` }).length, `${w}: a confirmed gig shares from its card in the day view in one tap`, gs);
+    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!!c.querySelector('.plextra [data-crew-event]')&&!c.querySelector('.plactions [data-crew-event]')}`);
+    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken under Meer`, acts);
+  }
+  await A.size(390, 844);
+  await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
+  check(plShare && !shareLineProblems(shareLine(plShare), { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }).length, 'the day sheet shares the same date line', plShare);
+  // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
+  const viaSheet = async (path, label) => {
+    await A.go(path);
+    await A.ev(`window.__shared.length=0`);
+    await A.until(`return document.querySelector('.view.active .objhead .objmore')?.offsetWidth`, 8000);
+    await A.click('.view.active .objhead .objmore');
+    return A.until(`const i=[...document.querySelectorAll('[role=menuitem]')].find(b=>b.offsetWidth&&b.textContent.trim()===${JSON.stringify(label)});if(!i)return null;i.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+  };
+  const setShare = await viaSheet(`/setlijsten/${set.id}`, 'Naar de groepsapp');
+  const setLineTxt = setShare ? shareLine(setShare) : '';
+  check(/Setlijst Winterset/.test(setLineTxt) && /1 liedje/.test(setLineTxt) && new URL((setLineTxt.match(/https?:\/\/\S+/) || [BASE + '/x'])[0]).pathname.endsWith(`/setlijsten/${set.id}`) && !leaks(setLineTxt, LYRIC).length,
+    'the set shares its name, size and a link (⋯, then Naar de groepsapp)', setLineTxt);
+  const setURL = (setLineTxt.match(/https?:\/\/\S+/) || [])[0];
+  if (setURL) await previews('the shared set link', new URL(setURL).pathname);
+  const lars = +sql("SELECT id FROM members WHERE display_name='Lars'");
+  check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a werklijst for Lars from the gig');
+  await A.go('/band/leden#leerlijst');
+  await A.ev(`window.__shared.length=0`);
+  const listShare = await A.until(`const b=document.querySelector('[data-learn-share="${lars}"]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  const listLineTxt = listShare ? shareLine(listShare) : '';
+  const listURL = (listLineTxt.match(/https?:\/\/\S+/) || [])[0];
+  check(/Werklijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the werklijst shares whose list, how many songs and a link', listLineTxt);
+  if (listURL) {
+    await previews('the shared werklijst link', new URL(listURL).pathname + new URL(listURL).search);
+    await plain(L, listURL);
+    check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#prLearnG')?.offsetWidth&&/Kadelicht/.test(document.querySelector('#prLearnG').innerText)`, 10000), 'signed in, Lars opens his werklijst from the link', await L.ev(`return location.pathname+location.search`));
+  }
+  const takeShare = take ? await viaSheet(`/opnames/${take.id}`, 'Delen') : null;
+  const takeLineTxt = takeShare ? shareLine(takeShare) : '';
+  const takeURL = (takeLineTxt.match(/https?:\/\/\S+/) || [])[0];
+  check(/Take Kadelicht/.test(takeLineTxt) && takeURL && new URL(takeURL).pathname.endsWith(`/opnames/${take?.id}`) && !leaks(takeLineTxt, LYRIC).length, 'the take shares its song, day and a link (⋯, then Delen)', takeLineTxt);
+  if (takeURL) {
+    await previews('the shared take link', new URL(takeURL).pathname);
+    await plain(L, takeURL);
+    check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#rCanvas')&&/Kadelicht/.test(document.body.innerText)`, 10000), 'signed in, Lars opens the take from the link', await L.ev(`return location.pathname`));
+  }
+  {
+    // The set on the desk: Meer, then Delen (two taps).
+    await A.size(1440, 900);
+    await A.go(`/setlijsten/${set.id}`);
+    await A.ev(`window.__shared.length=0`);
+    await A.until(`return document.querySelector('#lMain [data-a=options]')?.offsetWidth`, 8000);
+    await A.ev(`const o=document.querySelector('#lMain [data-a=options]');if(o.getAttribute('aria-expanded')!=='true')o.click()`);
+    const wideSet = await A.until(`const b=document.querySelector('#lMain #lOptions [data-a=delen]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+    check(wideSet && shareLine(wideSet) === setLineTxt, '1440: the set shares the same line from Meer → Delen', wideSet);
+    // A browser without a share sheet (desktop Firefox): the line and link go to the clipboard, and a toast says so.
+    await A.ev(`window.__shared.length=0;Object.defineProperty(navigator,'share',{configurable:true,value:undefined})`);
+    await A.click('#lMain #lOptions [data-a=delen]');
+    const copied = await A.until(`const c=window.__shared[0];return c?.copied&&/Gekopieerd\. Plak het in de groepsapp\./.test(document.body.innerText)?c.copied:null`, 6000);
+    check(copied === wideSet?.share?.text, 'without a share sheet the line and link are copied and a toast says so', copied);
+    // The clipboard refused too: the line is shown to copy by hand, and Klaar closes it.
+    await A.ev(`window.__shared.length=0;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new DOMException('denied','NotAllowedError')}})`);
+    await A.click('#lMain #lOptions [data-a=delen]');
+    const manual = await A.until(`const d=[...document.querySelectorAll('dialog[open]')].find(d=>d.querySelector('.selectall'));return d?d.querySelector('.selectall').textContent:null`, 6000);
+    check(manual === wideSet?.share?.text, 'without a clipboard the line is shown to copy by hand', manual);
+    await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Klaar')?.click()`);
+    check(await A.until(`return ![...document.querySelectorAll('dialog[open]')].some(d=>d.querySelector('.selectall'))`, 4000), 'Klaar closes the copy dialog');
+    await A.size(390, 844);
+    await A.go('/'); // a new document: the share sheet and clipboard captures come back
+  }
+
+  // ---------- 3. the calendar entry ----------
+  const feed = (await call(A, 'POST', '/api/planner/feed')).j;
+  const cal = await fetchAs(BASE, feed?.path || '/cal/none.ics', 'Google-Calendar-Importer');
+  check(cal.status === 200 && /text\/calendar/.test(cal.type), 'the band calendar feed is a calendar', cal.status);
+  check(!icsLint(cal.text).length, 'the band feed passes the RFC 5545 lint', icsLint(cal.text));
+  const entry = raw => icsEvents(raw).find(e => e.props.UID?.value.startsWith(`event-${gig.id}@`));
+  const before = entry(cal.text);
+  check(before && /Optreden/.test(icsText(before.props.SUMMARY)) && before.props.DTSTART?.value.includes(GIG.replaceAll('-', '') + 'T2030') && icsText(before.props.LOCATION) === 'De Kroeg', 'the gig entry has its summary, start and place', before?.props);
+  check(!leaks(cal.text, [...LYRIC, 'Joost', '0612345678', '06-12345678']).length, 'the feed carries no lyrics, contact person or phone', leaks(cal.text, [...LYRIC, 'Joost']));
+  G(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length, 'the gig entry has DTSTART and DTEND with TZID and a URL back to the page', 'O10', before && icsEntryProblems(before));
+  // An edit keeps the UID, so the calendar updates the entry instead of adding one.
+  const cur = (await call(A, 'GET', `/api/planner/events/${gig.id}`)).j;
+  await call(A, 'PUT', `/api/planner/events/${gig.id}`, { ...cur, place: 'De Kroeg, zaal 2', rev: cur?.rev });
+  const after = entry((await fetchAs(BASE, feed.path, 'Google-Calendar-Importer')).text);
+  check(after?.props.UID.value === before?.props.UID.value && +after?.props.SEQUENCE?.value > +before?.props.SEQUENCE?.value && icsText(after?.props.LOCATION) === 'De Kroeg, zaal 2',
+    'after an edit the entry keeps its UID with a higher SEQUENCE and the new place', [before?.props.UID, after?.props.UID, after?.props.SEQUENCE]);
+  // The public band calendar: the approved fields only.
+  const pub = await fetchAs(BASE, `/p/${slug}/agenda.ics`, 'Mozilla/5.0');
+  const pubGig = icsEvents(pub.text)[0];
+  check(!icsLint(pub.text).length && pubGig && /Optreden/.test(icsText(pubGig.props.SUMMARY)), 'the public band calendar passes the lint and lists the gig', icsLint(pub.text));
+  check(!leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'the public calendar has no address, contact, set, notes or names', leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']));
+  G(pubGig && !icsEntryProblems(pubGig).length, 'the public gig entry has DTSTART and DTEND with TZID, LOCATION and a URL', 'O10', pubGig && icsEntryProblems(pubGig));
+
+  // ---------- 4. the mail ----------
+  let mail = (await call(A, 'GET', '/api/admin/mail')).j;
+  await call(A, 'PUT', '/api/admin/mail', { rev: mail?.rev ?? 0, host: 'smtp.voorbeeld.nl', port: 587, mode: 'starttls', user: 'akkoord', password: 'e2e-geheim', from: 'akkoord@voorbeeld.nl', from_name: 'Akkoord' });
+  check((await call(A, 'POST', '/api/admin/mail/test', { to: 'beheer@voorbeeld.nl' })).j?.ok, 'a mail relay with a passed test mail');
+  mail = (await call(A, 'GET', '/api/admin/mail')).j;
+  check((await call(A, 'PUT', '/api/admin/mail', { rev: mail.rev, notices: true })).status === 200, 'notices by mail are on');
+  await call(L, 'PUT', '/api/mail/address', { address: 'lars@voorbeeld.nl' });
+  const confirm = await mailTo('lars@', m => mailLinks(m, BASE).some(u => u.includes('/m/v/')));
+  const confirmURL = confirm && mailLinks(confirm, BASE).find(u => u.includes('/m/v/'));
+  check(confirmURL && (await fetch(confirmURL, { method: 'POST', headers: { Origin: new URL(BASE).origin } })).ok && (await call(L, 'GET', '/api/mail')).j?.verified, 'Lars confirms his address from the mail');
+  check((await call(L, 'GET', '/api/mail')).j?.kinds?.includes('events'), 'Lars gets mail about rehearsals and gigs');
+  check((await call(L, 'GET', '/api/mail')).j?.kinds?.includes('datum'), 'and the date asks, Kun je?, by default (E13)');
+  // Anna moves the rehearsal: the mail Lars gets.
+  const r0 = (await call(A, 'GET', `/api/planner/events/${reh.id}`)).j;
+  check((await call(A, 'PUT', `/api/planner/events/${reh.id}`, { ...r0, day: MOVED, rev: r0?.rev })).status === 200, 'Anna moves the rehearsal a day');
+  const moved = await mailTo('lars@', m => /verplaatst/.test(m.subject));
+  check(!!moved, 'Lars gets a mail that the rehearsal moved', mails().map(m => m.subject));
+  if (moved) {
+    check(!mailHeaderProblems(moved, BASE).length, 'the mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(moved, BASE));
+    check(!brandProblems(moved, BASE).length, 'the HTML part has inline images only and no links elsewhere', brandProblems(moved, BASE));
+    check(moved.subject.includes('Wolvenband') && !leaks(moved.text + moved.html, [...LYRIC, 'Geheimpje']).length, 'the mail names the band, never notes or lyrics', moved.subject);
+    const newDay = new Intl.DateTimeFormat('nl', { day: 'numeric', month: 'long' }).format(new Date(MOVED + 'T12:00:00'));
+    G(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord'), 'the moved mail says the new day, time and place', 'O10', moved.text.split('\n')[0]);
+    const link = mailLinks(moved, BASE).find(u => !/\/m\/u\/|\/ik\/instellingen/.test(u));
+    check(!!link, 'the mail links to the date', mailLinks(moved, BASE));
+    if (link) {
+      await plain(L, link);
+      check(await L.until(`return document.body.dataset.ready==='1'&&/Oefenhok Noord/.test(document.body.innerText)&&!document.getElementById('loginCard')?.open`, 10000), 'signed in, the link opens the moved rehearsal', await L.ev(`return location.pathname+location.search`));
+      const O = await newPage(BASE);
+      await O.size(390, 844);
+      await plain(O, link);
+      const path = new URL(link).pathname;
+      check(await O.until(`const d=document.getElementById('loginCard');return d?.open&&location.pathname===${JSON.stringify(path)}`, 10000), 'signed out, the link asks to sign in and keeps the page', await O.ev(`return location.pathname`));
+      check(!leaks(await O.ev(`return document.body.innerText`), [...LYRIC, ...PRIVATE, 'Oefenhok']).length, 'signed out, nothing of the band shows behind the sign-in');
+    }
+    // One-click unsubscribe the way a mail client does it (RFC 8058); last, it ends Lars's mail.
+    const unsub = moved.hdr('List-Unsubscribe').slice(1, -1);
+    const one = await fetch(unsub, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+    check(one.ok && !(await call(L, 'GET', '/api/mail')).j?.kinds?.length, 'one-click unsubscribe from the mail client stops the mail', one.status);
+    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'datum'], digest: false });
+  }
+  // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
+  // The gig above asked the band earlier (its own ask, not part of this date's run).
+  sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`);
+  const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
+  // E11: a date ask shares as a question, Kun je?, with the same day, time, place and link.
+  await A.go(`/afspraak/${askEv?.id}`);
+  await A.ev(`window.__shared.length=0`);
+  const askShare = await A.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  const askLine = askShare ? shareLine(askShare) : '';
+  check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
+  // E13: the new date asks the band itself (Datumvragen standaard aan); the quiet member answers from the mail.
+  check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).j?.already === true, 'the new date already asked the band: a Herinner the same day sends nothing twice');
+  const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text) && m.text.includes(`event=${askEv?.id}`), 15000);
+  const answerLinks = ask ? mailLinks(ask, BASE).filter(u => /\/m\/a\//.test(u)) : [];
+  check(answerLinks.length === 2 && /Kan: http\S+\/m\/a\//.test(ask.text) && /Kan niet: http\S+\/m\/a\//.test(ask.text), 'a date ask reaches the member by mail with the ask and two answer links, Kan and Kan niet', ask?.text);
+  if (ask) {
+    check(!mailHeaderProblems(ask, BASE).length, 'the ask mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(ask, BASE));
+    check(!brandProblems(ask, BASE).length && answerLinks.every(u => ask.html.includes(u)), 'the HTML part carries both answer buttons, inline images only', brandProblems(ask, BASE));
+    check(/Wolvenband/.test(ask.subject) && !leaks(ask.text + ask.html, [...LYRIC, 'Geheimpje', 'Oefenhok']).length, 'the ask mail names the band and the day, never the place, notes or lyrics', ask.subject);
+    check(mailLinks(ask, BASE).some(u => new URL(u).pathname.startsWith(`/b/${slug}/planner/`) && u.includes(`event=${askEv?.id}`)), 'Misschien or anything else: the mail links to the day in the app', mailLinks(ask, BASE));
+  }
+  const asked = () => sql(`SELECT coalesce((SELECT answer FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day='${ASK}' AND a.part='avond'),'')`);
+  const [kanURL, nietURL] = answerLinks;
+  if (kanURL && nietURL) {
+    // A link scanner and the chat crawlers fetch every link: nothing is answered.
+    for (const ua of ['Mozilla/5.0 (compatible; MSOffice-SafeLinks)', CRAWLERS.whatsapp]) for (const u of answerLinks) await fetchAs(BASE, new URL(u).pathname, ua);
+    check(asked() === '', 'fetching the answer links (a mail scanner, a chat preview) answers nothing', asked());
+    // Lars, signed out on his phone, taps Kan in the mail: the question, one button, the answer.
+    const M = await newPage(BASE);
+    await M.size(390, 844);
+    await plain(M, kanURL);
+    check(await M.until(`const p=document.getElementById('askPage');return p?.dataset.state==='ask'&&/Kun je/.test(p.innerText)&&/Repetitie om 19:30/.test(p.innerText)&&!/Oefenhok/.test(document.body.innerText)`), 'the link opens the question: the band, the day, Kun je?, the time; never the place', await M.ev(`return document.body.innerText.slice(0,300)`));
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-ask-390.png')) }
+    await M.size(1440, 900); if (process.env.E2E_SHOTS) await M.shot(join(process.env.E2E_SHOTS, 'e13-ask-1440.png')); await M.size(390, 844);
+    check(await M.ev(`const b=document.getElementById('askGo');const r=b?.getBoundingClientRect();return !!r&&r.height>=44&&r.bottom<=innerHeight&&b.textContent==='Kan'&&document.documentElement.scrollWidth<=innerWidth+1`), 'one Kan button in reach on the phone, no sideways scroll');
+    await M.ev(`document.getElementById('askGo').click()`);
+    check(await M.until(`return document.getElementById('askPage')?.dataset.state==='saved'&&/Genoteerd: Kan/.test(document.body.innerText)`, 8000) && asked() === 'kan', 'one tap: Genoteerd, Lars can (his own answer)', asked());
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-saved-390.png')) }
+    const jar = (await M.send('Network.getCookies', { urls: [BASE] })).cookies || [];
+    check(!jar.length, 'the answer link signed nobody in (no cookie on this browser)', jar.map(c => c.name));
+    // Toch anders: the other answer once more, or the day in the app for Misschien.
+    await M.ev(`document.querySelector('#askOther summary').click()`);
+    check(await M.until(`const f=document.getElementById('askFlip');return f?.offsetWidth>0&&f.textContent==='Kan niet'&&document.getElementById('askMore')?.getAttribute('href')?.includes('event=${askEv?.id}')`), 'Toch anders offers Kan niet and the day in the app');
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-other-390.png')) }
+    await M.ev(`document.getElementById('askFlip').click()`);
+    check(await M.until(`return /Genoteerd: Kan niet/.test(document.body.innerText)`, 8000) && asked() === 'niet', 'Toch anders: now Kan niet', asked());
+    // Once: the used link says so; the mail's Kan niet still works once.
+    await plain(M, kanURL);
+    check(await M.until(`return document.getElementById('askPage')?.dataset.state==='expired'`), 'a used link says it no longer works and points to the agenda');
+    if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); await M.shot(join(process.env.E2E_SHOTS, 'e13-expired-390.png')) }
+    const n1 = await fetch(nietURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'antwoord=niet' });
+    const n2 = await fetch(nietURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'antwoord=niet' });
+    check(n1.status === 200 && n2.status === 404, 'each answer link works once', [n1.status, n2.status]);
+    const cross = await fetch(kanURL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'cross-site' }, body: 'antwoord=kan' });
+    check(cross.status === 404 && asked() === 'niet', 'another site cannot post an answer link', cross.status);
+    // Lars sees it in the app as his own answer.
+    await L.go(`/afspraak/${askEv?.id}`);
+    check(await L.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=niet][aria-pressed=true],#vAfspraak .plkom [data-ans=niet].on,#vAfspraak .plkom [data-ans=niet][aria-checked=true]')`), 'in the app, Kom je? shows Kan niet as his own answer');
+  }
+  // Several new dates in a row (askbundle.go): one mail, every date with its own Kan and Kan niet.
+  const runDays = [12, 13].map(k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10) });
+  sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`); // earlier asks: not part of this run
+  const runEvs = [];
+  for (const d of runDays) runEvs.push((await call(A, 'POST', '/api/planner/events', { day: d, part: 'avond', kind: 'repetitie', state: 'voorstel' })).j);
+  const runMail = await mailTo('lars@', m => m.name > (ask?.name || '') && /2 nieuwe datums: kun je\?/.test(m.text), 20000);
+  const runLinks = runMail ? mailLinks(runMail, BASE).filter(u => /\/m\/a\//.test(u)) : [];
+  check(runMail && runLinks.length === 4 && runLinks.every(u => runMail.html.includes(u)), 'two new dates in a row: one mail "2 nieuwe datums: kun je?" with Kan and Kan niet for each date', runMail?.text);
+  if (runMail) {
+    const ok = await fetch(new URL(runLinks[0], BASE), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', Origin: new URL(BASE).origin }, body: 'antwoord=kan', redirect: 'manual' });
+    const larsRun = sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day IN ('${runDays[0]}','${runDays[1]}')`);
+    check(ok.status === 200 && String(larsRun).trim() === '1', 'each date in the run mail answers only that date', [ok.status, larsRun]);
+  }
+
+  // ---------- 5. brief and lesson links: the set without lyrics ----------
+  const brief = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { contact: true, setlist: true })).j;
+  const b = await fetchAs(BASE, brief?.path || '/optreden/none', 'Mozilla/5.0');
+  const bText = visibleText(b.text);
+  check(b.status === 200 && /Kadelicht/.test(bText) && /20:30/.test(bText), 'the brief link shows the set and the time without an account', b.status);
+  check(!leaks(previewText(b.text), [...LYRIC, 'Anna', 'Lars', 'Geheimpje', 'Zijdeur']).length, 'the brief link has no lyrics, notes or member names (rule 1)', leaks(previewText(b.text), [...LYRIC, 'Anna', 'Lars']));
+  G(/\bEm\b/.test(bText) && /\bC G\b/.test(bText), 'the brief link shows the chords with scat for the invaller', 'E14');
+  G(/href="[^"]*\.ics/.test(b.text), 'the brief link offers the gig as a calendar entry', 'E14');
+  await previews('the brief link', brief.path, 'E14');
+  const les = (await call(A, 'POST', `/api/setlists/${set.id}/lesbrief`, { times: 'di 19:00', place: 'Muziekschool', scat: true, days: 14 })).j;
+  const l = await fetchAs(BASE, les?.path || '/lesbrief/none', 'Mozilla/5.0');
+  const lText = visibleText(l.text);
+  check(l.status === 200 && /Kadelicht/.test(lText) && /\bEm C\b/.test(lText), 'the lesson link shows the song with its chords', l.status);
+  check(!leaks(previewText(l.text), [...LYRIC, ...PRIVATE]).length && !/stille straat|langs de kade|tot de ochtend/.test(lText), 'the lesson link has scat in place of every lyric line (rule 1)', leaks(lText, LYRIC));
+
+  // ---------- 6. a public stream opened from a link in an in-app browser ----------
+  check((await call(A, 'POST', '/api/admin/frameworks', { action: 'connect', endpoint: 'https://frameworks.test/graphql', token: 'fake', rev: 0, confirm: true })).status === 200, 'a (synthetic) video service');
+  sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
+  const tonight = (await call(A, 'POST', '/api/planner/events', { day: sql("SELECT date('now','localtime')"), part: 'avond', start: '23:59', kind: 'optreden', place: 'Kelderzaal' })).j;
+  await call(A, 'PUT', `/api/band/page/gigs/${tonight.id}`, { public: true });
+  check((await call(A, 'PUT', `/api/live/events/${tonight.id}`, { enabled: true, audience: 'public' })).status === 200, 'Live is on for tonight, public');
+  const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: false, replay: 'none', notice: false, rights: true })).j;
+  check(await A.until(`return (await (await fetch('/api/live/streams/${stream?.id}')).json()).state==='live'`, 25000), 'the stream is live');
+  const watch = ((await fetchAs(BASE, '/p/' + slug, 'Mozilla/5.0')).text.match(/\/kijken\/[0-9a-f]{16,}/) || [])[0];
+  check(!!watch, 'the band page links the live stream', watch);
+  if (watch) {
+    await previews('the live stream link', watch, 'E24');
+    for (const [app, ua] of Object.entries(IN_APP)) {
+      const V = await newPage(BASE);
+      await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+      await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
+      await V.size(390, 844);
+      await plain(V, BASE + watch);
+      const state = await V.until(`const w=document.querySelector('#watch');return w?.offsetWidth?'play':/open (deze link )?in (je|een) (browser|Safari|Chrome)/i.test(document.body.innerText)?'explain':''`, 8000);
+      check(!!state, `${app}: the stream page offers play or says what to do`, await V.ev(`return document.body.innerText.slice(0,300)`));
+      if (state === 'play') {
+        await V.click('#watch');
+        check(await V.until(`return window.edges?.some(e=>e.token)&&document.querySelector('video')?.srcObject?.active`, 9000), `${app}: the stream plays in the in-app browser`);
+      }
+      check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the stream page fits the phone`);
+    }
+    G(false, 'the public stream link plays in Firefox as well', 'E82 (no Firefox on the runner)');
+  }
+  // ---------- 7. the outer ring from the outsider's first tap (O09) ----------
+  // The artefacts behind reach's crew-link, org-geen-bemiddelaar, fam-kijken and docent-binnen.
+  // crew-link: a friend at the door gets the task's link in WhatsApp (E15's one gig link).
+  const DOOR = ymd(new Date(Date.now() + 25 * 864e5));
+  const door = (await call(A, 'POST', '/api/planner/events', { day: DOOR, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Feestzaal Oost', note: 'Geheimpje van de band', setlist: set.id,
+    details: { contact: 'Joost', phone: '06-12345678' } })).j;
+  const board = (await call(A, 'GET', `/api/crew?event=${door?.id}`)).j;
+  check((await call(A, 'POST', '/api/crew', { action: 'create', event: door?.id, rev: board?.rev, role: 'door', brief: 'Kaartjes scannen bij de ingang.', contact: 'Anna bij de bar' })).status === 200, 'a crew task at the door of a confirmed gig');
+  const doorJob = ((await call(A, 'GET', `/api/crew?event=${door?.id}`)).j?.jobs || []).find(j => j.role === 'door');
+  const crewTok = (await call(A, 'POST', '/api/crew', { action: 'invite', id: doorJob?.id, rev: doorJob?.rev })).j?.token;
+  check(!!crewTok, 'the task gets its link for someone without an account', doorJob);
+  if (crewTok) {
+    const crewPath = '/optreden/' + crewTok;
+    for (const [app, ua] of Object.entries(CRAWLERS)) {
+      const r = await fetchAs(BASE, crewPath, ua);
+      check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Joost', 'Anna bij de bar']).length, `the crew link: the ${app} crawler gets the gig and the task, no lyrics, contact or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Joost']));
+    }
+    await previews('the crew link', crewPath, 'E14');
+    const C = await newPage(BASE);
+    await checkCrewLinkOutside(C, BASE + crewPath, { name: 'Ruben', role: 'Deur', place: 'Feestzaal Oost', brief: 'Kaartjes scannen', contact: 'Anna bij de bar', title: 'Kadelicht',
+      never: [...LYRIC, 'Geheimpje', 'Joost', '06-12345678', 'Lars'] }, process.env.E2E_SHOTS, 'o09-crewlink');
+    check(sql(`SELECT count(*) FROM crew_guests`) !== '0', 'the name taken on the link is on the task, without an account', sql(`SELECT count(*) FROM crew_guests`));
+  }
+
+  // org-geen-bemiddelaar: this server has no Bemiddelaar. Someone shares /avond in a chat; the door must
+  // still reach somebody: a band to ask or the direct agreement card, never a request nobody reads.
+  check(sql('SELECT count(*) FROM accounts WHERE mediator_at IS NOT NULL') === '0', 'this server has no mediator');
+  for (const [app, ua] of Object.entries(CRAWLERS)) {
+    const r = await fetchAs(BASE, '/avond', ua);
+    check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE]).length, `/avond: the ${app} crawler gets the page without names`, r.status);
+  }
+  const O = await newPage(BASE);
+  await O.size(390, 844);
+  await plain(O, BASE + '/avond');
+  const door2 = await O.until(`return document.querySelector('[data-ask-band],#avForm a[href*="/p/"]')?'band':document.querySelector('#avForm')?'form':''`, 10000);
+  check(!!door2, 'the /avond link opens the organiser\'s door signed out', await O.ev(`return document.body.innerText.slice(0,200)`));
+  G(door2 === 'band', 'without a mediator the /avond door leads to a band to ask, not a request nobody reads', 'E59', door2);
+
+  // fam-kijken: a lid shares tonight's stream for the band only with the family in WhatsApp.
+  if (stream?.id) await call(A, 'POST', `/api/live/streams/${stream.id}/stop`, {});
+  const inner = (await call(A, 'POST', '/api/live/streams', { event: tonight?.id, audience: 'band', chat: true, record: false, replay: 'none', notice: false })).j;
+  check(!!inner?.id && await A.until(`return (await (await fetch('/api/live/streams/${inner?.id}')).json()).state==='live'`, 25000), 'a stream for the band only is live', inner);
+  if (inner?.id) {
+    for (const [app, ua] of Object.entries(CRAWLERS)) {
+      const r = await fetchAs(BASE, `/live/${inner.id}`, ua);
+      check(!leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Wolvenband']).length, `the stream link: the ${app} crawler learns nothing of the band or the stream`, leaks(previewText(r.text), [...PRIVATE, 'Wolvenband']));
+    }
+    const F = await newPage(BASE);
+    await F.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+    await F.send('Emulation.setUserAgentOverride', { userAgent: IN_APP['android-webview'], acceptLanguage: 'nl' });
+    await F.size(390, 844);
+    await plain(F, `${BASE}/live/${inner.id}`);
+    const fam = await F.until(`return document.querySelector('#watch,video')?'play':document.getElementById('loginCard')?.open?'login':''`, 10000);
+    check(!!fam, 'the stream link opens something for the family member, signed out', await F.ev(`return document.body.innerText.slice(0,200)`));
+    G(fam === 'play', 'family without an account watch the band\'s non-public stream from the link', 'I12', fam);
+    await call(A, 'POST', `/api/live/streams/${inner.id}/stop`, {});
+  }
+
+  // docent-binnen: the pupil and the parents open the teacher's lesson link from WhatsApp.
+  if (les?.path) {
+    for (const [app, ua] of Object.entries(CRAWLERS)) {
+      const r = await fetchAs(BASE, les.path, ua);
+      check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE]).length, `the lesson link: the ${app} crawler gets no lyrics or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE]));
+    }
+    G(/Oefenen voor/.test(lText), 'the lesson link has the practice list for the next lesson, with the take to play along', 'H21');
+  }
+
+  const gaps = openGaps();
+  console.log(`buiten: ${gaps.length} known gaps open`);
+  // The gaps travel back with REMOTE_SHOTS=1, as evidence for the queue.
+  if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); writeFileSync(join(process.env.E2E_SHOTS, 'buiten-gaps.txt'), gaps.join('\n') + '\n') }
+  finish();
+} catch (e) { finish(e) }

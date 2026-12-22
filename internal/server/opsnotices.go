@@ -56,6 +56,11 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 		out = append(out, store.OpsCondition{Key: "backup_none", What: "backup_none", After: backupNoneNotice})
 	case "stale":
 		out = append(out, store.OpsCondition{Key: "backup_stale", What: "backup_stale"})
+	case "sheet":
+		// A backup runs, but nobody kept the recovery sheet (E20). Like no
+		// backup at all, it waits a day: the admin who just set it up is on
+		// the card. Confirming the sheet resolves it.
+		out = append(out, store.OpsCondition{Key: "backup_sheet", What: "backup_sheet", After: backupNoneNotice})
 	}
 	disks := s.fullDisks
 	if s.opsDisks != nil { // tests
@@ -136,6 +141,8 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 		return l.line("backup_none"), "/beheer?tab=bewaken&focus=admBackup"
 	case "backup_stale":
 		return l.line("backup_stale"), "/beheer?tab=bewaken&focus=admBackup"
+	case "backup_sheet":
+		return l.line("backup_sheet"), "/beheer?tab=bewaken&focus=admBackup&row=recovery"
 	case "disk":
 		d := l.line("storage")
 		switch label {

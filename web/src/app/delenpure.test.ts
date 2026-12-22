@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { useLanguage, type Dict } from './i18n.ts';
+import { dateLine, setLine, listLine, takeLine, shareText, shortDay, clockTime } from './delenpure.ts';
+
+const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(`../../i18n/${l}.json`, import.meta.url), 'utf8'));
+const LOC = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' } as const;
+
+test('a rehearsal ask reads as one line for the group chat: kind, weekday and day, time, place, Kun je?', () => {
+  useLanguage('nl', null);
+  const line = dateLine({ kind: 'repetitie', day: '2026-12-24', part: 'avond', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' }, '2026-12-20', 'nl-NL');
+  assert.equal(line, 'Repetitie do 24 dec · 19:30 · Oefenhok Noord · Kun je?');
+  assert.ok(!/\d{4}-\d{2}-\d{2}/.test(line), 'never an ISO date');
+});
+
+test('a confirmed date asks Kom je?, a past one asks nothing, a called-off one says so', () => {
+  useLanguage('nl', null);
+  const e = { kind: 'optreden', day: '2027-01-16', part: 'avond', start: '20:30', place: 'De Kroeg', state: 'bevestigd' };
+  assert.match(dateLine(e, '2027-01-01', 'nl-NL'), /^Optreden za 16 jan · 20:30 · De Kroeg · Kom je\?$/);
+  assert.equal(dateLine(e, '2027-01-17', 'nl-NL'), 'Optreden za 16 jan · 20:30 · De Kroeg');
+  assert.match(dateLine({ ...e, state: 'geschrapt' }, '2027-01-01', 'nl-NL'), /gaat niet door$/);
+  assert.match(dateLine({ ...e, start: undefined }, '2027-01-01', 'nl-NL'), /· avond ·/);
+});
+
+test('the line follows the sharer\'s language with the day and time in its locale', () => {
+  for (const l of ['en', 'de', 'fr'] as const) {
+    const c = cat(l);
+    useLanguage(l, c);
+    const line = dateLine({ kind: 'repetitie', day: '2026-12-24', part: 'avond', start: '19:30', place: 'Oefenhok Noord', state: 'optie' }, '2026-12-20', LOC[l]);
+    assert.ok(line.startsWith(c['agenda.rehearsal'] + ' '), line);
+    assert.ok(line.includes(shortDay('2026-12-24', LOC[l])) && line.includes(clockTime('19:30', LOC[l])), line);
+    assert.ok(line.endsWith(c['delen.canYou']), line);
+  }
+  useLanguage('nl', null);
+});
+
+test('a set, a werklijst and a take: titles, days and counts, never song text', () => {
+  useLanguage('nl', null);
+  assert.equal(setLine({ name: 'Winterset', date: '2027-01-16', place: 'De Kroeg', songs: 12, minutes: 48 }, 'nl-NL'), 'Setlijst Winterset · za 16 jan · De Kroeg · 12 liedjes, 48 min');
+  assert.equal(setLine({ name: 'Oefenset', songs: 1 }, 'nl-NL'), 'Setlijst Oefenset · 1 liedje');
+  assert.equal(listLine({ name: 'Lars', songs: 8, day: '2027-01-16', place: 'De Kroeg' }, 'nl-NL'), 'Werklijst voor Lars · 8 liedjes · voor za 16 jan, De Kroeg');
+  assert.equal(listLine({ songs: 3 }, 'nl-NL'), 'Werklijst · 3 liedjes');
+  assert.equal(takeLine({ title: 'Kadelicht', day: '2027-01-14' }, 'nl-NL'), 'Take Kadelicht · do 14 jan · Luister even');
+  assert.equal(shareText('Werklijst · 3 liedjes', 'https://akkoord.voorbeeld/b/band/oefenen'), 'Werklijst · 3 liedjes → https://akkoord.voorbeeld/b/band/oefenen');
+});

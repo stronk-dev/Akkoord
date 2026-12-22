@@ -404,7 +404,7 @@ func TestAlertKinds(t *testing.T) {
 	}{
 		{store.BandNotice{Notice: store.Notice{ID: 8, Kind: "crew"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 9, Kind: "reminder", Conv: 3, ConvTitle: "Secret"}}, "reminders", "Wil je nog stemmen op het voorstel?"},
-		{store.BandNotice{Notice: store.Notice{ID: 10, Kind: "reminder", Day: "2026-03-12", What: "avond", Event: 12}}, "reminders", "Wil je je beschikbaarheid voor 12 maart (avond) invullen?"},
+		{store.BandNotice{Notice: store.Notice{ID: 10, Kind: "reminder", Day: "2026-03-12", What: "avond", Event: 12}}, "datum", "Wil je je beschikbaarheid voor 12 maart (avond) invullen?"},
 		{store.BandNotice{Notice: store.Notice{ID: 1, Kind: "takes", By: "Anna"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: 2, Kind: "share"}}, "", ""},
 		{store.BandNotice{Notice: store.Notice{ID: -3, Kind: "scene-digest", Count: 4}}, "", ""},
@@ -443,14 +443,14 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 	sender, recipient := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
 	acct := st.MemberAccount(ctx, meID(recipient))
 	setNoticeLanguage(t, recipient, "en")
-	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
+	want(t, fp.subscribe(recipient, "/pim", "datum"), 200)
 	send := func(offset int) (store.Event, Alert) {
 		t.Helper()
 		day := dayAhead(offset)
 		e := mkEvent(t, sender, day, "avond", "repetitie")
 		want(t, sender.do("POST", "/api/reminders", store.Reminder{Event: e.ID, Part: e.Part, Day: e.Day}, nil), 200)
 		a := fp.waitFor(t, "/pim", offset)[offset-1]
-		if a.Kind != "reminders" || !strings.Contains(a.Body, "(evening)") || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
+		if a.Kind != "datum" || !strings.Contains(a.Body, "(evening)") || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
 			t.Fatal(a)
 		}
 		return e, a
@@ -469,7 +469,7 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 	if p.reminderCurrent(subs[0], &a) {
 		t.Fatal("retry after disabling reminders")
 	}
-	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
+	want(t, fp.subscribe(recipient, "/pim", "datum"), 200)
 	st.DropPushEndpoint(ctx, subs[0].Endpoint)
 	if p.reminderCurrent(subs[0], &a) {
 		t.Fatal("retry on a removed device")

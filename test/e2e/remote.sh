@@ -118,6 +118,35 @@ claim_slot() {
   exit 75
 }
 claim_src="$(declare -f claim_slot); claim_slot \"\$@\""
+# The audit crawler's settings (audit-crawl.mjs) travel to the job as one
+# base64 token of NAME=value lines, "-" when there are none. Only the names
+# below pass; an unset or empty one is left out, so the crawler's default
+# holds. The job exports each line without evaluating it.
+AUDIT_VARS='AUDIT_ROWS AUDIT_ROLES AUDIT_SURFACES AUDIT_SHARD AUDIT_LIMIT AUDIT_ACTIONS AUDIT_DISCOVER AUDIT_CONC AUDIT_DEADLINE AUDIT_SHOTS AUDIT_DESTRUCTIVE'
+audit_env() {
+  local name val out=''
+  for name in $AUDIT_VARS; do
+    val=${!name-}
+    [[ -n "$val" ]] || continue
+    [[ "$val" != *[[:cntrl:]]* ]] || { echo "$name holds a control character" >&2; return 2; }
+    out+="$name=$val"$'\n'
+  done
+  if [[ -z "$out" ]]; then echo -; else printf '%s' "$out" | base64 | tr -d '\n'; echo; fi
+}
+load_audit_env() {
+  [[ "$1" == - ]] && return 0
+  [[ "$1" =~ ^[A-Za-z0-9+/=]+$ ]] || { echo 'Invalid audit settings' >&2; return 2; }
+  local line
+  while IFS= read -r line; do
+    [[ " $AUDIT_VARS " == *" ${line%%=*} "* ]] || { echo "Not an audit setting: ${line%%=*}" >&2; return 2; }
+    export "$line"
+  done < <(printf '%s' "$1" | base64 -d)
+}
+# Both halves, for test/e2e/remote_test.go.
+if [[ ${1-} == --audit-env ]]; then
+  if [[ -n "${2-}" ]]; then load_audit_env "$2" && env | grep '^AUDIT_' | sort; else audit_env; fi
+  exit
+fi
 # The claim as the host runs it, for test/e2e/remote_test.go.
 if [[ ${1-} == --claim ]]; then
   exec bash -c "$claim_src" bash "${@:2}"
@@ -127,7 +156,7 @@ if [[ ${1-} == --job ]]; then
   # A failed reach run still returns its evidence. Keep errexit active
   # inside the job, including setup and network isolation.
   set +e
-  (set -e; run_job "$2" "$3" "$4" "$5" "${6-}") >&2
+  (set -e; load_audit_env "$6"; run_job "$2" "$3" "$4" "$5" "${7-}") >&2
   rc=$?
   set -e
   if ((rc)); then
@@ -186,6 +215,7 @@ if [[ "$mode" == gallery ]]; then
   shots=1
 fi
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
+audit=$(audit_env) || exit 2
 commit=$(git rev-parse --verify HEAD)
 # There is no .git in the archive. Send only validated journey IDs.
 if [[ "$only" == reach:changed ]]; then
@@ -220,7 +250,7 @@ unit=(--quiet --collect --wait --pipe
   -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private'
   -p "${limits[0]}" -p "${limits[1]}" -p "${limits[2]}" -p MemorySwapMax=0 -p Nice=12
   -p RuntimeMaxSec=5400 -p KillMode=control-group
-  /bin/bash -ec "umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $checks")
+  /bin/bash -ec "umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $audit $checks")
 # The claim script travels base64-encoded so any login shell passes it intact.
 claim64=$(printf '%s' "$claim_src" | base64 | tr -d '\n')
 remote() {

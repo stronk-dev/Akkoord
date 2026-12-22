@@ -71,12 +71,15 @@ func (s *Status) Has(kind string) bool {
 }
 
 type Device struct {
-	ID     string    `json:"id"`
-	Busy   int       `json:"busy"` // Live utilisation, percent.
-	Encode int       `json:"encode"`
-	Decode int       `json:"decode"`
-	Free   int       `json:"free"` // Free GPU memory, MiB.
-	Reason string    `json:"reason"`
+	ID     string `json:"id"`
+	Busy   int    `json:"busy"` // Live utilisation, percent.
+	Encode int    `json:"encode"`
+	Decode int    `json:"decode"`
+	Free   int    `json:"free"` // Free GPU memory, MiB.
+	Reason string `json:"reason"`
+	// Every veto that applies (unknown, video, memory, busy); Reason names
+	// the first, or a softer state. Older machines send none.
+	Vetoes []string  `json:"vetoes,omitempty"`
 	Week   [168]int8 `json:"week"` // Percent of observations blocked. -1 = unknown.
 }
 
@@ -110,6 +113,16 @@ func (s Status) Valid() bool {
 		case "", "measuring", "unknown", "video", "memory", "busy", "rising", "short", "disabled":
 		default:
 			return false
+		}
+		if len(d.Vetoes) > 4 {
+			return false
+		}
+		for _, v := range d.Vetoes {
+			switch v {
+			case "unknown", "video", "memory", "busy":
+			default:
+				return false
+			}
 		}
 		if d.Busy < 0 || d.Busy > 100 || d.Encode < 0 || d.Encode > 100 || d.Decode < 0 || d.Decode > 100 || d.Free < 0 || d.Free > 1<<20 {
 			return false

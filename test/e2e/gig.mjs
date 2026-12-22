@@ -314,13 +314,17 @@ try {
   if (SHOTS) { await A.ev(`document.getElementById('bPlot').scrollIntoView()`); await A.shot(SHOTS + '/gig-plot-top.png') }
   await A.click('[data-p=link]');
   const url = await A.until(`return document.getElementById('ppUrl')?.value`);
-  check(/\/podiumplan\/[A-Za-z0-9_-]+$/.test(url || ''), 'a read-only link for the sound engineer', url);
+  check(/\/optreden\/[A-Za-z0-9_-]+$/.test(url || ''), 'a read-only link for the sound engineer: the one gig link', url);
   if (SHOTS) await A.shot(SHOTS + '/gig-plot.png');
   const O = await newPage(BASE); // a fresh browser context: signed out
   await O.send('Page.navigate', { url }); await sleep(800);
   const view = await O.ev(`return document.body.innerText`);
   check(/Podiumplan · Gigband/.test(view) && /Anna/.test(view) && /Monitor/.test(view) && /Beta 52/.test(view), 'signed out: the plot and the input list', view);
   check(!/Wij lopen|al jaren hier|la la|06-12345678|Joost/.test(view) && !(await O.ev(`return !!document.querySelector('script')`)), 'no lyrics, no contacts, no script');
+  // A link saved before the merge (/podiumplan/{token}) lands on the same page.
+  const old = url.replace('/optreden/', '/podiumplan/');
+  await O.send('Page.navigate', { url: old }); await sleep(800);
+  check(await O.ev(`return location.pathname.startsWith('/optreden/')`) && /Podiumplan · Gigband/.test(await O.ev(`return document.body.innerText`)), 'an old /podiumplan link redirects to the gig link', old);
   await A.ev(`document.querySelector('[data-p=revoke]').click()`); await sleep(100);
   await A.ev(`document.querySelector('[data-p=revoke]').click()`);
   check(await A.until(`const p=await (await fetch('/api/stageplot')).json();return p.links.length===0`), 'Intrekken removes the link');

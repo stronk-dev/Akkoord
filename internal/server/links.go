@@ -197,3 +197,36 @@ func (a *attempts) every(next http.HandlerFunc) http.HandlerFunc {
 		}
 	})
 }
+
+// personalJoins lists who a personal invite let in while the lids may still
+// refuse them (DESIGN §6.1, Band → Leden → Wacht op jullie).
+//
+//	GET  /api/personal-joins
+//	POST /api/personal-joins/{id}/refuse   Toch weigeren (within 24 hours)
+func (s *server) personalJoins(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.PersonalJoins(r.Context(), member(r))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) refusePersonal(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := s.st.RefusePersonal(r.Context(), member(r), id)
+	if errors.Is(err, store.ErrRefuseClosed) || errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "refusing is no longer possible", "closed": true})
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.hub.disconnect(id)
+	s.sweepPleinen(clientID(r))
+	w.WriteHeader(http.StatusNoContent)
+}
