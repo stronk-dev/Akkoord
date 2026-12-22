@@ -167,6 +167,11 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("messages", `SELECT m.id, m.created_at, m.edited_at, m.body, coalesce(c.title, '') AS conversation, c.scope, coalesce(w.name, '') AS band
 		FROM messages m JOIN conversations c ON c.id = m.conversation_id LEFT JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.author_account = ? AND m.deleted = 0 ORDER BY m.created_at`, acct)
+	// The kladblok of my evenings (pad.go): every line I typed, my own
+	// (Alleen ik) and those for the band.
+	q("kladblok", `SELECT coalesce(w.name, '') AS band, coalesce(e.day, p.day) AS day, coalesce(e.part, p.part) AS part, p.event_id, p.scope, p.body, p.taken_at, p.created_at, p.edited_at
+		FROM pad_lines p LEFT JOIN events e ON e.id = p.event_id LEFT JOIN workspaces w ON w.id = p.workspace_id
+		WHERE p.author_account = ? OR p.author_id IN `+mine+` ORDER BY p.taken_at, p.id`, acct, acct)
 	// 1-on-1s across bands (gesprekken.go): each conversation is the
 	// person's own, so it comes whole: with whom, and every message in it.
 	q("gesprekken", `SELECT d.conversation_id AS gesprek, CASE WHEN d.a_account = ?1 THEN d.b_label ELSE d.a_label END AS met, d.created_at AS begonnen,
@@ -395,6 +400,10 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 		(SELECT json_group_array(json_object('title', ps.title, 'artist', ps.artist, 'key', ps.key, 'song', ps.song_id,
          'performance',json_object('note',ps.play_note,'segue',ps.segue))) FROM (SELECT * FROM played_songs WHERE played_id = p.id ORDER BY pos) ps) AS songs_json
 		FROM played p WHERE p.workspace_id = ? ORDER BY p.day`)
+	// The band's kladblok lines (pad.go); a line for Alleen ik is its author's, never the band's.
+	q("kladblok", `SELECT coalesce(e.day, p.day) AS day, coalesce(e.part, p.part) AS part, p.event_id, coalesce(m.display_name, p.author_label) AS author, p.body, p.taken_at, p.created_at, p.edited_at
+		FROM pad_lines p LEFT JOIN events e ON e.id = p.event_id LEFT JOIN members m ON m.id = p.author_id
+		WHERE p.workspace_id = ? AND p.scope = 'band' ORDER BY p.taken_at, p.id`)
 	q("recordings", `SELECT r.id, r.name, r.day, r.part, r.event_id, coalesce(m.display_name, '') AS uploaded_by, r.ext, r.mime, r.size, r.duration, r.state,
 		r.chapters_json, r.skips_json, r.source_id AS take_of, r.source_chapter AS take_chapter, r.for_aanhang, r.created_at
 		FROM recordings r LEFT JOIN members m ON m.id = r.uploaded_by
@@ -638,6 +647,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
+			// The kladblok (pad.go): lines for Alleen ik go; band lines stay with the name.
+			`DELETE FROM pad_lines WHERE scope = 'me' AND author_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
 			// The personal agenda feed (agendafeed.go): its link stops.
 			`DELETE FROM account_feeds WHERE account_id = ?`,
