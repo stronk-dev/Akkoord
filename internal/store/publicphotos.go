@@ -14,7 +14,7 @@ import (
 )
 
 // Photos of the night on the public band page (DESIGN §6.6 "Photos of the
-// night", docs/SESSION_PHOTOS.md §3; migration 0201). A lid puts up to
+// night", docs/SESSION_PHOTOS.md §3; migration 0218). A lid puts up to
 // PublicPhotosMax shared, clean photos of a night on the page after one tick;
 // every lid, invaller and the uploader takes one down at once (a lock only
 // they lift); a person without an account can only ask: a consent link before

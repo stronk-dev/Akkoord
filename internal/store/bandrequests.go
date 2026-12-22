@@ -69,7 +69,7 @@ type BandRequest struct {
 	Age16   bool   `json:"age16"` // "Ik ben 16 of ouder" (required)
 	Client  string `json:"-"`
 	// "Ik wil meespelen" on a public night page: the night, the instrument
-	// chosen for it and whether its house rules were ticked (migration 0202).
+	// chosen for it and whether its house rules were ticked (migration 0219).
 	Night           int64  `json:"-"`
 	NightInstrument string `json:"-"`
 	NightRules      bool   `json:"-"`
