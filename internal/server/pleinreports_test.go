@@ -193,6 +193,13 @@ func TestPleinModeratorSeesOnlyOwnReports(t *testing.T) {
 	if n := openCount(); n != 2 {
 		t.Fatalf("Beheer counts %d, want 2 (Sanne's own and the under-16 one)", n)
 	}
+	// Hidden, it no longer waits for her: no count, no bell; beheer still has it.
+	if b := bell(sanne); b[gear.ID] {
+		t.Fatal("an under-16 report she already hid keeps her bell")
+	}
+	if n := st.OpenPleinReports(ctx, gear.ID, forumAcct(t, st, sanne)); n != 0 {
+		t.Fatalf("Gear's count for Sanne = %d, want 0", n)
+	}
 
 	// The Café: the admin chooses its moderators, zero to five; they moderate it, they do not manage it.
 	var cafe struct {
@@ -235,4 +242,14 @@ func TestPleinModeratorSeesOnlyOwnReports(t *testing.T) {
 	if code := ivo.do("GET", "/api/pleinen/"+itoa(cafe.ID)+"/reports", nil, nil); code != 403 {
 		t.Fatalf("a former Café moderator reads reports = %d, want 403", code)
 	}
+}
+
+// forumAcct: the account behind client c.
+func forumAcct(t *testing.T, st *store.Store, c *client) int64 {
+	t.Helper()
+	var a int64
+	if err := st.DB.QueryRow(`SELECT account_id FROM members WHERE id = ?`, memberID(t, c)).Scan(&a); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }

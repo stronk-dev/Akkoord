@@ -81,10 +81,16 @@ func (s *Store) PleinReports(ctx context.Context, id, acct int64) ([]PleinReport
 	return out, rows.Err()
 }
 
-// OpenPleinReports: how many open reports of plein id moderator acct may answer.
+// pleinWaitingSQL: open report r still waits for a moderator: not one
+// that beheer decides whose message is hidden already (the moderator has
+// done what they can). Used for the count, the bell and its expiry.
+const pleinWaitingSQL = `(r.state = 'open' AND NOT (r.category IN ('onwettig', 'jonger16')
+	AND EXISTS(SELECT 1 FROM messages m WHERE m.id = r.target_id AND (m.hidden_at IS NOT NULL OR m.mod_hidden = 1))))`
+
+// OpenPleinReports: how many reports of plein id wait for moderator acct.
 func (s *Store) OpenPleinReports(ctx context.Context, id, acct int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM reports r WHERE r.plein_id = ? AND r.state = 'open' AND coalesce(r.target_account, 0) != ?`, id, acct).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM reports r WHERE r.plein_id = ? AND `+pleinWaitingSQL+` AND coalesce(r.target_account, 0) != ?`, id, acct).Scan(&n)
 	return n
 }
 
