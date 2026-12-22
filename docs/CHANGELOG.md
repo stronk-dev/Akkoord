@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Spotify link check: only a 200 links. `GET /api/oauth/spotify/callback` now redirects with `?spotify=plek|weigert|eigenaar|premium|scope|fout` for each refusal (Spotify's plain-text user-list refusal was linked before) and stores nothing; a user-list or bare refusal removes an earlier link and frees its seat. Member calls answer `403 {refused}` or `403 {owner}` for a bare 403 or the app owner's lapsed Premium instead of `502 {down}`, and a later user-list refusal removes the link. `-fake-spotify` gains `POST /fake-spotify/player?cmd=refuse&as=<kind>[&scope=drop]` for test instances.
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

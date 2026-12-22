@@ -32,6 +32,10 @@ type fakeSpotify struct {
 
 	// failure switches for tests
 	notRegistered bool // 403 on the Web API (account not on the app's user list)
+	// refuse answers every Web API call 403 with one of Spotify's bodies
+	// (fakeRefusals); "" = off. dropScope grants one scope less than asked.
+	refuse    string
+	dropScope bool
 	revoked       bool // refresh_token → invalid_grant
 	rotate        bool // every refresh hands out a new refresh token
 	expire        int  // the next n Web API calls answer 401
@@ -184,7 +188,11 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.notRegistered {
-		fakeJSON(w, 403, map[string]any{"error": map[string]any{"status": 403, "message": "Check settings on developer.spotify.com/dashboard, the user may not be registered."}})
+		f.refusal(w, "plain")
+		return
+	}
+	if f.refuse != "" {
+		f.refusal(w, f.refuse)
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
@@ -275,6 +283,32 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// fakeRefusals are the 403 bodies Spotify has been seen to send: the
+// user-list refusal as plain text (its documented form, and an older
+// wording) or as JSON, a bare 403, the app owner's lapsed Premium, a
+// member without Premium and a missing scope.
+var fakeRefusals = map[string]string{
+	"plain":   "Check settings on https://developer.spotify.com/dashboard, the user may not be registered.",
+	"legacy":  "User not registered in the Developer Dashboard",
+	"json":    `{"error":{"status":403,"message":"Check settings on developer.spotify.com/dashboard, the user may not be registered."}}`,
+	"bare":    "",
+	"empty":   `{"error":{"status":403,"message":"Forbidden"}}`,
+	"owner":   `{"error":{"status":403,"message":"Active premium subscription required for the owner of the app."}}`,
+	"premium": `{"error":{"status":403,"message":"Player command failed: Premium required","reason":"PREMIUM_REQUIRED"}}`,
+	"scope":   `{"error":{"status":403,"message":"Insufficient client scope"}}`,
+}
+
+func (f *fakeSpotify) refusal(w http.ResponseWriter, kind string) {
+	body := fakeRefusals[kind]
+	if strings.HasPrefix(body, "{") {
+		w.Header().Set("Content-Type", "application/json")
+	} else {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	}
+	w.WriteHeader(403)
+	w.Write([]byte(body))
+}
+
 // fakeSpotifyRemoved lists Web API calls Spotify removed in February 2026
 // that Akkoord once used or might reach for: the market list, multi-id
 // catalogue reads, other users' profiles and playlists, and the old
@@ -315,7 +349,15 @@ func (f *fakeSpotify) token(w http.ResponseWriter, r *http.Request) {
 			fakeJSON(w, 400, map[string]string{"error": "invalid_grant"})
 			return
 		}
-		issue(g.scope, f.next("AQ"))
+		scope := g.scope
+		if f.dropScope {
+			if i := strings.LastIndex(scope, " "); i > 0 {
+				scope = scope[:i]
+			} else {
+				scope = "user-read-private"
+			}
+		}
+		issue(scope, f.next("AQ"))
 	case "refresh_token":
 		old := r.PostForm.Get("refresh_token")
 		scope, ok := f.refreshes[old]
@@ -430,7 +472,12 @@ func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
 			p.pos, p.at = ms, time.Now()
 		case q.Get("cmd") == "reset":
 			*p = fakePlayer{}
-			f.noPremium = false
+			f.noPremium, f.refuse, f.dropScope = false, "", false
+		case q.Get("cmd") == "refuse": // e2e: every Web API call answers 403 with this body ("" = off)
+			if _, ok := fakeRefusals[q.Get("as")]; ok || q.Get("as") == "" {
+				f.refuse = q.Get("as")
+			}
+			f.dropScope = q.Get("scope") == "drop"
 		case q.Get("cmd") == "premium":
 			f.noPremium = q.Get("on") == "0"
 		case q.Get("cmd") == "profile": // e2e: new playlists come out listed; sticky: and stay so; all: list the existing ones
