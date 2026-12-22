@@ -314,6 +314,12 @@ What bands see in the app is not listed here.
 - Voor wie in the print dialogs (E33): `GET /api/members/{id}/print` gives a lid or invaller a bandmate's name, band instrument, usual parts, own key and capo per song and only the print keys of their settings (`store.PrintSettingKeys`); `asPerson` (`core.ts`) renders Opmaak → Papier, Afdrukken and the set print as them, and `ink.ts` `layerFor` prints the band layer and that bandmate's own layer, never the printing person's. A set print's running order carries its gig's times (draaiboek: load-in, soundcheck, doors, each set and break, end, curfew); the cover and the sheet's labels speak the reader's interface language (`lang` in the print profile: the account's explicit choice, else `nl`; `inSpeech`/`speechOf` in `i18n.ts`/`language.ts`, `headInfo` words in `render.ts`), the music never translates; the gig is the event the set page was opened from, else a gig on the set's date linked to it. No migration. Tests: Go `TestPrintForBandmate`, e2e `printfor`.
 - Set print carries ink (E32): `printSet` tags each song's pages and `inkPrintSongs` (`ink.ts`) loads the ink of songs not yet loaded and draws it in the paper frame, honouring hidden layers. *Pen* (Aan/Uit) in Opmaak → Papier and the set print dialog is the device's Meeprinten choice (`akkoord.ink`). No migration, no API change. Tests: `pen`, `tabsheet`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
+- Migration 0201 adds `pad_lines`, the kladblok of an evening (DESIGN §10.17),
+  with `GET /api/pad/today`, `GET/POST /api/pad/night/{key}`,
+  `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
+  Private lines are in the member's own export only; the band export has band
+  lines. Live topic `pad`.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
