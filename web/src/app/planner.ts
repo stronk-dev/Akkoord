@@ -189,7 +189,7 @@ const CSS = `
 .pldecide .pldc{margin:0;font-size:14.5px}
 .pldecide .plmoves{gap:6px;flex-wrap:wrap}
 .pldecide .plmoves .pri{min-width:120px}
-@media (max-width:700px){.plchgs .plsince{display:none}.plrec span:nth-child(n+3){display:none}.pldecide .plmoves button{min-height:40px}}
+@media (max-width:700px){.plchgs .plsince{display:none}.plchg summary{padding:0}.plrec span:nth-child(n+3){display:none}.pldecide .plmoves button{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.plchg summary::before{transition:none}}
 .plfaces{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.plfaces .pname{flex-direction:column;gap:1px;font-size:11.5px;color:var(--mut);max-width:64px;text-align:center}
 .plfaces .plfn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:64px}

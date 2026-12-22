@@ -20,6 +20,8 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   account?: number; bands?: MyBand[]; band_start?: 'direct' | 'request' | 'waiting'; instrument?: string; tier?: Tier;
   /** The instruments on my own Muzikantkaart (shown or not): the answer of someone in no band (P0-30). */
   card_instruments?: string[];
+  /** No live video on this server (no Frameworks tenant): skip every live request. */
+  live_off?: boolean;
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */

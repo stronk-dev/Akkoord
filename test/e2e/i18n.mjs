@@ -256,7 +256,7 @@ try {
     check(grips.every(g => g !== nl['copy.resizeList'] && g !== nl['copy.resizePane'] && g !== nl['uiOpnames.sleepOmDeBibliotheekBreder']), `${lang}: no grip keeps its Dutch label`, grips);
     await P.go('/avond');
     const form = await P.until(`const f=document.getElementById('avForm');return f&&[[...f.querySelectorAll('.avchecks label')].map(l=>l.textContent.trim()),[...f.querySelectorAll('#avKind option')].map(o=>o.textContent.trim())]`, 8000);
-    check(form && form[0].includes(c['uiAgenda.geluidPA']) && form[0].includes(c['uiAgenda.stroomVoorEenBand']) && form[1].includes(c['uiAgenda.kindBruiloft']) && !form[0].includes(nl['uiAgenda.geluidPA']),
+    check(form && form[0].includes(c['uiAgenda.geluidPA']) && form[0].includes(c['uiAgenda.stroomVoorEenBand']) && form[1].includes(c['avond.kindBruiloft']) && !form[0].includes(nl['uiAgenda.geluidPA']),
       `${lang}: Avond aanvragen lists what is there and the kinds of evening in ${lang}`, form);
     const avondLeft = await dutchLeft(P, lang);
     check(!avondLeft.length, `${lang}: nothing Dutch left on Avond aanvragen`, avondLeft);
@@ -645,8 +645,8 @@ async function measure(page, lang, name, selector) {
     composed.ntDefault = `${c['uiIk.apparaatAllesBehalve']} ${c['set.ntReminders']} ${c['uiBeheer.en']} ${c['set.ntFollow']}.`;
     composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
   }
-  if (name === 'today') {
-    // The test band has exactly one song, still in Arranging. The zero
+  if (name === 'band') {
+    // Muziek maken sits on Band → Overzicht (P0-24). The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.
     const practice = c['rail.oefenen'], learning = c['songs.stOefenen'];
     const count = c[lang === 'fr' ? 'firstday.song_one' : 'firstday.song_other'].replace('{n}', '0');
