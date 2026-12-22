@@ -46,7 +46,7 @@ type cameraView struct {
 	ForName, When                         string
 }
 
-func fill(s string, kv ...string) string {
+func camFill(s string, kv ...string) string {
 	for i := 0; i+1 < len(kv); i += 2 {
 		s = strings.ReplaceAll(s, "{"+kv[i]+"}", kv[i+1])
 	}
@@ -100,16 +100,16 @@ func (s *server) cameraPage(w http.ResponseWriter, r *http.Request, tok string) 
 			}
 		}
 	}
-	v.Title = fill(labels["title"], "band", v.Band)
-	v.Heading = fill(labels["heading"], "band", v.Band)
-	v.Hello = fill(labels["hello"], "name", v.Person, "maker", v.Maker)
-	v.ForName = fill(labels["forName"], "name", v.Person)
-	v.When = fill(labels["before"], "day", day)
+	v.Title = camFill(labels["title"], "band", v.Band)
+	v.Heading = camFill(labels["heading"], "band", v.Band)
+	v.Hello = camFill(labels["hello"], "name", v.Person, "maker", v.Maker)
+	v.ForName = camFill(labels["forName"], "name", v.Person)
+	v.When = camFill(labels["before"], "day", day)
 	place := v.Place
 	if place == "" {
 		place = v.Address
 	}
-	v.Preview = strings.Join(nonEmpty(day, place, fill(labels["forName"], "name", v.Person)), " · ")
+	v.Preview = strings.Join(nonEmpty(day, place, camFill(labels["forName"], "name", v.Person)), " · ")
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Robots-Tag", "noindex")
