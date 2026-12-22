@@ -73,11 +73,18 @@ async function loadBodies(ids: number[]) {
   await Promise.all(want.map(async id => { const r = await api<{ body: string }>('GET', `/api/songs/${id}`); if (r.ok) bodies.set(id, r.j.body) }));
   return want.length > 0;
 }
+// Answers can come back out of order (a song save and a note's promotion
+// each ask for the agenda again). Notes do not move the agenda's rev, so an
+// older answer applied last would bring back a note as it was: keep the
+// answer to the latest request that came back.
+let loadSeq = 0, loadedSeq = 0;
 async function loadAgenda(id: number) {
+  const seq = ++loadSeq;
   const r = await api<Agenda>('GET', `/api/agenda/${id}`);
   if (id!==requested) return -1;
   if (!r.ok) return r.status;
-  if(!base||base.rev<=r.j.rev){base = take(r.j); ag = shown()}
+  if (seq < loadedSeq) return 200;
+  if(!base||base.rev<=r.j.rev){base = take(r.j); ag = shown(); loadedSeq = seq}
   return 200;
 }
 const shown = (): Agenda | null => base && queue.reduce((a, op) => ({ ...a, ...(op(a) ?? a) }), base);
@@ -413,7 +420,7 @@ export async function promote(n: Note, section: string, version?: number): Promi
   if (s.ok) {
     if (!version) bodies.set(n.song, body);
     const p = await api<Note>('POST', `/api/comments/${n.id}/promoted`, { rev: s.j.rev });
-    if (p.ok) Object.assign(n, p.j);
+    if (p.ok) { Object.assign(n, p.j); const cur = ag?.notes.find(x => x.id === n.id); if (cur && cur !== n) Object.assign(cur, p.j) }
     toast(`${uiText('uiAgenda.in')}${songOf(n.song)?.title || n.song_title || uiText('uiLiedjes.hetLiedje')}${uiText('uiAgenda.gezetAlsNotitie')}`, 5000, 'nod');
     return true;
   }
@@ -549,7 +556,9 @@ function onClick(e: MouseEvent) {
     case 'doprom': if (note) {
       const sec = b.closest('.rprom')?.querySelector<HTMLSelectElement>('select')?.value ?? '';
       b.setAttribute('disabled', '');
-      promote(note, sec).then(() => { promoting = 0; draw() });
+      // Read the agenda again after the promotion: an answer to a request
+      // made while it was saved must not be the last word.
+      promote(note, sec).then(ok => { promoting = 0; draw(); if (ok) void refresh() });
     } break;
     case 'carry': carry(b); break;
     case 'takeback': void takeBack(b, +b.dataset.src!, b.dataset.id!); break;

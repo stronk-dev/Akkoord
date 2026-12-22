@@ -76,13 +76,14 @@ async function inspect(target,c) {
 }
 
 async function endOfStage(label, set=false) {
-  await p.ev(`const s=document.getElementById('stage');
-    if(s.classList.contains('scroll')) s.scrollTop=s.scrollHeight;
-    else document.querySelector('#stageDots:not([hidden]) button:last-of-type')?.click()`);
+  // After a resize the stage lays its pages out again, which can land after
+  // a first jump to the end (under load it did, and the jump was undone).
+  // Go to the end on every poll until the last page is the one shown.
   const result = await p.until(`const s=document.getElementById('stage');
     if (s.classList.contains('moving')) return;
+    if (s.classList.contains('scroll')) s.scrollTop=s.scrollHeight;
     const page=s.querySelector('.ak-page:last-child:not([hidden])');
-    if (!page) return;
+    if (!page) { document.querySelector('#stageDots:not([hidden]) button:last-of-type')?.click(); return }
     const line=page.querySelector('.ak-b:last-of-type > div:last-child')?.getBoundingClientRect();
     const box=id=>document.getElementById(id).getBoundingClientRect();
     const nav=box('stageNav'), x=box('stageX'), clock=box('stageClock'), next=box('stageNext');
@@ -94,7 +95,7 @@ async function endOfStage(label, set=false) {
       cues:clock.width>0 && next.width>0 && Math.max(clock.bottom,next.bottom)<=stage.top+1 &&
         (clock.right<=next.left+1 || clock.bottom<=next.top+1) && next.right<=innerWidth+1 &&
         document.getElementById('stageNext').textContent.includes('Een trap')
-    }`,2000);
+    }`);
   check(result?.clear && result?.tools, label+' final line above reachable controls', result);
   if (set) check(result?.cues, label+' clock and upcoming song stay out of the music',result);
   return result;
