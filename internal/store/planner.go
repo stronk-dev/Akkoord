@@ -1127,6 +1127,8 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE OR IGNORE ink_private SET member_id = ?2 WHERE member_id = ?1`,
 		`DELETE FROM ink_private WHERE member_id = ?1`,
 		`UPDATE margin_notes SET member_id = ?2 WHERE member_id = ?1`,
+		// What a former membership of ?1 handed over comes back to ?2 (E93).
+		`UPDATE own_notes_left SET member_id = ?2 WHERE member_id = ?1`,
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE messages SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
