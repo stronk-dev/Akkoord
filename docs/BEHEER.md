@@ -35,7 +35,7 @@ All commands in the last column follow `akkoord admin`. Run `akkoord admin help`
 
 ## Plans and exceptions
 
-A new band receives `basis`. Editing that plan changes the defaults for all current bands using it. To change one band, change its assigned plan or apply individual exceptions for Partijen, video, automatic alignment and live. **Alles volgens plan** clears the proposed exceptions. Save to apply. Server switches and the worker’s workspace scope still apply. The live setting reserves the choice for Frameworks and does not start a live service.
+A new band receives `basis`. Editing that plan changes the defaults for all current bands using it. To change one band, change its assigned plan or apply individual exceptions for Partijen, video, automatic alignment and live. **Alles volgens plan** clears the proposed exceptions. Save to apply. Server switches and the worker’s workspace scope still apply. The live exception lets that band go live through Frameworks once the server admin has connected a tenant in Video en live.
 
 Plan limits cover member count, total storage, media storage and individual file size. Total storage includes recordings, generated parts and media. Zero imposes no extra plan limit. For media quota and file size the smaller positive server or plan limit applies. The 80% filter includes members, storage and media. Compare the configured allowance with the actual worker and disk status on Server.
 
@@ -116,7 +116,7 @@ The effective setting is the plan with the band's overrides applied. Deployment 
 | `parts: "off"` | Reject new requests and prevent automatic work. Installed mixes remain playable under recording visibility rules. |
 | `video` | Controls video upload and processing. The upload is checked again after detecting the file format. HEIC photo processing is independent. |
 | `alignment` | Controls automatic performance suggestions. Manual cues and their history remain available. A disabled band keeps pending work until re-enabled. |
-| `live` | Records the operator's intent. The deployment ceiling stays off until a live provider exists. No stream or integration is started. |
+| `live` | Lets the band go live and stream through Frameworks (docs/LIVE.md) while the server admin has connected a Frameworks tenant in Video en live; the plan's live hours and gigabytes apply. Without a connected tenant the switch is hidden and nothing streams. A musician's own stream from the musician card follows the `basis` plan. Video en live lists the plans with live on and links each to its switch. |
 
 Migration 0075 preserves existing processing behaviour by enabling video and alignment and setting Partijen to `auto` for existing plans. It preserves all existing `all` and `takes` overrides. Plan and band capability revisions are stored with their base in `capability_revisions`. A downgrade fences affected worker leases inside the transaction. Existing queued work keeps its identity and retry budget while disabled. A durable wake lets the running server reconcile a CLI change using its current worker scope and generation.
 

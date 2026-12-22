@@ -17,6 +17,12 @@ func chatShow(t *testing.T, record bool) (*broadcastFixture, publisher) {
 	f.poll(p.ID, "live")
 	return f, p
 }
+// Lids of the band moderate (AGENTS rule 5); invallers watch and write like
+// any viewer, so tests of ordinary viewers use them.
+func invaller(f *broadcastFixture, c *client) *client {
+	f.exec("UPDATE members SET tier='invaller' WHERE account_id=?", account(c))
+	return c
+}
 func chatChange(t *testing.T, c *client, p publisher, action string, id int64, body string, status int) store.LiveChat {
 	t.Helper()
 	var v store.LiveChat
@@ -75,12 +81,13 @@ func TestLiveChatPrivacyAndReport(t *testing.T) {
 }
 func TestLiveChatModeration(t *testing.T) {
 	f, p := chatShow(t, false)
+	invaller(f, f.member)
 	id := chatSay(t, f.member, p, "Ik kan helpen")
 	chatChange(t, f.member, p, "assign", id, "", 403)
 	many := make([]int64, 4)
 	for i := range many {
 		name := "Robin " + itoa(int64(i))
-		c := joined(t, f.ts, f.st, f.ws, name)
+		c := invaller(f, joined(t, f.ts, f.st, f.ws, name))
 		many[i] = chatSay(t, c, p, name)
 	}
 	v := chatChange(t, f.host, p, "assign", id, "", 200)
@@ -118,6 +125,7 @@ func TestLiveChatModeration(t *testing.T) {
 }
 func TestLiveChatBlockAndExpiry(t *testing.T) {
 	f, p := chatShow(t, false)
+	invaller(f, f.member)
 	ctx := t.Context()
 	id := chatSay(t, f.member, p, "Bas")
 	chatChange(t, f.host, p, "block", id, "", 200)
@@ -237,4 +245,116 @@ func TestLiveChatPublicWatchAccess(t *testing.T) {
 	f.exec("UPDATE social_events SET public=1 WHERE event_id=?", f.event)
 	f.exec("UPDATE live_streams SET replay_until=1 WHERE id=?", p.ID)
 	want(t, f.guest.do("GET", path, nil, nil), 404)
+}
+
+// Moderators picked in the night's Live settings moderate from the first
+// second of the stream, beside the streamer and anyone appointed from a chat
+// line, within one shared cap of three; a pick lapses with its membership.
+func TestLiveChatModeratorsBeforeShow(t *testing.T) {
+	f := broadcastSetup(t)
+	f.enable()
+	roos := joined(t, f.ts, f.st, f.ws, "Roos")
+	f.exec("UPDATE members SET tier='aanhang' WHERE account_id=?", account(roos))
+	f.exec("INSERT INTO social_events(event_id,workspace_id,visibility,created_at,updated_at) VALUES(?,?,'aanhang',unixepoch(),unixepoch()) ON CONFLICT(event_id) DO UPDATE SET visibility='aanhang'", f.event, f.ws)
+	f.exec("UPDATE live_settings SET audience='aanhang',rev=rev+1 WHERE event_id=?", f.event)
+	mods := "/api/live/events/" + itoa(f.event) + "/moderators"
+	var opt struct {
+		Moderators []store.ModeratorCandidate `json:"moderators"`
+	}
+	want(t, f.host.do("GET", "/api/live/options?event="+itoa(f.event), nil, &opt), 200)
+	ids := map[string]int64{}
+	for _, c := range opt.Moderators {
+		ids[c.Name] = c.Member
+		if c.Name == "Roos" && (c.Role != "aanhang" || c.Sees != "aanhang") || c.Name == "Lars" && c.Sees != "band" {
+			t.Fatalf("candidate: %+v", c)
+		}
+	}
+	if ids["Roos"] == 0 || ids["Lars"] == 0 || ids["Piet"] != 0 {
+		t.Fatalf("candidates: %+v", opt.Moderators)
+	}
+	var piet int64
+	if err := f.st.DB.QueryRow("SELECT id FROM members WHERE account_id=?", account(f.visitor)).Scan(&piet); err != nil {
+		t.Fatal(err)
+	}
+	want(t, f.visitor.do("PUT", mods, map[string]any{"members": []int64{ids["Roos"]}}, nil), 404)
+	want(t, f.host.do("PUT", mods, map[string]any{"members": []int64{piet}}, nil), 404)
+	want(t, f.host.do("PUT", mods, map[string]any{"members": []int64{1, 2, 3, 4}}, nil), 409)
+	want(t, f.member.do("PUT", mods, map[string]any{"members": []int64{ids["Roos"]}}, nil), 200)
+
+	p := f.create(map[string]any{"event": f.event, "encoder": true, "audience": "aanhang"})
+	f.fake.Signal(true, 2)
+	f.poll(p.ID, "live")
+	// First second: nobody wrote yet and the room does not exist.
+	var v store.LiveChat
+	want(t, roos.do("GET", p.path()+"/chat", nil, &v), 200)
+	if !v.Moderate || v.Manager {
+		t.Fatalf("picked moderator lacks rights at the start: %+v", v)
+	}
+	chatChange(t, roos, p, "slow", 0, "", 200)
+	chatChange(t, roos, p, "normal", 0, "", 200)
+	chatChange(t, roos, p, "disable", 0, "", 403)
+	spam := invaller(f, joined(t, f.ts, f.st, f.ws, "Spam"))
+	id := chatSay(t, spam, p, "Koop nu")
+	chatChange(t, roos, p, "mute", id, "", 200)
+	chatChange(t, spam, p, "post", 0, "Nog eens", 403)
+	var host store.LiveChat
+	want(t, f.host.do("GET", p.path()+"/chat", nil, &host), 200)
+	if len(host.Ahead) != 1 || host.Ahead[0].Name != "Roos" {
+		t.Fatalf("host does not see the pick: %+v", host.Ahead)
+	}
+	// Changing picks during the show does not stop it and counts in the cap.
+	want(t, f.host.do("PUT", mods, map[string]any{"members": []int64{ids["Roos"], ids["Lars"]}}, nil), 200)
+	if b, err := f.st.LiveStream(t.Context(), p.ID); err != nil || b.State != "live" {
+		t.Fatalf("stream stopped: %+v %v", b, err)
+	}
+	// A moderator cannot silence another moderator, picked or appointed.
+	roosLine := chatSay(t, roos, p, "Ik let op")
+	chatChange(t, f.member, p, "slow", 0, "", 200)
+	chatChange(t, f.member, p, "mute", roosLine, "", 403)
+	chatChange(t, f.member, p, "normal", 0, "", 200)
+	a := invaller(f, joined(t, f.ts, f.st, f.ws, "Anna"))
+	b := invaller(f, joined(t, f.ts, f.st, f.ws, "Bas"))
+	chatChange(t, f.host, p, "assign", chatSay(t, a, p, "Anna hier"), "", 200)
+	chatChange(t, f.host, p, "assign", chatSay(t, b, p, "Bas hier"), "", 409)
+	// The pick lapses when the membership ends.
+	f.exec("UPDATE members SET removed_at=unixepoch() WHERE account_id=?", account(roos))
+	f.exec("UPDATE social_events SET visibility='hub' WHERE event_id=?", f.event)
+	want(t, f.host.do("GET", p.path()+"/chat", nil, &host), 200)
+	if len(host.Ahead) != 1 || host.Ahead[0].Name != "Lars" {
+		t.Fatalf("removed member still a pick: %+v", host.Ahead)
+	}
+}
+
+// At every stream of a band each lid of that band moderates the chat, on top
+// of the streamer, the organiser and the picked moderators, outside the cap
+// of three. Invallers and aanhang do not, and nobody can silence a lid.
+func TestLiveChatBandLidsModerate(t *testing.T) {
+	f, p := chatShow(t, false)
+	var v store.LiveChat
+	want(t, f.member.do("GET", p.path()+"/chat", nil, &v), 200)
+	if !v.Moderate || v.Manager {
+		t.Fatalf("a lid of the band does not moderate: %+v", v)
+	}
+	sub := invaller(f, joined(t, f.ts, f.st, f.ws, "Vera"))
+	line := chatSay(t, sub, p, "Invaller hier")
+	want(t, sub.do("GET", p.path()+"/chat", nil, &v), 200)
+	if v.Moderate {
+		t.Fatal("an invaller moderates")
+	}
+	chatChange(t, f.member, p, "slow", 0, "", 200)
+	chatChange(t, f.member, p, "normal", 0, "", 200)
+	chatChange(t, f.member, p, "remove", line, "", 200)
+	chatChange(t, f.member, p, "disable", 0, "", 403)
+	chatChange(t, f.member, p, "assign", chatSay(t, sub, p, "Nog een"), "", 403)
+	lars := chatSay(t, f.member, p, "Lars let op")
+	chatChange(t, f.host, p, "mute", lars, "", 403)
+	chatChange(t, f.host, p, "assign", lars, "", 403)
+	// Lids do not count towards the three.
+	for _, name := range []string{"Anna", "Bas", "Cees"} {
+		c := invaller(f, joined(t, f.ts, f.st, f.ws, name))
+		chatChange(t, f.host, p, "assign", chatSay(t, c, p, name+" hier"), "", 200)
+	}
+	// A lid who leaves the band loses the rights at once.
+	f.exec("UPDATE members SET removed_at=unixepoch() WHERE account_id=?", account(f.member))
+	want(t, f.member.do("GET", p.path()+"/chat", nil, nil), 404)
 }

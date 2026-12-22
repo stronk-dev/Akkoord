@@ -445,7 +445,7 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Vandaag → Wat heb ik gemist? → onderwerp',
-      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
+      prep:c.missedTopic, steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
       goal:{ in:'#inspB', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
     J('lid-missed-take', 'lid', 'weekly', 'phone', 'Open the new take at the exact place in its evening', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
@@ -1002,6 +1002,15 @@ export const JOURNEYS = c => {
       liveNow:true,act:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,
       home:'Scene → Voor jou → Nu live bij wie je volgt',prep:c.listenFollow?.(true),
       steps:[nav('scene')],goal:`#scLive a[href="/live/${c.liveId}"]` }),
+    // E29: before the show the band picks who looks after the live chat, so nobody on stage has to.
+    J('leider-live-mods', 'leider', 'monthly', 'phone', 'Before the gig, pick who looks after the live chat', {
+      liveNow:true,moment:'one-hand',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,
+      home:'Afspraak → Live instellen → Moderatoren',start:`/afspraak/${c.demo.gig}`,
+      steps:[tap('[data-bc=settings]')],goal:'.bc [data-mods] [data-mod-list] input' }),
+    // E29: Video en live names the plans with live on and leads to that plan's switch.
+    J('adm-live-plan', 'admin', 'once', 'desk', 'Let bands go live: find the plan switch from Video en live', {
+      liveNow:true,moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:5,home:'Beheer → Inrichten → Video en live → Live bij Basis',
+      steps:[tap('#admBtn'), ...admTab('inrichten'), tap('.admsubs [data-view=video]'), tap('#fwLivePlans [data-live-plan=basis]')],goal:'#admBasis.admfocus [name=live]' }),
     J('lid-premiere-video', 'lid', 'monthly', 'phone', 'Join a video première at the shared position', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
       home:'Video première notification → Meekijken', prep:c.premiereVideo,
@@ -1223,7 +1232,7 @@ export const JOURNEYS = c => {
     J('leider-release','leider','rare','desk','Release the take reviewed in Recordings',{
       ...releaseRoute,home:'Opnames → take → Uitbrengen',steps:[...songTakes(),takePage,tap('#rMain [data-release-take]'),confirmRelease]}),
     J('lid-release-live-take','lid','monthly','phone','Release an open performance take',{
-      ...releaseRoute,momentBudget:4,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
+      ...releaseRoute,momentBudget:2,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
     J('leider-release-concept','leider','rare','desk','Finish scheduling a shared draft',{
       ...releaseRoute,prep:c.draftRelease,home:'Scene → Iets uitbrengen → Verder met → Inplannen',steps:[...startRelease,tap('#releaseStart [data-resume]'),confirmRelease]}),
     J('leider-release-bewerken','leider','rare','desk','Correct the title from the release itself',{

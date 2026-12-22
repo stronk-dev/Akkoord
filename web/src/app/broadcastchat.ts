@@ -8,7 +8,7 @@ import {openReport} from './report.ts';
 interface Line {id:number; name:string; body:string; at:number; mine?:boolean; host?:boolean; moderator?:boolean; candidate?:boolean}
 interface Chat {
   enabled:boolean; slow:boolean; closed:boolean; public:boolean; manager:boolean; moderate:boolean;
-  blocked:boolean; muted:boolean; wait:number; messages:Line[]; moderators?:{id:number;name:string}[];
+  blocked:boolean; muted:boolean; wait:number; messages:Line[]; moderators?:{id:number;name:string}[]; ahead?:{id:number;name:string}[];
 }
 
 const style=`
@@ -138,10 +138,12 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     if(!c?.moderate||c.closed)return;
     const items:CtxItem[]=[{action:'slow',label:t('livechat.slow'),hint:t('livechat.slowNote'),on:c.slow,run:()=>void update(c.slow?'normal':'slow')}];
     if(c.manager){
-      const mods=c.moderators??[];
-      const people:CtxItem[]=mods.map(x=>({action:'unassign',label:x.name,hint:t('livechat.unassign'),run:()=>void update('unassign',x.id)}));
+      const mods=c.moderators??[],ahead=c.ahead??[],total=mods.length+ahead.length;
+      // Picked before the show: shown, changed in the night's Live settings.
+      const people:CtxItem[]=[...ahead.map(x=>({label:x.name,hint:t('livechat.ahead'),icon:'users'})),
+        ...mods.map(x=>({action:'unassign',label:x.name,hint:t('livechat.unassign'),run:()=>void update('unassign',x.id)}))];
       let candidates=0;
-      if(mods.length<3){
+      if(total<3){
         people.push({label:t('livechat.choose')});
         for(const x of c.messages){
           if(!x.candidate)continue;
@@ -150,7 +152,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
         }
         if(!candidates)people.push({label:t('livechat.ask'),icon:'chat'});
       }
-      items.push({action:'moderators',label:t('livechat.moderators'),badge:mods.length+'/3',icon:'users',sub:people},
+      items.push({action:'moderators',label:t('livechat.moderators'),badge:total+'/3',icon:'users',sub:people},
         {action:'switch',label:t(c.enabled?'livechat.disable':'livechat.enable'),run:()=>void update(c.enabled?'disable':'enable')});
     }
     menuFor=0;

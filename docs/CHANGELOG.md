@@ -40,6 +40,25 @@ What bands see in the app is not listed here.
   `POST /optreden/{token}/antwoord` (`answer=ja|nee`, a plain form) records
   the person's *Ik speel mee* / *Toch niet*; a confirmed outsider fills the
   part in the planner's `subs`.
+- Live chat: at every stream of a band each lid of that band moderates
+  (pace, remove, mute, block), on top of the streamer, the organiser and the
+  moderators, outside their cap of three; no moderator can mute or block a lid.
+  AGENTS.md rule 5 records this, the camera link for a helper and the
+  *kijklink* audience (built later).
+
+- Migration 0204 (provisional) adds `live_event_moderators`: up to three chat moderators
+  picked before the show in a night's Live settings, by membership. New route
+  `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart
+  from the settings, so a running stream keeps going; `GET /api/live/options?event=`
+  lists the candidates. Picks moderate from the stream's first second and share
+  the cap of three with appointments from a chat line. Beheer → Video en live
+  now names the plans with live on and links to each plan's Live switch;
+  the `-live` flag of `akkoord admin` no longer calls the setting reserved.
+
+- `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
+  current configuration when the machine has not received it yet, so a retry
+  right after choosing the machine starts the dataset instead of answering 503.
+
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and
