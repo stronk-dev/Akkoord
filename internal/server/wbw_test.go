@@ -153,7 +153,9 @@ func TestWieBetaaldeWat(t *testing.T) {
 	}
 	want(t, kees.do("PUT", "/api/wbw/expenses/"+itoa(drinks.ID), map[string]any{"description": "x", "amount": 100, "payer": L, "parts": parts(L, 2), "rev": drinks.Rev}, nil), 404)
 
-	// ---- across events: Kees pays € 45 at a Koperkapel rehearsal, exact ----
+	// ---- across events: Kees pays € 45 at a Koperkapel rehearsal, exact.
+	// Between Koperkapel's own people it counts in Koperkapel's running
+	// balance (Verrekenen), not between Sanne and Kees here. ----
 	var reh store.Event
 	want(t, kees.do("POST", "/api/planner/events", map[string]any{"day": today, "part": "middag", "kind": "repetitie", "place": "Hok"}, &reh), 201)
 	var ex store.WbwExpense
@@ -164,8 +166,14 @@ func TestWieBetaaldeWat(t *testing.T) {
 	}
 	want(t, lars.do("GET", "/api/wbw/events/"+itoa(reh.ID), nil, nil), 404) // another band's rehearsal
 	ov, sb := wbwBal(t, sanne)
-	if sb[K] != 1600-2500 || sb[L] != 800 || sb[J] != 800 || ov.Total != 1600-2500+1600 {
-		t.Fatalf("Sanne's balances = %v total %d", sb, ov.Total)
+	if sb[K] != 1600 || sb[L] != 800 || sb[J] != 800 || ov.Total != 1600-2500+1600 ||
+		len(ov.Bands) != 1 || ov.Bands[0].Name != "Koperkapel" || ov.Bands[0].Balance != -2500 {
+		t.Fatalf("Sanne's balances = %v total %d bands %+v", sb, ov.Total, ov.Bands)
+	}
+	for _, e := range ov.Expenses {
+		if (e.ID == ex.ID) != (e.InBand == "Koperkapel") {
+			t.Fatalf("in band: %+v", e)
+		}
 	}
 
 	// ---- edits: payer or creator only, on the current rev, logged ----
@@ -257,9 +265,9 @@ func TestWieBetaaldeWat(t *testing.T) {
 
 	// ---- removal: out of the balances, struck for the people in it ----
 	want(t, sanne.do("DELETE", "/api/wbw/expenses/"+itoa(x.ID), nil, nil), 200)
-	_, kb = wbwBal(t, kees)
-	if kb[S] != 2500 {
-		t.Fatalf("after removing the pizza Kees has only the rehearsal: %v", kb)
+	kov, kb := wbwBal(t, kees)
+	if _, ok := kb[S]; ok || len(kov.Bands) != 1 || kov.Bands[0].Balance != 2500 {
+		t.Fatalf("after removing the pizza Kees has only the rehearsal, in Koperkapel: %v %+v", kb, kov.Bands)
 	}
 	want(t, kees.do("GET", evURL, nil, fresh(&pg)), 200)
 	found := false
@@ -365,8 +373,9 @@ func TestWbwNoEvent(t *testing.T) {
 	if x.Event != 0 || x.Day != today || !strings.HasSuffix(x.EventLabel, "· De Wolven") || x.Mine != 1500 {
 		t.Fatalf("expense = %+v", x)
 	}
-	if _, bal := wbwBal(t, noor); bal[J] != -1500 {
-		t.Fatalf("noor's balance with jules = %v", bal)
+	// The band's own cost: in De Wolven's running balance, not between people.
+	if ov, bal := wbwBal(t, noor); len(bal) != 0 || len(ov.Bands) != 1 || ov.Bands[0].Balance != -1500 || ov.Total != -1500 {
+		t.Fatalf("noor's balance with jules = %v, bands %+v", bal, ov.Bands)
 	}
 	body["amount"], body["rev"] = 4000, x.Rev
 	want(t, jules.do("PUT", "/api/wbw/expenses/"+itoa(x.ID), body, &x), 200)

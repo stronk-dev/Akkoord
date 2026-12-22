@@ -2478,13 +2478,58 @@ day part in the planner, and a lid adjusts that.
   https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/inkomstenbelasting/wanneer_bent_u_ondernemer_voor_de_inkomstenbelasting/bron-van-inkomen
   ("Activiteiten in de hobby- of familiesfeer leiden niet tot een bron").
 
+**Verrekenen: one running balance per person per band** (band leader,
+22 Dec 2026; migration `0201_settlements`, `internal/store/settle.go`,
+`internal/pot/running.go`, `web/src/app/potsettle.ts`).
+- **The balance.** Per member (and the pot, key 0): the ledger's balance
+  above, plus the band's own Wie betaalde wat (§10.7: an expense whose payer
+  and every participant are band people, lid, invaller or a removed member,
+  never aanhang or wacht; a Betaling between two band people that counts),
+  plus the transfers marked Betaald. It runs on across gigs (gage with an
+  invaller's fixed fee, K49), costs (K44, room rent, shared costs) and
+  outings, and across years. It is derived on every read (`pot.Running`),
+  never stored. `GET /api/pot` sends it as `balances` (with the parts `wbw`
+  and `paid`) and the kas after transfers to and from the pot.
+- **The fewest transfers.** `pot.Fewest`: the minimum is n − g, where g is
+  the largest number of groups of people whose balances add up to zero.
+  Up to 14 people with a balance it finds those groups exactly (subset
+  search); beyond that the greedy `pot.Settle` (at most n − 1). Within a
+  group the largest debt pays the largest credit, ties by key, so the
+  suggestion is deterministic. Sent to a lid as `money.suggestion`.
+- **Sending or letting it run on.** A lid taps *Zo verrekenen*:
+  `POST /api/pot/verrekenen {transfers}` with the suggestion it saw; the
+  server recomputes and answers 409 with the current state when the
+  balances moved, so nothing stale is sent. It replaces earlier open
+  transfers. *Laat doorlopen* sends and stores nothing.
+- **Betaald.** A `settlements` row is `open` until its receiver marks it
+  (`POST /api/pot/settlements/{id}/paid`; for the pot any lid); the payer
+  and others get 404. Only a `betaald` row moves the balance. A lid
+  withdraws an open row (`DELETE`); a paid row stays. Bell notices (kind
+  wbw): `verrekenen` to both sides when sent, `betaald` to the payer; the
+  line carries the band and the amount, never a note.
+- **When nobody keeps it up.** The balance is derived, so it is never out
+  of date. An open transfer nobody marks stays "wacht tot … Betaald zet"
+  and the debt stays in the balance: an unconfirmed transfer is never shown
+  as paid. When the balances change after sending, the card says the open
+  transfers no longer bring everyone to zero and offers *Opnieuw
+  verrekenen* (`money.stale`).
+- **Privacy.** A lid sees every balance and transfer. An invaller sees only
+  her own balance and the transfers she pays or receives, with the other
+  side's name (she needs it to pay or to know who pays), no suggestion.
+  Aanhang get 403. No payment link, no payment processing, no bank details
+  (E53 adds an optional own account number, shown only to whoever owes).
+- **Member merge** moves the sides; a transfer between the two merged hats
+  nets out and is deleted.
+
 **Tests.**
 - Unit: `internal/pot` (equal, weighted, fixed, km, remainders, the gig
-  ledger).
-- `web/src/app/potmoney.test.ts`: euro parsing and formatting.
+  ledger; `TestRunningAddsTheBooks`, `TestFewest*`).
+- `web/src/app/potmoney.test.ts`: euro parsing and formatting;
+  `potsettle.test.ts`: the Verrekenen card in each state.
 - Go: `TestPotGigSplitAndExport`, `TestPotPrivacy`,
-  `TestSharedCostAcceptance`, `TestRoomRentAndBookings`.
-- e2e: `pot.mjs`.
+  `TestSharedCostAcceptance`, `TestRoomRentAndBookings`, `TestVerrekenen`,
+  `TestVerrekenenThePot`.
+- e2e: `pot.mjs` (Verrekenen with an invaller), `wbw.mjs` (the band stand).
 
 ### 10.6b What the band needs from a room (built Dec 2026)
 
@@ -2627,7 +2672,14 @@ never leave the server: the other side is always the member it was ticked
 as.
 
 **Balances.** Pairwise and running, across events: for each expense, every
-participant owes the payer their part. My balance with a person (the member
+participant owes the payer their part. Except the band's own money (E52,
+22 Dec 2026): an expense whose payer and participants are all band people of
+one band (lid, invaller or removed, not aanhang), and a Betaling between two
+of them, count in that band's running balance (§10.6, Verrekenen) and not
+here; the overview lists the viewer's stand per band (`bands`, non-zero, lid
+or invaller now) with a link to that band's Pot, the total includes them, and
+the red flag and its suggestions look only at the rest. Such an expense
+carries `in_band` in the list. My balance with a person (the member
 I saw) is the sum over expenses and Betalingen between my account and theirs;
 the overview lists only people with a non-zero balance and the total. No one
 is made to settle.

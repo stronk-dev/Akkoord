@@ -6,6 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Verrekenen in Band → Pot: one running balance per person per band (the
+  pot's ledger, the band's own Wie betaalde wat and transfers marked
+  Betaald), the fewest transfers, and Betaald by the receiver. Migration
+  `0201_settlements` (provisional number); routes `POST /api/pot/verrekenen`,
+  `POST /api/pot/settlements/{id}/paid`, `DELETE /api/pot/settlements/{id}`;
+  `GET /api/pot` adds `money` and the `wbw`/`paid` parts of each balance;
+  `GET /api/wbw` adds `bands` and leaves the band's own costs out of the
+  pairwise balances. No payment link, no payment processing.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

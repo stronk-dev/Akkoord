@@ -19,6 +19,7 @@ import { balanceBars, moneyByMonth, monthName } from './minibars.ts';
 import { nightKey } from './mediapure.ts';
 import { mixLayout, faderSvg, vuSvg } from './potmix.ts';
 import { installStaffCss, motion } from './staff.ts';
+import { settleHtml, SETTLE_CSS, type Money } from './potsettle.ts';
 
 interface Share { member: number; weight?: number; fee?: number; amount: number }
 interface Entry {
@@ -26,13 +27,13 @@ interface Entry {
   description: string; amount: number; holder: number; to: number; split: string; km?: number; rate?: number; seats?: number;
   shared_cost?: number; created_by: string; rev: number; shares: Share[]; covered_by?: number; net?: number; mine: number;
 }
-interface Bal { member: number; name: string; balance: number }
+interface Bal { member: number; name: string; balance: number; wbw?: number; paid?: number }
 export interface SharedBand { band: number; name: string; players: number; share?: number; amount: number; status: string; decided_by?: string; mine?: boolean }
 export interface SharedCost { id: number; origin: number; origin_name: string; event?: number; room?: number; room_name?: string; month?: string; day: string;
   description: string; amount: number; split: string; created_by: string; bands: SharedBand[] }
 interface Summary { year: string; income: number; costs: number; by_category: Record<string, number>; result: number; km: number; gigs: number; settled: number; per_member: Bal[] }
 interface Pot { invaller_fees?: {event:number;member:number;fee:number}[]; year: string; years: string[]; members?: { id: number; name: string }[]; names: Record<string, string>; entries: Entry[]; balances: Bal[];
-  kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean }
+  kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean; money?: Money }
 interface Ev { id: number; day: string; part: string; kind: string; place: string; state: string }
 interface Avail { member: number; day: string; part: string; answer: string }
 
@@ -53,6 +54,8 @@ let feeTarget = 0;
 let recall = true;
 /** The member whose lines Regels shows alone (a tap on their channel), 0 for everyone. */
 let who = 0;
+/** Verrekenen: the lid opened the suggestion (cleared when it is sent or left to run on). */
+let settling = false;
 
 const lid = () => may('beheer');
 const name = (id: number) => id === 0 ? uiText('uiBand.dePot') : pot?.names[String(id)] ?? (id < 0 ? uiText('uiLiedjes.iemandAnders') : 'oud lid');
@@ -69,6 +72,7 @@ export async function showPot(el: HTMLElement) {
   if (feeTarget && /^\d{4}$/.test(query.get('jaar') ?? '')) year = query.get('jaar')!;
   recall = true;
   who = 0;
+  settling = false;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
   await load();
 }
@@ -118,6 +122,7 @@ function draw() {
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>${uiText('uiBand.voorstellenVanGedeeldeKosten')}</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
     <section class="potcard" id="potBal"><h4>${p.limited ? uiText('uiBand.jouwSaldo') : uiText('uiBand.wieKrijgtWat')}</h4>${balHtml(p)}</section>
+    ${settleCard(p)}
     ${p.limited ? '' : monthsHtml(p)}
     <section class="potcard potwide" id="potRegels"><h4>${uiText('uiBand.regels')} ${year}</h4>${whoHtml(p)}${listHtml(p)}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
@@ -218,6 +223,14 @@ function balHtml(p: Pot) {
     <p class="small pmkey">${uiText('uiBand.bovenDe0KrijgtNog')}</p>`;
 }
 
+/** Verrekenen (potsettle.ts): the fewest transfers, sent ones waiting for Betaald, and earlier ones. */
+function settleCard(p: Pot) {
+  const m = p.money;
+  if (!m) return '';
+  const inner = settleHtml(m, { lid: lid(), me: app.me?.id ?? -1, name, showing: settling, fmtDate: ms => fmtDay(new Date(ms).toISOString().slice(0, 10)) });
+  return inner ? `<section class="potcard" id="potSettle"><h4>${uiText('settle.title')}</h4>${inner}</section>` : '';
+}
+
 /** An entry is someone's when they received or paid it, settled it, or carry a share of it. */
 const touches = (e: Entry, m: number) => e.holder === m || e.to === m && e.kind === 'verrekend' || e.shares.some(s => s.member === m && s.amount !== 0);
 
@@ -238,7 +251,9 @@ function whoHtml(p: Pot) {
   const bal = p.balances.find(b => b.member === who)?.balance ?? 0;
   const settle = lid() && bal !== 0
     ? `<button class="sm" data-p="new" data-kind="verrekend" data-holder="${bal < 0 ? who : 0}" data-to="${bal < 0 ? 0 : who}" data-amount="${Math.abs(bal)}">${icon('check')} Verrekend met ${esc(name(who))}</button>` : '';
-  return `<div class="row potwho"><span class="potwhochip">${uiText('uiBand.alleen')} ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="${uiAttribute('uiBand.alleRegelsTonen')}">${icon('x')}</button></span>${settle}</div>`;
+  const part = p.balances.find(b => b.member === who)?.wbw ?? 0;
+  const wbw = part ? `<a class="small" href="/ik/wiebetaaldwat">${uiText('settle.wbwPart', { amount: euro(Math.abs(part)) })}</a>` : '';
+  return `<div class="row potwho"><span class="potwhochip">${uiText('uiBand.alleen')} ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="${uiAttribute('uiBand.alleRegelsTonen')}">${icon('x')}</button></span>${settle}${wbw}</div>`;
 }
 
 function entryHtml(e: Entry) {
@@ -583,12 +598,37 @@ function bind(el: HTMLElement) {
       case 'decline': arm(b, 'Echt afwijzen?', async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
       case 'scdel': arm(b, uiText('uiBand.echtIntrekken'), async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast(uiText('uiBand.intrekkenLukteNiet')) }); break;
       case 'print': window.print(); break;
+      case 'stgo': settling = true; draw(); host?.querySelector('#potSettle')?.scrollIntoView({ block: 'nearest' }); break;
+      case 'strun': settling = false; draw(); toast(uiText('settle.ranOn'), 4000); break;
+      case 'stsend': {
+        const transfers = pot?.money?.suggestion ?? [];
+        (b as HTMLButtonElement).disabled = true;
+        const r = await api('POST', '/api/pot/verrekenen', { transfers }, true);
+        (b as HTMLButtonElement).disabled = false;
+        if (r.status === 409) { toast(uiText('settle.changed'), 5000, 'shake'); settling = true; await load(); break }
+        if (!r.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); break }
+        settling = false;
+        toast(uiText('settle.sent'), 4000, 'nod');
+        await load();
+        break;
+      }
+      case 'stpaid': {
+        const id = b.closest<HTMLElement>('[data-st]')?.dataset.st;
+        (b as HTMLButtonElement).disabled = true;
+        const r = await api('POST', `/api/pot/settlements/${id}/paid`, undefined, true);
+        if (!r.ok) { (b as HTMLButtonElement).disabled = false; toast(uiText('firstsub.failed'), 5000, 'shake'); await load(); break }
+        toast(uiText('settle.paidDone'), 4000, 'nod');
+        await load();
+        break;
+      }
+      case 'stdel': arm(b, uiText('settle.sure'), async () => { const r = await api('DELETE', `/api/pot/settlements/${b.closest<HTMLElement>('[data-st]')?.dataset.st}`, undefined, true); if (r.ok) { toast(uiText('settle.withdrawn'), 3000); await load() } else toast(uiText('firstsub.failed'), 4000, 'shake') }); break;
     }
   });
 }
 
 onLive(e => {
-  if (e.type !== 'changed' || (e.topic !== 'pot' && e.topic !== 'rooms') || !host?.isConnected || host.hidden) return;
+  // The band's own Wie betaalde wat counts in the running balance too.
+  if (e.type !== 'changed' || (e.topic !== 'pot' && e.topic !== 'rooms' && e.topic !== 'wbw') || !host?.isConnected || host.hidden) return;
   if (form || accepting) {
     if(e.topic==='pot')host.querySelector('#potForm')?.dispatchEvent(new Event('ledgerchange'));
     return; // Refresh warnings without replacing the open form.
@@ -653,5 +693,6 @@ const CSS = `
 @keyframes pmbar{from{transform:scaleY(0)}to{transform:none}}
 @keyframes pmseg{from{fill:var(--line)}}
 @media (prefers-reduced-motion:reduce){[data-motion] .pmknob,[data-motion] .pmbar,[data-motion] .pmseg{animation:none}}
+${SETTLE_CSS}
 @media print{body *{visibility:hidden}#potSum,#potSum *{visibility:visible}#potSum{position:absolute;inset:0}#potSum .row{display:none}}
 `;

@@ -101,6 +101,9 @@ var tierRules = []tierRule{
 			// The pot (pot.go): an invaller only reads their own lines (store.PotView)
 			// and books room slots; money is a lid's call.
 			"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+			// Verrekenen: a lid sends the transfers and withdraws them; the receiver
+			// (an invaller too) marks their own Betaald (POST …/paid, open to both).
+			"POST /api/pot/verrekenen", "DELETE /api/pot/settlements/{id}",
 			"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
 			"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
 			"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",

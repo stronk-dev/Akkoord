@@ -768,6 +768,10 @@ internal/store/lineup.go        jam
 
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
 internal/pot/**                 pot
+internal/pot/running*.go        pot wbw
+internal/store/settle.go        pot wbw notify
+web/src/app/potsettle.ts        pot
+web/src/app/potsettle.test.ts   NONE
 internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
@@ -2048,3 +2052,4 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+internal/db/migrations/0201_settlements.sql pot wbw
