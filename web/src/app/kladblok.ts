@@ -528,7 +528,8 @@ export function initKladblok() {
 
 /** Before signing out: lines not yet sent stay only on this device. */
 export async function padBeforeSignOut(): Promise<boolean> {
-  await flush();
+  // A last try to send them, but a bad connection must not hold the button.
+  await Promise.race([flush(), new Promise(r => setTimeout(r, 3000))]);
   const n = padUnsent();
   if (!n) return true;
   const ok = await modal({ title: t('pad.unsentTitle'), icon: 'warn', note: esc(tn('pad.unsentNote', n)), ok: t('pad.signOutAnyway'), cancel: t('common.cancel') });
