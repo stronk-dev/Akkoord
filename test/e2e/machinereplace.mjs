@@ -95,7 +95,7 @@ try {
   const wav = readFileSync(join(tmp, 'a.wav')).toString('base64');
   rmSync(tmp, { recursive: true, force: true });
   const recId = await p.ev(`const b=Uint8Array.from(atob('${wav}'),c=>c.charCodeAt(0));const H={'Content-Type':'application/json','X-Akkoord':'1'};
-    const r=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:'Repetitie',day:'2026-12-11',size:b.length})})).json();
+    const r=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:'Repetitie',day:'2026-12-11',part:'avond',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
     await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:H});return r.id`);
   const photo = await p.ev(`const c=document.createElement('canvas');c.width=320;c.height=200;const g=c.getContext('2d');g.fillStyle='#36c';g.fillRect(0,0,320,200);
