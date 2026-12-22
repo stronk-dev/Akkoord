@@ -370,7 +370,7 @@ function storageWarning(o:Overview) {
 // Opnames on a machine with a store: one choice for the whole server.
 function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
   const other=holderOf(o,'class:recordings'), move=replaceOf(o);
-  if(move&&replaceOpen(o)&&move.to===m.id)return textRow(m,r,uiText('rail.opnames'),'',uiText('replace.incoming',{from:esc(move.from_name)}),{id:move.from,name:move.from_name,row:'class:recordings'});
+  if(move&&replaceOpen(o)&&move.to===m.id)return textRow(m,r,uiText('rail.opnames'),'',uiText('replace.incoming',{from:move.from_name}),{id:move.from,name:move.from_name,row:'class:recordings'});
   if(other&&other.id!==m.id){
     const row=textRow(m,r,uiText('rail.opnames'),'',`${other.name} ${uiText('uiBeheer.bewaartDeOpnamesAlEr')}`,{id:other.id,name:other.name,row:'class:recordings'});
     return move&&move.from===m.id&&move.state==='done'?row.replace(/<\/div>$/,`${replaceBlock(move)}</div>`):row;
