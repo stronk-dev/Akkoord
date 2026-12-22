@@ -1599,6 +1599,16 @@ export const JOURNEYS = c => {
       home: '/uitagenda/{id} → Ik wil meespelen → Erbij vragen with the night', act: true,
       start: `/uitagenda/${c.regularJam}`, steps: [tap('#play')], goal: '#vAanvraag.active:has(#aqNight[data-night]) #aqSend',
       trigger: { kind: 'a link shared in WhatsApp', path: `/uitagenda/${c.regularJam}`, steps: [tap('#play')] } }),
+    // P0-45 (leader 22 Dec 2026): a fan arrives from a link and finds what else is on here, from each public page.
+    J('fan-van-link', 'bezoeker', 'once', 'phone', 'From a band page shared in WhatsApp, see what else is on here (no account)', { moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
+      home: '/p/{slug} → Uitagenda (the public pages link to each other)', start: `/p/${c.slug}`, steps: [tap('#doorAgenda')], goal: `.ev a[href="/uitagenda/${c.regularJam}"]`,
+      trigger: { kind: 'a link shared in WhatsApp', path: `/p/${c.slug}`, steps: [tap('#doorAgenda')] } }),
+    J('fan-van-link-start', 'bezoeker', 'once', 'phone', 'On the home page as a fan: find the gigs without an account', { moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
+      home: '/ → Erbij komen → Je bent fan → Uitagenda', start: '/', steps: [tap('#lndFanAgenda')], goal: `.ev a[href="/uitagenda/${c.regularJam}"]`,
+      trigger: { kind: 'the server\'s address from a poster', path: '/', steps: [tap('#lndFanAgenda')] } }),
+    J('fan-van-link-scene', 'bezoeker', 'once', 'phone', 'A Scene link without an account: see what is on', { moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
+      home: '/scene signed out → the place\'s door → Uitagenda', start: '/scene', steps: [tap('#scDoorAgenda')], goal: `.ev a[href="/uitagenda/${c.regularJam}"]`,
+      trigger: { kind: 'a Scene link shared in WhatsApp', path: '/scene', steps: [tap('#scDoorAgenda')] } }),
 
     // ---------------- a musician without a band (Femke, oud-lid only) ----------------
     J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (no-band start page) → Bij een band komen', now: 'band chip → Bij een band komen', act: true,
