@@ -100,7 +100,11 @@ export const landing = () => !app.me && here() === '/' && !shareHash();
 /** Signed out on the Scene or one of its tabs: the place's public door (scenedoor.ts), no dialog.
  *  An event (/scene/{id}) keeps the dialog: the night page's "I have an account" signs in there. */
 export const sceneDoor = () => !app.me && /^\/scene(\/[a-z-]+)?\/?$/.test(here());
-export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash() && !sceneDoor();
+export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash() && !sceneDoor() && here() !== unknownPath;
+/** An address Akkoord has no page for (main.ts): its not-found page shows
+ *  signed out too, without the Inloggen dialog over it (UX §4an). */
+let unknownPath = '';
+export function unknownAddress(path: string | null) { unknownPath = path ?? '' }
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
 const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');

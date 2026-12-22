@@ -518,7 +518,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		_, pat := mux.Handler(rq)
 		s.reportForm = pat != "" && pat != "/"
 	}
-	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(mux)))), hub: s.streams, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(s.unknownPage(mux))))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache
@@ -563,6 +563,29 @@ func (s *server) page(b []byte) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-cache, no-transform")
 		w.Write(b)
 	}
+}
+
+// unknownPage answers a browser's GET for an address no route knows with the
+// app shell and status 404: the app then shows its own not-found page with a
+// way back (UX §4an "a typo in a shared address"). API paths keep their JSON
+// 404, and fetches that do not ask for HTML (scripts, images) stay plain.
+func (s *server) unknownPage(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+			!strings.HasPrefix(r.URL.Path, "/api/") &&
+			strings.Contains(r.Header.Get("Accept"), "text/html") {
+			if _, pat := mux.Handler(r); pat == "" {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-cache, no-transform")
+				w.WriteHeader(http.StatusNotFound)
+				if r.Method == http.MethodGet {
+					w.Write(s.app)
+				}
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {

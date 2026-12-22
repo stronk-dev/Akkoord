@@ -359,6 +359,27 @@ try {
   check(req && req.includes('De Nieuwe') && req.includes('Instagram @lotte') && req.includes('Ik speel bas'), 'admin: the request is in the queue with note and contact', req);
   check(await A.until(`const n=document.querySelector('#admBtn .nb');return n&&+n.textContent>=1&&document.getElementById('admBtn').getAttribute('aria-current')==='page'`, 70000), 'admin: the header button counts the waiting request and is marked on /beheer');
   if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/admin-header.png`);
+  // Hours later the sign-in is no longer fresh: on every other page the
+  // header still counts what waits, without asking for the full overview
+  // (which wants the password again) and without a 403 in between.
+  {
+    const acct = (await call(A, 'GET', '/api/me')).j.account;
+    sql(`UPDATE sessions SET auth_at = unixepoch() - 3600 WHERE account_id = ${acct}`);
+    const adminAsks = `return performance.getEntriesByType('resource').filter(e=>/\\/api\\/(b\\/[a-z0-9-]+\\/)?admin(\\/badge)?$/.test(new URL(e.name).pathname)).map(e=>new URL(e.name).pathname.replace(/^\\/api\\/b\\/[a-z0-9-]+/,'/api')+' '+e.responseStatus)`;
+    const seen = [];
+    for (const u of ['/vandaag', '/liedjes', '/ik']) {
+      await A.go(u);
+      check(await A.until(`const n=document.querySelector('#admBtn .nb');return n&&+n.textContent>=1`, 9000), `stale sign-in on ${u}: the header button still counts the waiting request`);
+      seen.push(...await A.ev(adminAsks));
+    }
+    check(seen.length >= 3 && seen.every(s => s === '/api/admin/badge 200'), 'stale sign-in: the header reads only the count, never a 403', seen);
+    check((await status(A, '/api/admin')) === 403, 'stale sign-in: the full overview still asks to confirm it is you');
+    sql(`UPDATE sessions SET auth_at = unixepoch() WHERE account_id = ${acct}`);
+    await A.go('/beheer');
+    await A.until(`return !!document.querySelector('#admReqs [data-req], .admattention')`);
+    await A.click('.admattention [href*="aanvragen"]');
+    await A.until(`return !!document.querySelector('#admReqs [data-approve]')`);
+  }
   await A.type('#pm-bands','Concept tijdens beoordeling');
   await A.ev(`document.querySelector('#admReqs [data-approve]').click()`);
   check(await A.until(`return !document.querySelector('#admReqs [data-approve]')`), 'admin: approved');
