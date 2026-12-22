@@ -17,6 +17,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/recovery"
+	"github.com/stronk-dev/akkoord/internal/restore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -34,6 +35,15 @@ const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder o
                                 each file is checked against its SHA-256 and the database with
                                 integrity_check. -key is backup.key or the recovery file saved from Beheer;
                                 -code is the recovery code printed on the recovery sheet
+  restore -dir DIR (-key PATH | -code CODE) -in-place -data PATH [-recordings DIR] [-media DIR] [-snapshot KEY]
+                                restore into this server's own place, with the server stopped: the
+                                database at -data, the key files next to it, recordings and media in
+                                their folders (the server's defaults unless given). The place must be
+                                empty or a first start's (no band, account or machine); those files are
+                                moved aside, never deleted. The backup is checked in a staging folder
+                                first. Then start the server; linked machines are re-pointed with the
+                                code from Beheer → Machines or "admin machine repoint-code".
+                                While a fresh server runs, its first start page /herstel does the same
   recovery -data PATH [-media DIR] [-o FILE]
                                 write a recovery file from the key files on this host (when the sheet
                                 is lost; Beheer shows a confirmed sheet never again)
@@ -68,7 +78,9 @@ func adminBackup(args []string) error {
 	snapshot := fs.String("snapshot", "", "restore: the snapshot key (default: the newest)")
 	keyPath := fs.String("key", "", "restore: backup.key or a recovery file (default: backup.key next to the database)")
 	code := fs.String("code", "", "restore -dir: the recovery code from the recovery sheet")
-	mediaDir := fs.String("media", "", "recovery: the media folder (default: media/ next to the database)")
+	mediaDir := fs.String("media", "", "recovery, restore -in-place: the media folder (default: media/ next to the database)")
+	recDir := fs.String("recordings", "", "restore -in-place: the recordings folder (default: recordings/ next to the database)")
+	inPlace := fs.Bool("in-place", false, "restore -dir: into this server's own place (-data), with the server stopped")
 	out := fs.String("o", "", "recovery: the file to write (default: standard output)")
 	from := fs.String("from", "", "restore: a sealed backup file, without a running server")
 	dir := fs.String("dir", "", "list, restore: a backup folder")
@@ -92,8 +104,16 @@ func adminBackup(args []string) error {
 		case "list":
 			return listFolder(*dir)
 		case "restore":
-			if *keyPath == "" && *code == "" || *to == "" {
-				return errors.New("restore -dir needs -key or -code, and -to")
+			if *keyPath == "" && *code == "" || (*to == "") == !*inPlace {
+				return errors.New("restore -dir needs -key or -code, and -to DIR or -in-place")
+			}
+			if *inPlace {
+				given := false
+				fs.Visit(func(f *flag.Flag) { given = given || f.Name == "data" })
+				if !given {
+					return errors.New("restore -in-place needs -data, the path the server opens")
+				}
+				return restoreInPlace(ctx, *dir, *keyPath, *code, *snapshot, *dataPath, *recDir, *mediaDir)
 			}
 			return restoreFolder(ctx, *dir, *keyPath, *code, *snapshot, *to)
 		}
@@ -383,24 +403,77 @@ func listFolder(dir string) error {
 	return tw.Flush()
 }
 
+// folderKey reads the key from -code or -key (backup.key or a recovery
+// file, whose bundle comes along).
+func folderKey(keyPath, code string) (dbbackup.Key, *recovery.Bundle, error) {
+	var (
+		k   dbbackup.Key
+		b   *recovery.Bundle
+		err error
+	)
+	if code != "" {
+		k, err = recovery.ParseCode(code)
+	} else {
+		k, b, err = recovery.KeyFrom(keyPath)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("backup.key: %w", err)
+	}
+	return k, b, nil
+}
+
+// restoreInPlace restores a backup folder into the server's own place
+// (internal/restore) and says what is left to do.
+func restoreInPlace(ctx context.Context, folder, keyPath, code, snapshot, dataPath, recDir, mediaDir string) error {
+	k, bundle, err := folderKey(keyPath, code)
+	if err != nil {
+		return err
+	}
+	if folder, err = filepath.Abs(folder); err != nil {
+		return err
+	}
+	p, err := restore.NewPlace(dataPath, recDir, mediaDir)
+	if err != nil {
+		return err
+	}
+	if _, err := p.Check(ctx); err != nil {
+		return fmt.Errorf("%w\n  restore into an empty place, or use -to DIR for a copy", err)
+	}
+	fmt.Fprintln(os.Stderr, "restoring and checking in", p.Staging(), "…")
+	st, err := restore.Stage(ctx, p, restore.Source{Folder: folder, Key: k, Bundle: bundle, Snapshot: snapshot}, db.Latest(), nil)
+	if err != nil {
+		return err
+	}
+	aside, err := st.Install(ctx, time.Now())
+	if err != nil {
+		return err
+	}
+	m := st.Manifest
+	fmt.Printf("restored into place\n  database %s (%s, schema %d; this program: %d), integrity_check ok\n  taken    %s (Akkoord %s)\n  files    %d recordings and media files, %s, checksums ok\n  holds    %d bands, %d accounts, %d linked machines\n",
+		p.DB, mib(m.DBBytes), m.Schema, db.Latest(), time.Unix(m.Created, 0).Format("2006-01-02 15:04:05"), m.Version, st.Files, mib(st.Bytes), st.Bands, st.Accounts, st.Machines)
+	fmt.Printf("  recordings %s\n  media      %s\n", p.Recordings, p.Media)
+	if aside != "" {
+		fmt.Println("  the first start's files were moved to", aside)
+	}
+	fmt.Println("next: start the server with the same -data, -recordings and -media.")
+	if st.Machines > 0 {
+		fmt.Printf("then re-point the %d linked machines at this server's machine listener (-machines-listen):\n  Beheer → Machines shows the command, or: akkoord admin machine repoint-code -data %s\n", st.Machines, p.DB)
+	}
+	return nil
+}
+
 // restoreFolder restores a backup folder into dir and verifies it. The key
 // comes from backup.key, the recovery file or the code on the recovery
 // sheet; backup.key goes into dir too, so the restored server goes on
 // backing up to the same folder. With a recovery file its key files are
 // put in place where the snapshot did not already bring them.
 func restoreFolder(ctx context.Context, folder, keyPath, code, snapshot, dir string) error {
-	var (
-		k      dbbackup.Key
-		bundle *recovery.Bundle
-		err    error
-	)
-	if code != "" {
-		k, err = recovery.ParseCode(code)
-	} else {
-		k, bundle, err = recovery.KeyFrom(keyPath)
-	}
+	k, bundle, err := folderKey(keyPath, code)
 	if err != nil {
-		return fmt.Errorf("backup.key: %w", err)
+		return err
+	}
+	if folder, err = filepath.Abs(folder); err != nil {
+		return err
 	}
 	r, err := backupdir.Restore(ctx, folder, k, snapshot, dir, db.Latest())
 	if err != nil {

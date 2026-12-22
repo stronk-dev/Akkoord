@@ -226,7 +226,16 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	}
 	defer conn.Close()
 
-	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath))
+	// The first start page (/herstel) restores a backup into place: stop
+	// serving, close the database, move the copy in, start again.
+	restart := make(chan func() error, 1)
+	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath),
+		server.WithFirstStart(func(apply func() error) {
+			select {
+			case restart <- apply:
+			default:
+			}
+		}))
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           server.New(conn, opts...),
@@ -242,12 +251,21 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	} else {
 		close(closed)
 	}
+	listenAddr := addr
+	if listenAddr == "" {
+		listenAddr = ":http"
+	}
+	ln, err := listen(listenAddr)
+	if err != nil {
+		return err
+	}
 	errc := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", addr, "data", dataPath)
-		errc <- srv.ListenAndServe()
+		errc <- srv.Serve(ln)
 	}()
 
+	var apply func() error
 	select {
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
@@ -255,8 +273,16 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		}
 		return nil
 	case <-ctx.Done():
+	case apply = <-restart:
+		slog.Info("restoring into place: stopping the server")
 	}
 
+	// Restoring: keep the socket open through the restart, so a browser
+	// that reloads waits for the new run instead of seeing an error.
+	keep := -1
+	if apply != nil {
+		keep = keepListener(ln)
+	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -264,10 +290,28 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	}
 	select {
 	case <-closed:
-		return nil
 	case <-shutdownCtx.Done():
-		return shutdownCtx.Err()
+		if apply == nil {
+			return shutdownCtx.Err()
+		}
+		// Workers that did not stop in time: wait a little longer, the
+		// database must be closed before it is replaced.
+		select {
+		case <-closed:
+		case <-time.After(30 * time.Second):
+			return errors.New("restore into place: the server did not stop; nothing was moved, start it again")
+		}
 	}
+	if apply == nil {
+		return nil
+	}
+	conn.Close()
+	if err := apply(); err != nil {
+		slog.Error("restore into place failed; starting again with what is there", "err", err)
+	} else {
+		slog.Info("restored into place; starting again")
+	}
+	return reexec(keep)
 }
 
 // invite prints an invite link, creating the workspace if asked. This is how

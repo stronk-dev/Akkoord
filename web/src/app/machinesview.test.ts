@@ -85,3 +85,10 @@ test('worker failures keep machine names and installation flags while translatin
     }
   } finally { useLanguage('nl', null) }
 });
+
+test('summaryText: machines not yet pointed at a moved listener come first', () => {
+  const summary = {...base(), does:[{machine:'m1',name:'kluis',subjects:['backups']}]};
+  const repoint = {code:'AKP1-X', from:['127.0.0.1:1'], at:1, waiting:[{id:'m1',name:'kluis',seen:0}]};
+  assert.deepEqual(summaryText({summary, repoint}), {level:'warn', text:'Nog niet naar het nieuwe adres van deze server verwezen: kluis.'});
+  assert.equal(summaryText({summary, repoint:{...repoint, waiting:[]}}).level, 'ok');
+});

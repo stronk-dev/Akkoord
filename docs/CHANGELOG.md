@@ -82,6 +82,25 @@ What bands see in the app is not listed here.
   someone waiting (and for a lid of a read-only band), on their own account
   only; a former member's `GET /api/convs/counts` answers with their own
   Gesprekken instead of 403.
+- Restore into place: `akkoord admin backup restore -dir FOLDER (-key FILE |
+  -code CODE) -in-place -data PATH [-recordings DIR] [-media DIR]` restores a
+  backup folder into the server's own place (database, key files, recordings
+  and media in their folders), checked in a staging folder first; it refuses a
+  place with a band, account, machine or files, and moves a first start's
+  files into `replaced-<time>/`. A fresh server (no band, account or machine)
+  logs a one-time code and offers the restore-only first start page
+  `/herstel` (no band or admin creation); *Terugzetten* moves the copy in and
+  starts the program again in the same process. After the machine listener
+  moved, Beheer → Machines lists the machines that have not reached it yet
+  with one command, `akkoord machine repoint -state DIR -code AKP1-…` (new
+  listener addresses and the CA fingerprint, no secret; also in the join
+  file); `akkoord admin machine repoint-code` prints the code. New settings
+  `machines_listen_known`, `machines_moved` and `backups_restored_pause`: a
+  restored server makes no folder or machine backup until an admin taps *Dit
+  is nu de server* on the Back-up card (`POST /api/admin/backups/restored`).
+  `AKKOORD_MACHINE_CODE` with an AKP1 code re-points a linked machine at
+  start. The restart after `/herstel` hands its listening socket over
+  (`AKKOORD_LISTEN_FD`). No migration.
 - The recovery sheet: once a backup is set up, the Back-up card offers the
   key files outside the database (`backup.key`, `provider.key`, storage
   settings and keys, `media/.urlkey`) as one bundle, a printable A4 sheet

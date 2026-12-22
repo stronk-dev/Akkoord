@@ -327,6 +327,12 @@ type Restored struct {
 // and the database with dbbackup.Verify (latest: the newest schema this
 // program knows). backup.key itself is not in the folder.
 func Restore(ctx context.Context, path string, k dbbackup.Key, key, dir string, latest int) (Restored, error) {
+	return RestoreWith(ctx, path, k, key, dir, latest, nil)
+}
+
+// RestoreWith is Restore; progress, when set, hears each restored file
+// (done of total).
+func RestoreWith(ctx context.Context, path string, k dbbackup.Key, key, dir string, latest int, progress func(done, total int)) (Restored, error) {
 	var out Restored
 	if key == "" {
 		snaps, err := Snapshots(path)
@@ -367,6 +373,9 @@ func Restore(ctx context.Context, path string, k dbbackup.Key, key, dir string, 
 		}
 		out.Files++
 		out.Bytes += o.Bytes
+		if progress != nil {
+			progress(out.Files, len(m.Objects))
+		}
 	}
 	return out, nil
 }

@@ -213,17 +213,31 @@ The folder must already exist: Akkoord never makes it, and it writes a marker fi
 
 **Keep the recovery sheet off the server.** `backup.key` is not in the folder: without it nobody can open the backup, you neither. As soon as a backup is set up, the Back-up card offers the **recovery sheet**: *Herstelblad printen* prints one A4 page with `backup.key` as a recovery code, *Als bestand bewaren* saves a text file with every key file outside the database (`backup.key`, `provider.key`, the storage keys and the media link key). Keep either outside the server (in a drawer, a password manager), then type the sheet's six-character check code back on the card. Only then does the backup count in *Basis*, and from then on Akkoord never shows that sheet again. Lost it? On the server: `akkoord admin backup recovery -data /var/lib/akkoord/akkoord.db -o herstel.txt`.
 
-To restore (also on a new server), with the folder and the sheet or the file:
+**Restore onto a new server** (the old host is gone; it must stay off, or both would keep writing to the same folder). Mount the backup disk on the new host (in Docker, pass it in as a volume as well), then either:
+
+- **In the browser, on a fresh server.** Start the new server once (with no band yet). Its log has a line *first start: … open /herstel and type the code* `XXXX-XXXX` (`docker compose logs akkoord`, or `journalctl -u akkoord`). Open `https://<your address>/herstel`, type that code, then the backup folder's path as the server sees it (in Docker the path inside the container) and the recovery code from the sheet, or pick the recovery file. *Back-up controleren* restores and checks everything in a staging folder next to the database and shows what it found; *Terugzetten en opnieuw starten* moves it into place and starts the server again by itself. The page restores only: a new band still starts with `akkoord invite`. Each start of a fresh server logs a new code; the page closes once the server has a band.
+- **On the command line, with the server stopped:**
 
 ```sh
 akkoord admin backup list -dir /mnt/backup
-akkoord admin backup restore -dir /mnt/backup -code "ABCD-EFGH-…" -to /tmp/akkoord-restore      # the code typed from the sheet
-akkoord admin backup restore -dir /mnt/backup -key ~/herstel.txt -to /tmp/akkoord-restore        # or the recovery file (or backup.key itself); -snapshot akb-… for another
+akkoord admin backup restore -dir /mnt/backup -code "ABCD-EFGH-…" -in-place -data /var/lib/akkoord/akkoord.db   # the code typed from the sheet
+akkoord admin backup restore -dir /mnt/backup -key ~/herstel.txt -in-place -data /var/lib/akkoord/akkoord.db \
+  -recordings /srv/opnames -media /srv/media                                                                # the recovery file; the folders as the server uses them
 ```
 
-The restore folder then holds `akkoord.db`, `backup.key`, `provider.key`, `storage/` (with machines), `recordings/` and `media/` (with the media link key, so links handed out before still work), each file checked against its SHA-256. Stop Akkoord, put them in place of the old ones, run `akkoord -check-migrations` and start it. *Stoppen* on the card stops the backups and leaves the files in the folder. Restored the database by your own means? `akkoord admin backup restore-keys -key ~/herstel.txt -to /var/lib/akkoord` puts the keys from the recovery file next to it.
+Both put the database at `-data`, `backup.key`, `provider.key` and `storage/` next to it, and the recordings and media (with the media link key, so links handed out before still work) in their folders, each file checked against its SHA-256 first. They refuse a place that already holds a band, an account, a machine or files; what a first start made is moved into `replaced-<time>/` next to the database, never deleted. Sessions come back too: whoever was signed in stays signed in. The restored server then backs up nothing until you confirm on its Back-up card (`/beheer?tab=bewaken&focus=admBackup`) that the old server is off: **Dit is nu de server**. Until then, an old host that still runs would write to the same folder or machine.
 
-Beheer → Bewaken → Status en back-ups reads one answer for all of this: the folder, a linked machine with the duty Backups ([Uitgebreid](#database-backups-on-a-linked-machine)), or, with neither, the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one is there, *Herstelblad nog niet bewaard* until the sheet is confirmed, and *Back-up te oud* when it stops running or the folder cannot be reached; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up or the recovery sheet is still not kept (see [The server calls you](#the-server-calls-you)).
+**Linked machines** keep their identity (it is in the database) but still dial the old address. Start the new server with its own `-machines-listen`; Beheer → Machines (`/beheer?tab=machines`) then lists the machines that did not reach it yet with one command for each of them (also `akkoord admin machine repoint-code -data …`):
+
+```sh
+akkoord machine repoint -state /var/lib/akkoord-machine -code AKP1-…      # in Docker: set AKKOORD_MACHINE_CODE=AKP1-… and restart the container
+```
+
+The code holds only the new address and the server's fingerprint; a machine takes it only from the server it was linked with, keeps its duties and reconnects within seconds. Putting the code in the machine's join file works too. A machine linked after the backup was made is unknown to the restored server: give it a new join code.
+
+**A drill** on disposable data: `-to /tmp/akkoord-restore` instead of `-in-place` restores a copy into an empty folder and touches nothing else; start it on another port with `-data /tmp/akkoord-restore/akkoord.db -recordings /tmp/akkoord-restore/recordings -media /tmp/akkoord-restore/media` and without `-machines-listen`. *Stoppen* on the card stops the backups and leaves the files in the folder. Restored the database by your own means? `akkoord admin backup restore-keys -key ~/herstel.txt -to /var/lib/akkoord` puts the keys from the recovery file next to it.
+
+Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) reads one answer for all of this: the folder, a linked machine with the duty Backups ([Uitgebreid](#database-backups-on-a-linked-machine)), or, with neither, the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one is there, *Herstelblad nog niet bewaard* until the sheet is confirmed, and *Back-up te oud* when it stops running or the folder cannot be reached; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up or the recovery sheet is still not kept (see [The server calls you](#the-server-calls-you)).
 
 ### Your own backup job
 
@@ -409,7 +423,7 @@ If the server itself is gone, copy a snapshot from the machine (`<store>/backups
 akkoord admin backup restore -from akb-20261218T120000Z-ab12cd34.object -key backup.key -to /var/lib/akkoord-restore
 ```
 
-The folder then holds `akkoord.db`, `provider.key` and `storage/` (config and keys). For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), and enrol the machine that holds recordings again. Recording originals, Partijen and media originals that have a copy on that machine come back through it (their own copy class, read with the restored keys); listening copies, waveforms and thumbnails are made again. Originals that lived only on the old server come from your rsync of `recordings/` and `media/`, as below. Check them with `check-recordings` before starting the app.
+The folder then holds `akkoord.db`, `provider.key` and `storage/` (config and keys). For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), and point the machine that holds recordings at the new server (Beheer → Machines (`/beheer?tab=machines`) gives `akkoord machine repoint`, see [Backups](#backups)); a machine the restored database does not know is enrolled again. Recording originals, Partijen and media originals that have a copy on that machine come back through it (their own copy class, read with the restored keys); listening copies, waveforms and thumbnails are made again. Originals that lived only on the old server come from your rsync of `recordings/` and `media/`, as below. Check them with `check-recordings` before starting the app.
 
 ## Backups with Litestream
 
