@@ -22,6 +22,8 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   card_instruments?: string[];
   /** No live video on this server (no Frameworks tenant): skip every live request. */
   live_off?: boolean;
+  /** A band of one or a duo (E95): the kind picked in Band aanvragen (band or solo, a manual choice) and the active lids now, which the count rules and their words follow. */
+  band_kind?: 'band' | 'solo'; band_lids?: number;
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */

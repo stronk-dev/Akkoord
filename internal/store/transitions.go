@@ -1008,6 +1008,7 @@ type RestState struct {
 	Hidden  bool     `json:"hidden"`          // resting and not in the band directory
 	Votes   []string `json:"votes"`           // who voted (to rest, or to wake when resting)
 	Need    int      `json:"need"`            // votes needed
+	Lids    int      `json:"lids"`            // active lids now (not resting): the words say "alleen" at 1, "allebei" at 2 (E95)
 	Mine    bool     `json:"mine"`            // m voted
 	CanVote bool     `json:"can_vote"`
 	Blocked bool     `json:"blocked,omitempty"` // read-only for another reason (the admin, the plan)
@@ -1099,6 +1100,7 @@ func (s *Store) RestStateOf(ctx context.Context, m Member) (RestState, error) {
 			return st, err
 		}
 		st.Need = restNeed(len(eligible))
+		st.Lids = len(eligible)
 		st.Blocked = BandStatusClosed(s.BandStatusOf(ctx, ws))
 	}
 	ids, names, err := restVoters(ctx, s.DB, ws, kind, eligible)

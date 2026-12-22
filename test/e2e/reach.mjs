@@ -594,6 +594,8 @@ async function fixture() {
     await park(n);
   }
   const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
+  // A second lid (no account): a band's only lid is not asked Kom je? (E95), and Anna answers in both bands.
+  sql(`INSERT INTO members(workspace_id, display_name, tier) SELECT id, 'Kobus', 'lid' FROM workspaces WHERE slug = 'koperkapel'`);
   // The personal agenda must open a specific rehearsal across the band boundary.
   const koperAsk = await must(A, 'POST', '/api/planner/events', { day:day(1), part:'avond', kind:'repetitie', state:'voorstel', start:'19:30', place:'Koperzaal' });
   await joinFixture(A, direct(ws), 'Anna');           // and joins the demo band

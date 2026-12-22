@@ -29,6 +29,7 @@ What bands see in the app is not listed here.
   adds `free`. `PublicCard.free` carries the marked days still free in all the holder's bands, only for a lid
   viewer or the holder; Invaller zoeken asks people who marked the date first. In the personal export
   (`invallen.json` → `vrij`), deleted with the account, past ranges swept.
+- Solo of duo (E95): migration 0228 `band_kind` (provisional number; renumbered at integration) adds `kind` (`band` or `solo`) to `band_requests` and `workspaces`. `POST /api/band-requests` and `POST /api/bands` take `kind`; `PATCH /api/band` sets it (lids); `GET /api/band` returns `kind` and `lids`, `/api/me` `band_kind` and `band_lids`, `GET /api/rust` `lids`, and the admin's request list `kind`. The planner's ask rule (`askOpen`) no longer asks a band's only lid, and her unanswered date counts as covered (readiness, line-up, quorum).
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

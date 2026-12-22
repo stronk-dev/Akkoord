@@ -258,6 +258,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if c, err := s.st.Frameworks(r.Context()); err != nil || !c.On || c.Disconnecting {
 		out["live_off"] = true
 	}
+	// A band of one or a duo (E95): the words follow the lids now; the kind
+	// (Solo of duo) presets the invite on Invaller.
+	out["band_kind"], out["band_lids"] = s.st.BandShape(r.Context(), m.Workspace.ID)
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
