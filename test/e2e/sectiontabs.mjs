@@ -19,7 +19,8 @@ async function click(selector, label = '') {
 async function at(path, selector) {
   const ok = await p.until(`return location.pathname.endsWith(${q(path)}) && document.querySelector(${q(selector)})?.offsetWidth>0`);
   const state = await p.ev('return location.pathname+location.search');
-  check(ok, `${width}: ${path} renders ${selector}`, state);
+  // On a miss, say what the pointer hit and how the address changed.
+  check(ok, `${width}: ${path} renders ${selector}`, ok ? state : [state, ...await p.ev('return (window.__trail||[]).slice(-14)').catch(() => [])].join(' | '));
   if (!ok) throw Error(`Expected ${path}, got ${state}`);
 }
 async function leave() {
@@ -33,6 +34,12 @@ async function open(name) {
   await sleep(220);
   await click('[role=menu] [role=menuitem]', {ik:'Mira',band:'Band',oefenen:'Oefenen'}[name]);
 }
+// A trail of pointer events and address changes, for the failure detail.
+await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const t=window.__trail=[],at=()=>Math.round(performance.now());
+  const d=e=>e instanceof Element?e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.dataset?.agseg?'[agseg='+e.dataset.agseg+']':'')+(e.isConnected?'':'(detached)'):String(e);
+  for(const k of ['mousedown','mouseup','click'])addEventListener(k,e=>t.push(at()+' '+k+' '+d(e.target)+(k==='click'&&e.defaultPrevented?' prevented':'')),true);
+  for(const k of ['pushState','replaceState']){const f=history[k];history[k]=function(...a){t.push(at()+' '+k+' '+a[2]);return f.apply(this,a)}}
+  addEventListener('popstate',()=>t.push(at()+' popstate '+location.pathname));})()` });
 try {
   await p.join(invite, 'Mira');
   const account = await p.ev("return (await (await fetch('/api/me')).json()).account");
