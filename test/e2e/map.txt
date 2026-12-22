@@ -107,6 +107,8 @@ internal/server/backupfolder_test.go NONE
 internal/store/backupfiles.go   backups
 cmd/akkoord/backup.go           backups
 internal/recovery/**            backups
+internal/restore/**             backups
+internal/server/firststart.go   backups
 internal/server/recovery.go     backups basis admin
 internal/server/recovery_test.go NONE
 internal/store/backuprecovery.go backups

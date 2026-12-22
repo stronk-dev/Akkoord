@@ -14,11 +14,22 @@
 // and its health; "Nu back-up maken" adds one and "Hersteltest" restores a
 // disposable copy and checks it. `akkoord admin backup restore -to DIR` fetches a snapshot through
 // the running server and verifies it; `-from` opens a file copied from the
-// machine with backup.key. A damaged snapshot is refused. 1440 and 390 px.
+// machine with backup.key. A damaged snapshot is refused.
+// Then the host is lost (E21, DESIGN §9 "Restoring into place"): the CLI
+// refuses to restore over a server in use and restores into an empty place
+// with other recordings and media folders; that server starts with its own
+// machine listener, Beheer → Machines there names kluis and gives one
+// re-point command; a foreign code changes nothing, `akkoord machine
+// repoint` brings the running kluis over as itself and the step goes. A
+// fresh server logs a one-time code; its /herstel page restores only: the
+// code, the folder and the recovery code, a staged check, Terugzetten, the
+// same process starts again on the restored data, still signed in; anyone
+// else sees the server in use. 1440 and 390 px.
 // usage: node test/e2e/backups.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -28,8 +39,8 @@ const admin = (...args) => execFileSync(bin, ['admin', ...args], { encoding: 'ut
 
 const dirs = [];
 const temp = () => { const d = mkdtempSync(join(tmpdir(), 'akkoord-backups-')); dirs.push(d); return d };
-let proc;
-const cleanup = () => { proc?.kill('SIGTERM'); for (const d of dirs) rmSync(d, { recursive: true, force: true }) };
+let proc, stopServers = () => {};
+const cleanup = () => { proc?.kill('SIGTERM'); stopServers(); for (const d of dirs) rmSync(d, { recursive: true, force: true }) };
 const wait = async (ok, n = 60) => { for (let i = 0; i < n; i++) { if (ok()) return true; await sleep(250) } return false };
 const card = '#admBackup';
 
@@ -316,5 +327,145 @@ try {
   check(await p.until(`const t=document.querySelector('${card} [data-backup-drill-result]')?.textContent||'';return t.includes('Mislukt')&&t.includes('beschadigd')`, 20000),
     'Hersteltest says the snapshot is damaged', await p.ev(`return document.querySelector('${card}')?.textContent`));
   check(!existsSync(join(dirname(db), 'backup-restore', newest + '.akbak')), 'no damaged copy is kept');
+  // ---- E21: restore end to end, into place, machines re-pointed ----
+  // The old host is "lost"; its backup folder and recovery sheet are what is left.
+  // A folder snapshot that knows kluis: the folder backup on again.
+  const snapsBefore = readdirSync(join(usb, 'db')).filter(f => f.endsWith('.akbak')).length;
+  admin('backup', 'folder', '-data', db, '-path', usb);
+  check(await wait(() => readdirSync(join(usb, 'db')).filter(f => f.endsWith('.akbak')).length > snapsBefore && +sql(`SELECT count(*) FROM machines WHERE name='kluis'`) === 1, 360), 'a new folder snapshot with kluis linked');
+  await sleep(1500); // the run finishes writing its objects before the snapshot file lands; give the loop a moment to settle
+  const inPlace = (...extra) => admin('backup', 'restore', '-dir', usb, '-code', recCode, '-in-place', ...extra);
+  let used = '';
+  try { inPlace('-data', db) } catch (e) { used = String(e.stderr || e.message) }
+  check(/already holds data/.test(used) && /1 bands/.test(used), 'into place refuses a server in use and says why', used);
+  check(sql(`SELECT count(*) FROM workspaces`) === '1', 'the running server is untouched');
+  const host2 = temp(), newDb = join(host2, 'data', 'akkoord.db'), newRec = join(host2, 'disk', 'opnames'), newMedia = join(host2, 'disk', 'media');
+  const placed = inPlace('-data', newDb, '-recordings', newRec, '-media', newMedia);
+  check(placed.includes('restored into place') && placed.includes('checksums ok') && placed.includes('1 linked machines') && placed.includes('repoint-code'),
+    'admin backup restore -in-place: into an empty place, checked, and says machines need re-pointing', placed);
+  for (const [f, b] of Object.entries(fixtures)) {
+    const back = join(f.includes('/media/') ? newMedia : newRec, f.split('/').at(-1));
+    check(existsSync(back) && sum(readFileSync(back)) === sum(b), `in place: ${f.split('/').slice(-2).join('/')} in the new host's own folder, checksum ok`);
+  }
+  check(readFileSync(join(host2, 'data', 'backup.key'), 'utf8').trim() === key && existsSync(join(newMedia, '.urlkey')) && existsSync(join(host2, 'data', 'restored.json')) && !existsSync(join(host2, 'data', '.akkoord-restore')),
+    'backup.key and media/.urlkey in place, the marker written, no staging folder left');
+  // The new host starts on the restored data, with its machine listener elsewhere.
+  const freePort = () => new Promise(res => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)) }) });
+  const [web2, mach2, web3] = [await freePort(), await freePort(), await freePort()];
+  const servers = [];
+  const startServer = async (port, args) => {
+    const sp = spawn(bin, ['-addr', `127.0.0.1:${port}`, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const s = { proc: sp, log: '' };
+    sp.stdout.on('data', d => { s.log += d }); sp.stderr.on('data', d => { s.log += d });
+    servers.push(s);
+    s.up = () => fetch(`http://127.0.0.1:${port}/healthz`).then(r => r.ok, () => false);
+    for (let i = 0; i < 120 && !(await s.up()); i++) await sleep(250);
+    return s;
+  };
+  stopServers = () => { for (const s of servers) s.proc.kill('SIGTERM') };
+  const s2 = await startServer(web2, ['-data', newDb, '-recordings', newRec, '-media', newMedia, '-machines-listen', `127.0.0.1:${mach2}`]);
+  check(await s2.up() && s2.log.includes('restored from a backup into place'), 'the new host starts on the restored data and logs the restore', s2.log.slice(-600));
+  check(!existsSync(join(host2, 'data', 'restored.json')), 'the marker is read once');
+  // The admin is still signed in (the session came back with the database).
+  const base2 = `http://127.0.0.1:${web2}`;
+  const q = await page(base2, { with: p });
+  await q.go('/beheer?tab=machines');
+  const strip = '#admMachines [data-repoint]';
+  check(await q.until(`const s=document.querySelector('${strip}');return !!s&&s.textContent.includes('kluis')&&s.textContent.includes('127.0.0.1:${mach2}')&&/AKP1-/.test(s.querySelector('[data-repoint-cmd]')?.textContent||'')`, 20000),
+    'Beheer → Machines on the new host: kluis still dials the old address, with the one command to re-point it', await q.ev(`return location.href+' | '+(document.querySelector('#admMachines')?.textContent||'').slice(0,600)`));
+  const cmd = await q.ev(`return document.querySelector('${strip} [data-repoint-cmd]').textContent`);
+  check(/^akkoord machine repoint -state \S+ -code AKP1-[A-Z2-7-]+$/.test(cmd), 'the command is complete', cmd);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await q.size(w, h);
+    await sleep(250);
+    check(await q.ev(`const c=document.querySelector('#admMachines'),s=c.querySelector('[data-repoint]'),r=s.getBoundingClientRect();return c.scrollWidth<=c.clientWidth+1&&r.right<=innerWidth+1&&[...s.querySelectorAll('button,code')].every(b=>b.getBoundingClientRect().right<=r.right+1)&&s.querySelector('button').getBoundingClientRect().height>=36`),
+      `the re-point step fits at ${w}px`);
+    if (process.env.E2E_SHOTS) { await q.ev(`document.querySelector('${strip}').scrollIntoView({block:'center'})`); await sleep(150); await q.shot(`${process.env.E2E_SHOTS}/backups-repoint-${w}.png`) }
+  }
+  await q.size(1440, 900);
+  // On the machine: the same code, its own state folder; the running machine follows.
+  const code2 = cmd.split(' -code ')[1];
+  let otherApp = '';
+  try { execFileSync(bin, ['machine', 'repoint', '-state', join(mdir, 'state'), '-code', code2.replace(/^AKP1-(.)/, (m, c) => 'AKP1-' + (c === 'A' ? 'B' : 'A'))], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) { otherApp = String(e.stderr || e.message) }
+  check(otherApp.length > 0 && JSON.parse(readFileSync(join(mdir, 'state', 'link.json'), 'utf8')).addrs[0] !== `127.0.0.1:${mach2}`, 'a damaged or foreign code changes nothing', otherApp);
+  const repointed = execFileSync(bin, ['machine', 'repoint', '-state', join(mdir, 'state'), '-code', code2], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  check(repointed.includes('re-pointed') && repointed.includes(`127.0.0.1:${mach2}`) && repointed.includes('knows this machine'), 'akkoord machine repoint: pointed at the new listener, and the app there knows it', repointed);
+  const moved = Math.floor(Date.now() / 1000);
+  const sql2 = qq => execFileSync('sqlite3', ['-cmd', '.timeout 5000', newDb, qq], { encoding: 'utf8' }).trim();
+  check(await wait(() => +sql2(`SELECT seen_at FROM machines WHERE name='kluis'`) >= moved, 120), 'the running kluis reached the restored app as itself (same id, no new join code)', log.slice(-800));
+  check(log.includes('machine link re-pointed'), 'the machine log says it followed the re-point');
+  await q.go('/beheer?tab=machines');
+  check(await q.until(`return !document.querySelector('${strip}')&&!!document.querySelector('#admMachines [data-machine="${kid}"]')&&!(document.querySelector('#admMachines [data-machine="${kid}"]')?.textContent||'').includes('geen contact')`, 20000),
+    'the re-point step is gone once kluis reached the new address; its card is there with its duties', await q.ev(`return (document.querySelector('#admMachines')?.textContent||'').slice(0,600)`));
+  check(await q.ev(`return !!document.querySelector('#admMachines [data-machine="${kid}"] [data-duty="class:backups"]')?.checked`), 'kluis keeps its duty on the new host');
+
+  // ---- E21: a fresh server's first start page restores only ----
+  const host3 = temp(), db3 = join(host3, 'data', 'akkoord.db');
+  mkdirSync(dirname(db3), { recursive: true });
+  const s3 = await startServer(web3, ['-data', db3]);
+  const code3 = (s3.log.match(/code=([0-9A-Z]{4}-[0-9A-Z]{4})/) || [])[1];
+  check(!!code3 && s3.log.includes('/herstel'), 'a fresh server logs a one-time code for its first start page', s3.log.slice(-600));
+  const base3 = `http://127.0.0.1:${web3}`;
+  const r3 = await page(base3, { with: p });
+  const nav = async path => { await r3.send('Page.navigate', { url: base3 + path }); await sleep(300); await r3.until(`return document.readyState==='complete'&&!!document.querySelector('[data-herstel]')`, 15000) };
+  const phase = () => r3.ev(`return document.querySelector('[data-herstel]')?.dataset.herstel`);
+  const lang3 = async () => cats[await r3.ev(`return document.documentElement.lang`)] || cats.nl;
+  const submit = async sel => { await r3.ev(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(400); await r3.until(`return document.readyState==='complete'&&!!document.querySelector('[data-herstel]')`, 15000) };
+  const shots = async name => {
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await r3.size(w, h);
+      await sleep(200);
+      check(await r3.ev(`const m=document.querySelector('main');return document.documentElement.scrollWidth<=innerWidth+1&&[...m.querySelectorAll('button,input,textarea,a.btn')].every(b=>{const q=b.getBoundingClientRect();return q.right<=innerWidth+1&&(b.type==='hidden'||q.height>=40||b.type==='file')})`), `first start ${name} fits at ${w}px`);
+      if (process.env.E2E_SHOTS) await r3.shot(`${process.env.E2E_SHOTS}/backups-herstel-${name}-${w}.png`);
+    }
+    await r3.size(1440, 900);
+  };
+  await nav('/herstel');
+  let L = await lang3();
+  check(await phase() === 'code' && await r3.ev(`return document.body.textContent.includes(${JSON.stringify(L['herstel.codeLabel'])})&&document.body.textContent.includes('akkoord invite')&&!document.querySelector('form [name=name]')`),
+    'first start: asks only for the code from the log; a new band stays on the command line (no band or admin form)', await r3.ev(`return document.body.textContent.slice(0,500)`));
+  await shots('code');
+  await r3.type('[name=code]', 'AAAA-AAAA');
+  await submit('form button[type=submit]');
+  check(await phase() === 'code' && await r3.ev(`return document.querySelector('.err')?.textContent===${JSON.stringify(L['herstel.codeWrong'])}`), 'a wrong code is refused');
+  await r3.type('[name=code]', code3.toLowerCase());
+  await submit('form button[type=submit]');
+  check(await phase() === 'source', 'the code from the log opens the next step', await r3.ev(`return document.body.textContent.slice(0,400)`));
+  await shots('source');
+  await r3.type('[name=folder]', join(host3, 'not-mounted'));
+  await r3.type('[name=key]', recCode);
+  await submit('form button[type=submit]');
+  check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='source'&&document.querySelector('.err')?.textContent===${JSON.stringify(L['herstel.errNotThere'])}`, 10000), 'a folder that is not there: told to mount the disk');
+  await r3.type('[name=folder]', usb);
+  await r3.type('[name=key]', recCode.toLowerCase().replaceAll('-', ' '));
+  await submit('form button[type=submit]');
+  check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='staged'`, 60000), 'the backup is restored and checked in a staging folder', await r3.ev(`return document.body.textContent.slice(0,500)`));
+  L = await lang3();
+  const stagedText = await r3.ev(`return document.querySelector('main').textContent`);
+  check(stagedText.includes(L['herstel.whole']) && stagedText.includes('Akkoord ') && !/\d{4}-\d{2}-\d{2}/.test(stagedText) && /1\D+1\D/.test(stagedText) && existsSync(join(host3, 'data', '.akkoord-restore', 'akkoord.db')),
+    'staged: when, which version, 1 band, 1 account, files whole; no ISO date; nothing in place yet', stagedText);
+  await shots('staged');
+  const pid3 = s3.proc.pid;
+  await submit('[data-herstel] form button[autofocus]');
+  check(await phase() === 'installing', 'Terugzetten: the page says the server restarts and refreshes by itself');
+  if (process.env.E2E_SHOTS) await r3.shot(`${process.env.E2E_SHOTS}/backups-herstel-installing-1440.png`);
+  // The meta refresh may land while the server is down: a person reloads, so does this.
+  for (let i = 0; i < 40 && await r3.ev(`return document.querySelector('[data-herstel]')?.dataset.herstel||''`).catch(() => '') !== 'done'; i++) {
+    await sleep(1500);
+    if (!(await r3.ev(`return !!document.querySelector('[data-herstel]')`).catch(() => false))) await nav('/herstel').catch(() => {});
+  }
+  check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='done'`, 5000), 'Terugzetten: the server restarts on the restored data and says it is restored', await r3.ev(`return document.body.textContent.slice(0,400)`) + ' | ' + s3.log.slice(-800));
+  check(s3.proc.pid === pid3 && s3.proc.exitCode === null && s3.log.includes('restored into place; starting again') && s3.log.includes('restored from a backup into place'), 'the same process started again (no supervisor needed)', s3.log.slice(-800));
+  await shots('done');
+  const sql3 = qq => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db3, qq], { encoding: 'utf8' }).trim();
+  check(sql3(`SELECT name FROM workspaces`) === 'Back-upband' && readFileSync(join(host3, 'data', 'backup.key'), 'utf8').trim() === key && Object.entries(fixtures).every(([f, b]) => { const g = join(host3, 'data', f.includes('/media/') ? 'media' : 'recordings', f.split('/').at(-1)); return existsSync(g) && sum(readFileSync(g)) === sum(b) }),
+    'the band, backup.key, the recordings and media are in the new server\'s place');
+  check(readdirSync(join(host3, 'data')).some(n => n.startsWith('replaced-')), 'the first start\'s own files went aside, not deleted');
+  await r3.click('a.btn');
+  await r3.until(`return location.pathname.startsWith('/beheer')&&document.body.dataset.ready==='1'`, 15000);
+  check(await r3.until(`return (await fetch('/api/me')).ok`, 10000), 'Naar Akkoord: still signed in on the restored server');
+  // Anyone else, and the restored server itself, no longer offers the page.
+  const other = await fetch(`${base3}/herstel`);
+  check(other.status === 404 && (await other.text()).includes('data-herstel="inuse"'), 'without the browser\'s cookie: the server is in use');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }
