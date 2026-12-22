@@ -37,7 +37,7 @@ func TestMachineReplaceBackups(t *testing.T) {
 		var k string
 		x.until("a backup", func() bool {
 			var err error
-			k, err = s.backupNow(ctx)
+			k, err = s.destNow(ctx, kindMachine)
 			return err == nil && !slices.Contains(keys, k)
 		})
 		keys = append(keys, k)
@@ -99,15 +99,15 @@ func TestMachineReplaceBackups(t *testing.T) {
 	var next string
 	x.until("a backup on nas", func() bool {
 		var err error
-		next, err = s.backupNow(ctx)
+		next, err = s.destNow(ctx, kindMachine)
 		return err == nil
 	})
 	if _, err := os.Stat(filepath.Join(nb, next+".object")); err != nil {
 		t.Fatal("the next backup is not on nas", err)
 	}
-	var drill struct{ Drill backupDrill }
-	x.until("a restore drill of a moved snapshot", func() bool {
-		return x.ad.do("POST", "/api/admin/backups/drill", map[string]any{"key": keys[1]}, &drill) == 200 && drill.Drill.OK
+	x.until("a restore drill on nas", func() bool {
+		c := s.destCheckNow(ctx, kindMachine)
+		return c.OK && c.Dest == x.nas
 	})
 	if got := x.audio(rec); len(got) == 0 {
 		t.Fatal("the recording does not read from nas")

@@ -15,6 +15,10 @@ import (
 
 const inviteTTL = 14 * 24 * time.Hour
 
+// personalInviteTTL: a personal invite (DESIGN §6.1) works once, for 7 days
+// (band leader's decision, 22 Dec 2026).
+const personalInviteTTL = 7 * 24 * time.Hour
+
 func cleanName(s string, max int) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
@@ -141,7 +145,9 @@ func age16Err(w http.ResponseWriter) {
 // allowlist, plan, member limit).
 func (s *server) joinOpen(w http.ResponseWriter, r *http.Request, token string) bool {
 	in, err := s.st.Invite(r.Context(), token)
-	if err != nil || in.Device || !in.Approval {
+	// A personal invite (DESIGN §6.1) admits at once, so it is held back
+	// like an approval invite; only setup links skip this.
+	if err != nil || in.Device || (!in.Approval && in.For == "") {
 		return true // unknown codes fail in Join as before
 	}
 	return s.growthOpen(w, r, in.Workspace.ID, true)
@@ -397,10 +403,19 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		// part. The end date becomes the day after that date.
 		Event int64  `json:"event"`
 		Role  string `json:"role"`
+		// A personal invite (DESIGN §6.1): the name of the one person it is
+		// for. Single use, admits on use; the lids may refuse for 24 hours.
+		For string `json:"for"`
 	}
 	if r.ContentLength != 0 && !readJSON(w, r, &req) {
 		return
 	}
+	req.For = strings.TrimSpace(req.For)
+	if utf8.RuneCountInString(req.For) > store.PersonalNameMax {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "name too long", "for": true})
+		return
+	}
+	req.For = cleanName(req.For, store.PersonalNameMax)
 	if req.Tier == "" {
 		req.Tier = store.TierLid
 	}
@@ -429,7 +444,16 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 	if !s.growthOpen(w, r, m.Workspace.ID, false) {
 		return
 	}
-	link, err := s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL, req.Tier)
+	var link store.Issued
+	ttl := inviteTTL
+	if req.For != "" {
+		ttl = personalInviteTTL
+	}
+	if req.For != "" {
+		link, err = s.st.CreatePersonalInvite(r.Context(), m.Workspace.ID, m.ID, personalInviteTTL, req.Tier, req.For)
+	} else {
+		link, err = s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL, req.Tier)
+	}
 	if errors.Is(err, store.ErrTier) {
 		writeErr(w, http.StatusBadRequest, "tier must be lid, invaller or aanhang")
 		return
@@ -453,8 +477,8 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		s.adminChanged()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier, "held": held,
-		"until": end.Until, "after": map[bool]string{true: end.After}[end.Until != ""]})
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(ttl.Hours() / 24), "expires": time.Now().Add(ttl).Unix(), "tier": req.Tier, "held": held,
+		"until": end.Until, "after": map[bool]string{true: end.After}[end.Until != ""], "for": req.For})
 }
 
 const deviceLinkTTL = 5 * time.Minute

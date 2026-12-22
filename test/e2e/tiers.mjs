@@ -172,6 +172,53 @@ try {
   await welcome(B,'lid',1440);
   check((await call(A,'PUT','/api/afspraken',{base:1,body:'Nieuw concept'})).j?.draft?.version===2,'next draft needs a second vote');
 
+  // ---- a personal invite (DESIGN §6.1, E16): a name makes it single use, in at once, Toch weigeren for 24 h ----
+  {
+    const P = await page();
+    await A.send('Page.bringToFront');
+    await A.size(390, 844);
+    await A.go('/band/leden');
+    await A.until(`return !!document.querySelector('input[name=invTier][value=invaller]')&&!!document.getElementById('invFor')`);
+    await A.ev(`document.querySelector('input[name=invTier][value=invaller]').click();document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+    await A.type('#invFor', 'Pien');
+    await A.click('[data-b=inv]');
+    const plink = await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&m.textContent.includes('Voor Pien')&&m.querySelector('a')?.getAttribute('href')`);
+    check(!!plink && await A.ev(`const t=document.getElementById('bMsg').textContent;return t.includes('Eén keer te gebruiken, geldig tot')&&t.includes('24 uur')&&document.getElementById('invFor').value===''`), 'personal invite: the message says for whom, once, and the 24 hours; the name field clears', await A.ev(`return document.getElementById('bMsg').textContent`));
+    if (process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/personal-made-390.png`);
+    check(await A.until(`return [...document.querySelectorAll('#activeLinks [data-link]')].some(l=>l.textContent.includes('Persoonlijke uitnodiging · Pien'))`), 'personal invite: listed under Links with the name');
+    await P.send('Page.bringToFront');
+    await P.size(390, 844);
+    await P.go(plink);
+    check(await P.until(`return document.getElementById('inbPersonal')?.textContent.includes('Persoonlijke uitnodiging voor Pien')&&document.getElementById('inbName').value==='Pien'`), 'personal invite: the page names Pien and fills in the name');
+    await P.age16(); await P.click('#inbA .pri');
+    check(await P.until(`return document.getElementById('who')?.textContent.includes('Pien')&&!document.querySelector('#inbT .plate')`, 9000), 'personal invite: Pien is in at once, no check number');
+    check(await tierOf(P) === 'invaller', 'personal invite: as invaller');
+    check(!((await call(A, 'GET', '/api/requests')).j ?? []).length, 'personal invite: nothing waits under Aanvragen');
+    check((await call(A, 'GET', '/api/invites/' + plink.slice(3))).status === 404, 'personal invite: spent after one use, the link no longer opens');
+    // Bas, the other lid, was not online: the bell tells him, Net binnen offers Toch weigeren.
+    await B.send('Page.bringToFront');
+    await B.size(390, 844);
+    await B.go('/band/leden');
+    await B.click('#noticeBtn');
+    const bell = `[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('Pien is binnen als invaller'))`;
+    check(await B.until(`const n=${bell};return n&&n.textContent.includes('persoonlijke link van Anna voor Pien')&&n.textContent.includes('Toch weigeren kan tot')`), 'Bas: the bell says who came in, as what, whose link, until when', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
+    await B.ev(`${bell}.click()`);
+    check(await B.until(`${path}==='/band/leden'`), 'Bas: the notice opens Band → Leden');
+    check(await B.until(`const g=document.querySelector('#joined [data-joined]');return !document.getElementById('joined').hidden&&g&&g.textContent.includes('Pien is binnen als invaller')&&!!g.querySelector('[data-refuse]')`), 'Bas: Net binnen under Wacht op jullie, with Toch weigeren');
+    if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/personal-joined-390.png`);
+    // Two taps (arm, then confirm), as for every removal.
+    const armed = await B.until(`const b=document.querySelector('#joined [data-refuse]');if(!b)return false;if(!b.dataset.armed)b.click();return b.dataset.armed&&b.textContent.includes('Echt weigeren')`);
+    check(!!armed, 'Toch weigeren: the first tap asks "Echt weigeren?"', await B.ev(`return document.getElementById('joined').outerHTML.slice(0,600)`));
+    await B.click('#joined [data-refuse][data-armed]');
+    check(await B.until(`return document.getElementById('toast').textContent.includes('Pien is toch geweigerd')`), 'Toch weigeren: "Pien is toch geweigerd"',
+      [await B.ev(`return document.getElementById('toast').textContent`), await call(B, 'GET', '/api/personal-joins')]);
+    check(await B.until(`return document.getElementById('joined').hidden`), 'Toch weigeren: Net binnen is empty again');
+    check(await steady(async () => (await call(P, 'GET', '/api/me')).status) !== 200, 'Toch weigeren: Pien is out of the band');
+    check((await call(B, 'POST', '/api/personal-joins/1/refuse')).status === 409, 'Toch weigeren: refusing a member who did not come in that way is refused');
+    check((await call(G, 'GET', '/api/personal-joins')).status === 403, 'Toch weigeren: aanhang cannot list or refuse');
+    await B.size(1440, 900); await A.size(1440, 900);
+  }
+
   // ---- the setting: Band → Instellingen → Toegang → Nieuwe leden en invallers ----
   await A.send('Page.bringToFront');
   await A.size(1440, 900);
@@ -183,6 +230,34 @@ try {
   await A.ev(`document.querySelector('#secondLid input[value="1"]').click()`);
   check(await A.until(`return document.getElementById('toast').textContent.includes('tweede lid keurt voortaan')`), 'setting: switching on is immediate');
   check((await call(B, 'GET', '/api/band')).j?.second_lid === true, 'setting: on for the band');
+
+  // ---- a personal invite with four eyes on (DESIGN §6.1): no number check, but an invaller still waits for a
+  // lid other than its maker, and there is no Toch weigeren window to show ----
+  {
+    const Q = await page();
+    await A.send('Page.bringToFront');
+    await A.go('/band/leden');
+    await A.until(`return !!document.querySelector('input[name=invTier][value=invaller]')&&!!document.getElementById('invFor')`);
+    await A.ev(`document.querySelector('input[name=invTier][value=invaller]').click();document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+    await A.type('#invFor', 'Quinn');
+    await A.click('[data-b=inv]');
+    const qlink = await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&m.textContent.includes('Voor Quinn')&&m.querySelector('a')?.getAttribute('href')`);
+    check(!!qlink && await A.ev(`return document.getElementById('bMsg').textContent.includes('Daarna keurt een tweede lid Quinn goed')`), 'four eyes: the personal link says a second lid approves Quinn', await A.ev(`return document.getElementById('bMsg').textContent`));
+    await Q.send('Page.bringToFront');
+    await Q.go(qlink);
+    await Q.until(`return document.getElementById('inbName')?.value==='Quinn'`);
+    await Q.age16(); await Q.click('#inbA .pri');
+    check(await Q.until(`const r=await fetch('/api/me');return r.status===200&&!document.querySelector('#inbT .plate')`, 9000) && await tierOf(Q) === 'wacht', 'four eyes: Quinn gets no check number but waits for a second lid (wacht)',
+      await Q.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.getElementById('inbT')?.textContent?.slice(0,160), document.getElementById('inbMsg')?.textContent]`));
+    await Q.go('/liedjes');
+    check(await Q.until(`return document.getElementById('vWait').classList.contains('active')&&document.getElementById('waitTitle')?.textContent==='Wacht op goedkeuring'`), 'four eyes: Quinn sees "Wacht op goedkeuring"');
+    await B.send('Page.bringToFront');
+    await B.go('/band/leden');
+    check(await B.until(`const g=[...document.querySelectorAll('#approvals [data-approval]')].find(g=>g.textContent.includes('Quinn'));return g&&!!g.querySelector('[data-tapprove]')`), 'four eyes: Bas decides Quinn under Wacht op goedkeuring');
+    check(await B.ev(`return document.getElementById('joined').hidden`) && !((await call(B, 'GET', '/api/personal-joins')).j ?? []).length, 'four eyes: no Net binnen and no Toch weigeren window while Quinn waits');
+    const qa = ((await call(B, 'GET', '/api/approvals')).j ?? []).find(a => a.name === 'Quinn');
+    check(qa && (await call(B, 'POST', '/api/approvals/' + qa.id, { approve: false })).status === 204 && await steady(async () => (await call(Q, 'GET', '/api/me')).status) !== 200, 'four eyes: Bas rejects, Quinn is out');
+  }
 
   // ---- invite an invaller: waits for a second lid, who approves ----
   await invite(A, A, V, 'invaller', 'Vera').catch(() => {});

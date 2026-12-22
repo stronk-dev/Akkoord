@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -34,6 +35,9 @@ import (
 // sends a path. A new machine has no duties; it stores and runs only what
 // the app assigns.
 func machineMode(args []string) error {
+	if len(args) > 0 && args[0] == "repoint" {
+		return machineRepoint(args[1:])
+	}
 	fs := flag.NewFlagSet("machine", flag.ExitOnError)
 	state := fs.String("state", "/var/lib/akkoord-machine", "folder for this machine's key, certificate and link (0700)")
 	join := fs.String("join", "/etc/akkoord-machine/join", "a file holding a join code (AKM1-…); removed after enrollment")
@@ -170,6 +174,30 @@ func adminMachine(args []string) error {
 			return json.NewEncoder(os.Stdout).Encode(map[string]any{"code": code, "name": n, "expires": exp})
 		}
 		fmt.Fprintf(os.Stderr, "join code for %q, single use, valid until %s:\n", n, time.Unix(exp, 0).Format("2006-01-02 15:04"))
+		fmt.Println(code)
+		return nil
+	case "repoint-code":
+		code, err := server.RepointCode(ctx, st)
+		if err != nil {
+			return fmt.Errorf("%w (start the server with it first; it records where it listens)", err)
+		}
+		mv, waiting, err := st.MachinesMoved(ctx)
+		if err != nil {
+			return err
+		}
+		names := []string{}
+		if waiting {
+			for _, m := range mv.Waiting {
+				names = append(names, m.Name)
+			}
+		}
+		if *asJSON {
+			return json.NewEncoder(os.Stdout).Encode(map[string]any{"code": code, "from": mv.From, "waiting": names})
+		}
+		if waiting {
+			fmt.Fprintf(os.Stderr, "the listener moved from %s; not reached since: %s\n", strings.Join(mv.From, ", "), strings.Join(names, ", "))
+		}
+		fmt.Fprintln(os.Stderr, "on each machine: akkoord machine repoint -state /var/lib/akkoord-machine -code CODE")
 		fmt.Println(code)
 		return nil
 	case "list":
@@ -447,4 +475,56 @@ func replaceLine(v *server.ReplaceView) string {
 		s += fmt.Sprintf("; %d copies left on %s (admin machine replace cleanup)", v.Left.Objects, v.ToName)
 	}
 	return s
+}
+
+// machineRepoint is `akkoord machine repoint`: after the app was restored
+// onto another host it listens at a new address; this points the machine's
+// link there (same app, same identity, same duties). A running machine
+// picks the change up within a heartbeat.
+func machineRepoint(args []string) error {
+	fs := flag.NewFlagSet("machine repoint", flag.ContinueOnError)
+	state := fs.String("state", "/var/lib/akkoord-machine", "this machine's state folder (as for akkoord machine)")
+	code := fs.String("code", "", "the re-point code (AKP1-…) from Beheer → Machines or akkoord admin machine repoint-code")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *code == "" {
+		return errors.New("machine repoint needs -code AKP1-…")
+	}
+	r, err := machine.ParseRepoint(*code)
+	if err != nil {
+		return err
+	}
+	from, changed, err := machine.RepointState(*state, r)
+	if err != nil {
+		return err
+	}
+	if changed {
+		fmt.Printf("re-pointed: %s → %s\n", strings.Join(from, ", "), addrList(r.Addrs))
+	} else {
+		fmt.Println("already pointed at", addrList(r.Addrs))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	at, err := machine.Reach(ctx, *state)
+	switch {
+	case err == nil:
+		fmt.Println("the app answers at", at, "and knows this machine; a running machine reconnects within seconds")
+	case errors.Is(err, machine.ErrOtherApp):
+		return err
+	case errors.Is(err, machine.ErrRefused):
+		return fmt.Errorf("the app at %s does not know this machine (enrolled after the backup, or access taken away): enroll it again with a join code from Beheer → Machines", at)
+	default:
+		fmt.Fprintln(os.Stderr, "not reached yet:", err)
+		fmt.Fprintln(os.Stderr, "the link is saved; the machine connects once the app listens there (-machines-listen) and still knows it")
+	}
+	return nil
+}
+
+func addrList(a []netip.AddrPort) string {
+	out := make([]string, len(a))
+	for i, x := range a {
+		out[i] = x.String()
+	}
+	return strings.Join(out, ", ")
 }

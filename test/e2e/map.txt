@@ -104,6 +104,21 @@ internal/server/backup.go       backups machinereplace
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
 internal/dbbackup/**            backups
+internal/backupdir/**           backups
+internal/server/backupfolder.go backups basis admin datarights
+internal/server/backupfolder_test.go NONE
+internal/server/backupdest.go   backups basis admin datarights
+internal/server/backupremote.go   backups basis admin datarights
+internal/store/backupfiles.go   backups
+cmd/akkoord/backup.go           backups
+internal/recovery/**            backups
+internal/restore/**             backups
+internal/server/firststart.go   backups
+internal/server/recovery.go     backups basis admin
+internal/server/recovery_test.go NONE
+internal/store/backuprecovery.go backups
+web/src/app/recoverysheet.ts    backups
+web/src/app/recoverysheet.test.ts NONE
 web/src/app/adminbackup.ts      backups
 web/src/app/adminupdate.ts      updates
 internal/store/update.go        updates
@@ -167,6 +182,10 @@ test/e2e/release.test.mjs       NONE
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
+test/e2e/auditcrawl.mjs         SELF
+test/e2e/audit-crawl.mjs        auditcrawl
+test/e2e/audit-checks.mjs       auditcrawl
+test/e2e/audit-surfaces.mjs     auditcrawl
 test/e2e/cover-fixture.mjs      import reach
 web/src/song/cover.ts          import reach
 test/e2e/reach-moment.test.mjs  NONE
@@ -460,9 +479,12 @@ web/src/app/bulkimport.ts       gig import
 web/src/app/zip.ts              gig import
 web/src/song/library.ts         import gig
 web/src/app/draaiboek.ts        gig availability brief
-web/src/app/brief.ts            brief
+web/src/app/brief.ts            brief gig availability bezetting
 internal/server/brief.go        brief
 internal/store/brief.go         brief
+internal/server/briefperson.go  brief reach
+internal/db/migrations/0204_brief_person.sql brief reach
+test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief
 web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
@@ -606,7 +628,7 @@ internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
 internal/server/placement.go    jobs recordings datarights partijen
 internal/server/vault.go        jobs recordings datarights partijen catworker
-internal/server/storageaudit.go jobs
+internal/server/storageaudit.go jobs backups
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
 internal/vaultlink/*.go         jobs recordings partijen catworker backups machinereplace
@@ -1157,6 +1179,9 @@ internal/server/start.go         crew
 internal/server/overzicht.go     crew
 internal/db/migrations/0188_move_crew.sql crew availability
 test/e2e/crew.mjs                SELF
+internal/server/crewlink.go      crew gig brief
+internal/db/migrations/0205_crew_guests.sql crew gig
+test/e2e/crewbuiten.mjs          crew buiten
 web/src/app/ik.ts                crew notify
 web/src/app/planner.ts           crew notify
 web/src/app/tiers.ts             crew
@@ -2052,3 +2077,54 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# Outside the app (O08): what a person receives (link previews, share lines,
+# .ics, mail, brief and lesson links, a public stream in an in-app browser).
+test/e2e/buiten-lib.mjs              buiten
+test/e2e/buiten.test.mjs             NONE
+test/e2e/eml.mjs                     buiten
+test/e2e/live-rtc.mjs                buiten
+internal/server/publicpage.go        buiten
+internal/server/publicposter.go      buiten
+internal/server/publicrelease.go     buiten
+internal/server/releasepreview.go    buiten
+internal/server/publicagenda.go      buiten
+internal/server/publicwatch.go       buiten
+internal/server/brief.go             buiten
+internal/server/lesbrief.go          buiten
+internal/server/planner.go           buiten
+internal/server/agendafeed.go        buiten
+internal/server/mail.go              buiten
+internal/server/mail_http.go         buiten
+internal/server/push.go              buiten
+internal/server/noticephrases.go     buiten
+internal/mail/**                     buiten
+web/src/app/releaseinfo.ts           buiten
+web/src/app/afspraak.ts              buiten
+
+# Naar de groepsapp (E11): Delen on a date, a set, a werklijst and a take; the app pages' link preview card.
+internal/server/appcard.go           buiten afspraak
+internal/server/appcard_test.go      NONE
+web/src/app/delen.ts                 buiten afspraak agenda practice
+web/src/app/delenpure.ts             buiten afspraak agenda practice
+web/src/app/delenpure.test.ts        NONE
+# E12: an answer for a bandmate (UX §4ay): the day sheet, Komend, Compleet.
+internal/store/availabilityfor.go     availability compleet afspraak reach
+
+# Kan of Kan niet in de melding (E13): a date ask answers from the push notification and from the mail.
+internal/server/askanswer.go         buiten notify mail availability
+internal/server/askbundle.go          buiten notify mail
+internal/server/askanswer_test.go    NONE
+internal/store/answerlinks.go        buiten notify mail
+internal/store/answerlinks_test.go   NONE
+# ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
+internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
+internal/store/personal.go tiers bands invaller notify reach
+# Basis in Server inrichten (E18): address, HTTPS, proxy test, contact, backup; Machines and Video out of sight on one box.
+test/e2e/basis.mjs                SELF
+web/src/app/serversetup.ts        basis frameworksadmin adminnoband
+web/src/app/admindashboard.ts     basis frameworksadmin
+web/src/app/beheer.ts             basis
+internal/server/basics.go         basis admin
+internal/store/basics.go          basis
+internal/server/admin.go          basis machines frameworksadmin
