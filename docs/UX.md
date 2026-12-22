@@ -1759,6 +1759,13 @@ keeps the author in the conversation when someone answers.
   filters for kind, region, genre and instrument. A jam with
   an opening for one of my instruments says *Plek voor …*. Followed bands come first within a
   day. The row shows up to three visible musician names, familiar players first, then *en anderen*.
+- **Vaste avond.** *Spelen* → *Vaste avond* (and *Zet een vaste avond op* on an empty week)
+  opens one form: who hosts (a lid of a band picks the band or *Ikzelf*; anyone else hosts as
+  themselves after probation), date and time, who sees it (the band's audience choice, or the
+  scene with venue and town for a person), the jam's instruments and *Herhalen* (2–12 monthly
+  dates, the dates previewed). *Vaste avond opzetten* opens the first date with its *Vaste
+  avond* line; every date is edited on its own afterwards. The older path, planning the first
+  date in the Agenda and choosing Scene, Jam and *Herhalen* on its page, still works.
 - **Een avond organiseren.** After probation a named person opens this form in *Spelen*.
   Choose a jam or open rehearsal, level, region, venue and town. Everyone in the Scene can
   see the organizer and report the event. Only the organizer and accepted attendees receive
@@ -6171,11 +6178,10 @@ itself once something is there, so nobody keeps it up to date.
   filter): *Breng iets uit* opens the Scene header's own *Iets uitbrengen*
   (the one release door, for a lid the band's, for a musician their own); an
   aanhang, who has no such door, reads the line without an action.
-- **Uitagenda (in the app)** with nothing at all, or nothing this week: a
-  lid of a band gets *Zet een vaste avond op*, which opens tonight's
-  planning form in the Agenda, with the next steps (Zichtbaarheid: Scene,
-  Jam, Herhalen) said in the line; a musician without a band gets *Een
-  avond organiseren* (a personal night does not repeat). A kind, level,
+- **Uitagenda (in the app)** with nothing at all, or nothing this week:
+  *Zet een vaste avond op* opens the one *Vaste avond* form (a lid of a
+  band hosts as the band or themselves); a musician without a band also
+  gets *Een avond organiseren* for a single night. A kind, level,
   genre or *Plek voor mij* filter keeps the plain lines.
 - **Beheer → Moderatie → Pleinen: Startset pleinen.** Open on the first day
   (no plein but the Café), folded later, gone once all exist: six

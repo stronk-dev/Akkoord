@@ -654,6 +654,15 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   time, place, visibility, admission rules and instrument caps. Notes, setlists, lyric sharing,
   votes, pool, attendance, signups and takes stay per event. Moving, cancelling or deleting
   one occurrence leaves the others intact.
+  A host without a band repeats a personal evening the same way (`POST /api/scene/avonden`
+  or `PUT …/avonden/{id}` with `monthly_count`): migration `0201_personal_series` gives
+  `event_series` an `owner_account` instead of a band, its dates carry the organiser's name,
+  venue and town, and following and the weekly question work as for a band's series. Deleting
+  the account removes the schedule with its dates. Spelen's *Vaste avond* is one form for
+  both: who hosts (a lid of a band picks the band or themselves), the date, who sees it and
+  Herhalen; for a band it plans the first date in the Agenda and sets its scene side in the
+  next call (taking the date back if that fails). Planning in the Agenda, then *Zichtbaarheid*
+  and *Herhalen* on the event page, keeps working.
 - **Open jam.** The pool (`jam_pool`): host songs (added at once; the host may tick *eigen
   nummer*), suggestions by accepted players (a song of their own band, or a title; the host takes
   them in). Players vote (`jam_votes`, 3 each, the host may close voting). Pool, songs, line-up
