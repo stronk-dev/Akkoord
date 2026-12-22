@@ -401,6 +401,14 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
   status and the reason for a delay without band details. The operator’s
   computer performs the installation. See `updates.mjs` for the CLI and
   browser handoff.
+- Every server's *Status en back-ups* shows the running version and its
+  note for the admins (internal/version/adminnotes.md, in the binary), with
+  *Actie nodig* and *Beveiliging* markers, and the earlier notes below with
+  a count of the marked ones for admins who skip versions. Overzicht links
+  to a marked note. Nobody maintains anything on a server: the notes come
+  with the binary, and `make release` refuses a version without a Dutch
+  note. A version from before the notes, or a build between releases with
+  nothing written yet, says so instead of showing an empty note.
 - A machine never receives song text, member or band data (AGENTS rule 5).
 
 ### 8. Mijn account en gegevens

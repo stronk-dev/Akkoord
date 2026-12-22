@@ -12696,5 +12696,16 @@
   "copy.theirOrigin": "{origin} van {name}",
   "recommend.title": "{title} aanraden",
   "recommend.withdraw": "Aanbeveling intrekken",
-  "recommend.noLyrics": "Laat de songtekst weg."
+  "recommend.noLyrics": "Laat de songtekst weg.",
+  "adminNote.title": "Notitie voor beheerders",
+  "adminNote.released": "uitgebracht op {date}",
+  "adminNote.unreleased": "Deze build is nog niet uitgebracht. Dit is de notitie die voor de volgende versie klaarstaat.",
+  "adminNote.none": "Bij deze versie is geen notitie voor beheerders geschreven. Oudere versies hebben er geen.",
+  "adminNote.noneBuild": "Deze build is nog niet uitgebracht en er staat nog geen notitie klaar.",
+  "adminNote.action": "Actie nodig",
+  "adminNote.security": "Beveiliging",
+  "adminNote.earlier_one": "Eerdere versie ({n})",
+  "adminNote.earlier_other": "Eerdere versies ({n})",
+  "adminNote.earlierHelp": "Sla je versies over bij het bijwerken? Lees dan ook de notities van de versies daartussen, vooral die met Actie nodig.",
+  "adminNote.overview": "Deze versie vraagt iets van je"
 }

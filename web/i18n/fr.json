@@ -12766,5 +12766,17 @@
   "copy.theirOrigin": "{origin} de {name}",
   "recommend.title": "Recommander {title}",
   "recommend.withdraw": "Retirer la recommandation",
-  "recommend.noLyrics": "Retire les paroles."
+  "recommend.noLyrics": "Retire les paroles.",
+  "adminNote.title": "Note pour les administrateurs",
+  "adminNote.released": "publiée le {date}",
+  "adminNote.unreleased": "Ce build n’est pas encore publié. Voici la note préparée pour la prochaine version.",
+  "adminNote.none": "Aucune note pour les administrateurs n’a été écrite pour cette version. Les versions plus anciennes n’en ont pas.",
+  "adminNote.noneBuild": "Ce build n’est pas encore publié et aucune note n’est encore prête.",
+  "adminNote.action": "Action requise",
+  "adminNote.security": "Sécurité",
+  "adminNote.earlier_one": "Version précédente ({n})",
+  "adminNote.earlier_other": "Versions précédentes ({n})",
+  "adminNote.earlierHelp": "Vous sautez des versions lors de la mise à jour ? Lisez aussi les notes des versions intermédiaires, surtout celles marquées Action requise.",
+  "adminNote.overview": "Cette version vous demande quelque chose",
+  "adminNote.earlier_many": "Versions précédentes ({n})"
 }

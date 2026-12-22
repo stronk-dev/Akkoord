@@ -12696,5 +12696,16 @@
   "copy.theirOrigin": "{origin} von {name}",
   "recommend.title": "{title} empfehlen",
   "recommend.withdraw": "Empfehlung zurückziehen",
-  "recommend.noLyrics": "Lass den Songtext weg."
+  "recommend.noLyrics": "Lass den Songtext weg.",
+  "adminNote.title": "Hinweis für Admins",
+  "adminNote.released": "veröffentlicht am {date}",
+  "adminNote.unreleased": "Dieser Build ist noch nicht veröffentlicht. Das ist der Hinweis, der für die nächste Version bereitliegt.",
+  "adminNote.none": "Zu dieser Version wurde kein Hinweis für Admins geschrieben. Ältere Versionen haben keinen.",
+  "adminNote.noneBuild": "Dieser Build ist noch nicht veröffentlicht, und es liegt noch kein Hinweis bereit.",
+  "adminNote.action": "Handlung nötig",
+  "adminNote.security": "Sicherheit",
+  "adminNote.earlier_one": "Frühere Version ({n})",
+  "adminNote.earlier_other": "Frühere Versionen ({n})",
+  "adminNote.earlierHelp": "Überspringst du beim Aktualisieren Versionen? Dann lies auch die Hinweise der Versionen dazwischen, besonders die mit Handlung nötig.",
+  "adminNote.overview": "Diese Version verlangt etwas von dir"
 }

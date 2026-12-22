@@ -701,6 +701,13 @@ try {
   check(await A.ev(`const t=[...document.querySelectorAll('.admattention [data-attn=machine]')].map(a=>a.textContent.trim());return t.length===2&&t[0].includes('NAS van Yusuf is offline')&&t[1].includes('Gpu-doos is offline')`),'each offline machine is one attention point with its name');
   check(await A.until(`const l=document.querySelector('#admSummary [data-machines-line]');return l?.textContent.includes('Alles draait op deze server.')&&l.querySelector('a[href*="tab=machines"][href*="admMachSummary"]')`),
     'Overzicht: the machines summary line, linking to Machines', await A.ev(`return document.querySelector('#admSummary')?.textContent`));
+  {
+    // The running version's note: a link from Overzicht only when it is marked Actie nodig or Beveiliging.
+    const h = await A.ev(`return (await fetch('/api/admin/health')).json()`);
+    const marked = !!(h.notes?.own && (h.notes.own.action || h.notes.own.security));
+    check(await A.ev(`const l=document.querySelector('#admSummary [data-version-marked] a');return ${marked}?!!l&&l.href.includes('admVersionNote'):!l`) && Array.isArray(h.notes?.earlier),
+      'Overzicht: the version line links to a marked note, and only then', {marked, own:h.notes?.own});
+  }
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';
     return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
