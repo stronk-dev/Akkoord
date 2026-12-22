@@ -9163,7 +9163,7 @@ ${Eht()}${Bht()}${Hht()}${Uht()}${Jht()}${Zht()}${Yht()}${Xht()}${Qht()}${ebt()}
       <span class="sp"></span>${l.host||!d.band?"":`<button class="sm" data-sc="follow" aria-pressed="${l.followed}" id="scFollow" aria-label="${n(l.followed?"publish.bandUnfollow":"publish.bandFollow")}">${v(l.followed?"check":"star")} ${n(l.followed?"publish.following":d.series?"publish.bandFollow":"publish.follow")}</button>`}${l.host?"":vs("event",d.id).replace('class="ctxi"','class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${d.id}">
       ${d.state==="geschrapt"?`<p class="sccancel">${n("uiScene.afgelast")}</p>`:""}
-      ${l.acting&&d.band!==0&&c&&d.state==="bevestigd"?'<details id="scNight"></details>':""}
+      ${l.acting&&c&&d.state==="bevestigd"?'<details id="scNight"></details>':""}
       <div class="scfacts">
         <div class="row"><b>${m(qbt(d))}</b>${l.acting&&d.band?`<a class="btn sm" href="${Ha(d.day,d.id)}">${n("firstday.planner")}</a>`:l.acting||l.mine?.status==="going"?`<a href="/ik/agenda">${n("agenda.mine")}</a>`:""}</div>
         ${l.acting||l.cohost?'<div class="row bc-event" data-host-live hidden></div>':""}

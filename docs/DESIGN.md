@@ -664,8 +664,8 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   and it is the jam window (the day until 06:00 next morning, `JamWindow`). Covers and other
   bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
-  everyone on that instrument played once. On a confirmed jam the acting host can open
-  *Avondlijst* on the event page to see the current and next players per instrument. With
+  everyone on that instrument played once. On a confirmed jam the acting host, a band or the
+  person whose night it is, can open *Avondlijst* on the event page to see the current and next players per instrument. With
   no songs it rotates confirmed players in sign-up order. Advancing stores only the pool
   id or round number in this tab, never names, and changes no sign-ups or votes.
   **Walk-ins** (migration `event_walkins`, `store/walkins.go`, `server/walkins.go`; leader

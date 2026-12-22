@@ -12,7 +12,7 @@ What bands see in the app is not listed here.
   on the host's own quota). The event page carries `walkins` and
   `walkin_invite` for the host only; `POST /api/join` with such an invite
   answers `land` (the series' next date). Walk-ins are purged 30 days after
-  the night.
+  the night. A night hosted by a person has the night list and walk-ins too.
 - A page per public night: `GET /uitagenda/{id}` (server-rendered, the
   visitor's language, 404 while not Openbaar), its preview card
   `/uitagenda/{id}/og.jpg` (1200×630) and `GET /api/uitagenda/{id}` (JSON, no

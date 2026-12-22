@@ -463,7 +463,7 @@ async function showEvent(main: HTMLElement, id: number) {
       <span class="sp"></span>${p.host || !e.band ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${liveText(p.followed ? 'publish.bandUnfollow' : 'publish.bandFollow')}">${icon(p.followed ? 'check' : 'star')} ${liveText(p.followed ? 'publish.following' : e.series ? 'publish.bandFollow' : 'publish.follow')}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? `<p class="sccancel">${uiText('uiScene.afgelast')}</p>` : ''}
-      ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
+      ${p.acting && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">${uiText('firstday.planner')}</a>` : p.acting || p.mine?.status === 'going' ? `<a href="/ik/agenda">${uiText('agenda.mine')}</a>` : ''}</div>
         ${p.acting||p.cohost?'<div class="row bc-event" data-host-live hidden></div>':''}
