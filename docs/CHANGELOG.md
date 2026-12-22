@@ -384,6 +384,15 @@ What bands see in the app is not listed here.
   `/p/{slug}/avond/{key}/{n}/verzoek` and `/toestemming/{code}`. Off with
   `-public-pages=false`, a plan without public pages, or the page's block.
 
+- A machine is added without a checkout. Dockerfile stages `machine` and
+  `machine-cuda` (`akkoord machine -state /state`, uid 65532, no port); the
+  image workflow publishes `ghcr.io/stronk-dev/akkoord-machine:vX` and
+  `:vX-cuda` and attaches static `akkoord-linux-amd64|arm64` and `SHA256SUMS`
+  to the tag's release. `POST /api/admin/machines/codes` also returns `image`,
+  `image_cuda`, `binary` and `loopback`; Machine toevoegen shows a `docker run`
+  line with the code, a state volume, an optional granted folder and the CUDA
+  image for a GPU host, and the download, checkout and join-file routes under
+  *Zonder Docker* (deploy/machine/README.md).
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

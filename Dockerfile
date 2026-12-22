@@ -3,16 +3,24 @@
 #
 #   ghcr.io/stronk-dev/akkoord:latest, :vX            with ffmpeg (this file's default)
 #   ghcr.io/stronk-dev/akkoord:slim,   :vX-slim       distroless, no ffmpeg
+#   ghcr.io/stronk-dev/akkoord-machine:latest, :vX    a machine (`akkoord machine`), with ffmpeg
+#   ghcr.io/stronk-dev/akkoord-machine:cuda, :vX-cuda the same on NVIDIA's CUDA base (NVENC)
 #
 # Building it yourself:
 #
 #   docker build -t akkoord .                                  # with ffmpeg
 #   docker build -t akkoord:slim --target slim .               # distroless, no ffmpeg
+#   docker build -t akkoord-machine --target machine .         # a machine (deploy/machine/README.md)
+#   docker build -t akkoord-machine:cuda --target machine-cuda .
 #   docker build --build-arg VERSION=$(deploy/version.sh) .    # the version /healthz shows
 #
 # web/dist is committed, so the build needs Go only (CGO_ENABLED=0). The Go
 # stage runs on the build machine and cross-compiles, so multi-platform
 # builds need emulation only for the ffmpeg stage's apt-get.
+
+# The CUDA machine's base: only the driver libraries come from the host
+# (NVIDIA Container Toolkit, `docker run --gpus all`).
+ARG CUDA_BASE=nvidia/cuda:12.8.1-base-ubuntu24.04
 
 FROM --platform=$BUILDPLATFORM golang:1.27 AS build
 ARG TARGETOS TARGETARCH
@@ -25,7 +33,8 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/version.Version=${VERSION}" \
       -o /out/akkoord ./cmd/akkoord \
- && mkdir -p /out/data /out/recordings /out/media
+ && mkdir -p /out/data /out/recordings /out/media \
+ && mkdir -m 0700 /out/state
 
 # slim: distroless static, non-root (uid 65532). Recordings work without
 # ffmpeg: they are analysed and exported in the browser (DESIGN §9).
@@ -45,6 +54,48 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["/usr/local/bin/akkoord", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/akkoord", "-addr", "0.0.0.0:8080", "-data", "/data/akkoord.db", "-recordings", "/recordings", "-media", "/media"]
+
+# machine: the same binary in machine mode (deploy/machine/README.md "With
+# Docker"). It listens on nothing: it dials the app's private machine
+# listener with the single-use code in AKKOORD_MACHINE_CODE, then keeps its
+# key and certificate in /state (a named volume keeps the link across
+# upgrades). Folders for Beheer are granted with arguments after the image:
+#   docker run … -v /srv/akkoord:/srv/akkoord ghcr.io/stronk-dev/akkoord-machine -spaces /srv/akkoord
+# The host folder must belong to uid 65532 and not be group or world writable.
+FROM debian:bookworm-slim AS machine
+LABEL org.opencontainers.image.title="Akkoord machine" \
+      org.opencontainers.image.description="An operator's machine for Akkoord: storage, backups, catalogue and processing over a mutual TLS link" \
+      org.opencontainers.image.source="https://github.com/stronk-dev/Akkoord" \
+      org.opencontainers.image.licenses="Unlicense"
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 65532 akkoord \
+ && useradd --system --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin akkoord
+COPY --from=build /out/akkoord /usr/local/bin/akkoord
+COPY --from=build --chown=65532:65532 /out/state /state
+USER 65532:65532
+VOLUME ["/state"]
+ENTRYPOINT ["/usr/local/bin/akkoord", "machine", "-state", "/state", "-join", "/state/join"]
+
+# machine-cuda: the machine on NVIDIA's CUDA base, for NVENC video work on a
+# GPU host (`docker run --gpus all …`). Partijen need their own runtime
+# (deploy/stems/README.md); without it this machine offers no Partijen.
+FROM ${CUDA_BASE} AS machine-cuda
+LABEL org.opencontainers.image.title="Akkoord machine (CUDA)" \
+      org.opencontainers.image.description="An operator's machine for Akkoord on a GPU host: NVENC video processing over a mutual TLS link" \
+      org.opencontainers.image.source="https://github.com/stronk-dev/Akkoord" \
+      org.opencontainers.image.licenses="Unlicense"
+ENV NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 65532 akkoord \
+ && useradd --system --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin akkoord
+COPY --from=build /out/akkoord /usr/local/bin/akkoord
+COPY --from=build --chown=65532:65532 /out/state /state
+USER 65532:65532
+VOLUME ["/state"]
+ENTRYPOINT ["/usr/local/bin/akkoord", "machine", "-state", "/state", "-join", "/state/join"]
 
 # ffmpeg (the default, last stage): with ffmpeg the server makes listening
 # proxies, zoomable waveforms and renders of recordings, and video thumbnails.
