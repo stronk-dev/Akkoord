@@ -157,7 +157,7 @@ func holdsData(ds []string) bool {
 func (l *machineLink) objects(w http.ResponseWriter, r *http.Request, m store.Machine) {
 	ds := l.s.duties()[m.ID]
 	holds := slices.Contains(ds, "class:recordings")
-	if !holdsData(ds) && l.s.moveTarget() != m.ID {
+	if !holdsData(ds) {
 		l.dropHub(m.ID)
 		writeErr(w, http.StatusForbidden, "no storage duty")
 		return
@@ -225,14 +225,6 @@ func (s *server) controlDuties(id string) ([]string, string, string) {
 	ds := slices.Clone(s.duties()[id])
 	if ds == nil {
 		ds = []string{}
-	}
-	// The machine an open move copies to opens the folders of the data
-	// classes it takes over; it holds nothing for the app until each
-	// switch.
-	for _, c := range s.moveClasses(id) {
-		if id != "" && !slices.Contains(ds, c) {
-			ds = append(ds, c)
-		}
 	}
 	vault := ""
 	if slices.Contains(ds, "class:recordings") && s.vault != nil && s.vault.storage != nil {
@@ -321,10 +313,6 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if in.On && !OffersDuty(m.Offers, in.Subject) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this machine does not offer that", "reason": "offer"})
-		return
-	}
-	if in.Subject == "class:recordings" && s.moveTarget() != "" || s.moveInvolves(m.ID) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "a replacement is open", "reason": "replacing"})
 		return
 	}
 	if in.On && in.Subject == "class:recordings" && (s.vault == nil || s.vault.storage == nil) {

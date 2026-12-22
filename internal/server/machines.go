@@ -29,7 +29,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -39,7 +38,6 @@ import (
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
-	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // WithMachines opens the machine listener on these private addresses.
@@ -106,46 +104,6 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 		return "", "", 0, err
 	}
 	return j.String(), cleaned, expires, nil
-}
-
-// RepointCode is the AKP1 code for the addresses the running app listens
-// on: machines enrolled with an earlier address take it after a restore
-// onto another host (`akkoord machine repoint`). It holds no secret.
-func RepointCode(ctx context.Context, st *store.Store) (string, error) {
-	addrs := st.MachinesListen(ctx)
-	if len(addrs) == 0 {
-		return "", errMachinesOff
-	}
-	ca, err := loadMachineCA(ctx, st)
-	if err != nil {
-		return "", err
-	}
-	r, err := machine.NewRepoint(addrs, machine.Fingerprint(ca.Cert))
-	if err != nil {
-		return "", err
-	}
-	return r.String(), nil
-}
-
-// repointView: after the listener moved, the machines still dialling the
-// old address and the code that brings them here (Beheer → Machines).
-func (s *server) repointView(ctx context.Context) map[string]any {
-	if s.machines == nil || len(s.machines.addrs) == 0 {
-		return nil
-	}
-	mv, ok, err := s.st.MachinesMoved(ctx)
-	if err != nil || !ok {
-		return nil
-	}
-	code, err := RepointCode(ctx, s.st)
-	if err != nil {
-		return nil
-	}
-	waiting := []map[string]any{}
-	for _, m := range mv.Waiting {
-		waiting = append(waiting, map[string]any{"id": m.ID, "name": m.Name, "seen": m.Seen})
-	}
-	return map[string]any{"code": code, "from": mv.From, "at": mv.At, "waiting": waiting}
 }
 
 var errMachinesOff = errors.New("the machine listener is off: set -machines-listen (AKKOORD_MACHINES_LISTEN) to a private address")
@@ -604,30 +562,8 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 	default:
 		s.adminChanged()
-		loopback := true
-		for _, a := range s.machines.addrs {
-			loopback = loopback && a.Addr().IsLoopback()
-		}
-		img := machineInstall(version.Version)
-		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp,
-			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback})
+		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp})
 	}
-}
-
-// machineImage is where a machine of this release comes from, for the
-// docker run and download lines in Machine toevoegen (deploy/machine/README.md).
-// A release build names its own tag; any other build the newest release.
-const machineImage = "ghcr.io/stronk-dev/akkoord-machine"
-
-var releaseTag = regexp.MustCompile(`^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]{1,5})?$`)
-
-type machineFrom struct{ Image, CUDA, Binary string }
-
-func machineInstall(v string) machineFrom {
-	if releaseTag.MatchString(v) {
-		return machineFrom{machineImage + ":" + v, machineImage + ":" + v + "-cuda", version.Source + "/releases/download/" + v + "/akkoord-linux-amd64"}
-	}
-	return machineFrom{machineImage + ":latest", machineImage + ":cuda", version.Source + "/releases/latest/download/akkoord-linux-amd64"}
 }
 
 func (s *server) adminRevokeMachine(w http.ResponseWriter, r *http.Request) {
