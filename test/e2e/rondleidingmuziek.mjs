@@ -51,7 +51,7 @@ async function watch(p) {
     reqs.push({ method: r.method, url: r.url, type: m.params.type });
   });
   // The microphone: count every ask.
-  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{window.__mic=0;const md=navigator.mediaDevices;if(md&&md.getUserMedia){const g=md.getUserMedia.bind(md);md.getUserMedia=c=>{window.__mic++;return g(c)}}})()` });
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{window.__mic=0;const md=navigator.mediaDevices;if(md&&md.getUserMedia){const g=md.getUserMedia.bind(md);md.getUserMedia=c=>{window.__mic++;return g(c)}};window.__blocked=[];addEventListener('akkoord-tour-blocked',e=>window.__blocked.push(e.detail.path))})()` });
   await p.ev(`location.reload()`).catch(() => {});
   await p.until(`return document.body?.dataset.ready==='1'`, 15000);
 }
@@ -148,6 +148,8 @@ async function chapter(p, id, w, band) {
   // Nu echt for a set really makes one (after the chapter): that write is the person's own.
   const bad = wrong(from, band === 'vol').filter(x => !(id === 'set' && real && /^POST \/api\/(b\/[\w-]+\/)?setlists$/.test(x)));
   check(!bad.length, `${tag}: the network stays silent (no write but the tour's own, no example id, no other host, no media but the tour's sound)`, bad.slice(0, 8));
+  const refused = await p.ev(`return window.__blocked.splice(0)`);
+  check(!refused.length, `${tag}: no write is refused on the way (every try is answered in the page)`, refused);
   check(await p.ev(`return window.__mic===0&&![...document.querySelectorAll('iframe')].some(f=>f.src&&!f.src.startsWith(location.origin))`), `${tag}: no microphone and no player from outside`);
 }
 
