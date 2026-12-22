@@ -1,7 +1,7 @@
 // Real pointer paths back to the chosen section. The tab strip, mobile
 // section list, avatar and folded rail go through the production handlers.
 import { execFileSync } from 'node:child_process';
-import { page, check, finish, sleep } from './cdp.mjs';
+import { page, check, finish, sleep, listeners } from './cdp.mjs';
 const [base, invite, second, bin, db] = process.argv.slice(2);
 const p = await page(base);
 const q = JSON.stringify;
@@ -105,6 +105,33 @@ try {
     await at('/oefenen','#vPrac.active #prLijst');
     await click('#vPrac [data-tab=lijst]');
   }
+
+  // A tap that lands while the month is still loading. The planner draws its
+  // header with the tab strip at once and again when its answer arrives; a
+  // press on Geweest before that answer and the release after it must still
+  // open Geweest (under load this redraw split the tap and the tab was lost).
+  width = 390; await p.size(390, 844);
+  const held = []; let pass = false;
+  const hold = m => {
+    if (m.method !== 'Fetch.requestPaused' || m.sessionId !== p.sessionId) return;
+    if (pass) p.send('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {});
+    else held.push(m.params.requestId);
+  };
+  listeners.add(hold);
+  await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/planner?from=*' }] });
+  await p.go('/b/wolven/planner');
+  const tab = await p.until(`const el=document.querySelector('#vPlan.active #plHead [data-agseg=geweest]');
+    if(!el?.offsetWidth)return;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  check(tab && held.length > 0, '390: the month tab strip shows while the planner answer is held', held.length);
+  await p.ev("document.querySelector('#plHead .plnav').dataset.before='1'");
+  await p.send('Input.dispatchMouseEvent', { type:'mousePressed', ...tab, button:'left', clickCount:1 });
+  pass = true;
+  for (const requestId of held.splice(0)) await p.send('Fetch.continueRequest', { requestId }).catch(() => {});
+  check(await p.until("return !document.querySelector('#plHead .plnav[data-before]')"), '390: the planner redrew its header after the answer');
+  await p.send('Input.dispatchMouseEvent', { type:'mouseReleased', ...tab, button:'left', clickCount:1 });
+  await at('/agenda/geweest','#vAgenda.active #gw');
+  await p.send('Fetch.disable'); listeners.delete(hold);
+  width = 1440; await p.size(1440, 900);
 
   // A new document must retain the choice. A direct link still opens what
   // it names, and a second workspace starts with its own defaults.
