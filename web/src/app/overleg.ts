@@ -65,6 +65,7 @@ const kindIcon = (k: Kind, rec = false) => rec ? 'wave' : k === 'topic' ? 'chat'
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
 async function refreshCounts() {
   if (!app.me) { counts = {}; unreadAll = 0; drawBadges(); return } // geen (in no band): the counts of their direct messages and the bell
+  if (app.me.tier === 'wacht') { counts = {}; unreadAll = 0; drawBadges(); return } // waiting: only the waiting page, no Overleg yet
   const r = await api<Counts>('GET', '/api/convs/counts', undefined, true);
   if (!r.ok) return;
   all = r.j;

@@ -25,7 +25,7 @@ const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'
 const steady = async f => { for (let i = 0; ; i++) { try { return await f() } catch (e) { if (i > 20 || !/navigated|closed|context/i.test(e.message)) throw e; await sleep(300) } } };
 const tierOf = p => steady(async () => (await call(p, 'GET', '/api/me')).j?.tier);
 // Every /api response the page reads, recorded before the app starts.
-const SPY = `(()=>{const f=window.fetch;window.__net=[];window.fetch=async(...a)=>{const r=await f(...a);try{const u=String(a[0]&&a[0].url||a[0]);if(u.includes('/api/'))r.clone().text().then(t=>window.__net.push([u,r.status,t])).catch(()=>{})}catch{}return r}})()`;
+const SPY = `(()=>{if(window.__net)return;const f=window.fetch;window.__net=[];window.fetch=async(...a)=>{const r=await f(...a);try{const u=String(a[0]&&a[0].url||a[0]);if(u.includes('/api/'))r.clone().text().then(t=>window.__net.push([u,r.status,t])).catch(()=>{})}catch{}return r}})()`;
 const leak = p => p.ev(`const w=${JSON.stringify(SECRET)};const hit=s=>w.find(x=>String(s).toLowerCase().includes(x));
   const dom=hit(document.documentElement.outerHTML+document.body.innerText);const net=(window.__net||[]).filter(n=>hit(n[2])).map(n=>n[0]);
   const ls=Object.keys(localStorage).filter(k=>hit(localStorage.getItem(k)));return {dom:dom||'',net,ls}`);
@@ -288,6 +288,17 @@ try {
   await V.go('/liedjes');
   check(await V.until(`return document.getElementById('vWait').classList.contains('active')&&document.getElementById('waitTitle')?.textContent==='Wacht op goedkeuring'`), 'invaller waiting: sees "Wacht op goedkeuring"');
   check(JSON.stringify(await railShown(V)) === '["ik"]', 'invaller waiting: only Ik in the rail', await railShown(V));
+  // The waiting page asks nothing of the band it waits for (UX J8, Vandaag
+  // "Waiting"): no member list, Overleg counts or Opnames badge, so no 403.
+  await V.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
+  await V.go('/vandaag');
+  await V.until(`return document.getElementById('vWait').classList.contains('active')&&document.body.dataset.ready==='1'`);
+  await sleep(2500);
+  const waitAsks = await forbidden(V);
+  check(!waitAsks.length, 'invaller waiting: Vandaag asks the band for nothing it refuses', waitAsks);
+  // Back to Liedjes: an open Vandaag would take the welcome at approval.
+  await V.go('/liedjes');
+  await V.until(`return document.getElementById('vWait').classList.contains('active')`);
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
   check(await A.until(`const g=document.querySelector('#approvals [data-approval]');return g&&g.textContent.includes('Vera')&&!g.querySelector('[data-tapprove]')&&!!g.querySelector('[data-treject]')`), 'approval: the asker cannot approve, only withdraw');
