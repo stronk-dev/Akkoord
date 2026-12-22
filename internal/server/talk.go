@@ -49,6 +49,7 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/notices/seen", s.auth(s.seenNotices))
 	s.spaceRoutes(mux, limits)
 	s.pleinRoutes(mux)
+	s.pleinReportRoutes(mux)
 	s.announceRoutes(mux)
 }
 

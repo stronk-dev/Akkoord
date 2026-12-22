@@ -96,7 +96,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'leerlijst') return '/oefenen';
   // A bandmate filled in your answer (E12): your Kom je? on that day sheet.
   if (n.kind === 'invullen' && n.day) return eventPath(n.day, n.event);
-  if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein : '/scene/pleinen';
+  if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein + (n.what === 'report' ? '#meldingen' : '') : '/scene/pleinen';
   if (n.kind === 'approval') return n.one_lid ? '/band/instellingen' + request + '#toegang' : '/band/leden' + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;
