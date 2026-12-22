@@ -6,7 +6,12 @@ the other docs ([README](README.md)) are the detail behind it.
 
 **Live event.** At a confirmed rehearsal or gig, *Live instellen* sets the
 audience and recording defaults. During the event an eligible band member
-can use *Live gaan* with a phone or encoder. Before a public broadcast,
+can use *Live gaan* with a phone or encoder. A lid on stage can hand the
+night's camera to someone without an account: *Wie filmt?* → *Camera geven
+aan…* makes one link (at a gig, inside that person's briefing) that goes
+live from one phone as the lid's stream; the band sees *Camera: Lotte* and
+can stop it, allow another phone, withdraw it or send a fixed hint such as
+*Geen geluid*. Before a public broadcast,
 the poster offers *Volgen* and *Herinner me*. Viewers open *Nu live* on
 the same appointment. *Kwaliteit* switches between automatic video and
 audio alone. When a public replay is available, the viewer shows a link
