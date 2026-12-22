@@ -78,7 +78,7 @@ function armView(){
     <div class="ov t"><span class="pill">${esc(say('preview'))}</span></div>
     <div class="ov b">${fixed()}
       <div data-phone class="row" ${mode==='encoder'?'hidden':''}><button class="btn" data-flip>${ic('flip')} ${esc(say('switch'))}</button>
-        <label>${esc(say('mic'))} <select data-mic></select></label></div>
+        <label hidden>${esc(say('mic'))} <select data-mic></select></label></div>
       <div data-enc class="secret" ${mode==='encoder'?'':'hidden'}><label>${esc(say('protocol'))} <select data-proto><option>RTMP</option><option>SRT</option></select></label><div data-fields></div><p class="note" style="color:#fffc">${esc(say('keyNote'))}</p></div>
       <button class="go" data-go>${ic('cam')} ${esc(say(mode==='encoder'?'prepare':'go'))}</button>
       <button class="btn" data-mode>${ic('link')} ${esc(say(mode==='encoder'?'phone':'encoder'))}</button>
@@ -87,7 +87,9 @@ function armView(){
   const mics=async()=>{
     const list=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
     const now=media?.getAudioTracks()[0]?.getSettings().deviceId;
-    cam.querySelector<HTMLSelectElement>('[data-mic]')!.innerHTML=list.map(d=>`<option value="${esc(d.deviceId)}"${d.deviceId===now?' selected':''}>${esc(d.label||say('mic'))}</option>`).join('');
+    const sel=cam.querySelector<HTMLSelectElement>('[data-mic]')!;
+    sel.closest('label')!.hidden=list.length<2; // nothing to choose
+    sel.innerHTML=list.map(d=>`<option value="${esc(d.deviceId)}"${d.deviceId===now?' selected':''}>${esc(d.label||say('mic'))}</option>`).join('');
   };
   if(mode==='phone')void getMedia(video).then(ok=>{if(ok)void mics()});
   cam.querySelector<HTMLButtonElement>('[data-flip]')!.onclick=()=>{front=!front;void getMedia(video,cam.querySelector<HTMLSelectElement>('[data-mic]')!.value)};

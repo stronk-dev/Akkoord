@@ -37,7 +37,10 @@ const protocol=form.querySelector<HTMLInputElement>('[name=protocol]')!;
 const parts=document.querySelector<HTMLSelectElement>('select:not([data-quality])');
 const replay=main.dataset.replay==='true';
 const count=Number(main.dataset.parts);
-const endpoint='/api'+location.pathname;
+// A night's or card's watch link plays its current stream under that
+// stream's own key; the page's address stays the link people shared.
+const endpoint=main.dataset.key?'/api/kijken/'+main.dataset.key:'/api'+location.pathname;
+const still=!!document.querySelector('[data-still]');
 let hls=nativeHLS(video);
 const source=video.dataset.source!;
 const origin=source?new URL(source).origin:'';
@@ -107,8 +110,8 @@ if(planned){
         return;
       }
       if(!r.ok)throw Error();
-      const {path}=await r.json();
-      if(/^\/kijken\/[0-9a-f]{32}$/.test(path)){location.replace(path);return}
+      const {path,state}=await r.json();
+      if(state?state!=='upcoming':/^\/kijken\/[0-9a-f]{32}$/.test(path)){location.replace(path);return}
     }catch{if(life.signal.aborted)return;planned.textContent=navigator.onLine?labels.down:labels.offline}
     posterTimer=window.setTimeout(refresh,minutes>5?10000:4000);
   };
@@ -312,7 +315,32 @@ function unsupported(){
   if(parts)parts.closest('label')!.hidden=true;
   message.textContent=premiere?labels.listen:labels.unsupported;
 }
-if(!planned&&!hls&&!mse&&protocol.value==='HLS')unsupported();
+// Not live now, or over: the watch link reloads when that changes.
+if(main.dataset.link&&(main.dataset.state==='idle'||main.dataset.state==='ended')){
+  const life=new AbortController();
+  let idleTimer=0;
+  window.addEventListener('pagehide',()=>{life.abort();clearTimeout(idleTimer)});
+  const check=async()=>{
+    try{
+      const r=await fetch('/api/kijken/'+main.dataset.link+'/status',{cache:'no-store',signal:life.signal});
+      if(r.ok){const {state,path}=await r.json();if(state!==main.dataset.state){location.replace(path);return}}
+    }catch{if(life.signal.aborted)return}
+    idleTimer=window.setTimeout(check,main.dataset.state==='idle'?15000:60000);
+  };
+  idleTimer=window.setTimeout(check,15000);
+}
+const share=document.querySelector<HTMLButtonElement>('[data-share]');
+if(share){
+  const url=main.dataset.url||location.href;
+  share.onclick=async()=>{
+    const shared=document.querySelector<HTMLElement>('[data-shared]')!;
+    if(navigator.share){try{await navigator.share({title:document.title,url});return}catch(e){if((e as Error).name==='AbortError')return}}
+    try{await navigator.clipboard.writeText(url);shared.textContent=labels.copied}
+    catch{shared.textContent=url}
+  };
+}
+if(still){/* nothing to play */}
+else if(!planned&&!hls&&!mse&&protocol.value==='HLS')unsupported();
 else if(source)void play(source,Number(video.dataset.exp),current,premiere ? (position() ?? 0) : 0);
 
 // A public stream can be read before pressing play. There are no provider

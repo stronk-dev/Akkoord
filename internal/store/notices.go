@@ -22,7 +22,7 @@ import (
 type Notice struct {
 	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -50,6 +50,9 @@ type Notice struct {
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
+	For        string   `json:"for,omitempty"`        // aanvraag (personal.go): the name on the personal invite
+	Until      int64    `json:"until,omitempty"`      // aanvraag: Toch weigeren is possible until (unix s)
+	Refuser    string   `json:"refuser,omitempty"`    // aanvraag: the lid who refused (What "geweigerd")
 	Event      int64    `json:"event,omitempty"`      // scene notices (social.go): the event
 	What       string   `json:"what,omitempty"`       // scene notices: what happened (going, waitlist, moved, cancelled…); event: moved | cancelled
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
@@ -61,13 +64,16 @@ type Notice struct {
 	// Follow notices (scene-release, scene-post; following.go): the owner
 	// to stop following (a band, or a Muzikantkaart's id) and whether the
 	// person still follows it. The digest: Nieuw van wie je volgt.
-	FollowBand int64        `json:"follow_band,omitempty"`
-	FollowCard int64        `json:"follow_card,omitempty"`
-	Following  bool         `json:"following,omitempty"`
-	Lines      []FollowLine `json:"lines,omitempty"`
-	Release    int64        `json:"-"` // scene-release: its latest live release
-	stream     int64        // private link target, never a playback grant
-	detail     string       // scene-release: the releases it tells of (JSON ids)
+	FollowBand int64 `json:"follow_band,omitempty"`
+	FollowCard int64 `json:"follow_card,omitempty"`
+	Following  bool  `json:"following,omitempty"`
+	// OwnBand: a live notice of the person's own band (lid or invaller):
+	// it falls under "events", on by default, not under "volgen".
+	OwnBand bool         `json:"own_band,omitempty"`
+	Lines   []FollowLine `json:"lines,omitempty"`
+	Release int64        `json:"-"` // scene-release: its latest live release
+	stream  int64        // private link target, never a playback grant
+	detail  string       // scene-release: the releases it tells of (JSON ids)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -381,6 +387,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "invaller" && !s.currentInvallerNotice(ctx, m, tier, &n) {
 			continue
+		}
+		if n.Kind == "invullen" && (!Full(tier) || !s.currentFillNotice(ctx, m, &n)) {
+			continue // an answer a bandmate filled in for you (availabilityfor.go)
 		}
 		if n.Kind == "leerlijst" && (!Full(tier) || !s.currentLearnNotice(ctx, m, &n)) {
 			continue // songs on your Leerlijst (transitions.go)

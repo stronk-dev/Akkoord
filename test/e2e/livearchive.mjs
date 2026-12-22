@@ -70,6 +70,8 @@ try {
     check(offered,w+' finished archive opens from the stop screen');
     if(offered){
       check(await fit(host,'.bc-after')&&await host.ev(`return document.querySelector('.bc-after [data-after=night]')?.href.includes('/opnames/sessie/${night}')&&!document.querySelector('.bc-after [data-after=audio]')`),w+' the recording points at this exact evening without inventing a take');
+      // E27: the stop screen says the band can watch it back, with the streamer's switch.
+      check(await visible(host,'.bc-after[open] [data-members] [data-after=members]')&&await host.ev(`return /band/i.test(document.querySelector('.bc-after [data-members-state]').textContent)`),w+' the stop screen says the band can watch it back and offers Intrekken');
       await shot(host,'ready',w);
       await host.click(video);
       check(await visible(host,'dialog.mlb[open] [data-archive-action=clip]')&&await host.ev(`return document.querySelector('dialog.mlb[open] [download]')?.href.includes('/media/${source.id}/')`),w+' open the saved video with its clip action');
@@ -89,6 +91,67 @@ try {
   check(await status(member,url)===404&&await status(member,url+'/file?v=o')===404&&await status(member,url+'/clips')===404,'a bandmate cannot inspect, download or list marks on the private source');
   check((await post(member,url+'/clips',{from:0,to:1000})).status===404,'a bandmate cannot clip the private source');
   check(await host.ev(`return (await (await fetch('${url}/clips')).json()).marks.includes(1000)`),'the owner’s live mark is available on the saved recording');
+
+  // E27 (P0-34): the bandmate who missed it watches back at once, from the
+  // night and the ended player, while the original stays in the host's tray.
+  const archive='/api/live/streams/'+stream+'/archive';
+  const back='#vAfspraak.active .bc-event [data-replay-night]';
+  const playing=`const v=document.querySelector('#vLive video');return location.pathname.endsWith('/live/${stream}')&&!!v?.getAttribute('src')?.includes('/archive/file')&&v.readyState>=1&&v.duration>4`;
+  // E27 review: Terugkijken klaar. Once the video is ready the bandmate is
+  // told once (bell; push and mail under "events"), with only the band and a
+  // fixed line; the row opens the player. The streamer hears nothing.
+  const told=await member.until(`const l=await (await fetch('/api/notices')).json();return l.find(n=>n.kind==='scene-live'&&n.what==='replay'&&n.page==='/live/${stream}')`,30000);
+  check(!!told&&told.alert?.kind==='events'&&told.alert?.path==='/live/'+stream&&/: de livestream is terug te kijken$/.test(told.alert?.body||'')&&!told.following,'the bandmate is told once the replay is ready, under events, with a fixed line',told);
+  check(await host.ev(`return !(await (await fetch('/api/notices')).json()).some(n=>n.what==='replay')`),'the streamer is not told about their own replay');
+  await member.size(390,844);
+  await member.send('Page.bringToFront');
+  await member.go('/liedjes');
+  await member.click('#noticeBtn');
+  const row=await member.until(`const b=[...document.querySelectorAll('#insp .ntl button[data-n]')].find(b=>/livestream is terug te kijken/.test(b.textContent));if(!b)return false;b.dataset.e2eReplay='1';return b.textContent.trim()`,10000);
+  check(!!row,'390: the bell shows Terugkijken klaar',row);
+  await shot(member,'terugkijken-bel',390);
+  if(row){
+    await member.click('#insp [data-e2e-replay]');
+    check(await member.until(`return location.pathname.endsWith('/live/${stream}')&&!!document.querySelector('#vLive')`,10000),'one tap on the bell row opens the player',await member.ev(`return location.pathname`));
+  }
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await member.size(w,h);
+    await member.send('Page.bringToFront');
+    await member.go(path);
+    check(await visible(member,back),w+' the night offers Terugkijken to a bandmate');
+    await member.click(back);
+    check(await member.until(playing,20000),w+' Terugkijken opens the whole stream in the player');
+    if(await member.ev(`return !!document.querySelector('#vLive [data-archive]')?.offsetWidth`))await member.click('#vLive [data-archive]');
+    check(await member.until(`const v=document.querySelector('#vLive video');return !v.paused&&v.currentTime>0.3`,12000),w+' the bandmate’s replay plays');
+    check(await visible(member,'#vLive [data-share] [data-watch-share]'),w+' the ended player offers Link delen');
+    check(await fit(member,'#vLive .bc-main'),w+' the replay fits');
+    await shot(member,'terugkijken',w);
+  }
+  check(await status(member,url)===404&&await status(member,url+'/file?v=o')===404&&await status(member,archive+'/file?v=o')===404,'Terugkijken opens no tray item and no download of the original');
+  const outsider=await page(base);
+  await outsider.send('Page.navigate',{url:base+'/healthz'});
+  await outsider.until(`return location.pathname==='/healthz'&&document.readyState==='complete'`);
+  check(await status(outsider,archive+'/file?v=s')===401&&await status(outsider,archive)===401&&await status(outsider,'/api/live/events/'+id+'/replays')===401,'a signed-out visitor gets nothing');
+  // The streamer withdraws it from the ended player, and turns it back on.
+  await host.send('Page.bringToFront');
+  await host.size(390,844);
+  await host.go('/live/'+stream);
+  check(await visible(host,'#vLive [data-members] [data-members-switch]'),'the streamer finds the band’s Terugkijken switch on the ended player');
+  await host.click('#vLive [data-members-switch]');
+  check(await host.until(`return (await (await fetch('${archive}')).json()).members===false`),'Intrekken withdraws it for the band');
+  check(await status(member,archive+'/file?v=s')===404&&await status(host,archive+'/file?v=s')===200,'withdrawn: the bandmate loses it, the streamer keeps it');
+  await member.send('Page.bringToFront');
+  await member.go('/live/'+stream);
+  check(await member.until(`return /uitgezet/.test(document.querySelector('#vLive [data-cover]')?.textContent)&&!document.querySelector('#vLive [data-archive]')`),'withdrawn: the bandmate is told, without a player');
+  await member.go(path);
+  await visible(member,'#vAfspraak.active .afhead');
+  await new Promise(r=>setTimeout(r,1500)); // the Live row loads after the page
+  check(await member.ev(`return !document.querySelector('${back}')`),'withdrawn: the night offers no Terugkijken');
+  await host.send('Page.bringToFront');
+  await host.go('/live/'+stream);
+  check(await visible(host,'#vLive [data-members-switch]'),'the switch is there again');
+  await host.click('#vLive [data-members-switch]');
+  check(await host.until(`return (await (await fetch('${archive}')).json()).members===true`)&&await status(member,archive+'/file?v=s')===200,'Weer aanzetten gives it back to the band');
 
   for (const [w,h,theme] of [[390,844,'light'],[1440,960,'dark']]) {
     await host.size(w,h);

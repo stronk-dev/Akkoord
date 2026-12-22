@@ -138,7 +138,7 @@ const CSS = `
 .tkctx{color:var(--mut);font-size:14px}
 .tksum{margin:4px 0 0;font-size:16px}
 .troles{display:grid;gap:0}
-.troles .trow{padding:10px 0}
+.troles .trow{padding:10px 0;min-height:44px;box-sizing:border-box}
 .tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .tile{display:grid;align-content:start;gap:6px;min-width:0;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .tile.wide{grid-column:span 2}
@@ -155,6 +155,7 @@ const CSS = `
 .tile .tmore{font-size:13.5px;justify-self:start;color:var(--accent-text);text-decoration:none;font-weight:600}.tile .tmore:hover{text-decoration:underline}
 .tile .tready{display:inline-flex;align-items:center;gap:4px;min-height:44px;justify-self:start;font-size:14.5px;font-weight:600;color:var(--accent-text);text-decoration:none}.tile .tready:hover{text-decoration:underline}.tile .tready svg{width:16px;height:16px}
 .tile .row{gap:6px;flex-wrap:wrap}
+#tLive .row .btn{min-height:44px;padding:0 16px}
 .tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
 .tile .tsub small{color:var(--mut)}
 .tile .tnext{list-style:none;margin:6px 0 0;padding:0;display:grid}

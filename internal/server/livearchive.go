@@ -89,6 +89,8 @@ func (s *server) runArchive(ctx context.Context, a store.ArchiveWork) error {
 		if err != nil {
 			return err
 		}
+		// Ready to watch back within the band: tell them now, not after placement.
+		s.tellReplayReady(ctx, b)
 		for _, it := range items {
 			if it.State != "ready" {
 				return errArchiveWaiting

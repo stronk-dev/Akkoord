@@ -157,6 +157,8 @@ const JOBS = {
   repertoire:     { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
   moments:        { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'); return [w, k, u, c.bin, c.db] } },
   samenspelen:    { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
+  // One public page per night with Ik wil meespelen (P0-40): Lars also admits musicians (CLI grant).
+  avondpagina:    { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
   agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
   mijnagenda:     { est: 12,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
   ik:             { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
@@ -165,6 +167,8 @@ const JOBS = {
   // E-mail: every mail an .eml file in <db>.mail, waits of seconds.
   mail:           { est: 40,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   mailrecover:    { est: 30,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
+  // Outside the app (O08): previews, share lines, .ics, mail (.eml sink) and a public stream (synthetic video service).
+  buiten:         { est: 60, server: c => ['-fake-smtp-dir', c.db + '.mail', '-fake-frameworks', '-fake-spotify'], setup: c => [c.newBand('Wolvenband'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
@@ -175,7 +179,8 @@ const JOBS = {
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   // The start page per role (Kees becomes admin and Vera bemiddelaar by the CLI).
-  vandaag:        { est: 60,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
+  // A backup stamp (the script touches it) so a quiet day has nothing waiting for the admin (E57).
+  vandaag:        { est: 60,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op leerlijst van… (Vera becomes invaller by sqlite3).
   leren:          { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
@@ -210,6 +215,8 @@ const JOBS = {
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
   livepublic: { est: 35, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondklok'), c.bin, c.db] },
+  // A night hosted by a person: Openbaar on /uitagenda, a co-host streams it (P0-37).
+  hostlive: { est: 40, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondhuis'), c.direct(1), c.bin, c.db] },
   livearchive: { est: 68, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'), c.direct(1), c.bin, c.db] },
   livechat: { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Chatband'), c.direct(1), c.direct(1), c.bin, c.db] },
   live: { est: 39, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'),c.direct(1),c.bin,c.db] },
@@ -222,7 +229,10 @@ const JOBS = {
   // A fresh server: no admin yet; pauses and the access mode stay here.
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // An admin in no band (J61): Olaf leaves his only band, the CLI makes him admin.
-  wideforms:      { est: 125, setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },
+  // A machine listener, so Beheer shows Machines (hidden on one box since E18) and its forms are measured too.
+  wideforms:      { est: 125, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Beuken'), c.direct(1), c.bin, c.db] },
+  // Restarts its server behind a local reverse proxy (public address, backup stamp, trusted proxy).
+  basis:          { est: 25,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Wolven'), c.bin, c.db, c.addr] },
   adminnoband:    { est: 15,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
@@ -241,7 +251,10 @@ const JOBS = {
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
   screenshots:    { est: 45, server: ['-ffmpeg', 'none', '-ffprobe', 'none', '-presence-grace', '2h'], env: () => ({ TZ: 'Europe/Amsterdam' }), setup: c => [c.newBand('De Demoband'), '--check', c.bin, c.db] },
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
-  reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
+  // The platform audit's crawler (audit-crawl.mjs): long by design, so it runs only when named (--only auditcrawl) and passes at once otherwise.
+  auditcrawl:     { est: 2, timeout: 5000, env: () => ({ AUDIT_SELECTED: process.argv.some((a, i) => process.argv[i - 1] === '--only' && a.split(',').includes('auditcrawl')) ? '1' : '' }), server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-fake-frameworks', '-fake-spotify', '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband'), c.newBand('Leegband'), c.newBand('Wegwerpband')] },
+  // A machine listener, as an operator with machines has: without one Machines stays out of sight (E18).
+  reach:          { est: 240, timeout: 1500, server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -393,7 +406,7 @@ async function main() {
       const name = 'reach-' + (i + 1);
       shards.push(name);
       JOBS[name] = { ...JOBS.reach, script: 'reach',
-        server: batch.some(j => j.liveNow) ? [...JOBS.reach.server, '-fake-frameworks'] : JOBS.reach.server,
+        server: batch.some(j => j.liveNow) ? c => [...JOBS.reach.server(c), '-fake-frameworks'] : JOBS.reach.server,
         env: c => ({
         REACH_SHARD: name, REACH_ONLY: batch.map(j => j.id).join(','), REACH_SERVER: String(c.serverPid),
         REACH_OUT: process.env.REACH_OUT || process.env.E2E_SHOTS || join(LOGS, 'reach'),
@@ -453,7 +466,8 @@ async function main() {
       writeFileSync(join(dest, 'reach.json'), JSON.stringify(report, null, 1));
       for (const s of report.shards) console.log(`${s.name}: ${s.journeys} journeys, peak RSS ${s.peakMiB} MiB`);
       for (const j of report.journeys) if (j.noPath) console.log(`noPath ${j.id} (${j.persona}, ${j.moment}): ${j.noPath}`);
-      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions`);
+      for (const l of report.gaps) console.log(l);
+      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions, ${report.gaps.length} known gaps`);
     } catch (e) {
       if (!failed.some(s => shards.includes(s))) throw e;
       console.error(e.message);

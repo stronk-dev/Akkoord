@@ -120,7 +120,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.
 	q("spotify", `SELECT scopes, linked_at, expires_at, ended_at, refresh_ct IS NOT NULL AS linked FROM provider_links WHERE account_id = ? AND provider = 'spotify'`, acct)
-	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
+	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at, shared_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
 	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
 	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
 		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
@@ -621,6 +621,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`UPDATE scene_people SET name='Oud-lid',account_id=NULL WHERE account_id=?`,
 			// A linked Spotify account and the playlist ids it made (spotify.go).
 			`DELETE FROM spotify_slots WHERE account_id = ?`,
+			`DELETE FROM server_settings WHERE key = 'spotify_refused:' || ?`,
 			`DELETE FROM provider_links WHERE account_id = ?`,
 			`DELETE FROM provider_playlists WHERE account_id = ?`,
 			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
@@ -761,7 +762,7 @@ func (s *Store) farewellAll(ctx context.Context, tx *sql.Tx, acct int64, bands m
 		}
 		if fw.Name == NameOudLid {
 			for _, q := range []string{
-				`UPDATE members SET display_name = '` + OudLidName + `' WHERE id = ?`,
+				`UPDATE members SET display_name = '` + OudLidName + `', personal_for = '' WHERE id = ?`, // also the name on a personal invite (personal.go)
 				`UPDATE band_parts SET label = 'Partij van een oud-lid' WHERE member_id = ?`,
 				`UPDATE space_bands SET accepted_name = '` + OudLidName + `' WHERE accepted_by = ?`,
 			} {

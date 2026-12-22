@@ -1,3 +1,5 @@
+import { delen, shareButton } from './delen.ts';
+import { listLine } from './delenpure.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t, locale } from './i18n.ts';
 import { previewHtml } from './preview.ts';
@@ -249,7 +251,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
       <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} ${uiText('uiAgenda.naarMijnWerklijst')}</a></div>` : '')
     + `<h4>${uiText('uiAgenda.leerlijstenInDeBand')}</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
       <span class="small">${l.done !== undefined && (l.share || l.member === app.me?.id) ? t('firstday.done',{done:l.done,total:l.total}) : `${l.total} ${uiText('uiAgenda.liedjesDeeltDeVoortgangNiet')}`}</span></span>
-      <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
+      ${shareButton(`data-learn-share="${l.member}"`, 'sm lidonly')}<button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
     <form class="lidonly accountBox" id="learnMake"><b>${uiText('uiAgenda.leerlijstMaken')}</b>
       <p class="small">${uiText('uiAgenda.voorEenNieuwLidOf')}</p>
       <label class="small" for="learnWho">${uiText('copy.for')}</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
@@ -264,6 +266,9 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     leerlijstPane(box, members);
   };
   box.onclick = e => {
+    // Naar de groepsapp (E11): whose werklijst, how many songs, for which gig; the link opens the reader's own werklijst.
+    const sh = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-share]'), l = sh && lists.find(x => x.member === +sh.dataset.learnShare!);
+    if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('learn.list')} · Akkoord`); return }
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
     if (rm) arm(rm, 'Weg?', async () => { if ((await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`)).ok) leerlijstPane(box, members) });
   };

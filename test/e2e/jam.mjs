@@ -292,7 +292,9 @@ try {
   // The host can also run a separate evening without giving that role to their band.
   await S.go(`/b/${K}/scene/spelen`);
   await S.click('#scOrganize');
-  check(await S.until(`const f=document.querySelector('#scNewNight #scHost');return !!f && !f.querySelector('[name=kind] option[value=gig]') && !f.querySelector('[name=public]')`),'organize as a person, gigs and public listing stay with the band');
+  // Gigs stay with the band; a person's night may go on /uitagenda under the
+  // host's name (P0-37), but only when ticked: hostlive follows that listing.
+  check(await S.until(`const f=document.querySelector('#scNewNight #scHost');return !!f && !f.querySelector('[name=kind] option[value=gig]') && !f.querySelector('[name=public]:checked')`),'organize as a person: gigs stay with the band, Openbaar is not ticked by default');
   await S.ev(`const f=document.querySelector('#scNewNight #scHost'); f.elements.venue.value='De Kelder'; f.elements.city.value='Zeist'; f.elements.address.value='Bosweg 28'; f.elements.region.value='utrecht'; f.elements.level.value='beginners'; f.querySelector('.scinst select').value='gitaar'; f.requestSubmit()`);
   check(await S.until(`return document.getElementById('scVenue')?.textContent.includes('Sanne') && !!document.querySelector('#scCancelNight') && !document.querySelector('#scNight')`),'a named organizer, with no band-only tools');
   const evening = await S.ev(`return document.getElementById('scEvent').dataset.id`);

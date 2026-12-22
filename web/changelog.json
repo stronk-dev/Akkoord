@@ -9,6 +9,104 @@
     ]
   },
   {
+    "id": "2026-12-22-moderatoren",
+    "date": "2026-12-22",
+    "title": "Moderatoren kiezen voor de show",
+    "items": [
+      "Kies bij Live instellen tot drie mensen die de chat bijhouden terwijl jullie spelen, ook iemand uit de aanhang. Ze kunnen modereren vanaf de eerste seconde van de uitzending."
+    ]
+  },
+  {
+    "id": "2026-12-22-terugkijken",
+    "date": "2026-12-22",
+    "title": "De stream van je band terugkijken",
+    "items": [
+      "Heb je de stream van je band gemist, dan kun je hem terugkijken zodra de opname klaar is: bij de afspraak onder Live, of op de pagina van de stream. Je krijgt een melding zodra het kan.",
+      "Wie streamde houdt de video in de eigen bak. Ga je zelf live, dan zie je na afloop dat de band kan terugkijken; met Intrekken zet je dat uit."
+    ]
+  },
+  {
+    "id": "2026-12-22-avondpagina",
+    "date": "2026-12-22",
+    "title": "Een eigen pagina per avond, met Ik wil meespelen",
+    "items": [
+      "Elke openbare avond op de uitagenda heeft nu een eigen link met een voorbeeldkaart. Deel die in je groepsapp of op Instagram: soort avond, host, tijd, plaats en welke instrumenten nog gezocht worden, nooit het adres.",
+      "Wie nog geen account heeft, tikt op ‘Ik wil meespelen’ en vraagt er een aan met die avond erbij. Zodra het account er is, staat diegene aangemeld en krijg je als host een melding om het goed te keuren."
+    ]
+  },
+  {
+    "id": "2026-12-22-kijklink",
+    "date": "2026-12-22",
+    "title": "Eén link om live mee te kijken",
+    "items": [
+      "Zet je Live aan voor een avond, dan krijgt die avond meteen één kijklink. Deel hem met Link delen bij Live, tijdens het uitzenden of erna.",
+      "Dezelfde link toont eerst Komend met een aftelklok, dan de stream, daarna Terugkijken of Afgelopen met de weg naar jullie bandpagina."
+    ]
+  },
+  {
+    "id": "2026-12-22-eigen-avond-openbaar",
+    "date": "2026-12-22",
+    "title": "Je eigen avond op de uitagenda en live",
+    "items": [
+      "Organiseer je zonder band een jam of open repetitie, dan kun je die nu ook Openbaar maken. Hij staat dan op de uitagenda met jouw naam, nooit met de zaal of het adres.",
+      "Zo’n avond mag je ook openbaar live uitzenden. Bij Live-instellingen kies je een mede-host uit wie zich heeft aangemeld; die kan de uitzending ook starten."
+    ]
+  },
+  {
+    "id": "2026-12-22-band-live",
+    "date": "2026-12-22",
+    "title": "Horen dat je band live is",
+    "items": [
+      "Gaat je band live terwijl jij er niet bij bent, dan krijg je een melding, ook zonder de band te volgen. Die valt onder ‘Optreden of repetitie verplaatst of afgelast’ in je meldingen. Op Vandaag staat zolang de stream loopt ‘Nu live’ met Kijken."
+    ]
+  },
+  {
+    "id": "2026-12-22-verrekenen",
+    "date": "2026-12-22",
+    "title": "Verrekenen in de band",
+    "items": [
+      "In Band → Pot staat per persoon één lopend saldo: gages, kosten en wat iemand voor de band voorschoot, ook een uitje. Kies Verrekenen voor zo min mogelijk overboekingen, of laat het saldo doorlopen tot een volgende keer.",
+      "Wie geld krijgt, zet de overboeking op Betaald zodra het binnen is. Akkoord betaalt en int zelf niets."
+    ]
+  },
+  {
+    "id": "2026-12-22-afspeellijst-band",
+    "date": "2026-12-22",
+    "title": "De afspeellijst van de set voor de hele band",
+    "items": [
+      "Heb je een setlijst in Spotify gezet, tik dan op ‘Deel met de band’. De afspeellijst staat dan op de setlijst en iedereen in de band opent hem, ook zonder eigen Spotify-koppeling. Met ‘Delen’ stuur je de link naar de groepsapp.",
+      "Kan Spotify of YouTube een nummer niet langzamer of in jouw toonsoort spelen, dan speel je met één tik de opname van de band of een eigen bestand."
+    ]
+  },
+  {
+    "id": "2026-12-22-spotify-apparaat",
+    "date": "2026-12-22",
+    "title": "Kies waar Spotify speelt",
+    "items": [
+      "Speel je hele nummers via je eigen Spotify, tik dan in de speler op ‘Apparaat kiezen’. Je ziet je open Spotify-apps, zoals de speaker in de oefenruimte, en het nummer speelt daar verder.",
+      "Speelt Spotify nog nergens, dan opent de lijst vanzelf. De namen van je apparaten worden niet bewaard."
+    ]
+  },
+  {
+    "id": "2026-12-22-derde-plek",
+    "date": "2026-12-22",
+    "title": "De derde plek in de balk past bij jou",
+    "items": [
+      "Op je telefoon staat op de derde plek in de balk onderin nu Oefenen. Open je de Scene op de meeste dagen, dan komt die daar vanzelf te staan en zegt de app dat één keer.",
+      "Liever zelf kiezen? Dat kan in Ik → Instellingen."
+    ]
+  },
+  {
+    "id": "2026-12-22-persoonlijk",
+    "date": "2026-12-22",
+    "title": "Een persoonlijke uitnodiging: meteen binnen",
+    "items": [
+      "Typ bij Band → Leden → Uitnodigen de naam van wie je uitnodigt. Die link werkt één keer en de persoon is meteen binnen, zonder op een lid te wachten.",
+      "Alle leden krijgen een melding en kunnen 24 uur lang toch weigeren onder Net binnen.",
+      "Een link zonder naam werkt zoals altijd: voor meerdere mensen, en een lid vergelijkt het nummer."
+    ]
+  },
+  {
     "id": "2026-12-22-crewlink",
     "date": "2026-12-22",
     "title": "Hulp bij een optreden zonder account",
@@ -28,11 +126,32 @@
     ]
   },
   {
-    "id": "2026-12-22-moderatoren",
+    "id": "2026-12-22-antwoord-melding",
     "date": "2026-12-22",
-    "title": "Moderatoren kiezen voor de show",
+    "title": "Kan of Kan niet, meteen vanuit de melding",
     "items": [
-      "Kies bij Live instellen tot drie mensen die de chat bijhouden terwijl jullie spelen, ook iemand uit de aanhang. Ze kunnen modereren vanaf de eerste seconde van de uitzending."
+      "Zet iemand een nieuwe datum in de agenda, dan krijg je meteen de vraag of je kunt. Dat staat standaard aan, ook per mail. Uitzetten kan bij Meldingen. Komen er meer datums tegelijk bij, dan krijg je één melding en één mail met alle datums.",
+      "Vraagt je band of je op een datum kunt? In de melding op je telefoon of computer staan nu de knoppen Kan en Kan niet. Eén tik en je antwoord staat erin, zonder de app te openen. Voor Misschien tik je op de melding zelf.",
+      "Krijg je de vraag per mail? Ook daar staan Kan en Kan niet. De link is alleen voor jou en werkt één keer. Je hoeft er niet voor in te loggen. Bedenk je je, dan tik je op ‘Toch anders’."
+    ]
+  },
+  {
+    "id": "2026-12-22-invullen",
+    "date": "2026-12-22",
+    "title": "Een antwoord invullen voor een bandgenoot",
+    "items": [
+      "Laat een bandgenoot in de groepsapp weten of die kan? Open de dag in de Agenda, tik bij ‘Nog geen antwoord’ op de naam en kies Kan, Misschien of Kan niet. Het telt meteen mee, met ‘via’ en jouw naam erbij.",
+      "Heeft iemand voor jou ingevuld? Dan zie je in je meldingen wie dat deed, en met één tik ben je bij je Kom je?. Met ‘Klopt’ maak je het jouw antwoord, of je kiest zelf iets anders. Jouw eigen antwoord gaat altijd voor.",
+      "Staat er ‘Elke donderdag: kan’, maar zei iemand in de groepsapp dat het deze keer niet lukt? Dan kun je dat voor die ene datum invullen. De andere donderdagen blijven zoals ze waren."
+    ]
+  },
+  {
+    "id": "2026-12-22-groepsapp",
+    "date": "2026-12-22",
+    "title": "Een repetitie in de groepsapp zetten",
+    "items": [
+      "Tik op ‘Delen’ bij een repetitie of optreden. In de groepsapp komt één regel met de dag, de tijd, de plek en ‘Kun je?’, plus een link. Wie op de link tikt, ziet meteen ‘Kom je?’ en antwoordt met één tik.",
+      "Een setlijst, een werklijst of een take deel je op dezelfde manier."
     ]
   },
   {

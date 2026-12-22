@@ -78,6 +78,8 @@ Machines (Beheer → Machines; the app needs -machines-listen):
   machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
+  machine repoint-code [-json]  after a restore onto another host: the code that points linked machines
+                                at this server's listener (on each: akkoord machine repoint -code …)
 Database backups (on the machine with the duty class:backups; akkoord admin backup help):
   backup list | run | restore -to DIR [-snapshot KEY] | restore -from FILE -key PATH -to DIR | policy
 Storage:

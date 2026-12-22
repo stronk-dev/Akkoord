@@ -122,3 +122,43 @@ func (s *Store) FinishSpotifySlot(ctx context.Context, admin, id int64) (int64, 
 	}
 	return account, tx.Commit()
 }
+
+// FinishAllSpotifySlots completes every open request at once (the Spotify
+// app moved to Business: nobody needs a place on its user list). Each
+// address goes before its asker is told they can link.
+func (s *Store) FinishAllSpotifySlots(ctx context.Context) ([]int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `DELETE FROM spotify_slots RETURNING account_id`)
+	if err != nil {
+		return nil, err
+	}
+	var accts []int64
+	for rows.Next() {
+		var a int64
+		if err = rows.Scan(&a); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		accts = append(accts, a)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, a := range accts {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id,kind,what,created_at) VALUES(?,'spotify','ready',?)`, a, nowMS()); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	for _, a := range accts {
+		s.noticed(a, 0, 0)
+	}
+	return accts, nil
+}
