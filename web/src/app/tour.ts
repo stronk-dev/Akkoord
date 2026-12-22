@@ -177,6 +177,11 @@ function inert(on: boolean) {
 
 function clearStep() {
   if (!run) return;
+  // What the person opened on a probeer step (a menu, a sound) does not stay behind on the next.
+  if (run.root.dataset.ready) {
+    try { run.ch.steps[run.i]?.after?.() } catch { /* the step's own cleanup must not stop the tour */ }
+    document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  }
   for (const n of run.timers) clearTimeout(n);
   run.timers = [];
   clearInterval(run.poll);
@@ -228,11 +233,18 @@ function place() {
     }
     if (bottom - top >= 16) ringBox = { left: box.left, top, width: box.width, height: bottom - top };
   }
-  shade([ringBox, tryBox].filter((b): b is Box => !!b));
+  // On a probeer step, what the try opens (a menu, Podium) is shown and tappable through the shade.
+  const opened = !looking && s.kind === 'probeer' ? openedBoxes() : [];
+  shade([ringBox, tryBox, ...opened].filter((b): b is Box => !!b));
   ringAt(ringBox);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
     ? Math.max(18, Math.min(p.height - 18, box.top + box.height / 2 - p.top))
     : Math.max(18, Math.min(p.width - 18, box.left + box.width / 2 - p.left))) + 'px');
+}
+
+/** Menus and full screens a probeer step opened from the ringed control. */
+function openedBoxes(): Box[] {
+  return [...document.querySelectorAll<HTMLElement>('.pop, #stage:not([hidden])')].filter(visible).map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height } });
 }
 
 function text(s: Step, part: 'title' | 'lead' | 'text') {
@@ -310,12 +322,22 @@ async function show(i: number, d: 1 | -1 = 1) {
         r.root.classList.add('trying');
         const target = s.try ? resolve(s.try.anchor)[0] : els[0];
         if (target) { target.setAttribute('aria-describedby', 'tourText'); r.described = target; target.focus({ preventScroll: true }) }
+        let opened = '';
         r.poll = window.setInterval(() => {
-          if (run !== r || r.tried || !s.try?.until()) return;
+          if (run !== r) return;
+          // A menu or Podium opened or closed: the shade lets it through.
+          const now = openedBoxes().map(b => [b.left, b.top, b.width, b.height].map(Math.round).join()).join('|');
+          if (now !== opened) {
+            opened = now;
+            // While the person uses a menu the try opened, the card steps aside (it would cover the menu on a phone).
+            r.root.classList.toggle('aside', !!document.querySelector('.pop') && [...document.querySelectorAll<HTMLElement>('.pop')].some(visible));
+            place();
+          }
+          if (r.tried || !s.try?.until()) return;
           r.tried = true; draw(); place();
         }, 200);
       } else {
-        r.root.classList.remove('trying');
+        r.root.classList.remove('trying', 'aside');
         inert(true);
         r.card.querySelector<HTMLElement>('#tourTitle')!.focus({ preventScroll: true });
       }

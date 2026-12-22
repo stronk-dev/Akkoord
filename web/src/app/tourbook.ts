@@ -35,6 +35,8 @@ export interface Step {
   then?: string;
   /** Words filled into the text, read from the screen (e.g. the real tab names). */
   vars?: () => Record<string, string | number>;
+  /** Leaving the step in any direction: undo what the try opened (a sound, a full screen). */
+  after?: () => void;
 }
 
 /** Nu echt: the real action that ends the chapter (§2.2), without examples. */
