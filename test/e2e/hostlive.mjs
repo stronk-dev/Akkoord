@@ -64,7 +64,8 @@ try{
     const txt=await visitor.ev(`return document.querySelector('${card}')?.textContent||''`);
     check(txt.includes('Joost')&&txt.includes('Open repetitie')&&txt.includes('Regio: Utrecht')&&txt.includes('Open podium'),w+' visitor: the night on /uitagenda under the host’s name',txt);
     check(await visitor.ev(`const t=document.documentElement.outerHTML;return !t.includes('Kade 12')&&!t.includes('Café De Hoek')&&!t.includes('Zeist')`),w+' visitor: never the venue, the town or the address');
-    check(await visitor.ev(`return !!document.querySelector('${card} a[href="/scene/${night}"]')&&!document.querySelector('${card} a[href^="/p/"]')`),w+' visitor: Aanmelden leads to the night, no band page link');
+    // Ik wil meespelen opens the night's own page, which leads on to sign-up (P0-40).
+    check(await visitor.ev(`const a=document.querySelector('${card} a[href="/uitagenda/${night}#meespelen"]');return !!a&&a.textContent.includes('Ik wil meespelen')&&!document.querySelector('${card} a[href^="/p/"]')`),w+' visitor: Ik wil meespelen leads to the night, no band page link');
     await shot(visitor,'uitagenda',w);
   }
 
