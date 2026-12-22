@@ -121,7 +121,7 @@ try {
   await A.go('/opnames');
   const { song, set, old, whole, recent } = await A.ev(`return (${seed.toString()})()`);
   const [best, dropped, other] = recent.takes;
-  const night = '/opnames/sessie/' + recent.night;
+  const night = '/opnames/sessie/' + recent.night + '?deel=opnames'; // the evening's recordings side by side keep the judge button (I09)
   const ref = `(await (await fetch('/api/recordings/refs?song=${song}')).json())[0]`;
   const review = await B.ev(`return ${judge}`);
   check(review.takes.length === 4 && !review.takes.some(t => [whole.id, recent.id].includes(t.recording)) &&

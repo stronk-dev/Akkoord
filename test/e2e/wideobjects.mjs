@@ -224,9 +224,9 @@ try {
   }
   await p.go('/liedjes');
   const take=takes[0];
-  // I09: a take of an evening is listed on that evening's page (Erna); a loose one on its night page.
-  const night=take.event?`/afspraak/${take.event}?fase=erna`:`/opnames/sessie/n${take.day}_${take.part||''}_0`;
-  const takeRows=take.event?'#vAfspraak .rdaytakes li>a':'#rnTakes .rl-t .rl-tn';
+  // The take's Sessie pill: its night page with its publisher's group (I09: a plain night link lands on the evening).
+  const night=`/opnames/sessie/n${take.day}_${take.part||''}_${take.event||0}`+(take.batch?`?groep=${take.batch}`:'');
+  const takeRows='#rnTakes .rl-t .rl-tn';
   for(const [w,h] of widths){
     await p.size(w,h);
     for(const [key,path,rows] of [
