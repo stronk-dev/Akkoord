@@ -29,6 +29,8 @@ export interface Step {
   try?: { anchor: string; until: () => boolean; say: string; done: string };
   /** Data says this step does not apply (the server lacks the feature, a role). */
   skipIf?: () => boolean;
+  /** How long the anchor may take to appear, in ms (default 2500): a page that loads its parts first, like Beheer's Overzicht. */
+  wait?: number;
   /** At 390, the nav item (data-nav) that sits behind Meer: a wayfinder first (§2.4). */
   wayfinder?: string;
   /** A second anchor the ring moves to after a moment ("daarna om de avatar"). */

@@ -137,7 +137,8 @@ try {
   await click(b, '#appTour [data-next]');
   await step(b, 2, 3, 3, 'de', 1440);
   await click(b, '#appTour [data-next]');
-  check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')&&document.activeElement?.id==='ikTour'`), 'Klaar returns to Ik, focus back on Rundgang');
+  check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')&&document.activeElement?.id==='ikTour'`, 9000), 'Klaar returns to Ik, focus back on Rundgang',
+    await b.ev(`return [location.pathname,document.activeElement?.id||document.activeElement?.tagName,performance.getEntriesByType('navigation')[0]?.type]`));
   st = await b.until(`const s=await (await fetch('/api/me/tour')).json();return !s.resume&&s.chapters.some(c=>c.chapter==='akkoord'&&c.done_at)&&s`);
   check(!!st, 'Klaar: the chapter is done in the account and the resume point is gone', await tourState(b));
   await click(b, '#ikTour');

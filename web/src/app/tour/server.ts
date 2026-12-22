@@ -20,7 +20,7 @@ register({
   name: 'tour.chServer',
   roles: ['beheerder'],
   steps: [
-    { anchor: 'srv-setup', route: '/beheer', kind: 'kijk', title: 'tour.srv1Title', lead: 'tour.srv1Lead', text: 'tour.srv1Text' },
+    { anchor: 'srv-setup', route: '/beheer', wait: 8000, kind: 'kijk', title: 'tour.srv1Title', lead: 'tour.srv1Lead', text: 'tour.srv1Text' },
     { anchor: 'srv-backup', route: '/beheer?tab=bewaken', kind: 'kijk', title: 'tour.srv2Title', lead: 'tour.srv2Lead', text: 'tour.srv2Text' },
     { anchor: 'srv-admit', route: '/beheer?tab=toelaten', kind: 'kijk', title: 'tour.srv3Title', lead: 'tour.srv3Lead', text: 'tour.srv3Text', vars: names },
     { anchor: 'srv-watch', route: '/beheer?tab=bewaken', kind: 'kijk', title: 'tour.srv4Title', lead: 'tour.srv4Lead', text: 'tour.srv4Text', vars: names },
