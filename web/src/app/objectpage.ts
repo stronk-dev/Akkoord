@@ -16,7 +16,9 @@ import { t as uiText } from './i18n.ts';
 // back: the parent page, used when this page was opened from outside the app
 // (a link, a notification, a reload); otherwise back returns where you came from.
 // more: builds the sheet's items when ⋯ is tapped (core.ts CtxItem, with headings
-// for groups). The band search also lives here. chip: a small button beside the title
+// for groups). The rest of the shell that the hidden top bar holds follows them
+// (P0-22): Meldingen with its count, the band (a submenu to switch, join or
+// start one) and the band search; ⋯ carries the unread count. chip: a small button beside the title
 // on the same row (a song's status: the loop position, tap to change it).
 // tool: one icon button beside ⋯ for the page's own panel that a person opens
 // on this page itself (a song's Opmaak), so it is not a sheet away.
@@ -46,6 +48,47 @@ function paintSession(b: HTMLButtonElement) {
 }
 
 const search = () => document.querySelector<HTMLButtonElement>('#srchBtn:not([hidden])');
+const bell = () => document.querySelector<HTMLButtonElement>('#noticeBtn:not([hidden])');
+/** The band chip's menu as one submenu row (bands.ts registers it: it owns the band list). */
+let bandRow: (() => CtxItem | null) | undefined;
+export function objectBand(row: () => CtxItem | null) { bandRow = row }
+
+/** The top bar's controls the object header stands in for on a phone, for ⋯'s sheet. */
+function shellItems(): CtxItem[] {
+  const out: CtxItem[] = [];
+  const b = bell();
+  if (b) {
+    const n = b.querySelector('.nb')?.textContent?.trim();
+    out.push({ ...proxyItem(b, tr('shell.noticesLabel')), badge: n || undefined, action: 'objectNotices' });
+  }
+  const band = bandRow?.();
+  if (band) out.push({ ...band, action: 'objectBand' });
+  const s = search();
+  if (s) out.push({ ...proxyItem(s, tr('search.label')), action: 'objectSearch' });
+  return out;
+}
+
+/** The unread count on ⋯: the bell's number, or a dot for news in another band. */
+function paintUnread(more: HTMLButtonElement) {
+  const n = bell()?.querySelector('.nb')?.textContent?.trim() ?? '';
+  const elsewhere = !n && !!document.querySelector('#bandBtn .bdot');
+  let badge = more.querySelector<HTMLElement>('.objnb');
+  if (!n && !elsewhere) { badge?.remove(); more.setAttribute('aria-label', more.dataset.label ?? tr('rail.more')); return }
+  if (!badge) { badge = document.createElement('span'); badge.className = 'objnb'; badge.setAttribute('aria-hidden', 'true'); more.append(badge) }
+  badge.classList.toggle('dot', !n);
+  badge.textContent = n;
+  const base = more.dataset.label ?? tr('rail.more');
+  more.setAttribute('aria-label', n ? `${base} · ${tr('chatlabels.noticeCount', { n })}` : `${base} · ${uiText('uiBand.ongelezenInJeAndereBands')}`);
+}
+const paintAll = () => document.querySelectorAll<HTMLButtonElement>('.objhead .objmore').forEach(paintUnread);
+let watching = false;
+/** The bell and the band chip keep updating while the top bar is hidden: follow them. */
+function watchShell() {
+  const top = document.querySelector('header.top');
+  if (watching || !top) return;
+  watching = true;
+  new MutationObserver(paintAll).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+}
 
 export interface ObjectHead {
   back: string; backLabel: string; title: string; sub?: string;
@@ -97,11 +140,9 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     more.addEventListener('click', () => {
       const s = specs.get(h!);
       const items: CtxItem[] = [...(s?.more?.() ?? [])];
-      const btn = search();
-      if (btn) {
-        if (items.length) items.push('-');
-        items.push({ ...proxyItem(btn, tr('search.label')), action: 'objectSearch' });
-      }
+      const shell = shellItems();
+      if (shell.length && items.length) items.push('-');
+      items.push(...shell);
       if (items.length) menu(more, items, s?.menuTitle ?? s?.moreLabel ?? tr('rail.more'), 'end', { sheet: true });
     });
   }
@@ -134,8 +175,10 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   }
   if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
-  more.hidden = !o.more && !search();
-  more.setAttribute('aria-label', o.moreLabel ?? tr('rail.more'));
+  more.hidden = !o.more && !shellItems().length;
+  more.dataset.label = o.moreLabel ?? tr('rail.more');
+  paintUnread(more);
+  watchShell();
   if (!listening) {
     listening = true;
     // One listener for every page: a scroll anywhere collapses the headers inside the area that scrolled.
@@ -179,6 +222,9 @@ const CSS = `
   .objhead .objback,.objhead .objtool,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
   .objhead .objback .ic,.objhead .objtool .ic,.objhead .objmore .ic{width:22px;height:22px}
   .objhead .objmore[hidden]{display:none}
+  .objhead .objmore{position:relative}
+  .objnb{position:absolute;top:4px;right:2px;min-width:17px;line-height:17px;border-radius:10px;padding:0 3px;background:var(--acc);color:#fff;font-size:11px;font-weight:600;text-align:center}
+  .objnb.dot{min-width:0;width:9px;height:9px;padding:0;top:9px;right:8px}
   .objt{min-width:0}
   .objrow{display:flex;align-items:center;gap:6px;min-width:0}
   .objidentity{flex:0 1 auto;min-width:0;position:relative}

@@ -1962,6 +1962,9 @@ export const JOURNEYS = c => {
       goal:'#vTalk:has(.tkdirect) .cvf textarea' }),
     J('inv-dm-notice', 'invaller', 'weekly', 'phone', 'A band writes to me one-on-one: I am told', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Bell → direct message from Sanne',
       prep:c.dmNotice,steps:[tap('#noticeBtn')],goal:see('Sanne.*stuurde je (een bericht|[0-9]+ berichten)',{sel:'#inspB .ntl li'}) }),
+    // P0-22: on a phone a song page hides the top bar; the bell lives in the object header's ⋯ (with its count).
+    J('lid-notice-on-song', 'lid', 'weekly', 'phone', 'A song is open on stage and a bandmate writes to me: I see it and read it', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, home: 'the song page → ⋯ (count) → Meldingen',
+      prep:c.stageNotice,start:`/liedjes/${c.ids.zomerregen}`,steps:[objMore,tap('.pop.sheet [data-a=objectNotices]',{vp:390}),tap('#noticeBtn',{vp:1440})],goal:see('Sanne.*stuurde je (een bericht|[0-9]+ berichten)',{sel:'#inspB .ntl li'}) }),
     J('lid-prikbord-replies', 'lid', 'weekly', 'phone', 'Did anyone answer our band\'s Gezocht post?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen (Kennismaken / Laten liggen)',
       noPath: 'The demo post is an invitation for support acts from another band. It has no reply to a Gezocht post owned by this band.' }),
   ];

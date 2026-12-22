@@ -50,6 +50,9 @@ What bands see in the app is not listed here.
   `verrekenen` and `betaald` notices (kind wbw) store the band in
   `scene_notices.workspace_id`, carry its `home_slug`, and have their own
   push and mail lines (no amount) that open `/b/{slug}/band/pot`.
+- On a phone the object header's ⋯ sheet (`objectpage.ts`) now also holds
+  Meldingen with its count, the band chip's menu as a submenu and Zoeken, and
+  ⋯ shows the unread count while the top bar is hidden. No route or migration.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
