@@ -568,7 +568,7 @@ try {
   await B.size(390,844);
   await B.go('/liedjes');
   await B.ev(`window.playbackRequests=[];const previous=window.fetch;window.fetch=(url,options)=>{
-    if(String(url).includes('/api/spotify/play'))playbackRequests.push(String(url));
+    if(['/api/spotify/play/','/api/spotify/player'].some(p=>String(url).includes(p)))playbackRequests.push(String(url));
     return previous(url,options)
   }`);
   await together(A,'Sessie starten');
@@ -886,8 +886,10 @@ try {
   await B.go('/liedjes');
   check(await B.until("return samen.dataset.mode==='invite'", 10000), 'room: the phone is invited');
   await together(B, 'Stil volgen');
+  // Playback calls only (token, player, devices): the set page's read of the
+  // band's shared playlist (E42) is no request to play.
   await B.ev(`window.playbackRequests=[];const previous=window.fetch;window.fetch=(url,options)=>{
-    if(String(url).includes('/api/spotify/play'))playbackRequests.push(String(url));
+    if(['/api/spotify/play/','/api/spotify/player'].some(p=>String(url).includes(p)))playbackRequests.push(String(url));
     return previous(url,options)
   }`);
   await A.send('Page.bringToFront');
