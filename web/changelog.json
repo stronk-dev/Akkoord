@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-22-invullen",
+    "date": "2026-12-22",
+    "title": "Een antwoord invullen voor een bandgenoot",
+    "items": [
+      "Laat een bandgenoot in de groepsapp weten of die kan? Open de dag in de Agenda, tik bij ‘Nog geen antwoord’ op de naam en kies Kan, Misschien of Kan niet. Het telt meteen mee, met ‘via’ en jouw naam erbij.",
+      "Heeft iemand voor jou ingevuld? Dan zie je in je meldingen wie dat deed, en met één tik ben je bij je Kom je?. Met ‘Klopt’ maak je het jouw antwoord, of je kiest zelf iets anders. Jouw eigen antwoord gaat altijd voor.",
+      "Staat er ‘Elke donderdag: kan’, maar zei iemand in de groepsapp dat het deze keer niet lukt? Dan kun je dat voor die ene datum invullen. De andere donderdagen blijven zoals ze waren."
+    ]
+  },
+  {
     "id": "2026-12-22-groepsapp",
     "date": "2026-12-22",
     "title": "Een repetitie in de groepsapp zetten",

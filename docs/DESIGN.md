@@ -594,6 +594,26 @@ optional `state`. The rules (docs/BANDS.md §13):
   The list carries the destination and label only. Each answer goes through
   the target band's regular availability check. `/api/planner/open` stays
   band-specific.
+- **An answer for a bandmate** (E12, migration `0201_availability_via`,
+  `store.SetAvailabilityFor`, UX §4ay). `PUT /api/planner/availability`
+  with `for: <member id>`: a lid records the answer another lid or invaller
+  of the same band gave elsewhere, one day part with an appointment that goes
+  ahead, from yesterday on (no weekly answer, no range; 400 otherwise). `availability.answered_by` holds that lid
+  (NULL: the member's own answer); the change is logged with
+  `planner_changes.by_member`, and counts as someone else's change for the
+  member too. The member's own answer always wins: a via answer never
+  replaces an own answer for that date (409). A weekly answer is a default
+  (band leader's decision, 22 Dec 2026): a via answer may replace its row
+  for that one date, and clearing it (by the member or a lid) brings the
+  weekly answer back; a lid cannot clear the weekly answer itself (409). The
+  member's own answer, the same one again (*Klopt*), or confirming makes it
+  their own. The member hears of it in the bell only: a notice of kind
+  `invullen` (`by_member`, `event_id`, `day`, `what` = `answer:part`), one per
+  date and day part (an unread one is replaced, taking back deletes it),
+  shown while the answer is still via; it has no push or mail alert and opens
+  the day sheet at the event. A via answer counts everywhere an answer counts (quorum,
+  *Compleet*, open asks, reminders). A member merge moves `answered_by` and
+  `by_member` with the member.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
   `store/agendafeed.go`). Ik → Agenda (`/ik/agenda`) → *Abonneren*: one secret `.ics` link per account
   (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`

@@ -12779,5 +12779,18 @@
   "delen.forGig": "pour {when}",
   "delen.take": "Prise",
   "delen.listen": "Écoute",
-  "delen.toGroup": "Vers le groupe"
+  "delen.toGroup": "Vers le groupe",
+  "avfor.via": "via {name}",
+  "avfor.fillFor": "Répondre pour {name}",
+  "avfor.head": "Qu'a dit {name} ?",
+  "avfor.clear": "Retirer la réponse",
+  "avfor.saved": "{name} : {answer}, rempli par toi",
+  "avfor.cleared": "Réponse de {name} retirée",
+  "avfor.own": "{name} a déjà répondu",
+  "avfor.failed": "Impossible de l'enregistrer. Réessaie.",
+  "avfor.hint": "Entendu quelqu'un dans le groupe ? Touche son nom pour le remplir.",
+  "avfor.mine": "{name} l'a rempli pour toi.",
+  "avfor.mineHint": "Pas juste ? Touche ta propre réponse.",
+  "avfor.confirm": "C'est juste",
+  "avfor.notice": "{name} a répondu pour toi : {answer}"
 }
