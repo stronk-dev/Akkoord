@@ -265,7 +265,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   };
   box.onclick = e => {
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
-    if (rm) arm(rm, 'Weg?', async () => { if ((await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`)).ok) leerlijstPane(box, members) });
+    if (rm) arm(rm, 'Weg?', async () => { const r = await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`); if (r.ok || r.status === 404) leerlijstPane(box, members) }); // 404: already gone
   };
 }
 
