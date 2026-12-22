@@ -164,7 +164,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 3. Wie speelt wat | Tiers, usual roles (*Vast*, *Soms*), invallers with an end date, the leerlijst, Bandregels. | Band → Leden; Ik → Instellingen → *Jij in {band}*; Oefenen (the invaller's side) |
 | 4. Plannen | Propose a date, answer availability (also for a bandmate who answered in the group chat, §4ay), nudge, confirm; gear and room needs. The synthetic room fixture continues on the same rehearsal through phone confirmation and cost review. | Agenda (the day part, *Herinner*, *Bevestigen*); the appointment's page `/afspraak/{id}` (*Kom je?*, *Repetitieplan*, *Wat we nodig hebben*, §4ar; *Delen* into the group chat, §4ax); Band → Spullen |
 | 5. Optreden regelen | The gig pack (Draaiboek, set times, place), crew roles (*Taken*), a stand-in, the stage plot for the sound engineer. | Agenda → the gig; Band → Podiumplan (`/band/podiumplan`); outsiders get one gig link `/optreden/{token}` (old `/podiumplan/{token}` links redirect) |
-| 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
+| 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands; a dep's own jobs with fee and paid. | Band → Pot; Ik → Wie betaalde wat; Ik → Invalwerk (§4ad); the event's *Kosten* |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
 | 9. Wisselen en stoppen | Vertrek and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
@@ -188,7 +188,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
   `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
-  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`
+  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`, `dep-ledger`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
@@ -556,6 +556,7 @@ map replaces).
 | Ik → Overzicht | 5.5; 8 (account state) |
 | Ik → Agenda | 5.5 |
 | Ik → Wie betaalde wat | 2.6 |
+| Ik → Invalwerk | 2.6 |
 | Ik → Muzikantkaart and Mijn opnames | 5.2, 5.4, 5.6 |
 | Ik → Instellingen | 8.2–8.5; 2.3 (*Jij in {band}*); 2.9 (leave) |
 | Beheer | 7.1–7.6 |
@@ -5611,6 +5612,55 @@ may see. All three are `no-store` and mark nothing read.
 - The reminders block that served only the tab's band.
 - The pedal and tuner buttons as loose rows. They become one *Testen*
   row.
+
+### Invalwerk: a dep's own jobs, fee and paid (E92, 22 Dec 2026)
+
+Band leader's decision C21 (22 Dec 2026, invallers by trade): small
+personal additions, among them a personal list of dep jobs with fee and
+paid. Context, moments and journeys: the queue's E92 notes.
+
+- **Where.** Ik → **Invalwerk** (`/ik/invalwerk`), a section without a tab
+  of its own, like *Mijn opnames*. Ik → Overzicht shows it (a row beside
+  *Mijn taken* from 701 px, so bands, card and account stay one row of
+  tiles; a row of the section list on a phone) for anyone who is or was
+  an invaller in a band here, keeps a job, or is on the invallerlijst. Ik →
+  Wie betaalde wat ends with a line to it for anyone else, and Zoeken finds
+  it.
+- **What it shows.** A summary (still to receive, from which bands; this
+  year's total and count; jobs to come), *Klus toevoegen*, *Downloaden
+  (CSV)*, then *Nog niet betaald* (oldest first), *Komend* (soonest first)
+  and *Betaald* (folded, newest first). A row: date, band, part, place, the
+  amount or "geen gage genoteerd", where it comes from (*via Akkoord*,
+  *zelf toegevoegd*), the note, *Betaald* (one toggle) and *Wijzigen*.
+- **Derived (rule 7).** A gig (optreden, not cancelled) of a band on this
+  server in which the person was an invaller on that day, and on which they
+  play: on the date's own line-up, a part their *Kan* filled while they are
+  an invaller, an invaller fee recorded for them (K49), or a share of that
+  gig's gage in the Pot. An invaller fee alone counts in any tier. The
+  band's fee is their share of the gig's gage in the Pot, else the fee
+  offered with the ask. Invaller periods are recorded from migration 0228
+  on (`invaller_spells`), so a job stays theirs after a one-gig membership
+  ends or they become a lid; a lid's own gigs are never dep jobs.
+- **Kept once seen.** A derived job's date, band, part, place and the
+  band's fee follow the band while it still derives. Afterwards it stays,
+  marked *De band schrapte deze datum*, *Niet meer in de agenda van de
+  band* or *Je staat niet meer op de line-up*, and does not count in the
+  totals until the person marks it paid; a job still to come that the
+  person never touched goes when it no longer derives.
+- **What the person sets wins.** Their own amount (the band's figure stays
+  as a hint when it differs; empty is the band's again), the note,
+  *Betaald*, and *Weghalen* (a band job is hidden for good; nothing
+  changes for the band). Their own jobs (a band off Akkoord: date, band,
+  place, fee, note, paid) change only when they change them.
+- **When nobody maintains it.** Jobs via Akkoord need no upkeep. When
+  nobody ticks *Betaald*, a played job stays under *Nog niet betaald* and
+  counts as still to receive; the page never guesses it was paid.
+- **Private.** Only the account's own routes (`GET`, `POST /api/me/invalwerk`,
+  `PUT`, `DELETE /api/me/invalwerk/{id}`), in every tier and in no band. No
+  band, lid or admin route reads it; not in the band export, never in the
+  Pot or the Verrekenen balance (E52, the band's ledger). In the person's
+  own export (`invalwerk.json`); deleted with the account. No payment link
+  and no payment processing.
 
 ## 4ae. Tap budgets: how far a journey may be (U46, 18 Dec 2026)
 

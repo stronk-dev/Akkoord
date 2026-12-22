@@ -1492,6 +1492,10 @@ export const JOURNEYS = c => {
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
     J('inv-fee', 'invaller', 'rare', 'desk', 'My share of the fee', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Pot (own lines)',
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' })], goal: { t: 'jouw deel', in: '#potList', sel: '.potamt' } }),
+    // E92: the dep's own ledger across bands; the fixture gives Vera a played gig with an invaller fee.
+    J('dep-ledger', 'invaller', 'monthly', 'phone', 'Was I paid for that gig? My jobs as a stand-in, fee and paid, across bands (Invalwerk, E92)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4,
+      home: 'Ik → Invalwerk (the Overzicht row beside Mijn taken from 701 px, the section row on a phone): Nog niet betaald, one tap Betaald',
+      steps: [...ik, tap('#ovDeps', { vp: 1440 }), tap('#ikSecs [data-tab=invalwerk]', { vp: 390 })], goal: '#dpOpen .dprow [data-dp=paid][aria-pressed=false]' }),
 
     // ---------------- aanhang (Joris) ----------------
     J('aan-binnenkort','aanhang','weekly','phone','Remind me when this release comes out',{ moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:3,home:'Scene → Luisteren → Binnenkort → Herinner me',

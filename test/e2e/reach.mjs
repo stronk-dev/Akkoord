@@ -763,6 +763,9 @@ async function fixture() {
   await must(S, 'PUT', '/api/needs/profile', { suggested: true, rev: needs?.rev ?? 0 });
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
     shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
+  // Invalwerk (E92): Vera played a gig of the demo band last week with an invaller fee (K49); not paid yet.
+  const depGig = await must(S, 'POST', '/api/planner/events', { day: day(-6), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Café De Hoek' });
+  sql(`INSERT INTO event_invaller_fees(event_id, member_id, fee) VALUES (${depGig.id}, ${id('Vera')}, 12500)`);
   const costYear=day(-9).slice(0,4);
   await must(S,'POST',`/api/wbw/events/${demo.live}/expenses`,{description:'Huur microfoon',payer:+id('Sanne'),amount:2800,pot:true});
   // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).

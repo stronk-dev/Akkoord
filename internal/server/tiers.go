@@ -116,6 +116,8 @@ var personalRoutes = []string{
 	// and mail choices, in every tier: the way back in and the security
 	// notices need a confirmed address (DESIGN §10.15).
 	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
+	// Ik → Invalwerk (invalwerk.go): the person's own dep ledger, kept after a membership ends.
+	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -407,6 +409,8 @@ var bandlessRoutes = []string{
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
 	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
+	// Ik → Invalwerk (invalwerk.go): a former invaller keeps their jobs in no band too.
+	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
 	// Beheerder worden with a code from `akkoord admin claim` (admin.go): an
 	// operator may run the server without playing in a band on it.
 	"POST /api/account/admin-claim",

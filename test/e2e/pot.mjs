@@ -222,6 +222,20 @@ try {
   await E.go('/ik/wiebetaaldwat');
   check(await E.until(`return [...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Pizza na het optreden')&&x.querySelector('[data-inband]')?.textContent.includes('De Wolven'))`, 10000), 'Ik → Wie betaalde wat: the pizza counts in De Wolven');
   check(await E.ev(`return !document.querySelector('#wbwPeople li[data-m="${sanne}"]')`), 'Ik → Wie betaalde wat: no second balance with Sanne');
+  // Invalwerk (E92): Bas keeps his own dep ledger in Ik, never in the band's Pot. Wie betaalde wat points there.
+  check(await E.ev(`return !!document.querySelector('#wbwDeps a[href$="/ik/invalwerk"]')`), 'Ik → Wie betaalde wat ends with the way to Invalwerk');
+  const before = (await call(S, 'GET', `/api/pot?year=${YEAR}`)).j;
+  await B.go('/ik/invalwerk');
+  await B.until(`return !!document.querySelector('#ikDeps [data-dp=new]')`, 10000);
+  await B.click('#ikDeps [data-dp=new]');
+  await B.until(`return !!document.querySelector('#dpForm [name=day]')`);
+  await B.ev(`const f=document.getElementById('dpForm');f.elements.day.value='${DAY}';f.elements.band.value='Bruiloftsband Noord';f.elements.fee.value='95';f.elements.note.value='Contant gekregen';f.elements.paid.checked=true;f.requestSubmit()`);
+  check(await B.until(`const r=document.querySelector('#dpPaid .dprow');return r&&r.textContent.includes('Bruiloftsband Noord')&&r.textContent.includes('€ 95,00')&&r.querySelector('[data-dp=paid][aria-pressed=true]')`), 'Bas (390): a job off Akkoord, already paid, in his own Invalwerk');
+  check(await B.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'Bas (390): Invalwerk fits');
+  const after = (await call(S, 'GET', `/api/pot?year=${YEAR}`)).j;
+  check(after.entries.length === before.entries.length && JSON.stringify(after.balances) === JSON.stringify(before.balances) && !JSON.stringify(after).includes('Bruiloftsband'),
+    'the band\'s Pot is unchanged: a dep\'s own job or Betaald is never a Pot entry or balance');
+  check(((await call(S, 'GET', '/api/me/invalwerk')).j?.jobs ?? [1]).length === 0, 'Sanne (lid) sees only her own Invalwerk, empty');
   await S.size(1440, 900);
   // Done with Jan, Eva and Bas: their tabs go, so their live streams don't hold the browser's connections to the server.
   for (const p of [J, E, B]) await p.closeTab();

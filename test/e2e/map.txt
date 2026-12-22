@@ -2358,3 +2358,10 @@ web/src/app/spoor.ts               contrast
 web/src/app/practice.ts            contrast
 web/src/app/judge.ts               contrast
 internal/server/publicagenda.go    contrast
+# Invalwerk (E92): a dep's own ledger under Ik.
+web/src/app/invalwerk.ts          invaller ik pot reach
+web/src/app/invalwerkpure.ts      invaller ik pot
+internal/store/invalwerk.go       invaller ik pot datarights reach
+internal/server/invalwerk.go      invaller ik pot datarights reach
+internal/server/overzicht.go      ik invaller
+web/src/app/ikoverzicht.ts        ik invaller

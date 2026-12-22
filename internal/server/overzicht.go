@@ -12,7 +12,7 @@ import (
 // figures (money, storage, the Muzikantkaart), the state of your account,
 // and how many things wait on Vandaag. No task list: the count links there.
 //
-//	GET /api/me/overzicht → {bands, money?, storage?, card?, own?, account, todo_count, crew_count}
+//	GET /api/me/overzicht → {bands, money?, deps?, storage?, card?, own?, account, todo_count, crew_count}
 //
 // Your own figures only: balances are yours with each person, storage is
 // what you uploaded yourself. The browser writes the sentences (in the
@@ -77,6 +77,9 @@ type ovOut struct {
 	// Own: recordings and media you keep without a band (ownrec.go), when any,
 	// and always for someone in no band they play in (where to add one).
 	Own *store.OwnSummary `json:"own,omitempty"`
+	// Deps: Invalwerk (invalwerk.go), for anyone who is or was an invaller,
+	// keeps jobs, or is on the invallerlijst.
+	Deps *store.DepSummary `json:"deps,omitempty"`
 }
 
 func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +194,11 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 		if len(v.People) > 0 || m.Check > 0 {
 			out.Money = m
 		}
+	}
+
+	// ---- Invalwerk: your jobs as an invaller, fee and paid (yours alone) ----
+	if d, err := s.st.DepOverview(ctx, me.Account); err == nil {
+		out.Deps = d
 	}
 
 	// ---- storage: what you uploaded yourself, across your bands ----

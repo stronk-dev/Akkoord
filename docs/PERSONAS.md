@@ -137,6 +137,7 @@ journeys per persona (§4), each ending with its exit.
    - Invaller zoeken, the invallerlijst opt-in and the jam call (DESIGN §10.11). Built: `invaller.go:35-43`.
    - Trial invite as invaller from a match. Built: `web/src/app/trialinvite.ts`.
    - Pot lines filtered to her own share (`store.PotView`, DESIGN §10.6).
+   - Ik → Invalwerk: her own jobs across bands with the band's fee, her own amount and *Betaald*, and jobs of bands off Akkoord typed by hand; private to her and kept after the membership ends (UX §4ad, E92).
    - Across bands: one account and one agenda (BANDS §16, §17).
    - An optional end date ("tot en met 14 maart") on the invaller invite or later on her row in Band → Leden. The day after, she is aanhang or oud-lid, as the lid chose. She and the lids get a notice three days before, and a lid can move or remove the date. Built: DESIGN §10.2c, `invallerend.go`.
 6. **How we can improve.**
@@ -263,6 +264,7 @@ journeys per persona (§4), each ending with its exit.
    - Gesprekken follow the person across bands (DESIGN §10.10).
    - Copy a song between bands where she is full (BANDS §14).
    - Muzikantkaart shows only the bands she ticks (BANDS §20).
+   - The dep who plays for many: Ik → Invalwerk lists every job across bands, fee and paid, private to her (UX §4ad, E92).
    - Another band sees only *bezet* for a date taken in one of her bands; per band she may let it see the band's name (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by default; band leader's decision, 20 Dec 2026).
 6. **How we can improve.**
    1. A combined notice inbox across bands with per-band muting.
