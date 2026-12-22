@@ -250,7 +250,7 @@ visitor and audience (2.18).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Laten zien | The band page and the public page, a group photo, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}` |
+| 1. Laten zien | The band page and the public page, a group photo, photos of the night, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}`; a night's album → *Op de bandpagina* (`/p/{slug}/avond/{key}`) |
 | 2. Uitbrengen | Release a finished file, take or video now or later. Schedule a première, edit a release or publish a post. | Scene → *Iets uitbrengen*, or open a take in Opnames → *Uitbrengen*. Edit from the release itself. Band → Bandpagina → *Releases* lists releases and weekly totals. |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
 | 4. Volgen | Follow a band or musician, watch a live performance or replay, hear releases and get updates. | Scene → Luisteren → Nu live, Voor jou, *Volgen* on a band page or card, `/p/{slug}` feeds |

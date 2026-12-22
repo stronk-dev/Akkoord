@@ -91,6 +91,8 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
   if (n.kind === 'leerlijst') return '/oefenen';
+  // Photos of the night on the band page: the night's album, where the badges and Weghalen are.
+  if (n.kind === 'fotos' && n.night && /^n\d{4}-\d{2}-\d{2}_(?:middag|avond|)_\d+$/.test(n.night)) return '/opnames/album/' + n.night;
   if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/scene/plein/' + n.plein : '/scene/pleinen';
   if (n.kind === 'approval') return n.one_lid ? '/band/instellingen' + request + '#toegang' : '/band/leden' + request;
   if (n.kind === 'connect') return '/scene/bands';

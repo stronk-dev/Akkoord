@@ -136,6 +136,8 @@ const JOBS = {
   // Small media limits (8 MB a file; the band's quota through an admin plan in
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
+  // Photos of the night on the public band page: Anna and Bas lids, Ivo invaller (DESIGN §6.6).
+  publicphotos:   { est: 40, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
   videostandalone: { est: 13, setup: c => [c.newBand('Beeldband'),c.direct(1)] },
   frameworksvideo: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videoplacement: { est: 30, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },

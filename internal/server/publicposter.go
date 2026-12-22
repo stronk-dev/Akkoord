@@ -121,6 +121,10 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}
 .brand{font-weight:750;display:flex;align-items:center;gap:8px;margin-right:auto}
 .brand img{width:34px;height:34px}
+.nightlist{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-top:16px}
+.night{display:grid;grid-template-columns:2fr 1fr;gap:6px}.night>div{grid-column:1/-1;display:flex;flex-direction:column}
+.nightcover img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block}
+.nightthumbs{display:grid;gap:6px;grid-auto-rows:1fr}.nightthumbs img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}
 @media(max-width:900px){.hero{grid-template-columns:1.7fr 1fr}.program{gap:0;grid-template-columns:minmax(0,1fr)}}
 @media(max-width:670px){
  .art.withphoto{width:100%;margin-inline:0}
@@ -178,6 +182,11 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <span>{{.Date}} · {{.Time}}</span></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>In je agenda zetten (.ics)</a></section>{{end}}
 </div>{{end}}
+{{if .Nights}}<section class="nights program-full" id="fotos" aria-labelledby="fotosH" style="margin-top:clamp(28px,4vw,48px)"><h2 id="fotosH">Foto's van de avond</h2>
+<ul class="nightlist">{{range .Nights}}<li class="night"><a class="nightcover" href="{{.Href}}"><img src="{{.Cover}}" alt="" loading="lazy"></a>
+{{if .Thumbs}}<span class="nightthumbs" aria-hidden="true">{{range .Thumbs}}<img src="{{.}}" alt="" loading="lazy">{{end}}</span>{{end}}
+<div><b>{{.Date}}</b>{{if .Label}}<span class="muted">{{.Label}}</span>{{end}}<a href="{{.Href}}">Alle {{.Count}}</a></div></li>{{end}}</ul>
+{{if .Earlier}}<p class="muted" id="fotosEarlier">Eerdere avonden: {{range $i, $e := .Earlier}}{{if $i}} · {{end}}<a href="{{.Href}}">{{.Date}}</a> ({{.Count}}){{end}}</p>{{end}}</section>{{end}}
 {{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
 {{with .Ask}}<section class="ask" id="vraag" aria-labelledby="vraagH"><h2 id="vraagH">Vraag het de band</h2>
 <p class="muted">Een optreden boeken, iets vragen? Je vraag gaat naar de band zelf, in hun eigen kanaal; ze nemen zelf contact met je op. Alleen de band ziet wat je invult, en na 90 dagen is het weg.</p>

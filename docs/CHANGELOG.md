@@ -6,6 +6,18 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Photos of the night on the public band page (DESIGN §6.6). Migration 0201
+  (`public_photos`, provisional number) adds `media_public`, `public_nights`,
+  `photo_asks`, `photo_ask_items`, `photo_requests`, `band_pages.show_photos`
+  (on by default) and the notice kind `fotos` (bell only). Band routes:
+  `GET|PUT|DELETE /api/media/pagina?night=`, `DELETE|PUT
+  /api/media/pagina/foto/{id}` (take down, put back), `POST
+  /api/media/pagina/vraag` (consent link), `PUT /api/media/pagina/verzoek/{id}`.
+  Public routes, no script, behind the public-page limiter: `/p/{slug}/avond/{key}`,
+  its images `{n}.jpg` / `{n}.t.jpg` (re-encoded copies only),
+  `/p/{slug}/avond/{key}/{n}/verzoek` and `/toestemming/{code}`. Off with
+  `-public-pages=false`, a plan without public pages, or the page's block.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
