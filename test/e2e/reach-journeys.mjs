@@ -17,7 +17,9 @@
 // persona does it, from its persona and trigger), who (the PERSONAS.md number,
 // when the journey stands for a persona the fixture has no person for), noPath
 // (no path on master: the reason, reported as noPath so the gap stays visible;
-// K22 gives every persona and workflow-map step without a journey one).
+// K22 gives every persona and workflow-map step without a journey one), gap
+// (a measured route whose goal is not built yet: '<item>: what is missing';
+// reach prints GAP with that item while it breaks and FAILs once it passes, O09).
 // 'one-hand' means an instrument in hand: one coarse tap or a pedal, never a drag.
 //
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
@@ -139,6 +141,11 @@ export function checkPath(id, o) {
   }
   if (!Array.isArray(o.steps) || !(typeof o.goal === 'string' ? o.goal.trim() : o.goal?.t || o.goal?.sel))
     throw Error(`journey ${id}: provide steps and a goal or a written noPath`);
+  // A known gap (O09): the route is measured and its goal is the outcome the closing item builds.
+  // While it breaks it prints GAP with that item and keeps the run green; once it passes it FAILs,
+  // so the build that closes it drops the field. Never on a journey that passes today.
+  if ('gap' in o && (typeof o.gap !== 'string' || !/^[A-Z]\d{2,3}\b/.test(o.gap) || /[\r\n]/.test(o.gap)))
+    throw Error(`journey ${id}: gap names the item that closes it, e.g. 'E59: …'`);
   if (o.trigger && (!o.trigger.path || (o.trigger.steps !== undefined && !Array.isArray(o.trigger.steps))))
     throw Error(`journey ${id}: incomplete trigger route`);
 }
@@ -1771,6 +1778,31 @@ export const JOURNEYS = c => {
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: '.sec .bar' }),
     J('les-when', 'leerling', 'weekly', 'phone', 'When and where is the lesson?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/lesbrief/{token}',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('Dinsdag 15:00', { sel: 'dd,p,li,td,span,div' }) }),
+
+    // ---------------- the outer ring, from the outsider's first tap (O09) ----------------
+    // Each starts at the link as it arrives in WhatsApp or a mail and ends at the outcome; buiten.mjs
+    // checks the artefact itself (the preview card, the page signed out, the calendar entry). A route
+    // that is not built yet is measured as a gap naming the item that closes it, never left out.
+    J('crew-link', 'bezoeker', 'rare', 'phone', 'A friend asked to help at the door opens the task link from WhatsApp and takes it by name, no account (E15)', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, who: '2.10', act: true,
+      home: 'the gig link /optreden/{token} → name → Ik doe dit',
+      start: c.crewLink || '/optreden/none', steps: [type('#claim #name', 'Ruben')], goal: '#claim button' }),
+    J('org-geen-bemiddelaar', 'bezoeker', 'rare', 'desk', 'Ask for a band for an evening on a server without a mediator: the door reaches a band (E59)', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.12', noMediator: true,
+      home: '/avond → Vraag het de band (no Bemiddelaar on this server: a band to ask, or the direct agreement card)',
+      gap: 'E59: /avond takes the request with nobody to read it; no Vraag het de band without a mediator',
+      start: '/uitagenda', steps: [tap('#avond')], trigger: { kind: 'the /avond link from a chat', path: '/avond', steps: [] },
+      goal: '[data-ask-band], #vraag textarea' }),
+    J('fam-kijken', 'bezoeker', 'rare', 'phone', "Family without an account watches the musician's non-public stream from the link in WhatsApp (I12)", {
+      liveNow: true, moment: 'glance', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 1, who: '2.18',
+      home: 'the kijklink → the stream plays (one tap at most)',
+      gap: 'I12: no kijklink; a stream for followers opens the sign-in for someone without an account',
+      start: `/live/${c.liveId || 0}`, steps: [], goal: { sel: 'video, #watch' } }),
+    J('docent-binnen', 'leerling', 'weekly', 'phone', "The teacher's link from WhatsApp: what to practise for the next lesson, with the take to play along (H21)", {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, who: '2.9',
+      home: '/lesbrief/{token} → Oefenen voor de volgende les (the teacher\'s practice list and play-along takes)',
+      gap: 'H21: the lesbrief link has the set and times, no practice list for the next lesson',
+      start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('^Oefenen voor', { sel: 'h2,h3,h4,summary,b,strong,dt' }) }),
 
     // ---------------- while playing: hands-free (K20) ----------------
     // On stage the hands are on the instrument and the voice is busy. Podium is opened before the

@@ -26,6 +26,7 @@ import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { parseEml, brandProblems } from './eml.mjs';
 import { fake } from './live-rtc.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
+import { checkCrewLinkOutside } from './crewbuiten.mjs';
 import { CRAWLERS, IN_APP, fetchAs, metaTags, previewProblems, previewText, visibleText, leaks, icsLint, icsEvents, icsEntryProblems, icsText, mailHeaderProblems, mailLinks, SHARE_CAPTURE, shareLine, shareLineProblems, gap, openGaps } from './buiten-lib.mjs';
 
 const [BASE, INV, DIR, BIN, DB, MAILDIR] = process.argv.slice(2);
@@ -415,6 +416,73 @@ try {
     }
     G(false, 'the public stream link plays in Firefox as well', 'E82 (no Firefox on the runner)');
   }
+  // ---------- 7. the outer ring from the outsider's first tap (O09) ----------
+  // The artefacts behind reach's crew-link, org-geen-bemiddelaar, fam-kijken and docent-binnen.
+  // crew-link: a friend at the door gets the task's link in WhatsApp (E15's one gig link).
+  const DOOR = ymd(new Date(Date.now() + 25 * 864e5));
+  const door = (await call(A, 'POST', '/api/planner/events', { day: DOOR, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'Feestzaal Oost', note: 'Geheimpje van de band', setlist: set.id,
+    details: { contact: 'Joost', phone: '06-12345678' } })).j;
+  const board = (await call(A, 'GET', `/api/crew?event=${door?.id}`)).j;
+  check((await call(A, 'POST', '/api/crew', { action: 'create', event: door?.id, rev: board?.rev, role: 'door', brief: 'Kaartjes scannen bij de ingang.', contact: 'Anna bij de bar' })).status === 200, 'a crew task at the door of a confirmed gig');
+  const doorJob = ((await call(A, 'GET', `/api/crew?event=${door?.id}`)).j?.jobs || []).find(j => j.role === 'door');
+  const crewTok = (await call(A, 'POST', '/api/crew', { action: 'invite', id: doorJob?.id, rev: doorJob?.rev })).j?.token;
+  check(!!crewTok, 'the task gets its link for someone without an account', doorJob);
+  if (crewTok) {
+    const crewPath = '/optreden/' + crewTok;
+    for (const [app, ua] of Object.entries(CRAWLERS)) {
+      const r = await fetchAs(BASE, crewPath, ua);
+      check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Joost', 'Anna bij de bar']).length, `the crew link: the ${app} crawler gets the gig and the task, no lyrics, contact or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Joost']));
+    }
+    await previews('the crew link', crewPath, 'E14');
+    const C = await newPage(BASE);
+    await checkCrewLinkOutside(C, BASE + crewPath, { name: 'Ruben', role: 'Deur', place: 'Feestzaal Oost', brief: 'Kaartjes scannen', contact: 'Anna bij de bar', title: 'Kadelicht',
+      never: [...LYRIC, 'Geheimpje', 'Joost', '06-12345678', 'Lars'] }, process.env.E2E_SHOTS, 'o09-crewlink');
+    check(sql(`SELECT count(*) FROM crew_guests`) !== '0', 'the name taken on the link is on the task, without an account', sql(`SELECT count(*) FROM crew_guests`));
+  }
+
+  // org-geen-bemiddelaar: this server has no Bemiddelaar. Someone shares /avond in a chat; the door must
+  // still reach somebody: a band to ask or the direct agreement card, never a request nobody reads.
+  check(sql('SELECT count(*) FROM accounts WHERE mediator_at IS NOT NULL') === '0', 'this server has no mediator');
+  for (const [app, ua] of Object.entries(CRAWLERS)) {
+    const r = await fetchAs(BASE, '/avond', ua);
+    check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE]).length, `/avond: the ${app} crawler gets the page without names`, r.status);
+  }
+  const O = await newPage(BASE);
+  await O.size(390, 844);
+  await plain(O, BASE + '/avond');
+  const door2 = await O.until(`return document.querySelector('[data-ask-band],#avForm a[href*="/p/"]')?'band':document.querySelector('#avForm')?'form':''`, 10000);
+  check(!!door2, 'the /avond link opens the organiser\'s door signed out', await O.ev(`return document.body.innerText.slice(0,200)`));
+  G(door2 === 'band', 'without a mediator the /avond door leads to a band to ask, not a request nobody reads', 'E59', door2);
+
+  // fam-kijken: a lid shares tonight's stream for the band only with the family in WhatsApp.
+  if (stream?.id) await call(A, 'POST', `/api/live/streams/${stream.id}/stop`, {});
+  const inner = (await call(A, 'POST', '/api/live/streams', { event: tonight?.id, audience: 'band', chat: true, record: false, replay: 'none', notice: false })).j;
+  check(!!inner?.id && await A.until(`return (await (await fetch('/api/live/streams/${inner?.id}')).json()).state==='live'`, 25000), 'a stream for the band only is live', inner);
+  if (inner?.id) {
+    for (const [app, ua] of Object.entries(CRAWLERS)) {
+      const r = await fetchAs(BASE, `/live/${inner.id}`, ua);
+      check(!leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Wolvenband']).length, `the stream link: the ${app} crawler learns nothing of the band or the stream`, leaks(previewText(r.text), [...PRIVATE, 'Wolvenband']));
+    }
+    const F = await newPage(BASE);
+    await F.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+    await F.send('Emulation.setUserAgentOverride', { userAgent: IN_APP['android-webview'], acceptLanguage: 'nl' });
+    await F.size(390, 844);
+    await plain(F, `${BASE}/live/${inner.id}`);
+    const fam = await F.until(`return document.querySelector('#watch,video')?'play':document.getElementById('loginCard')?.open?'login':''`, 10000);
+    check(!!fam, 'the stream link opens something for the family member, signed out', await F.ev(`return document.body.innerText.slice(0,200)`));
+    G(fam === 'play', 'family without an account watch the band\'s non-public stream from the link', 'I12', fam);
+    await call(A, 'POST', `/api/live/streams/${inner.id}/stop`, {});
+  }
+
+  // docent-binnen: the pupil and the parents open the teacher's lesson link from WhatsApp.
+  if (les?.path) {
+    for (const [app, ua] of Object.entries(CRAWLERS)) {
+      const r = await fetchAs(BASE, les.path, ua);
+      check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE]).length, `the lesson link: the ${app} crawler gets no lyrics or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE]));
+    }
+    G(/Oefenen voor/.test(lText), 'the lesson link has the practice list for the next lesson, with the take to play along', 'H21');
+  }
+
   const gaps = openGaps();
   console.log(`buiten: ${gaps.length} known gaps open`);
   // The gaps travel back with REMOTE_SHOTS=1, as evidence for the queue.

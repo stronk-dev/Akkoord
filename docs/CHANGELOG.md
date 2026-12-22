@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Outer-ring journeys (O09, test only): reach measures `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` from the link as it arrives in a chat. A journey whose outcome is not built yet carries `gap: '<item>: …'`: measured without a retry, printed as `GAP … (open: <item>)`, listed under `gaps` in `reach.json`, and a FAIL once it passes (`REACH_STRICT=1` fails every gap). `noMediator: true` runs a journey with the mediator role off. `buiten.mjs` §7 checks the same artefacts: the crew link's preview, page and calendar entry (`crewbuiten.mjs`), `/avond` on a server without a mediator, a band-only stream link opened signed out, and the lesson link.
 - One gig link for crew and the room (E15, DESIGN §13): `/optreden/{token}`
   also serves a crew task's invite link and stage plot links;
   `GET /podiumplan/{token}` now answers 308 to `/optreden/{token}`, and new

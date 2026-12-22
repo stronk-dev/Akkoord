@@ -766,6 +766,12 @@ async function fixture() {
   const playerBrief = (await must(S, 'POST', `/api/planner/events/${playerGig.id}/briefs`, { person: { name: 'Ruben', role: 'gitaar', fee: 5000 } })).path;
   // Before each run: Ruben has not said yes (his last answer was Toch niet), so Ik speel mee is the one tap.
   const playerUnsure = async () => { await fetch(BASE + playerBrief + '/antwoord', { method: 'POST', body: new URLSearchParams({ answer: 'nee' }), redirect: 'manual' }) };
+  // A crew task at that gig with its link for a friend at the door (E15, O09 crew-link): the gig link
+  // /optreden/{token} the leider puts in WhatsApp. crew-link measures up to Ik doe dit, never taps it.
+  const crewBoard = await must(S, 'GET', `/api/crew?event=${playerGig.id}`);
+  await must(S, 'POST', '/api/crew', { action: 'create', event: playerGig.id, rev: crewBoard.rev, role: 'door', brief: 'Kaartjes scannen bij de ingang vanaf 20:00.', contact: 'Sanne bij de bar' });
+  const doorJob = (await must(S, 'GET', `/api/crew?event=${playerGig.id}`)).jobs.find(j => j.role === 'door');
+  const crewLink = '/optreden/' + (await must(S, 'POST', '/api/crew', { action: 'invite', id: doorJob.id, rev: doorJob.rev })).token;
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -1021,7 +1027,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
+  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, crewLink, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------
@@ -1069,7 +1075,8 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const exclusions = [];
-  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow), j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow && !j.noMediator), j => j.persona);
+  const gaps = [];
   const lanes = [...byPersona.entries()];
   const stalled = setTimeout(() => {
     console.error(shard, 'no journey completed in 100 seconds');
@@ -1103,7 +1110,8 @@ try {
           if (j.trigger?.path) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
         }
         const broken = Object.values(row.results).some(v => !v.ok);
-        if (!broken || attempt) {
+        // A known gap is not retried: its break is the expected result (O09).
+        if (!broken || attempt || j.gap) {
           if (attempt && !broken) {
             row.flaky = true;
             console.log(`FLAKY ${shard} ${j.id}: passed on retry`);
@@ -1127,6 +1135,12 @@ try {
       const why = [...brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')),
         ...busy.map(([k, v]) => `${k}: hands-free moment needs ${v.momentTaps} tap(s): ${v.steps.filter(s => !s.pre && s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}`)].join(' || ');
       if (j.noPath) { exclusions.push(j); console.log(`noPath ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.noPath}`) }
+      else if (j.gap && !process.env.REACH_STRICT) {
+        // O09: a measured gap stays red in the report and names the item that closes it.
+        row.gap = j.gap;
+        if (brk.length || busy.length) { const l = `GAP  ${j.id} (${who}, ${j.moment}): ${why.slice(0, 300)} (open: ${j.gap})`; gaps.push(l); console.log(l) }
+        else check(false, `gap closed, drop gap from ${j.id}: ${['start-390', 'start-1440'].map(k => r[k]?.taps).join('/')} taps (${j.gap})`);
+      }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
     if (last) {
@@ -1142,6 +1156,15 @@ try {
   if (onGig.length) {
     await fx.onDay();
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
+  }
+  // A server without a mediator (O09 org-geen-bemiddelaar): after the other journeys, the
+  // mediator role is off for these journeys only and comes back afterwards.
+  const noMed = journeys.filter(j => j.noMediator);
+  if (noMed.length) {
+    const ids = sql('SELECT group_concat(id) FROM accounts WHERE mediator_at IS NOT NULL');
+    sql('UPDATE accounts SET mediator_at=NULL WHERE mediator_at IS NOT NULL');
+    try { for (const lane of Map.groupBy(noMed, j => j.persona)) await work(lane) }
+    finally { if (ids) sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id IN (${ids})`) }
   }
   // Only connect the synthetic service after the disconnected admin
   // journey and the other personas are finished. A real broadcast gates
@@ -1168,12 +1191,14 @@ try {
   clearTimeout(stalled);
   clearInterval(sampler);
   report.shard = shard;
+  report.gaps = gaps;
   report.peakMiB = peakMiB;
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/${shard}.json`, JSON.stringify(report, null, 1));
   // The gaps: personas, workflow-map steps and moments with no path today (K22).
   const by = Object.groupBy(exclusions, j => j.moment);
   console.log(`reach: ${exclusions.length} runtime exclusions (noPath): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
+  console.log(`reach: ${gaps.length} known gaps open (GAP, O09)`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
   console.log(shard, e.stack, e.stderr?.toString().slice(-300));
