@@ -570,6 +570,49 @@ try {
   await A.size(1440, 900);
   await fake(A, '?cmd=reset');
 
+  // Leading Samen on Podium (the rehearsal room): the leader starts Spotify
+  // once, the next song with a track is ready on the leader's device after the
+  // turn, and the silent follower's phone asks Spotify nothing.
+  await fake(A, '?cmd=reset');
+  await fake(A, '?wake=Testtelefoon');
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 10000);
+  await together(A, 'Sessie starten');
+  check(await A.until("return samen.dataset.mode==='lead'"), 'room: the laptop leads');
+  await B.size(390, 844);
+  await B.send('Page.bringToFront');
+  await B.go('/liedjes');
+  check(await B.until("return samen.dataset.mode==='invite'", 10000), 'room: the phone is invited');
+  await together(B, 'Stil volgen');
+  await B.ev(`window.playbackRequests=[];const previous=window.fetch;window.fetch=(url,options)=>{
+    if(String(url).includes('/api/spotify/play'))playbackRequests.push(String(url));
+    return previous(url,options)
+  }`);
+  await A.send('Page.bringToFront');
+  await A.click('#lMain [data-a=playall]');
+  check(await A.until(`return !stage.hidden&&stageQ.textContent.startsWith('1/3')&&!document.getElementById('stageSrc').hidden`, 10000), 'room: Podium opens on Zonnebloem for the leader');
+  check(await B.until(`return !stage.hidden&&stageQ.textContent.startsWith('1/3')`, 10000), 'room: the follower sees Zonnebloem');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 12000), 'room: one tap plays Zonnebloem whole on the leader\'s Spotify', await fake(A));
+  await turn('ArrowRight');
+  check(await B.until(`return stageQ.textContent.startsWith('2/3')`, 8000), 'room: the leader\'s turn reaches the follower');
+  check(await A.until(`return !(await (await fetch('/fake-spotify/player')).json()).playing`, 6000), 'room: turning to Pauze-jam stops Zonnebloem', await fake(A));
+  await turn('ArrowRight');
+  check(await A.until(`return stageQ.textContent.startsWith('3/3')&&!!document.querySelector('#dkMedia [data-sp-via=connect]')`, 10000), 'room: Oude Haven is ready on the leader\'s Spotify', await text(A, '#dkMedia'));
+  check((await fake(A)).playing === false, 'room: ready, not playing until the leader taps');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='2222222222BBBBBBBBBBBB'`, 12000), 'room: one tap plays Oude Haven whole', await fake(A));
+  check(await B.ev("return !playbackRequests.length&&!document.getElementById('plAudio')&&![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"), 'room: the silent follower neither plays nor asks Spotify anything');
+  await A.click('#stageSrc [data-ss=play]');
+  await A.until(`return !(await (await fetch('/fake-spotify/player')).json()).playing`, 6000);
+  await together(A, 'Stoppen');
+  check(await A.until("return samen.dataset.mode!=='lead'"), 'room: the session ends');
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`);
+  await B.ev(`document.getElementById('stageX')?.click()`);
+  await fake(A, '?cmd=reset');
+
   // Band takes first, the rest via Spotify: a take of Zonnebloem plays, ends,
   // and Oude Haven follows whole through Spotify by itself.
   const takeOf = await A.ev(`const headers={'Content-Type':'application/json','X-Akkoord':'1'};
