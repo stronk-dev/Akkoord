@@ -122,8 +122,9 @@ try {
   await A.until(`return !!document.querySelector('[data-b=out]')`);
   await network(A, true);
   await A.ev(`document.activeElement?.blur()`);
+  await A.ev(`window.__kLog=[];addEventListener('keydown',e=>{if(e.key==='k')__kLog.push({prevented:e.defaultPrevented,target:e.target?.id||e.target?.localName,dialog:!!document.querySelector('dialog[open]')})},{once:true})`);
   await key(A, 'k');
-  await A.until(`return !document.getElementById('pad').hidden`);
+  check(await A.until(`return !document.getElementById('pad').hidden`), 'K opens the kladblok', await A.ev(`return {k:window.__kLog,active:document.activeElement?.id||document.activeElement?.localName,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id||d.className),path:location.pathname}`));
   await write(A, 'setlijst printen');
   await A.until(`const l=${lineWith('setlijst printen')};return !!l&&l.textContent.includes('nog niet verstuurd')`);
   await A.ev(`document.querySelector('#pad .padX').click()`);
