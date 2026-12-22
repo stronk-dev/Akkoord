@@ -202,7 +202,7 @@ function place() {
   const bar = document.querySelector<HTMLElement>('nav.rail')?.getBoundingClientRect();
   const head = document.querySelector<HTMLElement>('header.top')?.getBoundingClientRect();
   // The strip on top gives way when the ring is up there (the avatar).
-  r.root.classList.toggle('stripLow', !isPhone && !!box && box.top - 6 < 44);
+  r.root.classList.toggle('stripLow', !isPhone && !!box && box.top - 6 < 48);
   const strip = r.root.querySelector<HTMLElement>('.tourStrip')!.getBoundingClientRect();
   const barBox = bar ? { left: bar.left, top: bar.top, width: bar.width, height: bar.height } : null;
   // The safe area (notch, rounded corners, the keyboard): .tourSafe has its insets.

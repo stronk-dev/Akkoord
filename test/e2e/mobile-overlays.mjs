@@ -23,7 +23,7 @@ export async function checkOverlays(a, song) {
           const x=rect.x+rect.width/2, y=rect.y+rect.height/2;
           const hit=document.elementFromPoint(x,y);
           if(rect.top<${t} || rect.left<${l} || rect.right>innerWidth-${r} || rect.bottom>innerHeight-${b} ||
-            !e.contains(hit)) return {why:[[rect.left,rect.top,rect.right,rect.bottom].map(Math.round),innerWidth,innerHeight,hit&&hit.outerHTML.slice(0,120)]};
+            !e.contains(hit)) return {why:[[rect.left,rect.top,rect.right,rect.bottom].map(v=>Math.round(v*10)/10),innerWidth,innerHeight,hit&&hit.outerHTML.slice(0,120)]};
           return {x,y}`);
         check(!point.why, `${w}×${h} ${label} exit inside safe area after scrolling`, point.why);
         if (point.why) throw new Error('inaccessible '+label+' exit');
