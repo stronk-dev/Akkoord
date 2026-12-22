@@ -2,8 +2,8 @@
 // host ticks Openbaar under Scene in Organiseren; a visitor without an
 // account sees the jam on /uitagenda (kind, band, day, region, text; never
 // the address, the planner place or who comes), filters by region, gets the
-// .ics and the feeds; Aanmelden opens the event page, which asks to sign in
-// with a line on why; the admin switch (CLI) gives 404 and hides the tick;
+// .ics and the feeds; Ik wil meespelen opens the night's own page, whose
+// Al een account? opens the event page, which asks to sign in with a line on why; the admin switch (CLI) gives 404 and hides the tick;
 // unticking takes it off the page.
 // usage: node test/e2e/agenda.mjs <baseURL> <newWolven> <newKoperkapel> <bin> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
@@ -108,10 +108,12 @@ try {
   const rss = await fetchText(V, '/uitagenda.rss');
   check(rss.status === 200 && await L.ev(`const d=new DOMParser().parseFromString(${JSON.stringify(rss.t)},'application/xml');return !d.querySelector('parsererror')&&d.querySelectorAll('item').length===2&&d.querySelector('item title').textContent.includes('Open jam · De Wolven')`), 'RSS: valid, two items');
 
-  // ---------- Aanmelden: sign in first, with a reason ----------
+  // ---------- Ik wil meespelen: the night's page, then sign in with a reason (P0-40) ----------
   await plain(V, '/uitagenda');
-  await V.click(`${card} .btn`);
-  check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Aanmelden opens the event page and asks to sign in');
+  await V.click(`${card} a[href="/uitagenda/${ev.id}#meespelen"]`);
+  check(await V.until(`return location.pathname==='/uitagenda/${ev.id}'&&!!document.getElementById('play')`, 10000), 'Ik wil meespelen opens the night\'s own page');
+  await V.click('#haveAccount');
+  check(await V.until(`return location.pathname==='/scene/${ev.id}'&&!!document.getElementById('loginScene')`, 10000), 'Al een account? opens the event page and asks to sign in');
   check(await V.ev(`return document.getElementById('loginH').textContent.includes('Inloggen om je aan te melden')&&!!document.querySelector('#loginSceneNew a[href="/uitagenda"]')`), 'the dialog says why, and leads back to the agenda');
   if (process.env.SHOTS) { await V.shot(`${process.env.SHOTS}/agenda-signin.png`); await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-signin-390.png`); await V.size(1440, 1000) }
   // Signed in (Sanne), the same address opens the event itself.

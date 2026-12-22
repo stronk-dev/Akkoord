@@ -1470,6 +1470,11 @@ export const JOURNEYS = c => {
     J('nob-join-via-invite', 'bezoeker', 'once', 'phone', 'Sign up with a musician invite from WhatsApp (no band)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → name, 16+ → Account maken → Vandaag, the second-way sheet', act: true,
       start: c.musician || '/', steps: [type('#mjName', 'Femke'), tap('#inbAgeBox')], goal: { t: '^Account maken', in: '#inbA', sel: 'button' },
       trigger: { kind: 'a link shared in WhatsApp', path: c.musician || '/', steps: [] } }),
+    // P0-40 (leader 22 Dec 2026): a musician without an account gets an open jam's link in WhatsApp and asks to play.
+    J('muzikant-avond-meespelen', 'bezoeker', 'once', 'phone', 'Ask to play at an open jam from its link in WhatsApp (no account)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: '/uitagenda/{id} → Ik wil meespelen → Erbij vragen with the night', act: true,
+      start: `/uitagenda/${c.regularJam}`, steps: [tap('#play')], goal: '#vAanvraag.active:has(#aqNight[data-night]) #aqSend',
+      trigger: { kind: 'a link shared in WhatsApp', path: `/uitagenda/${c.regularJam}`, steps: [tap('#play')] } }),
 
     // ---------------- a musician without a band (Femke, oud-lid only) ----------------
     J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (no-band start page) → Bij een band komen', now: 'band chip → Bij een band komen', act: true,

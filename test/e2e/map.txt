@@ -2061,3 +2061,16 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+# One public page per night with Ik wil meespelen (P0-40, E26).
+test/e2e/avondpagina.mjs SELF
+internal/server/publicnight.go avondpagina agenda signedout
+internal/server/publicnight_test.go NONE
+internal/store/publicnight.go avondpagina agenda
+internal/db/migrations/0202_night_requests.sql avondpagina admin
+web/src/app/nightlabel.ts avondpagina admin
+internal/server/publicagenda.go avondpagina
+internal/store/bandrequests.go avondpagina
+internal/server/bandrequests.go avondpagina
+web/src/app/aanvraag.ts avondpagina
+web/src/app/beheer.ts avondpagina
+web/src/app/scene.ts avondpagina
