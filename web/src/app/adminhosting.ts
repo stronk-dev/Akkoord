@@ -10,7 +10,6 @@ import { t, tn, lang, locale, dateFormatter } from './i18n.ts';
 import { esc, toast, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { link } from './adminlists.ts';
-import { bytes } from './units.ts';
 
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 export interface Change { at: number; kind: 'first' | 'plan' | 'exceptions' | 'plan_edit'; plan: string; plan_label: string; from?: string; from_label?: string; exceptions: Record<string, unknown> | null }
@@ -45,6 +44,12 @@ const short = dateFormatter({ day: 'numeric', month: 'short' });
 const monthName = dateFormatter({ month: 'long', year: 'numeric' });
 const date = (s: number) => s ? day.format(s * 1000) : '';
 const hours = (secs: number) => (secs / 3600).toLocaleString(locale(), { maximumFractionDigits: 1 });
+// Sizes in the plan's own units (MB = 2^20 bytes, as the plan's limits
+// are set and the band's Plan en gebruik shows them).
+const size = (n: number) => {
+  const gb = n >= 1 << 30, v = n / (gb ? 1 << 30 : 1 << 20);
+  return v.toLocaleString(locale(), { maximumFractionDigits: v > 0 && v < 10 ? 1 : 0 }) + (gb ? ' GB' : ' MB');
+};
 const mib = (n: number) => (n / 1048576).toLocaleString(locale(), { maximumFractionDigits: 1, useGrouping: false });
 
 const EXCEPTION: Record<string, string> = { parts: 'hostkit.exParts', video: 'hostkit.exVideo', alignment: 'hostkit.exAlignment', live: 'hostkit.exLive' };
@@ -100,9 +105,9 @@ function bandCard(b: BandUse) {
     <dl>
       <dt>${esc(t('hostkit.plan'))}</dt><dd data-use="plan">${esc(b.plan_label)} · ${esc(since(b))}${b.plan_until ? ' · ' + esc(t('hostkit.until', { date: date(b.plan_until) })) : ''}</dd>
       <dt>${esc(t('hostkit.members'))}</dt><dd data-use="members">${esc(limit(String(b.members), b.max_members, String) + (moved ? ' · ' + moved : ''))}</dd>
-      <dt>${esc(t('hostkit.storage'))}</dt><dd data-use="storage">${esc(limit(bytes(b.storage), b.storage_max, bytes))}</dd>
+      <dt>${esc(t('hostkit.storage'))}</dt><dd data-use="storage">${esc(limit(size(b.storage), b.storage_max, size))}</dd>
       <dt>${esc(t('hostkit.live'))}</dt><dd data-use="live">${esc(b.live_hours ? t('hostkit.liveOf', { used: hours(b.live_seconds), max: b.live_hours }) : t('hostkit.liveHours', { used: hours(b.live_seconds) }))}</dd>
-      ${b.frameworks_bytes ? `<dt>${esc(t('hostkit.fw'))}</dt><dd data-use="fw">${esc(bytes(b.frameworks_bytes))}</dd>` : ''}
+      ${b.frameworks_bytes ? `<dt>${esc(t('hostkit.fw'))}</dt><dd data-use="fw">${esc(size(b.frameworks_bytes))}</dd>` : ''}
     </dl>
     ${b.changes.length ? `<p class="small">${esc(tn('hostkit.changes', b.changes.length))}</p><ul data-use="changes">${b.changes.map(c => `<li>${esc(changeText(c))}</li>`).join('')}</ul>`
       : `<p class="small" data-use="changes">${esc(t('hostkit.noChanges'))}</p>`}
