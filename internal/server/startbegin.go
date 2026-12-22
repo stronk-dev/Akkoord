@@ -469,15 +469,13 @@ func composeBegin(out *startOut, todo []startTodo) (rest []startTodo) {
 	has := map[string]bool{}
 	for _, t := range bg.Rows {
 		has[t.Kind] = true
-		if t.Kind == "begin_rsvp" {
-			has["rsvp:"+t.Href] = true
-		}
 	}
+	// A fan's Kom je? stays in Te doen, where it is answered in place; the
+	// Begin hier row only counts it (and ticks once answered).
 	for _, t := range todo {
 		switch {
 		case t.Kind == "roles" && t.Group == bg.Slug && has["roles"],
-			t.Kind == "recovery" && t.Group == "" && has["recovery"],
-			t.Kind == "rsvp" && t.RSVP != nil && has[fmt.Sprintf("rsvp:/scene/%d", t.RSVP.Event)]:
+			t.Kind == "recovery" && t.Group == "" && has["recovery"]:
 			continue
 		}
 		rest = append(rest, t)

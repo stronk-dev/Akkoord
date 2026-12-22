@@ -513,7 +513,7 @@ async function firstDay(admin, p) {
   for (const [w,h] of [[390,844],[1440,900]]) {
     await p.size(w,h);
     await p.go('/vandaag');
-    check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
+    check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.toLowerCase().includes(${JSON.stringify(c['agenda.rehearsal'].toLowerCase())}) &&
       a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.href.includes('event=${event.id}') &&
       document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
     check(await fits(p,'#jdBegin') === true, `fr: first steps fit at ${w}`, await fits(p,'#jdBegin'));
@@ -641,6 +641,8 @@ async function measure(page, lang, name, selector) {
     composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
   }
   if (name === 'today') {
+    // Begin hier's heading names the role: "Begin hier · lid" (F16).
+    for (const r of ['roleFounder', 'roleLid', 'roleInvaller', 'roleAanhang']) translated['begin_' + r] = c['begin.title'].replace('{role}', c['begin.' + r]);
     // The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.
     const practice = c['rail.oefenen'], learning = c['songs.stOefenen'];
