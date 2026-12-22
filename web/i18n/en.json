@@ -8114,6 +8114,8 @@
   "uiLiedjes.opslagVolDeWijzigingIs": "Storage volume. The change has not been saved.",
   "uiLiedjes.controleerDeWijzigingOpJe": "Check the change on your worklist.",
   "uiLiedjes.bewaardOpDitApparaatJe": "Saved on this device. Your worklist will be updated shortly.",
+  "uiLiedjes.werklijstLiedjeWeg": "A change to your practice list was dropped: that song is no longer in the band.",
+  "uiLiedjes.werklijstGrepenWeg": "A change to your practice list was dropped: those shapes are no longer in the band.",
   "uiLiedjes.eenOpnameIsNogIn": "A recording is still in process",
   "uiLiedjes.mijnWerklijstBekeken": "Viewed my practice list",
   "uiLiedjes.mijnWerklijstBijwerken": "Update my worklist",

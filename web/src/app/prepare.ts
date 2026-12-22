@@ -19,6 +19,7 @@ export async function assignSong(song: number, title: string) {
 export async function practiceLater(song: number, section = '', part?:PracticePart) {
   // An empty note keeps the existing private note on an already-open item.
   const r = await changeWork([],'POST','',{song,section,note:'',...snapshot(part)});
+  if (r === false) return; // the song left the band: the werklijst queue said so
   if (!r) { toast(uiText('uiLiedjes.toevoegenAanJeWerklijstLukte')); return }
   // One list (UX §4ap): a song the band already gave you is found, not added twice.
   actToast(r !== true && r.learn ? uiText('uiLiedjes.staatAlOpJeWerklijst') : uiText('uiLiedjes.opJeEigenWerklijst'), [{label:uiText('rail.oefenen'),run:()=>nav('/oefenen?lijst=1')}]);
