@@ -3,8 +3,11 @@
 // never opens the app. The print dialogs have Voor wie with the band's members;
 // that member's part (their usual part's staff, not the leader's), their key and
 // capo (their own view; in a set the gig's key with their capo) and their paper
-// (Letter, four holes) apply. Only the band's ink prints, never the leader's own
-// layer or the member's own. A change in the rows holds for this print only:
+// (Letter, four holes) apply. The band's ink prints with the member's own layer
+// (Mijn laag: theirs, the band reads it), never the leader's own layer or any
+// private note. The set's cover carries the gig's times (arrival, soundcheck,
+// each set and break from the draaiboek), in the reader's locale, for whoever
+// it is printed for. A change in the rows holds for this print only:
 // neither person's account changes. No bandmates yet: no Voor wie. A failed load
 // says so and prints for the leader.
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -98,12 +101,13 @@ try {
     return {hint:h.textContent, w:pg.style.width, chord:pg.querySelector('.ak-c')?.dataset.c, text:pg.textContent, holes:pg.querySelectorAll('.ak-holes i').length,
       punch:document.querySelector('#pLpPaper [data-ps=punch].on')?.dataset.v, paper:document.querySelector('#pLpPaper [data-ps=paper].on')?.dataset.v, size:document.querySelector('#pLpPaper [data-pv=textSize]')?.textContent,
       info:pInfo.textContent, ink:[...document.querySelectorAll('#pages svg.ak-ink path[data-id]')].map(x=>x.dataset.l), pen:document.querySelector('#pLpPaper [id$=inkPrint] small')?.textContent}`, 8000);
-  check(prev && /Henk/.test(prev.hint) && /eigen aantekeningen/.test(prev.hint), 'the line under Voor wie says whose part, key and paper, and that only the band\'s pen prints', prev);
+  check(prev && /Henk/.test(prev.hint) && /laag van Henk/.test(prev.hint) && /jouw laag/.test(prev.hint), 'the line under Voor wie says whose part, key and paper, and that the band\'s pen and Henk\'s own layer print, not mine', prev);
   check(prev && prev.paper === 'letter' && prev.punch === '4' && prev.size === 'Groot' && prev.holes === 4, 'the rows and the preview show Henk\'s paper: Letter, four holes, large', prev);
   check(prev && prev.chord === 'D' && bas(prev.text) && !gitaar(prev.text), 'the preview is Henk\'s: a whole tone up, his bass staff, not the guitar', prev);
   check(prev && /Voor Henk/.test(prev.info), 'the preview says it is for Henk', prev && prev.info);
-  check(prev && prev.ink.length && prev.ink.every(l => l === '0'), 'the preview shows only the band\'s ink', prev && prev.ink);
-  check(prev && /band/.test(prev.pen), 'Pen says only the band\'s layer prints', prev && prev.pen);
+  const theirs = ls => ls.includes('0') && ls.includes(String(henk)) && ls.every(l => l === '0' || l === String(henk));
+  check(prev && theirs(prev.ink), 'the preview shows the band\'s ink and Henk\'s own layer, not mine', prev && prev.ink);
+  check(prev && /band/.test(prev.pen) && /Henk/.test(prev.pen), 'Pen says the band\'s layer and Henk\'s print', prev && prev.pen);
   await shot(L, 'papier-1440');
   // A change for this print only: Henk's account and mine stay as they were.
   const myAcct = await L.ev("return JSON.parse(localStorage.getItem('akkoord.settings')||'{}')");
@@ -113,7 +117,7 @@ try {
   const one1 = await L.until(`if(!window.__printed)return;${printed}`, 6000);
   const w1 = one1 && one1.songs.Wals;
   check(one1 && one1.pages.every(w => parseFloat(w) === 612) && w1 && w1.chords[0] === 'D' && bas(w1.text) && !gitaar(w1.text), 'Afdrukken prints Wals for Henk: Letter, his key, his bass staff', one1);
-  check(one1 && one1.ink.some(x => x.id === 'band' + walsId) && one1.ink.every(x => x.l === '0'), 'only the band\'s ink prints, not Lena\'s or Henk\'s own', one1 && one1.ink);
+  check(one1 && one1.ink.some(x => x.id === 'band' + walsId) && one1.ink.some(x => x.id === 'henk' + walsId) && !one1.ink.some(x => x.id === 'lena' + walsId), 'the band\'s ink and Henk\'s own layer print, never Lena\'s', one1 && one1.ink);
   check(await L.ev("return document.getElementById('pageRule')?.textContent") === '@page{size:letter portrait;margin:0}', '@page follows Henk\'s Letter');
   const henkAfter = (await api(H, 'GET', '/api/me/settings')).j.settings;
   check(henkAfter.punch === '4' && henkAfter.paper === 'letter', 'Henk\'s own settings are unchanged', henkAfter);
@@ -130,8 +134,14 @@ try {
   check(fail && /Henk/.test(fail.toast) && fail.sel === '', 'a failed load says so and prints for me', fail);
   await L.ev("window.fetch=window.__f");
 
-  // 2. The set for the binder, for Henk, at 1440 and 390.
-  const set = (await api(L, 'POST', '/api/setlists', { name: 'Zaal Noord', items: [{ song: walsId }, { song: rondeId }] })).j.id;
+  // 2. The set for the binder, for Henk, at 1440 and 390. The set plays a gig in
+  // ten days with a draaiboek: arrival, soundcheck, two sets around a break.
+  const gigDay = await L.ev("const d=new Date(Date.now()+10*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')");
+  const set = (await api(L, 'POST', '/api/setlists', { name: 'Zaal Noord', date: gigDay, place: 'Zaal Noord', items: [{ song: walsId }, { break: true, note: '15 min' }, { song: rondeId }] })).j.id;
+  check((await api(L, 'POST', '/api/planner/events', { day: gigDay, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'Zaal Noord', setlist: set,
+    details: { load_in: '18:00', soundcheck: '18:45', set_start: '20:30', curfew: '23:00' } })).ok, 'setup: the gig with its draaiboek, linked to the set');
+  // The cover's times: 18:00 Laden, 18:45 Soundcheck, Set 1 20:30, Pauze 20:34, Set 2 20:49 (songs without Duur count four minutes), Uiterlijk klaar 23:00.
+  const times = c => /18:00\s*Laden/.test(c) && /18:45\s*Soundcheck/.test(c) && /20:30\s*Set 1/.test(c) && /20:34\s*Pauze/.test(c) && /20:49\s*Set 2/.test(c) && /23:00\s*Uiterlijk klaar/.test(c);
   for (const [vw, vh] of [[1440, 900], [390, 844]]) {
     await L.size(vw, vh); await sleep(300);
     await L.go('/setlijsten/' + set);
@@ -151,7 +161,8 @@ try {
     check(s && s.pages.length && s.pages.every(w => parseFloat(w) === 612), `set ${vw}: every page on Henk's Letter`, s && s.pages);
     check(s && s.songs.Wals?.chords[0] === 'C' && s.songs.Ronde?.chords[0] === 'A', `set ${vw}: the gig's key for every song, with Henk's capo 3 shapes on Ronde`, s && s.songs);
     check(s && Object.values(s.songs).every(x => bas(x.text) && !gitaar(x.text)), `set ${vw}: Henk's bass staff on every song, not the guitar`, s && Object.keys(s.songs));
-    check(s && s.ink.length >= 2 && s.ink.every(x => x.l === '0'), `set ${vw}: only the band's ink, never Lena's or Henk's own`, s && s.ink);
+    check(s && theirs(s.ink.map(x => x.l)) && s.ink.some(x => x.id === 'henk' + rondeId), `set ${vw}: the band's ink and Henk's own layer, never Lena's`, s && s.ink);
+    check(s && times(s.cover), `set ${vw}: the cover gives the gig's times from the draaiboek`, s && s.cover);
   }
   // The next set print starts at me again: my paper, my staves, my own ink.
   await L.size(1440, 900); await sleep(300);
@@ -163,5 +174,15 @@ try {
   const m = await L.until(`if(!window.__printed)return;${printed}`, 8000);
   check(m && !/Voor/.test(m.cover) && m.pages.every(w => parseFloat(w) !== 612) && m.songs.Ronde?.chords[0] === 'C' && Object.values(m.songs).every(x => gitaar(x.text) && !bas(x.text)) && m.ink.some(x => x.l === String(lena)),
     'for me: my paper, the band\'s key and capo, my guitar staff and my own ink', m);
+  check(m && times(m.cover), 'for me too: the cover gives the gig\'s times', m && m.cover);
+  // A set without a gig has no times on its cover.
+  const loose = (await api(L, 'POST', '/api/setlists', { name: 'Losse set', items: [{ song: walsId }] })).j.id;
+  await L.go('/setlijsten/' + loose);
+  await L.until("return !!document.querySelector('#lMain [data-a=print]')", 8000);
+  await L.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#lMain [data-a=print]').click()");
+  await L.until("return !!document.querySelector('dialog[open] #setPaper')", 6000);
+  await L.click('dialog[open] .pri');
+  const lz = await L.until(`if(!window.__printed)return;${printed}`, 8000);
+  check(lz && /Losse set/.test(lz.cover) && !/Laden|Soundcheck|\d\d:\d\d/.test(lz.cover), 'a set without a gig: no times on the cover', lz && lz.cover);
   finish();
 } catch (e) { finish(e) }
