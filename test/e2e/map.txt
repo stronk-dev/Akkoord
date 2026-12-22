@@ -835,7 +835,7 @@ web/src/app/jamboard.test.ts    NONE
 internal/server/nightplaces.go  jam
 internal/server/nightplaces_test.go NONE
 internal/store/nightplaces.go   jam
-internal/db/migrations/0228_night_places.sql jam
+internal/db/migrations/0240_night_places.sql jam
 test/e2e/samenspelen.mjs        SELF
 # ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
 web/src/app/invaller.ts         invaller repertoire
@@ -845,7 +845,7 @@ internal/store/invaller.go      invaller repertoire prikbord
 internal/server/invallerfree.go invaller muzikantpagina trust
 internal/store/invallerfree.go  invaller muzikantpagina trust
 web/src/app/freedays.ts         invaller muzikantpagina
-internal/db/migrations/0228_invaller_free.sql invaller muzikantpagina
+internal/db/migrations/0238_invaller_free.sql invaller muzikantpagina
 test/e2e/invaller.mjs           SELF
 web/src/app/scene.ts            jam wbw agenda invaller thuis
 internal/db/migrations/0154_scene_level.sql jam agenda reach
@@ -2509,11 +2509,11 @@ web/src/app/lineup.ts              aanvraag
 web/src/app/bands.ts               aanvraag
 web/src/app/beheer.ts              aanvraag
 web/src/app/songroles.ts           aanvraag
-internal/db/migrations/0228_band_kind.sql aanvraag admin bands band
+internal/db/migrations/0239_band_kind.sql aanvraag admin bands band
 # E97: a coach across bands (DESIGN §10.2 "Coach").
 internal/server/tierrules.go       tiers lesbrief invaller reach
 internal/server/coach_test.go      NONE
-internal/db/migrations/0228_coach.sql  tiers invaller reach
+internal/db/migrations/0241_coach.sql  tiers invaller reach
 internal/server/start.go           reach
 
 # ---- E76: one home per daily question (I09) --------------------------------

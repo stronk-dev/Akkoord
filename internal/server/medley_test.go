@@ -30,8 +30,8 @@ func TestSetlistMedley(t *testing.T) {
 		ids[i] = s.ID
 	}
 	items := []map[string]any{
-		{"song": ids[0], "join": true, "medley": "top"},      // at the top: no run-on, no medley
-		{"break": true, "join": true},                        // a break never runs on
+		{"song": ids[0], "join": true, "medley": "top"}, // at the top: no run-on, no medley
+		{"break": true, "join": true},                   // a break never runs on
 		{"song": ids[0], "medley": "  Hollandse medley  ", "transpose": 2},
 		{"song": ids[1], "join": true, "capo": 3},
 		{"song": ids[2], "join": true, "medley": "inside"}, // a name inside a medley goes

@@ -128,7 +128,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
 - **1.5 Spelen** · `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`,
   `lid-agenda-last`, `lid-chart`, `lid-song-en`, `leider-song-de`,
   `lid-opmaak-letters`, `lid-mijn-partij-tik`,
-  `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
+  `lid-luister-youtube-telefoon`, `lid-chart-search`, `cover-filter`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
   `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
@@ -184,7 +184,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 
 **Measured by.**
 
-- **2.1 Beginnen** · `nob-request`, `vis-bandrequest`, `anon-request`
+- **2.1 Beginnen** · `nob-request`, `vis-bandrequest`, `anon-request`, `solo-start`
 - **2.2 Erbij halen** · `leider-invite`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
