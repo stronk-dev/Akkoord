@@ -226,6 +226,22 @@ readers.
   deletion leaves nothing (own rows, `own_notes_left` and the takeaway's
   copy). The invaller sweep hands over any left by another path
   (`SweepOwnNotes`).
+- **After access ends (E93, leader 22 Dec 2026, C21).** Every way out of
+  reading a band's charts hands the notes over: also an invaller's end date
+  *daarna aanhang*, a lid setting someone to aanhang (`SetTier`; the sweep
+  covers any tier but lid and invaller) and a band wipe (`WipeBand`, every
+  member first). The person reads them under **Ik → Eigen aantekeningen**
+  (`/ik/aantekeningen`, `GET /api/me/aantekeningen`, the account's own, in
+  every tier and in no band): by band and date, per song title the section,
+  which time it comes (`nth`) and the note; private ink as a stroke count
+  (the export keeps the strokes). Never a line of the song. They delete one
+  item (`DELETE …/{id}?kind=note|ink&i=&at=`, 409 when it changed) or a whole
+  band, save one band as plain text (made in the browser), and, while a
+  membership of theirs in that band reads charts again, put them back as
+  their own private notes (`POST …/{id}/terug`; strokes are added to private
+  strokes already there; what belongs to a song that is gone stays kept).
+  Nothing is sent or announced to the band. A member merge carries them; a
+  wiped band's entries keep the band's name and lose the way back.
 - **Revisions (rule 4).** A band save never touches a note. The author's page
   places it on the new text when that is certain (`song/ownmargin.ts`: the
   bounds found unchanged by a line match in which a chord line counts by its

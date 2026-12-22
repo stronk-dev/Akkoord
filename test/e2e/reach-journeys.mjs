@@ -1702,6 +1702,10 @@ export const JOURNEYS = c => {
       goal: '#relDlg[open]:has([name=aud]:checked) #relSave:enabled' }),
     J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
+    // E93 (C21): weeks after the end, a dep looks up the own notes they wrote on the old band's songs.
+    J('dep-notes', 'zonderband', 'monthly', 'phone', 'My own notes on a band\'s songs, after I stopped playing there (E93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, who: 'R5',
+      home: 'Ik → Overzicht → Eigen aantekeningen (also Afscheid → Eigen aantekeningen)',
+      steps: [...ik, tap('#ovNotes .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=aantekeningen]', { vp: 390 })], goal: see('rustig inzetten', { sel: '#ikNotes [data-kn-item=note]' }) }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn'), menu('Nieuwe band beginnen')], goal: 'dialog.dlg[open] input' }),
     J('nob-contact', 'zonderband', 'weekly', 'phone', 'Answer a request from my musician card with no band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen → Inbox → Verzoeken', act: true,

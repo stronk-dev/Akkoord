@@ -328,13 +328,13 @@ var (
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are
 	// the account's own, whatever its tier anywhere, and in no band at all.
-	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
-	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
+	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
+	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
-	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, personalCrewRoutes)
+	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
 

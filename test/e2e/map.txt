@@ -478,6 +478,12 @@ internal/server/ink.go          songs
 internal/store/ink.go           songs lineup
 internal/server/ownnotes.go     kant pen tiers datarights lineup memoriam
 internal/store/ownnotes.go      kant pen tiers datarights lineup memoriam
+internal/server/ownnotesleft.go invallerend pen tiers reach
+internal/server/ownnotesleft_test.go NONE
+internal/store/ownnotesleft.go  invallerend pen tiers reach
+web/src/app/iknotes.ts          invallerend pen tiers reach
+web/src/app/iknotespure.ts      invallerend pen tiers reach
+web/src/app/iknotespure.test.ts NONE
 internal/server/lineup.go       lineup tiers
 internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup

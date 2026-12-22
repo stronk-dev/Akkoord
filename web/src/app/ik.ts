@@ -9,6 +9,8 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 //                       reached from Overzicht, also in no band at all)
 //   /ik/invalwerk       Invalwerk (invalwerk.ts: your jobs as an invaller, fee and
 //                       paid, yours alone; reached from Overzicht and Wie betaalde wat)
+//   /ik/aantekeningen   Eigen aantekeningen (iknotes.ts, E93: own notes a former
+//                       membership handed over; from Overzicht and Afscheid)
 //   /ik/instellingen    Instellingen   (here; UX §4ad, P0-30): four tabs (Dit
 //                       apparaat, Ik als muzikant, Account en veiligheid,
 //                       Ingrijpend; #apparaat, #muzikant, #veilig, #ingrijpend),
@@ -52,6 +54,7 @@ import { invitePane, showInvites } from './uitnodigen.ts';
 import { showWbw } from './wbw.ts';
 import { showOwnRecordings } from './ikopnames.ts';
 import { showDeps } from './invalwerk.ts';
+import { showKeptNotes } from './iknotes.ts';
 import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
 import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
 import { talkMuteRow, loadTalkMute, wireTalkMute } from './talkmute.ts';
@@ -67,10 +70,10 @@ import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } f
 import { pairRow, row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, tabStrip, showSetTab, type Group, type SetTab } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
-export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames' | 'invalwerk';
+export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames' | 'invalwerk' | 'aantekeningen';
 type Pane = Exclude<IkTab, 'account' | 'privacy' | 'profiel'>;
-const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', uitnodigen: 'ikInvite', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames', invalwerk: 'ikDeps' };
-const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title') };
+const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', uitnodigen: 'ikInvite', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames', invalwerk: 'ikDeps', aantekeningen: 'ikNotes' };
+const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own'), invalwerk: () => t('dep.title'), aantekeningen: () => t('keptNotes.title') };
 let tab: Pane = 'overzicht';
 /** The Ik tabs as the avatar menu names them (the same words and icons as #ikTabs). */
 const TAB_LABEL: Partial<Record<Pane, () => string>> = { agenda: () => t('rail.agenda'), wiebetaaldwat: () => t('ik.tabWbw'), muzikantkaart: () => t('ik.tabCard'), uitnodigen: () => t('ik.tabInvite') };
@@ -115,6 +118,7 @@ export function showIk(want: IkTab) {
   if (pane === 'wiebetaaldwat') showWbw($('ikWbw'));
   if (pane === 'opnames') void showOwnRecordings($('ikOpnames'));
   if (pane === 'invalwerk') void showDeps($('ikDeps'));
+  if (pane === 'aantekeningen') void showKeptNotes($('ikNotes'));
 }
 
 /** The panes this person may open. In no band (tier geen): Overzicht and
@@ -124,12 +128,12 @@ export function showIk(want: IkTab) {
 function allowed(p: Pane): boolean {
   const me = app.me;
   if (!me) return p === 'instellingen';
-  return me.tier !== 'geen' || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || p === 'invalwerk' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!me.home);
+  return me.tier !== 'geen' || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || p === 'invalwerk' || p === 'aantekeningen' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!me.home);
 }
 
-/** The Mijn opnames and Invalwerk panes: made once, next to the others (no tab of their own). */
+/** The Mijn opnames, Invalwerk and Eigen aantekeningen panes: made once, next to the others (no tab of their own). */
 function ownPane() {
-  for (const id of ['ikDeps', 'ikOpnames']) {
+  for (const id of ['ikDeps', 'ikOpnames', 'ikNotes']) {
     if (document.getElementById(id)) continue;
     const s = document.createElement('section');
     s.id = id; s.className = 'ikpane'; s.hidden = true;
@@ -157,6 +161,8 @@ function ikList(o?: Overzicht): string {
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
   // Invalwerk (E92): for whoever is or was an invaller, keeps jobs, or is on the invallerlijst.
   if (o?.deps) rows.push({ tab: 'invalwerk', href: '/ik/invalwerk', icon: 'card', name: t('dep.title'), sum: s?.invalwerk ?? '' });
+  // Own notes a former membership handed over (E93): only when there are any.
+  if (o?.notes_kept) rows.push({ tab: 'aantekeningen', href: '/ik/aantekeningen', icon: 'pencil', name: t('keptNotes.title'), sum: tn('keptNotes.count', o.notes_kept) });
   const tuning = o && accountTuning(o.account);
   rows.push({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);
@@ -194,7 +200,7 @@ export function whoItems(): CtxItem[] {
     label: TAB_LABEL[p]!(), icon: TAB_ICON[p], on: path === '/ik/' + p, run: () => nav('/ik/' + p) }));
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row reopens the chosen section.
-    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: path === '/ik' || path === '/ik/opnames', run: () => nav(sectionHome('/ik')) },
+    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: path === '/ik' || path === '/ik/opnames' || path === '/ik/aantekeningen', run: () => nav(sectionHome('/ik')) },
     ...paneItems,
     // Beheer by name (E57), next to the header lock: what waits, from the lock's own count.
     ...(me.admin ? [adminItem()] : []),

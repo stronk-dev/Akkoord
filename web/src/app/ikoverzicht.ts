@@ -30,6 +30,7 @@ export interface Overzicht {
   storage?: { bytes: number; private: number };
   own?: { recordings: number; media: number; bytes: number };
   deps?: { open: number; open_jobs: number; open_bands: string[]; coming: number; year: number; year_jobs: number };
+  notes_kept?: number;
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
   account: AccountState & { password: boolean; passkeys: number; missing: number };
   todo_count: number;
@@ -132,6 +133,8 @@ export function tilesOf(o: Overzicht): Tile[] {
   // Recordings and media of no band (ownership step 5): yours alone, /ik/opnames.
   // In no band it is there empty too (the server sends it then): where to add one.
   if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: o.own.recordings + o.own.media ? bytes(o.own.bytes) : t('ov.ownEmpty'), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
+  // Own notes a former membership handed over (E93, /ik/aantekeningen): only when there are any.
+  if (o.notes_kept) out.push({ id: 'ovNotes', title: t('keptNotes.title'), value: tn('keptNotes.count', o.notes_kept), href: '/ik/aantekeningen', lines: [t('keptNotes.what')] });
   if (o.card) out.push({
     id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
     lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),

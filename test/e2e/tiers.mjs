@@ -4,6 +4,7 @@
 // waits for a second lid, who approves; invite a lid that the second lid rejects; change a tier; the
 // aanhang view (slim rail, Agenda with setlist titles, no lyrics in the DOM or
 // in any response); the invaller view (no "Alleen leden" channel); phone.
+// E93: an invaller made aanhang keeps her own note under Ik, also in no band.
 // usage: node test/e2e/tiers.mjs <baseURL> <invite>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
@@ -560,10 +561,17 @@ try {
   await A.ev(`document.getElementById('inspX')?.click()`);
   check(await tierOf(V)==='aanhang' && await V.ev('return window.__net?.length>0'), 'phone: trace captured the downgraded session');
   check((await call(V, 'GET', `/api/songs/${song.id}`)).status===403, 'phone: demotion revokes API access to the previously opened song');
+  // E93: made aanhang, her own note went with her: under Ik by title and section, never a lyric; not Anna's.
+  const vk = (await call(V, 'GET', '/api/me/aantekeningen')).j || [];
+  check(vk.length === 1 && vk[0].kanttekeningen.some(n => n.text === 'veras-eigen' && n.title === 'Nachtvlucht') && !vk[0].back, 'E93 aanhang: her own note is kept for her', vk);
+  check(!((await call(A, 'GET', '/api/me/aantekeningen')).j || []).length && !(await call(A, 'GET', `/api/margin/${song.id}`)).j.some(x => x.text === 'veras-eigen'), 'E93: the band does not receive it');
+  await V.go('/ik/aantekeningen');
+  check(await V.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('veras-eigen')&&t.includes('Nachtvlucht')`), 'E93 aanhang at 390: Ik → Eigen aantekeningen shows it');
   lk = await leak(V);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
   // Someone in no band any more (or only on a crew seat) has their own Gesprekken only.
   check((await call(V, 'POST', '/api/band/leave')).status < 300 && await tierOf(V) === 'geen', 'geen: Vera leaves her only band');
+  check(((await call(V, 'GET', '/api/me/aantekeningen')).j || []).some(k => k.kanttekeningen.some(n => n.text === 'veras-eigen')), 'E93 geen: in no band, her notes are still hers');
   await V.size(1280, 860);
   await overlegPaths(V, 'geen', []);
   finish();
