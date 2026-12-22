@@ -447,7 +447,8 @@ func (f *fakeSpotify) playerAPI(w http.ResponseWriter, r *http.Request, body str
 		pos := p.now() // first: a track at its end stops
 		out := map[string]any{"is_playing": p.playing, "progress_ms": pos, "device": map[string]any{"id": p.device, "name": p.name, "type": "Smartphone", "volume_percent": 80}}
 		if p.track != "" {
-			out["item"] = map[string]any{"id": p.track, "duration_ms": p.dur(), "name": "Stand-in"}
+			out["item"] = map[string]any{"id": p.track, "duration_ms": p.dur(), "name": "Stand-in", "artists": []any{map[string]any{"name": "De Testers"}, map[string]any{"name": "Gast"}},
+				"album": map[string]any{"name": "Proefopnamen", "images": []any{map[string]any{"url": "https://i.scdn.co/image/fakecover", "width": 640, "height": 640}}}}
 		}
 		fakeJSON(w, 200, out)
 		return

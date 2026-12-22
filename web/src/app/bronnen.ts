@@ -7,6 +7,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // (never by title). Every change is one source-only revision.
 import { api, esc, inspector, load, store, undoToast } from './core.ts';
 import { icon } from './icons.ts';
+import { spotifyItemURL, spotifyLogo, spotifyOpen } from './spotifybrand.ts';
 import { discover, progressionBody } from './songfind.ts';
 import { chartParts, creditParts, keyCheck, matchText, partLabel, placeLoop, placeProgression } from '../song/progression.ts';
 import { plausibility, powerChart, songFlats, transposeChart, VERDICT_RANK, type Plausibility, type Verdict } from '../song/plausible.ts';
@@ -97,6 +98,9 @@ function linkText(url: string) {
   return (m?.kind === 'youtube' ? `${uiText('uiLiedjes.video')} ` : `${uiText('uiLiedjes.nummer')} `) + (m?.id || String(deezerID(url) || ''));
 }
 const viewURL = (s: Pick<Suggestion, 'slot' | 'value'>) => s.slot === 'musicbrainz' ? mbLink(s.value) : isLinkSlot(s.slot) || s.slot === 'cover' ? s.value : '';
+/** Bekijk ↗, or for a Spotify track Spotify's own attribution: its icon and Openen in Spotify (O28). */
+const viewLink = (slot: SlotId, view: string) => !view ? '' : slot === 'spotify' && spotifyItemURL(view) ? spotifyOpen(view, 'icon')
+  : `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>`;
 
 /** What a member picked in a slot's own search or by pasting. */
 export interface Picked { slot: SlotId; value: string; isrc?: string; chart?: Progression; how: 'zoeken' | 'handmatig'; hit?: Hit; charts?: Progression[] }
@@ -137,6 +141,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       <button class="pri" data-go ${why ? 'disabled' : ''}>${esc(go)}</button></form>
       ${why ? `<p class="small" data-why>${esc(why)}</p>` : `<p class="small">${o.slot === 'chords' ? uiText('uiLiedjes.zoektAlleenOpDezeServer') : `${uiText('uiLiedjes.stuurtAlleenArtiestEnTitel2')} ` + esc(name) + '.'}</p>`}` :
       o.slot === 'cover' ? `<p class="small">${uiText('uiLiedjes.deHoesKomtUitMusicBrainz')}</p>` : ''}
+    ${o.slot === 'spotify' ? `<p class="bron-spattr" data-sp-attr hidden>${spotifyLogo()}</p>` : ''}
     <ul class="bron-hits" data-hits></ul>
     <div class="bron-none" data-none hidden></div>
     ${canPaste ? `<form data-paste class="row"><label>${uiText('uiLiedjes.plakEen')} ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">${uiText('invite.link')}</button></form>` : ''}
@@ -211,8 +216,11 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
         const view = viewURL({ slot: o.slot, value: h.value });
         return `<li${pl ? ` data-verdict="${esc(pl.verdict)}"` : ''}><div><strong>${text}</strong><div class="small">${sub}</div>${fit}</div>
           <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? uiText('uiLiedjes.voorbeeldBekijken') : uiText('invite.link')}</button>
-          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}</li>`;
+          ${viewLink(o.slot, view)}</li>`;
       }).join('');
+      // Spotify's results are Spotify's content: its logo above them (O28).
+      const attr = el.querySelector<HTMLElement>('[data-sp-attr]');
+      if (attr) attr.hidden = !hits.length;
     } finally { go.disabled = !!go.dataset.out }
   };
   list.onclick = async e => {
@@ -339,7 +347,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
           <button class="sm" data-act="search" data-slot="chords"${dis}>${uiText('uiLiedjes.zelfZoeken')}</button></div>`;
       } else if (v.state === 'suggested') {
         const s = v.suggestion!, view = viewURL(s);
-        body = `${fit ? `<div class="small" data-fit>${verdictHtml(fit)}${fit.structure ? ' ' + esc(fit.structure) : ''}</div>` : ''}<div class="small">${suggestionText(s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}</div>
+        body = `${fit ? `<div class="small" data-fit>${verdictHtml(fit)}${fit.structure ? ' ' + esc(fit.structure) : ''}</div>` : ''}<div class="small">${suggestionText(s)}${view && v.id !== 'spotify' ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}</div>${v.id === 'spotify' ? viewLink(v.id, view) : ''}
           <div class="row"><button class="sm pri" data-act="take" data-slot="${v.id}"${dis}>${v.id === 'chords' ? uiText('uiLiedjes.voorbeeldBekijken') : uiText('songKey.use')}</button>
           <button class="sm" data-act="dismiss" data-slot="${v.id}">${uiText('uiLiedjes.nietDeze')}</button>
           ${v.id !== 'cover' ? `<button class="sm" data-act="search" data-slot="${v.id}"${dis}>${uiText('uiLiedjes.zelfZoeken')}</button>` : ''}</div>`;
@@ -638,7 +646,7 @@ export function draftSources(box: HTMLElement, o: { current?: Song; hit?: Hit; f
         const p = v.state === 'suggested' ? picks.get(v.id) : undefined, view = p && viewURL(p.s);
         const what = p ? `<label title="${esc(suggestionText(p.s).replace(/<[^>]+>/g, ''))}"><input type="checkbox" name="source" value="${esc(p.s.value)}" data-slot="${v.id}"${p.on ? ' checked' : ''}> ${esc(stateText(v).replace(/^Voorstel/, uiText('songKey.use')))}</label>` : 'Gekoppeld';
         return `<section class="bron bron-c" data-slot="${v.id}" data-state="${v.state}"><b>${esc(v.name)}</b><span class="bron-st">${what}</span>
-          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}
+          ${viewLink(v.id, view || '')}
           ${p && v.id !== 'cover' ? `<button type="button" class="sm" data-find="${v.id}">${uiText('uiLiedjes.zelfZoeken')}</button>` : ''}</section>`;
       }).join('')}
       ${(() => { const open = slots.filter(v => v.state === 'empty' && v.id !== 'cover'); return open.length ? `<div class="bron-c small">${uiText('uiLiedjes.ookZoeken')} ${open.map(v => `<button type="button" class="sm" data-find="${v.id}">${esc(v.name)}</button>`).join(' ')}</div>` : '' })()}

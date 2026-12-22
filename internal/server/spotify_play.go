@@ -24,9 +24,15 @@ package server
 //	PUT /api/spotify/player/resume {device_id?}
 //	PUT /api/spotify/player/pause {device_id?}
 //	PUT /api/spotify/player/seek {position_ms, device_id?}
-//	GET /api/spotify/player               → {active, playing, position_ms, duration_ms, track, device}
+//	GET /api/spotify/player               → {active, playing, position_ms, duration_ms, track, device, name, artists}
 //	GET /api/spotify/player/devices       → {devices: [{id, name, type, active, restricted}]}
 //	PUT /api/spotify/player/transfer {device_id, play}  move playback to that device
+//
+// name and artists are the playing track as Spotify names it: the dock shows
+// them beside Spotify's logo while it plays (Developer Policy II.4.2, II.5;
+// web/src/app/spotifybrand.ts) and forgets them, like the device name.
+// Cover art is not passed on: showing it would make the browser ask
+// Spotify's image host, which AGENTS rule 5 does not allow.
 
 import (
 	"net/http"
@@ -198,6 +204,10 @@ func (s *server) spotifyPlayerState(w http.ResponseWriter, r *http.Request) {
 		Item *struct {
 			ID       string `json:"id"`
 			Duration int64  `json:"duration_ms"`
+			Name     string `json:"name"`
+			Artists  []struct {
+				Name string `json:"name"`
+			} `json:"artists"`
 		} `json:"item"`
 	}
 	code, err := s.spotifyCall(r.Context(), acct, "GET", "/v1/me/player", nil, &st)
@@ -212,6 +222,18 @@ func (s *server) spotifyPlayerState(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"active": true, "playing": st.Playing, "position_ms": st.Progress, "device": shortName(st.Device.Name), "device_type": strings.ToLower(st.Device.Type)}
 	if st.Item != nil {
 		out["track"], out["duration_ms"] = st.Item.ID, st.Item.Duration
+		if n := shortName(st.Item.Name); n != "" {
+			out["name"] = n
+		}
+		var who []string
+		for _, a := range st.Item.Artists {
+			if n := shortName(a.Name); n != "" && len(who) < 8 {
+				who = append(who, n)
+			}
+		}
+		if len(who) > 0 {
+			out["artists"] = who
+		}
 	}
 	writeJSON(w, 200, out)
 }
@@ -248,7 +270,7 @@ func (s *server) spotifyPlayerDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"devices": out})
 }
 
-// shortName: a device name for the dock, printable and short.
+// shortName: a device, track or artist name for the dock, printable and short.
 func shortName(n string) string {
 	m := []rune(strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 {
