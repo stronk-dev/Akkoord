@@ -8,7 +8,6 @@ import { mountVideos } from './videos.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
 import { coverHtml, planned, releaseDialog, startRelease, type Release, type TakeRef } from './releases.ts';
-import { playsLine, type BandNumbers } from './cijfers.ts';
 import type { MyChannel } from './cardpublish.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
@@ -219,7 +218,7 @@ function focusOwn(el: HTMLElement, active: () => boolean) {
 // The owner list includes scheduled and hidden releases. It cannot be
 // reconstructed from the signed-in feed or from the current page of uploads.
 async function manageOwn(el: HTMLElement, target: string, active: () => boolean, refresh: () => void) {
-  const [[profile, page], nr] = await Promise.all([channel(), api<BandNumbers>('GET', '/api/me/numbers', undefined, true)]);
+  const [profile, page] = await channel();
   const current = () => el.isConnected && active();
   if (!current()) return;
   const heading = el.querySelector<HTMLElement>('h3')!;
@@ -241,10 +240,9 @@ async function manageOwn(el: HTMLElement, target: string, active: () => boolean,
   const size = 12;
   const row = (x: Release) => {
     const status = x.hidden ? t('firstchannel.hidden') : planned(x) || t(!x.audio ? 'firstchannel.hidden' : x.public_url ? 'firstchannel.everyone' : 'firstchannel.signed');
-    const plays = nr.ok ? playsLine(nr.j.releases.find(r => r.id === x.id), nr.j.week) : '';
     return `<li id="release-${x.id}" data-release="${x.id}" tabindex="-1">${coverHtml(x,44)}
       <div><b>${x.hidden || !x.audio ? esc(x.title) : `<a href="${esc(x.page)}">${esc(x.title)}</a>`}</b>
-      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own'), plays].filter(Boolean).join(' · '))}</small></div>
+      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own')].filter(Boolean).join(' · '))}</small></div>
       <div class="oacts"><button type="button" class="sm" data-edit="${x.id}">${t('firstchannel.edit')}</button>
       <button type="button" class="sm" data-withdraw="${x.id}">${t('firstchannel.withdraw')}</button></div></li>`;
   };

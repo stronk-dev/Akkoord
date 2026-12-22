@@ -5,10 +5,19 @@
 // catering and stage plot; a second link with Catering ticked shows it.
 // Revoking the first link makes it stop. A gig that is only an
 // optie offers no link.
-// usage: node test/e2e/brief.mjs <baseURL> <invite> [screenshot dir]
+// One link per outsider (E14): on the gig page a lid taps Briefing on the
+// open guitar part, names the friend who stands in and the fee, and Delen
+// hands the link to the phone's share sheet (two taps). Signed out, that
+// person gets their part, the set as scat, the fee and an agenda entry
+// (briefbuiten.mjs, O08's family); their own row then says so; a member's
+// row gets their own link; Intrekken in the same sheet stops it.
+// usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
-const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
+import { checkBriefOutside } from './briefbuiten.mjs';
+import { execFileSync } from 'node:child_process';
+const [BASE, INV, DB] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
+const sql = q => execFileSync('sqlite3', [DB, '.timeout 3000', q], { encoding: 'utf8' }).trim();
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAY = ymd(new Date(Date.now() + 20 * 864e5)), OPT = ymd(new Date(Date.now() + 21 * 864e5));
@@ -128,5 +137,91 @@ try {
   await A.until(`return !document.querySelector('#afAgreement [data-revoke]')`);
   check((await O.ev(req('POST','/api/avond/direct',{code}))).status===404, 'revoking the agreement code stops access');
   await checkOrganiserSet(A, past.id, 'Kadelicht — Vera Vos', SHOTS, 'brief');
+
+  // ---------- one link per outsider: a personal gig brief from the line-up ----------
+  const annaId = (await A.ev(`return (await (await fetch('/api/me')).json()).id`));
+  check((await A.ev(req('PUT', `/api/planner/events/${ev.id}/lineup`, { slots: [{ role: 'zang', member: annaId }, { role: 'gitaar' }] }))).status === 200, 'the gig has an open guitar part');
+  await A.size(390, 844);
+  await A.go('/afspraak/' + ev.id);
+  const open = `.plslot [data-a=brief][data-member="0"][data-role="gitaar"]`;
+  check(await A.until(`return !!document.querySelector('${open}')`, 8000), 'the open part offers Briefing', await A.ev(`return document.querySelector('.plslots')?.innerText`));
+  await A.ev(`window.__shared=null;Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared=d}})`);
+  await A.ev(`document.querySelector('${open}').scrollIntoView({block:'center'})`);
+  await A.click(open); // tap 1
+  check(await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`), 'the personal brief sheet opens');
+  const sheet = await A.text('#pbDlg');
+  check(/gitaar/.test(sheet) && /zonder account/.test(sheet) && /klanken in plaats van songtekst/.test(sheet), 'the sheet says who, what it carries and that it has no lyrics', sheet);
+  await A.type('#pbName', 'Ruben');
+  await A.type('#pbFee', '50');
+  check(await A.ev(`const d=document.querySelector('#pbDlg');return d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1&&document.querySelector('#pbDlg [data-b=share]').offsetHeight>=44`), '390: the sheet fits with a full-size Delen');
+  if (SHOTS) await A.shot(SHOTS + '/brief-person-sheet-390.png');
+  await A.click('#pbDlg [data-b=share]'); // tap 2
+  const shared = await A.until(`return window.__shared`);
+  check(/\/optreden\/[A-Za-z0-9_-]+$/.test(shared?.url || '') && /Ruben/.test(shared?.text || ''), 'Delen hands the personal link to the share sheet', shared);
+  const personal = shared.url;
+  await A.size(1440, 900); await sleep(200);
+  if (SHOTS) await A.shot(SHOTS + '/brief-person-sheet-1440.png');
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  check(await A.until(`return /Ruben/.test(document.querySelector('${open}')?.textContent||'')`), 'the row now says the part has a briefing for Ruben', await A.ev(`return document.querySelector('${open}')?.textContent`));
+  const never = ['vlinderkoorts', 'stille straat', 'maanlicht', 'geheimpje', 'Gage contant', 'Winterset', 'Anna', 'Vera Vos'];
+  await checkBriefOutside(O, personal, { person: 'Ruben', role: 'gitaar', fee: '€ 50,00', title: 'Kadelicht', never }, SHOTS, 'brief-person');
+
+  // The band picks a reference take after the link went out: a chapter of a
+  // longer rehearsal. Until this server has cut it, the page says it is being
+  // prepared (the cut itself: Go TestPersonalBriefReferenceCut, real ffmpeg).
+  sql(`INSERT INTO recordings(workspace_id,day,size,state,visibility,shared_at,duration,chapters_json)
+    SELECT workspace_id,'${DAY}',1,'published','band',unixepoch(),300,'[{"start":13.6,"end":77,"song":${song},"id":"take"}]' FROM songs WHERE id=${song};
+    INSERT INTO song_refs(workspace_id,song_id,recording_id,chapter,set_at)
+    SELECT workspace_id,${song},id,'take',unixepoch()*1000 FROM recordings WHERE id=last_insert_rowid()`);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: personal }); await sleep(800);
+  const pending = await O.ev(`const r=document.querySelector('#s1 .ref');return {text:r?.textContent||'',audio:!!document.querySelector('#s1 audio'),fits:document.documentElement.scrollWidth<=390}`);
+  check(/wordt klaargezet/.test(pending.text) && !pending.audio && pending.fits, 'a reference take still being cut: the page says so, no player yet', pending);
+  if (SHOTS) await O.shot(SHOTS + '/brief-person-pending-390.png');
+
+  // Ik speel mee (leader's decision, 22 Dec): the part counts as filled only
+  // once Ruben confirms on his page; until then the row says so.
+  const row = `.plslot:has([data-a=brief][data-member="0"][data-role="gitaar"])`;
+  check(await A.until(`return /nog niet bevestigd/.test(document.querySelector('${open}')?.textContent||'') && document.querySelector('${row}')?.dataset.state==='open'`),
+    'before Ruben confirms: "Briefing: Ruben, nog niet bevestigd" and the part stays open', await A.ev(`return document.querySelector('${row}')?.innerText`));
+  const ask = await O.ev(`const b=document.querySelector('#meedoen button[value=ja]');return {q:document.querySelector('#meedoen')?.innerText||'',h:b?.offsetHeight||0,fits:document.documentElement.scrollWidth<=390}`);
+  check(/Speel je mee\?/.test(ask.q) && ask.h >= 44 && ask.fits, 'his page asks "Speel je mee?" with a full-size Ik speel mee', ask);
+  await O.click('#meedoen button[value=ja]'); // one tap, signed out: the link is the authority
+  check(await O.until(`return /Je speelt mee\./.test(document.querySelector('#meedoen')?.innerText||'') && !!document.querySelector('#meedoen button[value=nee]')`, 8000),
+    'Ik speel mee: the page says he plays and offers Toch niet', await O.ev(`return document.querySelector('#meedoen')?.innerText`));
+  if (SHOTS) await O.shot(SHOTS + '/brief-person-confirmed-390.png');
+  check(await A.until(`const r=document.querySelector('${row}');return r?.dataset.state==='invaller' && /speelt mee/.test(r.querySelector('[data-a=brief]')?.textContent||'') && /Ruben/.test(r.querySelector('.plsn')?.textContent||'')`, 10000),
+    'the line-up counts the guitar part as filled by Ruben, live', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
+  const bell = await A.ev(`return (await (await fetch('/api/notices')).json()).filter(n=>n.kind==='event'&&n.what==='playing').map(n=>n.subject)`);
+  check(bell.length === 1 && bell[0] === 'Ruben', 'the regelaar who made the link gets a notice', bell);
+  // Toch niet opens the part again; Ik speel toch mee fills it again.
+  await O.click('#meedoen button[value=nee]');
+  check(await A.until(`const r=document.querySelector('${row}');return r?.dataset.state==='open' && /speelt niet mee/.test(r.querySelector('[data-a=brief]')?.textContent||'')`, 10000), 'Toch niet: the part is open again');
+  await O.until(`return !!document.querySelector('#meedoen button[value=ja]')`);
+  await O.click('#meedoen button[value=ja]');
+  check(await A.until(`return document.querySelector('${row}')?.dataset.state==='invaller'`, 10000), 'Ik speel toch mee: filled again');
+
+  // A member's own row: their own link, with the part from the line-up.
+  await A.click(`.plslot [data-a=brief][data-member="${annaId}"]`);
+  await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`);
+  check(!(await A.ev(`return !!document.getElementById('pbName')`)), "a member's row needs no name");
+  await A.click('#pbDlg [data-b=share]');
+  const own = (await A.until(`return window.__shared?.url!==${JSON.stringify(personal)}&&window.__shared?.url`));
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  await O.send('Page.navigate', { url: own }); await sleep(800);
+  const ownView = await O.ev(`return document.body.innerText`);
+  check(/Voor Anna/.test(ownView) && /zang/.test(ownView) && !/Ruben|50,00/.test(ownView), "the member's page has their part and not the other person's fee", ownView);
+
+  // Intrekken from the same sheet.
+  await A.click(open);
+  await A.until(`return !!document.querySelector('#pbDlg[open] #pbOld:not([hidden]) [data-b=revoke]')`);
+  await A.click('#pbDlg [data-b=revoke]'); await sleep(100);
+  await A.click('#pbDlg [data-b=revoke]');
+  await A.until(`return document.querySelector('#pbDlg #pbOld').hidden`);
+  await A.ev(`document.getElementById('pbDlg').close()`);
+  await O.send('Page.navigate', { url: personal }); await sleep(800);
+  check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), "the withdrawn personal link no longer works");
+  check(await A.until(`return !/Ruben/.test(document.querySelector('${open}')?.textContent||'x')`), 'the row drops the name once withdrawn');
+  check(await A.until(`return document.querySelector('${row}')?.dataset.state==='open'`), 'revoking the confirmed link opens the part again', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
   finish();
 } catch (e) { finish(e) }

@@ -759,6 +759,19 @@ async function fixture() {
   // The engineer has the gig's own plan through the brief, without a login.
   await must(S, 'PUT', `/api/stageplot?event=${announcedGig.id}`, {rev:0,body:{items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Kick',who:'Jules',mic:'Beta 52'}]}});
   const engineerBrief = (await must(S,'POST',`/api/planner/events/${announcedGig.id}/briefs`,{plot:true})).path;
+  // One link per outsider (E14): a later gig with the demo set and an open guitar part; a friend
+  // found outside Akkoord gets the personal brief for it (inv-one-gig, leider-player-brief).
+  const playerGig = await must(S, 'POST', '/api/planner/events', { day: day(60), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'De Hoeve', setlist: demo.set });
+  await must(S, 'PUT', `/api/planner/events/${playerGig.id}/lineup`, { slots: [{ role: 'zang', member: +memberId('Sanne', ws) }, { role: 'gitaar' }] });
+  const playerBrief = (await must(S, 'POST', `/api/planner/events/${playerGig.id}/briefs`, { person: { name: 'Ruben', role: 'gitaar', fee: 5000 } })).path;
+  // Before each run: Ruben has not said yes (his last answer was Toch niet), so Ik speel mee is the one tap.
+  const playerUnsure = async () => { await fetch(BASE + playerBrief + '/antwoord', { method: 'POST', body: new URLSearchParams({ answer: 'nee' }), redirect: 'manual' }) };
+  // A crew task at that gig with its link for a friend at the door (E15, O09 crew-link): the gig link
+  // /optreden/{token} the leider puts in WhatsApp. crew-link measures up to Ik doe dit, never taps it.
+  const crewBoard = await must(S, 'GET', `/api/crew?event=${playerGig.id}`);
+  await must(S, 'POST', '/api/crew', { action: 'create', event: playerGig.id, rev: crewBoard.rev, role: 'door', brief: 'Kaartjes scannen bij de ingang vanaf 20:00.', contact: 'Sanne bij de bar' });
+  const doorJob = (await must(S, 'GET', `/api/crew?event=${playerGig.id}`)).jobs.find(j => j.role === 'door');
+  const crewLink = '/optreden/' + (await must(S, 'POST', '/api/crew', { action: 'invite', id: doorJob.id, rev: doorJob.rev })).token;
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -854,7 +867,8 @@ async function fixture() {
   await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
-  // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
+  // Bo asked to join as lid through Jules's link for several people (persona 2.5; a personal link would
+  // admit him at once, DESIGN §6.1). Such a link needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
   let bandInvite = '';
@@ -874,6 +888,10 @@ async function fixture() {
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   }
   await park('Bo');
+  // A personal invite from Jules for Vera's friend Lotte (DESIGN §6.1, E16): single use, in at once.
+  // The journey stops at Meedoen, so the link stays unused for both widths.
+  let personalInvite = '';
+  try { personalInvite = (await must(people.Jules, 'POST', '/api/invites', { tier: 'invaller', for: 'Lotte' })).path } catch (e) { console.log('note: no personal invite', e.message) }
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
@@ -1023,7 +1041,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
+  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone, personalInvite, crewLink };
 }
 
 // ---------------------------------------------------------------------------
@@ -1071,7 +1089,8 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const exclusions = [];
-  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow), j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow && !j.noMediator), j => j.persona);
+  const gaps = [];
   const lanes = [...byPersona.entries()];
   const stalled = setTimeout(() => {
     console.error(shard, 'no journey completed in 100 seconds');
@@ -1105,7 +1124,8 @@ try {
           if (j.trigger?.path) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
         }
         const broken = Object.values(row.results).some(v => !v.ok);
-        if (!broken || attempt) {
+        // A known gap is not retried: its break is the expected result (O09).
+        if (!broken || attempt || j.gap) {
           if (attempt && !broken) {
             row.flaky = true;
             console.log(`FLAKY ${shard} ${j.id}: passed on retry`);
@@ -1129,6 +1149,12 @@ try {
       const why = [...brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')),
         ...busy.map(([k, v]) => `${k}: hands-free moment needs ${v.momentTaps} tap(s): ${v.steps.filter(s => !s.pre && s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}`)].join(' || ');
       if (j.noPath) { exclusions.push(j); console.log(`noPath ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.noPath}`) }
+      else if (j.gap && !process.env.REACH_STRICT) {
+        // O09: a measured gap stays red in the report and names the item that closes it.
+        row.gap = j.gap;
+        if (brk.length || busy.length) { const l = `GAP  ${j.id} (${who}, ${j.moment}): ${why.slice(0, 300)} (open: ${j.gap})`; gaps.push(l); console.log(l) }
+        else check(false, `gap closed, drop gap from ${j.id}: ${['start-390', 'start-1440'].map(k => r[k]?.taps).join('/')} taps (${j.gap})`);
+      }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
     if (last) {
@@ -1144,6 +1170,15 @@ try {
   if (onGig.length) {
     await fx.onDay();
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
+  }
+  // A server without a mediator (O09 org-geen-bemiddelaar): after the other journeys, the
+  // mediator role is off for these journeys only and comes back afterwards.
+  const noMed = journeys.filter(j => j.noMediator);
+  if (noMed.length) {
+    const ids = sql('SELECT group_concat(id) FROM accounts WHERE mediator_at IS NOT NULL');
+    sql('UPDATE accounts SET mediator_at=NULL WHERE mediator_at IS NOT NULL');
+    try { for (const lane of Map.groupBy(noMed, j => j.persona)) await work(lane) }
+    finally { if (ids) sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id IN (${ids})`) }
   }
   // Only connect the synthetic service after the disconnected admin
   // journey and the other personas are finished. A real broadcast gates
@@ -1170,12 +1205,14 @@ try {
   clearTimeout(stalled);
   clearInterval(sampler);
   report.shard = shard;
+  report.gaps = gaps;
   report.peakMiB = peakMiB;
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/${shard}.json`, JSON.stringify(report, null, 1));
   // The gaps: personas, workflow-map steps and moments with no path today (K22).
   const by = Object.groupBy(exclusions, j => j.moment);
   console.log(`reach: ${exclusions.length} runtime exclusions (noPath): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
+  console.log(`reach: ${gaps.length} known gaps open (GAP, O09)`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
   console.log(shard, e.stack, e.stderr?.toString().slice(-300));

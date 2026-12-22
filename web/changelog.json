@@ -9,6 +9,64 @@
     ]
   },
   {
+    "id": "2026-12-22-persoonlijk",
+    "date": "2026-12-22",
+    "title": "Een persoonlijke uitnodiging: meteen binnen",
+    "items": [
+      "Typ bij Band → Leden → Uitnodigen de naam van wie je uitnodigt. Die link werkt één keer en de persoon is meteen binnen, zonder op een lid te wachten.",
+      "Alle leden krijgen een melding en kunnen 24 uur lang toch weigeren onder Net binnen.",
+      "Een link zonder naam werkt zoals altijd: voor meerdere mensen, en een lid vergelijkt het nummer."
+    ]
+  },
+  {
+    "id": "2026-12-22-crewlink",
+    "date": "2026-12-22",
+    "title": "Hulp bij een optreden zonder account",
+    "items": [
+      "Tik bij een taak onder ‘Taken’ op ‘Gast uitnodigen’ en stuur de link. Wie hem krijgt, ziet zonder account het optreden, de tijden, de plaats en de taak, vult een naam in en tikt op ‘Ik doe dit’. Daarna verschijnen het contact, de set en bij Geluid het podiumplan.",
+      "Je ziet de naam bij de taak. Met ‘Plek vrijmaken’ gaat de taak weer open en werkt de link niet meer. Oude links naar een podiumplan blijven werken."
+    ]
+  },
+  {
+    "id": "2026-12-22-briefing-invaller",
+    "date": "2026-12-22",
+    "title": "Een invaller alles sturen met één link",
+    "items": [
+      "Tik bij een bevestigd optreden in de bezetting op ‘Briefing’ bij een open partij of een bandlid, en dan op ‘Delen’. Wie de link krijgt, ziet zonder account de tijden, de plaats, het contact, de set met toonsoorten en tempo’s, de akkoorden met klanken in plaats van tekst, jullie referentieopnames en alleen de eigen gage.",
+      "Op de link tikt de invaller op ‘Ik speel mee’. Pas dan telt de partij als bezet en krijg je een melding; tot dan staat er ‘nog niet bevestigd’ bij. ‘Toch niet’ kan tot het optreden.",
+      "De link werkt tot en met de dag na het optreden. Je trekt hem in vanuit hetzelfde scherm."
+    ]
+  },
+  {
+    "id": "2026-12-22-antwoord-melding",
+    "date": "2026-12-22",
+    "title": "Kan of Kan niet, meteen vanuit de melding",
+    "items": [
+      "Zet iemand een nieuwe datum in de agenda, dan krijg je meteen de vraag of je kunt. Dat staat standaard aan, ook per mail. Uitzetten kan bij Meldingen. Komen er meer datums tegelijk bij, dan krijg je één melding en één mail met alle datums.",
+      "Vraagt je band of je op een datum kunt? In de melding op je telefoon of computer staan nu de knoppen Kan en Kan niet. Eén tik en je antwoord staat erin, zonder de app te openen. Voor Misschien tik je op de melding zelf.",
+      "Krijg je de vraag per mail? Ook daar staan Kan en Kan niet. De link is alleen voor jou en werkt één keer. Je hoeft er niet voor in te loggen. Bedenk je je, dan tik je op ‘Toch anders’."
+    ]
+  },
+  {
+    "id": "2026-12-22-invullen",
+    "date": "2026-12-22",
+    "title": "Een antwoord invullen voor een bandgenoot",
+    "items": [
+      "Laat een bandgenoot in de groepsapp weten of die kan? Open de dag in de Agenda, tik bij ‘Nog geen antwoord’ op de naam en kies Kan, Misschien of Kan niet. Het telt meteen mee, met ‘via’ en jouw naam erbij.",
+      "Heeft iemand voor jou ingevuld? Dan zie je in je meldingen wie dat deed, en met één tik ben je bij je Kom je?. Met ‘Klopt’ maak je het jouw antwoord, of je kiest zelf iets anders. Jouw eigen antwoord gaat altijd voor.",
+      "Staat er ‘Elke donderdag: kan’, maar zei iemand in de groepsapp dat het deze keer niet lukt? Dan kun je dat voor die ene datum invullen. De andere donderdagen blijven zoals ze waren."
+    ]
+  },
+  {
+    "id": "2026-12-22-groepsapp",
+    "date": "2026-12-22",
+    "title": "Een repetitie in de groepsapp zetten",
+    "items": [
+      "Tik op ‘Delen’ bij een repetitie of optreden. In de groepsapp komt één regel met de dag, de tijd, de plek en ‘Kun je?’, plus een link. Wie op de link tikt, ziet meteen ‘Kom je?’ en antwoordt met één tik.",
+      "Een setlijst, een werklijst of een take deel je op dezelfde manier."
+    ]
+  },
+  {
     "id": "2026-12-22-uitbrengen",
     "date": "2026-12-22",
     "title": "Een nummer uitbrengen, nu of later",
