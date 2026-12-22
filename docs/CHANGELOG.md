@@ -6,6 +6,9 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A member waiting for a second lid (tier `wacht`) no longer requests
+  `GET /api/members`, `/api/convs/counts` or `/api/recordings/unread` from the
+  app shell; the server's 403 for those routes is unchanged.
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
