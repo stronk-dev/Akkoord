@@ -304,9 +304,10 @@ try {
     }
     check(arrived, 'the band keeps its own copy of the stream');
     sql(`UPDATE media SET warn='',source_part=0 WHERE id=(SELECT min(id) FROM media WHERE source_stream=${stream.id} AND source_moment IS NULL)`);
-    for (const members of [false, true]) await call(A, 'PUT', `/api/live/streams/${stream.id}/archive`, { members });
+    const toggled = [];
+    for (const members of [false, true]) toggled.push((await call(A, 'PUT', `/api/live/streams/${stream.id}/archive`, { members })).status);
     const back = await mailTo('lars@', m => /Wolvenband: de livestream is terug te kijken/.test(m.text), 45000);
-    check(!!back, 'Lars gets a mail that the band stream can be watched back', [mails().map(m => m.subject), (await call(L, 'GET', `/api/live/streams/${stream.id}/archive`)).j]);
+    check(!!back, 'Lars gets a mail that the band stream can be watched back', [toggled, sql(`SELECT group_concat(kind||':'||what||':'||(read_at IS NULL),',') FROM scene_notices WHERE stream_id=${stream.id}`), (await call(L, 'GET', '/api/notices')).j?.filter(n => n.kind === 'scene-live').map(n => n.what), (await call(L, 'GET', `/api/live/streams/${stream.id}/archive`)).j?.state, mails().map(m => m.subject)]);
     if (back) {
       check(!mailHeaderProblems(back, BASE).length && !leaks(back.text + back.html, [...LYRIC, 'Geheimpje']).length, 'the Terugkijken mail has its headers and no lyrics or notes', mailHeaderProblems(back, BASE));
       const player = mailLinks(back, BASE).find(u => new URL(u).pathname.endsWith('/live/' + stream.id));
