@@ -132,7 +132,7 @@ function listenMenu(b: HTMLElement, ways: ListenOption[], pick: (o: ListenOption
     : o.way === 'fill' ? msg('listenRun.fill') : msg('listenRun.spotifyFirst');
   const hint = (o: ListenOption) => [o.takes ? tn('listenRun.nTakes', o.takes) : '', o.spotify ? tn('listenRun.nSpotify', o.spotify) : '',
     o.gaps ? tn('listenRun.nGaps', o.gaps) : ''].filter(Boolean).join(' · ');
-  const items: CtxItem[] = [{ label: msg('listenRun.title') }, ...ways.map(o => ({ label: label(o), hint: hint(o), icon: o.spotify ? 'listen' : 'play', action: 'listen-' + o.way, run: () => pick(o) }))];
+  const items: CtxItem[] = ways.map(o => ({ label: label(o), hint: hint(o), icon: o.spotify ? 'listen' : 'play', action: 'listen-' + o.way, run: () => pick(o) }));
   openMenu(items, { anchor: b }, msg('listenRun.title'));
 }
 /** The queue: per set song its take, its Spotify track, or nothing (a gap). */
