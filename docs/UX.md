@@ -105,7 +105,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
   `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note`, `lid-song-work`,
-  `inv-loop-next`
+  `inv-loop-next`, `passief-afspeellijst`
 - **1.4 Klaar** · `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`,
   `lid-song-click`
 - **1.5 Spelen** · `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`,

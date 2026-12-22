@@ -230,6 +230,14 @@ try {
       check(['Niet op je profiel', 'te openen met de link', 'Spotify', '⋯ → Privé maken'].every(part => visibility.includes(part)),
         `${w} ${step}: the result distinguishes profile visibility, link access and the privacy action in Spotify`, visibility);
       const href = await A.ev(`return document.querySelector('dialog.spdlg [data-sp-open]').href`);
+      if (step === 'made') {
+        // Deel met de band (E42): right after saving, on the set for every
+        // member, and Delen for the group app with the playlist's own link.
+        check(await A.until(`return document.querySelector('dialog.spdlg [data-sp-band]')?.offsetWidth>0&&!!document.querySelector('dialog.spdlg [data-sp-delen]')`), `${w} made: the saved playlist offers Deel met de band and Delen`, await text(A, 'dialog.spdlg'));
+        await A.click('dialog.spdlg [data-sp-band]');
+        check(await A.until(`const t=document.querySelector('dialog.spdlg [data-sp-shared]')?.textContent||'';return t.includes('Op de setlijst voor de band')&&!!document.querySelector('dialog.spdlg [data-sp-unshare]')`, 8000), `${w} made: shared on the set, with Niet meer delen`, await text(A, 'dialog.spdlg'));
+        check(await fits(A, 'dialog.spdlg'), `${w} made: the shared sheet fits`);
+      }
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');
       check(await A.until(`return !document.querySelector('dialog.spdlg')`), `${w} ${step}: the sheet closes`);
@@ -241,6 +249,22 @@ try {
     if (shots) await A.shot(`${shots}/spotify-sheet-${w}.png`);
     check((await text(A, 'dialog.spdlg [data-sp-vis]')).includes('Komt niet op je profiel'), `${w}: the sheet says it stays off the profile, link-only`, await text(A, 'dialog.spdlg'));
     const made = await save('opgeslagen', 'made');
+    // Bert never linked Spotify: the set shows Anna's playlist, one tap opens it.
+    const bandRow = async () => {
+      await B.send('Page.bringToFront');
+      await B.size(w, h);
+      await B.go('/setlijsten/' + set.id);
+      await B.until(`return !!document.querySelector('.lhead [data-a=options]')`, 8000);
+      await sleep(400);
+      return B.ev(`const r=document.querySelector('#lMain [data-sp-band-row]'),a=r?.querySelector('a[data-sp-playlist]');return r&&{text:r.textContent,href:a?.href,target:a?.target,rel:a?.rel,shown:a?.offsetWidth>0,stale:!!r.querySelector('[data-sp-stale]')}`);
+    };
+    let row = await bandRow();
+    check(row?.shown && row.href === made && row.target === '_blank' && /noreferrer/.test(row.rel) && row.text.includes('Anna') && !row.stale,
+      `${w}: Bert (not linked) sees Anna's playlist on the set, one tap opens it in Spotify`, row);
+    check((await call(B, 'GET', '/api/spotify')).j?.state !== 'linked', `${w}: Bert has no Spotify link`);
+    check(await fits(B, '#lMain [data-sp-band-row]'), `${w}: the playlist row fits on the set`);
+    if (shots) { await into(B, '#lMain [data-sp-band-row]'); await sleep(150); await B.shot(`${shots}/spotify-band-${w}.png`) }
+    await A.send('Page.bringToFront');
     await sheet();
     check(await A.ev(`const d=document.querySelector('dialog.spdlg');return d.querySelector('[data-sp-save]').textContent.includes('Bijwerken in Spotify')&&d.querySelector('[data-sp-diff]').textContent.includes('geen wijzigingen')&&!d.querySelector('input[name=name]')`), `${w}: a second time it offers Bijwerken in Spotify`, await text(A, 'dialog.spdlg'));
     // Spotify lists the playlist on the profile and keeps it there: the
@@ -255,6 +279,15 @@ try {
     await sheet();
     const updated = await save('bijgewerkt', 'updated');
     check(updated === made, `${w}: the same playlist was updated`);
+    // The set changes after sharing: the band reads that the playlist lags
+    // (derived from the set and the tracks last sent, never a stored flag).
+    const cur = (await call(A, 'GET', '/api/setlists/' + set.id)).j;
+    const moved = await call(A, 'PUT', '/api/setlists/' + set.id, { name: cur.name, date: cur.date, place: cur.place, items: [...cur.items].reverse(), rev: cur.rev });
+    check(moved.status === 200, `${w}: the set is reordered`, moved.status);
+    row = await bandRow();
+    check(row?.shown && row.stale && row.text.includes('sindsdien'), `${w}: Bert reads that the set changed since the playlist was saved`, row);
+    if (shots) { await into(B, '#lMain [data-sp-band-row]'); await sleep(150); await B.shot(`${shots}/spotify-band-stale-${w}.png`) }
+    await A.send('Page.bringToFront');
 
     // Spotify refuses a later call without a reason: the sheet says to ask
     // the administrator, not that Spotify does not answer; the link stays.
@@ -277,6 +310,9 @@ try {
     check(await A.until(`return !!document.querySelector('[data-sp-state=none]')`, 6000), `${w}: unlinked, the card says Niet gekoppeld`);
     const after = await call(A, 'GET', '/api/spotify/playlist?kind=setlist&id=' + set.id);
     check(after.j.state === 'none' && after.j.playlist === null, `${w}: the playlist id is forgotten`, after.j);
+    row = await bandRow();
+    check(row === null, `${w}: after Anna unlinks, the set shows no playlist any more`, row);
+    await A.send('Page.bringToFront');
   }
 
   // ---- whole songs (U68) ----
@@ -412,6 +448,50 @@ try {
   check(await A.until(`const n=document.getElementById('dkNote');return !!document.querySelector('#dkMedia iframe.sp-stub')&&!n.hidden&&n.textContent.includes('Premium')`, 10000), 'no Premium: the embed plays, the dock says why', await text(A, '#dkNote'));
   await A.click('#recNow.np-along [data-a=close]');
   await fake(A, '?cmd=reset');
+
+  // ---- Toon en mix (E42): Spotify cannot slow down or transpose; one tap
+  // to the band's own recording of this song when there is one ----
+  const mixSheet = async () => {
+    await A.go('/liedjes/' + zon);
+    await sources(A);
+    await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
+    await A.click('#sourceLinks a.srcchip');
+    await A.until(`return document.querySelector('#recNow.np-along [data-src=m0]')?.getAttribute('aria-pressed')==='true'`, 8000);
+    await A.click('#dkPrac [data-pitch]');
+    await A.until(`return !!document.querySelector('#pitchDialog[open]')`, 6000);
+  };
+  await mixSheet();
+  check(await A.until(`const b=pitchDialog.querySelector('[data-tm-alt]');return pitchDialog.textContent.includes('Spotify laat het tempo niet aanpassen')&&b?.dataset.tmAlt==='file'&&b.textContent.includes('Bestand')`),
+    'no recording of the song yet: the note offers a file from this device', await text(A, '#pitchDialog'));
+  await A.click('#pitchDialog [data-close-pitch]');
+  await A.click('#recNow.np-along [data-a=close]');
+  const orig = await A.ev(`const rate=8000,n=rate*3,data=new Int16Array(n);for(let i=0;i<n;i++)data[i]=Math.round(8000*Math.sin(2*Math.PI*440*i/rate));
+    const b=new Uint8Array(44+data.byteLength),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);b.set(new Uint8Array(data.buffer),44);
+    const h={'Content-Type':'application/json','X-Akkoord':'1'};
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Zonnebloem origineel',kind:'original',song:${zon},size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});return r.id`);
+  check(orig > 0, 'setup: an Origineel of Zonnebloem', orig);
+  await A.until(`const r=await (await fetch('/api/recordings/${orig}')).json();return r.state&&r.state!=='uploading'`, 20000);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h);
+    await mixSheet();
+    check(await A.until(`const b=pitchDialog.querySelector('[data-tm-alt]');return b?.dataset.tmAlt==='t${orig}'&&b.textContent.includes('Origineel')`, 8000),
+      `${w}: the Spotify note offers the band's Origineel of this song`, await text(A, '#pitchDialog'));
+    check(await A.ev(`const b=document.querySelector('#dkRateNote [data-rate-alt]');return !!b&&b.dataset.rateAlt==='t${orig}'`), `${w}: the dock's speed note offers the same Origineel`, await text(A, '#dkRateNote'));
+    check(await fits(A, '#pitchDialog'), `${w}: Toon en mix fits`);
+    if (shots) await A.shot(`${shots}/spotify-mix-alt-${w}.png`);
+    await A.click('#pitchDialog [data-tm-alt]');
+    check(await A.until(`return !document.querySelector('#pitchDialog[open]')&&document.querySelector('#recNow.np-along [data-src=t${orig}]')?.getAttribute('aria-pressed')==='true'&&!!document.getElementById('plAudio')`, 8000),
+      `${w}: one tap plays the Origineel in the dock`, await A.ev(`return document.getElementById('dkSrc')?.innerHTML.slice(0,400)`));
+    await A.click('#dkPrac [data-pitch]');
+    check(await A.until(`return !!pitchDialog.querySelector('[data-tm-rate="0.75"]')&&!!pitchDialog.querySelector('[data-key-step="1"]')&&!pitchDialog.querySelector('[data-tm-alt]')`, 6000),
+      `${w}: the Origineel can go slower and change key`, await text(A, '#pitchDialog'));
+    await A.click('#pitchDialog [data-close-pitch]');
+    await A.click('#recNow.np-along [data-a=close]');
+  }
 
   // Unlinked: no token any more.
   check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');
