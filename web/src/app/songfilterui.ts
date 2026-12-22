@@ -29,7 +29,7 @@ const STYLE = `
 #sfPanel .sfRange{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut);flex-wrap:wrap}
 #sfPanel .sfRange input{width:72px;min-height:32px;padding:0 8px}
 #sfPanel .sfMiss{margin:0;font-size:12px;color:var(--mut)}
-#sfPanel .sfFoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;background:var(--card);padding-top:4px}
+#sfPanel .sfFoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;background:var(--card);padding:6px 0 8px;margin-bottom:-8px;box-shadow:0 -10px 12px -10px #0003}
 #sfPanel .sfFoot .pri{flex:1 1 auto;justify-content:center}
 #sfPanel .sfPlayed{display:none}
 #sfPanel.sfPop{position:fixed;z-index:30;overflow:auto;overscroll-behavior:contain;margin:0;box-shadow:0 12px 32px #0003}
@@ -70,7 +70,7 @@ export const passes = (s: Filterable) => matches(s, filters());
 export function filterButton(): string {
   sync();
   const n = activeCount(f);
-  return `<button class="sm sfbtn${n ? ' on' : ''}" data-ff aria-controls="sfPanel" aria-expanded="${open}" data-tip="${esc(tr('songfilter.buttonTip'))}">${icon('sliders')}<span>${tr('songfilter.button')}</span>${n ? ` <span class="small">${n}</span>` : ''}</button>`;
+  return `<button class="sm sfbtn${n ? ' on' : ''}" data-ff aria-controls="sfPanel" aria-expanded="${open}" aria-description="${esc(tr('songfilter.buttonTip'))}">${icon('sliders')}<span>${tr('songfilter.button')}</span>${n ? ` <span class="small">${n}</span>` : ''}</button>`;
 }
 
 function chip(attr: string, v: string, label: string, on: boolean, extra = '', tip = '') {
