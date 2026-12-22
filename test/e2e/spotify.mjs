@@ -12,7 +12,9 @@
 // for the play scopes and back on the song. The Web Playback SDK (a stand-in
 // for sdk.scdn.co that follows the fake's player) plays the whole track in
 // this browser; Op mijn Spotify-app without an open Spotify says so with
-// Spotify openen, then plays on the woken device; no Premium falls back to the
+// Spotify openen, then plays on the woken device; Apparaat kiezen lists the
+// open Spotify apps live and plays on, or moves playback to, the one picked
+// (also by itself when nothing is active); no Premium falls back to the
 // embed with one line why.
 // usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db> <direct invite>   (see runner.mjs)
 import { sources } from './song-actions.mjs';
@@ -359,6 +361,71 @@ try {
   await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`, 6000);
   for (let i = 0; i < 20 && (fp = await fake(A)).playing; i++) await sleep(150);
   check(!fp.playing && fp.position_ms > 0, 'Connect: pause on the phone', fp);
+
+  // Pick the Connect device in Akkoord (E40): the member's open Spotify apps
+  // listed live, one tap plays there or moves playback there.
+  const picker = `const p=document.getElementById('spDevs');return p&&!p.hidden?[...p.querySelectorAll('[data-sp-dev]')].map(b=>b.dataset.spDev+(b.getAttribute('aria-pressed')==='true'?'*':'')+(b.disabled?'!':'')).join(','):''`;
+  const pick = async name => { await A.ev(`[...document.querySelectorAll('#spDevs [data-sp-dev]')].find(b=>b.dataset.name===${JSON.stringify(name)}).click()`) };
+  const via = () => text(A, '#dkMedia [data-sp-via=connect]');
+  await fake(A, '?devices=spk01:Woonkamer:Speaker,lap01:Werklaptop:Computer');
+  check(await A.ev(`return !!document.querySelector('#dkMedia [data-a=sp-devs]')`), 'Connect: the dock offers Apparaat kiezen', await text(A, '#dkMedia'));
+  await A.click('#dkMedia [data-a=sp-devs]');
+  check(await A.until(`return (()=>{${picker}})()==='phone1*,spk01,lap01'`, 8000), 'the picker lists the open Spotify apps, the playing one first and marked', await A.ev(picker));
+  check(await A.ev(`return document.querySelector('#spDevs [data-sp-dev=spk01]').textContent.includes('Speaker')&&document.querySelector('#spDevs [data-sp-dev=phone1]').textContent.includes('speelt nu')`), 'each device says its kind, the active one says it plays', await text(A, '#spDevs'));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await sleep(300);
+    check(await fits(A, '#spDevs'), `${w}: the device list fits, buttons reachable`);
+    if (shots) await A.shot(`${shots}/spotify-devices-${w}.png`);
+  }
+  await A.size(390, 844);
+  await pick('Woonkamer');
+  check(await A.until(`return document.getElementById('spDevs').hidden&&(await (await fetch('/fake-spotify/player')).json()).device==='spk01'`, 8000), 'paused, picking Woonkamer moves the player there without playing', await fake(A));
+  check((await fake(A)).playing === false && await via() === 'Speelt via Spotify op Woonkamer', 'still paused, the dock names Woonkamer', await via());
+  await A.click('#dkPlay');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='spk01'&&f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 8000), 'play goes to the picked speaker', await fake(A));
+  await A.click('#dkMedia [data-a=sp-devs]');
+  await A.until(`return (()=>{${picker}})().includes('spk01*')`, 8000);
+  const before = (await fake(A)).position_ms;
+  await pick('Werklaptop');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='lap01'&&f.playing&&f.position_ms>=${before}`, 8000), 'while playing, picking Werklaptop moves the song there and it plays on', await fake(A));
+  check(await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')?.textContent==='Speelt via Spotify op Werklaptop'&&dkPlay.dataset.on==='true'`, 8000), 'the dock follows the move', await via());
+  await A.click('#dkPlay');
+  await A.until(`return dkPlay.dataset.on==='false'`, 6000);
+
+  // Nothing active, but Spotify open on the speaker: play opens the list
+  // itself, one tap plays there (two taps, no trip to the Spotify app).
+  await A.click('#recNow.np-along [data-a=close]');
+  await fake(A, '?cmd=reset');
+  await fake(A, '?devices=spk01:Woonkamer:Speaker,lap01:Werklaptop:Computer');
+  await A.go('/liedjes/' + zon);
+  await sources(A);
+  await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
+  await A.click('#sourceLinks a.srcchip');
+  await A.until(`return !!document.querySelector('#dkMedia [data-sp-via=connect]')`, 8000);
+  await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+  await A.click('#dkPlay');
+  check(await A.until(`return (()=>{${picker}})()==='spk01,lap01'&&!!document.querySelector('#spDevs [data-sp-devs-state=choose]')`, 8000), 'no active device: play opens the device list with one line why', await text(A, '#dkMedia'));
+  if (shots) await A.shot(`${shots}/spotify-devices-choose-390.png`);
+  await pick('Woonkamer');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.device==='spk01'&&f.playing&&f.track==='1111111111AAAAAAAAAAAA'&&dkPlay.dataset.on==='true'`, 8000), 'one tap on Woonkamer plays the song there', await fake(A));
+  await A.click('#dkPlay');
+  await A.until(`return dkPlay.dataset.on==='false'`, 6000);
+
+  // Empty and failing: Apparaat kiezen with nothing open, then Spotify down.
+  await fake(A, '?cmd=reset');
+  await A.click('#dkMedia [data-a=sp-devs]');
+  check(await A.until(`const p=document.getElementById('spDevs');return !!p.querySelector('[data-sp-devs-state=empty]')&&!!p.querySelector('a[data-a=sp-open]')&&!!p.querySelector('[data-a=sp-devs-refresh]')`, 8000), 'nothing open: the list says to open Spotify, with Spotify openen and Vernieuwen', await text(A, '#spDevs'));
+  if (shots) await A.shot(`${shots}/spotify-devices-empty-390.png`);
+  await fake(A, '?cmd=broken&n=1');
+  await A.click('#spDevs [data-a=sp-devs-refresh]');
+  check(await A.until(`return !!document.querySelector('#spDevs [data-sp-devs-state=failed]')&&!!document.querySelector('#spDevs [data-a=sp-devs-refresh]')`, 8000), 'Spotify not answering: said in the list, with Opnieuw', await text(A, '#spDevs'));
+  await fake(A, '?wake=Testtelefoon');
+  await A.click('#spDevs [data-a=sp-devs-refresh]');
+  check(await A.until(`return (()=>{${picker}})()==='phone1*'`, 8000), 'after opening Spotify, Opnieuw lists it', await A.ev(picker));
+  await pick('Testtelefoon');
+  await A.until(`return document.getElementById('spDevs').hidden`, 6000);
+  check(!/Woonkamer|Werklaptop|spk01|lap01/.test(await A.ev(`return JSON.stringify(localStorage)+JSON.stringify(sessionStorage)+document.cookie`)), 'the device list and pick are kept nowhere in the browser');
+  await A.size(1440, 900);
 
   // One person controls their own output. A second member opts into
   // a chart only, with no route to Spotify or to the speaker controls.

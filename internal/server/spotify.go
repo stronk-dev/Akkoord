@@ -749,7 +749,9 @@ func (s *server) spotifyCall(ctx context.Context, acct int64, method, path strin
 			}
 			tries++
 			continue
-		case code == 404 && strings.Contains(string(data), "NO_ACTIVE_DEVICE"):
+		case code == 404 && (strings.Contains(string(data), "NO_ACTIVE_DEVICE") || strings.Contains(string(data), "Device not found")):
+			// No active device, or the one the member picked went away
+			// (Spotify closed): the page offers the device list again.
 			return code, spDevice
 		case code == 403:
 			why := spotifyRefusal(data)

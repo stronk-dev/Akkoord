@@ -3,7 +3,9 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -180,4 +182,142 @@ func mustQuery(t *testing.T, raw, key string) string {
 		t.Fatal(err)
 	}
 	return u.Query().Get(key)
+}
+
+// Picking the Connect device in Akkoord (DESIGN §7.0c): the member's own
+// Spotify devices are listed live when they ask (ids, short names, type,
+// which one plays, which one Spotify will not let Akkoord control), a pick
+// moves playback there, and nothing of the list is stored or logged. A
+// device that went away answers like no device at all.
+func TestSpotifyPlayDevices(t *testing.T) {
+	var logs bytes.Buffer
+	prevLog := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prevLog) })
+
+	f := newFakeSpotify()
+	ts, st := setupWith(t, withFake(f, &lookupClient{transport: f}))
+	ws, _ := st.CreateWorkspace(context.Background(), "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	makeAdmin(t, st, a)
+	want(t, a.do("PUT", "/api/admin/song-lookup", map[string]any{"rev": 0, "spotify_id": "testclient01234", "spotify_secret": "testsecret01234"}, nil), 200)
+	want(t, a.do("PUT", "/api/admin/spotify", map[string]any{"rev": 0, "on": true}, nil), 200)
+	var start struct{ URL string }
+	want(t, a.do("POST", "/api/spotify/link", map[string]string{"feature": "play", "back": "/liedjes"}, &start), 200)
+	consent(t, a, start.URL)
+	want(t, b.do("GET", "/api/spotify/player/devices", nil, nil), 409) // not linked
+	var song struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Zon\nLink: https://open.spotify.com/track/1111111111AAAAAAAAAAAA\n\n[Couplet]\nC\nGeheime regel"}, &song), 201)
+
+	type dev struct {
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Type       string `json:"type"`
+		Active     bool   `json:"active"`
+		Restricted bool   `json:"restricted"`
+	}
+	var list struct{ Devices []dev }
+	// Nothing open: an empty list, not an error.
+	want(t, a.do("GET", "/api/spotify/player/devices", nil, &list), 200)
+	if list.Devices == nil || len(list.Devices) != 0 {
+		t.Fatal("want an empty list", list)
+	}
+	// Spotify open on a laptop and a speaker, neither playing; one restricted.
+	f.devices([]fakeSpDevice{{"lap01", "Werklaptop", "Computer", false}, {"spk01", "Woonkamer\x07speaker", "Speaker", false}, {"tv01", "Tv beneden", "TV", true}, {"bad id!", "Kapot", "Computer", false}})
+	want(t, a.do("GET", "/api/spotify/player/devices", nil, &list), 200)
+	if len(list.Devices) != 3 || list.Devices[0] != (dev{"lap01", "Werklaptop", "computer", false, false}) || list.Devices[1].Name != "Woonkamerspeaker" || !list.Devices[2].Restricted {
+		t.Fatal(list)
+	}
+	// No active device: play names none and fails; the pick plays there.
+	var e map[string]any
+	want(t, a.do("PUT", "/api/spotify/player/play", map[string]any{"track": "1111111111AAAAAAAAAAAA", "position_ms": 0}, &e), 409)
+	if e["device"] != true {
+		t.Fatal(e)
+	}
+	want(t, a.do("PUT", "/api/spotify/player/play", map[string]any{"track": "1111111111AAAAAAAAAAAA", "position_ms": 5000, "device_id": "spk01"}, nil), 204)
+	var ps map[string]any
+	want(t, a.do("GET", "/api/spotify/player", nil, &ps), 200)
+	if ps["device"] != "Woonkamerspeaker" || ps["playing"] != true {
+		t.Fatal(ps)
+	}
+	want(t, a.do("GET", "/api/spotify/player/devices", nil, &list), 200)
+	if !list.Devices[1].Active || list.Devices[0].Active {
+		t.Fatal("the playing device is marked", list)
+	}
+	// Move it to the laptop while it plays: Transfer Playback, kept playing.
+	mark := len(f.calls())
+	want(t, a.do("PUT", "/api/spotify/player/transfer", map[string]any{"device_id": "lap01", "play": true}, nil), 204)
+	want(t, a.do("GET", "/api/spotify/player", nil, &ps), 200)
+	if ps["device"] != "Werklaptop" || ps["playing"] != true || ps["position_ms"].(float64) < 5000 {
+		t.Fatal(ps)
+	}
+	calls := f.calls()[mark:]
+	if len(calls) < 1 || calls[0].Method != "PUT" || calls[0].Path != "/v1/me/player" || calls[0].Body != `{"device_ids":["lap01"],"play":true}` {
+		t.Fatal("transfer sent more than the device", calls)
+	}
+	want(t, a.do("PUT", "/api/spotify/player/transfer", map[string]any{}, nil), 400)
+	want(t, a.do("PUT", "/api/spotify/player/transfer", map[string]any{"device_id": "bad id!"}, nil), 400)
+	// A device that is gone: like no device, so the page offers the list again.
+	want(t, a.do("PUT", "/api/spotify/player/transfer", map[string]any{"device_id": "gone01", "play": true}, &e), 409)
+	if e["device"] != true {
+		t.Fatal(e)
+	}
+	want(t, a.do("PUT", "/api/spotify/player/play", map[string]any{"track": "1111111111AAAAAAAAAAAA", "device_id": "gone01"}, &e), 409)
+	if e["device"] != true {
+		t.Fatal(e)
+	}
+	// Another member never sees this member's devices.
+	if _, body, _ := b.raw("GET", "/api/spotify/player/devices", nil, nil); bytes.Contains(body, []byte("Werklaptop")) {
+		t.Fatal("devices leaked to another member")
+	}
+	// Listed live, never kept: not in the database, the export or the log.
+	if tbl := dbContains(t, st.DB, "Werklaptop"); tbl != "" {
+		t.Fatal("device name stored in", tbl)
+	}
+	if _, exp, _ := a.raw("GET", "/api/account/export", nil, nil); bytes.Contains(exp, []byte("Werklaptop")) || bytes.Contains(exp, []byte("lap01")) {
+		t.Fatal("device in the export")
+	}
+	if strings.Contains(logs.String(), "Werklaptop") || strings.Contains(logs.String(), "lap01") {
+		t.Fatal("device in the log")
+	}
+}
+
+// dbContains names the first table with a value that contains needle.
+func dbContains(t *testing.T, db *sql.DB, needle string) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []string
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		tables = append(tables, n)
+	}
+	rows.Close()
+	for _, tbl := range tables {
+		r, err := db.Query(`SELECT * FROM "` + tbl + `"`)
+		if err != nil {
+			continue // virtual tables without their module
+		}
+		cols, _ := r.Columns()
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		for r.Next() {
+			r.Scan(ptrs...)
+			for _, v := range vals {
+				if strings.Contains(fmt.Sprint(v), needle) || fmt.Sprintf("%s", v) != "" && strings.Contains(fmt.Sprintf("%s", v), needle) {
+					r.Close()
+					return tbl
+				}
+			}
+		}
+		r.Close()
+	}
+	return ""
 }
