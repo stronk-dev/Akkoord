@@ -47,7 +47,7 @@ pot_entries settlements practice_log publish_batches recording_parts recording_p
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
 direct_agreements event_brief_links lesson_brief_links lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
-workspace_photos band_questions
+workspace_photos band_questions media_public public_nights photo_asks photo_requests
 `
 
 // A row of these lives in the cell of its band when workspace_id is set,
@@ -90,6 +90,7 @@ var bandChildren = map[string]bandKey{
 	"part_requests":         {"recording_id", "recordings", "id"},
 	"played_songs":          {"played_id", "played", "id"},
 	"pot_shares":            {"entry_id", "pot_entries", "id"},
+	"photo_ask_items":       {"ask_id", "photo_asks", "id"},
 	"recording_clocks":      {"recording_id", "recordings", "id"},
 	"recording_helpers":     {"recording_id", "recordings", "id"},
 	"recording_review_seen": {"recording_id", "recordings", "id"},

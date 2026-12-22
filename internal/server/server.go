@@ -114,6 +114,7 @@ type server struct {
 	fanGuard    requestGuard // Aanhang worden (fanrequests.go)
 	noticeGuard noticeGuard  // Melden without an account (publicnotice.go)
 	askGuard    noticeGuard  // Vraag het de band on the public page (publicquestion.go)
+	photoGuard  noticeGuard  // Sta jij hierop? and the consent link (publicphotos.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard    requestGuard
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions

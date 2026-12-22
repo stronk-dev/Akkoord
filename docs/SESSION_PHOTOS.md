@@ -44,8 +44,18 @@ no recording. Deleting a planner event moves its items to the plain
   others only once shared, ready and without a warning; lids and invallers
   all shared items of their band; aanhang only items of nights marked for
   them. Not visible means 404. Live events use the same rule (default deny).
-- **Never public.** No media in share links, scat views, the `.ics` feed or
-  spaces. Media is per band.
+- **Band-only, except photos a lid puts on the public band page.** No media in
+  share links, scat views, the `.ics` feed or spaces. A lid may put up to 12
+  shared, clean photos of a night on the public band page (DESIGN §6.6
+  *Photos of the night*): only after ticking that the people recognisable in
+  them agree and that no readable song text is in view, never during
+  probation. Every band member, invaller and the uploader can take one down
+  at once; whoever took it down alone can put it back. A person without an
+  account can only ask: a consent link before publishing, or *Sta jij
+  hierop?* afterwards, which notifies the band with the photo; a lid decides
+  and nothing goes offline by itself. Only the re-encoded display and
+  thumbnail copies are served, never the original. A night stays public
+  until a member takes it down. Videos are never public through this path.
 - **Location removed, pixels kept.** Metadata (GPS, camera serial, owner,
   embedded thumbnails, motion-photo trailers) is stripped on the server
   without re-encoding (§4.1, §8.2). A file whose metadata cannot be parsed

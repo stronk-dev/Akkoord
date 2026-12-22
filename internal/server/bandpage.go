@@ -175,9 +175,16 @@ func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	if _, ok := has.Public["ask"]; !ok { // a client from before Vraag het de band keeps the band's choice
+	_, hasAsk := has.Public["ask"]
+	_, hasPhotos := has.Public["photos"]
+	if !hasAsk || !hasPhotos { // a client from before Vraag het de band, or before Foto's van de avond, keeps the band's choice
 		if cur, err := s.st.BandPageOf(r.Context(), m.Workspace.ID); err == nil {
-			req.Public.Ask = cur.Public.Ask
+			if !hasAsk {
+				req.Public.Ask = cur.Public.Ask
+			}
+			if !hasPhotos {
+				req.Public.Photos = cur.Public.Photos
+			}
 		}
 	}
 	if _, ok := has.Public["follow"]; !ok { // nor does one from before Volgen per e-mail

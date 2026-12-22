@@ -22,7 +22,7 @@ import (
 type Notice struct {
 	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen | fotos
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -407,6 +407,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "plein" && !s.pleinNotice(ctx, m, tier, &n) {
 			continue
+		}
+		if n.Kind == "fotos" && (!Full(tier) || !s.photoNotice(ctx, m, &n)) {
+			continue // photos of the night on the band page (publicphotos.go)
 		}
 		if n.Kind == "aanvraag" && !s.currentJoinNotice(ctx, m, tier, &n) {
 			continue // decided, withdrawn, or no longer a lid (invites.go)

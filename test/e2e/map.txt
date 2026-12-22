@@ -575,8 +575,16 @@ web/src/app/recexport.ts        recordings recedit songrecs nightpage
 web/src/app/edition.ts          recordings recedit songrecs nightpage partijen recnoff
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
-web/src/app/media.ts            photos recordings songrecs nightpage procview
+web/src/app/media.ts            photos recordings songrecs nightpage procview publicphotos
 web/src/app/mediapure.ts        photos nightpage videozuinig
+web/src/app/mediapublic.ts      publicphotos
+internal/server/publicphotos.go publicphotos
+internal/store/publicphotos.go  publicphotos
+internal/db/migrations/0201_public_photos.sql publicphotos photos
+internal/server/publicphotos_test.go NONE
+web/src/app/talkview.ts         publicphotos
+web/src/app/destinations.ts     publicphotos
+internal/server/publicwatch.go  publicphotos
 test/e2e/video-zuinig.mjs       videozuinig videoplacement frameworksvideo
 test/e2e/frameworksvideo.mjs    SELF
 internal/frameworks/viewer.go   frameworksvideo
@@ -743,17 +751,17 @@ web/src/app/privacy.ts          trust songs notify gesprek thuis overleg reach
 test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
-web/src/app/bandpage.ts         profile band
+web/src/app/bandpage.ts         profile band publicphotos
 web/src/app/guide.ts            profile samenspelen prikbord invaller widescreen journeys
 web/src/app/muzikant.ts         profile samenspelen prikbord invaller repertoire widescreen
 web/src/app/regions.ts          profile pleinen jam
 internal/server/bandpage.go     profile social samenspelen partijen
 internal/server/publicpage.go   profile
 internal/server/bandpage.go     profile social
-internal/server/publicpage.go   profile agenda
-internal/server/publicposter.go profile agenda
+internal/server/publicpage.go   profile agenda publicphotos
+internal/server/publicposter.go profile agenda publicphotos
 internal/server/regions.go      profile pleinen jam
-internal/store/bandpage.go      profile
+internal/store/bandpage.go      profile publicphotos
 internal/store/bandquestions.go profile
 internal/server/publicquestion.go profile
 internal/store/muzikant.go      profile samenspelen

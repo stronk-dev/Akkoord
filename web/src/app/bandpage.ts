@@ -29,7 +29,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
-interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean; follow?: boolean }
+interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean; follow?: boolean; photos: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { audience?: string; event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
 interface Take { studio?:boolean; master?:boolean; song?: number; live?: boolean; duration?: number; id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
@@ -362,6 +362,13 @@ function followBlock(d: Doc) {
     <p class="bpnote"><b data-follow-count="${n}">${esc(tn('uiBand.volgersPerEMail', n, { n }))}</b> ${uiText('uiBand.volgenPerEMailUitleg')}</p>
     ${on ? '' : `<p class="bpnote" data-follow-off>${uiText('uiBand.volgenPerEMailUit')}</p>`}</section>`;
 }
+/** Photos of the night (mediapublic.ts): picked per night in its album; this only shows or hides the block. */
+function photosBlock(d: Doc) {
+  if (!d.public_allowed || !d.page.public.on) return '';
+  return `<section class="bpblk wide${offFor('photos') ? ' bpoff' : ''}" id="bpPhotosBlk" aria-labelledby="bpPhotosH">
+    <div class="bpbh"><h4 id="bpPhotosH">${icon('image')} ${uiText('pubphotos.blockTitle')}</h4>${vis('photos')}</div>
+    <p class="bpnote">${uiText('pubphotos.blockNote')} <a href="/opnames">${uiText('pubphotos.blockAlbums')}</a></p></section>`;
+}
 
 function publicPane(d: Doc) {
   const p = d.page;
@@ -389,7 +396,7 @@ function draw(el: HTMLElement) {
       <button type="button" class="sm" data-profile-jump="bkForm" hidden>${uiText('bandset.available')}</button>
     </nav>` : ''}
     ${publicPane(d)}
-    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}${followBlock(d)}</article></div>`;
+    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${photosBlock(d)}${askBlock(d)}${followBlock(d)}</article></div>`;
   if(view==='bands'&&app.me?.workspace.id){
     const live=document.createElement('section');
     live.hidden=true;live.id='bpLive';

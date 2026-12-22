@@ -62,6 +62,7 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	s.secretRoutes(mux, lim)
 	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
 	s.mailFollowRoutes(mux, lim)    // Volgen per e-mail (mailfollow.go)
+	s.publicPhotoRoutes(mux, lim)   // photos of the night (publicphotos.go)
 }
 
 // rateLimit counts every request per client address and for the server, per minute.
@@ -159,6 +160,7 @@ type publicView struct {
 	Names                                               []publicMember
 	Door                                                publicDoor   // the place's name and the public overviews (publichouse.go)
 	Follow                                              *followBlock // Volgen per e-mail (mailfollow.go)
+	Nights, Earlier                                     []publicNightBlock // photos of the night (publicphotos.go)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -318,6 +320,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			}
 		}
 	}
+	v.Nights, v.Earlier = s.publicPhotoBlock(ctx, ws, p)
 	v.Upcoming = s.publicUpcoming(ctx, ws, p.Public.Slug)
 	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
 		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
