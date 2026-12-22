@@ -57,7 +57,7 @@ const BUDGET = { daily: 2, weekly: 3, monthly: 4, rare: 6, once: 3 };
 // hands-free journey that needs any tap or key press in the moment, whatever its budget.
 export const MOMENTS = ['hands-free', 'one-hand', 'glance', 'desk'];
 // Ik is the avatar on a phone (U85): its name row opens Ik.
-const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'Jouw pagina', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
+const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'wie betaalde wat, muzikantkaart', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
 // Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
 const grepen = [nav('oefenen'), tap('#prGrips')];
 // Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
@@ -1760,7 +1760,8 @@ export const JOURNEYS = c => {
       trigger:{kind:'installing a machine',path:'/beheer?tab=machines',steps:[tap('[data-machine-add]:enabled')]} }),
     // A machine on another network (E66): with the link port closed, Machine toevoegen says how to open it on a LAN, WireGuard or Tailscale address, without a deploy script. The open dialog's reachability test is in machines.mjs (J6).
     J('adm-machine-reach', 'admin', 'once', 'desk', 'Find how a machine on another network reaches this server', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
-      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled')], goal:'dialog[open] [data-listen-help]' }),
+      // The listener is on (as on a server with machines): the code's dialog tests the route from the other network.
+      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled'), type('dialog[open] [name=name]', 'zolder'), tap('dialog[open] [data-make]')], goal:'dialog[open] [data-reach] [data-reach-test]' }),
     // E67: an operator with a GPU host adds it for Sporen without a checkout: the NVIDIA box, Ook Sporen maken, and the one-time models line.
     J('adm-gpu-machine', 'admin', 'once', 'desk', 'Add a GPU host that makes Sporen, from the published image', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:7, home:'Beheer → Machines → Machine toevoegen',
       steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]:enabled'), type('dialog[open] [name=name]', 'zolder'), tap('dialog[open] [data-make]'), tap('dialog[open] [name=parts]')],
