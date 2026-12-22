@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Own margin notes and a private pen layer (E85, P61): migration `0201_own_notes` (provisional number; `margin_notes`, `ink_private`, trigger `own_notes_end`), routes `GET/POST /api/margin/{song}`, `PUT/DELETE /api/margin/{song}/{id}` and `PUT /api/ink/{song}/private`; `GET /api/ink/{song}` adds the caller's own private layer (`layer: -1, private: true`); the offline index adds `p:`/`m:` stamps to the caller's own index; the personal export adds `eigen-aantekeningen.json`. A new kanttekening and the pen start as Alleen ik. Tests: `TestOwnNotesStayPrivate`, `TestPrivateInkAloneOnItsLayer`, `song/ownmargin.test.ts`, e2e `kant`, `pen`, `tiers`, `songs`.
 - Set print carries ink (E32): `printSet` tags each song's pages and `inkPrintSongs` (`ink.ts`) loads the ink of songs not yet loaded and draws it in the paper frame, honouring hidden layers. *Pen* (Aan/Uit) in Opmaak → Papier and the set print dialog is the device's Meeprinten choice (`akkoord.ink`). No migration, no API change. Tests: `pen`, `tabsheet`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the

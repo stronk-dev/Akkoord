@@ -56,11 +56,13 @@ func TestOwnNotesStayPrivate(t *testing.T) {
 		t.Fatalf("stale private = %d %+v", code, stale)
 	}
 	var note struct {
-		ID, Row, RevID, From, To, Rev int64
-		Text                          string
-		Whole                         bool
+		ID, Row, From, To, Rev int64
+		Band                   bool
+		RevID                  int64 `json:"rev_id"`
+		Text                   string
+		Whole                  bool
 	}
-	if code := a.do("POST", margin, map[string]any{"row": doc.ID, "rev_id": doc.Rev, "from": 2, "to": 2, "whole": true, "text": secret}, &note); code != 200 || note.ID == 0 || note.Text != secret || note.RevID != doc.Rev || !note.Whole {
+	if code := a.do("POST", margin, map[string]any{"row": doc.ID, "rev_id": doc.Rev, "from": 2, "to": 2, "whole": true, "text": secret}, &note); code != 200 || note.ID == 0 || note.Text != secret || note.RevID != doc.Rev || !note.Whole || note.Row != doc.ID || !note.Band {
 		t.Fatalf("own margin note = %d %+v", code, note)
 	}
 	// A note needs a revision of the song it is on.
@@ -120,7 +122,10 @@ func TestOwnNotesStayPrivate(t *testing.T) {
 	// Rule 4: a band revision keeps the anchor and never carries the note.
 	var saved struct{ Rev int64 }
 	want(t, b.do("PUT", "/api/songs/"+itoa(doc.ID), map[string]any{"base": doc.Rev, "body": strings.Replace(body, "[Couplet]", "[Intro]\nAm\n\n[Couplet]", 1)}, &saved), 200)
-	var after []struct{ RevID, From int64 }
+	var after []struct {
+		RevID int64 `json:"rev_id"`
+		From  int64
+	}
 	a.do("GET", margin, nil, &after)
 	if len(after) != 1 || after[0].RevID != doc.Rev || after[0].From != 2 {
 		t.Fatalf("a band revision moved the stored anchor: %+v", after)
@@ -131,7 +136,10 @@ func TestOwnNotesStayPrivate(t *testing.T) {
 		}
 	}
 	// The author moves it, with a base check of its own.
-	var moved struct{ Rev, RevID, From int64 }
+	var moved struct {
+		Rev, From int64
+		RevID     int64 `json:"rev_id"`
+	}
 	if code := a.do("PUT", margin+"/"+itoa(note.ID), map[string]any{"base": 1, "row": doc.ID, "rev_id": saved.Rev, "from": 5, "to": 5, "whole": true, "text": secret}, &moved); code != 200 || moved.Rev != 2 || moved.RevID != saved.Rev || moved.From != 5 {
 		t.Fatalf("re-place = %d %+v", code, moved)
 	}

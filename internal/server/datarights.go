@@ -95,6 +95,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("beschikbaarheid.json", x.Docs["availability"])
 	o.json("collecties.json", x.Docs["collecties"])
 	o.json("inkt.json", x.Docs["ink"])
+	o.json("eigen-aantekeningen.json", map[string]any{"inkt": x.Docs["ink_private"], "kanttekeningen": x.Docs["margin_notes"]})
 	o.json("opnames.json", x.Docs["recordings"])
 	o.json("spullen.json", map[string]any{"beheer": x.Docs["gear"], "geleend": x.Docs["gear_loans"]})
 	o.json("beoordelingen.json", x.Docs["take_ratings"])
@@ -135,6 +136,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   inkt.json            wat je zelf in liedjes tekende (je inktlaag), per
                        band en titel: streken bij de namen van de delen,
                        nooit de tekst van het liedje.
+  eigen-aantekeningen.json  wat alleen jij ziet: je privé-inkt en je eigen
+                       kanttekeningen, per band en titel, met de regels in
+                       de versie waar ze bij horen.
   spullen.json         wat je beheert en je eigen leenaanvragen als vast lid.
   beoordelingen.json   je beoordelingen en notities per take, met elke
                        wijziging. 1 = Goed, 2 = Matig, 3 = Weg ermee,

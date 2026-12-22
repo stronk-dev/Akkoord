@@ -1,0 +1,237 @@
+import { t as uiText } from './i18n.ts';
+// Own kanttekeningen on the sheet (P61 A/B, DESIGN §4d, UX §4ai): a member's
+// private note at one place in one version of a song. Kept apart from the
+// band's text (GET/POST/PUT/DELETE /api/margin/{song}); only the author's
+// pages ever receive one. Drawn as an overlay after each render, so a note
+// never moves the shared layout (page breaks, Samen's strips): in the margin
+// beside its lines when the sheet has one and there is room, else a small
+// marker with a lock beside its first line. A band revision keeps the anchor:
+// the page places the note again when that is certain (song/ownmargin.ts) and
+// saves the new place; otherwise it waits under Nog te plaatsen.
+
+import { api, esc, on, toast } from './core.ts';
+import { icon } from './icons.ts';
+import { onLive } from './live.ts';
+import { moveAnchor, type OwnAnchor } from '../song/ownmargin.ts';
+import { sectionSpans } from '../song/kant.ts';
+
+export interface OwnNote { id: number; row: number; band: boolean; rev_id: number; from: number; to: number; whole: boolean; text: string; rev: number; updated_at: number }
+/** What a rendered surface shows: the song, its version row (the song itself: the Bandversie),
+ *  the revision its text was saved as, that text, and whether it is that revision unchanged. */
+export interface OwnCtx { song: number; row: number; rev: number; text: string; saved: boolean }
+/** A note as placed on the text shown now; at null: Nog te plaatsen (was: its former section). */
+export interface Placed { note: OwnNote; at: OwnAnchor | null; was: string }
+
+const HIDE = 'akkoord.ownmargin.hidden';
+const notes = new Map<number, { list: OwnNote[]; loading?: Promise<void> }>();
+const bodies = new Map<string, Promise<string | null>>(); // `${row}:${rev}` → the revision's text
+const placed = new Map<string, Placed[]>(); // ctx key → placement
+const surfaces = new Map<HTMLElement, OwnCtx>();
+let gen = 0; // a sign-out or band switch: late answers are dropped
+let hidden = (() => { try { return localStorage.getItem(HIDE) === '1' } catch { return false } })();
+const changed: (() => void)[] = [];
+
+const ctxKey = (c: OwnCtx) => `${c.song}:${c.row}:${c.rev}:${c.text.length}:${hash(c.text)}`;
+function hash(s: string) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h }
+/** Is this note on the version shown? The song row itself stands for its Bandversie. */
+const onRow = (n: OwnNote, c: OwnCtx) => n.row === c.row || (c.row === c.song && n.band);
+
+function load(song: number): Promise<void> {
+  let s = notes.get(song);
+  if (!s) notes.set(song, s = { list: [] });
+  if (s.loading) return s.loading;
+  const g = gen;
+  return s.loading = api<OwnNote[]>('GET', `/api/margin/${song}`, undefined, true).then(r => {
+    if (g !== gen) return;
+    if (r.ok && Array.isArray(r.j)) s!.list = r.j;
+    for (const k of [...placed.keys()]) if (k.startsWith(song + ':')) placed.delete(k);
+  }).finally(() => { if (notes.get(song) === s) s!.loading = undefined; redraw() });
+}
+function revBody(row: number, rev: number): Promise<string | null> {
+  const k = `${row}:${rev}`;
+  let p = bodies.get(k);
+  if (!p) bodies.set(k, p = api<{ body: string }>('GET', `/api/songs/${row}/revisions/${rev}`, undefined, true).then(r => r.ok ? r.j.body : null));
+  return p;
+}
+const sectionAt = (src: string, row: number) => sectionSpans(src).find(s => s.head === row || (s.first !== undefined && s.last !== undefined && row >= s.first && row <= s.last))?.name ?? '';
+
+/** Where each of my notes on this version lands in the text shown (async: an older revision is fetched once). */
+async function place(c: OwnCtx): Promise<Placed[]> {
+  const k = ctxKey(c), have = placed.get(k);
+  if (have) return have;
+  const g = gen, out: Placed[] = [];
+  for (const n of notes.get(c.song)?.list ?? []) {
+    if (!onRow(n, c)) continue;
+    const a: OwnAnchor = { from: n.from, to: n.to, whole: n.whole };
+    const base = n.rev_id === c.rev && c.saved ? c.text : await revBody(n.row, n.rev_id);
+    if (g !== gen) return [];
+    if (base == null) { out.push({ note: n, at: null, was: '' }); continue }
+    const at = moveAnchor(base, c.text, a), was = sectionAt(base, n.from);
+    out.push({ note: n, at, was });
+    // A certain new place on the saved revision is kept: the note follows the band's text.
+    if (at && c.saved && (n.rev_id !== c.rev || at.from !== n.from || at.to !== n.to)) void keepPlace(c, n, at);
+  }
+  placed.set(k, out);
+  return out;
+}
+async function keepPlace(c: OwnCtx, n: OwnNote, at: OwnAnchor) {
+  const g = gen;
+  const r = await api<OwnNote>('PUT', `/api/margin/${c.song}/${n.id}`, { base: n.rev, rev_id: c.rev, ...at, text: n.text }, true);
+  if (g !== gen || !r.ok) return;
+  Object.assign(n, r.j);
+}
+
+// ---------- drawing ----------
+const CSS = `
+.ak-own{--ak-own:#7a4b9e}
+:is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-own{--ak-own:var(--st-note,#d9b8f2)}
+.ak-page .ak-b>.ak-own{position:absolute;pointer-events:none;z-index:2}
+.ak-own .ak-ob{position:absolute;border-left:1.5px dotted var(--ak-own);opacity:.8}
+.ak-own .ak-ko{position:absolute;right:0;pointer-events:auto;cursor:pointer;color:var(--ak-own);font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;white-space:normal;overflow:hidden;overflow-wrap:anywhere;padding-left:.2em;border:0;background:none;text-align:left}
+.ak-own .ak-ko svg,.ak-own .ak-kom svg{width:.85em;height:.85em;vertical-align:-.1em;margin-right:.2em;fill:none;stroke:currentColor;stroke-width:2.2}
+.ak-own .ak-kom{position:absolute;pointer-events:auto;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:.35em;background:color-mix(in srgb,var(--ak-own) 14%,transparent);color:var(--ak-own);font:inherit}
+.ak-own .ak-kom svg{margin:0}
+@media print{.ak-own{display:none}}
+#ownNotes .ownList{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+#ownNotes .ownList li{display:grid;gap:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+#ownNotes .on-t{display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere}
+#ownNotes .on-t svg,#ownNotes>p svg{width:15px;height:15px;flex:none;color:var(--ak-own,#7a4b9e)}
+#ownNotes .on-a{display:flex;gap:6px;flex-wrap:wrap}
+#ownNotes h4{margin:12px 0 6px}
+#ownNotes .chk{display:flex;align-items:center;gap:8px;min-height:44px}
+`;
+export function css() { if (!document.getElementById('ownCss')) { const s = document.createElement('style'); s.id = 'ownCss'; s.textContent = CSS; document.head.append(s) } }
+
+/** The rendered element of a source row: a header, a line, or a chord line over its lyric. */
+function rowEl(root: HTMLElement, r: number): HTMLElement | null {
+  return root.querySelector<HTMLElement>(`.ak-page .ak-sh[data-hr="${r}"],.ak-page [data-r="${r}"],.ak-page [data-ln="${r}"]`);
+}
+/** The bottom of a line in its block: a chord line includes the lyric under it. */
+function bottomOf(el: HTMLElement): number {
+  const ly = el.matches('.ak-cl') && el.nextElementSibling?.matches('.ak-ly') ? el.nextElementSibling as HTMLElement : el;
+  return ly.offsetTop + ly.offsetHeight;
+}
+/** The right edge (in block px) of what is written on a line and its lyric. */
+function inkRight(el: HTMLElement): number {
+  let right = 0;
+  for (const e of [el, el.nextElementSibling?.matches('.ak-ly') && el.matches('.ak-cl') ? el.nextElementSibling as HTMLElement : null]) {
+    if (!e) continue;
+    const rg = document.createRange(); rg.selectNodeContents(e);
+    const b = e.closest<HTMLElement>('.ak-b')!.getBoundingClientRect(), s = b.width / (e.closest<HTMLElement>('.ak-b')!.offsetWidth || 1) || 1;
+    for (const r of rg.getClientRects()) right = Math.max(right, (r.right - b.left) / s);
+  }
+  return right;
+}
+const lockSvg = () => icon('lock');
+
+function drawRoot(root: HTMLElement, c: OwnCtx, list: Placed[]) {
+  root.querySelectorAll('.ak-own').forEach(e => e.remove());
+  if (hidden) return;
+  css();
+  for (const p of list) {
+    if (!p.at) continue;
+    const first = rowEl(root, p.at.from), last = p.at.whole ? first : rowEl(root, p.at.to);
+    const sec = first?.closest<HTMLElement>('.ak-b');
+    if (!first || !sec) continue;
+    const top = first.offsetTop, bottom = p.at.whole ? sec.offsetHeight : last?.closest('.ak-b') === sec ? bottomOf(last!) : sec.offsetHeight;
+    const row = first.offsetHeight || 16;
+    const box = document.createElement('div');
+    box.className = 'ak-own'; box.style.cssText = 'left:0;top:0;width:100%;height:100%';
+    // The margin of the band's notes, when the sheet has one wide enough to write in.
+    const band = [...sec.querySelectorAll<HTMLElement>(':scope>.ak-kt')];
+    const width = sec.classList.contains('ak-km') ? Math.max(0, ...[...root.querySelectorAll<HTMLElement>('.ak-b>.ak-kt')].map(k => k.offsetWidth)) : 0;
+    const free = width >= 60 && !band.some(k => k.offsetTop < bottom && k.offsetTop + k.offsetHeight > top);
+    const label = `${uiText('ownNotes.ownNote')}: ${p.note.text}`;
+    if (free) {
+      const x = sec.offsetWidth - width;
+      box.innerHTML = `<span class="ak-ob" style="left:${x - 3}px;top:${top}px;height:${bottom - top}px"></span>` +
+        `<button type="button" class="ak-ko" data-own="${p.note.id}" aria-label="${esc(label)}" title="${esc(uiText('ownNotes.onlyYouSee'))}" style="top:${top}px;width:${width}px;max-height:${Math.max(row, bottom - top)}px;line-height:${row}px;font-size:${(row * 0.62).toFixed(1)}px">${lockSvg()}${esc(p.note.text)}</button>`;
+    } else {
+      // A marker beside the first line: in the margin when there is one, else just past the line's text.
+      const size = Math.round(row * 0.9);
+      const taken = [...sec.querySelectorAll<HTMLElement>(':scope>.ak-kd')].some(k => Math.abs(k.offsetTop - top) < row / 2);
+      let x = sec.classList.contains('ak-km') ? sec.offsetWidth - size - (taken ? size + 4 : 0) : inkRight(first) + 6;
+      x = Math.max(0, Math.min(x, sec.offsetWidth - size));
+      box.innerHTML = `<span class="ak-ob" style="left:${x - 3}px;top:${top}px;height:${bottom - top}px"></span>` +
+        `<button type="button" class="ak-kom" data-own="${p.note.id}" aria-label="${esc(label)}" title="${esc(p.note.text)}" style="left:${x}px;top:${top + (row - size) / 2}px;width:${size}px;height:${size}px">${lockSvg()}</button>`;
+    }
+    sec.append(box);
+  }
+}
+function redraw() {
+  for (const [root, c] of [...surfaces]) {
+    if (!root.isConnected) { surfaces.delete(root); continue }
+    void place(c).then(list => { if (surfaces.get(root) === c) drawRoot(root, c, list) });
+  }
+  for (const f of changed) f();
+}
+
+/** Call after each render of a surface (the song page, Podium). null: nothing of mine here
+ *  (an old revision, someone else's sheet, a song on this device only). */
+export function ownAttach(root: HTMLElement, c: OwnCtx | null) {
+  if (!c) { surfaces.delete(root); root.querySelectorAll('.ak-own').forEach(e => e.remove()); return }
+  surfaces.set(root, c);
+  if (!notes.has(c.song)) { void load(c.song); return }
+  void place(c).then(list => { if (surfaces.get(root) === c) drawRoot(root, c, list) });
+}
+
+// ---------- the author's actions ----------
+/** My notes on the song with where they are now on the shown text. */
+export async function ownList(c: OwnCtx): Promise<Placed[]> {
+  if (!notes.has(c.song)) await load(c.song);
+  return place(c);
+}
+export const ownCount = (song: number) => notes.get(song)?.list.length ?? 0;
+export const ownNote = (song: number, id: number) => notes.get(song)?.list.find(n => n.id === id);
+/** Where a note is now on the surface (its rows on the text shown), if placed. */
+export function ownPlacedAt(c: OwnCtx, id: number): OwnAnchor | null {
+  return placed.get(ctxKey(c))?.find(p => p.note.id === id)?.at ?? null;
+}
+function settle(song: number, n?: OwnNote, gone?: number) {
+  const s = notes.get(song) ?? { list: [] };
+  notes.set(song, s);
+  if (gone != null) s.list = s.list.filter(x => x.id !== gone);
+  if (n) { const i = s.list.findIndex(x => x.id === n.id); if (i < 0) s.list.push(n); else s.list[i] = n }
+  for (const k of [...placed.keys()]) if (k.startsWith(song + ':')) placed.delete(k);
+  redraw();
+}
+/** Save a new own note on the shown revision; false when it did not save (the reason was said). */
+export async function ownAdd(c: OwnCtx, at: OwnAnchor, text: string): Promise<boolean> {
+  if (!c.saved) { toast(uiText('ownNotes.saveSongFirst'), 6000, 'shake'); return false }
+  const r = await api<OwnNote>('POST', `/api/margin/${c.song}`, { rev_id: c.rev, ...at, text }, true);
+  if (!r.ok) { toast(r.status ? uiText('ownNotes.notSaved') : uiText('ownNotes.notSavedOffline'), 6000, 'shake'); return false }
+  settle(c.song, r.j);
+  return true;
+}
+/** Change a note's text or place (on the shown revision). A stale base keeps what was typed. */
+export async function ownEdit(c: OwnCtx, id: number, at: OwnAnchor, text: string): Promise<boolean> {
+  const n = ownNote(c.song, id);
+  if (!n) return false;
+  if (!c.saved) { toast(uiText('ownNotes.saveSongFirst'), 6000, 'shake'); return false }
+  const r = await api<OwnNote>('PUT', `/api/margin/${c.song}/${id}`, { base: n.rev, rev_id: c.rev, ...at, text }, true);
+  if (r.status === 409) { settle(c.song, r.j.current); toast(uiText('ownNotes.changedElsewhere'), 6000, 'shake'); return false }
+  if (!r.ok) { toast(r.status ? uiText('ownNotes.notSaved') : uiText('ownNotes.notSavedOffline'), 6000, 'shake'); return false }
+  settle(c.song, r.j);
+  return true;
+}
+export async function ownRemove(song: number, id: number): Promise<boolean> {
+  const r = await api('DELETE', `/api/margin/${song}/${id}`, undefined, true);
+  if (!r.ok && r.status !== 404) { toast(uiText('ownNotes.notSaved'), 5000, 'shake'); return false }
+  settle(song, undefined, id);
+  return true;
+}
+export const ownHidden = () => hidden;
+/** Eigen kanttekeningen tonen, for this screen (device). */
+export function setOwnHidden(v: boolean) { hidden = v; try { localStorage.setItem(HIDE, v ? '1' : '0') } catch { /* full */ } redraw() }
+/** Run f when my notes or their places change (the Mijn kanttekeningen panel). */
+export function onOwnChange(f: () => void) { changed.push(f) }
+
+export function initOwnMargin() {
+  // Only my own pages hear of my notes changing (the server sends it to nobody else).
+  onLive(e => {
+    if (e.type !== 'changed' || e.topic !== 'margin') return;
+    const m = /^\/api\/margin\/(\d+)/.exec(e.path ?? '');
+    if (m && notes.has(+m[1])) { notes.delete(+m[1]); void load(+m[1]) }
+  });
+  on('me', () => { gen++; notes.clear(); bodies.clear(); placed.clear(); for (const r of surfaces.keys()) r.querySelectorAll('.ak-own').forEach(e => e.remove()); surfaces.clear() });
+}

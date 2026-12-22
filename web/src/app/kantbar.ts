@@ -16,10 +16,15 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // It writes the band's text, so it works in a transposed, capo or notation
 // view too (a kanttekening never touches chords or lyrics); an old version
 // or a gig sheet is read-only and the bar says why.
+// Who reads it comes first (P61 B, E85): a new note starts as Alleen ik, the
+// author's own margin (ownmargin.ts, never in the band's text); Band is one
+// tap and writes the text as before. An existing note keeps its readers and
+// says who they are.
 
 import { bottomTool } from './bottom.ts';
-import { addKant, editKant, kantByRow, kantSpans, removeKant, respanKant, sectionRange, sheetLineCount, kantEnd, type KantSpan } from '../song/kant.ts';
+import { addKant, editKant, kantByRow, kantSpans, removeKant, respanKant, sectionRange, sectionSpans, sheetLineCount, kantEnd, type KantSpan } from '../song/kant.ts';
 import { esc, toast } from './core.ts';
+import { ownAdd, ownEdit, ownNote, ownRemove, type OwnCtx } from './ownmargin.ts';
 import { icon } from './icons.ts';
 import { verb } from './touch.ts';
 
@@ -37,6 +42,8 @@ export interface KantHost {
   fix(line:HTMLElement): void;
   /** The rendered sheet. */
   box: HTMLElement;
+  /** The surface for own notes (ownmargin.ts), null where they cannot be kept (a song on this device only). */
+  own?: () => OwnCtx | null;
 }
 
 const CSS = `
@@ -53,6 +60,14 @@ const CSS = `
 #kantBar form{display:flex;gap:6px}
 #kantBar input{flex:1;min-width:0;min-height:40px}
 #kantBar .small{margin:0}
+#kantBar .kb-aud{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#kantBar .kb-aud button{display:inline-flex;align-items:center;gap:5px;min-height:40px}
+#kantBar .kb-aud button[aria-pressed=true]{background:var(--acc,#2f5fa7);color:var(--on-acc,#fff);border-color:transparent}
+#kantBar .kb-aud svg{width:15px;height:15px}
+#kantBar .kb-who{display:flex;align-items:center;gap:5px;color:var(--mut)}
+#kantBar .kb-who svg{width:14px;height:14px}
+#kantBar .kb-ask{display:grid;gap:6px;padding:8px;border-radius:10px;background:color-mix(in srgb,var(--acc,#2f5fa7) 8%,transparent)}
+#kantBar .kb-ask div{display:flex;gap:6px;flex-wrap:wrap}
 @media print{#lineFix,#kantPlus,#kantBar{display:none}}
 `;
 
@@ -69,7 +84,10 @@ export function bindKant(h: KantHost) {
   if (!document.getElementById('kantCss')) { const s = document.createElement('style'); s.id = 'kantCss'; s.textContent = CSS; document.head.append(s) }
   const box = h.box;
   // ---------- the bar ----------
-  let sel: { from: number; to: number; row?: number; text: string } | null = null;
+  // aud: who reads a new note (me: own margin, band: the song text); own: the id of an own note
+  // being changed; placing: Plek kiezen for an own note that waits (no line picked yet: from -1).
+  let sel: { from: number; to: number; row?: number; text: string; aud?: 'me' | 'band'; own?: number; placing?: boolean } | null = null;
+  let asking = false;
   const bar = document.createElement('div');
   bar.id = 'kantBar'; bar.hidden = true; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Kanttekening');
   document.body.append(bar);
@@ -77,6 +95,7 @@ export function bindKant(h: KantHost) {
 
   /** Rows a selection covers on the sheet: from the first line's start to the last line's end (a header: its section). */
   const span = (s: { from: number; to: number }) => {
+    if (s.from < 0) return { lo: -1, hi: -1, whole: false, name: '' };
     const src = h.text(), sec = sectionRange(src, s.from);
     if (sec && sec.head === s.from) return { lo: s.from, hi: sec.last ?? s.from, whole: true, name: sec.name };
     return { lo: s.from, hi: kantEnd(src, s.to) ?? s.to, whole: !!sec && s.from === sec.first && (kantEnd(src, s.to) ?? s.to) === sec.last, name: sec?.name ?? '' };
@@ -96,6 +115,7 @@ export function bindKant(h: KantHost) {
   new MutationObserver(() => { if (sel) paint() }).observe(box, { childList: true });
 
   const lines = (s: { from: number; to: number }) => {
+    if (s.from < 0) return uiText('ownNotes.tapTheLine');
     const src = h.text(), { lo, hi, whole, name } = span(s);
     if (whole) return `${uiText('uiLiedjes.bij')} ${name || uiText('uiLiedjes.dezeSectie')} (hele sectie)`;
     const n = sheetLineCount(src, lo, hi);
@@ -103,25 +123,50 @@ export function bindKant(h: KantHost) {
   };
   const draw = () => {
     if (!sel) { bar.hidden = true; return }
+    const isNew = sel.row === undefined && sel.own === undefined, own = sel.own !== undefined || (isNew && sel.aud === 'me');
+    const typed = bar.querySelector<HTMLInputElement>('input[name=t]')?.value;
+    const aud = isNew && h.own?.() ? `<div class="kb-aud" role="group" aria-label="${uiAttribute('ownNotes.whoReads')}">
+      <button type="button" class="sm" data-aud="me" aria-pressed="${sel.aud === 'me'}">${icon('lock')}${uiText('ownNotes.onlyMe')}</button>
+      <button type="button" class="sm" data-aud="band" aria-pressed="${sel.aud === 'band'}">${icon('people')}${uiText('rail.band')}${sameTwice() ? ` · ${uiText('ownNotes.everyTime')}` : ''}</button></div>` : '';
+    const who = own ? `${icon('lock')}${uiText('ownNotes.onlyYouSee')}` : `${icon('people')}${isNew ? uiText('ownNotes.substitutesRead') : uiText('ownNotes.bandInText')}`;
+    const save = isNew ? (own ? uiText('ownNotes.saveForMe') : uiText('ownNotes.saveForBand')) : uiText('firstcard.save');
+    const ask = asking ? `<div class="kb-ask" role="alert"><span>${uiText('ownNotes.stillOnlyYours')}</span><div>
+      <button type="button" class="sm pri" data-kb="keepme">${uiText('ownNotes.saveForMe')}</button><button type="button" class="sm" data-kb="drop">${uiText('ownNotes.dropText')}</button></div></div>` : '';
     bar.innerHTML = `<div class="kb-h">${icon('pencil')}<span data-kb-what>${uiText('uiLiedjes.kanttekening')} ${esc(lines(sel))}</span>
       <button type="button" class="sm kb-x" data-kb="x" aria-label="${uiAttribute('firstsub.cancel')}">${icon('x')}</button></div>
-      <form data-kb-form><input name="t" maxlength="200" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.bvFuzzAanRustigOpbouwen')}" aria-label="${uiAttribute('uiLiedjes.kanttekening')}" value="${esc(sel.text)}">
-      <button class="pri" type="submit">${uiText('firstcard.save')}</button>${sel.row !== undefined ? `<button type="button" class="danger" data-kb="rm">${uiText('firstbook.remove')}</button>` : ''}</form>
+      ${aud}<p class="small kb-who">${who}</p>${ask}
+      <form data-kb-form><input name="t" maxlength="200" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.bvFuzzAanRustigOpbouwen')}" aria-label="${uiAttribute('uiLiedjes.kanttekening')}" value="${esc(typed ?? sel.text)}">
+      <button class="pri" type="submit">${save}</button>${sel.row !== undefined || (sel.own !== undefined && !sel.placing) ? `<button type="button" class="danger" data-kb="rm">${uiText('firstbook.remove')}</button>` : ''}</form>
       <p class="small">${verb('click')} ${uiText('uiLiedjes.opEenAndereRegelOm')}</p>`;
     bar.hidden = false;
   };
-  const refreshWhat = () => { const w = bar.querySelector('[data-kb-what]'); if (w && sel) w.textContent = 'Kanttekening ' + lines(sel) };
-  const close = () => { sel = null; bar.hidden = true; paint() };
+  /** The section of the selection is written out more than once (a reused chorus): band text there counts every time. */
+  const sameTwice = () => { if (!sel || sel.from < 0) return false; const n = span(sel).name; return !!n && sectionSpans(h.text()).filter(x => x.name === n).length > 1 };
+  const refreshWhat = () => { const w = bar.querySelector('[data-kb-what]'); if (w && sel) w.textContent = `${uiText('uiLiedjes.kanttekening')} ${lines(sel)}` };
+  const close = () => { sel = null; asking = false; bar.hidden = true; paint() };
   const open = (s: NonNullable<typeof sel>) => {
     const why = h.lock();
     if (why) { toast(why, 6000); return }
-    sel = s; draw(); paint(); hidePlus();
+    // A new note starts as Alleen ik where own notes can be kept (P61 B).
+    if (s.row === undefined && s.own === undefined) s = { ...s, aud: s.aud ?? (h.own?.() ? 'me' : 'band') };
+    sel = s; asking = false; bar.innerHTML = ''; draw(); paint(); hidePlus();
     bar.querySelector<HTMLInputElement>('input')?.focus();
   };
+  const input = () => bar.querySelector<HTMLInputElement>('input[name=t]')!;
+  const setAud = (aud: 'me' | 'band') => { if (!sel) return; sel = { ...sel, aud, text: input().value }; asking = false; draw(); input().focus() };
   bar.addEventListener('click', e => {
-    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-kb]')?.dataset.kb;
+    const t = e.target as HTMLElement, a = t.closest<HTMLElement>('[data-kb]')?.dataset.kb, aud = t.closest<HTMLElement>('[data-aud]')?.dataset.aud as 'me' | 'band' | undefined;
+    if (aud && sel && aud !== sel.aud) {
+      // A typed private text never quietly becomes the band's: keep it for me, or let it go first.
+      if (aud === 'band' && input().value.trim()) { sel = { ...sel, text: input().value }; asking = true; draw(); return }
+      setAud(aud);
+      return;
+    }
+    if (a === 'keepme') { asking = false; bar.querySelector<HTMLFormElement>('form')!.requestSubmit(); return }
+    if (a === 'drop' && sel) { input().value = ''; sel = { ...sel, text: '' }; setAud('band'); return }
     if (a === 'x') close();
     if (a === 'rm' && sel?.row !== undefined) { const next = removeKant(h.text(), sel.row); close(); h.edit(next); toast('Kanttekening weggehaald.', 3000) }
+    if (a === 'rm' && sel?.own !== undefined) { const c = h.own?.(), id = sel.own; close(); if (c) void ownRemove(c.song, id).then(ok => ok && toast(uiText('ownNotes.removed'), 3000)) }
   });
   bar.addEventListener('submit', e => {
     e.preventDefault();
@@ -129,6 +174,19 @@ export function bindKant(h: KantHost) {
     const why = h.lock();
     if (why) { toast(why, 6000); return }
     const t = bar.querySelector<HTMLInputElement>('input')!.value.replace(/\s+/g, ' ').trim(), src = h.text();
+    // An own note: kept apart from the text, never an edit of the band's song.
+    if (sel.own !== undefined || (sel.row === undefined && sel.aud === 'me')) {
+      const c = h.own?.();
+      if (!c) return;
+      if (!t) { toast(uiText('uiLiedjes.typEerstWatErIn'), 3000); return }
+      if (sel.from < 0) { toast(uiText('ownNotes.tapTheLine'), 4000); return }
+      const whole = sectionRange(src, sel.from)?.head === sel.from, at = { from: sel.from, to: whole ? sel.from : sel.to, whole };
+      const id = sel.own;
+      const keep = sel;
+      close();
+      void (id !== undefined ? ownEdit(c, id, at, t) : ownAdd(c, at, t)).then(ok => { if (!ok) open({ ...keep, text: t }) });
+      return;
+    }
     let next = src;
     if (sel.row === undefined) next = t ? addKant(src, sel.from, sel.to, t)?.text ?? src : src;
     else if (!t) next = removeKant(src, sel.row);
@@ -148,6 +206,8 @@ export function bindKant(h: KantHost) {
   // ---------- picking lines while the bar is open ----------
   const take = (row: number) => {
     if (!sel) return;
+    if (sel.from < 0) { sel = { ...sel, from: row, to: row }; paint(); refreshWhat(); return } // Plek kiezen: the first tap
+
     const sec = sectionRange(h.text(), row);
     if (sec?.head === row) { sel = { ...sel, from: row, to: row }; }
     else if (sectionRange(h.text(), sel.from)?.head === sel.from) sel = { ...sel, from: row, to: row };
@@ -305,6 +365,11 @@ export function bindKant(h: KantHost) {
   return {
     /** Start a new note on the line or header at `row` (a header: its section). */
     start(row: number) { open({ from: row, to: row, text: '' }) },
+    /** Open the bar on my own note `id`: at its place (at), or Plek kiezen when it waits (at null). */
+    editOwn(song: number, id: number, at: { from: number; to: number } | null) {
+      const n = ownNote(song, id);
+      if (n) open({ from: at ? at.from : -1, to: at ? at.to : -1, text: n.text, own: id, placing: !at });
+    },
     /** Open the bar on the note whose ">>" line is at `row`. */
     edit(row: number) {
       const k = kantByRow(h.text(), row);

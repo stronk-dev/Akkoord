@@ -6518,6 +6518,35 @@ beside the first two lines of the verse.
 - *Whole section.* While reading, tap its heading and choose *Kanttekening*
   to open the bar on that section.
 
+### Own notes and the private pen (E85, P61, 22 Dec 2026)
+
+**Journey.** Bram, bass, at home at 1440 wants *pas na de kick* beside the
+last two lines of the second chorus, for himself. *+ Kanttekening* opens the
+bar with **Alleen ik** already chosen before the field and *Voor mij
+bewaren*: 3 steps from the open song, as for the band. Vera, a substitute,
+reads only what the band agreed. Noor marks a rhythm with the pen: it starts
+on **Alleen ik**.
+- *Band, one tap.* **Band** in the same bar turns the button into *Voor de
+  band bewaren* with *In de liedtekst: ook invallers lezen dit* (*alle
+  keren* on a section written out more than once). A private text already
+  typed never quietly becomes the band's: the bar asks to keep it for
+  yourself or let it go first.
+- *Reading.* My own note stands in the margin with a lock where the sheet
+  has room beside its lines, else a lock marker beside its first line that
+  covers no chord; a tap opens it in the same bar (*Alleen jij ziet dit*),
+  or on Podium shows it. Existing band notes say *Band · in de liedtekst*.
+- *After a band revision.* The note stays at its line; a rewritten line or
+  a changed repeat is never guessed. *Liedacties → Mijn kanttekeningen*
+  lists it under *Nog te plaatsen* with its former section; *Plek kiezen*,
+  one tap on the line, *Voor mij bewaren*. The same list has *Eigen
+  kanttekeningen tonen op dit scherm*.
+- *Pen.* The pen bar's layer choice reads *Alleen ik · Mijn laag · Band*;
+  Lagen lists *Alleen ik — alleen jij ziet dit* and *Mijn laag — de band
+  leest mee*. A private stroke has no live preview on anyone's screen;
+  *Aanwijzen* stays a band gesture.
+- *Print.* My own print follows Meeprinten for my private ink; my own margin
+  notes stay off paper; a print for someone else carries the band's ink only.
+
 ### The section panel
 
 A musician on the bus opens the chorus to practise it later. Tapping the
