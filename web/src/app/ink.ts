@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiAttribute } from './i18n.ts';
+import { localizeLabel, t as uiText, tn, uiAttribute } from './i18n.ts';
 // Ink: stylus notes on the sheet (docs/UX.md §4c).
 //
 // Strokes are anchored to a section (name + occurrence) and a line key (see
@@ -783,14 +783,14 @@ function erase(page: HTMLElement, x: number, y: number, hw = false) {
 }
 
 // ---------- the pen palette (P58): beside the tip on hover or first contact, gone 4 s after the pen ----------
-const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(7,auto);gap:4px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0003;transition:opacity .35s;touch-action:none}
+const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(7,auto);gap:4px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0003;transition:opacity .35s;touch-action:none;width:max-content;max-width:calc(100vw - 16px)}
 #penPal[hidden]{display:none}#penPal.fade{opacity:0;pointer-events:none}
 #penPal button{min-width:34px;min-height:34px;padding:0;display:grid;place-items:center}
 #penPal button.on{background:var(--acc);color:#fff}
 #penPal .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:28px;height:28px;min-width:28px;min-height:28px;justify-self:center}
 #penPal .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
 #penPal .seg{grid-column:span 3;display:flex}
-#penPal .ptr1{grid-column:1/-1;display:flex}#penPal button.ptr1,#inkBar button.ptr1{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px;font-weight:600}#penPal .seg button{flex:1;padding:0 6px;font-size:13px}
+#penPal .ptr1{grid-column:1/-1;display:flex}#penPal button.ptr1,#inkBar button.ptr1{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px;font-weight:600}#penPal .seg button{flex:1 0 auto;padding:0 8px;font-size:13px;white-space:nowrap}
 #penPal [data-gum=locked]{box-shadow:inset 0 0 0 2px #fff}
 #penPal details{position:relative}#penPal summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:34px;min-height:34px}#penPal summary::-webkit-details-marker{display:none}
 #penPal details>div{position:absolute;right:0;top:calc(100% + 8px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
@@ -932,7 +932,7 @@ function layersHtml(): string {
     `<span class="small" style="max-width:28ch;white-space:normal">${uiText('uiLiedjes.zichtbaarheidLagen')}</span>` +
     (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? uiText('uiLiedjes.mijnLaag') : l.part || l.name || uiText('uiLiedjes.bandlid')) : uiText('rail.band')} <span class="small">${l.strokes.length}</span></label>`).join('') : `<span class="small">${uiText('uiLiedjes.nogNietsGetekend')}</span>`) +
     `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> ${uiText('uiLiedjes.meeprinten')}</label>` +
-    (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">${uiText('uiLiedjes.hunRegelStaatNietMeer')}</span>` : '') +
+    (loose.length ? `<button data-a="loose" class="sm">${tn('uiLiedjes.losseKrabbelsWissen', loose.length)}</button><span class="small">${uiText('uiLiedjes.hunRegelStaatNietMeer')}</span>` : '') +
     `</div></details>`;
 }
 function drawBar() {

@@ -7,6 +7,7 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - Pen bar and palette on a dark stage: under `body[data-stagelight]` dark, amber or red, `#inkBar`, its Lagen panel and `#penPal` take the stage's black with text and icons in the light's hue (`web/app.html`). Test: `pen` (Podium at 390 and 1440 in the three lights).
+- Pen palette: `#penPal` sizes to its content (`width:max-content`), so the layer switch never cuts "Mijn laag" wherever the pen hovers; Lagen counts loose scribbles with the plural key `uiLiedjes.losseKrabbelsWissen` in nl, en, de and fr (`ink.ts`). Test: `pen`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
