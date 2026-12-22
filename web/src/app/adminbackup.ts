@@ -123,9 +123,33 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
     if(res.ok)render(box,res.j,adm,h); else await drawBackup(box,adm,h);
   };
   wireRecovery(box,adm,async status=>{ if(status)render(box,status,adm,h); else await drawBackup(box,adm,h) });
-  // While a copy or a check runs, follow it.
+  // While a copy or a check runs, follow it. Otherwise look again every
+  // 15 s, so a copy that stops answering turns the card red on an open page
+  // (rule 7); redrawn only when a target's state changed and nobody is
+  // typing or choosing inside the card.
   clearTimeout(poll);
-  if(all.some(t=>t.running||t.checking))poll=window.setTimeout(async()=>{ if(box.isConnected)await drawBackup(box,adm,h) },1500);
+  if(all.some(t=>t.running||t.checking)){ poll=window.setTimeout(async()=>{ if(box.isConnected)await drawBackup(box,adm,h) },1500); return }
+  const seen=targetsSig(all);
+  const idle=async()=>{
+    if(!box.isConnected)return;
+    const typing=document.activeElement?.matches('input,select,textarea')&&box.contains(document.activeElement);
+    const busy=typing||!!box.querySelector('[data-backup-add][open]')||!!document.querySelector('dialog[open]');
+    if(document.visibilityState==='visible'&&!busy){
+      const r=await adm<BackupStatus>('GET','/api/admin/backups');
+      if(!box.isConnected)return;
+      if(r.ok){
+        const now=allTargets(r.j);
+        if(targetsSig(now)!==seen||now.some(t=>t.running||t.checking)){ render(box,r.j,adm,h); return }
+      }
+    }
+    poll=window.setTimeout(idle,15000);
+  };
+  poll=window.setTimeout(idle,15000);
+}
+
+// targetsSig: what the card shows of each target's state.
+function targetsSig(all:TargetStatus[]):string {
+  return JSON.stringify(all.map(t=>[t.dest,t.error||'',!!t.stale,!!t.ready,t.good||0,t.count||0]));
 }
 
 // ---------- the copies: one line over every target ----------
