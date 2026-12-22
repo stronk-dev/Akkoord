@@ -9,11 +9,12 @@
 // save redraws the list of sets, focus stays on the set it was on. A control
 // that cannot be used now but says why (an invaller's locked switches on
 // Bandpagina) stays a Tab stop with its tip shown on focus.
-// usage: node test/e2e/keyboard.mjs <base> <invite (new band)> <direct invite to it>
+// usage: node test/e2e/keyboard.mjs <base> <invite (new band)> <direct invite to it> <akkoord binary> <database>
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { tabWalk } from './keywalk.mjs';
+import { execFileSync } from 'node:child_process';
 
-const [BASE, INV, MATE] = process.argv.slice(2);
+const [BASE, INV, MATE, BIN, DB] = process.argv.slice(2);
 
 async function plain(p, path) {
   await p.send('Page.bringToFront');
@@ -48,14 +49,12 @@ try {
   const moved = await V.ev(`const r=document.querySelector('input[name=category]:checked');return r&&r===document.activeElement?r.value:''`);
   check(moved && moved !== picked, '/melden: the arrow keys move to the next category and pick it', { picked, moved });
 
-  // A member, Ilse: the band's first account and so the admin. /avond shows its
-  // form only on a server with a Bemiddelaar (E59/E61): Ilse becomes one.
+  // A member, Ilse. /avond shows its form only on a server with a
+  // Bemiddelaar (E59/E61): Ilse becomes one (the server command).
   const M = await newPage(BASE);
   await M.size(1440, 900);
   await M.join(INV, 'Ilse');
-  const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
-  const ilse = (await call(M, 'GET', '/api/me')).j?.account;
-  check((await call(M, 'PUT', `/api/admin/accounts/${ilse}/mediator`, { on: true })).status === 204, 'setup: Ilse is the Bemiddelaar, so /avond has its form');
+  execFileSync(BIN, ['admin', 'mediator', '-account', String(await M.ev(`return (await (await fetch('/api/me')).json()).id`)), '-data', DB]);
 
   // /avond: the organiser's request form, signed out, at 1440 and 390.
   for (const [w, h] of [[1440, 900], [390, 844]]) {
