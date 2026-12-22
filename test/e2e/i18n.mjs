@@ -575,6 +575,11 @@ async function measure(page, lang, name, selector) {
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
   const composed = {};
   if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
+  if (name === 'settings') {
+    // Dit apparaat shows the notification grid at 390 (P0-30): its default line and foot are composed.
+    composed.ntDefault = `${c['uiIk.apparaatAllesBehalve']} ${c['set.ntReminders']} ${c['uiBeheer.en']} ${c['set.ntFollow']}.`;
+    composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
+  }
   if (name === 'today') {
     // The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.

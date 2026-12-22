@@ -41,7 +41,8 @@ e|--0--3--|`,"writing.read":"[Refrein] begint een sectie. C staat boven ‘We’
 .sred>.field:first-child{margin-top:0}
 /* A choice never clips its words: the segments wrap onto a second line when the row is too narrow. */
 .sred .seg{flex-wrap:wrap;max-width:100%}
-.sred .seg button,.sra .seg button{flex:none;max-width:100%;white-space:normal}
+.sred .seg button{flex:none;max-width:100%;white-space:normal}
+.sra .seg button{flex:none;min-width:max-content}
 .srdanger .srlab{color:light-dark(#a11e18,#ff9789)}
 .srmiss,.sgmiss{display:none!important}
 .sw{position:relative;display:inline-flex;align-items:center;min-height:38px;cursor:pointer}
