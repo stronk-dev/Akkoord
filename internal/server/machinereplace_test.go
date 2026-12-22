@@ -184,7 +184,9 @@ func TestMachineReplace(t *testing.T) {
 		t.Fatal("a preview changed something")
 	}
 	// A member cannot, and a stale plan is refused.
-	want(t, x.a.do("PUT", "/api/admin/machines/"+x.kelder+"/replace", map[string]any{"to": x.nas, "preview": true}, nil), 200)
+	ws, _ := x.s.st.CreateWorkspace(ctx, "Buren")
+	peer := joined(t, x.ts, x.s.st, ws, "Bert")
+	want(t, peer.do("PUT", "/api/admin/machines/"+x.kelder+"/replace", map[string]any{"to": x.nas, "preview": true}, nil), 404)
 	want(t, x.ad.do("PUT", "/api/admin/machines/"+x.kelder+"/replace", map[string]any{"to": x.nas, "plan": "nope"}, nil), 409)
 	var same replaceEstimate
 	want(t, x.ad.do("PUT", "/api/admin/machines/"+x.kelder+"/replace", map[string]any{"to": x.kelder, "preview": true}, &same), 200)
