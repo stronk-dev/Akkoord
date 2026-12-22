@@ -553,7 +553,8 @@ export const JOURNEYS = c => {
     // Erna (Agenda → Geweest → the evening) and Vandaag's Afronden lead there.
     J('lid-open-night', 'lid', 'weekly', 'phone', 'Open the night of a recording without playing it', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Opnames → Hele opnames → Sessie', steps: [nav('opnames'), tap(`[data-session="${c.wholeNew}"]`)], goal: '#rNight:has(#rnHead .rl-night) #rCanvas' }),
+      // I09: an evening with an appointment has one page; its whole recording links De avond (Sessie stays for a loose evening).
+      home: 'Opnames → Hele opnames → De avond', steps: [nav('opnames'), tap(`[data-whole="${c.wholeNew}"] a[href*="/afspraak/"]`)], goal: '#vAfspraak.active [data-b=takes]' }),
     J('lid-processing', 'lid', 'monthly', 'phone', 'Check processing after uploading a rehearsal', {
       moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 5,
       home: 'Opnames → Hele opnames → opname → Verwerking', steps: [nav('opnames'), tap(`[data-wopen="${c.wholeNew}"]`), tap('#rJobs .rwork summary')], goal: '#rJobs li[data-kind=align]' }),
