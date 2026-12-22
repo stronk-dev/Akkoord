@@ -56,7 +56,7 @@ async function watch(p) {
   await p.until(`return document.body?.dataset.ready==='1'`, 15000);
 }
 // The band's own recordings may play along on its own sheet (a full band); nothing else is media.
-const wrong = (from, own) => reqs.slice(from).filter(r => {
+const wrong = (from, own, to) => reqs.slice(from, to).filter(r => {
   const u = new URL(r.url);
   if (u.protocol === 'data:' || u.protocol === 'blob:') return false;
   if (u.origin !== origin) return true;
@@ -124,11 +124,13 @@ async function chapter(p, id, w, band) {
       real = await p.ev(`const b=document.querySelector('#appTour [data-real]');return !!b&&!b.hidden`);
       break;
     }
+    if (guard === 13) check(false, `${tag}: the chapter reaches its end`);
     await p.ev(`document.querySelector('#appTour [data-next]').click()`);
   }
   // In a band with examples the chapter is on them; in a full band, never.
   const vb = await p.ev(`return document.querySelectorAll('.vbchip').length`);
   if (band === 'vol') check(vb === 0, `${tag}: a full band sees no example`, vb);
+  const to = reqs.length;
   if (real) {
     const label = nl['tour.cardReal'].replace('{action}', nl[`tour.${id}Real`]);
     check(await p.ev(`return document.querySelector('#appTour [data-real]').textContent`) === label, `${tag}: the end offers "${label}"`);
@@ -145,8 +147,9 @@ async function chapter(p, id, w, band) {
     await p.until(`return !document.querySelector('#appTour')`, 8000);
   }
   await sleep(500);
-  // Nu echt for a set really makes one (after the chapter): that write is the person's own.
-  const bad = wrong(from, band === 'vol').filter(x => !(id === 'set' && real && /^POST \/api\/(b\/[\w-]+\/)?setlists$/.test(x)));
+  // After the chapter the app is itself again (Nu echt may write, presence resumes): only no example and no other host.
+  const bad = [...wrong(from, band === 'vol', to),
+    ...reqs.slice(to).filter(r => /9007199254740\d{3}/.test(r.url) || !/^(data|blob):/.test(r.url) && new URL(r.url).origin !== origin).map(r => 'after: ' + r.method + ' ' + r.url)];
   check(!bad.length, `${tag}: the network stays silent (no write but the tour's own, no example id, no other host, no media but the tour's sound)`, bad.slice(0, 8));
   const refused = await p.ev(`return window.__blocked.splice(0)`);
   check(!refused.length, `${tag}: no write is refused on the way (every try is answered in the page)`, refused);
@@ -174,8 +177,10 @@ try {
   await b.join(full, 'Joris');
   const post = (path, body) => b.ev(`const r=await fetch(${JSON.stringify(path)},{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body ?? {}))}});return r.status`);
   check([200, 201].includes(await post('/api/songs/samples')), 'the full band takes the sample songs');
+  check([200, 201].includes(await post('/api/threads', { kind: 'add', title: 'Wilgenlaan', artist: 'De Vossen', link: '', text: '' })), 'a suggestion of its own');
   const songs = await b.ev(`return (await fetch('/api/songs')).json()`);
-  check([200, 201].includes(await post('/api/setlists', { name: 'Kroeg', items: songs.slice(0, 3).map(s => ({ song: s.id })) })), 'and a set');
+  check([200, 201].includes(await post('/api/setlists', { name: 'Kroeg', items: songs.filter(s => s.status !== 'suggestie').slice(0, 3).map(s => ({ song: s.id })) })), 'a set');
+  check([200, 201].includes(await post('/api/practice/work', { song: songs[0].id, section: '' })), 'and a song on Joris\'s worklist');
   await watch(b);
   for (const w of [390, 1440]) {
     await b.size(w, w < 700 ? 844 : 900);

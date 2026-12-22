@@ -78,7 +78,7 @@ export async function endExamples(): Promise<boolean> {
   await redraw?.();
   // A screen that kept an example in its own memory, or a hidden view that still holds one:
   // load the page anew from the server, so nothing of an example stays anywhere.
-  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) { location.reload(); return true }
+  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) { dispatchEvent(new Event('akkoord-tour-reload')); location.reload(); return true }
   return false;
 }
 
@@ -200,6 +200,8 @@ function localWrite(path: string, method: string, body: BodyInit | null): Respon
   let r: RegExpExecArray | null;
   // Transposing for yourself (3.3): the view is the person's own and changes only on screen.
   if (method === 'PUT' && /^\/api\/songs\/\d+\/myview$/.test(path)) return json({ semis: 0, capo: null, ...b });
+  // Where this page is (live presence): during a chapter nothing is told to the band, and nothing is refused.
+  if (method === 'POST' && path === '/api/live') return new Response(null, { status: 204, headers: { 'X-Akkoord-Example': '1' } });
   // Opening an example set says it was seen: nothing to tell anyone.
   if (method === 'POST' && /^\/api\/setlists\/\d+\/seen$/.test(path)) return json({});
   // The set's own key or order (6.2).

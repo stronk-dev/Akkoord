@@ -107,7 +107,7 @@ export async function openBook(opener?: HTMLElement | null) {
 interface Run {
   ch: Chapter; member: string; opener: HTMLElement | null;
   present: boolean[]; i: number; tried: boolean; busy: boolean;
-  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string; ended?: Promise<unknown>;
+  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string; ended?: Promise<unknown>; keep?: () => void;
   root: HTMLElement; card: HTMLElement; ring: number; timers: number[]; poll: number;
   inerted: HTMLElement[]; described: HTMLElement | null;
 }
@@ -438,7 +438,8 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  if (how === 'real') try { sessionStorage.setItem(REAL_KEY, r.ch.id) } catch { /* private mode: the action runs below */ }
+  // Storage writes go to the examples' shadow until they are cleared: the key is written when the page reloads.
+  if (how === 'real') { r.keep = () => { try { sessionStorage.setItem(REAL_KEY, r.ch.id) } catch { /* private mode */ } }; addEventListener('akkoord-tour-reload', r.keep, { once: true }) }
   // Nu echt waits until the examples are gone, so the real action opens on the band's own screen.
   r.ended = Promise.allSettled(hooks.end.map(f => f(r.ch)));
   if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
@@ -463,7 +464,7 @@ async function after(r: Run) {
     // The page loads anew to clear an example: the action runs after the reload (realAfterReload).
     const ended = await r.ended as PromiseSettledResult<unknown>[];
     if (ended.some(x => x.status === 'fulfilled' && x.value === true)) return;
-    try { sessionStorage.removeItem(REAL_KEY) } catch { /* nothing kept */ }
+    if (r.keep) removeEventListener('akkoord-tour-reload', r.keep);
     await routeFn();
     await r.ch.end.run();
     return;
