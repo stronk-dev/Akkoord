@@ -4,7 +4,8 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
-import { t as tr, tn, locale } from './i18n.ts';
+import { t as tr, tn, locale, inSpeech } from './i18n.ts';
+import { speechOf } from './language.ts';
 import { plan as setPlan, dayLines, localClock } from './settimes.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Section, type Song } from '../song/parse.ts';
 import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
@@ -313,7 +314,7 @@ const paperPrefs = () => ({ paper: settings.paper, margin: settings.margin, punc
 const printFrame = (v: View, pageBase = 0) => paperFrame(paperPrefs(), headRows(v.song), pageBase);
 /** Paper's footer and (in the preview) the binder holes. */
 const paperRo = (v: View, preview: boolean): Pick<RenderOpts, 'foot' | 'holes'> => ({
-  foot: settings.printFoot ? { title: v.song.title } : false,
+  foot: settings.printFoot ? { title: v.song.title || tr('songs.untitled') } : false,
   holes: preview ? holes(settings.punch, printFrame(v).height) : null,
 });
 /** The @page rule follows my paper size (the pages carry their own margins and binding gutter). */
@@ -490,7 +491,9 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
   const f = screen ?? paperFit(secs, fr, o, extra, n);
   if (screen) fr = { ...fr, height: screen.height };
-  const head = headInfo(v.song);
+  // The head's words in the reader's language (inSpeech: a bandmate's, E33); the song itself never translates.
+  const head = headInfo(v.song, { key: tr('chart.key'), capo: tr('musicMsg.capo'), tuning: tr('uiLiedjes.tuning') });
+  head.title ||= tr('songs.untitled');
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
   // The leader may start Samen on an already mounted sheet.
@@ -634,7 +637,7 @@ function render() {
   v.paper=!v.preview;
   if (view.sheet === 'screen') return renderScreen(v);
   const who = paperWho();
-  const { f, frame, html } = who ? asPerson(who, () => { const pv = viewFor(who); return layout(pv, printFrame(pv), printOpts(pv), 'pt', 40, false, paperRo(pv, true)) })
+  const { f, frame, html } = who ? asReader(who, () => { const pv = viewFor(who); return layout(pv, printFrame(pv), printOpts(pv), 'pt', 40, false, paperRo(pv, true)) })
     : layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, true));
   last = { f, frame, o };
   const box = $('pages');
@@ -835,10 +838,21 @@ async function fillWho(root: HTMLElement) {
   if (!whoLoading) sel.value = want;
 }
 async function loadWho(id: number, name: string): Promise<PrintPerson | null> {
-  const r = await api<{ id: number; name: string; instrument: string; usual: string[]; settings: Record<string, unknown>; views: { song: number; semis: number; capo: number | null }[] }>('GET', `/api/members/${id}/print`, undefined, true);
+  const r = await api<{ id: number; name: string; lang?: string; instrument: string; usual: string[]; settings: Record<string, unknown>; views: { song: number; semis: number; capo: number | null }[] }>('GET', `/api/members/${id}/print`, undefined, true);
   if (!r.ok) { toast(tr('chart.printForFailed', { name }), 6000, 'shake'); return null }
-  return { id: r.j.id, name: r.j.name, instrument: r.j.instrument, usual: r.j.usual ?? [], settings: r.j.settings ?? {}, views: new Map(r.j.views.map(v => [v.song, { semis: v.semis, capo: v.capo }])) };
+  return { id: r.j.id, name: r.j.name, instrument: r.j.instrument, usual: r.j.usual ?? [], settings: r.j.settings ?? {}, views: new Map(r.j.views.map(v => [v.song, { semis: v.semis, capo: v.capo }])),
+    speech: await speechOf(r.j.lang ?? '') };
 }
+/**
+ * Render what is printed for who: their part, key, paper (asPerson) and, on
+ * the cover and the sheet's labels, their own language. My screen around it
+ * (rows, hints, toasts) stays in mine. fn must not wait.
+ */
+function asReader<T>(who: PrintPerson | null, fn: () => T): T {
+  return asPerson(who, () => inSpeech(who?.speech ?? null, fn));
+}
+/** The print tree's language, for hyphenation and screen readers. */
+const printLang = (who: PrintPerson | null) => { $('print').lang = who?.speech?.lang ?? '' };
 /** Voor wie changed in root: load that person (or back to me) and redraw. */
 let whoLoading = 0;
 async function pickWho(sel: HTMLSelectElement) {
@@ -2875,12 +2889,13 @@ async function applyRestore() {
 function doPrint() {
   render();
   const who = paperWho();
-  asPerson(who, () => {
+  asReader(who, () => {
     const v = who ? viewFor(who) : makeView(), o = printOpts(v);
     usePaperRule();
     v.paper=true;
     $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, false)).html;
   });
+  printLang(who);
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
   print();
 }
@@ -3320,8 +3335,9 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
  * capo. Double-sided, every song starts on a new sheet (a blank back fills in),
  * so songs can be moved in the binder, and the punched side follows the sheet.
  * gig: the gig the set is for; its times (draaiboek) go on the running order.
+ * sub: the line under the title; a function formats it in the reader's language.
  */
-export async function printSet(name: string, sub: string, entries: SetEntry[], set?: number, gig?: GigTimes | null) {
+export async function printSet(name: string, sub: string | (() => string), entries: SetEntry[], set?: number, gig?: GigTimes | null) {
   // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
   // Voor wie starts at me every time (E33).
   setFor = null;
@@ -3336,7 +3352,8 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
   // The band's paper for me (the gig's key and capo); for a bandmate the gig's
   // key with their own capo, their part and their paper.
   const box = $('print'), inked = new Map<number, HTMLElement[]>();
-  asPerson(who, () => setPages(box, inked, name, sub, entries, songs, who, gig ?? null));
+  asReader(who, () => setPages(box, inked, name, typeof sub === 'string' ? sub : sub(), entries, songs, who, gig ?? null));
+  printLang(who);
   render(); // back to this device's open song (tuning etc.)
   asPerson(who, usePaperRule); // their paper size
   await inkPrintSongs(box, inked, who ? who.id : 'me');
@@ -3374,7 +3391,7 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
     let n = 0;
     const rows = entries.map(e => e.kind === 'break'
       ? `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`
-      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>capo ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     const forLine = who ? `<p class="for">${esc(tr('chart.printForCover', { name: who.name }))}</p>` : '';
     html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${coverTimes(gig, entries)}<ol>${rows}</ol></div>`;

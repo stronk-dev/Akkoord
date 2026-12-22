@@ -804,7 +804,7 @@ function bind() {
       }
       case 'lesbrief': void openLesbrief(c); break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
-      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
+      case 'print': { const [es, gig] = await Promise.all([entries(), gigOf(c)]); printSet(c.name, () => [fmtDate(c.date), c.place].filter(Boolean).join(' · '), es, c.id ?? undefined, gig); break }
       case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;

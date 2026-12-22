@@ -101,9 +101,8 @@ test('source keys: ISRC, MusicBrainz, Bronnen and labelled links', () => {
   // The head's labels come in the reader's words (a print for a bandmate, E33); Dutch by default.
   const h = parseSong('Titel: X\nToonsoort: Am\nStemming: Drop D\nCapo: 2\n\n[V]\nAm\nla\n');
   assert.match(headInfo(h).sub, /Toonsoort Am · Capo 2 · Stemming Drop D/);
-  const en = headInfo(h, { key: 'Key', capo: 'Capo', tuning: 'Tuning', untitled: 'Untitled' });
+  const en = headInfo(h, { key: 'Key', capo: 'Capo', tuning: 'Tuning' });
   assert.match(en.sub, /Key Am · Capo 2 · Tuning Drop D/);
   assert.doesNotMatch(en.sub, /Toonsoort|Stemming/);
-  assert.equal(headInfo(parseSong('[A]\nC'), { key: 'Key', capo: 'Capo', tuning: 'Tuning', untitled: 'Untitled' }).title, 'Untitled');
   assert.deepEqual(lineKinds(src).slice(0, 8).map(k => k.kind === 'kv' ? (k.known ? 'kv' : 'unknown') : k.kind), ['text', 'kv', 'kv', 'kv', 'kv', 'kv', 'link', 'kv']);
 });

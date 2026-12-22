@@ -2349,7 +2349,15 @@ together. Neither layout rewrites the song text.
   on their stage) and their paper (their account's print settings, else the
   defaults). The line under it says so, and when they never chose paper, that
   this is the default. Papier previews their sheet and its summary says
-  *Voor Henk*; the set's running order says it too. A change in the rows holds
+  *Voor Henk*; the set's running order says it too. What is printed for them
+  speaks their own interface language (their account's *Taal*; none chosen:
+  Dutch, as their notices): the cover (title fallback, date, *For Henk*, capo,
+  the gig's times and their labels) and the sheet's labels (key, capo, tuning,
+  the untitled fallback in the footer). The rest of the sheet is music and
+  never translates: song text, section names, chords, staves. My own screen
+  around it (the rows, the line under *Voor wie*, the summary, toasts) stays in
+  my language; when their catalogue cannot load (offline, never cached) the
+  print speaks mine. A change in the rows holds
   for this print only: nobody's account changes. The band's pen layer prints
   with their own layer (*Mijn laag* is theirs, and the band reads it), never
   the printing person's layer, another member's or any private note (§4c
@@ -2357,7 +2365,7 @@ together. Neither layout rewrites the song text.
   from, else a gig on the set's date linked to it), the running order carries
   the gig's times, "charts plus times": load-in, soundcheck, doors, each set
   and break computed from the set start as on the draaiboek, the end and the
-  curfew, in the reader's locale; without a gig or offline it prints without
+  curfew, in the reader's language and locale; without a gig or offline it prints without
   them, for me and for a bandmate alike. The set dialog starts at *Mij* every time; Papier keeps the choice until it is
   changed or the page reloads. A failed load says so and prints for me.
   Nothing to keep up: everything is read from what the member already set,

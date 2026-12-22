@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, uiAttribute, uiTable, type Speech } from './i18n.ts';
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
 import { useInstrument } from '../music/instrument.ts';
@@ -266,9 +266,10 @@ let songParts: readonly PartLite[] | null = null;
 /**
  * Printing for a bandmate (Voor wie, E33): their member id, instrument, usual
  * parts and print settings stand in for mine while one print or paper preview
- * renders (asPerson). views: their own key and capo per song.
+ * renders (asPerson). views: their own key and capo per song. speech: their
+ * language for the cover and labels of what is printed (null: mine).
  */
-export interface PrintPerson { id: number; name: string; instrument: string; usual: string[]; settings: Partial<Settings>; views: Map<number, { semis: number; capo: number | null }> }
+export interface PrintPerson { id: number; name: string; instrument: string; usual: string[]; settings: Partial<Settings>; views: Map<number, { semis: number; capo: number | null }>; speech: Speech | null }
 /** The settings a print takes from the person it is for: paper, fit, what shows and how chords read (store.PrintSettingKeys). */
 export const PRINT_KEYS: (keyof Settings)[] = ['paper', 'margin', 'punch', 'duplex', 'printFoot', 'setIndex', 'maxPages', 'columns', 'textSize',
   'printAllParts', 'hideTabs', 'hideSolos', 'grips', 'capoView', 'sheetReading', 'sheetPart', 'accidentals', 'hNotation', 'lefty', 'lab', 'diaSize', 'instrument', 'chordColor', 'chordBold'];
