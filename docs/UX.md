@@ -7004,6 +7004,11 @@ setlists and rehearsals.
 - Inside work in hand (linking a setlist to a recording in the editor) the
   same sentence is a toast, so the editor stays open. The rehearsal panel
   inside a session page uses the same words.
+- Every route keeps the same answer (batch 68): a delete, a "seen" mark or a
+  read of an id that is gone, never existed or is another band's gets 404,
+  never a success that changed nothing. Deleting a song, setlist, collectie or
+  leerlijst a bandmate removed a moment before is not a failure: the app takes
+  the 404 as already gone, says it is removed and carries on.
 
 **Old links without a band.** `/liedjes/N`, `/setlijsten/N`,
 `/repetitie/N`, `/opnames/N`, `/opnames/sessie/N`, a session or album key
