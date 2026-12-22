@@ -246,7 +246,7 @@ try {
           near(access.top,pauses.top) && access.right<pauses.left && limit.width>40 && limit.right<=access.right+1 &&
           cards[1].right<=host.right && near(cards[1].right,wrap.right-20)),
         compact: innerWidth>390 || (select.height>=42 && select.width>=160 && select.right<=host.right+1 && tabs.every(t=>!t.width)),
-        tabs:tabs.length===11 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
+        tabs:tabs.length===10 /* Machines stays out of sight on one box */ && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
         pauses:cards.length===4 && cards.every((c,i)=>near(c.left,cards[i%n].left)) &&
           all('#admPauses form').every(f=>{const b=rect(f.querySelector('button')), t=rect(f.querySelector('input[name=message]'));
             return near(b.bottom,t.bottom) || (b.top>=t.bottom && near(b.left,t.left))}),
