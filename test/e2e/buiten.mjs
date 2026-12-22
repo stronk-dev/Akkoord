@@ -374,7 +374,8 @@ try {
     check(cross.status === 404 && asked() === 'niet', 'another site cannot post an answer link', cross.status);
     // Lars sees it in the app as his own answer.
     await L.go(`/afspraak/${askEv?.id}`);
-    check(await L.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=niet][aria-pressed=true],#vAfspraak .plkom [data-ans=niet].on,#vAfspraak .plkom [data-ans=niet][aria-checked=true]')`), 'in the app, Kom je? shows Kan niet as his own answer');
+    // I09: the page shows his answer on the Kom je? line (the buttons live in the day sheet).
+    check(await L.until(`return document.querySelector('#vAfspraak .afkomline')?.dataset.mine==='niet'`), 'in the app, Kom je? shows Kan niet as his own answer');
   }
   // Several new dates in a row (askbundle.go): one mail, every date with its own Kan and Kan niet.
   const runDays = [12, 13].map(k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10) });
