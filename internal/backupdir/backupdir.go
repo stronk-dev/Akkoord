@@ -14,6 +14,8 @@
 //
 //	<store>/backups/akb-….object     sealed database snapshots
 //	<store>/backups/ako-<id>.object  recordings and media files (ObjectKey)
+//	akkoord/backups/akb-…, ako-<id>   the same in an S3 bucket (a downloaded
+//	                                 copy of that prefix restores the same way)
 //
 // Snapshots and Restore read both layouts, so a copy of that folder and
 // backup.key restore everything without a running server.
@@ -149,16 +151,29 @@ func machineStore(path string) bool { return !isDir(filepath.Join(path, "db")) }
 
 func snapshotFile(path, key string) string {
 	if machineStore(path) {
-		return filepath.Join(path, key+".object")
+		return storeFile(path, key)
 	}
 	return SnapshotPath(path, key)
 }
 
 func objectFile(path, id string) string {
 	if machineStore(path) {
-		return filepath.Join(path, ObjectKey(id)+".object")
+		return storeFile(path, ObjectKey(id))
 	}
 	return ObjectPath(path, id)
+}
+
+// storeFile: an object in a copy of a store: "<key>.object" from a
+// machine's backups/ folder, or "<key>" as an S3 tool downloads the
+// bucket's akkoord/backups/ prefix.
+func storeFile(path, key string) string {
+	p := filepath.Join(path, key+".object")
+	if _, err := os.Stat(p); err != nil {
+		if _, err := os.Stat(filepath.Join(path, key)); err == nil {
+			return filepath.Join(path, key)
+		}
+	}
+	return p
 }
 
 // Snapshot is one sealed database snapshot in the folder.
@@ -181,6 +196,10 @@ func Snapshots(path string) ([]Snapshot, error) {
 	var out []Snapshot
 	for _, e := range ents {
 		key, ok := strings.CutSuffix(e.Name(), ext)
+		if !ok && ext == ".object" {
+			// A copy of the S3 prefix: the bare key.
+			key, ok = e.Name(), true
+		}
 		if !ok || !validKey.MatchString(key) || !e.Type().IsRegular() {
 			continue
 		}

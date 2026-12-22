@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Backups as a policy (E86, DESIGN §9): any mix of backup targets, each a full sealed copy with its own Hersteltest. New: the server's S3 bucket as a target (`PUT`/`DELETE /api/admin/backups/s3`, prefix `akkoord/backups/`, marker `akkoord-backup-marker`); any number of machines with `class:backups` (migration 0210 `backup_machines`, provisional number). `POST /api/admin/backups/run` and `/drill` take `{"target": dest}` (empty: every target). `GET /api/admin/backups` lists `folder`, `s3` and `machines[]` with one shape, plus `copies`, `fresh`, `s3_can`, `s3_where` (the single-machine fields are gone). `/api/admin/health` adds `copies`, `s3`, `away` and `away_kind`; a target that cannot be reached counts as stale at once. `akkoord admin backup run` backs up to every target, `list` adds a TARGET column, `restore -to` fetches from any target, `restore -dir` also reads a downloaded S3 prefix. Test instances: `-fake-s3-dir DIR` (a loopback S3 bucket in DIR, 503 while `DIR/.down` exists).
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed

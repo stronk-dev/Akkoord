@@ -207,7 +207,8 @@ const JOBS = {
   machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   updates:        { est: 9, setup: c => [c.newBand('De Schakel'), c.bin, c.db] },
   // A real `akkoord machine -store` holds database backups (M04).
-  backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
+  // The fake S3 bucket (<db>.s3) is a third backup target (E86).
+  backups:        { est: 27, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },

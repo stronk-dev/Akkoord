@@ -621,7 +621,8 @@ internal/server/tracks.go       tracks recordings songrecs social jam
 internal/store/tracks.go        tracks recordings songrecs
 internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
-internal/recstore/*.go           jobs recordings recnoff
+internal/recstore/*.go           jobs recordings recnoff backups
+internal/recstore/s3fake/**      backups
 internal/server/placement.go    jobs recordings datarights partijen
 internal/server/vault.go        jobs recordings datarights partijen catworker
 internal/server/storageaudit.go jobs backups

@@ -64,8 +64,11 @@ type server struct {
 	hub        liveFanout
 	streams    *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
-	recDir   string
-	remote   recstore.Storage
+	recDir string
+	remote recstore.Storage
+	// backupS3: the S3 bucket under its backups prefix, when the server
+	// has S3 settings (a backup target only once an admin chooses it).
+	backupS3 *recstore.S3
 	vault    *vaultService
 	target   string
 	recMax   int64

@@ -92,6 +92,7 @@ var adminRoutes = []string{
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 	"PUT /api/admin/backups/folder", "DELETE /api/admin/backups/folder", "POST /api/admin/backups/folder/run", "POST /api/admin/backups/folder/check",
+	"PUT /api/admin/backups/s3", "DELETE /api/admin/backups/s3",
 	"GET /api/admin/backups/recovery", "POST /api/admin/backups/recovery", // recovery.go
 
 	"GET /api/admin/frameworks", "POST /api/admin/frameworks",
@@ -151,7 +152,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	h["POST /api/admin/backups/restored"] = s.adminBackupRestored // resume after a restore into place (E21)
 	h["PUT /api/admin/backups/folder"], h["DELETE /api/admin/backups/folder"] = s.adminBackupFolder, s.adminBackupFolderOff
 	h["POST /api/admin/backups/folder/run"], h["POST /api/admin/backups/folder/check"] = s.adminBackupFolderRun, s.adminBackupFolderCheck
-	s.recoveryRoutes(h) // the recovery sheet (recovery.go)
+	h["PUT /api/admin/backups/s3"], h["DELETE /api/admin/backups/s3"] = s.adminBackupS3, s.adminBackupS3 // the S3 bucket as a target (E86)
+	s.recoveryRoutes(h)                                                                                  // the recovery sheet (recovery.go)
 	h["GET /api/admin/frameworks"], h["POST /api/admin/frameworks"] = s.adminFrameworks, s.adminFrameworks
 	// Basis in Server inrichten: address, HTTPS and the proxy (basics.go).
 	h["GET /api/admin/basics"], h["GET /api/admin/basics/stream"], h["POST /api/admin/basics/check"] = s.adminBasics, s.adminBasicsStream, s.adminBasicsCheck

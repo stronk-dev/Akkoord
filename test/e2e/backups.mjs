@@ -350,6 +350,93 @@ try {
   await p.click(`${card} [data-backup-setting]`);
   check(await p.until(`const r=document.querySelector('${box} [data-row="class:backups"]');if(!r)return false;const b=r.getBoundingClientRect();return location.search.includes('tab=machines')&&b.top>=0&&b.bottom<=innerHeight&&!!r.querySelector('[data-duty="class:backups"]')`, 15000),
     'Instellen bij kluis opens kluis\'s Back-ups row in view');
+  // ---- E86: backups as a policy: a folder, S3 and kluis, three copies ----
+  // The server has S3 settings (the job's fake bucket keeps its objects in
+  // <db>.s3); kluis already keeps backups. The operator adds a folder and the
+  // bucket from the Back-up card; each target keeps the whole scope.
+  const s3dir = db + '.s3', s3keep = join(s3dir, 'akkoord', 'backups');
+  const add = `${card} [data-backup-add]`;
+  await p.size(1440, 900);
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  check(await p.until(`const a=document.querySelector('${add}');return !!a&&!!a.querySelector('[data-add-folder] [data-folder-form]')&&!!a.querySelector('[data-add-s3] [data-s3-use]')&&!!a.querySelector('[data-add-machine] a[href*="tab=machines"]')&&a.textContent.includes('e2e/akkoord/backups/')`, 15000),
+    'kluis keeps backups; Nog een kopie maken offers a folder, the S3 bucket and another machine', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  const usb2 = mkdtempSync(join(dirname(data), 'usb2-'));
+  dirs.push(usb2);
+  await p.ev(`document.querySelector('${add}').open=true`);
+  await p.type(`${add} [data-add-folder] [name=path]`, usb2);
+  await p.click(`${add} [data-add-folder] [data-folder-use]`);
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Map gekozen')&&document.querySelector('${card}')?.dataset.copies==='2'`, 15000), 'the folder is a second copy',
+    await p.ev(`return document.querySelector('#toast')?.textContent+' | '+document.querySelector('${card}')?.dataset.copies`));
+  await p.until(`return !!document.querySelector('${add} [data-s3-use]')`, 10000);
+  await p.ev(`document.querySelector('${add}').open=true`);
+  await p.click(`${add} [data-s3-use]`);
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('S3 gekozen')&&document.querySelector('${card}')?.dataset.copies==='3'`, 15000), 'S3 gebruiken: the bucket is a third copy',
+    await p.ev(`return document.querySelector('#toast')?.textContent+' | '+document.querySelector('${card}')?.dataset.copies`));
+  const copiesStrip = `${card} [data-backup-copies]`;
+  check(await p.until(`const s=document.querySelector('${copiesStrip}');const t=s?.textContent||'';return s?.dataset.state==='ok'&&t.includes('In orde')&&t.includes('3 kopieën')&&t.includes('map')&&t.includes('S3-opslag')&&t.includes('kluis')&&!document.querySelector('${card}').classList.contains('on')`, 60000),
+    'one strip over the three: In orde, 3 kopieën: map, S3-opslag, kluis', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  check(await p.until(`const c=document.querySelector('${card} [data-s3-part]');return c?.querySelector('[data-s3-strip]')?.dataset.state==='ok'&&c.querySelector('[data-s3-where]').textContent.includes('e2e/akkoord/backups/')&&c.querySelector('[data-s3-what]').textContent.includes('opnames')&&c.querySelector('[data-s3-what]').textContent.includes(' bestanden')&&c.querySelector('[data-s3-restore]').textContent.includes('restore -dir')&&!!c.querySelector('[data-s3-run]')&&!!c.querySelector('[data-s3-stop]')`, 30000),
+    'the S3 part: In orde, the bucket and its own folder, what it holds, the way back, its own buttons', await p.ev(`return document.querySelector('${card} [data-s3-part]')?.textContent`));
+  check(await p.ev(`const h=[...document.querySelectorAll('${card} h4')].map(x=>x.textContent);return h.includes('Map op deze server')&&h.includes('S3-opslag')&&h.includes('kluis')`), 'each copy has its own heading',
+    await p.ev(`return [...document.querySelectorAll('${card} h4')].map(x=>x.textContent).join(' | ')`));
+  check(+sql(`SELECT count(*) FROM backup_files WHERE dest LIKE 's3-%'`) >= 2 && +sql(`SELECT count(*) FROM backup_files WHERE dest='folder'`) >= 2 && +sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}'`) >= 2,
+    'the same scope on all three: recordings and media in each manifest', sql(`SELECT dest||' '||count(*) FROM backup_files GROUP BY dest`));
+  const inBucket = existsSync(s3keep) ? readdirSync(s3keep) : [];
+  check(inBucket.some(f => f.startsWith('akb-')) && inBucket.filter(f => f.startsWith('ako-')).length >= 2 && inBucket.includes('akkoord-backup-marker') && !existsSync(join(s3dir, 'akkoord', 'originals')),
+    'the bucket holds sealed snapshots and files under akkoord/backups/, its marker, and nothing among the originals', inBucket.join(' '));
+  check(inBucket.filter(f => f !== 'akkoord-backup-marker').every(f => { const raw = readFileSync(join(s3keep, f)); return !raw.includes('SQLite format 3') && !raw.includes('Back-upband') && !raw.includes('e2e-take') && !raw.includes('e2e-photo') && !raw.includes(keyText) }),
+    'the bucket holds ciphertext only, and never backup.key');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}');const r=c.getBoundingClientRect();return r.width>0&&c.scrollWidth<=c.clientWidth+1&&[...c.querySelectorAll('button')].filter(b=>b.offsetParent).every(b=>b.getBoundingClientRect().right<=r.right+1&&b.getBoundingClientRect().height>=36)`),
+      `three copies fit at ${w}px`);
+    if (process.env.E2E_SHOTS) { await p.ev(`document.querySelector('${copiesStrip}').scrollIntoView({block:'start'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-copies-${w}.png`) }
+  }
+  await p.size(1440, 900);
+  // Hersteltest on the bucket, on its own copy.
+  await p.click(`${card} [data-s3-check-run]`);
+  check(await p.until(`const d=document.querySelector('${card} [data-s3-check]');return d?.textContent.startsWith('Gelukt')&&!!d.querySelector('[data-check-recordings=ok]')`, 30000),
+    'Hersteltest on S3: restored from the bucket, every file whole, every original found', await p.ev(`return document.querySelector('${card} [data-s3-check]')?.textContent`));
+  // Basis counts the three while each is fresh.
+  await p.go('/beheer');
+  check(await p.until(`const i=document.querySelector('${basisItem}');return i?.dataset.on==='true'&&i.textContent.includes('3 kopieën')`, 15000), 'Basis: recent, 3 kopieën',
+    await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  // Machines: Deze server keeps the folder and S3 copies; kluis its own.
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`const r=document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]');return !!r&&r.textContent.includes('S3-opslag')&&r.textContent.includes('versleuteld')&&!!document.querySelector('${box} [data-row="class:backups"] [data-duty]')?.checked`, 15000),
+    'Machines: Deze server keeps backups in its folder or S3, kluis keeps its own', await p.ev(`return document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]')?.textContent`));
+
+  // ---- rule 7: the bucket stops answering; red at once, the copy stays chosen ----
+  writeFileSync(join(s3dir, '.down'), '');
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  check(await p.until(`const c=document.querySelector('${card}');const s=c?.querySelector('${copiesStrip}');const p3=c?.querySelector('[data-s3-part]');return c?.classList.contains('on')&&c.dataset.copies==='3'&&s?.dataset.state==='warn'&&s.textContent.includes('2 van 3')&&s.textContent.includes('S3-opslag: niet bereikbaar')&&p3?.querySelector('[data-s3-strip]')?.dataset.state==='warn'&&p3.querySelector('[data-s3-strip]').textContent.includes('Niet bereikbaar')&&p3.querySelector('[data-s3-why]')?.textContent.includes('antwoordt niet')&&!p3.querySelector('[data-s3-run]')`, 75000),
+    'the bucket does not answer: the card turns red by itself, names S3 and why, and keeps the copy', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}');return c.scrollWidth<=c.clientWidth+1`), `the unreachable copy fits at ${w}px`);
+    if (process.env.E2E_SHOTS) { await p.ev(`document.querySelector('${copiesStrip}').scrollIntoView({block:'start'})`); await sleep(150); await p.shot(`${process.env.E2E_SHOTS}/backups-s3-down-${w}.png`) }
+  }
+  await p.size(1440, 900);
+  await p.go('/beheer');
+  check(await p.until(`const i=document.querySelector('${basisItem}');return i?.dataset.on==='false'&&i.textContent.includes('S3-opslag is niet bereikbaar')`, 15000), 'Basis turns red and names the copy that does not keep up',
+    await p.ev(`return document.querySelector('${basisItem}')?.textContent`));
+  rmSync(join(s3dir, '.down'));
+  await p.go('/beheer?tab=bewaken&focus=admBackup');
+  check(await p.until(`const s=document.querySelector('${copiesStrip}');return s?.dataset.state==='ok'&&s.textContent.includes('3 kopieën')&&document.querySelector('${card} [data-s3-strip]')?.dataset.state==='ok'`, 75000),
+    'the bucket answers again: In orde by itself', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  // Stopping is the operator's choice: the copy leaves the list, the bucket keeps its files.
+  await p.click(`${card} [data-s3-stop]`);
+  await p.until(`return !!document.querySelector('dialog[open] .pri')`, 5000);
+  await p.click('dialog[open] .pri');
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Back-ups naar S3 gestopt')&&document.querySelector('${card}')?.dataset.copies==='2'&&!document.querySelector('${card} [data-s3-part]')`, 10000), 'S3 stopped: two copies left');
+  check(readdirSync(s3keep).length >= inBucket.length, 'the bucket keeps what it holds');
+  await p.click(`${card} [data-folder-stop]`);
+  await p.until(`return !!document.querySelector('dialog[open] .pri')`, 5000);
+  await p.click('dialog[open] .pri');
+  check(await p.until(`return document.querySelector('${card}')?.dataset.copies==='1'&&!document.querySelector('${copiesStrip}')`, 10000), 'the extra folder stopped: kluis alone again, no copies strip');
+
   // ---- the CLI restore drill, through the running server ----
   const listed = admin('backup', 'list', '-data', db);
   check(/akb-\d{8}T\d{6}Z-/.test(listed), 'admin backup list shows the snapshots', listed);
@@ -370,7 +457,7 @@ try {
   check(off.includes('integrity_check ok'), 'admin backup restore -from a machine file', off);
 
   // ---- a damaged snapshot is refused ----
-  const newest = sql(`SELECT key FROM db_backups ORDER BY created_at DESC, key DESC LIMIT 1`);
+  const newest = sql(`SELECT key FROM db_backups WHERE machine_id='${kid}' ORDER BY created_at DESC, key DESC LIMIT 1`);
   const f = join(pool, 'backups', newest + '.object');
   const bytes = readFileSync(f);
   bytes[bytes.length - 64] ^= 0xff;
