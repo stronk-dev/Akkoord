@@ -108,8 +108,8 @@ try {
   await previews('the band page', '/p/' + slug, 'O10');
   await previews('the public agenda', '/uitagenda', 'O10');
   // A band-only page: the crawler has no session, so the card may name the
-  // app and the kind of page, never what is on it.
-  await previews('a rehearsal link (band-only)', `/afspraak/${reh.id}`, 'E11');
+  // app and the kind of page, never what is on it (E11).
+  await previews('a rehearsal link (band-only)', `/afspraak/${reh.id}`);
 
   // ---------- 2. the share line ----------
   // The release: Delen hands the OS share sheet the title and the public link.
@@ -131,8 +131,124 @@ try {
   await A.until(`return !!document.querySelector('main,#app')`);
   await A.ev(`window.__shared.length=0`);
   const dateShare = await A.ev(`const b=[...document.querySelectorAll('button,a')].find(b=>b.offsetWidth&&(b.matches('[data-share],[data-share-native]')||/^\\s*Delen\\b/.test(b.textContent)));if(!b)return null;b.click();await new Promise(r=>setTimeout(r,600));return window.__shared[0]||null`);
-  const dateProblems = dateShare ? shareLineProblems(shareLine(dateShare), { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }) : ['no Delen on the date'];
-  G(!dateProblems.length, 'a date shares one line with the day, time, place and a deep link', 'E11', dateProblems);
+  const dateLine = dateShare ? shareLine(dateShare) : '';
+  const dateProblems = dateShare ? shareLineProblems(dateLine, { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }) : ['no Delen on the date'];
+  check(!dateProblems.length, 'a date shares one line with the day, time, place and a deep link', dateProblems);
+  check(/Kom je\?|Kun je\?/.test(dateLine) && !leaks(dateLine, [...LYRIC, 'Geheimpje', 'Lars']).length, 'the date line asks Kom je? and carries no notes or lyrics', dateLine);
+  // The date page with Delen at both widths, as evidence for the queue.
+  const SHOT = process.env.E2E_SHOTS;
+  if (SHOT) {
+    mkdirSync(SHOT, { recursive: true });
+    await A.shot(join(SHOT, 'e11-date-390.png'));
+    await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-date-1440.png')); await A.size(390, 844);
+  }
+  {
+    // On the desk Delen sits in the page's own header row.
+    await A.size(1440, 900);
+    await A.ev(`window.__shared.length=0`);
+    const wide = await A.until(`const b=document.querySelector('#vAfspraak.active .afacts [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+    check(wide && shareLine(wide) === dateLine, '1440: Delen in the date\'s header shares the same line', wide);
+    await A.size(390, 844);
+  }
+  // E11: what the group chat does with that line, end to end.
+  const dateURL = (dateLine.match(/https?:\/\/\S+/) || [])[0] || BASE + '/afspraak/0';
+  const datePath = new URL(dateURL).pathname + new URL(dateURL).search;
+  await previews('the shared date link', datePath);
+  // Lars taps it in the group chat, signed in: the rehearsal with Kom je? on top.
+  await plain(L, dateURL);
+  check(await L.until(`const k=document.querySelector('#vAfspraak.active [data-b=kom]');const first=[...document.querySelectorAll('#vAfspraak.active .afb')].filter(b=>b.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)[0];return document.body.dataset.ready==='1'&&k?.querySelector('[data-ans=kan]')&&first===k&&/Oefenhok Noord/.test(document.body.innerText)`, 10000),
+    'signed in, the shared date opens the rehearsal with Kom je? on top', await L.ev(`return location.pathname+location.search`));
+  await L.click('#vAfspraak [data-b=kom] [data-ans=kan]');
+  const larsAnswer = async () => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(250)) { const a = sql(`SELECT answer FROM availability WHERE member_id=(SELECT id FROM members WHERE display_name='Lars') AND day='${REH}' AND part='avond'`); if (a) return a } return '' };
+  check(await larsAnswer() === 'kan', 'Lars answers Kan from the link in one tap');
+  {
+    const O = await newPage(BASE);
+    await O.size(390, 844);
+    await plain(O, dateURL);
+    check(await O.until(`const d=document.getElementById('loginCard');return d?.open&&location.pathname===${JSON.stringify(new URL(dateURL).pathname)}`, 10000), 'signed out, the shared date asks to sign in and keeps the page', await O.ev(`return location.pathname`));
+    check(!leaks(await O.ev(`return document.body.innerText`), [...LYRIC, ...PRIVATE, 'Oefenhok']).length, 'signed out, nothing of the rehearsal shows behind the sign-in');
+    await O.closeTab();
+  }
+  // The planner's day sheet: Delen on the date's card, one tap after opening the day.
+  await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
+  await A.ev(`window.__shared.length=0`);
+  const plShare = await A.until(`const b=document.querySelector('.plev[data-ev="${reh.id}"] [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  if (SHOT) { await A.shot(join(SHOT, 'e11-planner-390.png')); await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-planner-1440.png')); await A.size(390, 844) }
+  // A confirmed gig (leader 22 Dec, "Open zetten"): Delen in view on its card, one tap from the day view, at both widths;
+  // the card keeps three actions and Meer, Taken sits under Meer.
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go(`/planner/${GIG.slice(0, 7)}?event=${gig.id}`);
+    await A.ev(`window.__shared.length=0`);
+    const card = `.plev[data-ev="${gig.id}"]`;
+    const gs = await A.until(`const b=document.querySelector('${card} .plactions [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+    check(gs && !shareLineProblems(shareLine(gs), { locale: 'nl', day: GIG, time: '20:30', place: 'De Kroeg', base: BASE, path: `/afspraak/${gig.id}` }).length, `${w}: a confirmed gig shares from its card in the day view in one tap`, gs);
+    const acts = await A.ev(`const c=document.querySelector('${card}');return {acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,crew:!!c.querySelector('.plextra [data-crew-event]')&&!c.querySelector('.plactions [data-crew-event]')}`);
+    check(acts.acts <= 3 && acts.crew, `${w}: the gig card keeps three actions in view; Taken under Meer`, acts);
+  }
+  await A.size(390, 844);
+  await A.go(`/planner/${REH.slice(0, 7)}?event=${reh.id}`);
+  check(plShare && !shareLineProblems(shareLine(plShare), { locale: 'nl', day: REH, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${reh.id}` }).length, 'the day sheet shares the same date line', plShare);
+  // A set, a werklijst and a take: Delen in at most two taps, a line and a link that opens the page.
+  const viaSheet = async (path, label) => {
+    await A.go(path);
+    await A.ev(`window.__shared.length=0`);
+    await A.until(`return document.querySelector('.view.active .objhead .objmore')?.offsetWidth`, 8000);
+    await A.click('.view.active .objhead .objmore');
+    return A.until(`const i=[...document.querySelectorAll('[role=menuitem]')].find(b=>b.offsetWidth&&b.textContent.trim()===${JSON.stringify(label)});if(!i)return null;i.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+  };
+  const setShare = await viaSheet(`/setlijsten/${set.id}`, 'Naar de groepsapp');
+  const setLineTxt = setShare ? shareLine(setShare) : '';
+  check(/Setlijst Winterset/.test(setLineTxt) && /1 liedje/.test(setLineTxt) && new URL((setLineTxt.match(/https?:\/\/\S+/) || [BASE + '/x'])[0]).pathname.endsWith(`/setlijsten/${set.id}`) && !leaks(setLineTxt, LYRIC).length,
+    'the set shares its name, size and a link (⋯, then Naar de groepsapp)', setLineTxt);
+  const setURL = (setLineTxt.match(/https?:\/\/\S+/) || [])[0];
+  if (setURL) await previews('the shared set link', new URL(setURL).pathname);
+  const lars = +sql("SELECT id FROM members WHERE display_name='Lars'");
+  check((await call(A, 'POST', '/api/leerlijsten', { member: lars, predecessor: 0 })).status < 300, 'Anna makes a werklijst for Lars from the gig');
+  await A.go('/band/leden#leerlijst');
+  await A.ev(`window.__shared.length=0`);
+  const listShare = await A.until(`const b=document.querySelector('[data-learn-share="${lars}"]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  const listLineTxt = listShare ? shareLine(listShare) : '';
+  const listURL = (listLineTxt.match(/https?:\/\/\S+/) || [])[0];
+  check(/Werklijst voor Lars/.test(listLineTxt) && /1 liedje/.test(listLineTxt) && listURL && new URL(listURL).pathname.endsWith('/oefenen'), 'the werklijst shares whose list, how many songs and a link', listLineTxt);
+  if (listURL) {
+    await previews('the shared werklijst link', new URL(listURL).pathname + new URL(listURL).search);
+    await plain(L, listURL);
+    check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#prLearnG')?.offsetWidth&&/Kadelicht/.test(document.querySelector('#prLearnG').innerText)`, 10000), 'signed in, Lars opens his werklijst from the link', await L.ev(`return location.pathname+location.search`));
+  }
+  const takeShare = take ? await viaSheet(`/opnames/${take.id}`, 'Delen') : null;
+  const takeLineTxt = takeShare ? shareLine(takeShare) : '';
+  const takeURL = (takeLineTxt.match(/https?:\/\/\S+/) || [])[0];
+  check(/Take Kadelicht/.test(takeLineTxt) && takeURL && new URL(takeURL).pathname.endsWith(`/opnames/${take?.id}`) && !leaks(takeLineTxt, LYRIC).length, 'the take shares its song, day and a link (⋯, then Delen)', takeLineTxt);
+  if (takeURL) {
+    await previews('the shared take link', new URL(takeURL).pathname);
+    await plain(L, takeURL);
+    check(await L.until(`return document.body.dataset.ready==='1'&&document.querySelector('#rCanvas')&&/Kadelicht/.test(document.body.innerText)`, 10000), 'signed in, Lars opens the take from the link', await L.ev(`return location.pathname`));
+  }
+  {
+    // The set on the desk: Meer, then Delen (two taps).
+    await A.size(1440, 900);
+    await A.go(`/setlijsten/${set.id}`);
+    await A.ev(`window.__shared.length=0`);
+    await A.until(`return document.querySelector('#lMain [data-a=options]')?.offsetWidth`, 8000);
+    await A.ev(`const o=document.querySelector('#lMain [data-a=options]');if(o.getAttribute('aria-expanded')!=='true')o.click()`);
+    const wideSet = await A.until(`const b=document.querySelector('#lMain #lOptions [data-a=delen]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+    check(wideSet && shareLine(wideSet) === setLineTxt, '1440: the set shares the same line from Meer → Delen', wideSet);
+    // A browser without a share sheet (desktop Firefox): the line and link go to the clipboard, and a toast says so.
+    await A.ev(`window.__shared.length=0;Object.defineProperty(navigator,'share',{configurable:true,value:undefined})`);
+    await A.click('#lMain #lOptions [data-a=delen]');
+    const copied = await A.until(`const c=window.__shared[0];return c?.copied&&/Gekopieerd\. Plak het in de groepsapp\./.test(document.body.innerText)?c.copied:null`, 6000);
+    check(copied === wideSet?.share?.text, 'without a share sheet the line and link are copied and a toast says so', copied);
+    // The clipboard refused too: the line is shown to copy by hand, and Klaar closes it.
+    await A.ev(`window.__shared.length=0;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new DOMException('denied','NotAllowedError')}})`);
+    await A.click('#lMain #lOptions [data-a=delen]');
+    const manual = await A.until(`const d=[...document.querySelectorAll('dialog[open]')].find(d=>d.querySelector('.selectall'));return d?d.querySelector('.selectall').textContent:null`, 6000);
+    check(manual === wideSet?.share?.text, 'without a clipboard the line is shown to copy by hand', manual);
+    await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Klaar')?.click()`);
+    check(await A.until(`return ![...document.querySelectorAll('dialog[open]')].some(d=>d.querySelector('.selectall'))`, 4000), 'Klaar closes the copy dialog');
+    await A.size(390, 844);
+    await A.go('/'); // a new document: the share sheet and clipboard captures come back
+  }
 
   // ---------- 3. the calendar entry ----------
   const feed = (await call(A, 'POST', '/api/planner/feed')).j;
@@ -198,7 +314,13 @@ try {
     await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events'], digest: false });
   }
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
-  await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' });
+  const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
+  // E11: a date ask shares as a question, Kun je?, with the same day, time, place and link.
+  await A.go(`/afspraak/${askEv?.id}`);
+  await A.ev(`window.__shared.length=0`);
+  const askShare = await A.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  const askLine = askShare ? shareLine(askShare) : '';
+  check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
   const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && !/verplaatst/.test(m.subject), 5000);
   G(ask && mailLinks(ask, BASE).filter(u => !/\/m\/u\/|\/ik\//.test(u)).length >= 2, 'a date ask reaches the member by mail with the ask and two answer links', 'E13', ask?.subject ?? 'no mail');
 

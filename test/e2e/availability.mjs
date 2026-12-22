@@ -276,8 +276,8 @@ try {
   await Kp.click('#inspB .plslot[data-role=drums] [data-a=findsub]');
   check(await Kp.until(`return !!document.querySelector('#inspB [data-inval] form.ivform')`, 8000), 'the slot\'s Invaller zoeken opens the ask form on that event');
   check(await Kp.ev(`return ![...document.querySelectorAll('#inspB .plwho dd')].some(x=>x.textContent.trim()==='niemand')`), 'day panel: no empty "niemand" rows');
-  const more = await Kp.ev(`const c=document.querySelector('#inspB .plpart[data-part=avond] .plev');const x=c.querySelector('.plextra');return {hidden:x.hidden,edit:!!x.querySelector('[data-a=edit]'),acts:c.querySelectorAll('.plactions>*').length}`);
-  check(more.hidden && more.edit && more.acts <= 3, 'event card: Bewerken and the rest under Meer; at most three buttons in view', more);
+  const more = await Kp.ev(`const c=document.querySelector('#inspB .plpart[data-part=avond] .plev');const x=c.querySelector('.plextra');return {hidden:x.hidden,edit:!!x.querySelector('[data-a=edit]'),acts:c.querySelectorAll('.plactions>:not(.plmorebtn)').length,meer:!!c.querySelector('.plactions>.plmorebtn')}`);
+  check(more.hidden && more.edit && more.meer && more.acts <= 3, 'event card: Bewerken and the rest under Meer; at most three actions and Meer in view', more);
   await Kp.click('#inspB .plpart[data-part=avond] .plev [data-a=more]');
   check(await Kp.until(`const x=document.querySelector('#inspB .plpart[data-part=avond] .plev .plextra');return !x.hidden&&x.querySelector('[data-a=edit]').offsetWidth>0`), 'Meer unfolds Bewerken');
   if (SHOTS) {

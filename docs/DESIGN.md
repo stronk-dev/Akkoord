@@ -211,6 +211,8 @@ chord grids still pass the server's notation classifiers.
 - Original songs owned by the band may be shared with real lyrics by explicit choice.
 - Chord progressions, section structure, titles and voicing sheets are fine to share publicly.
 
+**Link previews of app pages (E11).** A member pastes an app link (a date, a set, a werklijst, a take) in a group chat; the chat app's crawler fetches it without a session. Every app page's head carries OpenGraph and Twitter tags naming only the kind of page and one generic image (`/og/akkoord.jpg`), in the crawler's Accept-Language (Dutch fallback): never the band, a title, a day, a place, a member name or lyrics. The line the member shares (UX §4ax) carries the details, typed into their own chat by the OS share sheet or the clipboard, both local.
+
 ### 6.1 Invitations, pairing and collection links
 
 The vocabulary in `internal/invite/words_nl.txt` is public. Each word is picked independently from 2,048 entries with Go's `crypto/rand`. Each number is two independent decimal digits, including leading zeroes. A band slug helps people spot the right band and forms part of the lookup key. It adds no assumed entropy. Slugs are visible in URLs.
