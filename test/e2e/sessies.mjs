@@ -126,6 +126,12 @@ try{
   check(await a.until(`const r=${kade};return r&&r.textContent.includes('2 liedjes gespeeld')&&r.getAttribute('href').endsWith('/afspraak/${played.id}?fase=erna')`),'a row says what was captured ("2 liedjes gespeeld") and opens Erna');
   check(await a.ev(`const r=[...document.querySelectorAll('${rows}')].find(r=>r.textContent.includes('Studio Noord'));return !!r&&r.textContent.includes('Niets vastgelegd')`),'an evening with nothing captured says so');
   check(await a.ev(`return ![...document.querySelectorAll('${rows}')].some(r=>/Fabriek|Haven|Tuin/.test(r.textContent))`),'the future stays in Komend');
+  // Leader 22 Dec (C16): no Open punten filter and no chores per evening; the facts stay.
+  check(await a.ev(`return !document.querySelector('#snForm [name=open]')&&!/Open punten/.test(document.getElementById('snForm').textContent)`),'Geweest has no Open punten filter',
+    await a.ev(`return document.getElementById('snForm').textContent`));
+  check(await a.ev(`const t=[...document.querySelectorAll('${rows}')].map(r=>r.textContent).join('|');
+    return !/beoordelen|ontbreekt|invullen|in bewerking|Open agendapunten|Open saldo/i.test(t)&&[...document.querySelectorAll('${rows} .snFlag')].every(f=>/^(Voorstel|Optie|Geschrapt)$/.test(f.textContent.trim()))`),
+    'no labels of what is left to do per evening, only the date state', await a.ev(`return [...document.querySelectorAll('${rows} .snFlag')].map(f=>f.textContent).join('|')`));
   await agendaFits(a,'#vAgenda','#snResults > :last-child','Geweest');
   await a.size(390,844);await sleep(200);
   check(await a.ev("const v=document.getElementById('vAgenda').getBoundingClientRect(),r=document.getElementById('snResults').getBoundingClientRect();return r.top-v.top<v.height*.45"),'Geweest 390: the search and filters leave most of the screen to the evenings');
