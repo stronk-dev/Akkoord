@@ -8,6 +8,8 @@
 //     the planner's availability words and the faded rows of a quiet event,
 //     the selected Overleg channel, Prikbord kinds, primaries and links that
 //     look like buttons on /over and /uitagenda: the causes the audit found;
+//   - the hatched optie chips (planner legend and cells, the day's state,
+//     Ik → Agenda): every stripe under the words counts (O21 review);
 //   - the logo keeps the brand accent and is not text over a fill.
 // usage: node test/e2e/contrast.mjs <baseURL> <newDemoband> <bin> <db>
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -37,6 +39,10 @@ async function measure(p, label, path, ready) {
 async function run() {
   const p = await page(base);
   const { song, set, rehearsal, gig } = await seedDemo(p, base, invite, bin, db);
+  // Two held dates (optie, hatched) this week: a rehearsal on the blue fill
+  // and a gig on the action red, so the stripes under white words are measured.
+  await p.ev(`const d=n=>{const x=new Date();x.setDate(x.getDate()+n);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+    for(const [n,kind] of [[1,'repetitie'],[3,'optreden']])await fetch('/api/planner/events',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({day:d(n),part:'avond',kind,start:'20:00',place:'De Kelder',state:'optie'})})`);
   const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take && r.song === song)?.id;
   const view = id => `const v=document.getElementById('${id}');return !!v&&v.classList.contains('active')&&v.innerText.trim().length>20`;
   const band = [
