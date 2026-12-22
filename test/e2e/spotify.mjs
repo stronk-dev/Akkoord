@@ -260,8 +260,12 @@ try {
     return f(url,opt)}`);
   await sources(A);
   // The Spotify slot's own search (Zoeken); tapped again until its sheet is up.
-  check(await A.until(`if(document.querySelector('#inspB [data-sheet=spotify] [data-q]'))return true;
-    const b=document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]');if(b&&!b.disabled){b.scrollIntoView({block:'center'});b.click()}return false`, 10000),
+  // A sheet opened before the server's lookup status arrived says the search is
+  // off; back to the card and open it again once the status is known.
+  check(await A.until(`const go=document.querySelector('#inspB [data-sheet=spotify] [data-go]');
+    if(go&&!go.disabled)return true;
+    if(go){document.querySelector('#inspB [data-sheet=spotify] [data-back]')?.click();return false}
+    const b=document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]');if(b&&!b.disabled){b.scrollIntoView({block:'center'});b.click()}return false`, 12000),
     'Bronnen offers a Spotify search for a song without a Spotify link', await A.ev(`return [...document.querySelectorAll('#inspB .bron')].map(b=>b.dataset.slot+':'+b.dataset.state+':'+b.innerText.replace(/\\s+/g,' ').slice(0,80)).join(' | ')`));
   await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-q]').requestSubmit()`);
   check(await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-pick]')&&spAsks.some(q=>q.service==='spotify')`, 8000), 'Bronnen searches Spotify and lists its result', await text(A, '#inspB'));

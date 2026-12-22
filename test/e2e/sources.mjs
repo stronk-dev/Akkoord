@@ -237,7 +237,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h); await sleep(150);
     await A.ev(`document.querySelector('#imChoices .bron[data-slot=spotify]')?.scrollIntoView({block:'center'})`);
-    const attr = await spotifyAttributed(A, '#imChoices .bron[data-slot=spotify]', '${SPOTIFY}');
+    const attr = await spotifyAttributed(A, '#imChoices .bron[data-slot=spotify]', SPOTIFY);
     check(attr === true, `${w}: the preview's Spotify suggestion carries Spotify's logo and Openen in Spotify`, attr);
   }
   if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.ev(`document.getElementById('imChoices').scrollIntoView()`); await A.shot(`${SHOTS}/sources-newsong-${w}.png`) }
