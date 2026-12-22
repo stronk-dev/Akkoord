@@ -31,7 +31,7 @@ func dbBytes(t *testing.T, db *sql.DB) []byte {
 	return out
 }
 
-// The organiser deletes their own request (U39, PERSONAS 2.12): the code
+// The organiser deletes their own request (U39, PERSONAS R13): the code
 // stops working, the evening still ahead is cancelled (the bands' gigs are
 // struck), everything that names or reaches the organiser is erased from
 // the database file, the band that answered sees "verwijderd" and the band

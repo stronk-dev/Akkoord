@@ -54,7 +54,7 @@ var tierRules = []tierRule{
 	{Key: ruleBeheer, Dutch: "Bandbeheer: uitnodigen, goedkeuren, rollen en instellingen van de band, geld, links naar buiten, ruimtes en verbindingen met andere bands",
 		Routes: []string{
 			"GET /api/gear", "POST /api/gear",
-			// The band's setup (PERSONAS §2.3: full musical access, no band
+			// The band's setup (PERSONAS R5: full musical access, no band
 			// management): the roles a day needs to be complete, the Podiumplan and
 			// its public links. An invaller reads them (GET) and fills in their own
 			// roles (PUT /api/planner/roles).

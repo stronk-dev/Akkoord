@@ -924,7 +924,7 @@ only what `sheetGaps` reports missing, inside the scope.
 
 ### 7.4 Tab invoegen (P42, A10)
 
-**Journey.** Sanne plays guitar in the band (a lid, PERSONAS §2.2). The song
+**Journey.** Sanne plays guitar in the band (a lid, PERSONAS R2). The song
 is on *Uitzoeken* (domain 1, step 2). At her desk she has worked out the
 intro riff by ear from the band's reference take; the sheet has `[Intro]`
 with `| E5 | G5 A5 | E5 | D5 C5 |` and no staff, so the rest of the band only
@@ -982,7 +982,7 @@ where})`, which opens the tab editor and inserts on *Klaar*.
 
 ### 7.5 Hand-offs (P42, A11)
 
-**Journey.** Bram (a lid, PERSONAS §2.2) has a song with chords but no words
+**Journey.** Bram (a lid, PERSONAS R2) has a song with chords but no words
 (or the reverse). He used to reach the importer from *Liedacties → Tekst
 importeren* or from Bronnen, preview the whole song and merge it. Now the
 missing piece is filled where the sheet is edited, section by section, with

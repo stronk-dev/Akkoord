@@ -863,7 +863,7 @@ async function fixture() {
   await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
-  // Bo asked to join as lid through Jules's link for several people (persona 2.5; a personal link would
+  // Bo asked to join as lid through Jules's link for several people (persona M2; a personal link would
   // admit him at once, DESIGN §6.1). Such a link needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).

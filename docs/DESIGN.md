@@ -2420,7 +2420,7 @@ No date of birth is asked or kept.
   column stays, unread by any rule, so an old mark still shows in the
   person's export (`memberships.marked_under_16`).
 - Youth bands and music schools are a separate persona to work out later
-  (PERSONAS §2.9).
+  (PERSONAS R16, M3).
 ### Equipment loans
 
 Migration 0086 adds one item per physical object. GET and POST `/api/gear` require an active lid in its own band. A shared room, Prikbord post or accepted space grants no access. The only room data used is a calendar date in a link. The inventory stores no location. A live change invalidates the board for full members only. Today shows actionable requests and custody. These actions require a connection.
@@ -4001,7 +4001,7 @@ UX in docs/UX.md §4k.
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
   lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS
-  §2.9). Hashed tokens with a public ref, made and revoked by a lid
+  R16). Hashed tokens with a public ref, made and revoked by a lid
   (`/api/setlists/{id}/lesbrief`), with an end date (1 to 366 days).
   `/lesbrief/{token}` is server-rendered like the event brief (no script,
   no-store, noindex, no-referrer, the failed-lookup limiter; `media-src

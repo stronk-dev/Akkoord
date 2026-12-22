@@ -426,7 +426,7 @@ def journeys():
     log(Counter(r[0] for r in rows)); log(Counter(r[2] for r in rows if r[0]=='reach').most_common(30))
     # personas
     pr=[]
-    for m in re.finditer(r'^### (2\.\d+) (.*)$',open('docs/PERSONAS.md').read(),re.M): pr.append(['docs/PERSONAS.md',m.group(1),m.group(2)])
+    for m in re.finditer(r'^### ([RM]\d+) (.*)$',open('docs/PERSONAS.md').read(),re.M): pr.append(['docs/PERSONAS.md',m.group(1),m.group(2)])
     for m in re.finditer(r'^\| (P\d+) \| \*\*(.*?)\*\*[^|]*\| ([^|]*) \|',L,re.M): pr.append(['product/L01/JOURNEYS.md',m.group(1),m.group(2)+' ('+m.group(3).strip()+')'])
     for k,v in Counter(r[2] for r in rows if r[0]=='reach').items(): pr.append(['reach-journeys.mjs persona key',k,f'{v} measured journeys'])
     with open(O+'personas.tsv','w') as f:

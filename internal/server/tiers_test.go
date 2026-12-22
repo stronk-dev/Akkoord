@@ -705,7 +705,7 @@ func TestTierConfirmedGigsOnly(t *testing.T) {
 }
 
 // An invaller who joined for one gig does not change the band's setup
-// (PERSONAS §2.3): the required roles, the Podiumplan and its public links
+// (PERSONAS R5): the required roles, the Podiumplan and its public links
 // are a lid's. She still reads the plan and fills in her own roles.
 func TestTierInvallerKeepsOffTheSetup(t *testing.T) {
 	ts, st := setup(t)
