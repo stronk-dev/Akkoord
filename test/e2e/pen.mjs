@@ -636,7 +636,6 @@ try {
   for (const [vw, vh] of [[1440, 900], [390, 844]]) {
     await freshTab();
     await p.size(vw, vh); await sleep(300);
-    await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
     await p.go('/liedjes/' + id);
     await p.until(`return !!${header('Refrein')}`, 6000);
     await p.click('#sStage');
