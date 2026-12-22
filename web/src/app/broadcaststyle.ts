@@ -5,6 +5,19 @@ export const BROADCAST_CSS=`
 .bc button,.bc-stage button,.bc-event button{min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .bc-layout,.bc-stage{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start;min-width:0;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain}
 .bc-layout{flex:1}
+.bc-camblock{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0;display:grid;gap:8px;min-width:0}
+.bc-camblock[hidden]{display:none!important}
+.bc-camblock button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.bc-camblock .bc-who{margin:0;display:grid}.bc-camblock .bc-who small,.bc-cams small{color:var(--muted,var(--mut));font-size:14px}
+.bc-cams{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.bc-cams li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.bc-cams li>div:first-of-type{display:grid;min-width:0;overflow-wrap:anywhere}.bc-cams li .row{grid-column:1/-1}
+.bc-dot{width:10px;height:10px;border-radius:50%;background:var(--line)}.bc-dot.on{background:var(--acc)}
+.bc-camgive{display:grid;gap:12px;padding:16px 20px;min-width:0}
+.bc-ro{list-style:none;margin:0;padding:10px 12px;display:grid;gap:6px;background:var(--card);border-radius:10px}
+.bc-ro li{display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+.bc-camgive input[data-url]{width:100%}
+.bc-hints button{min-height:44px}
 .bc .bc-target{padding:10px 20px 0;flex:none}
 .bc-stage [data-emergency]{margin-inline-start:auto;border-color:#bc3149;color:light-dark(#a11d34,#fba7b6)}
 #archivePublic :is(button,.btn){white-space:normal;overflow-wrap:anywhere;min-height:44px}

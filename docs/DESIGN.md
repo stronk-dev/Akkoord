@@ -3900,6 +3900,38 @@ UX in docs/UX.md §4k.
   it. Nobody needs to maintain it: the times, place and plan are read when
   the page opens, so a moved gig shows the new time; the standing crew seat
   (K80) stays for an engineer who serves several bands.
+  **Camera link** (migration 0203, `live_cameras`; AGENTS.md rule 5, band
+  leader's decision 22 Dec 2026): a lid who may go live at the event (or the
+  organiser of a personal scene evening) hands that night's camera to a
+  named helper without an account, from the event's Live block (*Wie
+  filmt?* → *Camera geven aan…*: a name, the night's Live settings shown
+  read-only, the contact tick, and the rights and notice ticks where the
+  event needs them, set by the maker). At a gig the camera rides on the
+  helper's personal brief: one link, `/optreden/{token}`, the brief's own
+  token; elsewhere the link is the camera alone. The page (no app bundle,
+  only `camera.js`, in the browser's language) shows the day, start, place,
+  address, the contact when ticked and four steps, *Camera proberen* (local
+  preview only) and, inside the event's live window, *Camera aan*. That
+  first tap (a POST) binds the link to the device with an HttpOnly,
+  SameSite=Strict cookie scoped to `/optreden/{token}/camera`; only its hash
+  and a coarse label (*iPhone, Safari*) are kept. The stream is the maker's
+  (`live_streams.streamer`, `camera_id`): plan, probation, rights tick, tray
+  and chat; its key goes once to that device and every stop, revoke or
+  *Andere telefoon toestaan* ends it (a new start gets a new key). Every use
+  re-checks that the maker may still go live there, the event is confirmed
+  with Live on and it is inside the window; a running stream whose link
+  stopped qualifying is stopped by the poller. Any lid sees the night's
+  line (*Camera: Lotte · link gedeeld*, *camera aan*, *Lotte is live*,
+  *gestopt*, *ingetrokken door …*), may stop, withdraw or allow another
+  phone; only the maker sees the viewer count. Lids who watch see *Camera:
+  Lotte* in the player and may send one of five fixed hints (*Geen geluid*,
+  *Beeld staat scheef*, *Dichterbij*, *Ver weg genoeg*, *Goed zo*; at most
+  one per ten seconds per band), which the camera shows for two minutes; the
+  helper reads no chat. When nobody maintains it: an unopened link does
+  nothing and its line goes after the night; a gig that is cancelled or no
+  longer confirmed kills it, a moved gig moves it (it names the event, not a
+  date); the sweep deletes the row with the brief the day after, keeping
+  nothing of the helper; the video stays private in the maker's tray.
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
   lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS

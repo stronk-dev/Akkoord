@@ -21,7 +21,8 @@ playback grants. Only the public grant permits anonymous requests.
 - `POST /streams` starts or prepares a stream. Pass `event` for a confirmed
   date in the jam window. Its band comes exclusively from the event.
   A band member can publish for their own band and the organiser can
-  publish a personal scene evening. An open jam or rehearsal requires
+  publish a personal scene evening. A named helper without an account can
+  publish that event through a camera link (see *Camera link*). An open jam or rehearsal requires
   `notice: true` at start. The audience can narrow the date's settings.
   At home, the default is `hub`. Other options are `followers`, `band`
   with the ID of a band the musician plays in, or `public`.
@@ -176,6 +177,41 @@ person receives the recording update. Failed extraction leaves the video in
 place for a retry. The ordinary recording jobs handle placement, listening
 copies and Partijen. Moving the video later leaves its audio in the original
 band. Deleting a recording never queues an automatic replacement.
+
+## Camera link
+
+A lid who may go live at an event, or the organiser of a scene evening,
+hands one night's camera to a named helper without an account (DESIGN §13,
+*Camera link*). The stream counts as the maker's: the maker's plan,
+probation, rights tick, tray and chat.
+
+- `GET /api/live/events/{id}/cameras` lists the night's links for anyone who
+  may go live there: state (`shared`, `paired`, `live`, `stopped`,
+  `revoked`), the device label, who withdrew or released it, and for the
+  maker only the viewer count. It also returns what a new link would carry.
+- `POST /api/live/events/{id}/cameras` with `person`, `contact`, `rights` and
+  `notice` makes a link (201 with `url`, shown once). Live must be on for
+  the event; a public night needs the maker's rights tick and no
+  probation. At a gig it is the person's personal brief link; a new link
+  for the same name replaces the old one.
+- `DELETE /api/live/events/{id}/cameras/{cam}` withdraws it: a running
+  stream stops at once and the brief goes too.
+  `POST …/cameras/{cam}/device` (*Andere telefoon toestaan*) stops the
+  stream and forgets the device.
+- `POST /api/live/streams/{id}/hint` with one of `geluid`, `scheef`,
+  `dichterbij`, `ver`, `goed`: a lid who may watch sends a fixed hint to
+  the camera, at most one per ten seconds per band.
+
+The helper's routes take no session (a signed-in browser gains nothing)
+and need `X-Akkoord: 1` on POST: `POST /optreden/{token}/camera/pair`
+binds the link to the device (409 for another one);
+`…/camera/start` with `encoder` creates the stream and returns the key
+once; `…/camera/ingest` resolves an edge for that key (`WHIP`, or `RTMP`/
+`SRT` for an encoder); `…/camera/live` takes a prepared encoder live;
+`GET …/camera/status` returns the phase (`before`, `window`, `after`,
+`ingetrokken`, `verlopen`), the device, the stream state, the viewer count
+and recent hints; `…/camera/stop` stops. Starts are paced per link. The
+key is never stored or logged; every stop replaces it.
 
 ## Limits and failure handling
 

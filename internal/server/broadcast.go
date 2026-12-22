@@ -421,7 +421,25 @@ func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
 		v.Replay = "none"
 	}
 	b := store.LiveStream{LiveSettings: v, Streamer: acct, Event: in.Event, Workspace: o.Event.Band, Band: in.Band, Rights: in.Rights, Notice: in.Notice, Trial: in.Trial, Encoder: in.Encoder, ExpectDevice: in.Device && !in.Encoder && !in.Trial && in.Event != 0 && v.Record}
-	if err = o.check(b); err != nil {
+	key, ok := s.openBroadcast(w, r, c, o, &b, in.Preview)
+	if !ok {
+		return
+	}
+	out := map[string]any{"id": b.ID, "state": b.State, "endpoint": c.Endpoint, "record": b.Record, "chat": b.Chat, "audience": b.Audience, "trial": b.Trial}
+	if key != "" {
+		out["key"] = key
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 201, out)
+}
+
+// openBroadcast checks b against o, reserves it and prepares its publisher.
+// It answers the error itself; the caller holds s.fw.broadcast. The key is
+// returned once, for the device that asked (a camera link's included).
+func (s *server) openBroadcast(w http.ResponseWriter, r *http.Request, c store.FWConfig, o broadcastOptions, b *store.LiveStream, preview bool) (string, bool) {
+	ctx := r.Context()
+	var err error
+	if err = o.check(*b); err != nil {
 		switch err {
 		case store.ErrFWLimit:
 			writeErr(w, 507, "frameworks_gb")
@@ -430,24 +448,24 @@ func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
 		default:
 			writeErr(w, 403, "audience, event or plan")
 		}
-		return
+		return "", false
 	}
 	if !s.admitActivity(w, r, "recording") {
-		return
+		return "", false
 	}
 	defer s.admissions.Add(-1)
-	if err = s.st.ReserveBroadcast(ctx, &b); err != nil {
+	if err = s.st.ReserveBroadcast(ctx, b); err != nil {
 		if err == store.ErrAlreadyLive {
 			writeErr(w, 409, "already live")
-			return
+			return "", false
 		}
 		serverErr(w, err)
-		return
+		return "", false
 	}
 	api, k, err := s.broadcastClient(ctx, c)
 	var key string
 	if err == nil {
-		key, err = s.preparePublisher(ctx, c, api, k, &b, in.Preview)
+		key, err = s.preparePublisher(ctx, c, api, k, b, preview)
 	}
 	if err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
@@ -461,18 +479,13 @@ func (s *server) createBroadcast(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == store.ErrStale || err == store.ErrNotFound {
 			writeErr(w, 409, "changed")
-			return
+			return "", false
 		}
 		s.fwProblem(cleanup, c, err)
 		writeErr(w, 503, "Live lukt nu niet.")
-		return
+		return "", false
 	}
-	out := map[string]any{"id": b.ID, "state": b.State, "endpoint": c.Endpoint, "record": b.Record, "chat": b.Chat, "audience": b.Audience, "trial": b.Trial}
-	if key != "" {
-		out["key"] = key
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 201, out)
+	return key, true
 }
 
 func (s *server) broadcastClient(ctx context.Context, c store.FWConfig) (*fw.Client, fwSecret, error) {
@@ -569,7 +582,7 @@ func (s *server) recheckBroadcast(ctx context.Context, c store.FWConfig, b store
 		return store.ErrStale
 	}
 	o, err := s.broadcastOptions(ctx, c, b.Streamer, b.Event)
-	if err != nil || o.check(b) != nil {
+	if err != nil || o.check(b) != nil || b.Camera != 0 && !s.cameraStreamOK(ctx, b) {
 		return store.ErrStale
 	}
 	return nil
@@ -596,6 +609,13 @@ func (s *server) startBroadcast(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
+	s.beginBroadcast(w, r, c, b)
+}
+
+// beginBroadcast takes a prepared encoder stream (preview, signal seen)
+// live. The caller holds s.fw.broadcast and checked who asks.
+func (s *server) beginBroadcast(w http.ResponseWriter, r *http.Request, c store.FWConfig, b store.LiveStream) {
+	ctx := r.Context()
 	if b.Record {
 		api, _, err := s.broadcastClient(ctx, c)
 		// Never save the encoder's pre-start material. A recording starts on
@@ -616,7 +636,7 @@ func (s *server) startBroadcast(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "changed")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": id, "state": "starting", "reconnect": b.Record})
+	writeJSON(w, 200, map[string]any{"id": b.ID, "state": "starting", "reconnect": b.Record})
 }
 
 // The browser already has a secured ingest. Only the publisher can
@@ -796,6 +816,11 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if card, err := s.st.Card(ctx, b.Streamer); err == nil && card.On {
 		v["title"], v["card"] = card.Name, card.ID
+	}
+	// A helper's camera (camera.go): the band's own viewers see whose
+	// camera it is and may send it a hint; nobody outside the band does.
+	if b.Camera != 0 && s.cameraHinter(ctx, c, b, acct) {
+		v["camera"], v["can_hint"] = s.cameraPerson(ctx, b), b.State == "live" || b.State == "interrupted"
 	}
 	if s.canClip(ctx, b, acct) && s.mayWatch(ctx, c, b, acct) {
 		moments, err := s.st.LiveMoments(ctx, id, acct)
@@ -1005,17 +1030,25 @@ func (s *server) resolvePublisher(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
+	s.publisherEdge(w, r, c, b, in.Key, in.Protocol)
+}
+
+// publisherEdge resolves a fresh ingest edge for the stream's key; the key
+// itself is never shown again. The caller holds s.fw.broadcast and checked
+// who asks.
+func (s *server) publisherEdge(w http.ResponseWriter, r *http.Request, c store.FWConfig, b store.LiveStream, given, protocol string) {
+	ctx := r.Context()
 	api, _, err := s.broadcastClient(ctx, c)
 	var key, edge string
 	if err == nil {
 		key, err = api.PublisherKey(ctx, b.Object.Remote)
 	}
 	if err == nil {
-		if key == "" || key != in.Key {
+		if key == "" || key != given {
 			writeErr(w, 404, "not found")
 			return
 		}
-		edge, err = api.Ingest(ctx, key, in.Protocol)
+		edge, err = api.Ingest(ctx, key, protocol)
 	}
 	if err != nil {
 		writeErr(w, 503, "Live lukt nu niet.")

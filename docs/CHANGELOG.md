@@ -6,6 +6,18 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Camera link (E78, DESIGN §13, docs/LIVE.md): migration 0203
+  (`live_cameras`, `live_streams.camera_id`; number provisional until the
+  batch integrates). A lid hands one night's camera to a named helper
+  without an account: `GET|POST /api/live/events/{id}/cameras`,
+  `DELETE /api/live/events/{id}/cameras/{cam}`,
+  `POST /api/live/events/{id}/cameras/{cam}/device` and
+  `POST /api/live/streams/{id}/hint`; the helper's sessionless routes
+  `POST /optreden/{token}/camera/{pair,start,ingest,live,stop}` and
+  `GET /optreden/{token}/camera/status`, with the page on `/optreden/{token}`
+  and its own bundle `camera.js`. The stream is the maker's; its key is
+  shown once on the paired device and replaced at every stop. Camera links
+  are swept with the brief links the day after the event.
 - One gig link for crew and the room (E15, DESIGN §13): `/optreden/{token}`
   also serves a crew task's invite link and stage plot links;
   `GET /podiumplan/{token}` now answers 308 to `/optreden/{token}`, and new

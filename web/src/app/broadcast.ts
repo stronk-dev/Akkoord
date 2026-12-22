@@ -9,6 +9,7 @@ import {txt,base,path,sheet,audience,type Status} from './broadcastcontrols.ts';
 import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
+import {mountCameras} from './broadcastcamera.ts';
 
 type Target={id:number;kind:string;day:string;part:string;place:string;band?:string;slug?:string;setlist?:number};
 type Destination={events:Target[];choose:(id:number)=>void};
@@ -28,13 +29,22 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   if(e.state!=='bevestigd')return;
   const [all,opt]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined]);
   if(!el.isConnected)return;
+  // The night's camera lines (camera link) sit under the block, for whoever may go live.
+  const cams=()=>{
+    if(!host||!opt?.ok||!opt.j.budget.live)return;
+    let slot=el.nextElementSibling as HTMLElement|null;
+    if(!slot?.classList.contains('bc-camblock')){slot=Object.assign(document.createElement('div'),{className:'bc-camblock',hidden:true});el.after(slot)}
+    void mountCameras(slot,e);
+  };
   const active=all.ok&&all.j.find(s=>s.event===e.id);
   if(active){
     el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>`;
     el.hidden=false;
+    cams();
     return;
   }
   if(!opt?.ok||!opt.j.budget.live)return;
+  cams();
   const o=opt.j,enabled=o.settings.enabled;
   el.hidden=false;
   el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}

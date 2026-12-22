@@ -2054,3 +2054,22 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# ---- the camera link for a helper without an account (E78) --------------------
+internal/server/camera.go           cameralink
+internal/server/camerapage.go       cameralink
+internal/server/camera_test.go      NONE
+internal/store/camera.go            cameralink
+internal/db/migrations/0203_live_cameras.sql cameralink live
+web/src/camera.ts                   cameralink
+web/src/app/broadcastcamera.ts      cameralink live livechat
+web/src/app/broadcast*.ts           cameralink
+web/src/app/broadcastviewer.ts      cameralink
+internal/server/broadcast*.go       cameralink
+internal/store/broadcast*.go        cameralink
+internal/server/brief.go            cameralink
+internal/server/crewlink.go         cameralink
+internal/server/tiers.go            cameralink
+test/e2e/cameralink.mjs             SELF
+test/e2e/camerabuiten.mjs           cameralink
+test/e2e/live-rtc.mjs               cameralink
