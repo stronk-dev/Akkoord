@@ -1044,6 +1044,11 @@ web/src/app/practice.ts         presence
 # Cross-feature handoffs
 test/e2e/tour.mjs SELF
 web/src/app/tour.ts             tour reach
+test/e2e/rondleidingvoorbeeld.mjs SELF
+web/src/app/tourmock.ts         rondleidingvoorbeeld
+web/src/app/tourmockdata.ts     rondleidingvoorbeeld
+web/src/app/tourmocksongs.ts    rondleidingvoorbeeld
+testdata/tour/**                NONE
 web/src/app/today.ts            tour
 web/src/app/tiles.ts            tour
 web/src/app/ik.ts               tour

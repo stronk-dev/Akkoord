@@ -39,6 +39,7 @@ import { initVideos } from './videos.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initTour } from './tour.ts';
+import { initTourMock } from './tourmock.ts';
 import { initIk, showIk, whoItems, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
@@ -484,6 +485,7 @@ function start() {
   initBand();
   initIk();
   initTour(route);
+  initTourMock(route);
   initNotify(); // browser notifications on this device
   initPrefs();
   initTiers();
