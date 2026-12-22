@@ -17,7 +17,7 @@ What bands see in the app is not listed here.
 - Terugkijken klaar: when a band stream's archived video is ready, the
   people who may watch it back get one notice (bell, and push or e-mail
   under `events`) with a fixed line and `/live/{id}`; the bell rechecks
-  access. No migration (the stream's notice row turns into it).
+  access. No migration (it replaces the stream's live notice row).
 
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,

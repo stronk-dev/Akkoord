@@ -95,20 +95,27 @@ func (s *Store) ReplayCandidates(ctx context.Context, ws, streamer int64) []int6
 }
 
 // TellReplay: "Terugkijken klaar" in the bell of each account, at most once
-// per stream and person (the stream's live notice row turns into it). The
-// row holds no title; the bell and every delivery recheck access
+// per stream and person. It replaces the stream's live notice row with a new
+// one, so push and mail (which go by notice id) see a new notice. The row
+// holds no title; the bell and every delivery recheck access
 // (ReplayVisible). It returns who was newly told.
 func (s *Store) TellReplay(ctx context.Context, b LiveStream, accounts []int64) []int64 {
 	var told []int64
 	for _, acct := range accounts {
-		var a int64
-		err := s.DB.QueryRowContext(ctx, `INSERT INTO scene_notices(account_id,kind,band_name,what,count,created_at,stream_id,workspace_id)
- VALUES(?1,'live','','replay',1,?2,?3,?4)
- ON CONFLICT(stream_id,account_id) WHERE stream_id IS NOT NULL DO UPDATE SET kind='live',what='replay',band_name='',count=1,
-   owner_account=NULL,release_id=NULL,workspace_id=excluded.workspace_id,created_at=excluded.created_at,read_at=NULL
- WHERE scene_notices.what<>'replay' RETURNING account_id`, acct, nowMS(), b.ID, b.Workspace).Scan(&a)
+		err := s.tx(ctx, func(tx *sql.Tx) error {
+			var done bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM scene_notices WHERE stream_id=? AND account_id=? AND what='replay')`, b.ID, acct).Scan(&done); err != nil || done {
+				return ErrStale
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM scene_notices WHERE stream_id=? AND account_id=?`, b.ID, acct); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id,kind,band_name,what,count,created_at,stream_id,workspace_id)
+ VALUES(?,'live','','replay',1,?,?,?)`, acct, nowMS(), b.ID, b.Workspace)
+			return err
+		})
 		if err == nil {
-			told = append(told, a)
+			told = append(told, acct)
 		}
 	}
 	s.liveNoticeChanged(told, true)

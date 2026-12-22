@@ -1,7 +1,9 @@
 package server
 
 import (
+	"net/url"
 	"testing"
+	"time"
 )
 
 // Watching a band stream back (P0-34): the stream's own audience inside the
@@ -121,8 +123,19 @@ func TestArchiveMembersReplay(t *testing.T) {
 // The streamer, outsiders and aanhang of a band-only stream hear nothing; the
 // bell rechecks access, so withdrawing it or leaving the band hides it.
 func TestArchiveReplayNotice(t *testing.T) {
-	f, a := archiveFixture(t, false)
+	fp := newFakePush(t)
+	f, a := archiveFixture(t, false, func(s *server) {
+		s.pushNow = func() time.Time { return time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC) }
+	}, withPush(func(u *url.URL) bool { return u.Scheme == "http" && u.Hostname() == "127.0.0.1" }, time.Millisecond, time.Millisecond))
 	ctx := t.Context()
+	// Lars's device already got "De Poolster is nu live" for this stream.
+	want(t, fp.subscribe(f.member, "/lid", "events"), 200)
+	var seen int64
+	f.st.DB.QueryRow("SELECT coalesce(max(id),0) FROM scene_notices WHERE account_id=?", account(f.member)).Scan(&seen)
+	if seen == 0 {
+		t.Fatal("the live notice is missing")
+	}
+	f.st.SetPushMarks(ctx, account(f.member), 0, seen)
 	path := "/live/" + itoa(a.Stream)
 	sub := joined(t, f.ts, f.st, f.ws, "Ilse")
 	f.exec("UPDATE members SET tier='invaller' WHERE account_id=?", account(sub))
@@ -163,6 +176,10 @@ func TestArchiveReplayNotice(t *testing.T) {
 			ns[0].Alert.Body != "De Poolster: de livestream is terug te kijken" || ns[0].Alert.Path != path {
 			t.Fatalf("replay notice %+v", ns)
 		}
+	}
+	// A new notice, so the device gets it too (push and mail go by notice id).
+	if alerts := fp.waitFor(t, "/lid", 1); alerts[0].Path != path || alerts[0].Body != "De Poolster: de livestream is terug te kijken" {
+		t.Fatalf("bad replay push %+v", alerts)
 	}
 	for _, c := range []*client{f.host, f.visitor, aanhang} {
 		if len(replayBell(c)) != 0 {

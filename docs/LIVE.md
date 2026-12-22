@@ -329,9 +329,9 @@ into the same player and tries to start it.
 queue's placing pass), each person who may watch it back gets one notice:
 the bell row, and a push or e-mail under the `events` setting (on by
 default), with the fixed line "{band}: de livestream is terug te kijken"
-in their language and `/live/{id}`; never a title, note or chat. The
-stream's live notice row turns into it, so it comes once per stream and
-person; the streamer gets none. Withdrawn before it was ready, nobody is
+in their language and `/live/{id}`; never a title, note or chat. It
+replaces the stream's live notice in that person's bell (a new notice, so
+push and mail send it), once per stream and person; the streamer gets none. Withdrawn before it was ready, nobody is
 told until *Weer aanzetten*, which tells them then. The bell, its count and
 every delivery recheck `mayReplayArchive` and the video's state, so
 withdrawing, deleting, moving it or leaving the band hides it.
