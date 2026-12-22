@@ -18,6 +18,24 @@
     ]
   },
   {
+    "id": "2026-12-22-spotify-apparaat",
+    "date": "2026-12-22",
+    "title": "Kies waar Spotify speelt",
+    "items": [
+      "Speel je hele nummers via je eigen Spotify, tik dan in de speler op ‘Apparaat kiezen’. Je ziet je open Spotify-apps, zoals de speaker in de oefenruimte, en het nummer speelt daar verder.",
+      "Speelt Spotify nog nergens, dan opent de lijst vanzelf. De namen van je apparaten worden niet bewaard."
+    ]
+  },
+  {
+    "id": "2026-12-22-derde-plek",
+    "date": "2026-12-22",
+    "title": "De derde plek in de balk past bij jou",
+    "items": [
+      "Op je telefoon staat op de derde plek in de balk onderin nu Oefenen. Open je de Scene op de meeste dagen, dan komt die daar vanzelf te staan en zegt de app dat één keer.",
+      "Liever zelf kiezen? Dat kan in Ik → Instellingen."
+    ]
+  },
+  {
     "id": "2026-12-22-persoonlijk",
     "date": "2026-12-22",
     "title": "Een persoonlijke uitnodiging: meteen binnen",
