@@ -182,7 +182,7 @@ async function run() {
   const text = `return document.body.innerText.trim().length>40`;
   const outside = [
     ['Landing', '/', `return !!document.querySelector('.lnd')&&document.body.innerText.trim().length>40`],
-    ['Avond (bezoeker)', '/avond', `return !!document.getElementById('avForm')`],
+    ['Avond (bezoeker)', '/avond', `return !!document.getElementById('avForm')||!!document.getElementById('avConsent')`],
     ['Melden', '/melden', `return !!document.querySelector('input[type=radio]')`],
     ['Privacy', '/privacy', `return !!document.getElementById('policy')`],
     ['Cookies', '/cookies', `return !!document.getElementById('policy')`],

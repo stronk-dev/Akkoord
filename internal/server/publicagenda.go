@@ -573,7 +573,7 @@ main.wrap{display:grid;gap:22px;padding-top:22px;padding-bottom:40px}
 footer.wrap{display:flex;gap:12px;align-items:center;color:var(--mut);font-size:14px;padding-bottom:36px}
 footer img{width:40px;height:40px;flex:none}
 footer a{font-weight:600}
-footer .door{display:inline-flex;flex-wrap:wrap;gap:4px 14px}
+footer .door{display:inline-flex;flex-wrap:wrap;gap:4px 14px}footer .door a{display:inline-flex;align-items:center;min-height:44px}
 footer .house{font-weight:700;color:var(--ink)}
 @media(max-width:600px){
 .wrap{padding:0 14px}
@@ -593,7 +593,7 @@ footer .house{font-weight:700;color:var(--ink)}
 .top .login,.chips a,.btn,.acts .ics{display:inline-flex;align-items:center;min-height:44px;padding-block:0}
 .ev h3 a{display:inline-block;padding-block:12px;margin-block:-12px}
 }
-</style></head>
+`+langCSS+`</style></head>
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">{{t "pub.musicianLogin"}}</a>
