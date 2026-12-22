@@ -249,6 +249,7 @@ type pubReleaseView struct {
 	Credits                                                                                                   []store.ReleaseCredit
 	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Feed, Melden string
 	Updated, Indexable                                                                                        bool
+	Door                                                                                                      publicDoor // the public overviews (publichouse.go)
 }
 
 func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) (pubReleaseView, error) {
@@ -331,6 +332,7 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	s.releasePlayer(w, r, c, &v, p.Public.Ask)
+	v.Door = s.publicDoor(r, "")
 	if err := pubReleaseTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -553,9 +555,9 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 {{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">Vraag de band</a>{{end}}
 {{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
 </div></article>
-<footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+<footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a>{{template "door" .Door}}<a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </main><script>{{.Script}}</script></body></html>
-`))
+` + doorTmpl))
 
 var pubEmbedTmpl = template.Must(template.New("e").Parse(`<!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8">
