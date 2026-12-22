@@ -857,8 +857,7 @@ async function fixture() {
   await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
-  // Bo asked to join as lid through Jules's link for several people (persona 2.5; a personal link would
-  // admit him at once, DESIGN §6.1). Such a link needs approval: the join
+  // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
   let bandInvite = '';
@@ -878,10 +877,6 @@ async function fixture() {
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
   }
   await park('Bo');
-  // A personal invite from Jules for Vera's friend Lotte (DESIGN §6.1, E16): single use, in at once.
-  // The journey stops at Meedoen, so the link stays unused for both widths.
-  let personalInvite = '';
-  try { personalInvite = (await must(people.Jules, 'POST', '/api/invites', { tier: 'invaller', for: 'Lotte' })).path } catch (e) { console.log('note: no personal invite', e.message) }
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
   let musician = '';
@@ -986,11 +981,6 @@ async function fixture() {
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
-  // The topic is new since the lid's last visit, as the store marks a new
-  // topic. Without this, takes shared by personas running alongside could
-  // come after it, so under load it fell below the three newest lines.
-  const missedTopic = async () => sql(`UPDATE workspaces SET catchup_seq=catchup_seq+1 WHERE id=(SELECT workspace_id FROM conversations WHERE id=${songTopic.id});
-    UPDATE conversations SET catchup_seq=(SELECT w.catchup_seq FROM workspaces w WHERE w.id=conversations.workspace_id) WHERE id=${songTopic.id}`);
   // This set repeats a song. Only the second entry has the short arrangement.
   let pinnedSet;
   if (!ONLY.length || ONLY.includes('lid-j10-pin')) {
@@ -1031,7 +1021,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone, personalInvite };
+  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------

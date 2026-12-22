@@ -161,7 +161,7 @@ export async function forgetDevice() {
 
 // ---------- local notifications while a page is open ----------
 const shown = new Set<string>();
-let primed = false, checking = false, again = false, resume = 0;
+let primed = false, checking = false, resume = 0;
 
 /** The page you are looking at: no notification for it. */
 function lookingAt(path: string) {
@@ -194,9 +194,7 @@ async function show(a: Alert) {
 }
 
 async function check() {
-  if (!active()) return;
-  // A notice that arrives while the list is on its way is checked right after (two new dates in a row).
-  if (checking) { again = true; return }
+  if (!active() || checking) return;
   checking = true;
   try {
     const r = await api<Array<{ id: number; read: boolean; alert?: Alert; quiet_ms?: number }>>('GET', '/api/notices', undefined, true);
@@ -207,18 +205,13 @@ async function check() {
     if (wait && primed) resume = window.setTimeout(check, wait + 100);
     for (const n of r.j) {
       const a = n.alert;
-      // Once per notice: a run of new dates (askbundle.go) shares one tag, so each new date replaces the notification as the run grows.
-      const key = 'n' + n.id;
-      if (!a || shown.has(key) || (primed && wait)) continue;
-      shown.add(key);
+      if (!a || shown.has(a.tag) || (primed && wait)) continue;
+      shown.add(a.tag);
       if (!primed || n.read || !kinds.includes(a.kind) || lookingAt(a.path)) continue;
       show(a);
     }
     primed = true;
-  } finally {
-    checking = false;
-    if (again) { again = false; void check() }
-  }
+  } finally { checking = false }
 }
 
 export function initNotify() {

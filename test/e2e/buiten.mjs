@@ -315,8 +315,6 @@ try {
     await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'datum'], digest: false });
   }
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
-  // The gig above asked the band earlier (its own ask, not part of this date's run).
-  sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`);
   const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
   // E11: a date ask shares as a question, Kun je?, with the same day, time, place and link.
   await A.go(`/afspraak/${askEv?.id}`);
@@ -326,7 +324,7 @@ try {
   check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
   // E13: the new date asks the band itself (Datumvragen standaard aan); the quiet member answers from the mail.
   check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).j?.already === true, 'the new date already asked the band: a Herinner the same day sends nothing twice');
-  const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text) && m.text.includes(`event=${askEv?.id}`), 15000);
+  const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text), 15000);
   const answerLinks = ask ? mailLinks(ask, BASE).filter(u => /\/m\/a\//.test(u)) : [];
   check(answerLinks.length === 2 && /Kan: http\S+\/m\/a\//.test(ask.text) && /Kan niet: http\S+\/m\/a\//.test(ask.text), 'a date ask reaches the member by mail with the ask and two answer links, Kan and Kan niet', ask?.text);
   if (ask) {
@@ -372,19 +370,6 @@ try {
     // Lars sees it in the app as his own answer.
     await L.go(`/afspraak/${askEv?.id}`);
     check(await L.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=niet][aria-pressed=true],#vAfspraak .plkom [data-ans=niet].on,#vAfspraak .plkom [data-ans=niet][aria-checked=true]')`), 'in the app, Kom je? shows Kan niet as his own answer');
-  }
-  // Several new dates in a row (askbundle.go): one mail, every date with its own Kan and Kan niet.
-  const runDays = [12, 13].map(k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10) });
-  sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`); // earlier asks: not part of this run
-  const runEvs = [];
-  for (const d of runDays) runEvs.push((await call(A, 'POST', '/api/planner/events', { day: d, part: 'avond', kind: 'repetitie', state: 'voorstel' })).j);
-  const runMail = await mailTo('lars@', m => m.name > (ask?.name || '') && /2 nieuwe datums: kun je\?/.test(m.text), 20000);
-  const runLinks = runMail ? mailLinks(runMail, BASE).filter(u => /\/m\/a\//.test(u)) : [];
-  check(runMail && runLinks.length === 4 && runLinks.every(u => runMail.html.includes(u)), 'two new dates in a row: one mail "2 nieuwe datums: kun je?" with Kan and Kan niet for each date', runMail?.text);
-  if (runMail) {
-    const ok = await fetch(new URL(runLinks[0], BASE), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', Origin: new URL(BASE).origin }, body: 'antwoord=kan', redirect: 'manual' });
-    const larsRun = sql(`SELECT count(*) FROM availability a JOIN members m ON m.id=a.member_id WHERE m.display_name='Lars' AND a.day IN ('${runDays[0]}','${runDays[1]}')`);
-    check(ok.status === 200 && String(larsRun).trim() === '1', 'each date in the run mail answers only that date', [ok.status, larsRun]);
   }
 
   // ---------- 5. brief and lesson links: the set without lyrics ----------

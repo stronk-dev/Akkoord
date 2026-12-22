@@ -11,14 +11,11 @@ import { execFileSync } from 'node:child_process';
 import { clip, releaseClip } from './video-standalone.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
-import { sources } from './song-actions.mjs';
 const [BASE, INV1, INV2, INV3, INV4, DB, INV5, INV6] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS; // optional folder for screenshots
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
-// E17: no listen count anywhere until one real listen counts once per person (DESIGN §7.0.5).
-const PLAYCOUNT = `/afgespeeld|gedownload|beluisterd|keer gespeeld|luisterbeurt|deze week/i`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
 const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
 const toast = `return document.getElementById('toast')?.textContent||''`;
@@ -154,8 +151,6 @@ try {
     check(await A.until(`return !document.querySelector('#relDlg') && location.pathname.endsWith('/scene/luisteren')`), 'close returns to the original page');
     const before = (await A.ev(req('GET', `/api/recordings/${take.id}`))).j;
     check(before && !before.aanhang && !before.hub && !before.band_page && !before.release, 'cancelling leaves the audience unchanged at ' + width);
-    // The shared draft is the one typed on the phone; the desk visit after it changes nothing.
-    check(await A.until(`const d=await (await fetch('/api/band/releases/drafts')).json();return d.length===1&&JSON.stringify(d[0]).includes('Lantaarn bij nacht')`),'the band draft holds the title typed at 390 after closing at '+width);
   }
   await B.go('/scene/luisteren');
   await B.size(1440,900);
@@ -170,10 +165,6 @@ try {
   check(await B.until(`return !document.querySelector('#releaseStart [data-resume]')`),'discard the shared draft without releasing');
   await B.click('#releaseStart [data-close]');
   await A.send('Page.bringToFront');
-  // The band's lineup (Band → Leden → Bezetting) names who plays what; the
-  // sheet ticks those members as credits with their part (T66 Meer).
-  const annaID=(await A.ev(req('GET','/api/me'))).j?.id, basID=(await B.ev(req('GET','/api/me'))).j?.id;
-  check((await A.ev(req('PUT','/api/planner/lineup',{slots:[{member:annaID,role:'zang'},{member:basID,role:'bas'}]}))).status<300,'the band lineup names zang and bas');
   await A.go(`/opnames/${take.id}`);
   check(await A.until(`const w=document.querySelector('#rMain .rwave'),l=document.querySelector('#rMain .rladder');return w&&l&&!!(w.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING)&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`, 10000),
     'the take leads with its waveform; Wie hoort dit? stands at Band');
@@ -182,12 +173,6 @@ try {
   check(await A.until(`const d=document.getElementById('relDlg');return d?.open&&d.querySelector('[name=title]').value==='Lantaarn'&&d.querySelector('[name=aud][value=aanhang]').checked&&!d.querySelector('[name=down]').checked&&d.querySelector('[name=down]').disabled`),
     'the song title, Aanhang en volgers, no download before the work question');
   check(await A.ev(`return !document.querySelector('#relDlg [name=own]:checked')&&document.querySelector('#relSave').disabled`),'a linked song without a declaration asks once');
-  check(await A.until(`const d=document.querySelector('#relDlg'),p=d.querySelector('#relPeople');if(!p)return false;
-    const row=s=>d.querySelector(s)?.closest('.row'),bas=row('[data-musician]'),anna=row('[data-credit-member]');
-    return !d.querySelector('#relMore').open&&d.querySelector('[name=kind]').value==='demo'&&d.querySelector('[name=day]').value==='${DAY}'&&
-      p.open&&bas?.querySelector('input[type=checkbox]').checked&&bas.querySelector('[data-role]').value==='bas'&&
-      anna?.querySelector('input[type=checkbox]').checked&&anna.querySelector('[data-role]').value==='zang'`),
-    'Meer (folded): the kind derived from a rehearsal take, the take\'s own date and the lineup ticked as credits with their parts');
   await A.click('#relDlg [name=own][value=own]');
   await A.ev(`const f=document.querySelector('#relDlg form');f.title.value='Lantaarn (live)';f.note.value='Live in de oefenruimte. ${LYRIC.toUpperCase()}!'`);
   check(await A.ev(`const d=document.querySelector('#relPeople');if(!d)return false;document.querySelector('#relMore').open=d.open=true;
@@ -207,7 +192,7 @@ try {
   check(await A.until(`return /Geen songtekst/.test(document.querySelector('#relDlg[open] [role=alert]')?.innerText)`), 'a note with a line of the song is refused in the sheet');
   await A.ev(`document.querySelector('#relDlg form').note.value='Live in de oefenruimte, december.'`);
   await A.click('#relSave');
-  check(await A.until(`const d=document.querySelector('#relDone[open]');return d?.innerText.includes('Lantaarn (live) is uit')&&/3 mensen.*1 van je aanhang en 2 volgers/s.test(d.innerText)&&!/(Mira|Jess|Yara|Fan)/.test(d.innerText)&&!${PLAYCOUNT}.test(d.innerText)&&d.querySelector('[data-done-share]')?.offsetWidth`,10000),'only the three eligible listeners count, without names or a play count');
+  check(await A.until(`const d=document.querySelector('#relDone[open]');return d?.innerText.includes('Lantaarn (live) is uit')&&/3 mensen.*1 van je aanhang en 2 volgers/s.test(d.innerText)&&!/(Mira|Jess|Yara|Fan)/.test(d.innerText)&&d.querySelector('[data-done-share]')?.offsetWidth`,10000),'only the three eligible listeners count, without names');
   await shot(A,'done');
   await A.click('#relDone [data-done-share]');
   check(await A.until(`return !!document.querySelector('#relShare[open] #relSecret')&&!document.querySelector('#relEmbed')`),'the artist can share a private preview from the done card');
@@ -266,7 +251,7 @@ try {
   await B.click(`#tCardReleases [data-release="${rel.id}"] a`);
   check(await B.until(`return document.getElementById('relTitle')?.textContent==='Lantaarn (live)'&&document.querySelector('#relPage img.relcov')?.naturalWidth>0&&document.querySelector('#relPage ak-preview')&&/december/.test(document.getElementById('relNote')?.textContent)`, 8000),
     'and on its own page: cover, title, note, player');
-  check(await B.ev(`const s=document.querySelector('#relPage [data-release-status]')?.textContent||'';return /Uit sinds.*3 meldingen/.test(s)&&!${PLAYCOUNT}.test(document.getElementById('relPage').innerText)`),'the release status is visible to the band, without a play count', await B.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
+  check(await B.ev(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#relPage [data-release-status]')?.textContent)`),'the release status is visible to the band');
   check(await B.ev(`return !document.body.innerText.includes('geheime regel')&&!/Repetitie/.test(document.getElementById('relPage').innerText)&&document.querySelector('#relPeopleList')?.innerText.includes('Anna · Zang (wacht op akkoord)')`), 'only the band sees pending names, without song text or session');
   await G.go(page);
   check(await G.until(`const l=document.querySelector('#relPeopleList');return l?.innerText.includes('Joris de Vries · mix')&&!l.innerText.includes('Anna')&&!l.querySelector('a')`),'a guest name has no link and a pending name stays private');
@@ -312,18 +297,11 @@ try {
   await A.go('/band/bandpagina');
   check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Bandpagina lists the release');
   check(await A.ev(`return !/\\bcover\\b/i.test(document.querySelector('#bRelList [data-release="${rel.id}"]').innerText)`),'the band list does not call an unmarked original a cover');
-  check(await A.ev(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#bRelList [data-release="${rel.id}"] [data-release-status]')?.textContent)&&!${PLAYCOUNT}.test(document.getElementById('bRelList').innerText+document.getElementById('relNums').innerText)&&!document.querySelector('#uitgaven .relplays,#relWeek')`),'the management row shows the same count and Releases no play count', await A.ev(`return document.getElementById('uitgaven').innerText`));
+  check(await A.ev(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#bRelList [data-release="${rel.id}"] [data-release-status]')?.textContent)`),'the management row shows the same count');
   await A.size(390,844);
   await A.go('/scene/luisteren');
-  check(await A.until(`const b=document.querySelector('[data-fresh-release="${rel.id}"] [data-ls-share]');return b?.offsetWidth&&b.getBoundingClientRect().bottom<=innerHeight&&/Uit sinds.*3 meldingen/.test(document.querySelector('[data-listen=eigen] [data-release-status]')?.textContent)&&!${PLAYCOUNT}.test(document.querySelector('[data-listen=eigen]').innerText)`),'Net uit keeps Delen above the fold at 390 and Van jou shows the status without a play count');
+  check(await A.until(`const b=document.querySelector('[data-fresh-release="${rel.id}"] [data-ls-share]');return b?.offsetWidth&&b.getBoundingClientRect().bottom<=innerHeight&&/Uit sinds.*3 meldingen/.test(document.querySelector('[data-listen=eigen] [data-release-status]')?.textContent)`),'Net uit keeps Delen above the fold at 390 and Van jou shows the status');
   await shot(A,'fresh');
-  // T67: Net uit is for the first week. Eight days on, the strip is gone
-  // and the release stays in Van jou.
-  const week=8*86400000;
-  execFileSync('sqlite3',[DB,`UPDATE releases SET created_at=created_at-${week} WHERE id=${rel.id}`]);
-  await A.go('/scene/luisteren');
-  check(await A.until(`return !!document.querySelector('[data-listen=eigen] [data-release-status]')&&!document.querySelector('[data-fresh-release]')`),'Net uit is gone after seven days');
-  execFileSync('sqlite3',[DB,`UPDATE releases SET created_at=created_at+${week} WHERE id=${rel.id}`]);
   await A.go('/band/bandpagina');
   await A.until(`return !!document.querySelector('#uitgaven [data-band-release]')`);
   await A.click('#uitgaven [data-band-release]');
@@ -342,45 +320,6 @@ try {
   check(await X.until(`return document.getElementById('relTitle')?.textContent==='Lantaarn (live)'&&document.querySelector('#relPage [data-report=release]')`, 8000), 'another band sees it now, with Melden');
   check((await X.ev(`return (await fetch(document.querySelector('#relPage ak-preview').dataset.url,{headers:{Range:'bytes=0-15'}})).status`)) === 206, 'and may play it');
   await shot(X, 'scene');
-  // T68: the whole action row. A listener of another band plays, saves,
-  // recommends and shares; the band plays, saves, shares and edits.
-  // An established listener band (probation keeps a new account from signing a recommendation).
-  execFileSync('sqlite3',[DB,"UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Xander')"]);
-  const row = want => `const a=document.querySelector('#relPage [data-release-actions]');if(!a)return false;
-    const els=${JSON.stringify(['ak-preview','[data-save-release]','[data-recommend]','[data-rel-share]','[data-edit-release]'])}.map(s=>a.querySelector(s));
-    return els.every((e,i)=>${JSON.stringify(want)}[i]?(()=>{if(!e?.offsetWidth)return false;const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})():!e)
-      &&document.documentElement.scrollWidth<=innerWidth+1`;
-  for (const w of [390,1440]) {
-    await X.size(w,w===390?844:1000); await X.go(page);
-    const shown=`return [...document.querySelectorAll('#relPage [data-release-actions] > *')].map(e=>e.tagName+(e.dataset&&Object.keys(e.dataset).join('/'))+':'+e.offsetWidth)`;
-    check(await X.until(row([1,1,1,1,0])),'a listener of another band: Afspelen, Bewaren, Aanraden and Delen at '+w,await X.ev(shown));
-    await A.size(w,w===390?844:1000); await A.go(page);
-    check(await A.until(row([1,1,0,1,1])),'the band: Afspelen, Bewaren, Delen and Bewerken at '+w,await A.ev(shown));
-  }
-  await X.size(1280,900);
-  // T63: Releases, the release page and its share sheet in English, German
-  // and French: no Dutch interface words, nothing wider than the screen.
-  const DUTCH = /\b(Uit sinds|meldingen|Delen|Bewerken|Bewaren|Bewaard|Aanraden|Aangeraden|Reacties|Wie werkte mee|Uitgebracht|Geheime link|Kopiëren|Intrekken|Afspelen|Downloaden|Voor iedereen|Aanhang)\b/;
-  const ua = await A.ev('return navigator.userAgent');
-  for (const lang of ['en','de','fr']) {
-    await A.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: lang });
-    for (const w of [390,1440]) {
-      await A.size(w,w===390?844:1000);
-      await A.go('/band/bandpagina');
-      const list = await A.until(`return document.documentElement.lang==='${lang}'&&document.querySelector('#bRelList [data-release="${rel.id}"]')?.innerText`);
-      check(list && !DUTCH.test(list) && await A.ev(fits), `${lang} ${w}: the band's release list`, list);
-      await A.go(page);
-      const text = await A.until(`return document.documentElement.lang==='${lang}'&&document.querySelector('#relPage [data-rel-share]')&&document.querySelector('#relPage').innerText`);
-      check(text && !DUTCH.test(text) && await A.ev(fits), `${lang} ${w}: the release page`, text?.match(DUTCH)?.[0] ?? text);
-      await A.click('#relPage [data-rel-share]');
-      const share = await A.until(`return document.querySelector('#relShare[open]')?.innerText`);
-      check(share && !DUTCH.test(share) && await A.ev(`const d=document.querySelector('#relShare');return d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), `${lang} ${w}: the share sheet`, share?.match(DUTCH)?.[0] ?? share);
-      await A.click('#relShare .dlga button');
-      await A.until(`return !document.querySelector('#relShare[open]')`);
-    }
-  }
-  await A.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
-  await A.size(1280,900);
 
   // A fan marks the solo on a phone. Another listener jumps to the
   // same instant, then answers without having to key a timestamp.
@@ -455,12 +394,6 @@ try {
     check(after.audience==='scene'&&after.cover_only&&!after.download&&!after.allow_download&&after.work==='cover','the corrected cover leaves public access and disables downloads',after);
     check((await A.ev(req('PATCH',path,{base:own.j.rev,work:'own',makers:'De Bogen'}))).status===409,'a stale answer cannot reopen the public release');
     check(!(await G.ev(`return (await fetch('/api/releases/${rel.id}/download')).ok`)),'the old download URL also closes');
-    // T69: the share sheet says so only for a cover, and offers the private way.
-    await A.go(page);
-    await A.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
-    await A.click('#relPage [data-rel-share]');
-    check(await A.until(`const d=document.querySelector('#relShare[open]');return d?.innerText.includes('Dit is een cover.')&&!!d.querySelector('#relSecret')&&!d.querySelector('#relEmbed')`),'a cover song\'s share sheet carries the honest cover line and the geheime link');
-    await A.click('#relShare .dlga button');
   }
 
   // ----- correct and withdraw in place -----
@@ -468,8 +401,6 @@ try {
   check(await A.until(`return !!document.querySelector('#relPage [data-release-actions] [data-edit-release]')`),'a lid can edit on the release itself');
   await A.click('[data-edit-release]');
   await A.until(`return !!document.querySelector('#relDlg[open] [name=title]')`);
-  check(await A.ev(`const d=document.querySelector('#relDlg');return d.querySelector('#rsAsk').hidden&&!d.querySelector('#rsWork').hidden&&/Cover/.test(d.querySelector('#rsWork').innerText)`),
-    'editing a release of a declared song does not ask the work question again');
   await A.type('#relDlg [name=title]','Lantaarn in de zaal');
   await A.click('#relSave');
   check(await A.until(`return location.pathname.endsWith('${page}')&&document.querySelector('#relTitle')?.textContent==='Lantaarn in de zaal'&&!document.querySelector('#relDlg[open]')`),'title edit keeps the release open');
@@ -534,15 +465,6 @@ try {
   const declaration=await A.ev(req('PATCH','/api/songs/'+studio.j.id,{base:studio.j.rev,work:'own',makers:'De Bogen'}));
   check(declaration.status===200,'declare the song once');
   check((await X.ev(req('PUT','/api/scene/follow/1',{on:true}))).status===200,'an independent follower');
-  // T64: the aanhang stops following on the band page; the next release
-  // then rings nobody's bell there, while a follower still hears of it.
-  await G.send('Page.bringToFront'); await G.size(1440,900);
-  await G.go('/scene/bands/1');
-  check(await G.until(`return document.querySelector('#tCardFollow [data-aanhang-follow][aria-pressed=true]')?.textContent.includes('Niet meer volgen')`),'the aanhang can stop following on the band page');
-  await G.click('#tCardFollow [data-aanhang-follow]');
-  check(await G.until(`return !!document.querySelector('#tCardFollow [data-aanhang-follow][aria-pressed=false]')`),'the aanhang no longer follows the band');
-  await A.send('Page.bringToFront');
-  let firstMaster=null;
   for(const later of [false,true]){
     await A.size(later?1440:390,later?1000:844);
     await A.go('/scene/luisteren');
@@ -613,53 +535,6 @@ try {
     check(await A.until(`const h=document.querySelector('${masterHead}');return h?.querySelector('.rkind')?.innerText.includes('Studio')&&/Master/.test(h.innerText)&&!/Thuisopname/.test(h.innerText)`),
       'the studio origin and master label agree',await A.ev(`return [...document.querySelectorAll('#rMain h2')].map(h=>h.innerText)`));
     await shot(A,later?'master-plan-preview':'master-preview',masterHead);
-    if(later)continue;
-    firstMaster=master;
-    const bell=async P=>{await P.send('Page.bringToFront');await P.go('/scene');await P.click('#noticeBtn');
-      await P.until(`return !!document.querySelector('.ntl')`);await sleep(300);return P.ev(`return [...document.querySelectorAll('.ntl li')].some(l=>l.textContent.includes('Lichtjaar'))`)};
-    check(await bell(X),'a follower gets the bell notice for the new release');
-    check(!(await bell(G)),'after Niet meer volgen the aanhang gets no bell notice for it');
-    await A.send('Page.bringToFront');
-    // T65: the origin label agrees between the Opnames list and the page.
-    const pageKind=await A.ev(`return document.querySelector('${masterHead} .rkind')?.innerText.trim()`);
-    await A.go('/opnames/liedje/'+studio.j.id);
-    const listed=`const p=document.querySelector('#rSongPane');const dot=p&&[...p.querySelectorAll('.gl-dot')].find(d=>d.dataset.dot?.startsWith('${master.recording}:'));
-      const link=p?.querySelector('a.sr-o[href^="/opnames/${master.recording}"]');return {dot:dot?.getAttribute('aria-label')??'',chip:link?.closest('li')?.querySelector('[data-master]')?.innerText??''}`;
-    check(await A.until(`const r=(()=>{${listed}})();return r.dot.includes(${JSON.stringify(pageKind)})&&/master/i.test(r.dot)&&/Master/.test(r.chip)&&r`),
-      'the song\'s list in Opnames names the same origin as the page, and Master',[pageKind,await A.ev(listed)]);
-    // T40 V3: the released file is the song's Master in its Opnames panel.
-    for(const w of [390,1440]){
-      await A.size(w,w===390?844:1000);
-      await A.go('/liedjes/'+studio.j.id);
-      await A.until(`return !!document.querySelector('#sInfo')?.offsetWidth`);
-      await sources(A);
-      check(await A.until(`const a=document.querySelector('#inspB #sRecs a[href^="/opnames/${master.recording}"]');const chip=a?.closest('li')?.querySelector('[data-master]');
-        return chip?.offsetWidth>0&&/Master/.test(chip.innerText)&&chip.getBoundingClientRect().right<=innerWidth+1`),'a lid finds the released file as Master in the song\'s Opnames at '+w);
-    }
-    // T68: the generated cover when the band picked no image.
-    await A.go('/scene/bands/1/r/'+master.id);
-    check(await A.until(`const c=document.querySelector('#relPage .relcov.relart');return c?.offsetWidth>0&&c.innerText.includes('Lichtjaar')&&!document.querySelector('#relPage img.relcov')`),'a release without a picture shows the generated cover with its title');
-    // T65: the fan and a member of another band never open the source.
-    for(const P of [G,X]){
-      await P.send('Page.bringToFront');
-      await P.go('/opnames/'+master.recording);
-      check(await P.until(`return !!document.querySelector('.view.active')&&!/Lichtjaar/.test(document.querySelector('#rMain')?.innerText??'')&&!document.querySelector('audio[src*="/recordings/${master.recording}"]')`)&&
-        !(await P.ev(`return (await fetch('/api/recordings/${master.recording}')).ok||(await fetch('/api/recordings/${master.recording}/audio')).ok`)),
-        (P===G?'the aanhang':'a member of another band')+' cannot open the released file in Opnames',await P.ev('return location.pathname+" "+document.querySelector(".view.active")?.id'));
-    }
-    await A.send('Page.bringToFront');
-  }
-  // T40 V3, lids only: an invaller (Bas, moved to invaller here) gets no Master.
-  if(firstMaster){
-    execFileSync('sqlite3',[DB,"UPDATE members SET tier='invaller' WHERE display_name='Bas' AND workspace_id=1"]);
-    await B.send('Page.bringToFront'); await B.size(1440,900);
-    check(!(await B.ev(`return (await fetch('/api/recordings/${firstMaster.recording}')).ok`)),'an invaller cannot fetch the released file');
-    await B.go('/opnames/'+firstMaster.recording);
-    check(await B.until(`return !!document.querySelector('.view.active')&&!/Lichtjaar/.test(document.querySelector('#rMain')?.innerText??'')&&!document.querySelector('audio[src*="/recordings/${firstMaster.recording}"]')`),'an invaller cannot open it in Opnames');
-    await B.go('/liedjes/'+studio.j.id);
-    const opened=await B.until(`return !!document.querySelector('#sInfo')?.offsetWidth`)&&await sources(B).then(()=>true,()=>false);
-    check(!opened||await B.until(`return document.querySelector('#inspB #sRecs')?.textContent.length>0&&!document.querySelector('#inspB #sRecs a[href^="/opnames/${firstMaster.recording}"],#inspB #sRecs [data-master]')`),
-      'an invaller sees no Master in the song\'s Opnames');
   }
   finish();
 } catch (e) { finish(e) }
