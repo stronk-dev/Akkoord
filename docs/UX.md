@@ -259,7 +259,7 @@ visitor and audience (2.18).
 | 2. Uitbrengen | Release a finished file, take or video now or later. Schedule a première, edit a release or publish a post. | Scene → *Iets uitbrengen*, or open a take in Opnames → *Uitbrengen*. Edit from the release itself. Band → Bandpagina → *Releases* lists releases and weekly totals. |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
 | 4. Volgen | Follow a band or musician, watch a live performance or replay, hear releases and get updates. | Scene → Luisteren → Nu live, Voor jou, *Volgen* on a band page or card, `/p/{slug}` feeds |
-| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Uitagenda, Gids; `/uitagenda` |
+| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens spelen?*, the Prikbord. Without an account the public pages are one door: `/uitagenda`, `/luisteren`, band, musician, release and night pages link to each other and carry the place's name; the landing page has *Je bent fan*; signed-out `/scene` shows the place's public door. | Scene → Voor jou, Pleinen, Prikbord, Uitagenda, Gids; `/uitagenda`, `/luisteren`, `/scene` signed out |
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.**
@@ -277,7 +277,7 @@ visitor and audience (2.18).
 - **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
   `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
-  `leider-support`, `muzikant-avond-meespelen`, `host-avond-openbaar`
+  `leider-support`, `fan-van-link`, `fan-van-link-start`, `fan-van-link-scene`, `muzikant-avond-meespelen`, `host-avond-openbaar`
 - **4.6 Melden** · `vis-report`
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
@@ -1005,10 +1005,14 @@ and also browsable on its own.
   per instrument, around the band without an account, each pointing at its
   door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
   what you will not find, and looking around without an account: Uitagenda,
-  Grepen); *Erbij komen* (why only through someone, six doors: your band's
+  Grepen); *Erbij komen* (headed *Zo kom je binnen*, two groups of
+  doors. *Met een account*: why only through someone, then your band's
   link, a musician invite with *Hoe werkt dat?* opening its explanation under
-  Vragen and *Erbij vragen* for a musician without an invite, *Band aanvragen*, *Avond aanvragen*, signing in on a new device,
-  your own server; 16+ and the first 14 days); *Huisregels van de server* (the lyrics privacy promise,
+  Vragen and *Erbij vragen* for a musician without an invite, *Band aanvragen*
+  and signing in on a new device, with 16+ and the first 14 days under them.
+  *Zonder account*: *Je bent fan*, *Avond aanvragen* and your own server. At
+  1440 the account doors share one row of four and the others one row, so no
+  door sits alone); *Huisregels van de server* (the lyrics privacy promise,
   eight more commitments and links to `/afspraken` and `/privacy`); *Zelf draaien*
   (the three commands of SELFHOST.md, guide, source, security); *Vragen*;
   the same two doors again and the footer (language, `/afspraken`, `/privacy`,
@@ -1021,7 +1025,12 @@ and also browsable on its own.
   fields only; none, or the public agenda off, and the block is not there).
   Motion (a playhead, breathing waves, the flip's fade) runs only without
   *prefers-reduced-motion*. Signed in, `/` goes to the band as before; deep
-  links (`/liedjes`) get the skeleton and dialog below.
+  links (`/liedjes`) get the skeleton and dialog below. Door 2, *Je bent fan of
+  wilt luisteren*, needs no account: Uitagenda and Luisteren (each while that
+  page is on), with the place's name and intro when the admin set them
+  (P0-45). Signed out, `/scene` and its tabs are not a skeleton but the place's
+  public door (*De Scene van {name}*, Uitagenda, Luisteren, *Inloggen*, *Erbij
+  vragen*; DESIGN §7.0.3); an event (`/scene/{id}`) keeps the dialog.
 - **Inloggen** (signed out; reworked 16 Dec 2026 so it no longer pushes the
   rest of the app away). The shell renders as usual (top bar, rail, the requested route
   highlighted, the title "Liedjes · Akkoord"), with the page as **skeleton

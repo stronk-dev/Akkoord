@@ -206,5 +206,14 @@ try {
   check(await X.until(`return !!document.querySelector('#relPage [data-recommend]')&&!document.querySelector('[data-recommendation]')`),'withdrawal removes the recommendation');
   await F.go('/scene/luisteren');
   check(await find(F,recommended)&&await F.ev(`return !document.querySelector('${recommended} [data-recommendation]')`),'the directly followed release remains available on its own');
+
+  // The public listening page and the agenda link to each other (P0-45), with the place's name.
+  sql(`INSERT INTO server_settings(key,value) VALUES('public_discover','on'),('public_name','Muziekhuis Noord') ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+  const V=await page(BASE);
+  await V.send('Page.navigate',{url:BASE+'/luisteren'});
+  check(await V.until(`return document.getElementById('house')?.textContent==='Muziekhuis Noord'`,8000)&&await V.ev(`return document.title==='Luisteren · Muziekhuis Noord'&&!!document.querySelector('a#toAgenda[href="/uitagenda"]')&&!!document.querySelector('footer a#doorAgenda[href="/uitagenda"]')&&!document.getElementById('doorListen')`),'/luisteren: the place\'s name, and the Uitagenda one tap away');
+  await V.ev(`document.getElementById('toAgenda').click()`);
+  check(await V.until(`return location.pathname==='/uitagenda'&&!!document.querySelector('a#toListen[href="/luisteren"]')&&document.querySelector('h1').textContent.startsWith('Uitagenda van Muziekhuis Noord')`,8000),'/luisteren → Uitagenda, which leads back');
+  sql(`DELETE FROM server_settings WHERE key IN ('public_discover','public_name')`);
   finish();
 } catch (e) { finish(e) }

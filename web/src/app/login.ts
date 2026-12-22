@@ -97,7 +97,10 @@ const shareHash = () => /^#(ak2|AK1)/.test(decodeURIComponent(location.hash));
 /** Signed out at `/`: the landing page (landing.ts); the dialog only when asked for. */
 export const landing = () => !app.me && here() === '/' && !shareHash();
 /** Signed out on a band page: skeletons behind the Inloggen dialog. */
-export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash();
+/** Signed out on the Scene or one of its tabs: the place's public door (scenedoor.ts), no dialog.
+ *  An event (/scene/{id}) keeps the dialog: the night page's "I have an account" signs in there. */
+export const sceneDoor = () => !app.me && /^\/scene(\/[a-z-]+)?\/?$/.test(here());
+export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash() && !sceneDoor();
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
 const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
@@ -120,7 +123,7 @@ export function drawLogin() {
   if (restoreInvite && here() === restoreInvite && !app.me) $('inbox').hidden = false;
   if (here() !== '/ik/account') restoreInvite = '';
   const invitation = !app.me && onInvitation();
-  if (!landing() && !invitation) asked = false;
+  if (!landing() && !sceneDoor() && !invitation) asked = false; // the landing page and the Scene's door open it on request
   const show = (gated() || asked) && ($('inbox').hidden || invitation);
   if (!show) {
     if (el) { el.hidden = true; if (el.open) el.close() }

@@ -48,6 +48,7 @@ import (
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
 //	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
 //	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
+//	PUT    /api/admin/public-house   {name, intro}  the place's name and intro on the public pages (publichouse.go)
 //	GET    /api/admin/lifecycle, PUT/DELETE /api/admin/shutdown, GET /api/admin/settings-export,
 //	POST   /api/admin/handover {to}            stopping the server and handing it over (shutdown.go)
 //
@@ -88,6 +89,7 @@ var adminRoutes = []string{
 	"PUT /api/admin/push",            // push.go
 	"PUT /api/admin/public-discover", // publicdiscover.go
 	"PUT /api/admin/public-agenda",   // publicagenda.go
+	"PUT /api/admin/public-house",    // publichouse.go
 	// shutdown.go
 	"GET /api/admin/lifecycle", "PUT /api/admin/shutdown", "DELETE /api/admin/shutdown", "GET /api/admin/settings-export", "POST /api/admin/handover",
 	// machines.go
@@ -144,6 +146,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
 		"PUT /api/admin/public-discover": s.adminPublicDiscover,
 		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/public-house":    s.adminPublicHouse,   // the place's name and intro (publichouse.go)
 		"PUT /api/admin/release-covers":  s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		"PUT /api/admin/secret-links":    s.adminSecretCaps,
 		// Enrolled machines (machines.go).
