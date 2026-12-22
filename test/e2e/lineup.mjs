@@ -58,6 +58,33 @@ try {
   }
   check(await N.until(`return document.getElementById('agCurrent')?.textContent.includes('Een maand van tevoren')`), 'afspraken: accepted by the lids, version 1 applies');
 
+  // ---- a row's menu survives a late panel above it ----
+  // Leden's panels above the rows (Wacht op jullie, the line-up, the crew)
+  // load after the rows. When one grows while a row's menu is open, Chrome
+  // keeps the row in place by scrolling the view (scroll anchoring): the
+  // person did not scroll, so the menu stays. A scroll of their own still
+  // closes it.
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('#bLeden [data-mid="${sid}"]')`);
+  const frames = `await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`;
+  const rowMenu = `const e=document.querySelector('#bLeden [data-mid="${sid}"]');e.scrollIntoView({block:'center',behavior:'instant'});${frames};
+    const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}));${frames};
+    return {top:Math.round(r.top),scroll:document.getElementById('vBand').scrollTop,menu:!!document.querySelector('.pop.ctx')}`;
+  const opened = await A.ev(rowMenu);
+  check(opened.menu && opened.scroll > 0, 'late panel: the row menu opens on a scrolled Leden', opened);
+  const grown = await A.ev(`const box=document.getElementById('lnExtras'),v=document.getElementById('vBand'),before=v.scrollTop;
+    const row0=document.querySelector('#bLeden [data-mid="${sid}"]'),log=[],at0=row0.getBoundingClientRect().top;
+    const seen=e=>log.push([e.target.id||e.target.nodeName,row0.getBoundingClientRect().top,!!document.querySelector('.pop.ctx')]);addEventListener('scroll',seen,true);
+    box.hidden=false;const d=document.createElement('div');d.id='lateGrow';d.style.height='240px';box.append(d);${frames};${frames};removeEventListener('scroll',seen,true);
+    const row=document.querySelector('#bLeden [data-mid="${sid}"]');
+    return {anchored:v.scrollTop-before,at0,top:row.getBoundingClientRect().top,same:row===row0,log,menu:!!document.querySelector('.pop.ctx')}`);
+  check(grown.menu && grown.anchored > 0, 'late panel: a panel growing above the row keeps its menu open', grown);
+  await A.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.getElementById('lateGrow')?.remove();${frames}`);
+  check(await A.ev(`return !document.querySelector('.pop.ctx')`), 'late panel: Escape closes the row menu');
+  await A.ev(rowMenu);
+  const scrolled = await A.ev(`document.getElementById('vBand').scrollBy(0,120);${frames};${frames};return !!document.querySelector('.pop.ctx')`);
+  check(!scrolled, 'late panel: the person scrolling still closes the row menu');
+
   // ---- a member leaves: Anna starts it from Sanne's row in Leden ----
   await A.go('/band/leden');
   await A.until(`return !!document.querySelector('#bLeden [data-mid="${sid}"]')`);
