@@ -34,7 +34,7 @@ Practice (docs/PRACTICE.md): a grip's identity for practice is its **vorm** (ins
 "Set → song" flow: *Make song from this set* creates a draft song whose first part uses the set's chords; or attach a set to an existing song as its voicing sheet.
 
 ### 3.1 Instruments
-The instrument belongs to the **player**, not the song: a personal setting that follows the account (Ik → Instellingen → Grepen en akkoorden (`/ik/instellingen#muziek`), in the tab *Ik als muzikant*; `web/src/music/instrument.ts`): guitar, 7-string guitar, bass, 5-string bass, ukulele (re-entrant G C E A), baritone ukulele. Everyone reads the same song; the library, diagrams, fret editor and sheet show grips for their own instrument.
+The instrument belongs to the **player**, not the song: a personal setting that follows the account (Ik → Instellingen → Weergave en muziek (`/ik/instellingen#weergave`); `web/src/music/instrument.ts`): guitar, 7-string guitar, bass, 5-string bass, ukulele (re-entrant G C E A), baritone ukulele. Everyone reads the same song; the library, diagrams, fret editor and sheet show grips for their own instrument.
 - **Grips record their instrument** in `i` inside the grip JSON (collections, song grepensets, share codes). Untagged = 6-string guitar, so everything made before stays valid and no migration was needed; the server checks the string count against the instrument. A song's grepenset holds one pick per chord *per instrument*; `resolve()` only sees the player's instrument, and the song's text grip table (`C#m x46654`) counts for guitar only. A collection may mix instruments: a grip from another instrument is drawn in its own tuning and labelled.
 - **Guitar** keeps its generator byte-for-byte (goldens). 7-string puts the hand-made shapes on the top six strings and adds low-B triads/drop voicings/open-B basses. A song's `Tuning:` applies to guitar only.
 - **Ukulele and other small chord instruments**: every string rings; a search per position over shapes that hold the chord (4-note chords may drop the fifth), the standard chart shapes first (`UKE` in `grips.ts`). On a re-entrant tuning the bass note is the lowest *pitch*, not the first string.
@@ -211,24 +211,19 @@ chord grids still pass the server's notation classifiers.
 - Original songs owned by the band may be shared with real lyrics by explicit choice.
 - Chord progressions, section structure, titles and voicing sheets are fine to share publicly.
 
-**Link previews of app pages (E11).** A member pastes an app link (a date, a set, a werklijst, a take) in a group chat; the chat app's crawler fetches it without a session. Every app page's head carries OpenGraph and Twitter tags naming only the kind of page and one generic image (`/og/akkoord.jpg`), in the crawler's Accept-Language (Dutch fallback): never the band, a title, a day, a place, a member name or lyrics. The line the member shares (UX §4ax) carries the details, typed into their own chat by the OS share sheet or the clipboard, both local.
-
 ### 6.1 Invitations, pairing and collection links
 
 The vocabulary in `internal/invite/words_nl.txt` is public. Each word is picked independently from 2,048 entries with Go's `crypto/rand`. Each number is two independent decimal digits, including leading zeroes. A band slug helps people spot the right band and forms part of the lookup key. It adds no assumed entropy. Slugs are visible in URLs.
 
 | Example path | Lifetime | Access |
 | --- | --- | --- |
-| `/i/de-band/kroket-42-disco-87` | 14 days by default | A current member approves each applicant after comparing the check number |
-| `/i/de-band/kroket-42-disco-87`, made for one named person (*Persoonlijke uitnodiging*) | 7 days, single use | Admits on use, no approval step; the band's lids get a notice and may refuse (*Toch weigeren*) for 24 hours |
+| `/i/de-band/kroket-42-disco-87` | 14 days by default | A current member approves each applicant |
 | `/d/K7QM3XPA` (typed as `K7QM-3XPA`) | 5 minutes, single use | The owner signs in a new device (all their bands); no approval step |
 | `/koppel/K7QM3XPA` (shown on the new device) | 10 minutes, single use | A signed-in device of the person approves it |
 | `/s/kaas-38-funk-91-sok` | Until revoked or deleted | Read the current collection and import a copy |
 | `/s/vos-12-jazz-77-pan` (song) | Until revoked, expiry or song deleted | Read the song's current scat version (no lyrics) |
 
 Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Instellingen (`/band/instellingen`) (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden (`/band/leden`); a member approves a device that shows a pairing code under Ik → Instellingen → Apparaten (`/ik/instellingen#apparaten`). Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's browser retains a separate 256-bit ticket in local storage, never in a URL; a signed-in request is also bound to the account that asked, so the ticket is useless on any other device or account. **A join request made with a band invite stays until a lid approves or declines it or the requester withdraws it** (band leader's decision, 20 Dec 2026; migration `0135_join_waits`: `join_requests.expires_at` 0, `asked_at`, `reminded_at`): it outlives a day and the link's own end date (the request paths check the invite without its expiry: not held, uses left), and revoking the link (*Intrekken*) still ends its requests. Reopening Akkoord shows *Je aanvraag bij {band} wacht* with the check number, *Gevraagd op …* and *Verzoek intrekken* (signed in to another band: a strip above the page). After a day the band's lids get one notice of kind `aanvraag` (bell, push and mail kind `requests`, path Band → Leden (`/band/leden`); `store.RemindJoinWaits` in the minute sweep), re-checked against the request when listed. A device pairing request still expires after 15 minutes. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
-
-**A personal invite admits at once** (band leader's decision, 22 Dec 2026; migration `0206_personal_invites`: `invites.personal_for`, `members.personal_for`, `refuse_until`, `refused_by`, `refused_at`). In Band → Leden (`/band/leden`) a lid may type the name of the one person a link is for (*Voor wie?*, at most 40 characters); the invaller invite for a named musician from Invaller zoeken does the same. Such a link is single use and works for 7 days (band leader's decision, 22 Dec 2026; the message shows *geldig tot …*); otherwise it keeps everything of a band invite: the tier, an invaller's end date or date, invite review (`held`), *Intrekken*, and it dies when its maker leaves the band. Band → Leden → Links (`/band/leden#links`) lists it as *Persoonlijke uitnodiging · {name}*. Opening it shows *Persoonlijke uitnodiging voor {name}* with the name prefilled and editable; using it admits the person at once, without a request or check number (signed out: a new account after *Ik ben 16 jaar of ouder*; signed in: the band is added to that account). The admin's *Aansluiten met een uitnodiging* pause, a paused or full band and the allowlist hold it as they hold an approval invite. The band's four-eyes setting still applies (§10.2 *Who decides*): with *Een tweede lid keurt goed* on, an invaller or lid from a personal invite is `wacht` until a lid other than its maker approves, and there is no refusal window. Otherwise every lid except the newcomer gets one notice (kind `aanvraag`, bell, push and mail kind `requests`, path Band → Leden (`/band/leden`), *Wacht op jullie*): who came in, as what, the name on the link and who made it. For 24 hours any lid may tap *Toch weigeren* under *Net binnen* (`POST /api/personal-joins/{id}/refuse`): it removes the member as a lid's removal does (their sessions end when it was their only band) and keeps the member row with who refused and when; the notice then says who refused. After 24 hours the window closes by itself, nothing needs doing, the notice stays and says so, and the member leaves only by the ordinary removal. A forwarded personal invite works once, for whoever uses it first within its life; the notice and *Toch weigeren* are the safeguard. Links for several people keep the request and the number comparison above.
 
 Opening a band invitation while signed out offers sign-in before creating a
 new account. Sign-in reloads the same invitation for explicit confirmation.
@@ -288,7 +283,7 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 | Threat | What the attacker gets at most | Mitigations |
 | --- | --- | --- |
 | A malicious lid | Nothing alone in a band with two or more other lids. In a band where they are the only other lid: that one member's place in this band, after 72 h, unless stopped. | Second lid required when there is one; 72-hour wait; notices to the old account's devices and its other bands' lids, any of whom stops it; scope is one member in one band (a lid can already remove members; nothing else of the account moves); one open reclaim per member, three per band a week; audit trail in Leden. |
-| A malicious or hijacked lid letting someone in | With *Wie uitnodigt, beslist* (the default): an invaller or lid of their choosing, at once (lyrics, setlists, recordings; not the account of anyone). With *Een tweede lid keurt goed*: nothing alone in a band with another lid. | The band chooses four eyes in Band → Instellingen (`/band/instellingen`); switching it on is immediate, switching it off needs a second lid; every member is visible in Leden and a lid removes them (two clicks); the number check binds the join to the person who asked; a personal invite (§6.1) is single use, tells every other lid at once, and any of them removes the newcomer with *Toch weigeren* for 24 hours (later with the ordinary removal). |
+| A malicious or hijacked lid letting someone in | With *Wie uitnodigt, beslist* (the default): an invaller or lid of their choosing, at once (lyrics, setlists, recordings; not the account of anyone). With *Een tweede lid keurt goed*: nothing alone in a band with another lid. | The band chooses four eyes in Band → Instellingen (`/band/instellingen`); switching it on is immediate, switching it off needs a second lid; every member is visible in Leden and a lid removes them (two clicks); the number check binds the join to the person who asked. |
 | Two colluding lids | The member's place in this band (to impersonate the member to the band), after 72 h, unless stopped. | Same wait and notices (the victim's other bands and devices are outside the colluders' reach); never the wider account, other bands, personal collecties, credentials or settings; the audit trail names them. |
 | A stolen phone (unlocked) | The account while the session lasts; it could add a passkey or password. | Notices on every other device for each credential change; *Ingelogd op* signs it out; the recovery phrase signs out every device **and removes all passkeys and the password**; changes after the first credential need a fresh sign-in or a passkey/password/phrase re-auth, and device codes or pairing from the stolen session do not count as fresh. Accepted: an account with no credential at all lets the stolen session add the first one (the other devices are told). |
 | A phished password | The account (all bands), and with that fresh sign-in the power to add a passkey or change the password. | Passkeys are phishing-resistant (origin-bound) and offered first; every credential change notifies the person's other devices at once; the device list signs the attacker out; the phrase removes every session, passkey and password. |
@@ -353,9 +348,7 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 
 **Overzicht answers "Vraagt de server iets van mij?" first** (K06; UX §4j). At every width the page opens with *Vraagt aandacht* or *Alles in orde*: the queues with their counts (band requests, plan requests, held invites, reports, problems, failed jobs) and the conditions, one row each with a warning sign: every linked machine with a duty that is unreachable or whose certificate expired (by name; the storage machine also when it reports itself unhealthy), *Geen back-up ingesteld*, *Back-up te oud*, and each disk over 80 %. Each row opens the place that answers it (`GET /api/admin` → `attention`: `failed_jobs`, `offline_machines` `[{id, name, since}]`, `disks`, `stale_backup`, `no_backup`). The nudge for a second admin, a planned stop, *Server inrichten* and *Verbinding testen* follow below. No backup set up is an action, never *Alles in orde*.
 
-**Server inrichten: Basis and Uitbreidingen** (E18; band leader's decision, 22 Dec 2026). Below the attention list, *Server inrichten* opens with one **Basis** card: *Adres* (`-public-url` is set and is the address this browser used), *HTTPS* (the request reached Akkoord as secure: TLS, `X-Forwarded-Proto: https` or Cloudflare's visitor scheme; a browser on this computer counts only with a proxy in front), *Proxy* (the request carried proxy headers, `X-Real-IP` among them, from the address in `AKKOORD_TRUSTED_PROXY`, and the last *Proxy testen* passed), *Naam en contact* and *Back-up* (the one backup truth below). Each missing item has its own step: a Beheer control, the manual section (SELFHOST *Eenvoudig*) or the test. The card folds shut when all five are on and opens again by itself when one goes off (a stale backup, a proxy that stopped sending a header). Everything after it is an **Uitbreiding** (song lookup and keys, the catalogue, push, e-mail, recordings and storage, the public agenda), optional: it never keeps the card open, *Uit* is shown as a plain fact and only *Deels* (set up but missing something) is marked. The Machines tab, the *Video en live* card, the *Sporen* card and the machines line on Overzicht stay out of sight until the operator set up a machine listener, a linked machine, S3 or a catalogue machine (`advanced.machines` in `GET /api/admin`) or a Frameworks endpoint or connection (`advanced.video`; Machines also returns then, for video placement); one line points to SELFHOST *Uitgebreid*, a link to `/beheer?tab=machines` still opens the tab, and Inrichten keeps *Video en live* as the place to connect. **What it reads.** `GET /api/admin/basics` returns what this very request showed (the configured public address, the Host header, secure or not, whether proxy headers came, `X-Real-IP`, the connecting address and whether it is the trusted proxy) and the last proxy test. *Proxy testen* opens `GET /api/admin/basics/stream` (the headers of `/api/live`; one event, then another 1.5 s later: a buffering proxy delivers both at once) and sends one 16 MiB upload chunk to `POST /api/admin/basics/check?stream=1|0`; a chunk the proxy refuses is reported with an empty body and the proxy's status. The result is kept in `server_settings` (`basics_check`) with its time and shown as *Getest op …*; it is a measurement, never a setting, and the next test replaces it. **When nobody maintains it.** Address, HTTPS, proxy headers, contact and backup are derived on every visit, so a changed proxy or a stale backup shows at once; only the upload and stream result is stored, always with its date, and it is never shown as current fact without that date.
-
-**One backup truth** (`backupTruth`, `server/datarights.go`). The backups Akkoord makes itself are the source when there are any: a folder on this server (§9, *Backups to a folder*) and a machine with the duty Backups (`class:backups`, §9); with both, each must be recent, and the last good backup is the newest of the two. Otherwise the operator's stamp file (`-backup-stamp`). It answers *none* (nothing is set up), *stale* (older than its limit, never ran, or the folder cannot be written: not mounted, missing, another key's, full), *sheet* (recent, but the recovery sheet of the current `backup.key` is not confirmed, §9 *The recovery sheet*; Overzicht lists it as *Herstelblad nog niet bewaard*) or in order. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), Overzicht's attention list, the Back-up item of *Basis* in Server inrichten (which leads to the folder form on the Back-up card, or to the recovery sheet when only that is missing), the operator's notices and the hand-over check (`backup` in Server overdragen of stoppen) all read it, so they can never disagree.
+**One backup truth** (`backupTruth`, `server/datarights.go`). A machine with the duty Backups (`class:backups`, §9) is the source when there is one; otherwise the operator's stamp file (`-backup-stamp`). It answers *none* (neither is set up), *stale* (older than its limit, or never ran) or in order. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`), Overzicht's attention list, the operator's notices and the hand-over check (`backup` in Server overdragen of stoppen) all read it, so they can never disagree.
 
 **The server calls its admins** (K06; `server/opsnotices.go`, `store/opsnotices.go`, migration `0131_ops_notices.sql`). The operator opens Beheer (`/beheer`) about once a week. What should not wait that long reaches every admin as a bell notice (`scene_notices` kind `server`), and from there as a browser notification or by e-mail under the kind **beheer** (*Serverpunten*, §10.8, §10.15), as each admin chose:
 - a band request waits (`requests`, with the count) and a report waits (`reports`), at once;
@@ -480,7 +473,7 @@ The preview accepts the binary’s exact schema, compact manifest encoding from 
 
 **Probleem melden** (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`), and the Ik menu; `POST /api/problems`, any tier, five a day per account). The person writes what went wrong. Always sent: the route with the band and every segment with a digit replaced by `…` and no query; the version; the coarse browser label (server side, `deviceLabel`). Opt-in, each with a checkbox and a preview: the screen size, and the page's last errors from an in-memory ring of 10 (`datarights.ts`; never stored). The client and the server both redact errors: quoted text of 12+ characters (could be lyrics or a message), band paths, queries and numbers go. Song text is never attached. Beheer → Bewaken → Problemen (`/beheer?tab=bewaken&view=problemen`) lists them (open first), *Afgehandeld* / *Weer open*, and *Kopiëren als GitHub-issue* (Markdown on the clipboard; the admin pastes it in their own browser: nothing is sent from the server).
 
-**Server health** (Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`); `GET /api/admin/health`). The version (`server.Version` via `-ldflags`, else the VCS revision Go records), start time and uptime, Go version, ffmpeg on/off; bytes on disk of the database (with its WAL), the recordings folder and the media folder, with free space on each disk; recordings and media bytes per band (from the database). **Backup age** (*One backup truth*, §6.4): the operator's backup job touches a file after each successful run and the server gets its path with `-backup-stamp`; the panel shows its age and warns when it is older than 36 hours or missing. With a backup folder (§9, *Backups to a folder*) the card shows the folder, its state (in order, too old, running with files and bytes done, not reachable, failed), the last good copy, what it holds, the space it takes and what is free on that disk, *Nu back-up maken*, *Hersteltest*, *Andere map* and *Stoppen*; without any backup it offers the form to pick a folder first. When a linked machine holds the backups (§9, *Backups on a machine*), the panel shows that too, with the same scope as the folder: what it holds (database, keys, recordings and media, with the file count), age of the last good backup, its size, the machine and its health, the progress of a running copy, *Nu back-up maken* and *Hersteltest*, warning after four intervals (at least an hour). *Hersteltest* on either names each missing or wrong original with its band (check-recordings, §9 *One backup scope*), and the card asks for attention while the last one failed. Nothing is sent out.
+**Server health** (Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`); `GET /api/admin/health`). The version (`server.Version` via `-ldflags`, else the VCS revision Go records), start time and uptime, Go version, ffmpeg on/off; bytes on disk of the database (with its WAL), the recordings folder and the media folder, with free space on each disk; recordings and media bytes per band (from the database). **Backup age** (*One backup truth*, §6.4): the operator's backup job touches a file after each successful run and the server gets its path with `-backup-stamp`; the panel shows its age and warns when it is older than 36 hours or missing. When a linked machine holds database backups (§9, *Backups on a machine*), the panel shows that instead: age of the last good backup, its size, the machine and its health, *Nu back-up maken* and *Hersteltest*, warning after four intervals (at least an hour). Nothing is sent out.
 
 Data (migration `0041_datarights.sql`): `accounts.deleted_at`; `problem_reports` (account, name, note, route, version, browser, screen, errors, created, done, done by).
 
@@ -545,17 +538,14 @@ A song's `Link:` lines may point at YouTube, YouTube Music or Spotify (`web/src/
 Band leader's decision, 18 Dec 2026 (AGENTS rule 5): a member may link their own Spotify account to save a setlist or their werklijst as a private playlist. Band leader's decision, 19 Dec 2026: the same link plays whole songs in Meespelen (*Whole songs* below). Later: adding songs from their own Spotify lists.
 
 - **Off until the admin offers it.** Beheer → Inrichten → Spotify (`/beheer?tab=inrichten&view=spotify`) → *Spotify koppelen per lid* (`server_settings` key `spotify_link`: `on`, `seats`, default 5, the Personal tier's limit besides the app's owner). It needs the app's keys in *Zoekdiensten*. The admin sees who uses a seat (name, linked, expires), never tokens, Spotify ids or playlists. Switching off, or *Alle koppelingen verbreken*, deletes every link at once.
-- **Access at Spotify: Persoonlijk or Business.** The same card has *Toegang bij Spotify* (`tier` in `spotify_link`: empty for Persoonlijk, `business`; `tier_at` when it last changed). Persoonlijk is development mode as above: the seats, *Plek vragen*, the text that only the owner and five other accounts fit and that use is personal and non-commercial. Business is the admin's word that Spotify approved the app: no seat field or cap, no *Plek vragen* (`POST /api/spotify/slot` answers 409), `GET /api/spotify` gives `tier: business` instead of seats, the card's two texts say any Spotify user can link within what Spotify agreed, and choosing it (after a confirm) completes every open request at once: the address goes and each asker gets the bell entry that they can link, which also goes out by push and mail to those who turned those on for it, as with *Klaar* (band leader's decision, 22 Dec 2026). A user-list refusal under Business reaches the member as *weigert* (ask the administrator), since there is no place to ask for. Without upkeep the choice is never shown as fact: while Spotify refuses an account for the user list after `tier_at`, the card says Spotify disagrees, since when, and to check the dashboard or choose Persoonlijk. Back to Persoonlijk keeps existing links; when they exceed the seats the card says Spotify refuses those not on the list at their next attempt.
-- **Refused by Spotify.** The card lists whom Spotify refused at linking or at a later call, by the name the band knows, with Akkoord's reading of the reason (not on the user list, refused without reason, no Premium, not every permission) and since when; and, when Spotify said the app's owner has no Premium, since when. These are Akkoord's own notes (`server_settings` keys `spotify_refused:<account>` and `spotify_owner_lapsed`), never a Spotify body, profile or id. This stays within AGENTS rule 5 as written (band leader's decision, 22 Dec 2026): what is kept is a reason code and a date that Akkoord derives from the refusal, not a Spotify response, and it is cleared when the member links again. A member's line goes when they link; the owner line when any call as a member works again; all go with switching off or *Alle koppelingen verbreken*, and a member's with account deletion.
 - **Requesting access.** In the same settings row, *Plek vragen* collects the member's own Spotify address solely to let an administrator enter it manually in User Management. `POST /api/spotify/slot` seals it under the provider key, bound to the account, separate from sign-in mail. One pending request per account. The operator bell gives the member's name and links to Beheer → Inrichten → Spotify (`/beheer?tab=inrichten&view=spotify`). Only a fresh administrator session can open `GET /api/admin/spotify/slots`. The address never goes to a provider, notification, log, audit record or export. *Klaar* (`POST /api/admin/spotify/slots/{id}/ready`) deletes it and creates a bell entry pointing back to the link control in one transaction. Withdrawal (`DELETE /api/spotify/slot/{id}`), linking, account deletion and switching the feature off also remove the pending address. An old request id cannot act on a replacement. No password, seat reservation or automatic Spotify management.
-- **Linking.** Ik → Instellingen → Luisteren en diensten (`/ik/instellingen#luisteren`). `POST /api/spotify/link` needs a fresh session (as credential changes, §6.3) and a free seat, then returns Spotify's authorize URL: Authorization Code with PKCE (S256), a single-use `state` bound to the session for ten minutes, the exact redirect `<public-url>/api/oauth/spotify/callback`, and only `playlist-modify-private` (a later feature adds its own scope when first used). The callback exchanges the code, proves with `GET /v1/tracks/{id}` (one fixed catalogue track, Spotify's own example id; no scope, nothing about the person; `GET /v1/markets` served until Spotify removed it in February 2026) that the account may use the app, checks that every scope asked for was granted, stores the link and redirects (303, `no-store`, `no-referrer`) to `/ik/instellingen?spotify=<result>#diensten`. A bad, reused or foreign state answers 400 and stores nothing. Only a 200 from that check links: Akkoord never says *gekoppeld* for an account Spotify refuses. A 403 stores nothing and names its reason, read from Spotify's body (the user-list refusal is plain text, other refusals JSON): not on the app's user list (`plek`), the app owner without Premium (`eigenaar`), no Premium (`premium`), a scope missing (`scope`), or a refusal that names nothing (`weigert`, *vraag de beheerder*); a refusal of the account itself (`plek`, `weigert`) also removes an earlier link and frees its seat. A rate limit, a server error or no answer stores nothing (`fout`); only a 404 of the check itself (the call removed) links, as nothing is known about the account then. The Spotify card in Ik → Instellingen → Luisteren en diensten (`/ik/instellingen#luisteren`) says the reason, beside *Plek vragen*, until the next attempt. Later calls read a 403 the same way: the dock and *Naar Spotify* say *vraag de beheerder* rather than *Spotify reageert nu niet*, and a user-list refusal removes the link at once (the account no longer shows *gekoppeld* or holds a seat). Without upkeep nothing goes stale: the reason is derived from Spotify's own answer at each attempt and kept only for the tab.
+- **Linking.** Ik → Instellingen → Luisteren en diensten (`/ik/instellingen#luisteren`). `POST /api/spotify/link` needs a fresh session (as credential changes, §6.3) and a free seat, then returns Spotify's authorize URL: Authorization Code with PKCE (S256), a single-use `state` bound to the session for ten minutes, the exact redirect `<public-url>/api/oauth/spotify/callback`, and only `playlist-modify-private` (a later feature adds its own scope when first used). The callback exchanges the code, proves with `GET /v1/tracks/{id}` (one fixed catalogue track, Spotify's own example id; no scope, nothing about the person; `GET /v1/markets` served until Spotify removed it in February 2026) that the account is on the app's user list (a 403 keeps nothing and tells the member to ask the admin), stores the link and redirects (303, `no-store`, `no-referrer`) to `/ik/instellingen?spotify=<result>#diensten`. A bad, reused or foreign state answers 400 and stores nothing.
 - **Storage** (migration 0095). `provider_links(account, provider, refresh_ct, key_id, scopes, linked_at, expires_at, ended_at)` and `provider_playlists(account, provider, list_kind, list_id, playlist_id, tracks, updated_at)`. The refresh token is sealed with AES-256-GCM (`internal/sealed`) under `provider.key` next to the database, bound to `spotify:<account>`; a database copy or replica alone yields nothing. The app's client secret in `song_lookup` is sealed under the same key (read old, write new at start). Access tokens live in memory. A link expires 180 days after consent (Spotify's rule; refreshing does not extend it): the card warns 14 days before. `invalid_grant`, a lost key file or the 180 days end the link: tokens and playlist ids go, the row says *Verlopen*.
 - **Naar Spotify.** On a setlist (Meer) and on the werklijst. `GET /api/spotify/playlist?kind=setlist&id=N|kind=werklijst` shows which songs have a Spotify *track* link (album, playlist and episode links do not count) and the playlist made before; `POST /api/spotify/playlist {kind, id, name, new}` resolves the links on the server from the band's songs (never from the client), creates a playlist off the profile (`POST /v1/me/playlists`, `public: false`, the name the member saw, a fixed description) or checks the existing one, then replaces its items (first hundred `PUT`, the rest `POST` in hundreds). Spotify's `public` flag is only the profile listing (*Toevoegen aan profiel*): anyone with the link can open the playlist, and only the Spotify app makes it private (*Privé maken*); Spotify has been seen to list a playlist created with `public: false`. So the save reads the flag back (`fields=public`, or `fields=id,public` in an update's existence check), switches it off with Change Playlist Details (`PUT /v1/playlists/{id} {"public": false}`) when it is on, reads it once more and answers `profile: true` when Spotify still lists it; the sheet then says how to remove it from the profile in Spotify, and otherwise how to make it private there. A playlist removed in Spotify answers `{gone}` and the sheet offers a new one. One refresh on 401, a rotated refresh token is stored, up to three tries after a 429 with `Retry-After`, none after `QUOTA_EXCEEDED`. Errors reach the member as a short Dutch sentence, never Spotify's text. A list the member cannot open answers 404 before any Spotify call. The update sheet shows what changed (`web/src/song/playlist.ts`).
-- **Deel met de band (E42).** On a set, after the playlist exists (the save's done state, or the sheet of a saved one), *Deel met de band* calls `POST /api/spotify/playlist/share {id, shared}`: no Spotify call, it marks the member's own `provider_playlists` row (`shared_at`, migration 0210). `GET /api/spotify/playlist/shared?id=N` gives every member who can open the set the shared playlists of current members (link, name, date, `stale` when the set's tracks differ from the ones last sent); the set page shows them under its size line, `/setlijsten/{id}`. Spotify lets anyone with the link open the playlist, so bandmates need no link of their own; Akkoord shows the link only inside the band. The share is part of the playlist row, so rule 5's deletions take it with them: unlink, an ended link, account deletion, leaving the band (not shown) and the feature switched off; the sheet says so in one line under the share button (*Ontkoppel je Spotify, dan verdwijnt de gedeelde afspeellijst van de setlijst*), before and after sharing. *Delen* gives the playlist name and link to the OS share sheet (local), else the clipboard. A werklijst has Delen only.
 - **Unlink, export, delete.** `DELETE /api/spotify/link` deletes the link and playlist ids at once; the playlists stay in Spotify (the card links to spotify.com's Apps page to revoke there). The account export lists scopes, dates and playlist ids; account deletion removes both tables' rows. Logs say "linked", "unlinked", "ended" with the account id, never a token, code, verifier or state.
 - **Whole songs** (band leader's decision, 19 Dec 2026; `internal/server/spotify_play.go`, `web/src/app/spotifyplay.ts`, `player.ts`). The embed plays whole tracks only where the browser sends Spotify's login cookie to its frame (§7.0b); with the link a track plays whole two ways, both Premium only:
   - *Web Playback SDK* (`https://sdk.scdn.co/spotify-player.js`): the page becomes a Spotify Connect device named "Akkoord". The SDK asks for an access token when it needs one; `GET /api/spotify/play/token` hands the member's own session the in-memory access token (`no-store`, never logged, never in an export; the refresh token stays on the server). The first play starts the track on that device through the server; then the SDK's own pause, resume and seek, and its `player_state_changed` events drive the clock.
-  - *Spotify Connect remote control*: the member's own active Spotify app (phone, computer, speaker). `PUT /api/spotify/player/{play|resume|pause|seek}` call `PUT /v1/me/player/play` (`uris`, `position_ms`, optional `device_id`), `/pause`, `/seek`; while it plays the page asks `GET /api/spotify/player` about once a second (`GET /v1/me/player`, reduced to playing, position, length, track id and the device's name) and the clock runs on between answers. *Apparaat kiezen* in the dock lists the member's own open Spotify apps, live, when the member taps it: `GET /api/spotify/player/devices` calls `GET /v1/me/player/devices` (the granted `user-read-playback-state`) and returns id, short name, kind, which one plays and which one Spotify will not let Akkoord control (shown, not tappable); the playing one comes first. A tap plays there: before the first play the pick goes with `play` as `device_id`; once started, `PUT /api/spotify/player/transfer {device_id, play}` calls Transfer Playback (`PUT /v1/me/player`, only that id and whether it plays on), so the song moves on from the same spot. The pick lives in the page only, for the next songs in the same page, and is never stored (rule 5); once Spotify plays somewhere else (moved in the Spotify app), the dock follows that device and drops the pick. No active device at play (`NO_ACTIVE_DEVICE`), or the picked device gone (`Device not found`): the list opens by itself with one line why, so the member picks where it plays in one more tap. With no Spotify open anywhere the dock says so and offers *Spotify openen* (open.spotify.com/track/…) and *Opnieuw*; the list opened by hand says the same with *Vernieuwen*, and when Spotify does not answer, *Opnieuw*. Without upkeep nothing goes stale: the list is read at each tap and the dock names the device Spotify reports.
+  - *Spotify Connect remote control*: the member's own active Spotify app (phone, computer, speaker). `PUT /api/spotify/player/{play|resume|pause|seek}` call `PUT /v1/me/player/play` (`uris`, `position_ms`, optional `device_id`), `/pause`, `/seek`; while it plays the page asks `GET /api/spotify/player` about once a second (`GET /v1/me/player`, reduced to playing, position, length, track id and the device's name) and the clock runs on between answers. No active device (`NO_ACTIVE_DEVICE`): the dock says so and offers *Spotify openen* (open.spotify.com/track/…) and *Opnieuw*.
   - *Which way* (`plan`/`next`): Ik → Instellingen → Luisteren en diensten (`/ik/instellingen#luisteren`), once linked: *Hele nummers afspelen via je Spotify (Premium)* (`spPlay`, on by default) and *Waar Spotify speelt* (`spDevice`: *Automatisch*, the default: the SDK on a computer and Connect on a phone or tablet; *Hier in de browser*: SDK then Connect; *Op mijn Spotify-app*: Connect). SDK fails → Connect → embed; no Premium (`account_error`, `PREMIUM_REQUIRED`), no consent or an ended link → the embed at once, for the rest of the page, with one line why. The dock shows *Speelt via Spotify in deze browser* or *… op <apparaat>*; the name is shown live and never stored.
   - *Consent*: the scopes `streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state` are asked only when the member first turns whole songs on (*Zet Hele nummers aan* in the dock's 30 s note or in Diensten), after a Dutch line that says what Spotify will show and that Akkoord keeps nothing of it; `POST /api/spotify/link {feature: "play", back}` adds them to what was granted and returns to the song (`?spotify=spelen` or `spelen-geweigerd`; declining keeps the playlist link). The SDK requires the two profile scopes; Akkoord never calls the profile endpoints and stores nothing Spotify returns.
   - *What goes to Spotify*: the track id (checked on the server to be in one of the band's songs), positions and a device id. Calls happen only on the member's play, pause and seek, and while it plays. Unlinking deletes the refresh token and in-memory access tokens at once (an access token already in a page stays valid at Spotify until it expires, at most an hour, but the page asks again for each new SDK session and gets nothing).
@@ -602,26 +592,6 @@ optional `state`. The rules (docs/BANDS.md §13):
   The list carries the destination and label only. Each answer goes through
   the target band's regular availability check. `/api/planner/open` stays
   band-specific.
-- **An answer for a bandmate** (E12, migration `0201_availability_via`,
-  `store.SetAvailabilityFor`, UX §4ay). `PUT /api/planner/availability`
-  with `for: <member id>`: a lid records the answer another lid or invaller
-  of the same band gave elsewhere, one day part with an appointment that goes
-  ahead, from yesterday on (no weekly answer, no range; 400 otherwise). `availability.answered_by` holds that lid
-  (NULL: the member's own answer); the change is logged with
-  `planner_changes.by_member`, and counts as someone else's change for the
-  member too. The member's own answer always wins: a via answer never
-  replaces an own answer for that date (409). A weekly answer is a default
-  (band leader's decision, 22 Dec 2026): a via answer may replace its row
-  for that one date, and clearing it (by the member or a lid) brings the
-  weekly answer back; a lid cannot clear the weekly answer itself (409). The
-  member's own answer, the same one again (*Klopt*), or confirming makes it
-  their own. The member hears of it in the bell only: a notice of kind
-  `invullen` (`by_member`, `event_id`, `day`, `what` = `answer:part`), one per
-  date and day part (an unread one is replaced, taking back deletes it),
-  shown while the answer is still via; it has no push or mail alert and opens
-  the day sheet at the event. A via answer counts everywhere an answer counts (quorum,
-  *Compleet*, open asks, reminders). A member merge moves `answered_by` and
-  `by_member` with the member.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
   `store/agendafeed.go`). Ik → Agenda (`/ik/agenda`) → *Abonneren*: one secret `.ics` link per account
   (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`
@@ -700,7 +670,7 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   id or round number in this tab, never names, and changes no sign-ups or votes. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
-- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*), nobody else any count.
+- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*, built U29), nobody else any count.
   The hub agenda (`GET /api/scene/agenda`) lists aanhang/hub events from today, followed bands
   first, with the going count and my status, never the address.
 - **App routes** (the Scene rail item, UX §4n; `web/src/app/sceneview.ts`): `/scene` (agenda),
@@ -790,8 +760,7 @@ feeds), the tick in `web/src/app/scene.ts`.
     offered when the server's agenda is on, the basis plan allows public pages (the plan a
     personal stream uses, docs/LIVE.md) and the host is out of probation and not frozen.
     Shown with the host's name where a band's would be (no band page, so no link), kind, region
-    and the text; never the venue name or the address, and the town only on the night's own
-    page (below; band leader's decision, 22 Dec 2026, P0-40). It is listed only while its
+    and the text; never the venue name, the city or the address. It is listed only while its
     host is out of probation and not frozen, checked on every read (`store.openbaar`): when
     nobody keeps the host's standing up, a frozen or new host's night drops off by itself and
     comes back when that lapses; the stored tick never claims it is public meanwhile (the
@@ -813,36 +782,9 @@ feeds), the tick in `web/src/app/scene.ts`.
   something on, plus the chosen one; an unknown value is ignored). Title, description and
   OpenGraph follow the region and the count. `noindex, nofollow` (the band page's *vindbaar*
   choice is per band; this page mixes bands). `Cache-Control: no-cache, no-transform`, as every
-  HTML page. Each card links the night's own page; a jam or open rehearsal on the scene says
-  *Ik wil meespelen* (to that page's `#meespelen`), a scene gig keeps *Aanmelden* → `/scene/{id}`.
-- **A page per night** (band leader's decision, 22 Dec 2026, P0-40; `internal/server/publicnight.go`,
-  `store.PublicNight`): `/uitagenda/{id}`, the link a host shares in a group chat or a story. The
-  same rule as the agenda, checked on every read: while the night is not (or no longer) Openbaar,
-  or the agenda is off, it is a 404 that points to `/uitagenda`. It shows the kind, the host (band
-  linking to `/p/{slug}`, or the person), the day and time, the town of a person's night and the
-  region, the text, the instruments the host asks for that still have a place (counts are never
-  shown), *Komende stream* / *Nu live* / *Terugkijken* to the watch page (§7.0.6, publicwatch.go)
-  and *In je agenda zetten*; a cancelled night says *Afgelast* and a past one *Geweest*, neither
-  takes sign-ups. Never the venue, the address, the planner place or note, the house rules or who
-  comes. The preview card `/uitagenda/{id}/og.jpg` is the release card (1200×630 JPEG,
-  `releaseCardJPEG`) around the band's logo, or its own artwork for a night without one; cached
-  per logo version only. The page speaks the visitor's language (Accept-Language, the `night.`
-  keys) and varies on it and the cookie.
-  **Ik wil meespelen.** Signed in, it opens `/scene/{id}`. Signed out it opens *Erbij vragen*
-  (`/aanvragen?muzikant=1&avond={id}`, §6.4) with the night attached: the form shows the night,
-  asks which of its open instruments (at a jam with a list), shows the house rules with a required
-  tick and preselects the night's region; the request stores the night, the instrument and the
-  tick (migration `0202_night_requests`). The server refuses a night that takes no sign-ups (409
-  `night`), unticked rules (`rules`) or an instrument the host does not ask for
-  (`night_instrument`). The admin sees the night beside the request. Nobody is told before the
-  account exists (a stranger's form never reaches a host). When the account is made from the
-  approved request, it signs up to play there as a person, waiting for the host like any new
-  account in probation (SOCIAL §4), and the host gets the usual *scene-request* notice; the new
-  account lands on the night. When the night was cancelled, is over or stopped being Openbaar by
-  then, the account is made without the sign-up and the person finds the night as anyone does.
-  `GET /api/uitagenda/{id}` gives the form the same fields (no address) plus the house rules.
+  HTML page.
 - **Feeds.** `/uitagenda.ics[?regio=]` and `/uitagenda.rss[?regio=]`, plus `/uitagenda.ics?id=N`
-  for one event; the iCal `URL` and the RSS `link` are the night's own page. iCal: `UID:agenda-<id>@<host>` (not the band feed's `event-<id>`, so both can sit
+  for one event. iCal: `UID:agenda-<id>@<host>` (not the band feed's `event-<id>`, so both can sit
   in one calendar), `SEQUENCE` = planner rev − 1 (a move or cancel raises it), `DTSTAMP` = the
   latest change, `STATUS:CONFIRMED | CANCELLED`, `LOCATION:Regio <name>`, floating local time like
   the band feed. A deleted event drops out (subscribed calendars remove it on the next refresh).
@@ -878,7 +820,8 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 (`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
 `post`, migration 0122; a public post, and one for everyone signed in, may hold no line of any of the band's songs; a band that
 beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
-`0128_release_plays`, `internal/server/numbers.go`): the follower total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`), for lids only; plays are hidden until they count honestly (E17, *The owner's own numbers*). A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+`0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
+total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) and a line on Band's *Releases* tile, for lids only. A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -914,13 +857,16 @@ person's answer under a post. A *follower* follows explicitly or through a curre
 - **`release_covers`**: one image per release (JPEG, PNG or WebP, sniffed from the bytes, at most
   2 MB, re-encoded to a 1200 px square JPEG without metadata by the image path the band logo
   uses; `none` shows initials, `logo` the band's approved logo).
-- **`release_plays`** (migration `0128_release_plays`): `(release_id, week)` → `plays`, nothing
-  else. Unwritten and unread since E17 (22 Dec 2026). U29 counted a GET from the first byte of the
-  file, once per client per clock hour, and that number was not a listen: a podcast app or an
-  offline save downloads the file without anyone hearing it, a page or player that fetches the
-  start counts on open, a person who comes back an hour later counts again, and a signed-out
-  household behind one address counts once. The rows from that time stay unread; the build that
-  brings counts back drops them.
+- **`release_plays`** (built, U29, migration `0128_release_plays`): `(release_id, week)` →
+  `plays`, `week` an ISO week (`2026-W51`), nothing else. A play is counted on both audio routes
+  (`/api/releases/{id}/audio`, `/p/{slug}/r/{rid}/audio`) when a GET is served with 200 or 206
+  from the start of the file (no `Range`, or one starting at byte 0), the listener is not one of
+  the band's own lids or invallers, the User-Agent is not a known crawler, link previewer or
+  fetch tool, and the same client has not been counted for that release in this clock hour.
+  The client key lives in memory only (an HMAC of the account id when signed in, else the
+  address, with the release id, under a random key replaced every hour together with the set; at
+  most 100 000 entries an hour, past that nothing more counts until the hour turns) and is never
+  written. Rows older than 53 weeks are deleted when the hour turns. No row names a listener.
 - **`card_recordings`** (narrow slice built, U71, migration `0125_card_recordings`: upload, listening copy, placement, Zo klinkt het; §6.6 *Mijn opnames*): a musician's own uploads, outside every band: `id`, `account_id`,
   `name`, `day`, the file fields of `recordings` (`ext`, `mime`, `size`, `received`, `state`
   `uploading | ready`, `duration`, `peaks_json`), `own_work`, `created_at`. Stored under
@@ -1027,11 +973,11 @@ Signed in (`auth`; tiers in `tiers.go`: the band writes are `lidOnly`, the music
 
 ```
 GET    /api/{band|me}/releases/public-page     proposed address, page state and any reason public is unavailable
-GET    /api/band/releases                       the band's releases (lids)
+GET    /api/band/releases                       the band's releases, with plays per week (lids)
 POST   /api/band/releases                       {recording, title, note, day, audience, download, replies, post?}
 PUT    /api/band/releases/{id}                  the same fields; {state: withdrawn} = Intrekken
 PUT    /api/band/releases/{id}/cover            image body, or {cover: none|logo}
-GET    /api/band/numbers                        {followers} (lids; plays hidden, E17)
+GET    /api/band/numbers                        {followers, week, releases: [{id, total, weeks: [{week, plays}]}]} (lids; built)
 POST   /api/band/posts                          {body, audience, replies, release?, as_band}
 PUT    /api/band/posts/{id}                     {body?, replies?}; DELETE removes the post and its replies
 GET    /api/me/opnames, POST /api/me/opnames    a musician's own recordings (chunked upload as /api/recordings; built, U71)
@@ -1139,9 +1085,9 @@ withdrawn, hidden and refused items all give the same 404.
   current followers subject to the server's cover policy. Older releases
   retain their previous audience.
 - Publication records `releases.told_count` and the first `told_at` (0198).
-  A wider audience adds the new recipients. The band sees that total
-  on the release, in *Van jou* and under Releases on
-  Band → Bandpagina (`/band/bandpagina`); no play count (E17).
+  A wider audience adds the new recipients. The band sees a total and
+  weekly plays on the release, in *Van jou* and under Releases on
+  Band → Bandpagina (`/band/bandpagina`).
   *Net uit* offers *Delen* in Luisteren for seven days.
 - **Bell.** A new release or post an account may see, from an owner it follows: one
   `scene-release` or `scene-post` notice per owner per day ("De Wolven bracht *Nachtbus* uit",
@@ -1229,33 +1175,16 @@ grant no room access. Playback, scheduling and moderation require no provider.
 
 #### The owner's own numbers
 
-`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): `{followers}`, the
-follower total. Nothing else: no listener, place, device, referrer, follower name or comparison
-with other owners. Invallers and aanhang do not get the numbers (403). Numbers never appear on any
-page someone else can see, in a feed or in an export of another account. Bandpagina →
-Releases (`/band/bandpagina#uitgaven`) shows the follower total with one line saying that
-Akkoord does not count listens yet; Ik → Muzikantkaart (`/ik/muzikantkaart`) shows the musician's own total.
-
-**Listens are hidden until they count honestly** (band leader's decision, 22 Dec 2026, E17).
-No play, listen or download count appears anywhere: not on the release page, Luisteren (*Van
-jou*), the done card, Mijn opnames (`/ik/opnames`), Muzikantkaart (`/ik/muzikantkaart`), Bandpagina → Releases, Band's
-*Releases* tile or the phone's Bandpagina row (no "nieuw" for activity either), and no API
-response carries one. The audio routes count nothing. A count comes back only when this rule
-is built and its tests pass: **one real listen, once per person** (the 30 seconds and the
-signed-out case below are the proposal the leader confirms when that build is scheduled).
-- *A listen* is playback in Akkoord's own player (the release page, Luisteren, the public
-  release page, the embed) that has played at least 30 seconds, or the whole release when it
-  is shorter, reported by the page while it plays. A file request on its own never counts: no
-  feed enclosure, podcast app, download button, offline save, preload, link preview, crawler
-  or seek.
-- *Once per person*: signed in, once per account per release, ever. Signed out, once per
-  browser per release, remembered only in that browser (no cookie or id sent; the page sends
-  the listen once and notes locally that it did). The band's own lids and invallers, and the
-  musician on their own channel, never count.
-- *Shown as*: people who listened, per release since its release, never who; the label says
-  what it counts.
-Until then the band reads its reach from the told count on the done card and the release
-("{n} meldingen") and from the follower total, which are both exact.
+`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): the follower total and,
+per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else: no listener,
+place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
+not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
+export of another account. Built for bands (U29): the endpoint refuses everyone but a lid (403);
+Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) shows the follower total,
+this week's plays or downloads and per release the total, this week and a strip of the last
+12 weeks. A file start may be an automatic podcast download. Neither the chart nor its label
+claims that someone listened. Band's *Releases* tile and the phone's Bandpagina row use
+`week_plays` (`GET /api/band/overzicht`, lids) only to show "nieuw" in a week with activity.
 No notice, push or digest line when a count moves.
 
 #### The public musician page
@@ -1265,17 +1194,7 @@ fixed the first time. It shows the card's name, instruments, region and genres, 
 public releases (eigen werk only) and public posts, `feed.rss`, and a *Muzikant? Log in* link. It
 never shows the availability text, the photo unless *Foto op de openbare pagina* is ticked
 (separate from *Foto tonen*), or a band unless the band was ticked on the card and its own public
-page is on (then it links there). The musician's own public streams show there too (P0-35):
-*Nu live kijken* under the card's one watch link while an Openbaar home stream runs, *Komende
-stream* for a public night the musician hosts without a band (its own watch link), and *Eerder
-live* with *Terugkijken · {day}* per public replay. Each entry is derived on every request from
-the same audience-checked rows as the band page and the agenda; nothing is kept up by hand, so an
-ended stream, a withdrawn replay or an expired term simply drops off. A band's night stays on the
-band's page and never on a member's. With the page on, the card's watch link and its preview carry
-the card's name; without it, only an Openbaar stream and its public replay carry it (the musician
-chose Openbaar for that stream; the name only, nothing else from the card), and the idle link names
-nobody. On a phone *Komende stream* reads a short day on one line (*di 22 dec · 20:00*), on a wide
-screen the full date. `noindex, nofollow` until *vindbaar voor zoekmachines*. Off
+page is on (then it links there). `noindex, nofollow` until *vindbaar voor zoekmachines*. Off
 with `-public-pages=false` or `akkoord admin set musician_pages off` (404; the switch refuses
 with 403 `{refused: server}`). Deleting the account or switching the card off takes the page down
 at once.
@@ -1513,7 +1432,7 @@ The live notification announces only a planner change.
   - **Transport and permissions.** The machine dials the app's private machine listener over mutual TLS 1.3 (*Machines*). The objects and catalogue lanes run under `/m/v1/objects/` with the store protocol (heartbeat, inventory, transfer, playback, `catalogue` and `query` ops); the app issues opaque keys and one-use commands. The machine has no public route, band membership or database access. A policy change that can enable copies must include the current admin report's `session`. The old storage listener, pairing and `POST /api/admin/storage/revoke` are gone: revoking or retiring the machine closes the lanes.
   - **Machines** (M05, M07, M08; band leader's decisions, 18 Dec 2026). One binary in machine mode (`akkoord machine`) enrolls with a single-use `AKM1-…` join code and keeps a P-256 key and a 90-day client certificate from the app's machine CA. It offers what its host gave it (`-store`, `-catalogue`) and the processing kinds its self-check passed (ffmpeg encode, Partijen runtime and models; `-kinds` narrows), in the control heartbeat. One `placement` table (migration 0099) holds a mode per subject, `job:<kind>` and `class:recordings` / `class:catalogue` / `class:backups` (migration 0110), and `placement_machines` assigns duties (`PUT /api/admin/machines/{id}/duties`, `akkoord admin machine duty`). A class has one holder; a job kind any number, and a job duty turns the kind's mode from this server to automatic (fallback to this server after the delay). A machine runs a lane only for duties it holds: the store opens with `class:recordings`, its `backups/` folder with `class:backups`, the catalogue with `class:catalogue`, the job runner for job duties it offers; duty changes reach it in the next heartbeat. `class:recordings` cannot be dropped while objects are on the machine, `class:catalogue` not while it serves. Pauzeren (M09; band leader's decision, 18 Dec 2026; `POST /api/admin/machines/{id}/pause {paused, rev}`, `akkoord admin machine pause|resume NAME`, `machines.paused_at`, migration 0101) keeps the duties but gives no new work: claims on the jobs lane answer 204, so this server takes the machine's kinds over after the kind's fallback delay (a fresh paused machine still counts as offering them, as a busy one would); running leases finish. A paused holder of `class:recordings` keeps the placement: new copies wait on this server and are retried as for an unreachable machine, existing objects stay readable while the link is up. A paused holder of `class:catalogue` gets no searches (online lookup instead) and no configuration. The pause shows on the machine card and in Wat draait waar; Hervatten is one step without re-ticking. Uitfaseren (`GET`/`POST /api/admin/machines/{id}/retire`) lists what is left and revokes only when nothing is; revocation closes the lanes at once and returns the machine's duties to this server. No compatibility window: the old workers stop at the switch and are taken over in one operator step (deploy/machine/README.md).
   - **One machines page** (M10, designed 18 Dec 2026; UX §4ac. Built in M10a: the `app` row (migration 0111), modes derived from the holders, `GET /api/admin/machines/overview` and the cards. Built in M13: the job list views (`GET /api/admin/jobs?view=running|queued|failed|today`, `GET /api/admin/jobs/counts`; rows name the subject's class, never the subject). Recording modes use the storage preview. Catalogue ticks submit a preview and a revision-checked move together with the duty. A return keeps its holder through local verification. Planned retirement checks outstanding transfers and policies separately from emergency revocation. Folders from Beheer remain planned. Until then runner ids stay as recorded and are mapped to machines when read). Placement keeps one table, but the admin edits it in one place: a duty checklist per machine, with the app host listed as a machine. Where this bullet and those around it differ, this one describes the target.
-    - **Deze server is a machine.** A built-in registry row `app` (`transport: builtin`, never revoked or paused, always connected) has offers computed locally: its folders (recordings, media, catalogue, data directory), the kinds its ffmpeg can run, and no Partijen unless a same-host machine provides them. `GET /api/admin/machines` lists it first, in the same shape as a linked machine. Runner ids are recorded as machine ids. `local` and `storage` become `app`, and `<id>:parts` becomes `<id>`. One `machineName(id)` lookup serves the cards, the overview and the job list. Bewaren lists, per machine, the database (Deze server only), copies of recordings and Partijen, photos and video originals (only photos always follow recordings, §9b *Placement*), the catalogue and backups (`class:backups`: database, keys, recordings and media, never on Deze server's own data disk, *Backups on a machine*; Deze server keeps its own backups in a folder the admin picks on the Back-up card, *Backups to a folder*). The overview cell of a row that is switched off here (the catalogue without datasets) reads *Uit* and links to the card row with the reason.
+    - **Deze server is a machine.** A built-in registry row `app` (`transport: builtin`, never revoked or paused, always connected) has offers computed locally: its folders (recordings, media, catalogue, data directory), the kinds its ffmpeg can run, and no Partijen unless a same-host machine provides them. `GET /api/admin/machines` lists it first, in the same shape as a linked machine. Runner ids are recorded as machine ids. `local` and `storage` become `app`, and `<id>:parts` becomes `<id>`. One `machineName(id)` lookup serves the cards, the overview and the job list. Bewaren lists, per machine, the database (Deze server only), copies of recordings and Partijen, photos and video originals (only photos always follow recordings, §9b *Placement*), the catalogue and database backups (`class:backups`, never on Deze server's own disk, *Backups on a machine*). The overview cell of a row that is switched off here (the catalogue without datasets) reads *Uit* and links to the card row with the reason.
     - **The mode follows from the holders.** A job kind's holders are rows in `placement_machines`, `app` included. App alone: `app`. App plus machines: `auto`, with the app as reserve after `fallback_s`. Machines only: `worker`, which needs `confirm` when none is connected. `placement.mode` becomes derived and is written in the same transaction as the duty. *Wat draait waar* and its mode selects go. The reserve delay is edited in the app card's row. Every kind keeps at least one holder or a fixed rule: unticking the last holder is refused (`reason: last`). Partijen are the exception, because the app has no lane for them. With no holder they wait, and the overview says so.
     - **A class duty is the move.** `PUT /api/admin/machines/{id}/duties {subject, on, rev, preview}` with `preview: true` returns the move plan without changing anything. For recordings: counts, bytes, verified copies, free space for Akkoord, private rounds and band exceptions. For the catalogue: download size, budget, estimated build time and what serves search meanwhile. It also returns a `plan` token bound to the placement revision and the storage report `session`. The same call with `plan` gives the duty and starts the move in one transaction: the server-wide recordings policy (`local+s3` on that machine) or the catalogue location (`where: worker`, `pending`). "Naar de opslagmachine" (`POST /api/admin/catalogue/location`) remains only for the CLI and is folded into the duty. Unticking a class returns a plan too: catalogue to `local` or `off`, recordings back here; *Opruimen* of copies or of the old index stays a separate confirmation. A class keeps one holder. Ticking it on another machine is a machine-to-machine move under the existing rules: verified copy first, the old holder serves until the new one passes.
     - **One snapshot for the page.** `GET /api/admin/machines/overview` returns `{summary, machines:[{id, name, builtin, state, since, version, offers, health:{folders:[{class, free_akkoord, disk_free, budget}], devices, slots}, rows:[{subject, held, can, why, reserve_s, status, progress, counts}]}], subjects:[{subject, group, cells:{<machine>: mark}}], attention:[…]}`. It replaces the page's five calls (health, storage, job-placement, catalogue, machines). `status` and `why` are fixed codes the client words. `summary` and `attention` are computed server-side from the same state machine (Verbonden, Bezig, Gepauzeerd, Probleem, Niet bereikbaar, Ingetrokken), with one consequence per held duty for a paused or unreachable machine. Bytes are numbers; the client formats them with one decimal helper. Live updates arrive through the admin event `machines` or a 5 s poll while visible. They never redraw an open preview.
@@ -1530,11 +1449,7 @@ The live notification announces only a planner change.
   - **Inventory and scratch.** `GET /api/admin/storage?audit=local` permits one on-demand comparison at a time. Counts and bytes cover originals, sets, derivatives, temporary and retiring files, and unknown entries. This compares local file names and known sizes without hashing audio. Repeat after transfers settle. Startup and hourly sweeps look only for known disposable scratch patterns at least 24 hours old, excluding live job attempts. The worker's optional inventory extension distinguishes staged keys from readable objects. Unrecognized staged or installed keys are reported and preserved.
   - **Transfer framing.** A new worker advertises 4 MiB writes on Begin. The sender falls back to 1 MiB for older workers. The worker still syncs each acknowledged write. Uncached sequential verification buffers up to 1 MiB per network request, verifying every individual authenticated chunk. Interactive playback keeps its small range requests.
   - **Catalogue on a machine** (M03, M08). The catalogue is a service, not an object: the machine stores downloads, staging and indexes in its own directory and budget (`-catalogue`, `-catalogue-budget-mib`, default 50 GiB), outside the object root and inventory. The machine host offers a catalogue folder, an admin gives the machine the duty `class:catalogue` and then chooses "Naar de opslagmachine" in Beheer → Machines (`/beheer?tab=machines`). Either side alone refuses (M10: ticking the duty in the machine's checklist is the move, with its preview; see *One machines page*). The app sends the configuration revision and pinned manifest. The worker fetches only from the compiled host list and runs the same admission and checksum rules. A search sends the typed artist, title or Spotify id. The worker answers only for datasets enabled at that revision (`stale` otherwise), and the app re-applies `Config.Enabled` and rebuilds URLs from validated ids. Timeout 800 ms; after three failures in a row the worker is skipped for a minute. On failure, search reports `catalogue: "unreachable"` ("Catalogus is nu niet bereikbaar") and lookup continues online. The read path switches only after the canary queries (taken from the serving index when the move starts) all hit on the target. The local index is removed only on a separate confirmation. Moving back rebuilds locally while the worker keeps serving, then asks the worker to drop its index. While the target builds, Beheer → Machines (`/beheer?tab=machines`) says what the move waits for (*Verhuizing wacht tot de catalogus op <machine> klaar is (importeren 86 %)*) and the log has one line per change of state. A build a restart interrupted resumes a minute later and transient failures back off from 5 minutes to 6 hours (CATALOGUE.md); **Opnieuw proberen** starts one dataset at once through the `retry` operation. Revoking the machine, or taking its catalogue duty away (band leader's decision, 18 Dec 2026), switches a worker-served catalogue off at once (`location.where: "off"`, search reports `catalogue: "off"`): nothing rebuilds by itself, lookup continues online and Beheer → Machines (`/beheer?tab=machines`) asks an admin to choose Lokaal or the worker again. A local index that still serves keeps serving. Each step is in the admin log.
-  - **Backups on a machine** (M04; band leader's decision, 18 Dec 2026; since E22 the same scope as a folder, *One backup scope*). Backups are a data class: the machine with the duty `class:backups` keeps them; a backup-only machine is a machine with only that duty. Its main store folder offers the class and the backups live in its `backups/` subfolder, a pool of its own (own marker, id derived from `backup.key`, never mixed with recordings or listed in their inventory; the folder may exist before the store is marked for recordings). The pool travels over the objects lane with `pool: "backups"` on each op; a machine advertises it with the `backups` capability and an older machine never gets such an op. *Design:* periodic consistent snapshots, not WAL shipping. Every interval (default 15 minutes, `PUT /api/admin/backups/policy`, `akkoord admin backup policy`) the app runs `VACUUM INTO` on a working file next to the database, packs it with `provider.key` and the recordings storage settings and keys (`storage/config.json`, `storage/keys/*.key`) and a manifest (schema version, SHA-256 per file) as gzip-compressed tar, seals it with AES-256-GCM in 1 MiB chunks (counter and final flag in the nonce) under a key derived from `backup.key` and a random salt, and ships it as one opaque object (`akb-<UTC time>-<random>`); the machine reads it back on commit and the app records key, size and checksums (`db_backups`). Data-loss window: at most one interval plus the time to ship, while the machine is reachable. WAL shipping (Litestream-style) would give seconds but needs WAL frame tracking, generations and checkpoint control alongside the server's own connection pool; a snapshot is one self-contained, verifiable file and needs nothing but SQLite. Operators who want seconds keep Litestream next to it. *Keys:* `backup.key` (32 random bytes, 0600, next to the database) never leaves the host; the machine holds ciphertext only, so the recordings keys inside are no help to it. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the key's fingerprint; the operator keeps a copy elsewhere, without which no backup opens: the recovery sheet below (the admin's own copy, the one way it leaves the host). *Retention:* the newest N (8), the newest of each of the last D days (7) and W ISO weeks (8), then a budget (20 GiB) that drops the oldest and never the newest; deleted on the machine first, then forgotten. *Health:* Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) and Beheer → Machines (`/beheer?tab=machines`) show the age of the last good backup, its size, the machine and its state, and warn after four intervals (at least an hour); *Nu back-up maken* takes one at once. *Restore drill:* *Hersteltest* (`POST /api/admin/backups/drill`) fetches a snapshot into a disposable folder, checks its checksum against the record, opens it with `backup.key`, checks every file against the manifest, runs `PRAGMA integrity_check` and checks the schema version against the manifest and this binary, then deletes it. `akkoord admin backup restore -to DIR` asks the running server (through `db_backup_requests`: only it holds the link) to fetch the snapshot and opens it into `DIR` the same way; `-from FILE -key backup.key` does it without a server, also from a `<key>.object` file copied from the machine. A damaged or foreign file is refused, never restored. *Full restore:* the database backup carries the recordings storage keys and settings, so a restored server reads the encrypted copies of recordings, Partijen and media originals that the `class:recordings` machine still holds (their own copy class); every file the app host held is in the backup itself (*One backup scope*). Taking the duty away is allowed; the copies stay on that machine.
-  - **One backup scope for a folder and a machine** (E22; band leader's decision, 22 Dec 2026, "Alles"; derived files: "Ja, alles meenemen"). A folder on this server (*Backups to a folder*) and the machine with `class:backups` (*Backups on a machine*) keep the same thing in the same format, by one engine (`server/backupdest.go`, a target per destination): the sealed snapshot whose manifest lists the files it needs, and every regular file under the recordings and media folders (originals, Partijen and derived files alike: listening copies, waveforms, condensed takes; not `*.part`, `*.tmp` or hidden names), each sealed on its own under `backup.key` and named by the HMAC object id, copied only when new or changed (`backup_files`, `backup_objects`, keyed by destination: `folder` or the machine's id). On the machine the files are objects `ako-<id>` in the same backups pool as the snapshots; a file is sealed into a temporary file next to the database first (the link needs the sealed size and SHA-256 up front; *work_full* when that disk lacks the room, nothing sent), the machine confirms each object's size and SHA-256 on commit, and a damaged object is deleted before it is sent again (the store never overwrites). The free space checked before a run is the machine's backups capacity. Runs and *Hersteltest* work in the background on both (`POST /api/admin/backups/run` and `/drill` answer 202), Beheer follows their progress, and each kind runs on its own schedule and weekly check. *Originals kept elsewhere* (band leader's decision, 22 Dec 2026, "Regel aanpassen, ook van elders"; `server/backupremote.go`): an original whose only copy is on the machine that holds `class:recordings`, in the S3 bucket (`local_ok` off) or, for a video, at Frameworks is read over the existing link or client into a temporary file next to the database, checked against the size and SHA-256 the database recorded, and sealed into the backup under the name it has on this host (a recording, a Partijen bundle with policy `s3`, a musician's own recording under `card/`, a photo or video original), so every original has two copies. Unchanged originals are not read again (the manifest row's SHA-256 matches). One that cannot be read now keeps what the backup has; the run still makes its snapshot and reports *originals_away*, and tries again next time. *The shape* (band leader's direction, 22 Dec 2026, flexible over the long term): the engine knows destinations only as slots (`backupSlots`), each with its own run state, Hersteltest result and manifest keyed by its destination id; a slot's target is a folder or any object store with Put/Get/Stat/Delete that checks size and SHA-256 (`storeTarget`: the machine's backups pool today, and `s3Target` for an S3 client with a prefix of its own, not offered yet). Another destination, or several copies on any mix of folders, machines and buckets, is one more slot and one more case in `backupTargetFor`; no Beheer screen for that yet. *Hersteltest runs check-recordings:* after restoring the newest snapshot into a scratch folder and opening every file it names, it runs the check of `akkoord admin check-recordings` (`storageAudit.scan`) on the restored database, read-only, against the recordings files the backup holds that opened whole (their manifest size and SHA-256 stand in for the disk). In a backup it expects every original, also the ones kept only elsewhere, and every Partijen bundle whatever its policy; photo and video originals and a musician's own recordings that have a placed copy are checked against that copy's SHA-256 too. A ready photo or video original without a placed copy gets its SHA-256 recorded once, by the first backup run after it is ready, just before that run takes its snapshot (`media_digests`, migration 0209, under its file name; a placed copy takes precedence), so Hersteltest checks it from that very first backup on and names one whose content changed since (*digest_mismatch*). Each original or Partijen bundle the database expects that is missing from the backup, of another size, of another SHA-256 than the database registered (when it registered one; otherwise checked by size) or unreadable is named with its band from the restored database (at most 20, then a count; *recordings_bad*); derived files are only counted. A missing copy is sent again by the run that follows; a wrong original that is already wrong on the app host is the live file's problem, and the card says to look with `check-recordings`. *Restore without a server:* `akkoord admin backup restore -dir` also reads a copy of the machine's `<store>/backups/` folder (snapshots `akb-….object`, files `ako-<id>.object`, each behind the store's own header, which the backup format skips). When nobody maintains it: the weekly Hersteltest runs by itself on both, and a failed one keeps the card asking for attention until a check passes.
-  - **Backups to a folder** (E19; band leader's decision, 22 Dec 2026). Without a second machine, Deze server keeps the backups itself, in a folder the admin picks on the Back-up card (`PUT /api/admin/backups/folder {path}`, `akkoord admin backup folder -path`): a second disk, a USB disk or a NAS share mounted on the app host. The path must be absolute, exist, be a folder and lie outside the data, recordings and media folders; it is never created, so an unmounted disk cannot be filled by accident. Picking it writes a marker (`.akkoord-backup`: format and the pool id of `backup.key`); every run first checks that marker, so an empty mount point is reported (*not_mounted*), a missing folder too (*folder_missing*), another server's folder is refused (*other_key*), and nothing is written in any of these cases. *Contents* (`internal/backupdir`): `db/<key>.akbak`, the same sealed snapshots as on a machine, whose manifest now also lists the recordings and media files it needs (class, relative name, size, SHA-256, object id); and `files/<xx>/<id>.akobj`, every regular file under the recordings and media folders (not `*.part`, `*.tmp` or hidden names), each sealed on its own under `backup.key` (AES-256-GCM in 1 MiB chunks as the snapshots, no compression) and named by an HMAC of its SHA-256 under the key, so the name reveals nothing and equal contents are stored once. `backup.key` itself is never in the folder. *Incremental:* the manifest tables `backup_files` (per live file: size, modification time, SHA-256, object) and `backup_objects` (per object: size, SHA-256, written, last verified, orphaned since) let a run seal only files whose size or time changed; each object is synced and read back through the key before its row counts. The snapshot is taken first, then the files are copied, then the snapshot is sealed with that file list, so every file a snapshot refers to is in the folder. Before writing, a run checks that the changed files and the snapshot fit on that disk with 64 MiB to spare (*full*, nothing half written). *Retention:* the snapshots follow the backup policy (newest N, daily, weekly, budget); an object no live file refers to is deleted once every snapshot older than its orphaning is gone. *Verified:* *Hersteltest* on the folder (`POST /api/admin/backups/folder/check`; also once a week by itself) checks the newest snapshot's checksum, restores it into a scratch folder with `integrity_check` and the schema check, then opens every object it names and compares size and SHA-256; a damaged object is named (*corrupt_files*), dropped from the manifest and copied again by a run started at once. Runs and checks work in the background (`POST /api/admin/backups/folder/run`, 202) and Beheer follows their progress. *Restore:* `akkoord admin backup restore -dir FOLDER -key backup.key -to DIR` (or the recovery file or code, *The recovery sheet*) needs nothing but the folder and the key: `akkoord.db`, the key files, `recordings/` and `media/`, each file checked; names are confined below their folder. *Stoppen* (`DELETE /api/admin/backups/folder`) forgets the manifest and keeps the files; picking the same folder again reuses every object already there after reading it back. Nothing about the folder's contents reaches the log beyond counts and sizes; keys never do. When nobody maintains it: the card and Basis turn red as soon as the disk is gone or the last good copy is older than four intervals, and the admins get the stale-backup notice.
-  - **The recovery sheet** (E20; band leader's decision, 22 Dec 2026, P0-06). No backup opens without the key files outside the database, so the key files merge into one bundle that an admin keeps once, outside the server: `backup.key`, `provider.key`, the recordings storage settings and keys (`storage/config.json`, `storage/keys/*.key`, the integrity key among them) and the media link key (`media/.urlkey`, which signs the links of the separate media host). The machine CA and machine identities are in the database and travel in every backup. *Offered* on the Back-up card once any backup is set up (a folder, a machine or the operator's stamp), in the admin's language: **Herstelblad printen** puts the sheet on one A4 page (`#print`, `@page A4`) and opens the print dialog; **Als bestand bewaren** downloads a text file. The sheet carries `backup.key` as a recovery code (Crockford base32, 52 characters plus 4 check characters against typos, 14 groups of four; case, dashes and O/0, I/L/1 do not matter), the key's fingerprint, what each key file does, the restore steps and a six-character check code (derived one-way from `backup.key`). The file carries the same words, the code and the whole bundle between `-----BEGIN AKKOORD RECOVERY-----` lines (base64 JSON, each file with its SHA-256). `GET /api/admin/backups/recovery` serves the bundle only to an admin whose session proved a credential lately (else 403 `reauth`), records the first showing in the admin log by fingerprint, and may be called again (print, then save) until it is confirmed. *Confirmed* (`POST /api/admin/backups/recovery {check}`): the admin types the check code back; a wrong code (400 `wrong_check`) or one before the sheet was shown (409 `not_served`) is refused. The confirmation (`backup_recovery`: fingerprint, first shown, confirmed at and by) is per `backup.key`; from then on the server answers 410 and never serves that key's sheet again, also not after a restart. Only a confirmed sheet makes the backup count: Basis, Overzicht, the hand-over check and stopping the server read it through *One backup truth*, and after a day the admins get an operator notice (`backup_sheet`, bell, push and mail, leading to the sheet) that confirming resolves. *Restore:* `akkoord admin backup restore -dir FOLDER -key FILE -to DIR` takes `backup.key` or the recovery file, `-code CODE` the typed code; it also writes `backup.key` into `DIR` so the restored server keeps backing up to the same folder, and with a recovery file puts its keys where the snapshot did not bring them. Every backup carries `media/.urlkey` too, so a restored server still accepts the signed media links it handed out. `akkoord admin backup restore-keys -key FILE -to DIR` puts a recovery file's keys into a data folder for a database restored by other means (a file already there with other contents stops it). *Lost sheet:* on the host itself `akkoord admin backup recovery -data PATH -o FILE` writes a new recovery file from the key files there (whoever runs it holds them already); the app does not show it again. *Never* in responses other than that one, exports, the admin log (fingerprint only) or the server log. When nobody maintains it: a new `backup.key` (the old one deleted) shows *Nieuwe sleutel, nieuw blad nodig* and Basis turns red until its sheet is confirmed; other keys added later (a new storage key) travel in every backup and need no new sheet.
-  - **Restoring into place** (E21; band leader's decisions, 22 Dec 2026, P0-52 and P0-11: the first start page restores only). After losing the host the operator has the backup folder and the recovery sheet; a restore brings them back into the new server's own place, not a drill folder (`internal/restore`). *The place* is the `-data` path, the key files next to it (`backup.key`, `provider.key`, `storage/`) and the `-recordings` and `-media` folders, defaults or not. A restore never overwrites a server in use: the place must be empty, or hold only what a first start makes (a database with no band, no account and no linked machine, perhaps fresh key files and `media/.urlkey`); those go into `replaced-<UTC time>/` next to the database, never deleted. Any band, account, machine, recordings or media file, or a key file without a database refuses it and says which. *Staged first:* the snapshot (newest, or `-snapshot`) is restored into `.akkoord-restore/` next to the database (the same disk, so moving in is a rename; across disks it copies and removes), every file against its SHA-256, the database with `integrity_check` and the schema check, the recovery file's keys added where the snapshot did not bring them, `backup.key` written; only then are the files moved, the database last, and `restored.json` written next to it (the next start logs it, records *restored into place* in the admin log by snapshot and time, and removes it). *On the CLI*, with the server stopped: `akkoord admin backup restore -dir FOLDER (-key FILE | -code CODE) -in-place -data PATH [-recordings DIR] [-media DIR]`; it prints what came back (bands, accounts, linked machines, files) and the next steps. *On a fresh server's first start page* (`/herstel`, server-rendered, no script, in the visitor's language): only while the server is pristine; at start it logs a one-time code (`XXXX-XXXX`, a new one each start, ten wrong tries lock it until a restart); the browser that typed it gets an HttpOnly cookie for the remaining steps (**Back-up controleren** with the folder path as the server sees it and the recovery code or file; a progress line while it stages; the result with when, which version, bands, accounts, files and machines; **Terugzetten en opnieuw starten** or **Andere back-up kiezen**). *Terugzetten* stops serving, closes the database, moves the copy in and starts the same program again in the same process with the same flags (`exec`; no supervisor needed), then shows **Akkoord is hersteld** to that browser only; everyone else gets *in gebruik* (404). The page creates no band and no admin: a new band stays `akkoord invite` (P0-11). Sessions come back with the database, so whoever was signed in stays signed in. *Backups wait for the admin* (band leader's decision, 22 Dec 2026): the old host may still be running against the same folder or backup machine, so the restored server's first start records the pause (`backups_restored_pause`: when, which snapshot, taken when) and makes no folder or machine backup (scheduled or *Nu back-up maken*, which answers `restored`) until an admin taps **Dit is nu de server** on the Back-up card, which says why; the confirmation is in the admin log. The old host must stay off (for a drill on disposable data use `-to DIR`, which pauses nothing). *Restart without a gap:* the listening socket is handed to the new run (`AKKOORD_LISTEN_FD`), so a browser that reloads meanwhile waits instead of seeing an error, and the page reloads itself (`<meta http-equiv="refresh">`, no script). *Machines re-pointed:* the machine CA and every machine's certificate are in the database, so linked machines stay valid; only the listener address moves. The app records the last listener addresses it had (`machines_listen_known`) and, when it opens elsewhere, the move (`machines_moved`: from where, when). Beheer → Machines (`/beheer?tab=machines`) then lists the machines that have not reached the app since and one command, `akkoord machine repoint -state DIR -code AKP1-…`, also `akkoord admin machine repoint-code`. An AKP1 code carries only the new listener addresses and the CA fingerprint, no secret: the machine takes it only when the fingerprint is the one it pinned at enrollment, rewrites `link.json` (same id, key, certificate and duties), checks that the app answers and knows it, and a running machine reconnects within a heartbeat; the code also works in the machine's join file, and in `AKKOORD_MACHINE_CODE`, where it applies at each start also to a linked machine (a Docker machine needs only an environment change and a restart). When nobody maintains it: the list is derived from each machine's last contact, so a machine leaves it once it reached the new address or when its access is taken away, and never shows as reachable before it did; a machine enrolled after the backup is unknown to the restored app and needs a new join code.
+  - **Backups on a machine** (M04; band leader's decision, 18 Dec 2026). Database backups are a data class: the machine with the duty `class:backups` keeps them; a backup-only machine is a machine with only that duty. Its main store folder offers the class and the backups live in its `backups/` subfolder, a pool of its own (own marker, id derived from `backup.key`, never mixed with recordings or listed in their inventory; the folder may exist before the store is marked for recordings). The pool travels over the objects lane with `pool: "backups"` on each op; a machine advertises it with the `backups` capability and an older machine never gets such an op. *Design:* periodic consistent snapshots, not WAL shipping. Every interval (default 15 minutes, `PUT /api/admin/backups/policy`, `akkoord admin backup policy`) the app runs `VACUUM INTO` on a working file next to the database, packs it with `provider.key` and the recordings storage settings and keys (`storage/config.json`, `storage/keys/*.key`) and a manifest (schema version, SHA-256 per file) as gzip-compressed tar, seals it with AES-256-GCM in 1 MiB chunks (counter and final flag in the nonce) under a key derived from `backup.key` and a random salt, and ships it as one opaque object (`akb-<UTC time>-<random>`); the machine reads it back on commit and the app records key, size and checksums (`db_backups`). Data-loss window: at most one interval plus the time to ship, while the machine is reachable. WAL shipping (Litestream-style) would give seconds but needs WAL frame tracking, generations and checkpoint control alongside the server's own connection pool; a snapshot is one self-contained, verifiable file and needs nothing but SQLite. Operators who want seconds keep Litestream next to it. *Keys:* `backup.key` (32 random bytes, 0600, next to the database) never leaves the host; the machine holds ciphertext only, so the recordings keys inside are no help to it. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the key's fingerprint; the operator keeps a copy elsewhere, without which no backup opens. *Retention:* the newest N (8), the newest of each of the last D days (7) and W ISO weeks (8), then a budget (20 GiB) that drops the oldest and never the newest; deleted on the machine first, then forgotten. *Health:* Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) and Beheer → Machines (`/beheer?tab=machines`) show the age of the last good backup, its size, the machine and its state, and warn after four intervals (at least an hour); *Nu back-up maken* takes one at once. *Restore drill:* *Hersteltest* (`POST /api/admin/backups/drill`) fetches a snapshot into a disposable folder, checks its checksum against the record, opens it with `backup.key`, checks every file against the manifest, runs `PRAGMA integrity_check` and checks the schema version against the manifest and this binary, then deletes it. `akkoord admin backup restore -to DIR` asks the running server (through `db_backup_requests`: only it holds the link) to fetch the snapshot and opens it into `DIR` the same way; `-from FILE -key backup.key` does it without a server, also from a `<key>.object` file copied from the machine. A damaged or foreign file is refused, never restored. *Full restore:* the database backup carries the recordings storage keys and settings, so a restored server reads the encrypted copies of recordings, Partijen and media originals that the `class:recordings` machine still holds (their own copy class); derived files are made again; local-only originals need their own copy (rsync, see SELFHOST). Taking the duty away is allowed; the copies stay on that machine.
   - **SQLite temp files on the data disk** (band leader's decision, 18 Dec 2026). The app process sends SQLite's temporary files to `<data dir>/tmp` (`SQLITE_TMPDIR`, created 0700 and emptied at start), the storage worker's catalogue service to `<catalogue_dir>/tmp`, and `admin refresh-index` uses the same folder as the server. A catalogue index sort can need many GB, and the system `/tmp` may be RAM-backed. SQLite unlinks each temp file when it opens it, so the folder normally looks empty; the catalogue watchdog counts the open temp files (Linux) and any change in the used space of that file system as progress (CATALOGUE.md).
   - **Local capacity.** See [recording space](../SELFHOST.md#local-recording-space). Account for the remaining bytes of accepted uploads across all bands before admitting another. Derived writes leave an extra upload chunk free. Admins see aggregate capacity and copy counts without recording details.
   - **Missing remote original.** A confirmed object 404 during a remote-first read with a working local fallback, or during verification before a move to S3-only, clears the remote flag for that generation. Placement checks size and SHA-256, uploads from the same open local file and reads the remote bytes back before marking the copy healthy. An outage leaves the flag intact. This is detection on access or migration. Keep independent backups for loss of the sole copy.
@@ -1669,7 +1584,7 @@ The client previews the next gig and the current member's open work in *Voorstel
   - **renders** (`POST …/render {kind: "short" | "chapter", chapter?}` → 202 + job): ffmpeg decodes (loudnorm when the recording's `norm` is on, 48 kHz stereo float) into the server, which cuts the skips with 20 ms linear fades and applies the recording and chapter gains (smoothed over 10 ms) sample-exactly, and pipes the result into a second ffmpeg that encodes Opus in WebM (with `alimiter` when anything is boosted). *short* becomes the recording's condensed version (a child row with `cuts`, uploaded by whoever asked; older ones are dropped), *chapter* a download at `GET …/render/{chapter}` (`<id>.rev-<revision>.chapter-<chapter>.webm`). A chapter render seeks to just before the chapter. After an edit, only a render of the current revision can be downloaded. Replacing take audio retires its previous condensed recording inside the replacement transaction. The browser's WAV / real-time Opus export stays as the fallback and the alternative.
   - **Disk.** Per hour of recording: proxy ~43 MB, peaks ~0.6 MB (all three levels), a condensed version up to ~43 MB, a chapter render ~43 MB per hour of chapter. A job refuses to start without about 24 kB per second of recording plus 256 MB free. **Cleanup**: deleting a recording (or its abandoned upload) stops its jobs and removes its registered audio and recognized proxy, peaks and renders and its condensed versions; rendered chapters are removed after a day (checked at startup and after every job).
   - **Deploy.** `deploy/deploy.sh` reports whether ffmpeg is on the host and prints how to add it (`apt install ffmpeg`, then restart); it never installs it. The systemd hardening (`MemoryDenyWriteExecute`, `ProtectSystem=strict`, …) applies to ffmpeg too, which needs none of what it forbids for audio.
-- **Ops and backups.** A backup folder on this server keeps sealed database snapshots, recordings and media (§9, *Backups to a folder*); a machine with `class:backups` keeps the same (§9, *Backups on a machine*, *One backup scope*). Litestream covers SQLite only. Back up the recordings directory and any remote objects separately. See [Backups](../SELFHOST.md#backups) for the read-only local restore check. Preserve unmatched files until their ownership is established.
+- **Ops and backups.** A machine with `class:backups` keeps sealed database backups (§9, *Backups on a machine*). Litestream covers SQLite only. Back up the recordings directory and any remote objects separately. See [Backups](../SELFHOST.md#backups) for the read-only local restore check. Preserve unmatched files until their ownership is established.
 
 ### Playback ownership
 
@@ -1734,7 +1649,7 @@ owner's alone.
 - **Standalone video** (migration 0164). A video with an empty `day` belongs to no night and never appears in date groups or recording clock marks. `GET /api/videos` lists the band's loose videos and the caller's tray. With `?song=` it lists attachments across nights. `POST /api/media` with `standalone: true` uses the album ingest path, including sniffing, chunk resume, location removal and `class:video` placement. `PUT /api/media/{id}/song` binds a visible video to a live song of the same band. Only its uploader can change the link, move it (`/move`), or send a never-shared upload to their own library. The move keeps the verified original, rechecks quotas, fences storage transfers, clears the previous audience and never exposes a personal video to a band on arrival.
 - **Account videos** (`/api/me/videos`). A video entry in `card_recordings` points to one bandless `media` original. Audio selection and processing use only audio rows. The account quota counts both kinds. `PUT /api/me/videos/{id}/show` explicitly selects the card, whose deletion removes the selection only. Signed-in playback at `/api/muzikanten/{id}/videos/{video}` rechecks audience, blocks in either direction and display on each read. No public playback or original URL is exposed by the card. Only the four processing and placement jobs for a linked account video may have a null workspace. They follow the server's video rule. Media retained after leaving a band stays outside this queue.
 - **Unit: the night.** An album item belongs to `(day, part, event)` (`store.Night`; its key is the Opnames library's session key `store.NightKey`, e.g. `n2026-12-12_avond_5`, so a session and its album are one thing). A night may have photos and no recording. Per-night settings (`media_nights`): the aanhang switch and a picked cover (default: the first landscape photo). Deleting an event moves its items to the plain `(day, part)` night (trigger `media_event_gone`).
-- **Visibility: one function.** `server.mayViewMedia(viewer, tier, item, aanhangNight)` decides every read: the uploader always (their tray, items still processing); nobody else before it is shared (`shared_at`), `ready` and without a warning; lids and invallers every shared item of their band; aanhang only items of nights a lid marked *Ook voor aanhang*; anything else (wacht, gone) nothing. Every endpoint, list, card thumbnail, waveform mark and live event goes through it (live: `mediaAudience`, default deny; the night switch tells the audience before and after). Not visible = 404. Never in share links, scat, `.ics` or spaces. **One exception, watching a band stream back** (P0-34): the whole archived video of a recorded band night's stream stays the streamer's unshared tray item, yet whoever could watch that stream within the band (lids and invallers for every audience; aanhang when the audience was *Band en aanhang* or wider) plays it from the night and the ended player as soon as it is ready, until the streamer withdraws it (*Intrekken*, on by default). It plays only through the stream's own route (`mayReplayArchive`, which repeats the stream's audience check, blocks and the band's video capability on every request), in the listening sizes, never as the item, its id, its clips or a download of the original, and never in lists; hub, public and signed-out viewers get only a public replay. Deleting or moving the video ends it. Deleting: the uploader their own, any lid anything shared (`mayDeleteMedia`). Aanhang's routes are the read-only ones in `tiers.go` (`aanhangRoutes`); uploading, sharing, deleting and night settings are 403 for them.
+- **Visibility: one function.** `server.mayViewMedia(viewer, tier, item, aanhangNight)` decides every read: the uploader always (their tray, items still processing); nobody else before it is shared (`shared_at`), `ready` and without a warning; lids and invallers every shared item of their band; aanhang only items of nights a lid marked *Ook voor aanhang*; anything else (wacht, gone) nothing. Every endpoint, list, card thumbnail, waveform mark and live event goes through it (live: `mediaAudience`, default deny; the night switch tells the audience before and after). Not visible = 404. Never in share links, scat, `.ics` or spaces. Deleting: the uploader their own, any lid anything shared (`mayDeleteMedia`). Aanhang's routes are the read-only ones in `tiers.go` (`aanhangRoutes`); uploading, sharing, deleting and night settings are 403 for them.
 - **API.** `GET /api/media?night=` (`{night, items, tray, can_manage, caps, quota (lids)}`), `GET /api/media/nights`, `POST /api/media {night, name, size, type, taken_at, taken_src, client_key, sha256?}` (resume by `client_key`; duplicate by hash → `{dup, item}`; 413 over `-media-max-file`; 507 `{error: quota|disk}`), `PUT /api/media/{id}/chunk?offset=` (the recordings protocol; the first chunk is sniffed: 415 `{code: type|heic|webm|photo_size}`), `POST /api/media/{id}/complete` (a duplicate found now drops the new row), `PUT /api/media/{id}/poster` (browser poster when the server has no ffmpeg), `POST /api/media/share {ids}` (the caller's own ready tray items), `PUT /api/media/night?night= {aanhang, cover}` (lids), `GET /api/media/{id}`, `DELETE /api/media/{id}`, `GET /api/media/{id}/file?v=t|d|p|s|z|o[&dl=1]` (Range, `private, no-store`, CSP sandbox), `GET /api/media/marks?recording=`, `PUT /api/media/clock?recording= {start, src} | {offset}`.
 - **Location removed, pixels kept.** JPEG: a streaming segment rewrite drops every APPn and COM but ICC and Adobe, and anything after EOI (motion-photo trailers); the orientation comes back as a minimal Exif with only that tag. The entropy-coded data is byte for byte the original. PNG/WebP: metadata chunks dropped. MP4/MOV: pure Go first (`blankMovMeta`: `udta`, `meta`, `uuid`, XMP, `loci`, `©xyz` renamed to `free` and zeroed, same size), then with ffmpeg a stream-copy remux with `-map_metadata -1`. A container that cannot be parsed gets `warn = meta`: tray only, never shareable. The capture time is read in the browser before upload (EXIF `DateTimeOriginal` + offset, MP4 `mvhd`), else the file time.
 - **Derived files.** Photos: 2048 px display and 480 px thumbnail JPEGs in pure Go (`golang.org/x/image/draw`), 64 MP limit read from the header first. HEIC: the browser converts when it can (Safari), else ffmpeg, else 415 with a clear message. Video with ffmpeg (job queue `mprep` then `mstream`): poster, thumbnail, ffprobe, and a 1080p H.264 CRF 21 `+faststart` playback copy (HDR tone-mapped to SDR), unless the original plays in browsers as is (`stream = orig`). Either way `mstream` adds a progressive 480p H.264/AAC copy (`v=z`, migration 0153). A machine receives the same recipe. Existing browser-ready originals and normal streams need only the small copy. The usual stream stays playable if the smaller one is unavailable. Without ffmpeg MP4/MOV play as uploaded with a browser-made poster; WebM is refused. Missing derived files are made again at startup. M10: location removal (`mclean`, app only, also for HEIC by in-place Exif blanking) runs before anything else; only a clean item may be processed on a machine (§9, *One machines page*).
@@ -1753,7 +1668,7 @@ Built in Dec 2026 and removed the same day by the band leader's decision (the ba
 
 ## 9d. Offline text library (16 Dec 2026)
 
-A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → App en offline (`/ik/instellingen#dit-apparaat`) → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. The text library never keeps audio, photos, chat or attachments. Explicit offline listening uses a separate account cache (§7.0.5).
+A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat (`/ik/instellingen#dit-apparaat`) → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. The text library never keeps audio, photos, chat or attachments. Explicit offline listening uses a separate account cache (§7.0.5).
 
 - **Refresh.** On app open, after writes, on live changes, reconnection or *Nu bijwerken*, the client rechecks membership. It processes the visible band first, then the remaining eligible bands one at a time with their own slug and member id. Each worker fetch has an owner header. Lists, setlists, month grids and rehearsal agendas are refreshed directly. The lightweight authenticated `GET /api/offline?from=YYYY-MM-DD` index returns song and version ids, revision ids, ink revision stamps and upcoming event references. It carries no lyrics. A song's content downloads only if missing or changed. Ink and personal transpose/capo updates can refresh independently. Old arrangements stay only when pinned.
 - **Selection.** `offlineplan.ts` selects all songs, including archived ones, all setlists, sheets, members, personal views, ink and version lists. Planner grids cover last month through two months ahead plus the months of later upcoming events, so each event's draaiboek remains available. Upcoming rehearsals also keep their agenda. The worker removes discussion notes before storing it.
@@ -2095,8 +2010,7 @@ and walks the invaller through the room booking and the refusals.
 approves joins, changes tiers, removes members or changes band settings.
 
 - *Aanhang* is immediate: an aanhang invite admits after the usual
-  number check, a personal invite (§6.1) without it; lowering a tier is
-  immediate.
+  number check; lowering a tier is immediate.
 - *Invaller or lid* depends on the band setting **Nieuwe leden en
   invallers** (Band → Instellingen (`/band/instellingen`), `workspaces.second_lid`, migration 0051):
   - *Wie uitnodigt, beslist* (one lid is enough; the **default for every
@@ -2584,69 +2498,13 @@ day part in the planner, and a lid adjusts that.
   https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/inkomstenbelasting/wanneer_bent_u_ondernemer_voor_de_inkomstenbelasting/bron-van-inkomen
   ("Activiteiten in de hobby- of familiesfeer leiden niet tot een bron").
 
-**Verrekenen: one running balance per person per band** (band leader,
-22 Dec 2026; migration `0211_settlements`, `internal/store/settle.go`,
-`internal/pot/running.go`, `web/src/app/potsettle.ts`).
-- **The balance.** Per member (and the pot, key 0): the ledger's balance
-  above, plus the band's own Wie betaalde wat (§10.7: an expense whose payer
-  and every participant are band people, lid, invaller or a removed member,
-  never aanhang or wacht; a Betaling between two band people that counts,
-  unless the two share a cost outside this band, which it then settles in
-  §10.7),
-  plus the transfers marked Betaald. It runs on across gigs (gage with an
-  invaller's fixed fee, K49), costs (K44, room rent, shared costs) and
-  outings, and across years. It is derived on every read (`pot.Running`),
-  never stored. `GET /api/pot` sends it as `balances` (with the parts `wbw`
-  and `paid`) and the kas after transfers to and from the pot.
-- **The fewest transfers.** `pot.Fewest`: the minimum is n − g, where g is
-  the largest number of groups of people whose balances add up to zero.
-  Up to 14 people with a balance it finds those groups exactly (subset
-  search); beyond that the greedy `pot.Settle` (at most n − 1). Within a
-  group the largest debt pays the largest credit, ties by key, so the
-  suggestion is deterministic. The pot pays out no more than it holds (the
-  kas after transfers): its debt beyond that is left out of the suggestion
-  and runs on, owed to the people it would have paid
-  (`pot.FewestFromPot`). Sent to a lid as `money.suggestion`.
-- **Sending or letting it run on.** A lid taps *Zo verrekenen*:
-  `POST /api/pot/verrekenen {transfers}` with the suggestion it saw; the
-  server recomputes and answers 409 with the current state when the
-  balances moved, so nothing stale is sent. It replaces earlier open
-  transfers. *Laat doorlopen* sends and stores nothing.
-- **Betaald.** A `settlements` row is `open` until its receiver marks it
-  (`POST /api/pot/settlements/{id}/paid`; for the pot any lid); the payer
-  and others get 404. Only a `betaald` row moves the balance. A lid
-  withdraws an open row (`DELETE`); a paid row stays. Bell notices (kind
-  wbw, `scene_notices.workspace_id` the band): `verrekenen` to both sides
-  when sent, `betaald` to the payer; the bell line carries the band and the
-  amount, never a note, and opens that band's Pot. Push and mail (kind
-  *Wie betaalde wat*) have their own fixed lines in the recipient's
-  language, titled *Verrekenen*: "{band} verrekent: er staat een
-  overboeking met jou klaar" and "{band} zette je overboeking op Betaald",
-  without the amount; they open `/b/{slug}/band/pot`.
-- **When nobody keeps it up.** The balance is derived, so it is never out
-  of date. An open transfer nobody marks stays "wacht tot … Betaald zet"
-  and the debt stays in the balance: an unconfirmed transfer is never shown
-  as paid. When the balances change after sending, the card says the open
-  transfers no longer bring everyone to zero and offers *Opnieuw
-  verrekenen* (`money.stale`: after the open transfers something could
-  still be settled).
-- **Privacy.** A lid sees every balance and transfer. An invaller sees only
-  her own balance and the transfers she pays or receives, with the other
-  side's name (she needs it to pay or to know who pays), no suggestion.
-  Aanhang get 403. No payment link, no payment processing, no bank details
-  (E53 adds an optional own account number, shown only to whoever owes).
-- **Member merge** moves the sides; a transfer between the two merged hats
-  nets out and is deleted.
-
 **Tests.**
 - Unit: `internal/pot` (equal, weighted, fixed, km, remainders, the gig
-  ledger; `TestRunningAddsTheBooks`, `TestFewest*`).
-- `web/src/app/potmoney.test.ts`: euro parsing and formatting;
-  `potsettle.test.ts`: the Verrekenen card in each state.
+  ledger).
+- `web/src/app/potmoney.test.ts`: euro parsing and formatting.
 - Go: `TestPotGigSplitAndExport`, `TestPotPrivacy`,
-  `TestSharedCostAcceptance`, `TestRoomRentAndBookings`, `TestVerrekenen`,
-  `TestVerrekenenThePot`.
-- e2e: `pot.mjs` (Verrekenen with an invaller), `wbw.mjs` (the band stand).
+  `TestSharedCostAcceptance`, `TestRoomRentAndBookings`.
+- e2e: `pot.mjs`.
 
 ### 10.6b What the band needs from a room (built Dec 2026)
 
@@ -2789,14 +2647,7 @@ never leave the server: the other side is always the member it was ticked
 as.
 
 **Balances.** Pairwise and running, across events: for each expense, every
-participant owes the payer their part. Except the band's own money (E52,
-22 Dec 2026): an expense whose payer and participants are all band people of
-one band (lid, invaller or removed, not aanhang), and a Betaling between two
-of them who share no cost outside that band, count in that band's running balance (§10.6, Verrekenen) and not
-here; the overview lists the viewer's stand per band (`bands`, non-zero, lid
-or invaller now) with a link to that band's Pot, the total includes them, and
-the red flag and its suggestions look only at the rest. Such an expense
-carries `in_band` in the list. My balance with a person (the member
+participant owes the payer their part. My balance with a person (the member
 I saw) is the sum over expenses and Betalingen between my account and theirs;
 the overview lists only people with a non-zero balance and the total. No one
 is made to settle.
@@ -2863,19 +2714,12 @@ tap only. The device offers the following kinds.
   leerlijst changes and jam signups.
 - *events* covers changes to upcoming dates.
 - *wbw* covers expenses and payment confirmations.
-- *datum* (Kun je op een datum?, E13) covers a date ask: a new
-  appointment asking the members it waits for, and a bandmate's Herinner
-  for it. On by default (band leader's decision, 22 Dec 2026: "Datumvragen
-  standaard aan"), with Kan and Kan niet in the notice (below).
-- *reminders* covers unanswered votes.
+- *reminders* covers unanswered votes and availability questions.
 - *volgen* covers releases, premières and live streams by bands and
   musicians you follow. Each broadcast gets its own notice on first signal.
 - *beheer* is visible only to admins and covers the conditions in §6.4.
 
-A new device starts with *reminders* and *volgen* off. Devices and mail
-addresses still at the old default got *datum* once (migration
-`0203_date_ask_default.sql` for the server's copies, `notify.ts` for the
-device's own); a choice made by hand stays as it was. The remaining
+A new device starts with *reminders* and *volgen* off. The remaining
 available kinds start on when the user enables notifications.
 Never moment cards, the weekly digests, shares, takes or anything
 promotional: those notice kinds have no alert.
@@ -2894,39 +2738,6 @@ line in the recipient’s selected language ("Anna noemde je in Algemeen" in Dut
 `/b/{band}`. Never lyrics, never message text, never an excerpt; an
 expense's description is the one user-written word in it. `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
-
-**Answer from the notice** (band leader's decision, 22 Dec 2026: "Kan en
-Kan niet in de melding"; `internal/server/askanswer.go`). A date ask (an
-availability reminder for an appointment, *reminders*) carries
-`alert.answer`: `{api: /api/b/{band}/planner/availability, day, part,
-actions: [kan, niet], done, other}` in the recipient's language. The
-service worker shows the two as notification actions; *Kan* or *Kan niet*
-sends `PUT {day, part, answer}` with that device's own session (the same
-request as Kom je? in the day sheet, so the answer is the member's own and
-replaces one a bandmate filled in), then replaces the notification with
-what it noted ("Genoteerd: je kan op 24 december (avond).") and *Toch
-anders*, which opens the day. When the request fails (signed out, offline,
-the date moved) the day opens instead. A tap on the notification itself
-opens the day sheet as before; Misschien and everything else stay there.
-Browsers without notification actions (Safari) show no buttons: a tap opens
-the day. The open tab's local notification carries the same actions. A vote
-reminder has none. **A new date asks by itself**: creating an appointment
-(a weekly series: its first date) sends the same notice as a Herinner to
-the lids and invallers it waits for (`askDate`, `store.Remind`): never the
-creator, never who already answered, an invaller nobody asked, a band whose
-reminders the person muted, or across a block; it counts as that day's
-ask, so a Herinner the same day sends nothing twice. Quiet hours and the
-mail's batching apply as to any notice. **A run of dates is one notice**
-(`askbundle.go`): pending date asks from one sender in one band, each made
-within 10 minutes of the next, share one alert, "N nieuwe datums: kun
-je?", without buttons. It carries the oldest ask's tag, so it silently
-replaces that notification as the run grows, and opens the earliest date's
-Kom je? on its day sheet, whose Volgende › walks the rest. The mail waits
-until the run's newest ask is past the mail wait and sends one mail that
-lists every date with its own Kan and Kan niet links. The bell keeps each
-date as its own row. A single date keeps its own Kan and Kan niet. When nobody maintains it: the answer is derived from the
-ask itself; a moved or cancelled date makes the request fail and opens the
-day, so a stale button never writes a stale answer.
 
 **Direct messages, once per burst** (K50, `store.addDirectNotice`).
 Every message in a one-on-one makes a `dm` notice for the other person in
@@ -3670,7 +3481,7 @@ mails and overviews per person per day (default 12). `akkoord admin set mail
 off` (or the switch in the box) stops everything and keeps addresses and
 choices. *Server inrichten* has an *E-mail* journey.
 
-**Addresses.** One per person, in every tier (lid, invaller, aanhang, oud-lid, wacht and in no band; `personalRoutes` and `bandlessRoutes` in `tiers.go`): the routes act only on the signed-in account. Ik → Instellingen → Account (`/ik/instellingen#account`) → *E-mailadres*. A link
+**Addresses.** One per person: Ik → Instellingen → Account (`/ik/instellingen#account`) → *E-mailadres*. A link
 (24 hours, single use) confirms it; the link's page shows a button and only
 the POST confirms (mail scanners fetch GETs). Adding an address that is
 confirmed on another account answers the same in the app; that mailbox gets
@@ -3684,7 +3495,7 @@ The account export lists the address, its choices and a count of mails per
 kind in the last 30 days; deleting the account deletes it all.
 
 **Notice mails.** Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Meldingen per e-mail*: the push kinds
-(events, requests and *datum* on once confirmed; *Serverpunten* for admins only when
+(events and requests on once confirmed; *Serverpunten* for admins only when
 ticked) and the *Weekoverzicht*. A notice
 goes by mail only if it is still unread 15 minutes after it was made (the
 open tab and push come first), at most one mail per person per 15 minutes
@@ -3697,25 +3508,6 @@ apply. Never lyrics or the text of a message. Every such mail carries
 switch one kind or all of them off (`/m/u/…`, stateless, bound to the
 account and its current address; it can only switch mail off). Three
 refused deliveries in a row mark the address as not working.
-
-**Answering a date ask from the mail** (band leader's decision, 22 Dec
-2026, P0-03; `askanswer.go`, `store/answerlinks.go`, migration
-`0202_answer_links.sql`). A date ask in a notice mail carries two buttons,
-*Kan* and *Kan niet*, and the day's link for Misschien and the rest. Each
-is a link `/m/a/{token}` bound to that member, that appointment's day part
-and that one answer; only its SHA-256 is stored; it works once, expires at
-the appointment's start (the end of its day without a start, at most 30
-days) and never signs anyone in. Opening it (GET) only shows the band, the
-question ("Kun je 24 december (avond)?"), the kind and start time (never the
-place or a note) and one button; the answer is the POST from that page
-(same origin), so a mail scanner or chat preview that fetches every link
-answers nothing. The confirmation (*Genoteerd: Kan*) has *Toch anders*:
-the other answer once more (a fresh single-use link, same binding and
-expiry) and the day in the app. A used, expired, forged link, a moved or
-cancelled date, or a member no longer in the band gets *Deze link werkt
-niet meer* with the way to the agenda. Failed attempts count against the
-per-address limit of the link pages. The pages follow the member's
-language. Expired links are swept a day later.
 
 **Weekoverzicht.** Migration 0175 extends `plein_prefs`. `GET/PUT
 /api/me/notifications` controls the account's quiet interval and the Band,
@@ -4052,13 +3844,9 @@ UX in docs/UX.md §4k.
   place, role and channel index. The JSON body (items with kind/label/x/y in
   percent, inputs, note) has a revision number. A save on a stale rev gets
   409 with the current plot. `stage_plot_links`: hashed tokens with a
-  public ref, revocable. They are served at the one gig link
-  `/optreden/{token}` (below) as server-rendered HTML with
+  public ref, revocable. `/podiumplan/{token}` is server-rendered HTML with
   `default-src 'none'`, no script, no-store, noindex; it shows nothing but
-  the plot body and the band name. Links made before the merge,
-  `/podiumplan/{token}`, answer 308 to `/optreden/{token}`, so a sound
-  engineer's saved link keeps working; a revoked one gets the brief's
-  *Deze link werkt niet meer*.
+  the plot body and the band name.
 - `event_brief_links` (migration 0105): a read-only page for one confirmed
   gig, for crew or an organiser without an account (UX: the day sheet's
   *Briefing zonder account*). Hashed tokens with a public ref, made and
@@ -4070,96 +3858,6 @@ UX in docs/UX.md §4k.
   when ticked (each off by default). Never song text, the event note,
   draaiboek notes or member lists. Shared stage plots include first-name labels and roles. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
-  **Personal briefs** (migration 0204, one link per outsider): a link with a
-  person (`member_id` of a band member, or only a `person` name for someone
-  outside the band, the `role` tapped in the line-up and a typed `fee` in
-  cents) is that person's own gig brief, made from a row of the gig's
-  line-up for an invaller found outside Akkoord or a quiet member who will
-  not open the app. Its page shows the person's part (a member's follows the
-  date's line-up live; off the line-up it says so instead), the times, place,
-  address, parking, contact and catering, a calendar entry
-  (`/optreden/{token}/agenda.ics`: the public draaiboek part only, no note,
-  contact or setlist name), the set in order with title, artist, key, capo
-  and tempo as the setlist sets them, each chart as the scat sheet
-  (`scat.Sheet`, seeded per link and song, rule 1), the band's reference take
-  per song (`/optreden/{token}/referentie/{song}`: only a chapter of a
-  recording the whole band sees and never a release master, served as the
-  chapter's cut, which the server asks for when the link is made, or the
-  original when the take is the whole recording; without ffmpeg only the
-  latter), and the fee: the member's invaller fee for this gig
-  (`event_invaller_fees`) when there is one, else the typed amount; never
-  anyone else's. Open Graph lines give a chat preview (band, day, the
-  person's name). One link per person and gig: a new one replaces the old.
-  The page asks *Speel je mee?* in a plain form (`POST
-  /optreden/{token}/antwoord`, `answer=ja|nee`; the token is the authority,
-  the same answer again changes nothing, and it closes after the gig's day;
-  `answer` on the link). Someone outside the band who said ja fills the open
-  part the link was made for, as a substitute does (`subs` in the planner,
-  `eventAsks`), until *Toch niet* or the link is revoked; until then the row
-  reads *Briefing: Ruben, nog niet bevestigd* and the part stays open
-  (leader's decision, 22 Dec 2026). A member's own link sets that member's
-  answer for the date (kan or niet). Each change tells whoever made the link
-  in the bell (`event` notice, what `playing`/`notplaying`).
-  It dies like every brief link and also when its member leaves the band;
-  the sweep then deletes the row, so an outsider's name and fee are kept no
-  longer than the link works. Nobody needs to maintain it: the part, fee and
-  set are read when the page opens, and the line-up row says which person
-  has a link (*Briefing: Ruben*).
-  **One gig link for crew and the room** (migration 0205): `/optreden/{token}`
-  is the one address an outsider gets for a gig. It resolves a brief link,
-  then a crew task's link (`crew_jobs.invite_hash`), then a stage plot link
-  (above). *Gast uitnodigen* on a task (*Taken*) makes the task's link, sent
-  to one person: before the task is taken it shows the day, the times, the
-  place, address and parking, the task and its instruction, a calendar
-  entry, and a form *Je naam · Ik doe dit* (a plain form post to the same
-  address, `form-action 'self'`, refused from another origin; no account,
-  no script). A name fills the task at once like a confirmed helper
-  (`crew_guests`: the job and the name, nothing else) and the band's lids
-  get the usual crew notice; then the page also shows the contact the band
-  picked for the task, the setlist's titles and, for *Geluid*, the gig's
-  stage plan, plus *Ik kan toch niet*. Never song text, member lists or
-  contacts, fees, recordings or draaiboek notes. When an account helper
-  already has the task the page says it is taken and shows no handover.
-  Someone with an account can still sign up in the app with the same token
-  (`/ik#crew=…`, the G05 flow, which consumes it). The band sees the name
-  with *via de link, zonder account*; *Plek vrijmaken*, accepting someone
-  else, *Link vervangen* or *Link intrekken* end the link, as do cancelling
-  the task, the gig no longer being a confirmed gig and noon on the day after
-  it. Nobody needs to maintain it: the times, place and plan are read when
-  the page opens, so a moved gig shows the new time; the standing crew seat
-  (K80) stays for an engineer who serves several bands.
-  **Camera link** (migration 0203, `live_cameras`; AGENTS.md rule 5, band
-  leader's decision 22 Dec 2026): a lid who may go live at the event (or the
-  organiser of a personal scene evening) hands that night's camera to a
-  named helper without an account, from the event's Live block (*Wie
-  filmt?* → *Camera geven aan…*: a name, the night's Live settings shown
-  read-only, the contact tick, and the rights and notice ticks where the
-  event needs them, set by the maker). At a gig the camera rides on the
-  helper's personal brief: one link, `/optreden/{token}`, the brief's own
-  token; elsewhere the link is the camera alone. The page (no app bundle,
-  only `camera.js`, in the browser's language) shows the day, start, place,
-  address, the contact when ticked and four steps, *Camera proberen* (local
-  preview only) and, inside the event's live window, *Camera aan*. That
-  first tap (a POST) binds the link to the device with an HttpOnly,
-  SameSite=Strict cookie scoped to `/optreden/{token}/camera`; only its hash
-  and a coarse label (*iPhone, Safari*) are kept. The stream is the maker's
-  (`live_streams.streamer`, `camera_id`): plan, probation, rights tick, tray
-  and chat; its key goes once to that device and every stop, revoke or
-  *Andere telefoon toestaan* ends it (a new start gets a new key). Every use
-  re-checks that the maker may still go live there, the event is confirmed
-  with Live on and it is inside the window; a running stream whose link
-  stopped qualifying is stopped by the poller. Any lid sees the night's
-  line (*Camera: Lotte · link gedeeld*, *camera aan*, *Lotte is live*,
-  *gestopt*, *ingetrokken door …*), may stop, withdraw or allow another
-  phone; only the maker sees the viewer count. Lids who watch see *Camera:
-  Lotte* in the player and may send one of five fixed hints (*Geen geluid*,
-  *Beeld staat scheef*, *Dichterbij*, *Ver weg genoeg*, *Goed zo*; at most
-  one per ten seconds per band), which the camera shows for two minutes; the
-  helper reads no chat. When nobody maintains it: an unopened link does
-  nothing and its line goes after the night; a gig that is cancelled or no
-  longer confirmed kills it, a moved gig moves it (it names the event, not a
-  date); the sweep deletes the row with the brief the day after, keeping
-  nothing of the helper; the video stays private in the maker's tray.
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
   lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS
@@ -4265,7 +3963,7 @@ Migration 0084 stores performance notes, energy and segue alongside each frozen 
 
 The interface speaks Dutch, English, German and French; the onboarding (landing page, Inloggen, invitations, the waiting screen, Ik → Instellingen → Account (`/ik/instellingen#account`) and the Ik menu) came first, then the shell (rail, Ik tabs, Instellingen, search, the song list and bar, Ik → Agenda (`/ik/agenda`), Overleg); the catalogues also cover song work, rehearsals, recording and playback, band administration, the Scene and operator controls. Song text, section labels, chord names, notation, member and band names and anything a member typed never translate (`translate="no"` where chords show).
 
-- **Choice.** Account setting `lang` ('' = automatic). Automatic takes the first of the browser's languages whose primary subtag is one of the four, else English. The choice syncs like every setting, so two members of one band can read different languages. *Taal* in Ik → Instellingen → Weergave (`/ik/instellingen#weergave`) names each language in itself.
+- **Choice.** Account setting `lang` ('' = automatic). Automatic takes the first of the browser's languages whose primary subtag is one of the four, else English. The choice syncs like every setting, so two members of one band can read different languages. *Taal* in Ik → Instellingen → Weergave en muziek (`/ik/instellingen#weergave`) names each language in itself.
 - **Notifications.** Web Push, local alerts and member e-mail (including the Monday overview and security mail) use the recipient’s explicit account choice at delivery. Without a supported choice, including automatic, these use Dutch. The server reads `lang` once per recipient and batch, uses fixed templates in `internal/server/noticephrases.go` and keeps names, operator notes and links unchanged. The request language never controls a recovery message. Mail to a recipient without an account uses Dutch.
 - **Shell markup.** Static text in `web/app.html` (the rail, the Ik tabs, the song bar) stays Dutch in the file and names its key: `data-i18n="rail.liedjes"` for the element's own text (icons and badges stay), `data-i18n-tip`, `-label`, `-ph` and `-title` for attributes. `localize()` applies the catalogue once it has loaded; a unit test checks that each key's Dutch equals the markup. Paths shown to members (search results, "Ik → Instellingen (`/ik/instellingen`) → …") are built from the same keys, so they read as the screen does.
 - **Catalogues.** `web/i18n/<lang>.json`, flat keys namespaced by screen, `{name}` placeholders, CLDR plural keys (`_one`, `_many`, `_other`) selected with `Intl.PluralRules`. Dutch is the source and is compiled into `app.js`; the other languages are content-hashed assets fetched before the first render and precached for offline use. Missing keys fall back to English, then Dutch. `web/src/app/i18n.ts` holds `t()`, `tn()` and the Intl formatters; nothing is translated at runtime by a service.

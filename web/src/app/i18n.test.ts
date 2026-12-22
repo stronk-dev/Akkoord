@@ -110,22 +110,6 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const viewer = readFileSync(new URL('../watch.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/publicwatch.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/watchlink.go', dir), 'utf8');
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\.(\w+)/g)) used.add('watch.' + m[1]);
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\["(\w+)"\]/g)) used.add('watch.' + m[1]);
-  // The first start page (/herstel) renders on the server from its own keys.
-  const first = readFileSync(new URL('../../../internal/server/firststart.go', dir), 'utf8');
-  for (const m of first.matchAll(/(?:\.L\.|\bl\["|\.L\[")(\w+)/g)) used.add('herstel.' + m[1]);
-  for (const m of first.matchAll(/fail\("(\w+)"/g)) used.add('herstel.' + m[1]);
-  // The public night page (publicnight.go) reads its "night." keys by suffix; kinds and day parts by their code.
-  const nightPage = readFileSync(new URL('../../../internal/server/publicnight.go', dir), 'utf8');
-  for (const m of nightPage.matchAll(/"([\w.]+)"/g)) if ('night.' + m[1] in nl) used.add('night.' + m[1]);
-  for (const k of Object.keys(nl)) if (/^night\.(kind|part)\./.test(k)) used.add(k);
-  // The camera link's helper page (camera.ts, camerapage.go) shares the catalogue too;
-  // its audience and hint labels are looked up by their code.
-  const camera = readFileSync(new URL('../camera.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/camerapage.go', dir), 'utf8');
-  for (const m of camera.matchAll(/'([\w.]+)'|\.Labels\.(\w+)|labels\["(\w+)"\]/g)) {
-    const k = 'cameralink.' + (m[1] ?? m[2] ?? m[3]);
-    if (k in nl) used.add(k);
-  }
-  for (const k of Object.keys(nl)) if (/^cameralink\.(aud|hint)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // The shell's static markup (localize()).
@@ -181,9 +165,7 @@ test('the personal tabs, account settings and Spotify request use their glossary
     'Wie betaalde wat': ['ik.tabWbw'],
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
-    'Grepen en akkoorden': ['set.gMuziek'],
-    'Ik als muzikant': ['set.tabMusician'],
-    'Account en veiligheid': ['set.tabSecurity'],
+    'Weergave en muziek': ['set.gWeergave'],
     'Luisteren en diensten': ['set.gLuisteren'],
     Ingrijpend: ['set.gIngrijpend'],
     'Een plek voor Spotify vragen': ['slot.title'],
