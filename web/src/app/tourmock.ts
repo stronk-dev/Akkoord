@@ -122,6 +122,15 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
       return { ...j, events, members: [...(j.members ?? []), ...m.people], availability: [...(j.availability ?? []), ...m.availability] };
     });
   }
+  if (path === '/api/recordings' && q.has('overview') && j && Array.isArray(j.records)) {
+    // Opnames' overview by scope: the songs' takes, the night's whole recording, loose ones.
+    const empty = !j.records.length && !Object.values(j.counts ?? {}).some(Boolean);
+    return take(needs.has('session') ? 'session' : 'fan', empty, () => {
+      if (!needs.has('session') || q.get('q')) return j;
+      const by: Record<string, unknown[]> = { songs: m.takes, whole: [m.session], loose: [] };
+      return { ...j, records: by[q.get('overview') ?? 'songs'] ?? [], counts: { songs: m.takes.length, whole: 1, loose: 0 } };
+    });
+  }
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
   if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
     return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
@@ -243,7 +252,9 @@ function decorate() {
       // A whole page about an example (its sheet, its date, its session), or a place whose
       // examples carry no id of their own (the stage plot): the chip beside the page's title.
       const place = [...served].some(n => PLACE[n]?.test(here()));
-      if (root.matches('.view.active') && (EXAMPLE_ID.test(location.pathname) || place && !root.querySelector('[data-vb-chip]'))) {
+      // A chip in a hidden pane of the same view (Band's Pot while Podiumplan shows) does not count.
+      const seen = [...root.querySelectorAll<HTMLElement>('[data-vb-chip]')].some(c => c.getClientRects().length);
+      if (root.matches('.view.active') && (EXAMPLE_ID.test(location.pathname) && !seen || place && !seen)) {
         const h = [...root.querySelectorAll<HTMLElement>('h1, h2, h3')].find(x => x.getClientRects().length);
         if (h && !h.querySelector('[data-vb-chip]')) { h.insertAdjacentHTML('beforeend', ' ' + chip()); h.dataset.vb = '1' }
       }

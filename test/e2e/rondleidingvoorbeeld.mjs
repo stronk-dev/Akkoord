@@ -105,7 +105,7 @@ try {
     ['Setlijsten', '/setlijsten', 'Voorbeeld: Café'],
     ['Agenda', '/planner/' + iso(nextThu).slice(0, 7), '', `[...v.querySelectorAll('*')].some(e=>[...e.attributes].some(a=>a.value.includes('${EX.rehearsal}')))`],
     ['Afspraak', '/afspraak/' + EX.rehearsal, '20:00'],
-    ['Opnames', '/opnames', 'Repetitie'],
+    ['Opnames', '/opnames', 'Nachtbus'],
     ['Overleg', '/overleg/' + algemeen, 'Donderdag ben ik er om acht', `t.includes('Drummer (voorbeeld)')`],
     ['Onderwerpen', '/overleg/onderwerpen', 'Nachtbus een toon lager?'],
     ['Pot', '/band/pot', 'Gage Voorbeeldzaal'],
@@ -120,7 +120,7 @@ try {
   await a.size(1440, 900);
   await place(a, 1440, 'Liedjes', '/liedjes', 'Zomerregen');
   await place(a, 1440, 'Liedblad', '/liedjes/' + EX.nachtbus, 'De chauffeur knikt');
-  await place(a, 1440, 'Opnames', '/opnames', 'Repetitie');
+  await place(a, 1440, 'Opnames', '/opnames', 'Nachtbus');
 
   // ---------- contrast of the chip, the strip and the frame (light and dark, 390 and 1440) ----------
   const PROBE_ALL = PROBE.replace('OUT.contrast.length<8', 'OUT.contrast.length<80');
