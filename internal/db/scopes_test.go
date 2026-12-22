@@ -24,7 +24,7 @@ backup_files backup_objects backup_recovery conversations db_backup_requests db_
 machine_ca machine_codes machine_folders machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines video_policies
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
-moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
+moment_cards moment_mutes moment_off musician_cards own_notes_left pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log forum_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists spotify_slots
 live_cameras live_settings live_settings_history live_time watch_links kijklinks live_streams live_recordings live_moments
@@ -78,6 +78,8 @@ var bandChildren = map[string]bandKey{
 	"answer_links":          {"member_id", "members", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
+	"ink_private":           {"song_id", "songs", "id"},
+	"margin_notes":          {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
 	"judge_progress":        {"member_id", "members", "id"},
 	"member_avatars":        {"member_id", "members", "id"},

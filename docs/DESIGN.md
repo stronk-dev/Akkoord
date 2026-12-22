@@ -178,6 +178,70 @@ A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). 
 - Recordings are stored like finished uploads (the file next to the others, `recordings.sample`), with their duration and overview peaks precomputed, so nothing needs the server's ffmpeg; with ffmpeg the usual proxies and fine peaks are derived. Without a recordings directory only the songs are added.
 - Adding is idempotent (keys the band has are skipped; a song re-added after its deletion gets a fresh track). *Voorbeelden verwijderen* (`DELETE /api/songs/samples`, lid only, confirm) soft-deletes every sample song, as song deletion does, and deletes every sample recording with its files. Invaller and aanhang are refused (`lidOnly`).
 
+### 4d. Own margin notes and the private pen (P61, band leader 22 Dec 2026)
+
+Three writers on one sheet: the band's agreement (a `>>` kanttekening or a
+regelnotitie in the text, every reader), a member's own reminder (*Alleen
+ik*), and pen ink. A new kanttekening starts as **Alleen ik**; **Band** is one
+tap and writes the text as before. The pen starts on the **Alleen ik** layer;
+*Mijn laag* (the band reads along, kept as a part when someone leaves) and
+the **Band** layer stay one tap away. Existing notes and layers keep their
+readers.
+
+- **Storage.** `margin_notes` and `ink_private` (migration 0201, provisional),
+  apart from the song text, its revisions and the shared `ink` table, so
+  nothing that reads those can carry them. A note is `rev_id` plus the source
+  rows of its first and last sheet line (`from_row`, `to_row`, `whole` for a
+  section); the version row is the revision's own. No line text: a line can
+  hold lyrics.
+- **Who receives them.** Only the author: `GET /api/margin/{song}` and the
+  private layer in `GET /api/ink/{song}` (`layer: -1, private: true`) answer
+  with the caller's own rows; another member's id is not found; changes go
+  to the author's pages only (`liveAudience`, and `margin` is a self-only
+  topic). A private stroke is never relayed as a live preview; the pointer
+  stays a band gesture. Not in the band export, the Overdracht's choices,
+  scat or share pages, or a print for someone else. The offline index stamps
+  them (`p:`, `m:`) in the author's index only. The personal export has them
+  (`eigen-aantekeningen.json`). A member merge moves them.
+- **Paper (leader, 22 Dec 2026).** With Meeprinten (*Pen* in Papier and the
+  set print dialog) on, my own paper carries my private strokes and my own
+  kanttekeningen, written out beside their lines (in the band's margin when
+  it is free, else past the words of the lines it covers; when the line runs
+  to the edge, right below it or in the nearest free space below, above only
+  when the page has none below; never over chords or words, and left off a
+  sheet with no room at all; `ownPrint` and `paperSpot` in
+  `web/src/app/ownmargin.ts`), honouring *Eigen kanttekeningen tonen*. A
+  print for someone else (Voor wie, E33) never carries either: `ink.ts`
+  `layerFor(l, member)` passes only the band layer and that bandmate's own
+  *Mijn laag*, never the private layer (`-1`), and `ownPrint` draws nothing
+  while `core.ts` `standIn()` renders for a bandmate.
+- **When a membership ends (leader, 22 Dec 2026).** The person keeps their
+  own words: their notes are handed to them first, then removed from the
+  band (`store.leaveOwnNotesTx`). Overdracht (also an invaller's end date
+  and account deletion's farewell): into the leaver's takeaway
+  (`eigen_inkt`, `kanttekeningen`, with title and section name, never a
+  line; the Vertrek panel says so) and `own_notes_left`. A removal by a lid
+  and In memoriam: into `own_notes_left`, which the person's own export
+  lists under `na_vertrek`; an In memoriam undo puts them back. Account
+  deletion leaves nothing (own rows, `own_notes_left` and the takeaway's
+  copy). The invaller sweep hands over any left by another path
+  (`SweepOwnNotes`).
+- **Revisions (rule 4).** A band save never touches a note. The author's page
+  places it on the new text when that is certain (`song/ownmargin.ts`: the
+  bounds found unchanged by a line match in which a chord line counts by its
+  lyric, so a transpose keeps the place; the same appearance of the section;
+  a unique section that moved comes along) and saves the new `rev_id` with a
+  base check. A rewritten bound, a gone section or a repeat added or removed
+  is never guessed: the note waits under *Nog te plaatsen* in *Mijn
+  kanttekeningen* with its former section and *Plek kiezen*.
+- **When nobody maintains it.** The place is derived on every render; a note
+  whose place is no longer certain is never drawn at a guessed spot.
+- **Drawing.** An overlay after each render (`ownmargin.ts`), never a layout
+  input, so page breaks and Samen's strips are the same for everyone: text in
+  the band's margin when there is room beside its lines, else a lock marker
+  beside its first line. *Eigen kanttekeningen tonen op dit scherm* hides
+  them on this device.
+
 ## 5. Features by surface
 - **Grips** — current app, ported. Voicing sheets replace sets.
 - **Song editor** — text left, live preview right. Tap a chord in preview → grip from the song's voicing sheet (+ embellishments). Transpose and capo that keep each chord on its syllable (anchors; a grown name widens the lyric instead of pushing the next chord off). Chords can be moved by dragging (editor and sheet) or Alt+arrow, with a tick on each chord's character; with *Volgen* on, editing a lyric moves the chords above it along. Chord diagram strip of all chords used.

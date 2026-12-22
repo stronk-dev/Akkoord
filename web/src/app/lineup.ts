@@ -120,7 +120,8 @@ export async function openDeparture(id: number) {
         `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${me ? '' : ' disabled'}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
       : `<p class="small">${uiText('uiAgenda.geenInktInDeLiedjes')}</p>`}
     ${me ? `<div class="row"><a class="btn" id="depTake" href="${bp(`/api/departures/${d.id}/takeaway`)}" download>${icon('download')} ${uiText('uiAgenda.meenemenDownloaden')}</a></div>
-      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>` : ''}
+      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>
+      <p class="small" id="depOwnNotes">${icon('lock')} ${esc(uiText('ownNotes.leaveTakes'))}</p>` : ''}
     <p class="small" id="depOwn">${me ? `${esc(t('own.after'))} <a href="/ik/opnames">${esc(t('ov.own'))}</a>` : esc(t('own.member'))}</p>
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> ${uiText('uiAgenda.afscheidsmapOpenlaten')} <span class="small">${esc(d.name)} ${uiText('uiAgenda.houdtToegangTotEigenOpnames')}</span></label>` : ''}
     <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">${uiText('firstday.version')} ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`

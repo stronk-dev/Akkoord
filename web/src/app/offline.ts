@@ -12,7 +12,7 @@ import { staleWorkKeys, workOwners } from '../music/workedits.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
 import {
-  selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths,
+  selection, keepPaths, evictions, needsOfSet, needsOfEvent, missing, relPath, reasonText, BASE, plannerPath, songPaths, ownPath,
   keptVersions, type Keep, type PEvent, type PSet, type Head,
 } from './offlineplan.ts';
 
@@ -204,7 +204,7 @@ async function keepBand(b: MyBand, stale: () => boolean) {
   const live = new Set(extra);
   await batch(index.songs, async h => {
     if (h.parent && !live.has(h.id)) return;
-    const paths = h.parent ? [`/api/songs/${h.id}`] : songPaths(h.id);
+    const paths = h.parent ? [`/api/songs/${h.id}`] : [...songPaths(h.id), ownPath(h.id)];
     const v = transposes.get(h.id);
     const stamp: Stamp = { ...h, versions: versions.has(h.id), semis: v?.semis, capo: v?.capo };
     const old = prev?.stamps[h.id];
@@ -213,6 +213,7 @@ async function keepBand(b: MyBand, stale: () => boolean) {
       old?.semis !== stamp.semis || old?.capo !== stamp.capo,
       stamp.versions || old?.versions !== stamp.versions,
       old?.ink !== h.ink,
+      old?.ink !== h.ink, // my own notes: their stamp rides on the ink's (p:, m:)
     ];
     const timing=`/api/songs/${h.id}/alignments`;
     if ((h.timing && (old?.timing!==h.timing || old?.rev!==h.rev || !cache.has(timing))) ||

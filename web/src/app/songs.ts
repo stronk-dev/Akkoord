@@ -9,7 +9,7 @@ import { speechOf } from './language.ts';
 import { plan as setPlan, dayLines, localClock } from './settimes.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Section, type Song } from '../song/parse.ts';
 import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
-import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
+import { kantByRow, removeKant, onlyKantChanged, sectionRange, sheetLineCount } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
 import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
 import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
@@ -56,6 +56,7 @@ import { showGone, isGone } from './gone.ts';
 import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
+import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
@@ -189,6 +190,19 @@ function kantLock(): string {
   if (sheetGig()) return uiText('uiLiedjes.jeLeestHetBladUit');
   if (trying) return uiText('uiLiedjes.jeProbeertEenAndereToonsoort');
   return '';
+}
+/** The song page as a surface for my own kanttekeningen (ownmargin.ts): the version shown,
+ *  its revision and text; none for an old revision, a gig's sheet or a song on this device only. */
+function pageOwnCtx(): OwnCtx | null {
+  if (cur?.kind !== 'band' || viewing || sheetGig()) return null;
+  const t = text();
+  return { song: cur.id, row: cur.v || cur.id, rev: cur.rev, text: t, saved: !dirty && t === saved };
+}
+/** Podium: the set's song (its own version and text), else the open song. Shown only, never re-anchored here. */
+function stageOwnCtx(e: SetEntry | undefined): OwnCtx | null {
+  if (!e) return pageOwnCtx();
+  if (e.kind !== 'song' || !e.id || !e.rev) return null;
+  return { song: e.id, row: e.version || e.id, rev: e.rev, text: e.body, saved: false };
 }
 let savedAt=0, saveFailed=false, fixStatusTimer=0, fixedKey='';
 function paintQuickSave() {
@@ -612,6 +626,7 @@ function renderScreen(v: View) {
     previewCaret.anchor=box.scrollTop;
   }
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
+  ownAttach(box, pageOwnCtx());
   layShown = { pages: layShown.pages, columns: f.columns, font: f.font, paper: false };
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push(uiText('uiLiedjes.teGrootVoorPaginaS'));
@@ -669,6 +684,7 @@ function render() {
   if (fit === 'page' && n > 1) box.append(pageNav(n));
   box.scrollTop = fit === 'width' ? top : 0;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
+  ownAttach(box, who ? null : pageOwnCtx());
   layShown = { pages: f.pages, columns: f.columns, font: f.font, paper: true };
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (who) w.push(`<b>${esc(tr('chart.printForCover', { name: who.name }))}</b>`);
@@ -2679,6 +2695,7 @@ function pageActions(): CtxItem[] {
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
       case 'ink': return offered('pInk');
+      case 'mynotes': return !!id && ownCount(id) > 0;
       case 'played': return !!id && full();
       case 'practice': return offered('sPractice');
       case 'train': return offered('sTrain');
@@ -2698,7 +2715,7 @@ function pageActions(): CtxItem[] {
       void playedInto(b.firstElementChild as HTMLElement, id);
     },
     sources: () => bronnenPanel(), lyrics: importLyrics,
-    ink: () => $('pInk').click(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
+    ink: () => $('pInk').click(), mynotes: () => ownNotesPanel(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
     link: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast(uiText('context.copied'))),
@@ -2892,7 +2909,63 @@ async function applyRestore() {
 }
 
 // ---------- print + stage ----------
-function doPrint() {
+/** The kanttekening bar of the song page (bound once in initSongs). */
+let kantApi: ReturnType<typeof bindKant> | null = null;
+/** Mijn kanttekeningen (P61 A, E85): my own notes on the version shown, the ones that wait for a
+ *  place after a band revision (Nog te plaatsen, with their former section and Plek kiezen), and
+ *  whether this screen shows them. Only my own: nothing here is anyone else's. */
+let ownPanelBound = false;
+async function ownNotesPanel() {
+  const c0 = pageOwnCtx();
+  if (!c0) return;
+  ownCss();
+  const b = inspector(uiText('ownNotes.myNotes'));
+  b.innerHTML = '<div id="ownNotes" class="ownNotes"></div>';
+  const where = (src: string, at: { from: number; to: number; whole: boolean }) => {
+    const sec = sectionRange(src, at.from)?.name || uiText('uiLiedjes.dezeSectie');
+    if (at.whole) return `${sec} · ${uiText('ownNotes.wholeSection')}`;
+    const n = sheetLineCount(src, at.from, at.to);
+    return `${sec} · ${n <= 1 ? uiText('ownNotes.oneLine') : `${n} ${uiText('ownNotes.lines')}`}`;
+  };
+  const paint = async () => {
+    const box = document.getElementById('ownNotes'), c = pageOwnCtx();
+    if (!box || !c) return;
+    const list = await ownList(c);
+    const row = (p: (typeof list)[number]) => `<li data-own-item="${p.note.id}"><span class="on-t">${icon('lock')}<b>${esc(p.note.text)}</b></span>
+      <span class="small">${p.at ? esc(where(c.text, p.at)) : `${uiText('ownNotes.waiting')}${p.was ? ` · ${uiText('ownNotes.was')} ${esc(p.was)}` : ''}`}</span>
+      <span class="on-a">${p.at ? `<button type="button" class="sm" data-own-go="${p.note.id}">${uiText('ownNotes.show')}</button>` : `<button type="button" class="sm pri" data-own-place="${p.note.id}">${uiText('ownNotes.pickPlace')}</button>`}
+      <button type="button" class="sm danger" data-own-rm="${p.note.id}">${uiText('firstbook.remove')}</button></span></li>`;
+    const waiting = list.filter(p => !p.at), shown = list.filter(p => p.at);
+    box.innerHTML = `<p class="small">${icon('lock')} ${uiText('ownNotes.onlyYouSeeLong')}</p>
+      <label class="chk"><input type="checkbox" data-own-show${ownHidden() ? '' : ' checked'}> ${uiText('ownNotes.showHere')}</label>` +
+      (waiting.length ? `<h4>${uiText('ownNotes.waiting')}</h4><ul class="ownList">${waiting.map(row).join('')}</ul>` : '') +
+      (shown.length ? `<h4>${uiText('ownNotes.onThisVersion')}</h4><ul class="ownList">${shown.map(row).join('')}</ul>` : '') +
+      (!list.length ? `<p class="small">${uiText('ownNotes.none')}</p>` : '');
+  };
+  if (!ownPanelBound) {
+    ownPanelBound = true;
+    onOwnChange(() => { void paint() });
+    document.addEventListener('click', e => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('#ownNotes [data-own-go],#ownNotes [data-own-place],#ownNotes [data-own-rm]');
+      const c = pageOwnCtx();
+      if (!t || !c) return;
+      if (t.dataset.ownRm) { void ownRemove(c.song, +t.dataset.ownRm).then(ok => ok && toast(uiText('ownNotes.removed'), 3000)); return }
+      if (t.dataset.ownPlace) { if (phoneWidth()) closeInspector(); kantApi?.editOwn(c.song, +t.dataset.ownPlace, null); return }
+      const id = +t.dataset.ownGo!;
+      void ownList(c).then(list => {
+        const p = list.find(x => x.note.id === id);
+        document.querySelector(`#pages [data-own="${id}"]`)?.scrollIntoView({ block: 'center' });
+        if (p?.at) { if (phoneWidth()) closeInspector(); kantApi?.editOwn(c.song, id, p.at) }
+      });
+    });
+    document.addEventListener('change', e => {
+      const i = (e.target as HTMLElement).closest<HTMLInputElement>('#ownNotes [data-own-show]');
+      if (i) setOwnHidden(!i.checked);
+    });
+  }
+  await paint();
+}
+async function doPrint() {
   render();
   const who = paperWho();
   asReader(who, () => {
@@ -2903,6 +2976,9 @@ function doPrint() {
   });
   printLang(who);
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null, who ? who.id : 'me');
+  // My own kanttekeningen go on my own paper with the pen (Meeprinten), never on someone else's.
+  const c = who || !inkPrintOn() ? null : pageOwnCtx();
+  await ownPrint($('print'), c ? [{ ctx: c, pages: [...$('print').querySelectorAll<HTMLElement>('.ak-page:not(.ak-cover)')] }] : [], !!who);
   print();
 }
 /** The bandmate Opmaak → Papier prints the open band song for (shown in its preview), else null. */
@@ -3175,6 +3251,7 @@ function chunkStage(v: View): number {
   chunkCuts(env);
   const e = curEntry();
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null); // ink on the chunks, anchored to the whole song's lines
+  ownAttach(st, stageOwnCtx(e));
   stagePages = pages;
   stagePage = Math.max(0, Math.min(pages - 1, screenAt(scr, reading ?? chunkCur)));
   if (!scrolling) showStagePage(); else { chunkScroll(); showLabel() }
@@ -3390,6 +3467,11 @@ export async function printSet(name: string, sub: string | (() => string), entri
   render(); // back to this device's open song (tuning etc.)
   asPerson(who, usePaperRule); // their paper size
   await inkPrintSongs(box, inked, who ? who.id : 'me');
+  const own = who || !inkPrintOn() ? [] : [...inked].flatMap(([id, pages]) => {
+    const e = songs.find(x => x.id === id), ctx = e && stageOwnCtx(e);
+    return ctx ? [{ ctx, pages }] : [];
+  });
+  await ownPrint(box, own, !!who);
   print();
 }
 /** The set's sheets into box (call inside asPerson for a bandmate); inked gets each song's pages. */
@@ -3493,6 +3575,7 @@ function stageRender() {
   stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null);
+  ownAttach(st, stageOwnCtx(e));
   if (scrolling) st.scrollTop = top;
   stagePages = f.pages;
   if (!scrolling) showStagePage();
@@ -4440,7 +4523,7 @@ function bind() {
   // menu or a tap on one. They write the band's text even in a
   // transposed, capo or notation view: a note never touches chords or lyrics.
   const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
-  const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'),
+  const kant = kantApi = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'), own: pageOwnCtx,
     canFix, documentKey:docKey, fix:t=>{
       const line=fixLine(t);
       if(!line||!canFix())return;
@@ -4608,7 +4691,22 @@ function bind() {
   // Tapping a kanttekening opens it in the bar (edit, other lines, remove); read-only: its text and why.
   // Tapping a section header opens its panel (UX §4ai): tiles for the common steps, never over the section.
   document.addEventListener('click', e => {
-    const t = e.target as HTMLElement, k = t.closest<HTMLElement>('#pages [data-kr], #pages [data-kh], #stage [data-kr], #stage [data-kh]');
+    const t = e.target as HTMLElement, o = t.closest<HTMLElement>('#pages [data-own], #stage [data-own]');
+    if (o) {
+      // My own note: open it in the bar on the song page; on Podium or where the text is locked, read it.
+      e.preventDefault(); e.stopPropagation();
+      const c = o.closest('#stage') ? stageOwnCtx(curEntry()) : pageOwnCtx(), id = +o.dataset.own!;
+      if (!c) return;
+      void ownList(c).then(list => {
+        const p = list.find(x => x.note.id === id);
+        if (!p) return;
+        if (o.closest('#pages') && !kantLock()) { kant.editOwn(c.song, id, p.at); return }
+        const r = o.getBoundingClientRect();
+        ctxMenu(r.left, r.bottom + 4, [{ label: p.note.text, icon: 'lock', hint: uiText('ownNotes.onlyYouSee') }], uiText('ownNotes.ownNote'));
+      });
+      return;
+    }
+    const k = t.closest<HTMLElement>('#pages [data-kr], #pages [data-kh], #stage [data-kr], #stage [data-kh]');
     if (k) {
       e.preventDefault(); e.stopPropagation();
       const sp = k.dataset.kr !== undefined ? kantByRow(text0(), +k.dataset.kr) : kant.ofHead(+k.dataset.kh!);

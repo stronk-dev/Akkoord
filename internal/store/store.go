@@ -331,14 +331,14 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 		return err
 	}
 	defer tx.Rollback()
-	if err := removeMemberTx(ctx, tx, workspaceID, memberID, signOut); err != nil {
+	if err := s.removeMemberTx(ctx, tx, workspaceID, memberID, signOut); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // removeMemberTx is removeMember inside the caller's transaction.
-func removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64, signOut bool) error {
+func (s *Store) s.removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64, signOut bool) error {
 	var acct sql.NullInt64
 	err := tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -348,6 +348,10 @@ func removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64
 		return err
 	}
 	if err := detachOwnTx(ctx, tx, workspaceID, memberID); err != nil {
+		return err
+	}
+	// Their own notes go to their own export, then leave the band.
+	if _, err := s.leaveOwnNotesTx(ctx, tx, memberID); err != nil {
 		return err
 	}
 	// The person keeps their other bands; with none left, their devices are

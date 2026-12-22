@@ -404,6 +404,7 @@ web/src/app/ink.ts              songs lineup pen followset printfor
 web/src/app/editor.ts           pen
 web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
+web/src/app/ownmargin.ts        kant pen tiers printfor
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs widescreen
@@ -439,6 +440,8 @@ internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs
 internal/store/ink.go           songs lineup
+internal/server/ownnotes.go     kant pen tiers datarights lineup memoriam
+internal/store/ownnotes.go      kant pen tiers datarights lineup memoriam
 internal/server/lineup.go       lineup tiers
 internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup

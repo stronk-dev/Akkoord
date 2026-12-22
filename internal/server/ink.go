@@ -76,7 +76,68 @@ func (s *server) getInk(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	// The reader's own private layer (ownnotes.go), only in their own response.
+	if mine, ok, err := s.st.PrivateInk(r.Context(), member(r).Workspace.ID, song, member(r).ID); err != nil {
+		serverErr(w, err)
+		return
+	} else if ok {
+		ls = append(ls, mine)
+	}
 	writeJSON(w, http.StatusOK, ls)
+}
+
+// readStrokes reads and checks a layer save: {base, strokes}.
+func readStrokes(w http.ResponseWriter, r *http.Request) (int64, []byte, bool) {
+	var in struct {
+		Base    int64       `json:"base"`
+		Strokes []inkStroke `json:"strokes"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, inkMaxBody)
+	if !readJSON(w, r, &in) {
+		return 0, nil, false
+	}
+	if len(in.Strokes) > inkMaxStrokes {
+		writeErr(w, http.StatusBadRequest, "too many strokes")
+		return 0, nil, false
+	}
+	for _, st := range in.Strokes {
+		if !st.valid() {
+			writeErr(w, http.StatusBadRequest, "invalid stroke")
+			return 0, nil, false
+		}
+	}
+	if in.Strokes == nil {
+		in.Strokes = []inkStroke{}
+	}
+	b, _ := json.Marshal(in.Strokes)
+	return in.Base, b, true
+}
+
+// putPrivateInk saves the member's own private layer (P61 C). Only the
+// author's own pages hear of it: no band event, no live preview.
+func (s *server) putPrivateInk(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	liveAudience(w, func(id int64) bool { return id == m.ID })
+	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
+	if err != nil || song <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	base, b, ok := readStrokes(w, r)
+	if !ok {
+		return
+	}
+	l, err := s.st.SavePrivateInk(r.Context(), m.Workspace.ID, song, m.ID, base, b)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": l})
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, l)
+	}
 }
 
 // putInk saves a whole layer: your own (layer = your member id) or the band's (0).
@@ -91,29 +152,11 @@ func (s *server) putInk(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "you can only draw on your own layer or the band layer")
 		return
 	}
-	var in struct {
-		Base    int64       `json:"base"`
-		Strokes []inkStroke `json:"strokes"`
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, inkMaxBody)
-	if !readJSON(w, r, &in) {
+	base, b, ok := readStrokes(w, r)
+	if !ok {
 		return
 	}
-	if len(in.Strokes) > inkMaxStrokes {
-		writeErr(w, http.StatusBadRequest, "too many strokes")
-		return
-	}
-	for _, st := range in.Strokes {
-		if !st.valid() {
-			writeErr(w, http.StatusBadRequest, "invalid stroke")
-			return
-		}
-	}
-	if in.Strokes == nil {
-		in.Strokes = []inkStroke{}
-	}
-	b, _ := json.Marshal(in.Strokes)
-	l, err := s.st.SaveInk(r.Context(), m.Workspace.ID, song, layer, m.ID, in.Base, b)
+	l, err := s.st.SaveInk(r.Context(), m.Workspace.ID, song, layer, m.ID, base, b)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")

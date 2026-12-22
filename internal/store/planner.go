@@ -1107,6 +1107,13 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		// Own private ink and own kanttekeningen (ownnotes.go) stay the person's.
+		`UPDATE ink_private SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink_private.strokes)
+			UNION ALL SELECT j.value FROM ink_private f, json_each(f.strokes) j WHERE f.song_id = ink_private.song_id AND f.member_id = ?1)), rev = rev + 1
+			WHERE member_id = ?2 AND song_id IN (SELECT song_id FROM ink_private WHERE member_id = ?1)`,
+		`UPDATE OR IGNORE ink_private SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM ink_private WHERE member_id = ?1`,
+		`UPDATE margin_notes SET member_id = ?2 WHERE member_id = ?1`,
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE messages SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
