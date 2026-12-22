@@ -112,6 +112,10 @@ var personalRoutes = []string{
 	"POST /api/band/leave",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
+	// E-mail (mail_http.go): the account's own address, its confirmation link
+	// and mail choices, in every tier: the way back in and the security
+	// notices need a confirmed address (DESIGN §10.15).
+	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -178,8 +182,9 @@ var homeRoutes = []string{
 	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
 	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
 	// Gesprekken (gesprekken.go): the list, and a conversation or message
-	// only of the account's own Gesprek (homeConv).
-	"GET /api/gesprekken",
+	// only of the account's own Gesprek (homeConv). The counts behind their
+	// dots, as the person: no band, so no band channel, topic or song counts.
+	"GET /api/gesprekken", "GET /api/convs/counts",
 	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
 	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
 	// Releases (releases.go): a band's releases and a release page, as the
