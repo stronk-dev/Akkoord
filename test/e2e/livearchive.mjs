@@ -80,7 +80,7 @@ try {
       check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`const d=document.querySelector('#relDlg');
         return d.querySelector('[name=kind]').value==='live'&&d.querySelector('[name=title]').value==='Uitzending'&&!!d.querySelector('[data-source-preview]')`),w+' Uitbrengen opens the sheet with the stream as its source');
       await host.click('#relDlg [data-rel=no]');
-      check(await host.until(`return !document.querySelector('#relDlg[open]')&&!document.querySelector('dialog[open]:not(.bc-after)')`,12000),w+' closing the sheet returns to the stop screen');
+      check(await host.until(`return !document.querySelector('#relDlg[open]')&&!!document.querySelector('.bc-after[open]')`,12000),w+' closing the sheet returns to the stop screen');
     }
   }
   await host.click('.bc-after [data-after=night]');
