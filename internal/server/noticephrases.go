@@ -64,6 +64,12 @@ var noticePhrases = map[string][4]string{
 		"%s wartet noch auf eine Antwort auf die Beitrittsanfrage",
 		"%s attend une réponse à sa demande d’adhésion",
 	},
+	"personal": {
+		"%s is binnen als %s, met de persoonlijke link voor %s. Toch weigeren kan nog 24 uur",
+		"%s joined as %s with the personal link for %s. You can still refuse for 24 hours",
+		"%s ist als %s dabei, mit dem persönlichen Link für %s. Ablehnen geht noch 24 Stunden",
+		"%s a rejoint le groupe comme %s avec le lien personnel pour %s. Tu peux encore refuser pendant 24 heures",
+	},
 	"since": {
 		"%s wacht sinds %s op een antwoord om erbij te komen",
 		"%s has been waiting for a reply to a request to join since %s",

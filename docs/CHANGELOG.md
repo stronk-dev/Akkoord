@@ -55,6 +55,15 @@ What bands see in the app is not listed here.
   `POST /optreden/{token}/antwoord` (`answer=ja|nee`, a plain form) records
   the person's *Ik speel mee* / *Toch niet*; a confirmed outsider fills the
   part in the planner's `subs`.
+- Personal band invites (DESIGN §6.1): `POST /api/invites` accepts `for`
+  (the one person's name, at most 40 characters) and makes a single-use link,
+  valid for 7 days, that admits on use, without the number check; four eyes, invite review,
+  the join pause and band growth limits still apply. The band's lids get an
+  `aanvraag` notice (push and mail kind `requests`) and may refuse for 24
+  hours: `GET /api/personal-joins`, `POST /api/personal-joins/{id}/refuse`
+  (lids only). `GET /api/invites/{code}` returns `for`; Links lists the kind
+  `personal`. Migration 0201 adds `invites.personal_for` and
+  `members.personal_for`, `refuse_until`, `refused_by`, `refused_at`.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

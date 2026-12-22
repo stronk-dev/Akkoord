@@ -18,7 +18,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, TIER_NAME, type Tier, type CtxItem } from './core.ts';
 import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
@@ -54,7 +54,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; for?: string; until?: number; refuser?: string; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -940,9 +940,17 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
   vraag: n => `<b>${uiText('uiOverleg.eenVraagViaJullieBandpagina')}</b> in ${esc(n.conv_title || uiText('uiBand.algemeen'))}`,
   // A join request that waited a day (store/invites.go): who, and since when.
-  aanvraag: n => `<b>${esc(n.subject)}</b> ${uiText('socialMsg.waiting')}${n.day ? ` ${uiText('firstday.sinceWhen')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? uiText('socialMsg.theStandin') : n.tier === 'aanhang' ? uiText('socialMsg.theEntourage') : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
+  // Or someone a personal invite let in (store/personal.go): the name on the link, Toch weigeren until when, or who refused.
+  aanvraag: n => n.what === 'binnen' || n.what === 'geweigerd' ? personalNotice(n) : `<b>${esc(n.subject)}</b> ${uiText('socialMsg.waiting')}${n.day ? ` ${uiText('firstday.sinceWhen')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? uiText('socialMsg.theStandin') : n.tier === 'aanhang' ? uiText('socialMsg.theEntourage') : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
   approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilDatEenLidWeer')}` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilAanhangWordenViaDe')}` : `<b>${esc(n.subject)}</b> ${n.joining ? uiText('uiOverleg.wilErbijAls') : uiText('socialMsg.becomes')} ${n.tier === 'invaller' ? uiText('ov.tierInvaller') : uiText('ov.tierLid')}${uiText('uiOverleg.keurJeHetGoed')}${n.by ? ` ${uiText('uiOverleg.gevraagdDoor')} ${esc(n.by)})` : ''}`,
 };
+function personalNotice(n: Notice) {
+  const tierName = TIER_NAME[(n.tier || 'lid') as Tier].toLowerCase();
+  const head = `<b>${esc(uiText('personal.joinedAs', { name: n.subject ?? '', tier: tierName }))}</b>`;
+  const link = esc(uiText(n.by ? 'personal.linkForBy' : 'personal.linkFor', { name: n.for ?? '', by: n.by ?? '' }));
+  if (n.what === 'geweigerd') return `${head} · ${link}. ${esc(uiText('personal.refusedBy', { name: n.refuser || uiText('uiShell.hetLid') }))}`;
+  return `${head} · ${link}. ${esc(n.until ? uiText('personal.refuseUntil', { time: new Date(n.until * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : uiText('personal.refuseOver'))}`;
+}
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
 const SCENE_RSVP: Record<string, string> = uiTable(() => ({ going: uiText('uiOverleg.jeBentAangemeldErKwam'), waitlist: uiText('uiOverleg.jeStaatOpDeWachtlijst'), removed: uiText('uiOverleg.deHostHeeftJeAfgemeld') }));
 const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))}` : ''}`;

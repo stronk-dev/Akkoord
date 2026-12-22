@@ -2093,3 +2093,6 @@ internal/server/askanswer.go         buiten notify mail availability
 internal/server/askanswer_test.go    NONE
 internal/store/answerlinks.go        buiten notify mail
 internal/store/answerlinks_test.go   NONE
+# ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
+internal/db/migrations/0201_personal_invites.sql tiers bands invaller reach
+internal/store/personal.go tiers bands invaller notify reach

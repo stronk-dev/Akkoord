@@ -35,7 +35,7 @@ import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem, may } from './core.ts';
-import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
+import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid, redrawJoined } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
 import { icon } from './icons.ts';
 import { showStats, hideStats } from './stats.ts';
@@ -459,6 +459,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <section id="wacht" class="lnwacht" aria-labelledby="wachtH"><h3 id="wachtH">${icon('bell')} ${uiText('bandset.waiting')}</h3>
       <div id="lnExtras" class="lnextras" aria-live="polite" hidden></div>
       <div id="requests" aria-live="polite" hidden></div>
+      <div id="joined" aria-live="polite" hidden></div>
       <div id="approvals" aria-live="polite" hidden></div>
       <div id="reclaims" aria-live="polite" hidden></div>
     </section>
@@ -469,8 +470,11 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
       <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">${uiText('uiBand.uitnodigenAls')}</b>
         <span class="seg lninvseg" role="radiogroup" aria-labelledby="invLabel" id="invTier">${TIER_CHOICES.map(([t]) =>
-          `<label class="${t === 'lid' ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span>
+          `<label class="${t === 'lid' ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span></div>
+      <div class="lninvrow lninvfor"><label for="invFor">${uiText('personal.forLabel')}</label>
+        <input id="invFor" maxlength="40" autocomplete="off" enterkeyhint="go" placeholder="${uiAttribute('personal.forPlaceholder')}">
         <button class="pri sm" data-b="inv">${icon('link')} ${uiText('gigsub.link')}</button></div>
+      <p class="small" id="invForHint">${uiText('personal.forHint')}</p>
       <p class="small" id="invHint">${esc(TIER_CHOICES[0][1])}</p>
       <div id="invUntil" class="invuntil" hidden>
         <label class="small" for="invUntilDate">${uiText('uiBand.speeltMeeTotEnMet')}</label>
@@ -482,6 +486,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
         <p class="small">${uiText('uiBand.leegInvallerZonderEinddatumLater')}</p>
       </div>
       <details class="lninvmore"><summary class="small">${uiText('uiBand.hoeUitnodigenWerkt')}</summary>
+        <p class="small">${uiText('personal.howPersonal')}</p>
         <p class="small">${uiText('uiBand.eenUitnodigingIs14Dagen')} ${band?.second_lid
           ? uiText('uiBand.aanhangIsDanMeteenBinnen')
           : uiText('uiBand.danIsIedereenMeteenBinnen')} ${uiText('uiBand.jeEigenApparatenKoppelJe')} <a href="/ik/instellingen#apparaten">${uiText('uiBand.ikInstellingenApparaten')}</a>.</p>
@@ -602,6 +607,7 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawCard();
   redrawReclaims();
+  redrawJoined(); // Net binnen from its cached list, so a redraw keeps it (links.ts)
   redrawOtherSeats();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
@@ -709,6 +715,7 @@ function bandCss() {
 #bBand .lninvseg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 #bBand .lninv p,#bBand .lninv details{margin:0}
 #bBand .lninvrow .pri{margin-left:auto}
+#bBand .lninvfor input{flex:1 1 160px;min-width:0;max-width:260px}
 #inspB .tierseg button{min-height:38px;padding:0 12px;font-size:14px;color:var(--mut)}
 #inspB .tierseg button.on,#bBand .lninvseg label.on{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
 #inspB .tierseg[aria-busy=true]{opacity:.6}
