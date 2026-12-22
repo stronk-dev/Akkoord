@@ -291,3 +291,23 @@ func TestCoachStartOverview(t *testing.T) {
 		}
 	}
 }
+
+// The Coaching rows: dated bands first, by day and then by the slot's start, so
+// the earlier band of the same evening comes first; undated bands by name.
+func TestCoachRowsOrder(t *testing.T) {
+	out := startOut{
+		Coach: []startCoach{{Slug: "a", Band: "Avondrood"}, {Slug: "b", Band: "Blauwe Uur"}, {Slug: "c", Band: "Cirkel"}},
+		agenda: []store.MyEvent{
+			{ID: 1, Slug: "a", Day: "2027-01-05", Start: "20:00", Kind: "repetitie"},
+			{ID: 2, Slug: "c", Day: "2027-01-05", Start: "19:00", Kind: "repetitie"},
+		},
+	}
+	coachRows(&out, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
+	var got []string
+	for _, c := range out.Coach {
+		got = append(got, c.Slug+c.Start)
+	}
+	if strings.Join(got, ",") != "c19:00,a20:00,b" {
+		t.Fatalf("coach rows = %v", got)
+	}
+}

@@ -1590,6 +1590,9 @@ func coachRows(out *startOut, now time.Time) {
 		if a.Day != b.Day {
 			return a.Day < b.Day
 		}
+		if a.Start != b.Start { // the earlier slot of the same evening first
+			return a.Start < b.Start
+		}
 		return a.Band < b.Band
 	})
 }
