@@ -204,6 +204,13 @@ func (s *Store) inviteRefusal(ctx context.Context, acct int64) error {
 // itself. The caller checked probation, freezing, the server pause and the
 // allowlist. Returns the code (shown once) and the link's row.
 func (s *Store) CreateAccountInvite(ctx context.Context, acct int64, note string) (string, AccountInvite, error) {
+	return s.createAccountInvite(ctx, acct, note, 0, nil)
+}
+
+// createAccountInvite: CreateAccountInvite, optionally from a night (event:
+// the account it makes lands on that night's series) and with more to write
+// in the same transaction once the link has its row id (then).
+func (s *Store) createAccountInvite(ctx context.Context, acct int64, note string, event int64, then func(tx *sql.Tx, id int64) error) (string, AccountInvite, error) {
 	if err := s.inviteRefusal(ctx, acct); err != nil {
 		return "", AccountInvite{}, err
 	}
@@ -239,11 +246,16 @@ func (s *Store) CreateAccountInvite(ctx context.Context, acct int64, note string
 			return ErrInvitesDaily
 		}
 		exp := now + int64(AccountInviteTTL/time.Second)
+		var ev any
+		if event != 0 {
+			ev = event
+		}
 		for range 4 {
 			tok = invite.Musician()
-			err := tx.QueryRowContext(ctx, `INSERT INTO account_invites(token_hash, ref, created_by, note, created_at, expires_at)
-				VALUES (?, lower(hex(randomblob(12))), ?, ?, ?, ?) ON CONFLICT(token_hash) DO NOTHING RETURNING ref`,
-				HashToken(tok), acct, note, now, exp).Scan(&out.Ref)
+			var id int64
+			err := tx.QueryRowContext(ctx, `INSERT INTO account_invites(token_hash, ref, created_by, note, created_at, expires_at, event_id)
+				VALUES (?, lower(hex(randomblob(12))), ?, ?, ?, ?, ?) ON CONFLICT(token_hash) DO NOTHING RETURNING id, ref`,
+				HashToken(tok), acct, note, now, exp, ev).Scan(&id, &out.Ref)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
@@ -251,6 +263,9 @@ func (s *Store) CreateAccountInvite(ctx context.Context, acct int64, note string
 				return err
 			}
 			out.Note, out.Created, out.Expires = note, now, exp
+			if then != nil {
+				return then(tx, id)
+			}
 			return nil
 		}
 		return errors.New("could not allocate a unique code")
@@ -271,6 +286,11 @@ type MusicianInviteInfo struct {
 	Musician bool   `json:"musician"`
 	Inviter  string `json:"inviter"`
 	Expires  int64  `json:"expires"`
+	// From a night's list (walkins.go): the name and instrument the host
+	// typed, to fill in, and that it was for the next time.
+	Night      bool   `json:"night,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Instrument string `json:"instrument,omitempty"`
 }
 
 // MusicianInvite looks a musician invite code up (ErrNotFound when unknown,
@@ -288,6 +308,7 @@ func (s *Store) MusicianInvite(ctx context.Context, token string) (MusicianInvit
 		return out, err
 	}
 	out.Inviter = s.PersonName(ctx, by)
+	out.Name, out.Instrument, out.Night = s.WalkInInvite(ctx, strings.TrimSpace(token))
 	return out, nil
 }
 

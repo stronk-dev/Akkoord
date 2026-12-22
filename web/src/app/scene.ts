@@ -18,7 +18,7 @@ import { eventPath } from './destinations.ts';
 // DESIGN §7.0.2, UX §4n.
 
 import { $, esc, api, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
-import { hostNight } from './hostnight.ts';
+import { hostNight, type WalkIn, type WalkInInvite } from './hostnight.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
@@ -55,6 +55,7 @@ interface Page extends LiveNotice {
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; audience?: boolean; people: Person[]; rsvps?: RSVP[];
   instruments?: Inst[]; pool?: Pool[]; pool_knows?: Knows; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
+  walkins?: WalkIn[]; walkin_invite?: WalkInInvite; // walk-ins on the night list (hostnight.ts), the host only
   samen?: Samen; // Jam follow-up (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
   cohost?: boolean; // a night hosted by a person: its host named you co-host, so you may start its stream
@@ -491,7 +492,8 @@ async function showEvent(main: HTMLElement, id: number) {
   });
   const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
   if (night) {
-    hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? []);
+    hostNight(night, id, (p.instruments ?? []).map(i => i.instrument), p.lineup ?? [], p.rsvps ?? [],
+      { list: p.walkins ?? [], invite: p.walkin_invite, host: e.band_name, redraw });
     night.open = !!nightOpen;
   }
   const fresh = wrap.querySelector<HTMLFormElement>('#scHost');

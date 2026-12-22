@@ -82,6 +82,7 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	}
 	s.st.PurgePublicNotices(ctx) // the notifier's contact, 6 months after the decision (publicnotice.go)
 	s.st.PurgeBandQuestions(ctx) // a visitor's question from the public band page, after 90 days (bandquestions.go)
+	s.st.PurgeWalkIns(ctx)       // a night's walk-ins, WalkInKeepDays after it (walkins.go)
 	// an evening request's organiser details, EveningKeepDays after the evening (mediation.go)
 	if bands, err := s.st.PurgeEveningRequests(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("evening request purge", "err", err)
