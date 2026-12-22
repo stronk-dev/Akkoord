@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `GET /api/start`: an admin's `roles[]` line is always present (`calm` when
+  nothing waits) and carries `counts` per kind for the client's language.
+  Begin hier has two newcomer rows, `begin_add` and `begin_propose`, for a lid
+  in a band with fewer than five songs; `/liedjes?voorstel=1` opens the
+  proposal form.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

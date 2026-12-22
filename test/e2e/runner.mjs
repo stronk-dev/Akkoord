@@ -175,7 +175,8 @@ const JOBS = {
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   // The start page per role (Kees becomes admin and Vera bemiddelaar by the CLI).
-  vandaag:        { est: 60,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
+  // A backup stamp (the script touches it) so a quiet day has nothing waiting for the admin (E57).
+  vandaag:        { est: 60,  server: c => ['-backup-stamp', c.db + '.stamp'], setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op leerlijst van… (Vera becomes invaller by sqlite3).
   leren:          { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },

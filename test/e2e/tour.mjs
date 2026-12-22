@@ -36,10 +36,14 @@ async function replay(p, lang, width, empty) {
   await click(p,'#ikTour');
   await step(p,empty?'add':'songs',lang,width);
   if (!empty) { await click(p,'#appTour [data-next]'); await step(p,'along',lang,width) }
-  await click(p,'#appTour [data-next]');
-  await step(p,'sets',lang,width);
-  await click(p,'#appTour [data-next]');
-  await step(p,'calendar',lang,width);
+  // The loop's order (E57): Oefenen, the set, the date, then Opnames last.
+  for (const name of ['practise','sets','calendar','takes']) {
+    await click(p,'#appTour [data-next]');
+    await step(p,name,lang,width);
+  }
+  const cat = JSON.parse(readFileSync(new URL('../../web/i18n/'+lang+'.json',import.meta.url)));
+  check(await p.ev(`const d=document.querySelector('#appTour');return d.querySelector('#tourTitle').textContent===${JSON.stringify(cat['rail.opnames'])}&&d.querySelector('#tourText').textContent.endsWith(${JSON.stringify(cat['tour.again'])})&&d.querySelector('[data-next]').textContent===${JSON.stringify(cat['tour.finish'])}`),
+    lang+' '+width+' the last step is Opnames and says where the tour is again', await p.ev(`return document.querySelector('#appTour')?.textContent.trim().slice(0,300)`));
   await click(p,'#appTour [data-next]');
   check(await p.until(`return !document.querySelector('#appTour')&&!!document.querySelector('#vIk.active #ikTour')`),'finish returns to Ik');
 }
@@ -51,7 +55,12 @@ try {
   await click(a,start);
   await step(a,'add','nl',390);
   await click(a,'#appTour [data-next]');
+  await step(a,'practise','nl',390);
+  check(await a.ev(`return location.pathname.endsWith('/oefenen')&&document.querySelector('#tourTitle').textContent==='Oefenen'`),'the tour shows Oefenen after Liedjes', await a.ev('return location.pathname'));
+  await click(a,'#appTour [data-next]');
   await step(a,'sets','nl',390);
+  await click(a,'#appTour [data-prev]');
+  await step(a,'practise','nl',390);
   await click(a,'#appTour [data-prev]');
   await step(a,'add','nl',390);
   await click(a,'#appTour [data-skip]');
@@ -63,6 +72,22 @@ try {
   await b.size(390,844);
   await b.join(member,'Noa');
   check(await b.until(present(start)) && await b.ev(`const r=document.querySelector('#jdBegin [data-kind=recovery]')?.getBoundingClientRect();return r&&r.bottom<=document.querySelector('nav.rail').getBoundingClientRect().top+1`),'the first-week recovery task remains above the phone bar');
+  // A lid who did not start the band, in a band with one song (E57): add one or propose one.
+  const rows = () => b.ev(`return [...document.querySelectorAll('#jdBegin [data-kind]')].map(r=>r.dataset.kind)`);
+  check(await b.until(`const k=[...document.querySelectorAll('#jdBegin [data-kind]')].map(r=>r.dataset.kind);return k.includes('begin_add')&&k.includes('begin_propose')`),
+    'a new lid in a band with few songs: Begin hier offers Zet er een liedje in and Stel een liedje voor', await rows());
+  check(await b.ev(`const a=document.querySelector('#jdBegin [data-kind=begin_add]'),p=document.querySelector('#jdBegin [data-kind=begin_propose]');
+    return a.textContent.includes('Zet er een liedje in')&&a.textContent.includes('Nu 1 liedje')&&a.getAttribute('href').endsWith('/liedjes')&&p.textContent.includes('Stel een liedje voor')&&a.offsetHeight>=44&&p.offsetHeight>=44`),
+    'the two rows say what to do and how full the library is', await b.ev(`return document.getElementById('jdBegin')?.textContent.slice(0,400)`));
+  if (shots) await b.shot(`${shots}/tour-newlid-begin-390.png`);
+  await click(b,'#jdBegin [data-kind=begin_propose]');
+  check(await b.until(`return !!document.querySelector('dialog.kzdlg[open] input[name=title]')&&document.activeElement?.name==='title'`),'Stel een liedje voor opens the Voorstellen form, title focused');
+  await b.ev(`const i=document.querySelector('dialog.kzdlg input[name=title]');i.value='Haven bij nacht';i.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await click(b,'dialog.kzdlg button.pri');
+  check(await b.until(`return /\/liedjes\/\d+$/.test(location.pathname)&&!document.querySelector('dialog.kzdlg')`),'the proposal is made and opens as a song', await b.ev('return location.pathname'));
+  await b.go('/');
+  check(await b.until(`return !!document.querySelector('#jdBegin [data-kind=recovery]')&&!document.querySelector('#jdBegin [data-kind=begin_add],#jdBegin [data-kind=begin_propose]')`),
+    'once proposed, both song rows are gone and the rest stays', await rows());
   await click(b,start);
   await step(b,'songs','nl',390);
   await click(b,'#appTour [data-next]');
@@ -73,6 +98,15 @@ try {
   check(await b.until(`const button=document.querySelector('#sLinks [data-play]');
     return button?.offsetWidth>=44 && button.offsetHeight>=44 && !document.querySelector('#appTour')`),
     'Meespelen stays available for the metronome on a song without recordings outside the tour');
+  // A song never played says where that is recorded now (no longer "via Sessies").
+  await b.click('#sInfo');
+  if (!await b.until(`return !!document.querySelector('.pop.ctx [data-a=played]')`, 1500)) {
+    await b.ev(`[...document.querySelectorAll('.pop.ctx button[aria-haspopup]')].pop()?.click()`);
+  }
+  await click(b,'.pop.ctx [data-a=played]');
+  check(await b.until(`const t=document.querySelector('[data-played]')?.textContent||'';return t.includes('Agenda → Geweest')&&!t.includes('Sessies')`),
+    'Gespeeld on a song never played points to Agenda → Geweest', await b.ev(`return document.querySelector('[data-played]')?.textContent`));
+  await b.go('/liedjes/'+song);
   await replay(b,'fr',390,false);
   await replay(b,'en',1440,false);
   finish();

@@ -296,7 +296,7 @@ export function initPractice() {
   document.head.append(st);
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2 data-i18n="rail.oefenen">${msg('rail.oefenen')}</h2><div class="seg" role="tablist" aria-label="${esc(msg('rail.oefenen'))}" data-i18n-label="rail.oefenen">
-    <button data-tab="lijst" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
+    <button data-tab="lijst" data-tour="practise" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
     <button data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
     <span class="prtools"><a class="btn sm" id="prGrips" data-i18n="rail.grepen" data-i18n-tip="learn.findShape" href="/grepen" data-tip="${esc(msg('learn.findShape'))}">${icon('chords')} ${msg('rail.grepen')}</a>
     <button class="sm" id="prTune" data-i18n="set.tune" data-i18n-tip="learn.tuneHint" data-tip="${esc(msg('learn.tuneHint'))}">${icon('note')} ${msg('set.tune')}</button></span></div>
