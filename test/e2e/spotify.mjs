@@ -259,9 +259,10 @@ try {
     if(q.service==='spotify')return Response.json({results:[{title:'Pauze-jam',artist:'De Testers',album:'Pauzes',year:2024,duration:183,source:'Spotify',spotify:'https://open.spotify.com/track/3333333333CCCCCCCCCCCC'}]})}
     return f(url,opt)}`);
   await sources(A);
-  await A.until(`return !!document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]')`, 8000);
-  await A.click('#inspB .bron[data-slot=spotify] [data-act=search]');
-  await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-q]')`, 8000);
+  // The Spotify slot's own search (Zoeken); tapped again until its sheet is up.
+  check(await A.until(`if(document.querySelector('#inspB [data-sheet=spotify] [data-q]'))return true;
+    const b=document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]');if(b&&!b.disabled){b.scrollIntoView({block:'center'});b.click()}return false`, 10000),
+    'Bronnen offers a Spotify search for a song without a Spotify link', await A.ev(`return [...document.querySelectorAll('#inspB .bron')].map(b=>b.dataset.slot+':'+b.dataset.state+':'+b.innerText.replace(/\\s+/g,' ').slice(0,80)).join(' | ')`));
   await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-q]').requestSubmit()`);
   check(await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-pick]')&&spAsks.some(q=>q.service==='spotify')`, 8000), 'Bronnen searches Spotify and lists its result', await text(A, '#inspB'));
   for (const [w, h] of [[1440, 900], [390, 844]]) {

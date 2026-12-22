@@ -11,6 +11,7 @@ import { locale, localizeLabel, t as uiText, uiTable } from './i18n.ts';
 import { t } from './i18n.ts';
 import { api, app, esc, nav, owner, toast, uid, modal, settings, setSetting, type ApiRes, formDialog } from './core.ts';
 import { icon } from './icons.ts';
+import { spotifyOpen } from './spotifybrand.ts';
 import { reauth } from './security.ts';
 import { row, reveal } from './settingsui.ts';
 import { playlistPlan, playlistDiff, diffText, type PlaylistSong } from '../song/playlist.ts';
@@ -222,7 +223,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     ${plan.missing.length ? `<ul class="small spmissing">${plan.missing.map(m => `<li><a href="/liedjes/${m.song}" data-sp-song>${esc(m.title || uiText('firstday.untitled'))}</a></li>`).join('')}</ul>
       <p class="small">${uiText('uiOpnames.zetEenSpotifyLinkBij')} <i>${uiText('uiOpnames.link')}</i>${uiText('uiOpnames.omHetMeeTeNemen')}</p>` : ''}
     ${!linked ? `<p class="small" data-sp-msg>${p.state === 'expired' ? MSG.relink : uiText('uiOpnames.koppelEerstJeEigenSpotify')}</p>`
-      : made ? `<p class="small" data-sp-diff>${uiText('uiOpnames.alOpgeslagenInSpotifyNu')} ${esc(change)}. <a href="${esc(made.url)}" target="_blank" rel="noopener noreferrer">${uiText('uiOpnames.openenInSpotify')} ${icon('open')}</a></p>`
+      : made ? `<p class="small" data-sp-diff>${uiText('uiOpnames.alOpgeslagenInSpotifyNu')} ${esc(change)}.<br>${spotifyOpen(made.url, 'logo', '', false)}</p>`
       : `<label class="dlgf"><span>${uiText('set.name')}</span><input name="name" maxlength="100" value="${esc(p.name)}"></label><p class="small" data-sp-vis>${VIS.preview}</p>`}
     <p class="small" role="status" data-sp-result></p>
     <div class="dlga"><button type="button" data-sp-close>${uiText('firstcard.close')}</button>
@@ -255,7 +256,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     if (!d.isConnected) return;
     if (btn) btn.disabled = false;
     if (res.ok) {
-      out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}). <a data-sp-open href="${esc(res.j.url)}" target="_blank" rel="noopener noreferrer">${uiText('uiOpnames.openenInSpotify')} ${icon('open')}</a><br><span data-sp-vis>${res.j.profile ? VIS.listed : VIS.saved}</span>`;
+      out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}).<br>${spotifyOpen(res.j.url, 'logo', '')}<br><span data-sp-vis>${res.j.profile ? VIS.listed : VIS.saved}</span>`;
       toast(res.j.profile ? uiText('uiOpnames.opgeslagenInSpotifyMaarHij') : res.j.created ? uiText('uiOpnames.afspeellijstOpgeslagenInSpotify') : uiText('uiOpnames.afspeellijstBijgewerktInSpotify'), res.j.profile ? 7000 : 4000, res.j.profile ? 'nod' : 'sing');
       // Done: what is left is opening it in Spotify or closing the sheet.
       d.querySelector('[data-sp-save]')?.remove();
