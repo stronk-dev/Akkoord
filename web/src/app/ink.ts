@@ -817,6 +817,8 @@ const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-co
 #penPal .seg{grid-column:span 3;display:flex}
 #penPal .ptr1{grid-column:1/-1;display:flex}#penPal button.ptr1,#inkBar button.ptr1{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px;font-weight:600}#penPal .seg button{flex:1;padding:0 6px;font-size:13px}
 #penPal [data-gum=locked]{box-shadow:inset 0 0 0 2px #fff}
+#penPal [data-target] .tl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}#penPal [data-target] svg{width:18px;height:18px}
+#inkBar [data-target]{display:inline-flex;align-items:center;gap:4px}#inkBar [data-target] svg{width:15px;height:15px;flex:none}
 #penPal details{position:relative}#penPal summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:34px;min-height:34px}#penPal summary::-webkit-details-marker{display:none}
 #penPal details>div{position:absolute;right:0;top:calc(100% + 8px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:200px;box-shadow:0 8px 28px #0003}
 #penPal label{display:flex;gap:6px;align-items:center;white-space:nowrap}
@@ -940,11 +942,12 @@ function toolsHtml(): string {
 /** Who reads what the pen draws (P61 C): Alleen ik first and the start, Band one tap. Mijn laag
  *  (the band reads along, kept as a part when someone leaves) stays for the layers people have. */
 function targetsHtml(): string {
-  const b = (t: Target, label: string, tip: string, ic = '') => `<button data-target="${t}" class="${target === t ? 'on' : ''}" aria-pressed="${target === t}" aria-label="${esc(label)}. ${esc(tip)}" data-tip="${esc(tip)}">${ic}${esc(label)}</button>`;
+  // The floating palette shows the icons only (its width is what keeps it beside the pen); the bar has the words.
+  const b = (t: Target, label: string, tip: string, ic: string) => `<button data-target="${t}" class="${target === t ? 'on' : ''}" aria-pressed="${target === t}" aria-label="${esc(label)}. ${esc(tip)}" data-tip="${esc(label)}: ${esc(tip)}">${ic}<span class="tl">${esc(label)}</span></button>`;
   return `<span class="seg grp" role="group" aria-label="${uiAttribute('ownNotes.whoReads')}">` +
     b('priv', uiText('ownNotes.onlyMe'), uiText('ownNotes.penPrivTip'), icon('lock')) +
-    b('me', uiText('uiLiedjes.mijnLaag'), uiText('uiLiedjes.tekenOpJeEigenLaag')) +
-    b('band', uiText('rail.band'), uiText('uiLiedjes.tekenOpDeGedeeldeBandlaag')) + `</span>`;
+    b('me', uiText('uiLiedjes.mijnLaag'), uiText('uiLiedjes.tekenOpJeEigenLaag'), icon('user')) +
+    b('band', uiText('rail.band'), uiText('uiLiedjes.tekenOpDeGedeeldeBandlaag'), icon('users')) + `</span>`;
 }
 function undoHtml(): string {
   const cur = songId == null ? null : ink(songId);
