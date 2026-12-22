@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -189,3 +190,25 @@ func TestProbeAndStatus(t *testing.T) {
 	}
 }
 
+
+// Every veto that applies is reported: a busy CPU on a host with little free
+// memory still counts as busy, also where the CPU is not a Partijen device.
+func TestEveryVetoCounts(t *testing.T) {
+	for _, mode := range []string{"cpu", "cuda"} {
+		m, err := New(filepath.Join(t.TempDir(), "profile.json"), mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now()
+		m.update(now, []reading{{ID: "cpu", uuid: "cpu", busy: 90, free: 4096, known: true}}, false)
+		s := m.status(now)
+		d := s.Devices[0]
+		if !slices.Equal(d.Vetoes, []string{"memory", "busy"}) || !s.Valid() {
+			t.Fatalf("%s: vetoes %v reason %q valid %v", mode, d.Vetoes, d.Reason, s.Valid())
+		}
+		m.update(now.Add(time.Second), []reading{{ID: "cpu", uuid: "cpu", busy: 10, free: 16384, known: true}}, false)
+		if d := m.status(now.Add(time.Second)).Devices[0]; len(d.Vetoes) != 0 {
+			t.Fatalf("%s: a quiet host has no veto: %v", mode, d.Vetoes)
+		}
+	}
+}
