@@ -40,6 +40,19 @@ func TestPlaysAnsweredOnce(t *testing.T) {
 	}
 	// Only the person: another member never sees what is on a card that is off.
 	b := joined(t, ts, st, w, "Bram")
+	defer func() {
+		// In no band the card stays the answer: Bram leaves, his card still feeds /api/me.
+		want(t, b.do("PUT", "/api/me/muzikantkaart", map[string]any{"on": false, "name": "Bram", "instruments": []string{"drums"}, "bands": []int64{}}, nil), 200)
+		endMembership(t, st, b)
+		var out struct {
+			Tier            string   `json:"tier"`
+			CardInstruments []string `json:"card_instruments"`
+		}
+		want(t, b.do("GET", "/api/me", nil, &out), 200)
+		if out.Tier != "geen" || len(out.CardInstruments) != 1 || out.CardInstruments[0] != "drums" {
+			t.Fatalf("no band: %+v", out)
+		}
+	}()
 	var ms []map[string]any
 	want(t, b.do("GET", "/api/members", nil, &ms), 200)
 	for _, m := range ms {
