@@ -74,3 +74,43 @@ func (s *Store) EventReplays(ctx context.Context, event int64) ([]int64, error) 
 	}
 	return out, rows.Err()
 }
+
+// ReplayCandidates: the band's current lids, invallers and aanhang other
+// than the streamer; the server narrows them to the stream's audience.
+func (s *Store) ReplayCandidates(ctx context.Context, ws, streamer int64) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT account_id FROM members WHERE workspace_id=? AND removed_at IS NULL
+ AND tier IN ('lid','invaller','aanhang') AND account_id IS NOT NULL AND account_id<>?`, ws, streamer)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var a int64
+		if rows.Scan(&a) == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// TellReplay: "Terugkijken klaar" in the bell of each account, at most once
+// per stream and person (the stream's live notice row turns into it). The
+// row holds no title; the bell and every delivery recheck access
+// (ReplayVisible). It returns who was newly told.
+func (s *Store) TellReplay(ctx context.Context, b LiveStream, accounts []int64) []int64 {
+	var told []int64
+	for _, acct := range accounts {
+		var a int64
+		err := s.DB.QueryRowContext(ctx, `INSERT INTO scene_notices(account_id,kind,band_name,what,count,created_at,stream_id,workspace_id)
+ VALUES(?1,'live','','replay',1,?2,?3,?4)
+ ON CONFLICT(stream_id,account_id) WHERE stream_id IS NOT NULL DO UPDATE SET kind='live',what='replay',band_name='',count=1,
+   owner_account=NULL,release_id=NULL,workspace_id=excluded.workspace_id,created_at=excluded.created_at,read_at=NULL
+ WHERE scene_notices.what<>'replay' RETURNING account_id`, acct, nowMS(), b.ID, b.Workspace).Scan(&a)
+		if err == nil {
+			told = append(told, a)
+		}
+	}
+	s.liveNoticeChanged(told, true)
+	return told
+}

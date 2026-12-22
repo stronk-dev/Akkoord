@@ -41,6 +41,9 @@ type Store struct {
 	// BroadcastVisible rechecks the full player gate before delivering a
 	// live notice. BroadcastChanged updates the account's open tabs.
 	BroadcastVisible func(ctx context.Context, id, account int64) bool
+	// ReplayVisible rechecks a "Terugkijken klaar" notice (livereplay.go):
+	// the person may still watch the band's stream back and it is ready.
+	ReplayVisible    func(ctx context.Context, id, account int64) bool
 	BroadcastChanged func(account int64)
 	// TierChanged, when set, hears that member's tier changed without a
 	// request of theirs (an invaller's end date passed, invallerend.go).

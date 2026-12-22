@@ -898,9 +898,9 @@ test/e2e/livearchive.mjs SELF
 internal/db/migrations/0182_live_archive.sql livearchive
 internal/server/livearchive.go livearchive
 internal/server/livearchive_test.go NONE
-internal/server/livereplay.go livearchive live afspraak
+internal/server/livereplay.go livearchive live afspraak buiten
 internal/server/livereplay_test.go NONE
-internal/store/livereplay.go livearchive
+internal/store/livereplay.go livearchive buiten
 internal/db/migrations/0203_live_members_replay.sql livearchive
 web/src/app/broadcastviewer.ts livearchive
 web/src/app/broadcast.ts livearchive afspraak

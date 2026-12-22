@@ -203,6 +203,7 @@ var noticePhrases = map[string][4]string{
 		"Un groupe souhaite te rencontrer après ta réponse",
 	},
 	"broadcast": {"%s is nu live", "%s is live now", "%s ist jetzt live", "%s est en direct"},
+	"replay":    {"%s: de livestream is terug te kijken", "%s: the livestream can be watched back", "%s: der Livestream kann nachgeschaut werden", "%s : le direct peut être revu"},
 	"premiere":  {"%s houdt nu een première", "%s is hosting a premiere now", "%s feiert jetzt Premiere", "%s présente une première"},
 	"rec":       {"%s raadt een release aan", "%s recommends a release", "%s empfiehlt eine Veröffentlichung", "%s recommande une sortie"},
 	"post":      {"%s schreef een bericht", "%s wrote a post", "%s hat einen Beitrag geschrieben", "%s a publié un message"},

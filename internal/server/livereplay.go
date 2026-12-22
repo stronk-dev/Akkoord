@@ -101,6 +101,38 @@ func (s *server) archiveView(ctx context.Context, b store.LiveStream, viewer int
 	return v
 }
 
+// tellReplayReady: "Terugkijken klaar" for whoever may watch the stream
+// back, once per person, as soon as the whole video is ready (the archive
+// queue's placing pass, livearchive.go) or when the streamer turns it back
+// on. Never the streamer; never while it is withdrawn.
+func (s *server) tellReplayReady(ctx context.Context, b store.LiveStream) {
+	if b.Workspace == 0 || b.Event == 0 || b.Trial || !b.Record || b.State != "ended" || !s.st.MembersReplay(ctx, b.ID) {
+		return
+	}
+	if it, err := s.st.StreamArchive(ctx, b); err != nil || it.State != "ready" {
+		return
+	}
+	var to []int64
+	for _, acct := range s.st.ReplayCandidates(ctx, b.Workspace, b.Streamer) {
+		if s.mayReplayArchive(ctx, b, acct) {
+			to = append(to, acct)
+		}
+	}
+	s.st.TellReplay(ctx, b, to)
+}
+
+// visibleReplayNotice rechecks a Terugkijken klaar notice for the bell, its
+// count and every delivery: the person may still watch it back, the video
+// is still ready and the band is not hidden.
+func (s *server) visibleReplayNotice(ctx context.Context, id, acct int64) bool {
+	b, err := s.st.LiveStream(ctx, id)
+	if err != nil || b.State != "ended" || acct == b.Streamer || !s.mayReplayArchive(ctx, b, acct) || s.st.ModHidden(ctx, "band", b.Workspace) {
+		return false
+	}
+	it, err := s.st.StreamArchive(ctx, b)
+	return err == nil && it.State == "ready"
+}
+
 func (s *server) replayStream(w http.ResponseWriter, r *http.Request) (store.LiveStream, bool) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -173,6 +205,9 @@ func (s *server) setStreamArchive(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.SetMembersReplay(r.Context(), b.ID, acct, *in.Members); err != nil {
 		writeErr(w, 404, "not found")
 		return
+	}
+	if *in.Members {
+		s.tellReplayReady(r.Context(), b)
 	}
 	writeJSON(w, 200, s.archiveView(r.Context(), b, acct))
 }

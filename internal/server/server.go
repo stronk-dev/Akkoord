@@ -185,6 +185,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		}
 	}
 	s.st.BroadcastVisible = s.visibleLiveNotice
+	s.st.ReplayVisible = s.visibleReplayNotice
 	s.st.BroadcastChanged = func(account int64) { s.hub.publishAccount(account, liveEvent{Type: "changed", Topic: "notices"}) }
 	s.initSpotify()
 	s.jobs = newJobRunner(s)

@@ -325,11 +325,23 @@ into the same player and tries to start it.
   (*Intrekken*, *Weer aanzetten*) on the stop screen and the ended player;
   migration 0203 keeps it in `live_streams.members_replay`, on by default.
 
+*Terugkijken klaar*: as soon as the whole video is ready (the archive
+queue's placing pass), each person who may watch it back gets one notice:
+the bell row, and a push or e-mail under the `events` setting (on by
+default), with the fixed line "{band}: de livestream is terug te kijken"
+in their language and `/live/{id}`; never a title, note or chat. The
+stream's live notice row turns into it, so it comes once per stream and
+person; the streamer gets none. Withdrawn before it was ready, nobody is
+told until *Weer aanzetten*, which tells them then. The bell, its count and
+every delivery recheck `mayReplayArchive` and the video's state, so
+withdrawing, deleting, moving it or leaving the band hides it.
+
 Every request repeats the stream's audience check, blocks, removal from
 the night and the band's video capability; nothing is kept up to date by
 hand. Hub, public and signed-out viewers get only a public replay. A
 personal home stream is not part of this. `go test ./internal/server -run
-TestArchiveMembersReplay` covers who gets what.
+TestArchiveMembersReplay` covers who gets what, `-run
+TestArchiveReplayNotice` who is told.
 
 ### Make a clip later
 

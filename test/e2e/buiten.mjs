@@ -291,6 +291,20 @@ try {
     await previews('the watch link after the night (Terugkijken)', link);
     check(/Wolvenband · Terugkijken/.test(await ogTitle()), 'the Terugkijken preview names the band and the state', await ogTitle());
     await inApp('the Terugkijken page offers the recording', `return /Opname afspelen/.test(document.querySelector('#watch')?.textContent||'')&&!!document.querySelector('#watch').offsetWidth`);
+    // E27 review: Terugkijken klaar. Lars, a lid, gets one mail once the band's
+    // own copy is ready: the band, a fixed line and the player's link, never a
+    // title, chat or lyrics; the link opens the player signed in.
+    const back = await mailTo('lars@', m => /Wolvenband: de livestream is terug te kijken/.test(m.text), 90000);
+    check(!!back, 'Lars gets a mail that the band stream can be watched back', mails().map(m => m.subject));
+    if (back) {
+      check(!mailHeaderProblems(back, BASE).length && !leaks(back.text + back.html, [...LYRIC, 'Geheimpje']).length, 'the Terugkijken mail has its headers and no lyrics or notes', mailHeaderProblems(back, BASE));
+      const player = mailLinks(back, BASE).find(u => new URL(u).pathname.endsWith('/live/' + stream.id));
+      check(!!player, 'the Terugkijken mail links straight to the player', mailLinks(back, BASE));
+      if (player) {
+        await plain(L, player);
+        check(await L.until(`return location.pathname.endsWith('/live/${stream.id}')&&!!document.querySelector('#vLive')`, 10000), 'signed in, one tap on the Terugkijken mail opens the player', await L.ev(`return location.pathname`));
+      }
+    }
     // Afgelopen: the replay withdrawn, the link says it is over and where to go.
     check((await call(A, 'DELETE', `/api/live/streams/${stream.id}/replay`)).status === 204, 'the band withdraws the replay');
     check(await A.until(`const r=await fetch('/api/kijken/${link.slice(8)}/status');return r.ok&&(await r.json()).state==='ended'`, 8000), 'the watch link turns to Afgelopen');

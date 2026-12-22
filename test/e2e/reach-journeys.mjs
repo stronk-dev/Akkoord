@@ -1020,7 +1020,7 @@ export const JOURNEYS = c => {
     // from the night, while the video stays in the streamer's tray.
     J('lid-terugkijken', 'lid', 'monthly', 'phone', 'Watch back the band stream I missed', {
       liveNow:true,afterLive:true,moment:'glance',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
-      home:'Vandaag → tonight → Terugkijken',
+      home:'Vandaag → tonight → Terugkijken; the bell, push or mail (Terugkijken klaar): one tap to the player',
       steps:[tap('#tStraks a.tmain'),tap('#vAfspraak .bc-event [data-replay-night]')],goal:'#vLive video[src*="/archive/file"]',
       trigger:{ kind:'the night open', path:`/afspraak/${c.bandNightId}`, steps:[tap('#vAfspraak .bc-event [data-replay-night]')] } }),
     J('fan-kijklink-vooraf', 'bezoeker', 'rare', 'phone', 'Open the stream link from WhatsApp before the gig', {

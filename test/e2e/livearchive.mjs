@@ -97,6 +97,23 @@ try {
   const archive='/api/live/streams/'+stream+'/archive';
   const back='#vAfspraak.active .bc-event [data-replay-night]';
   const playing=`const v=document.querySelector('#vLive video');return location.pathname.endsWith('/live/${stream}')&&!!v?.getAttribute('src')?.includes('/archive/file')&&v.readyState>=1&&v.duration>4`;
+  // E27 review: Terugkijken klaar. Once the video is ready the bandmate is
+  // told once (bell; push and mail under "events"), with only the band and a
+  // fixed line; the row opens the player. The streamer hears nothing.
+  const told=await member.until(`const l=await (await fetch('/api/notices')).json();return l.find(n=>n.kind==='scene-live'&&n.what==='replay'&&n.page==='/live/${stream}')`,30000);
+  check(!!told&&told.alert?.kind==='events'&&told.alert?.path==='/live/'+stream&&/: de livestream is terug te kijken$/.test(told.alert?.body||'')&&!told.following,'the bandmate is told once the replay is ready, under events, with a fixed line',told);
+  check(await host.ev(`return !(await (await fetch('/api/notices')).json()).some(n=>n.what==='replay')`),'the streamer is not told about their own replay');
+  await member.size(390,844);
+  await member.send('Page.bringToFront');
+  await member.go('/liedjes');
+  await member.click('#noticeBtn');
+  const row=await member.until(`const b=[...document.querySelectorAll('#insp .ntl button[data-n]')].find(b=>/livestream is terug te kijken/.test(b.textContent));if(!b)return false;b.dataset.e2eReplay='1';return b.textContent.trim()`,10000);
+  check(!!row,'390: the bell shows Terugkijken klaar',row);
+  await shot(member,'terugkijken-bel',390);
+  if(row){
+    await member.click('#insp [data-e2e-replay]');
+    check(await member.until(`return location.pathname.endsWith('/live/${stream}')&&!!document.querySelector('#vLive')`,10000),'one tap on the bell row opens the player',await member.ev(`return location.pathname`));
+  }
   for(const [w,h] of [[390,844],[1440,960]]){
     await member.size(w,h);
     await member.send('Page.bringToFront');
