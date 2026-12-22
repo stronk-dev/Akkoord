@@ -415,8 +415,9 @@ async function visit(p, role, surface, path, config, extra = {}) {
   let probe = null, note = '';
   try {
     if (surface.file) {
-      if (!(await p.ev('return location.origin').catch(() => '')).startsWith('http')) await open(p, '/healthz');
-      const r = await p.ev(`const r=await fetch(${JSON.stringify(path)});const t=await r.text();return {status:r.status,len:t.length,markers:window.__auditMarkers.filter(m=>t.toLowerCase().includes(m.toLowerCase()))}`);
+      // A file (the calendar feed): fetched without cookies, as a calendar app would.
+      const res = await fetch(BASE + path); const t = (await res.text()).toLowerCase();
+      const r = { status: res.status, len: t.length, markers: [...LYRIC, ...PRIVATE].filter(m => t.includes(m.toLowerCase())) };
       probe = { view: '', path, texts: [], iso: [], empty: [], overflow: [], contrast: [], contrastChecked: 0, taps: 0, tapSamples: [], links: [], external: [], markers: r.markers, bodyText: r.len, docOverflow: 0 };
       if (r.status >= 400) p.events.push({ kind: r.status >= 500 ? 'http-5xx' : 'http-4xx', url: path, status: r.status });
     } else {
@@ -462,7 +463,13 @@ async function activate(p, role, surface, path, config) {
     for (const a of todo.slice(0, OPT.actions)) {
       if (Date.now() > OPT.deadline) break;
       p.events = []; p.blocked = [];
-      const clicked = await p.ev(`const e=document.querySelector('[data-audit-act="${a.i}"]');if(!e||!e.isConnected)return false;e.scrollIntoView({block:'center'});e.click();return true`).catch(() => false);
+      const press = i => p.ev(`const e=document.querySelector('[data-audit-act="${i}"]');if(!e||!e.isConnected)return false;e.scrollIntoView({block:'center'});e.click();return true`).catch(() => false);
+      let clicked = await press(a.i);
+      if (!clicked) { // the page drew again since the list was made: find the same control by its label
+        const again = await p.ev(`const PATTERN=${JSON.stringify(BADWORDS)};` + ACTIONS).catch(() => []);
+        const same = again.find(x => !x.skip && x.label === a.label && x.kind === a.kind);
+        if (same) clicked = await press(same.i);
+      }
       if (!clicked) continue;
       sc.actionsDone++; counts.actionsDone++;
       await sleep(250); await settle(p, 1200);
