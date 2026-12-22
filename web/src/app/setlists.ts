@@ -221,11 +221,14 @@ const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || msg('songs.
 
 // ---------- list ----------
 function drawList() {
-  $('lList').innerHTML = app.me
+  // A bandmate's save redraws the list: keyboard focus on a set stays on that set.
+  const list = $('lList'), had = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id : undefined;
+  list.innerHTML = app.me
     ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span>${silhouette(curveItems(s, true))}</button></li>`).join('')}</ul>`
       : `<p class="small pad">${msg('setlist.empty')}</p>`)
     : `<p class="small pad">${msg('setlist.join')}</p>`;
   $('lNew').hidden = !app.me;
+  if (had) (list.querySelector<HTMLElement>(`[data-id="${had}"]`) ?? list.querySelector<HTMLElement>('[data-id]') ?? $('lNew')).focus({ preventScroll: true });
 }
 
 // ---------- one setlist ----------

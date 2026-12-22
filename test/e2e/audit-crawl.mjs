@@ -53,6 +53,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from 'node:fs';
 import { browserSend, page as newPage, check, close, sleep, errors, listeners } from './cdp.mjs';
 import { seedDemo } from './demo-band.mjs';
+import { tabWalk } from './keywalk.mjs';
 import { SURFACES, ROLES, LYRIC_READERS, BAND_A, fill } from './audit-surfaces.mjs';
 import { PROBE, ACTIONS, DESTRUCTIVE, pairwiseRows, missingPairs, catalogues, BASE_WIDE, BASE_PHONE, HEIGHT, cfgKey, severity, RANK } from './audit-checks.mjs';
 
@@ -516,28 +517,16 @@ async function activate(p, role, surface, path, config) {
   } finally { p.block = false }
 }
 
-// Keyboard: Tab through the page, count how much of it the focus reaches and whether a ring shows.
+// Keyboard: Tab through the page (keywalk.mjs): every control Tab should reach
+// in the view, radio groups as one stop and the parts of a date field or a
+// player as inner stops; name each control it never reached.
 async function keyboard(p, role, surface, path, config, focusable) {
   if (!focusable) return;
-  await p.ev(`document.activeElement?.blur();window.scrollTo(0,0)`).catch(() => {});
-  const seen = new Set(); let ring = 0, inView = 0, repeat = '';
-  const max = Math.min(60, focusable + 10);
-  for (let i = 0; i < max; i++) {
-    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-    const f = await p.ev(`const e=document.activeElement;if(!e||e===document.body)return null;if(!e.dataset.auditKey)e.dataset.auditKey=String(Math.random()).slice(2,9);
-      const s=getComputedStyle(e);const v=document.querySelector('.view.active');
-      const t=(e.getAttribute('aria-label')||e.innerText||e.id||e.tagName).replace(/\s+/g,' ').trim().slice(0,40);
-      return {k:e.dataset.auditKey,t:e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+' "'+t+'"',inView:!v||v.contains(e),ring:(s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0)||s.boxShadow!=='none'}`).catch(() => null);
-    if (!f) continue;
-    if (seen.has(f.k)) { repeat = f.t; break }
-    seen.add(f.k); if (f.inView) { inView++; if (f.ring) ring++ }
-  }
+  const w = await tabWalk(p);
   const base = { role, surface: surface.id, path, config };
-  if (inView && ring === 0) report({ ...base, type: 'no-focus-ring', detail: `none of ${inView} focused elements in the view shows a focus ring` });
-  if (seen.size >= max - 1) return; // focus kept moving: more stops than the sample
-  const missed = focusable - inView;
-  if (missed > 2 && missed / focusable > 0.25) report({ ...base, type: 'keyboard-unreached', detail: `Tab reached ${inView} of ${focusable} focusable elements in the view (${seen.size} stops in all) before focus came back to ${repeat || 'the start'}` });
+  if (w.stops && w.ring === 0) report({ ...base, type: 'no-focus-ring', detail: `none of ${w.stops} focused elements shows a focus ring` });
+  if (w.untabbable.length) report({ ...base, type: 'keyboard-unreached', detail: `out of the Tab order (tabindex -1, no arrow-key widget): ${w.untabbable.slice(0, 8).join(', ')}${w.untabbable.length > 8 ? ` and ${w.untabbable.length - 8} more` : ''}` });
+  if (w.missed.length || w.end === 'stuck') report({ ...base, type: 'keyboard-unreached', detail: `Tab reached ${w.reached} of ${w.expected} stops in the view (${w.stops} in all, ${w.end})${w.missed.length ? ': missed ' + w.missed.slice(0, 8).join(', ') + (w.missed.length > 8 ? ` and ${w.missed.length - 8} more` : '') : ''}${w.end === 'stuck' ? ': focus stays inside one control' : ''}` });
 }
 
 // ---------------------------------------------------------------------------
