@@ -103,14 +103,14 @@ try {
     ['Liedblad', '/liedjes/' + EX.nachtbus, 'De chauffeur knikt'],
     ['Oefenen', '/oefenen', 'Nachtbus'],
     ['Setlijsten', '/setlijsten', 'Voorbeeld: Café'],
-    ['Agenda', '/planner/' + iso(nextThu).slice(0, 7), 'Gitarist (voorbeeld)'],
+    ['Agenda', '/planner/' + iso(nextThu).slice(0, 7), '', `[...v.querySelectorAll('*')].some(e=>[...e.attributes].some(a=>a.value.includes('${EX.rehearsal}')))`],
     ['Afspraak', '/afspraak/' + EX.rehearsal, '20:00'],
     ['Opnames', '/opnames', 'Repetitie'],
     ['Overleg', '/overleg/' + algemeen, 'Donderdag ben ik er om acht', `t.includes('Drummer (voorbeeld)')`],
     ['Onderwerpen', '/overleg/onderwerpen', 'Nachtbus een toon lager?'],
     ['Pot', '/band/pot', 'Gage Voorbeeldzaal'],
     ['Spullen', '/band/spullen', 'Basversterker'],
-    ['Podiumplan', '/band/podiumplan', 'SM58'],
+    ['Podiumplan', '/band/podiumplan', '', `v.querySelectorAll('.ppit').length===4`],
     ['Bandpagina', '/band/bandpagina', 'Vier mensen, één busje'],
     ['Uitagenda', '/scene/spelen', 'Open jam · Voorbeeld'],
   ];
@@ -151,6 +151,8 @@ try {
   check(sent.length === 0, 'during the chapter not one writing request reaches the network (CDP log)', sent);
 
   // ---------- the end: nothing is left, the page is real again ----------
+  await inApp(a, '/liedjes');
+  await a.until(`return !!document.querySelector('#vSongs.active')`, 6000);
   await end(a);
   check(await a.until(`return !document.getElementById('vbStrip') && !document.querySelector('.vbchip,.vbframe') && !!document.querySelector('#vSongs.active')`, 6000),
     'Klaar takes the strip, the chips and the frame away', await viewText(a));

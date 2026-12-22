@@ -55,13 +55,16 @@ export function startExamples(list: readonly MockNeed[]) {
 
 /** End the examples: empty the Map and the shadow storage, then draw the page again from the server. */
 export async function endExamples() {
-  const had = served.size > 0 || frames.size > 0;
+  const had = served.size > 0 || frames.size > 0, m = mock();
+  // What only an example says (people by role, the venue, the set), in this language.
+  const marks = m ? [...m.people.map(p => p.name), t('tourmock.venue'), t('tourmock.setName'), t('tourmock.bio')] : [];
   endQuiet();
   if (!had) return;
   dispatchEvent(new Event('akkoord-tour-cleared'));
   await redraw?.();
-  // A screen that kept an example in its own memory: draw the page anew from the server.
-  if (EXAMPLE_ID.test(document.querySelector('.view.active')?.innerHTML ?? '')) location.reload();
+  // A screen that kept an example in its own memory, or a hidden view that still holds one:
+  // load the page anew from the server, so nothing of an example stays anywhere.
+  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) location.reload();
 }
 
 function endQuiet() {
@@ -120,9 +123,11 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
     });
   }
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
-  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic, m.notice]);
+  if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
+    return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
+  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic]);
   if (/^\/api\/convs\/\d+$/.test(path) && j?.conv?.kind === 'channel' && j.conv.scope === 'band' && Array.isArray(j.messages)) {
-    return take('talk', !j.messages.length, () => ({ ...j, messages: m.messages.map(x => ({ ...x, conv: j.conv.id })), more: false }));
+    return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }));
   }
   if (path === '/api/pot' && j && Array.isArray(j.entries)) return take('pot', !j.entries.length, () => {
     const names = { ...(j.names ?? {}), ...Object.fromEntries(m.people.map(p => [p.id, p.name])) };

@@ -146,16 +146,25 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     created_at: at, updated_at: at, visibility: 'band', helpers: [], take: true, ...extra });
   const takes = [take(EX.take1, EX.nachtbus, 'Nachtbus · take 1'), take(EX.take2, EX.nachtbus, 'Nachtbus · take 2'), take(EX.take3, EX.fietsen, 'Fietsen')];
   const fanTake = take(EX.fanTake, EX.zomerregen, w('tourmock.demoTake'), { aanhang: true });
+  // Opnames reads its library by session (reclib.ts): one night with the session and its three takes.
+  const night = `n${d.session}_avond_0`;
+  const libRow = (r: typeof session | typeof takes[number]) => ({ ...ex, vb: r.vb, id: r.id, name: r.name, song: (r as { song?: number }).song, day: r.day, part: 'avond', duration: r.duration,
+    uploader: r.uploader, uploaded_by: r.uploaded_by, take: !!(r as { take?: boolean }).take, visibility: r.visibility, state: r.state, helpers: [], chapters: r.chapters.length, size: 0, received: 0, group: night });
+  const library = { rows: [...takes, session].map(libRow), total: 4, count: 4, groups: { [night]: { ...ex, key: night, count: 4, takes: 3, duration: session.duration, day: d.session, part: 'avond',
+    event_kind: 'repetitie', uploaded_by: w('tourmock.you'), title: session.name } } };
 
   // Overleg: four messages from example members in Algemeen, one notice, one topic (§6.2).
   const msg = (n: number, author: number, body: string, mins: number) => ({ ...ex, vb: `vb-msg-${n}`, id: EX.msg + n, author, author_name: nameOf(author), mine: false, body, created_at: ms - mins * 60_000, updated_at: ms - mins * 60_000 });
   const messages = [msg(1, EX.drummer, w('tourmock.msg1'), 95), msg(2, EX.guitarist, w('tourmock.msg2'), 80), msg(3, EX.singer, w('tourmock.msg3'), 42), msg(4, EX.bassist, w('tourmock.msg4'), 12)];
   const thread = (id: number, kind: string, title: string, extra = {}) => ({ ...ex, vb: `vb-thread-${kind}`, id, kind, title, scope: 'band', created_by: EX.guitarist, creator: w('tourmock.guitarist'),
     created_at: ms - 86_400_000, last_at: ms - 3_600_000, last_by: w('tourmock.drummer'), messages: 2, unread: 0, ...extra });
-  const topic = thread(EX.topic, 'vraag', w('tourmock.topic'), { song: EX.nachtbus, song_title: 'Nachtbus', vote_until: d.friday, votes: 2 });
+  // Two votes for, two to come (§6.2: "stemmen tot {vrijdag}, 2 voor").
+  const votes = [{ member: EX.guitarist, name: w('tourmock.guitarist'), choice: 'ja' }, { member: EX.singer, name: w('tourmock.singer'), choice: 'ja' }];
+  const topic = thread(EX.topic, 'topic', w('tourmock.topic'), { song: EX.nachtbus, song_title: SONGS[3].title, vote_until: d.friday, votes, members: 4,
+    waiting: [{ member: EX.bassist, name: w('tourmock.bassist') }, { member: EX.drummer, name: w('tourmock.drummer') }] });
   const lantaarn = SONGS[5].title; // a song title, the same in every language
-  const suggestion = thread(EX.suggestion, 'add', lantaarn, { song: EX.lantaarn, song_title: lantaarn, song_status: 'suggestie', artist: w('tourmock.artist'), vote_until: d.friday, messages: 2 });
-  const notice = thread(EX.notice, 'mededeling', w('tourmock.notice'));
+  const suggestion = thread(EX.suggestion, 'add', lantaarn, { song: EX.lantaarn, song_title: lantaarn, song_status: 'suggestie', artist: w('tourmock.artist'), vote_until: d.friday, messages: 2, votes, members: 4 });
+  const notice = { ...msg(5, EX.bassist, w('tourmock.notice'), 30), announce: true }; // the one mededeling (§6.2)
 
   // De pot: € 243 = + 300 gage − 45 zaalhuur − 12 snaren (§6.2). Amounts in cents.
   const entry = (id: number, kind: string, category: string, description: string, amount: number, holder: number, day: string) => ({ ...ex, vb: `vb-pot-${category}`, id, kind, category, day,
@@ -167,7 +176,7 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
   const gear = { today: d.today, items: [{ ...ex, vb: 'vb-gear-basversterker', id: EX.amp, name: w('tourmock.amp'), keeper: EX.bassist, owner: w('tourmock.bassist'), band: false, base: 1,
     retired: false, loans: [], actions: [] }] };
   // Podiumplan: four positions, six inputs (§6.2).
-  const pos = (n: number, kind: string, x: number, y: number) => ({ id: `vb-pos-${n}`, kind, x, y, roles: [kind], label: '' });
+  const pos = (_n: number, k: string, x: number, y: number) => ({ k, l: '', x, y, roles: [k] }); // stagefill.ts Item, x and y in %
   const input = (ch: number, src: string, mic: string) => ({ ch, src, mic });
   const plot = { body: { ...ex, items: [pos(1, 'zang', 50, 75), pos(2, 'gitaar', 25, 55), pos(3, 'bas', 75, 55), pos(4, 'drums', 50, 25)],
     inputs: [input(1, w('tourmock.partVocals'), 'SM58'), input(2, w('tourmock.partGuitar'), 'SM57'), input(3, w('tourmock.partBass'), 'DI'), input(4, 'Kick', 'Beta 52'), input(5, 'Snare', 'SM57'), input(6, 'Overhead', 'C414')] } };
@@ -186,7 +195,7 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     rules: '', share_lyrics: false, votes_locked: false, level: '', followed: false, faces: jam.people.slice(0, 3).map(p => ({ name: p.name })) };
   const card = { ...ex, vb: 'vb-card', instruments: [w('tourmock.partGuitar'), w('tourmock.partVocals')], city: w('tourmock.city'), seeking: w('tourmock.seekingBand') };
 
-  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
+  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
     work: [{ ...ex, vb: 'vb-work-nachtbus', id: EX.work + 1, song: EX.nachtbus, section: w('tourmock.chorus'), note: '', pos: 1, created: at },
       { ...ex, vb: 'vb-work-fietsen', id: EX.work + 2, song: EX.fietsen, section: w('tourmock.bridge'), note: w('tourmock.slower'), pos: 2, created: at },
       { ...ex, vb: 'vb-work-zomerregen', id: EX.work + 3, song: EX.zomerregen, section: '', note: '', pos: 3, created: at }] };
