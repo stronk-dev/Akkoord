@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-22-crewlink",
+    "date": "2026-12-22",
+    "title": "Hulp bij een optreden zonder account",
+    "items": [
+      "Tik bij een taak onder ‘Taken’ op ‘Gast uitnodigen’ en stuur de link. Wie hem krijgt, ziet zonder account het optreden, de tijden, de plaats en de taak, vult een naam in en tikt op ‘Ik doe dit’. Daarna verschijnen het contact, de set en bij Geluid het podiumplan.",
+      "Je ziet de naam bij de taak. Met ‘Plek vrijmaken’ gaat de taak weer open en werkt de link niet meer. Oude links naar een podiumplan blijven werken."
+    ]
+  },
+  {
     "id": "2026-12-22-briefing-invaller",
     "date": "2026-12-22",
     "title": "Een invaller alles sturen met één link",

@@ -8548,7 +8548,7 @@
   "uiBand.deBandZietJeNaam2": "De band ziet je naam als je je aanmeldt. Na bevestiging vind je de instructies hier en onder Ik.",
   "uiBand.voorDitOptredenZijnNog": "Voor dit optreden zijn nog geen taken geplaatst.",
   "uiBand.privelink": "Privélink",
-  "uiBand.deelDezePrivelinkMetEen": "Deel deze privélink met één persoon met een Akkoord-account. De link werkt één keer. Na sluiten kun je alleen een nieuwe maken.",
+  "uiBand.deelDezePrivelinkMetEen": "Stuur deze link naar één persoon. Die ziet het optreden en de taak, zonder account, en neemt de taak met een naam op zich. Na sluiten kun je alleen een nieuwe maken.",
   "uiBand.dezeTaakIsNietMeer": "Deze taak is niet meer beschikbaar.",
   "uiBand.deTakenZijnAlleenOnline": "De taken zijn alleen online beschikbaar.",
   "uiBand.takenLadenLuktNuNiet": "Taken laden lukt nu niet. Probeer het straks opnieuw.",
@@ -8582,7 +8582,7 @@
   "uiBand.deAanmeldingVan": "De aanmelding van",
   "uiBand.komtInDePlaatsVan": "komt in de plaats van",
   "uiBand.nieuwePrivelink": "Nieuwe privélink?",
-  "uiBand.deHuidigePrivelinkWerktDaarna": "De huidige privélink werkt daarna niet meer. Wie hem al heeft, kan zich er niet meer mee aanmelden.",
+  "uiBand.deHuidigePrivelinkWerktDaarna": "De huidige link werkt daarna niet meer: wie hem heeft, ziet het optreden niet meer en kan de taak er niet meer mee nemen.",
   "uiBand.takenBijOptredens": "Taken bij optredens",
   "uiBand.takenLaden": "Taken laden…",
   "uiBand.deBandpaginaBestaatNietMeer": "De bandpagina bestaat niet (meer), of staat niet open.",
@@ -12718,5 +12718,7 @@
   "pbrief.playing": "Briefing: {name}, speelt mee",
   "pbrief.notPlaying": "Briefing: {name}, speelt niet mee",
   "pbrief.noticePlaying": "{name} speelt mee op het optreden van {day}",
-  "pbrief.noticeNotPlaying": "{name} speelt niet mee op het optreden van {day}"
+  "pbrief.noticeNotPlaying": "{name} speelt niet mee op het optreden van {day}",
+  "crewLink.guest": "via de link, zonder account",
+  "crewLink.unguestNote": "{name} kan de link naar dit optreden meteen niet meer gebruiken. De plek gaat weer open."
 }

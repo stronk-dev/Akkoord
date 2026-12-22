@@ -8548,7 +8548,7 @@
   "uiBand.deBandZietJeNaam2": "The band will see your name when you sign in, and after confirmation you'll find the instructions here and under me.",
   "uiBand.voorDitOptredenZijnNog": "No tasks posted for this gig yet.",
   "uiBand.privelink": "Private Link",
-  "uiBand.deelDezePrivelinkMetEen": "Share this private link with one person with a Akkoord-account. The link works once. After closing you can only create a new one.",
+  "uiBand.deelDezePrivelinkMetEen": "Send this link to one person. They see the gig and the task without an account, and take the task by entering a name. After closing you can only make a new one.",
   "uiBand.dezeTaakIsNietMeer": "This task is no longer available.",
   "uiBand.deTakenZijnAlleenOnline": "The tasks are only available online.",
   "uiBand.takenLadenLuktNuNiet": "Loading tasks is not possible now. Try again later.",
@@ -8582,7 +8582,7 @@
   "uiBand.deAanmeldingVan": "The notification of",
   "uiBand.komtInDePlaatsVan": "will replace",
   "uiBand.nieuwePrivelink": "New private link?",
-  "uiBand.deHuidigePrivelinkWerktDaarna": "The current private link no longer works after that. Whoever already has it can no longer register with it.",
+  "uiBand.deHuidigePrivelinkWerktDaarna": "The current link stops working: whoever has it no longer sees the gig and can no longer take the task with it.",
   "uiBand.takenBijOptredens": "Gig tasks",
   "uiBand.takenLaden": "Loading tasks...",
   "uiBand.deBandpaginaBestaatNietMeer": "The band page does not exist (anymore), or is not open.",
@@ -12718,5 +12718,7 @@
   "pbrief.playing": "Briefing: {name}, playing",
   "pbrief.notPlaying": "Briefing: {name}, not playing",
   "pbrief.noticePlaying": "{name} will play the gig on {day}",
-  "pbrief.noticeNotPlaying": "{name} won’t play the gig on {day}"
+  "pbrief.noticeNotPlaying": "{name} won’t play the gig on {day}",
+  "crewLink.guest": "via the link, no account",
+  "crewLink.unguestNote": "{name} can no longer use the link to this gig. The place opens again."
 }

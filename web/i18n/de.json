@@ -8548,7 +8548,7 @@
   "uiBand.deBandZietJeNaam2": "Die band wird ihren namen sehen, wenn sie sich anmelden, und nach der bestätigung finden sie die anweisungen hier und unter mir.",
   "uiBand.voorDitOptredenZijnNog": "Noch keine Aufgaben für diesen Auftritt.",
   "uiBand.privelink": "Privater Link",
-  "uiBand.deelDezePrivelinkMetEen": "Teilen Sie diesen privaten Link mit einer Person mit einem Akkoord-Konto. Der Link funktioniert einmal. Nach dem Schließen können Sie nur einen neuen erstellen.",
+  "uiBand.deelDezePrivelinkMetEen": "Schick diesen Link an eine Person. Sie sieht den Auftritt und die Aufgabe ohne Konto und übernimmt die Aufgabe mit ihrem Namen. Nach dem Schließen kannst du nur einen neuen erstellen.",
   "uiBand.dezeTaakIsNietMeer": "Diese Aufgabe steht nicht mehr zur Verfügung.",
   "uiBand.deTakenZijnAlleenOnline": "Die Aufgaben sind nur online verfügbar.",
   "uiBand.takenLadenLuktNuNiet": "Das Laden von Aufgaben ist jetzt nicht möglich. Versuchen Sie es später erneut.",
@@ -8582,7 +8582,7 @@
   "uiBand.deAanmeldingVan": "Die Benachrichtigung über",
   "uiBand.komtInDePlaatsVan": "wird ersetzt",
   "uiBand.nieuwePrivelink": "Neuer privater Link?",
-  "uiBand.deHuidigePrivelinkWerktDaarna": "Der aktuelle private Link funktioniert danach nicht mehr. Wer ihn bereits hat, kann sich nicht mehr registrieren.",
+  "uiBand.deHuidigePrivelinkWerktDaarna": "Der aktuelle Link funktioniert danach nicht mehr: Wer ihn hat, sieht den Auftritt nicht mehr und kann die Aufgabe damit nicht mehr übernehmen.",
   "uiBand.takenBijOptredens": "Gänge von Aufgaben",
   "uiBand.takenLaden": "Ladeaufgaben...",
   "uiBand.deBandpaginaBestaatNietMeer": "Die Bandseite existiert nicht (mehr) oder ist nicht geöffnet.",
@@ -12718,5 +12718,7 @@
   "pbrief.playing": "Briefing: {name}, spielt mit",
   "pbrief.notPlaying": "Briefing: {name}, spielt nicht mit",
   "pbrief.noticePlaying": "{name} spielt beim Auftritt am {day} mit",
-  "pbrief.noticeNotPlaying": "{name} spielt beim Auftritt am {day} nicht mit"
+  "pbrief.noticeNotPlaying": "{name} spielt beim Auftritt am {day} nicht mit",
+  "crewLink.guest": "über den Link, ohne Konto",
+  "crewLink.unguestNote": "{name} kann den Link zu diesem Auftritt ab sofort nicht mehr nutzen. Der Platz wird wieder frei."
 }
