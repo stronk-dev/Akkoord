@@ -738,6 +738,7 @@ try {
     const cat = lang => JSON.parse(readFileSync(new URL(`../../web/i18n/${lang}.json`, import.meta.url), 'utf8'));
     const nl = cat('nl'), en = cat('en');
     await freshTab(); await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
     const me = await p.ev(`return (await (await fetch('/api/me')).json()).id`);
     const seed = n => p.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});
       const add=Array.from({length:${n}},(_,i)=>({id:'gone'+Date.now()+i,tool:'pen',color:'#1d1a17',w:0.09,s:'Coda 99',o:0,k:'',p:[[0,0],[2,0]]}));
