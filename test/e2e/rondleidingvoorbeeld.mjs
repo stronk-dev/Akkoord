@@ -26,7 +26,10 @@ const B = 9007199254740000, EX = { nachtbus: B + 4, rehearsal: B + 201, session:
 const NEEDS = ['songs', 'sheet', 'worklist', 'set', 'events', 'session', 'talk', 'pot', 'plot', 'gear', 'bandpage', 'jam'];
 const TITLES = ['Zomerregen', 'Kortjakje', 'Oh Susanna', 'Nachtbus', 'Fietsen', 'Lantaarn'];
 // What may never be left behind or reach the server (the done criterion: no "Voorbeeld" or vb-).
-const LEFT = [...TITLES, 'Voorbeeld', '(voorbeeld)', 'Voorbeeldzaal', 'De chauffeur knikt', '9007199254740'];
+// The app's own words hold "Voorbeeldliedjes" and the catalogue names Nachtbus in a tip, so the
+// page is searched for what only an example carries; the server's answers for every title too.
+const LEFT = ['(voorbeeld)', '(example)', 'Voorbeeldzaal', 'Voorbeeld: Café', 'De chauffeur knikt', 'Zomerregen', 'Gage Voorbeeldzaal', '9007199254740', 'vbchip', 'vbStrip', 'vbframe'];
+const SERVER = [...LEFT, ...TITLES, 'Voorbeeld'];
 const VB = /\bvb-(song|set|event|rec|take|msg|thread|pot|gear|work|person|jam|card|pos)/;
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -52,6 +55,7 @@ async function leftovers(p, where) {
   const r = await p.ev(`const L=${JSON.stringify(LEFT)}, out=[];
     const scan=(k,v)=>{for(const x of L)if(String(v).includes(x))out.push(k+': '+x)};
     scan('DOM', document.body.innerHTML.replace(/<script[\\s\\S]*?<\\/script>/g,''));
+    for(const x of ${JSON.stringify(TITLES)})if((document.getElementById('sList')?.innerText||'').includes(x))out.push('Liedjes: '+x);
     for(const s of [localStorage, sessionStorage])for(let i=0;i<s.length;i++){const k=s.key(i);scan('storage '+k,k+'='+s.getItem(k))}
     if(indexedDB.databases)for(const d of await indexedDB.databases()){
       const dbh=await new Promise(r=>{const q=indexedDB.open(d.name);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});
@@ -61,8 +65,8 @@ async function leftovers(p, where) {
       dbh.close();
     }
     if('caches' in self)for(const c of await caches.keys()){const cache=await caches.open(c);
-      for(const q of await cache.keys()){scan('cache url '+c, q.url);const res=await cache.match(q);
-        if((res.headers.get('Content-Type')||'').includes('json'))scan('cache '+q.url, await res.text())}}
+      for(const q of await cache.keys()){scan('cache url '+c, q.url);if(!new URL(q.url).pathname.startsWith('/api/'))continue;
+        const res=await cache.match(q);if((res.headers.get('Content-Type')||'').includes('json')){const b=await res.text();scan('cache '+q.url,b);for(const x of ${JSON.stringify(TITLES)})if(b.includes(x))out.push('cache '+q.url+': '+x)}}}
     return [...new Set(out)].slice(0,12)`);
   check(r.length === 0, `${where}: no example is left in the DOM, storage, IndexedDB or the Cache API`, r);
 }
@@ -162,7 +166,7 @@ try {
   const dir = mkdtempSync(join(tmpdir(), 'vb-')), file = join(dir, 'export.zip');
   writeFileSync(file, Buffer.from(zip[1], 'base64'));
   const exported = zip[0] === 200 ? execFileSync('unzip', ['-p', file], { encoding: 'utf8', maxBuffer: 64 << 20 }) : '';
-  const hits = s => [...LEFT.filter(x => s.includes(x)), ...(VB.test(s) ? ['vb-'] : [])];
+  const hits = s => [...SERVER.filter(x => s.includes(x)), ...(VB.test(s) ? ['vb-'] : [])];
   check(zip[0] === 200 && exported.length > 0 && hits(exported).length === 0, 'the band export holds no example', [zip[0], hits(exported)]);
   const bell = await a.ev(`return JSON.stringify(await (await fetch('/api/notices')).json())`);
   check(hits(bell).length === 0, 'the bell holds no example', hits(bell));
