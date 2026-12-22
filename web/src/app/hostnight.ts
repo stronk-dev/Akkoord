@@ -11,6 +11,7 @@ import { t as uiText, uiAttribute, fmtDate } from './i18n.ts';
 // signing up goes on the list with a name and an instrument and plays in
 // the rotation after the sign-ups; from the list the host invites them for
 // the next time (a musician invite on the host's own quota).
+import { beginMark } from './beginhier.ts';
 import { esc, api, toast, copy, arm, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, wireInst, instStyle, showInst } from './instpick.ts';
@@ -114,6 +115,8 @@ export function hostNight(panel: HTMLDetailsElement, event: number, offered: Off
     <div class="nightsteps"><button type="button" data-step="-1">${uiText('firstmovie.prev')}</button><button type="button" class="pri" data-step="1">${uiText('firstmovie.next')}</button></div>
     <p class="small">${songs.length ? uiText('uiAgenda.volgensDeVoorgesteldeBezetting') : uiText('board.fair')} ${uiText('board.tapHint')} ${uiText('uiAgenda.alleenJijBladertOpDit')}</p>
     ${walk ? walkHtml(event, walk) : ''}`;
+  // Begin hier for an organiser: Kijk hoe de avondlijst werkt (startbegin.go).
+  panel.addEventListener('toggle', () => { if ((panel as HTMLDetailsElement).open) beginMark('list') });
   const back = panel.querySelector<HTMLButtonElement>('[data-step="-1"]')!;
   const next = panel.querySelector<HTMLButtonElement>('[data-step="1"]')!;
   const rows = panel.querySelector<HTMLElement>('.nightrows')!;

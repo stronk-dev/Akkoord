@@ -1,0 +1,209 @@
+// Begin hier per role (UX §4ad, *Begin hier per role*; startbegin.go): one
+// tile on Vandaag per band, and one for an organiser's evening or an account
+// without a band. The server derives every row from the band's own state;
+// this file only draws it: the role in the heading, "3 van 6" with a thin
+// bar, the open rows first and the ticked rows greyed at the bottom, Hoe? on
+// a row when the tour (F10) or the place's own Hoe werkt dit? (F17) is there,
+// and Niet meer tonen in the tile's ⋯ menu, with Ongedaan maken. Hulp shows
+// what was hidden (beginHidden) and brings it back.
+import { api, esc, menu, undoToast, toast } from './core.ts';
+import { icon } from './icons.ts';
+import { t, tn } from './i18n.ts';
+import { dayText, eventName } from './firstday.ts';
+
+export interface BeginRow {
+  kind: string; icon: string; title: string; hint?: string; href: string; group?: string; band?: string;
+  done?: boolean; chapter?: number; place?: string;
+  details?: { day?: string; kind?: string; state?: string; start?: string; name?: string; place?: string; n?: number };
+}
+export interface BeginList {
+  kind: string; band?: string; slug?: string; rows: BeginRow[];
+  total: number; done: number; open: number; klaar?: boolean; new?: boolean;
+}
+
+// ---- Hoe? (the tour chapter, F10; or the place's Hoe werkt dit?, F17) ----
+/** A way to show how a row is done: returns false when it cannot (no such chapter or place). */
+export type HowTo = (chapter: number, place: string, href: string) => boolean;
+const ways: HowTo[] = [];
+/** The tour (F10) and the explanation per place (F17) register here; the
+ *  first that can show the row's chapter or place does. */
+export function onHowTo(h: HowTo) { ways.push(h) }
+export const hasHowTo = () => ways.length > 0;
+function howTo(chapter: number, place: string, href: string) {
+  for (const h of ways) if (h(chapter, place, href)) return true;
+  return false;
+}
+
+// ---- the words (one key each, so every language says the same) ----
+const ROLE: Record<string, string> = {
+  founder: 'begin.roleFounder', lid: 'begin.roleLid', lid_few: 'begin.roleLid', invaller: 'begin.roleInvaller',
+  aanhang: 'begin.roleAanhang', host: 'begin.roleHost', noband: 'begin.roleNoband',
+};
+/** Title and hint per kind of row that has no facts of its own. */
+const ROW: Record<string, [string, string]> = {
+  begin_songs: ['begin.songs', 'begin.songsHint'], begin_invite: ['begin.invite', 'begin.inviteHint'],
+  roles: ['begin.roles', 'begin.rolesHint'], begin_plan: ['begin.plan', 'begin.planHint'],
+  begin_setlist: ['begin.setlist', 'begin.setlistHint'], begin_record: ['begin.record', 'begin.recordHint'],
+  begin_work: ['begin.work', 'begin.workHint'], recovery: ['begin.way', 'begin.wayHint'],
+  begin_date: ['begin.date', 'begin.dateHint'], begin_gig: ['begin.gig', 'begin.gigHint'],
+  begin_listen: ['begin.listen', 'begin.listenHint'], begin_notify: ['begin.notify', 'begin.notifyHint'],
+  host_night: ['begin.hostNight', 'begin.hostNightHint'], host_open: ['begin.hostOpen', 'begin.hostOpenHint'],
+  host_share: ['begin.hostShare', 'begin.hostShareHint'], host_list: ['begin.hostList', 'begin.hostListHint'],
+  noband_card: ['begin.card', 'begin.cardHint'], noband_scene: ['begin.scene', 'begin.sceneHint'],
+  noband_join: ['begin.join', 'begin.joinHint'],
+};
+/** The row's title and hint in the person's language, from its kind and
+ *  facts (never from the server's Dutch); list: the list's kind. */
+export function beginText(r: BeginRow, list = ''): { title: string; hint: string } {
+  const d = r.details ?? {}, day = d.day ? dayText(d.day) : '';
+  const gig = d.kind === 'optreden';
+  switch (r.kind) {
+    case 'begin_planner':
+      if (!d.day) return { title: t('begin.answer'), hint: t('begin.answerHint') };
+      return { title: t(gig ? 'begin.answerGig' : 'begin.answerReh', { day }),
+        hint: [t('begin.answerHint'), d.state === 'voorstel' ? t('begin.stateVoorstel') : d.state === 'optie' ? t('begin.stateOptie') : '', d.start ?? ''].filter(Boolean).join(' · ') };
+    case 'begin_set':
+      if (!d.day) return { title: t('begin.set'), hint: t('rail.setlijsten') };
+      return { title: t('begin.setFor', { day }), hint: [d.name ?? '', d.n ? tn('firstday.song', d.n) : ''].filter(Boolean).join(' · ') };
+    case 'begin_take':
+      if (!d.day) return { title: t('begin.take'), hint: t('rail.opnames') };
+      return { title: t(d.kind === 'repetitie' ? 'begin.takeReh' : gig ? 'begin.takeGig' : 'begin.takeOther', { day }), hint: t('rail.opnames') + ' · ' + day };
+    case 'begin_add': return { title: t('begin.add'), hint: d.n ? tn('begin.addHint', d.n) : t('begin.addEmpty') };
+    case 'begin_learn': return { title: t('begin.learn'), hint: d.n ? tn('begin.learnHint', d.n) : t('begin.learnKey') };
+    case 'begin_rsvp': return { title: day ? t('begin.rsvpOn', { day }) : t('begin.answer'), hint: t('begin.rsvpHint') };
+    case 'recovery': return { title: t(list === 'invaller' ? 'begin.wayBack' : 'begin.way'), hint: t('begin.wayHint') };
+  }
+  const k = ROW[r.kind];
+  return k ? { title: t(k[0]), hint: t(k[1]) } : { title: r.title, hint: r.hint ?? '' };
+}
+/** "3 van 6" and a thin bar; the words lead for screen readers (Basis uses it too). */
+export function progress(done: number, total: number, id = ''): string {
+  const pct = total ? Math.round(done / total * 100) : 0;
+  return `<p class="bgprog"${id ? ` id="${esc(id)}"` : ''}><span class="bgcount">${esc(t('begin.progress', { done, total }))}</span>
+    <span class="bgbar" aria-hidden="true"><i style="width:${pct}%"></i></span></p>`;
+}
+
+/** The tile's id per kind of list (the band's own list keeps #jdBegin). */
+export const beginId = (kind: string) => kind === 'host' ? 'jdBeginHost' : kind === 'noband' ? 'jdBeginNoband' : 'jdBegin';
+
+function rowHtml(r: BeginRow, list: string): string {
+  const { title, hint } = beginText(r, list);
+  const how = !r.done && r.chapter && hasHowTo()
+    ? `<button type="button" class="sm bghow" data-how="${r.chapter}" data-place="${esc(r.place ?? '')}" data-href="${esc(r.href)}" aria-label="${esc(t('begin.how') + ': ' + title)}">${esc(t('begin.how'))}</button>` : '';
+  return `<div class="jdrow trow bgrow${r.done ? ' done' : ''}"><a class="rl" href="${esc(r.href)}" data-kind="${esc(r.kind)}"${r.done ? ' data-done' : ''}>
+    <span class="ri">${icon(r.done ? 'check' : r.icon)}</span><span class="rt"><b>${esc(title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span>
+    ${r.done ? `<span class="sr">${esc(t('begin.doneRow'))}</span>` : ''}</a>${how}</div>`;
+}
+
+/** One Begin hier tile. extra: more buttons in the head (the tour's Rondleiding, until F18). */
+export function beginTile(d: BeginList, attrs = '', multi = false, extra = ''): string {
+  beginStyle();
+  const id = beginId(d.kind);
+  const head = t('begin.title', { role: t(ROLE[d.kind] ?? 'begin.roleLid') }) + (multi && d.band ? ' · ' + d.band : '');
+  const body = d.klaar
+    ? `<p class="bgklaar" role="status"><b>${esc(t('begin.klaar'))}</b> ${esc(t('begin.klaarText'))}</p>`
+    : d.rows.map(r => rowHtml(r, d.kind)).join('');
+  return `<section class="jcard tlist tile bghier${d.new ? ' firstweek' : ''}" id="${id}" data-list="${esc(d.kind)}"${d.slug ? ` data-slug="${esc(d.slug)}" data-band="${esc(d.band ?? '')}"` : ''} data-total="${d.total}" data-done="${d.done}"${attrs ? ' ' + attrs : ''}>
+    <div class="jhead"><h3>${esc(head)}</h3>${extra}<button type="button" class="sm bgmore" data-begin-menu aria-haspopup="menu" aria-label="${esc(t('begin.menu'))}">${icon('dots')}</button></div>
+    ${progress(d.done, d.total)}${body}</section>`;
+}
+
+/** Hoe? buttons under root (Begin hier, Basis): the tour's chapter or the place's
+ *  Hoe werkt dit?; when neither can, the row's own place. */
+export function bindHow(root: ParentNode) {
+  root.querySelectorAll<HTMLButtonElement>('[data-how]').forEach(b => b.onclick = () => {
+    if (!howTo(+b.dataset.how!, b.dataset.place ?? '', b.dataset.href ?? '')) location.assign(b.dataset.href ?? '/');
+  });
+}
+/** Hoe? and Niet meer tonen in every Begin hier tile under root; redraw after a change. */
+export function bindBegin(root: ParentNode, redraw: () => void) {
+  bindHow(root);
+  root.querySelectorAll<HTMLElement>('.bghier').forEach(box => {
+    const kind = box.dataset.list!, slug = box.dataset.slug ?? '', band = box.dataset.band ?? '';
+    const more = box.querySelector<HTMLButtonElement>('[data-begin-menu]');
+    if (more) more.onclick = () => menu(more, [{ label: t('begin.hide'), icon: 'x', run: () => void hide(kind, slug, band, redraw) }], t('begin.menu'), 'end');
+  });
+}
+
+async function setHidden(kind: string, slug: string, hidden: boolean) {
+  const band = !!slug && kind !== 'host' && kind !== 'noband';
+  return band ? api('PUT', `/api/b/${encodeURIComponent(slug)}/begin/hidden`, { hidden }, true)
+    : api('PUT', '/api/me/begin/hidden', { kind, hidden }, true);
+}
+
+async function hide(kind: string, slug: string, band: string, redraw: () => void) {
+  const r = await setHidden(kind, slug, true);
+  if (!r.ok) { toast(t('begin.hideFail'), 6000, 'shake'); return }
+  redraw();
+  undoToast(slug && band ? t('begin.hidden', { band }) : t('begin.hiddenList'), async () => {
+    const back = await setHidden(kind, slug, false);
+    if (!back.ok) throw Error('begin');
+    redraw();
+  }, 15000);
+}
+
+// ---- the marks the server cannot see happen ----
+const marked = new Set<string>();
+/** Report once per page load, without content: learn (an invaller opened the
+ *  leerlijst), page (the gig's page), share (a night's link shared or copied),
+ *  list (the Avondlijst opened), scene (Scene → Voor jou opened). */
+export function beginMark(mark: 'learn' | 'page' | 'share' | 'list' | 'scene', slug = '') {
+  const key = mark + ':' + slug;
+  if (marked.has(key)) return;
+  marked.add(key);
+  void api('POST', slug ? `/api/b/${encodeURIComponent(slug)}/me/begin/mark` : '/api/me/begin/mark', { mark }, true);
+}
+
+// ---- Hulp: Begin hier weer tonen ----
+interface Hidden { slug?: string; band?: string; kind: string }
+/** Hulp's "Begin hier weer tonen": per band (and list without a band) that
+ *  was hidden, one button. Nothing hidden: nothing drawn. */
+export async function beginHidden(box: HTMLElement) {
+  const r = await api<{ hidden: Hidden[] }>('GET', '/api/me/begin/hidden', undefined, true);
+  const list = (r.ok ? r.j.hidden : []).filter(h => h.kind !== 'basis');
+  if (!list.length) { box.hidden = true; box.innerHTML = ''; return }
+  const label = (h: Hidden) => h.kind === 'band' ? h.band ?? h.slug ?? '' : t(ROLE[h.kind] ?? 'begin.roleLid');
+  box.hidden = false;
+  box.innerHTML = `<h3>${esc(t('begin.again'))}</h3><p class="small">${esc(t('begin.againText'))}</p>
+    <div class="row">${list.map((h, i) => `<button type="button" class="sm" data-begin-again="${i}">${icon('undo')} ${esc(t('begin.showFor', { name: label(h) }))}</button>`).join('')}</div>`;
+  box.querySelectorAll<HTMLButtonElement>('[data-begin-again]').forEach(b => b.onclick = async () => {
+    const h = list[+b.dataset.beginAgain!];
+    b.disabled = true;
+    const res = await setHidden(h.kind === 'band' ? 'band' : h.kind, h.slug ?? '', false);
+    if (!res.ok) { b.disabled = false; toast(t('begin.hideFail'), 6000, 'shake'); return }
+    toast(t('begin.shown', { name: label(h) }), 5000, 'nod');
+    void beginHidden(box);
+  });
+}
+
+/** The tile's CSS, once (Basis in Beheer and Hulp use it too). */
+export function beginStyle() {
+  if (typeof document === 'undefined' || document.getElementById('beginCss')) return;
+  document.head.append(Object.assign(document.createElement('style'), { id: 'beginCss', textContent: BEGIN_CSS }));
+}
+const BEGIN_CSS = `
+.bghier .jhead{display:flex;align-items:center;gap:8px}
+.bghier .jhead h3{flex:1;min-width:0}
+.bghier .bgmore{min-width:44px;min-height:44px;display:inline-grid;place-items:center;padding:0}
+.bghier .bgmore svg{width:20px;height:20px}
+.bgprog{display:grid;gap:4px;margin:0 0 4px;font-size:14px;font-weight:700;color:var(--ink)}
+.bgbar{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bgbar i{display:block;height:100%;background:var(--action,var(--acc));border-radius:2px}
+.bghier .bgrow{display:flex;align-items:center;gap:8px;min-height:48px;padding:0;border-top:1px solid var(--line)}
+.bghier .bgrow:first-of-type{border-top:0}
+.bghier .bgrow a.rl{flex:1;min-width:0;display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;min-height:48px}
+#jdBegin.firstweek .bgrow,#jdBegin.firstweek .bgrow a.rl{min-height:44px}
+.bghier .bgrow a.rl:hover b,.bghier .bgrow a.rl:focus-visible b{text-decoration:underline}
+.bghier .bgrow .rt{display:grid;min-width:0}
+.bghier .bgrow .rt small{color:var(--mut)}
+.bghier .bgrow.done .rt b{color:var(--mut);text-decoration:line-through;font-weight:600}
+.bghier .bgrow.done .ri{color:var(--ok,#2f7d4a)}
+.bghier .bghow{flex:none;min-height:44px;min-width:44px}
+.bghier .bgklaar{margin:6px 0 0;font-size:15px}
+#ikBeginAgain{display:grid;gap:6px;justify-items:start}
+#ikBeginAgain h3{margin:0;font-size:15px}
+#ikBeginAgain p{margin:0}
+#ikBeginAgain .row{display:flex;flex-wrap:wrap;gap:8px}
+#ikBeginAgain button{min-height:44px}
+@media(min-width:701px){.bghier .bghow{background:none;border:0;color:var(--accent-text);font-weight:600;text-decoration:underline}}
+`;

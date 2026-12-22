@@ -24,6 +24,41 @@ type BeginFacts struct {
 	Ask         *BeginAsk
 	Gig         *BeginGig
 	Take        *BeginTake
+
+	// Begin hier per role (F16): what ticks each row off. Monotone where the
+	// thing is a habit, not a date: once answered, opened or planned, the row
+	// stays done even when the next date is new.
+	OwnSongs    int  // songs that are not the server's sample songs
+	SongsAtJoin int  // the band's songs when this membership began (lid or lid_few)
+	Setlists    int  // the band's setlists
+	Recordings  int  // the band's recordings, anyone's, shared or not
+	Answered    bool // the member answered any date in this band
+	SetSeen     bool // the member opened any setlist of the band
+	TakeSeen    bool // the member opened a recording or made one
+	Work        bool // a row on the member's werklijst
+	MyEvents    int  // dates this member planned
+	Recovery    bool // the account keeps a recovery phrase
+	Learn       bool // the member has a leerlijst (invaller)
+	LearnSeen   bool // ... and opened it, or ticked a song of it
+	LearnSongs  int  // the songs on it
+	SecondWay   bool // set by the caller: a way in without this device (store.SecondWay)
+	GigPage     *BeginGig
+	FanGig      *BeginGig // aanhang: the next gig they may say Ja, ik kom to
+	FanAnswered bool      // aanhang: said Ja, ik kom to a gig of this band
+	FanTakes    bool      // aanhang: a recording the band shares with aanhang
+	GigNotices  bool      // notices for gigs on a device or by e-mail
+	State       BeginState
+}
+
+// ErrBeginKind: no such Begin hier list or field.
+var ErrBeginKind = errors.New("unknown begin list")
+
+// BeginState: what Begin hier keeps per membership (begin_hidden) or per
+// account and kind (begin_hidden_account); unix seconds, 0 = not yet.
+type BeginState struct {
+	Hidden, Shown, Done int64
+	Learn, Page         int64
+	Share, List, Scene  int64
 }
 
 // BeginAsk: the next rehearsal or gig that needs the member's answer (askOpen).
@@ -117,7 +152,205 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	case !errors.Is(err, sql.ErrNoRows):
 		return f, err
 	}
-	return f, nil
+	more := []struct {
+		q    string
+		args []any
+		dst  any
+	}{
+		{`SELECT count(*) FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND version_of IS NULL AND sample IS NULL`, []any{ws}, &f.OwnSongs},
+		{`SELECT count(*) FROM songs WHERE workspace_id = ?1 AND version_of IS NULL AND created_at <= ?2
+			AND (deleted_at IS NULL OR deleted_at > ?2)`, []any{ws, joined}, &f.SongsAtJoin},
+		{`SELECT count(*) FROM setlists WHERE workspace_id = ?`, []any{ws}, &f.Setlists},
+		{`SELECT count(*) FROM recordings WHERE workspace_id = ? AND parent_id IS NULL AND state != 'uploading'`, []any{ws}, &f.Recordings},
+		{`SELECT EXISTS(SELECT 1 FROM availability WHERE member_id = ?)`, []any{member}, &f.Answered},
+		{`SELECT EXISTS(SELECT 1 FROM setlist_seen WHERE member_id = ?)`, []any{member}, &f.SetSeen},
+		{`SELECT EXISTS(SELECT 1 FROM recording_seen WHERE member_id = ?1) OR EXISTS(SELECT 1 FROM recordings WHERE uploaded_by = ?1)`, []any{member}, &f.TakeSeen},
+		{`SELECT EXISTS(SELECT 1 FROM work_items WHERE member_id = ?)`, []any{member}, &f.Work},
+		{`SELECT count(*) FROM events WHERE workspace_id = ? AND created_by = ?`, []any{ws, member}, &f.MyEvents},
+		{`SELECT recovery_hash IS NOT NULL FROM accounts WHERE id = ?`, []any{acct}, &f.Recovery},
+		{`SELECT EXISTS(SELECT 1 FROM learn_lists WHERE member_id = ?)`, []any{member}, &f.Learn},
+		{`SELECT EXISTS(SELECT 1 FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL AND done_at IS NOT NULL)`, []any{member}, &f.LearnSeen},
+		{`SELECT count(*) FROM work_items WHERE member_id = ? AND learn_list IS NOT NULL`, []any{member}, &f.LearnSongs},
+		{`SELECT EXISTS(SELECT 1 FROM event_rsvps r JOIN events e ON e.id = r.event_id WHERE r.account_id = ? AND e.workspace_id = ?)`, []any{acct, ws}, &f.FanAnswered},
+		{`SELECT EXISTS(SELECT 1 FROM recordings r WHERE r.workspace_id = ?1 AND r.state != 'uploading' AND r.parent_id IS NULL AND ` + visibleSQL("?2") + `)`, []any{ws, member}, &f.FanTakes},
+		{`SELECT EXISTS(SELECT 1 FROM push_subscriptions WHERE account_id = ?1 AND ',' || kinds || ',' LIKE '%,events,%')
+			OR EXISTS(SELECT 1 FROM mail_addresses WHERE account_id = ?1 AND verified_at IS NOT NULL AND ',' || kinds || ',' LIKE '%,events,%')`, []any{acct}, &f.GigNotices},
+	}
+	for _, m := range more {
+		if err := s.DB.QueryRowContext(ctx, m.q, m.args...).Scan(m.dst); err != nil {
+			return f, err
+		}
+	}
+	// The next gig of the band: its page holds the Draaiboek (an invaller's row).
+	var p BeginGig
+	switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.day, coalesce(e.start, ''), e.place FROM events e
+		WHERE e.workspace_id = ? AND e.kind = 'optreden' AND e.state != 'geschrapt' AND e.day >= ?
+		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, ws, today).Scan(&p.Event, &p.Day, &p.Start, &p.Place); {
+	case err == nil:
+		f.GigPage = &p
+	case !errors.Is(err, sql.ErrNoRows):
+		return f, err
+	}
+	// Aanhang: the next confirmed gig the band shares with them (Ja, ik kom).
+	var fg BeginGig
+	switch err := s.DB.QueryRowContext(ctx, `SELECT e.id, e.day, coalesce(e.start, ''), e.place FROM events e
+		JOIN social_events se ON se.event_id = e.id AND se.visibility IN ('aanhang', 'hub')
+		WHERE e.workspace_id = ? AND e.kind = 'optreden' AND e.state = 'bevestigd' AND e.day >= ?
+		ORDER BY e.day, e.part = 'avond', e.start LIMIT 1`, ws, today).Scan(&fg.Event, &fg.Day, &fg.Start, &fg.Place); {
+	case err == nil:
+		f.FanGig = &fg
+	case !errors.Is(err, sql.ErrNoRows):
+		return f, err
+	}
+	st, err := s.BeginMember(ctx, member)
+	f.State = st
+	return f, err
+}
+
+// BeginMember reads what Begin hier keeps for one membership.
+func (s *Store) BeginMember(ctx context.Context, member int64) (BeginState, error) {
+	var st BeginState
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(hidden_at, 0), coalesce(shown_at, 0), coalesce(done_at, 0), coalesce(learn_at, 0), coalesce(page_at, 0)
+		FROM begin_hidden WHERE member_id = ?`, member).Scan(&st.Hidden, &st.Shown, &st.Done, &st.Learn, &st.Page)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return st, err
+}
+
+// BeginAccount reads what Begin hier keeps for an account's list without a
+// band (kind host, noband or basis).
+func (s *Store) BeginAccount(ctx context.Context, acct int64, kind string) (BeginState, error) {
+	var st BeginState
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(hidden_at, 0), coalesce(shown_at, 0), coalesce(done_at, 0), coalesce(share_at, 0), coalesce(list_at, 0), coalesce(scene_at, 0)
+		FROM begin_hidden_account WHERE account_id = ? AND kind = ?`, acct, kind).Scan(&st.Hidden, &st.Shown, &st.Done, &st.Share, &st.List, &st.Scene)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return st, err
+}
+
+// beginMemberCols and beginAccountCols: the columns a caller may set (a
+// fixed list, so no column name ever comes from a request).
+var beginMemberCols = map[string]bool{"hidden_at": true, "shown_at": true, "done_at": true, "learn_at": true, "page_at": true}
+var beginAccountCols = map[string]bool{"hidden_at": true, "shown_at": true, "done_at": true, "share_at": true, "list_at": true, "scene_at": true}
+
+// SetBeginMember sets col of a membership's Begin hier to at (0: clears it).
+// once keeps a time that is already there (the first showing, the day done).
+func (s *Store) SetBeginMember(ctx context.Context, member int64, col string, at int64, once bool) error {
+	if !beginMemberCols[col] {
+		return ErrBeginKind
+	}
+	return s.setBegin(ctx, `INSERT INTO begin_hidden(member_id, `+col+`) VALUES (?1, ?2)
+		ON CONFLICT(member_id) DO UPDATE SET `+col+` = `+keep(col, once), member, nullTime(at))
+}
+
+// SetBeginAccount is SetBeginMember for an account's list without a band.
+func (s *Store) SetBeginAccount(ctx context.Context, acct int64, kind, col string, at int64, once bool) error {
+	if !beginAccountCols[col] || kind != "host" && kind != "noband" && kind != "basis" {
+		return ErrBeginKind
+	}
+	return s.setBegin(ctx, `INSERT INTO begin_hidden_account(account_id, kind, `+col+`) VALUES (?1, ?3, ?2)
+		ON CONFLICT(account_id, kind) DO UPDATE SET `+col+` = `+keep(col, once), acct, nullTime(at), kind)
+}
+
+func keep(col string, once bool) string {
+	if once {
+		return `coalesce(` + col + `, excluded.` + col + `)`
+	}
+	return `excluded.` + col
+}
+
+func nullTime(at int64) any {
+	if at == 0 {
+		return nil
+	}
+	return at
+}
+
+func (s *Store) setBegin(ctx context.Context, q string, args ...any) error {
+	_, err := s.DB.ExecContext(ctx, q, args...)
+	return err
+}
+
+// BeginHiddenList: the lists this account hid with Niet meer tonen, for
+// Hulp's "Begin hier weer tonen": per band (slug, name) and per kind.
+type BeginHiddenItem struct {
+	Slug string `json:"slug,omitempty"`
+	Band string `json:"band,omitempty"`
+	Kind string `json:"kind"` // band | host | noband | basis
+}
+
+func (s *Store) BeginHiddenList(ctx context.Context, acct int64) ([]BeginHiddenItem, error) {
+	out := []BeginHiddenItem{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.slug, w.name FROM begin_hidden b JOIN members m ON m.id = b.member_id AND m.removed_at IS NULL
+		JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? AND b.hidden_at IS NOT NULL AND b.done_at IS NULL ORDER BY w.name COLLATE NOCASE`, acct)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		it := BeginHiddenItem{Kind: "band"}
+		if err := rows.Scan(&it.Slug, &it.Band); err != nil {
+			rows.Close()
+			return out, err
+		}
+		out = append(out, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT kind FROM begin_hidden_account WHERE account_id = ? AND hidden_at IS NOT NULL AND done_at IS NULL ORDER BY kind`, acct)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it BeginHiddenItem
+		if err := rows.Scan(&it.Kind); err != nil {
+			return out, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// BeginHostFacts: an organiser's evenings without a band (events.owner_account).
+type BeginHostFacts struct {
+	Nights int  // evenings this account organises
+	Open   bool // one of them is on the Scene and confirmed: musicians can sign up
+	Night  int64
+	State  BeginState
+}
+
+func (s *Store) BeginHost(ctx context.Context, acct int64) (BeginHostFacts, error) {
+	var f BeginHostFacts
+	err := s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(max(e.id), 0),
+		coalesce(max(se.visibility = 'hub' AND e.state = 'bevestigd'), 0)
+		FROM events e LEFT JOIN social_events se ON se.event_id = e.id WHERE e.owner_account = ?`, acct).Scan(&f.Nights, &f.Night, &f.Open)
+	if err != nil {
+		return f, err
+	}
+	f.State, err = s.BeginAccount(ctx, acct, "host")
+	return f, err
+}
+
+// BeginNoBandFacts: an account without a band.
+type BeginNoBandFacts struct {
+	Card    bool // a Muzikantkaart exists
+	Waiting bool // a membership that waits for the band, or a band asked to join
+	State   BeginState
+}
+
+func (s *Store) BeginNoBand(ctx context.Context, acct int64) (BeginNoBandFacts, error) {
+	var f BeginNoBandFacts
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM musician_cards WHERE account_id = ?1),
+		EXISTS(SELECT 1 FROM members WHERE account_id = ?1 AND removed_at IS NULL AND tier = 'wacht')`, acct).Scan(&f.Card, &f.Waiting)
+	if err != nil {
+		return f, err
+	}
+	f.State, err = s.BeginAccount(ctx, acct, "noband")
+	return f, err
 }
 
 // MarkSetlistSeen records that the member opened the setlist (its first time

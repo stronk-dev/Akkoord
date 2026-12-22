@@ -94,6 +94,11 @@ type startTodo struct {
 	Ask  *startAsk  `json:"ask,omitempty"`
 	RSVP *startRSVP `json:"rsvp,omitempty"`
 	rec  int64      // begin_take: the recording it is about (Gemist may show the same one)
+	// Begin hier (startbegin.go): the row is done (ticked, at the bottom),
+	// the tour chapter that shows how (Hoe?) and the place it explains.
+	Done    bool   `json:"done,omitempty"`
+	Chapter int    `json:"chapter,omitempty"`
+	Place   string `json:"place,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -194,10 +199,12 @@ type startOut struct {
 	Missed []startMissed `json:"missed"`
 	// Coaching (DESIGN §10.2 "Coach"): the bands where the person coaches.
 	Coach []startCoach `json:"coach,omitempty"`
-	// Begin hier (startbegin.go): a newcomer's first-week rows, or a
-	// founder's setup rows, for the tab's band; and "Zo staat de band ervoor"
-	// for someone who has no roles there yet (Gemist would read empty).
+	// Begin hier (startbegin.go): the tab band's list for this membership's
+	// role; the lists without a band (an organiser's evening, no band); and
+	// "Zo staat de band ervoor" for someone who has no roles there yet
+	// (Gemist would read empty).
 	Begin     *startBegin     `json:"begin,omitempty"`
+	BeginMore []*startBegin   `json:"begin_more,omitempty"`
 	BandState *startBandState `json:"band_state,omitempty"`
 	// The widget page (UX §4af, §4ag): the Kop, the day ribbon and the
 	// widgets in composer order. The fields above stay one release for
@@ -385,6 +392,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		ps = append(ps, provider{"band:" + b.Slug, func(o *startOut) {
 			if b.Tier == store.TierAanhang {
 				s.startFan(rc, b, o, now)
+				if b.Slug == tab {
+					s.startBegin(rc, b, o, now)
+				}
 				return
 			}
 			s.startBand(rc, b, o, now)
@@ -414,26 +424,16 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			} else if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 				o.Missed = append(o.Missed, startMissed{b.Slug, b.Name, len(c.Items)})
 			}
-			if b.Slug == tab && len(c.Items) > 0 {
-				// Gemist owns the new recording: Begin hier does not suggest the very same take again.
-				shown := map[string]bool{}
-				for _, item := range c.Items {
-					if item.Recording != 0 {
-						shown[fmt.Sprintf("/opnames/%d", item.Recording)] = true
-					}
-				}
-				if o.Begin != nil {
-					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool {
-						return r.Kind == "begin_take" && shown[fmt.Sprintf("/opnames/%d", r.rec)]
-					})
-				}
-			}
+			// Begin hier keeps its listening row next to Gemist: it counts towards
+			// the list and ticks itself off once the take is heard (F16).
 		}})
 	}
 	ps = append(ps, provider{"live", func(o *startOut) { s.startLive(rc, me.Account, append(append([]store.MyBand{}, full...), fans...), o) }})
 	if out.Shape == "home" {
 		ps = append(ps, provider{"home", func(o *startOut) { s.startHome(rc, tab, oudLid, o) }})
 	}
+	shape := out.Shape
+	ps = append(ps, provider{"begin", func(o *startOut) { s.startBeginAccount(rc, shape, o, now) }})
 	parts := make([]startOut, len(ps))
 	late := make([]bool, len(ps))
 	var wg sync.WaitGroup
@@ -536,6 +536,7 @@ func (o *startOut) merge(p *startOut) {
 	if o.Begin == nil {
 		o.Begin = p.Begin
 	}
+	o.BeginMore = append(o.BeginMore, p.BeginMore...)
 	if o.BandState == nil {
 		o.BandState = p.BandState
 	}

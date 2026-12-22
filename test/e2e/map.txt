@@ -2552,3 +2552,13 @@ internal/store/readiness.go              band
 web/src/app/bandoverzicht.ts             band afspraak
 web/src/app/reclib.ts                    premiere videostandalone release publicrelease
 web/src/app/convcards.ts                 social
+
+# ---- Begin hier per role (F16, UX §4ad) ----------------------------------------
+internal/server/startbegin.go      beginhier vandaag rondleiding reach
+internal/store/begin.go            beginhier vandaag rondleiding
+web/src/app/beginhier.ts           beginhier vandaag rondleiding basis
+web/src/app/today.ts               beginhier
+web/src/app/admindashboard.ts      basis
+web/src/app/ikoverzicht.ts         beginhier
+web/src/app/hostnight.ts           beginhier
+web/src/app/scenevoorjou.ts        beginhier

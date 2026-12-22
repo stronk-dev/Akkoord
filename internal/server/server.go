@@ -384,6 +384,12 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
 	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
+	// Begin hier (startbegin.go): Niet meer tonen per membership or per list
+	// without a band, Hulp's list to show again, and the marks the app reports.
+	mux.Handle("PUT /api/begin/hidden", s.auth(s.putBeginHidden))
+	mux.Handle("GET /api/me/begin/hidden", s.auth(s.getMyBeginHidden))
+	mux.Handle("PUT /api/me/begin/hidden", s.auth(s.putMyBeginHidden))
+	mux.Handle("POST /api/me/begin/mark", s.auth(s.postBeginMark))
 	s.crewRoutes(mux)
 	mux.Handle("GET /api/gear", s.auth(s.gear))
 	mux.Handle("POST /api/gear", s.auth(s.gear))
