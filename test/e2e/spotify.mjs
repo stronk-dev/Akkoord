@@ -904,7 +904,8 @@ try {
   check((await fake(A)).playing === false, 'room: ready, not playing until the leader taps');
   await A.click('#stageSrc [data-ss=play]');
   check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='2222222222BBBBBBBBBBBB'`, 12000), 'room: one tap plays Oude Haven whole', await fake(A));
-  check(await B.ev("return !playbackRequests.length&&!document.getElementById('plAudio')&&![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"), 'room: the silent follower neither plays nor asks Spotify anything');
+  const quiet = await B.ev("return {asks:playbackRequests,audio:!!document.getElementById('plAudio'),playing:[...document.querySelectorAll('audio,video')].filter(x=>!x.paused).map(x=>x.id||x.src.slice(0,80)),dock:document.getElementById('recNow')?.className||'',src:document.getElementById('stageSrc')?.textContent||''}");
+  check(!quiet.asks.length && !quiet.audio && !quiet.playing.length, 'room: the silent follower neither plays nor asks Spotify anything', quiet);
   await A.click('#stageSrc [data-ss=play]');
   await A.until(`return !(await (await fetch('/fake-spotify/player')).json()).playing`, 6000);
   await together(A, 'Stoppen');
