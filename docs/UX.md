@@ -179,7 +179,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `inv-room`, `leider-room`, `leider-venue`
 - **2.5 Optreden regelen** · `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`,
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
-  `leider-direct-terms`, `lid-organiser-set`,
+  `leider-direct-terms`, `lid-organiser-set`, `leider-live-mods`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
   `lid-gig-gear`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
@@ -378,7 +378,7 @@ plein moderator for escalation (2.17), providers (2.22).
 - **7.1 Opzetten** · `adm-setup`
 - **7.2 Toelaten** · `adm-admission`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`,
   `adm-plan`, `adm-mediator`, `adm-call-request`, `nabestaand-often`
-- **7.3 Bewaken** · `adm-attention`, `adm-frameworks`, `adm-spotify`, `adm-no-band`, `adm-health`,
+- **7.3 Bewaken** · `adm-attention`, `adm-frameworks`, `adm-live-plan`, `adm-spotify`, `adm-no-band`, `adm-health`,
   `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`,
   `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `lid-report`, `adm-call-backup`, `adm-call-disk`,
   `adm-call-machine`, `machine-first`

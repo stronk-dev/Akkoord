@@ -17,6 +17,7 @@ func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	s.liveChatRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
+	mux.Handle("PUT /api/live/events/{id}/moderators", s.auth(s.saveLiveModerators))
 	mux.Handle("POST /api/live/streams", s.auth(s.createBroadcast))
 	mux.Handle("GET /api/live/streams", s.auth(s.listBroadcasts))
 	mux.Handle("GET /api/live/streams/{id}", s.auth(s.getBroadcast))
@@ -70,6 +71,8 @@ type broadcastOptions struct {
 	IsCoHost bool           `json:"is_cohost,omitempty"`
 	// Watch: the night's or card's one watch link (P0-32), once Live is on.
 	Watch string `json:"watch,omitempty"`
+	// Moderators picked before the show (only in the reply for one event).
+	Moderators []store.ModeratorCandidate `json:"moderators,omitempty"`
 }
 
 func liveRank(a string) int { return map[string]int{"band": 1, "aanhang": 2, "hub": 3, "public": 4}[a] }
@@ -287,6 +290,12 @@ func (s *server) liveOptions(w http.ResponseWriter, r *http.Request) {
 	} else if id == 0 {
 		o.Watch = s.cardWatchPath(r.Context(), member(r).Account)
 	}
+	if id != 0 {
+		if o.Moderators, err = s.st.EventModeratorCandidates(r.Context(), o.Event, member(r).Account); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
 	if id == 0 {
 		choices, err := s.st.BroadcastChoices(r.Context(), member(r).Account)
 		if err != nil {
@@ -375,6 +384,42 @@ func (s *server) saveLiveOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Rev++
 	writeJSON(w, 200, v)
+}
+
+// Moderators picked before the show are kept apart from the settings: a
+// change to them never stops a running stream and applies to its chat at
+// once. Whoever may edit the night's Live settings may pick them.
+func (s *server) saveLiveModerators(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Members []int64 `json:"members"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	c, ok := s.broadcastReady(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	o, err := s.broadcastOptions(r.Context(), c, m.Account, id)
+	if err != nil || id <= 0 {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if err = s.st.SetEventModerators(r.Context(), o.Event, m.Account, in.Members); err != nil {
+		storeErr(w, err)
+		return
+	}
+	list, err := s.st.EventModeratorCandidates(r.Context(), o.Event, m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"moderators": list})
 }
 
 func (s *server) visibleLiveNotice(ctx context.Context, id, acct int64) bool {
