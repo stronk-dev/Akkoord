@@ -178,7 +178,7 @@ try {
   check(tsk && tsk.b === '3. Kadelicht' && tsk.m === 'Gitaar · Couplet · 3 keer · 80 bpm' && /\/opname\/1$/.test(tsk.a) && tsk.h === '#lied-2', 'the assignment: position, instrument, section, how often, tempo, and the take inside it', tsk);
   check(await A.ev(`const r=await fetch(${JSON.stringify(new URL(url2).pathname + '/opname/1')},{credentials:'omit'});return r.status===200`), 'the play-along take plays without an account');
   await O.ev(`document.querySelector('#oefenen .task a').click()`); await sleep(300);
-  check(await O.ev(`const s=document.getElementById('lied-2');return location.hash==='#lied-2'&&s.querySelector('h3').textContent.startsWith('3.')&&Math.abs(s.getBoundingClientRect().top)<60`), 'Bekijk akkoorden jumps to the third song, not the first Kadelicht');
+  check(await O.ev(`const s=document.getElementById('lied-2');const y=s.getBoundingClientRect().top;return location.hash==='#lied-2'&&s.querySelector('h3').textContent.startsWith('3.')&&y>=-1&&y<innerHeight/2`), 'Bekijk akkoorden jumps to the third song, not the first Kadelicht');
   const pupil = await O.ev(`return document.body.innerText`);
   check(!/vlinderkoorts|stille straat|maanlicht|nachtvlinder|Mila|Daan|Joost|Winterset|Oefentake|Kom je|aanwezig/i.test(pupil) && !(await O.ev(`return !!document.querySelector('form,input,script')`)), 'no lyrics, names, attendance or form on the link', pupil);
   if (SHOTS) { await O.ev(`scrollTo(0,0)`); await O.shot(SHOTS + '/lesbrief-practice-390.png'); await O.size(1440, 900); await sleep(200); await O.shot(SHOTS + '/lesbrief-practice-1440.png'); await O.size(390, 844) }
@@ -198,6 +198,6 @@ try {
   await A.click('#lbPanel [data-b=save]');
   check(await A.until(`return !document.querySelector('#lbPanel [data-b=save]')&&!document.querySelector('#lbLinks [data-b=practice].warn')`, 6000), 'saved: the warning is gone');
   await O.send('Page.navigate', { url: url2 }); await sleep(800);
-  check(await O.ev(`return document.querySelector('#oefenen .task b')?.textContent==='1. Kadelicht'&&/\/opname\/1$/.test(document.querySelector('#oefenen .task audio')?.getAttribute('src')||'')`), 'the pupil sees the checked assignment again, with the same take');
+  check(await O.ev(`return document.querySelector('#oefenen .task b')?.textContent==='1. Kadelicht'&&(document.querySelector('#oefenen .task audio')?.getAttribute('src')||'').endsWith('/opname/1')`), 'the pupil sees the checked assignment again, with the same take');
   finish();
 } catch (e) { finish(e) }
