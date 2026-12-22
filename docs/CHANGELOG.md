@@ -335,6 +335,16 @@ What bands see in the app is not listed here.
   `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
   Private lines are in the member's own export only; the band export has band
   lines. Live topic `pad`.
+- Migration 0201 (provisional number) lets a host without a band repeat a
+  personal evening: `event_series.owner_account`, set when
+  `POST /api/scene/avonden` or `PUT /api/scene/avonden/{id}` carries
+  `monthly_count` (2–12, jam only). Spelen gets one *Vaste avond* form
+  (`/scene/spelen?vaste-avond=1`) for bands and person hosts.
+
+- `POST /api/admin/pleinen/starter {moderator, pleinen}` opens a starter set
+  of instrument and topic pleinen in one call and skips titles that exist.
+  Empty Scene screens (Gids, Pleinen, Luisteren, Uitagenda) and an empty
+  `/uitagenda` now point to the first action.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

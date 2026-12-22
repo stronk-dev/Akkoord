@@ -28,6 +28,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t } from './i18n.ts';
 import { $, esc, api, app, owner, musician, toast, menu, inspector, closeInspector, full, tier, here, settings, setSetting, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
@@ -247,13 +248,23 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       <a href="/ik#week" id="plDigest">${uiText('uiOverleg.naarMijnWeekoverzicht')}</a>
       ${joined.length ? `<section id="plJoined"><h3>${uiText('uiOverleg.jouwPleinen')}</h3><ul class="tkcards">${joined.map(card).join('')}</ul></section>` : ''}
       ${rest.length ? `<section id="plOthers">${joined.length ? `<h3>${uiText('uiOverleg.allePleinen')}</h3>` : ''}${byKind(rest).map(([g, ps]) => `<h4 class="plkind">${esc(g)}</h4><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('')}</section>` : ''}
-      ${d.pleinen.length ? '' : `<p>${uiText('uiOverleg.nogGeenPleinenDeBeheerder')}</p>`}
+      ${d.pleinen.some(p => p.kind !== 'cafe') ? '' : firstStep('plFirst', uiText('firstStep.pleinenTitle'), app.me?.admin ? uiText('firstStep.pleinenAdmin') : uiText('firstStep.pleinenText'), [
+        ...(app.me?.admin ? [{ href: '/beheer?tab=moderatie&view=pleinen', label: uiText('firstStep.toStarter'), icon: 'globe' as const, primary: true }] : []),
+        { data: 'propose', label: uiText('firstStep.propose'), icon: 'plus', primary: !app.me?.admin }])}
       ${proposeHtml(d)}
       <p class="small" id="plRustLink">${icon('bell')} ${uiText('uiOverleg.rustEnWeekoverzicht')} <a href="/ik/instellingen#plRustH">${t('rail.ik')} → ${t('menu.settings')} → ${t('set.gMeldingen')}</a>.</p>
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
   const root = $('plAll');
   root.onclick = async e => {
+    // The first-day block's *Stel een plein voor*: unfold the one proposal form, ready to type.
+    if ((e.target as HTMLElement).closest('[data-first=propose]')) {
+      const box = $<HTMLDetailsElement>('plProposeBox');
+      box.open = true;
+      box.scrollIntoView({ block: 'center' });
+      box.querySelector<HTMLInputElement>('[name=title]')!.focus();
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pa]');
     if (!b) return;
     if (b.dataset.pa === 'join') await join(+b.dataset.id!, b.dataset.on === '1', () => showPleinen(main, onSide));

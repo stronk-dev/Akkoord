@@ -11,6 +11,7 @@ import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy,
 import { lastDay } from './bandplan.ts';
 import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
+import { missingStarter, starterCard } from './pleinstarter.ts';
 import { row } from './settingsui.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
@@ -1860,7 +1861,8 @@ async function drawPleinen(body: HTMLElement) {
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
   const owners = r.j.people;
   const options = (chosen?: number) => owners.map(m => `<option value="${m.id}"${m.id === chosen ? ' selected' : ''}>${esc(label(m))}</option>`).join('');
-  body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>${uiText('uiBeheer.eenPleinKlaarzetten')}</summary>
+  const firstDay = !r.j.pleinen.some(p => p.kind !== 'cafe'), starter = missingStarter(r.j.pleinen.map(p => p.title));
+  body.innerHTML = `${ui.controls(rows)}${starterCard(starter, firstDay, owners.length ? options(app.me?.id) : '')}<details class="admcard" id="admCreatePlein"><summary>${uiText('uiBeheer.eenPleinKlaarzetten')}</summary>
     <p class="small">${uiText('uiBeheer.kiesWieHetPleinBeheert')}</p>
     <form class="form" id="admPlein">
       <div class="field-pair"><label class="field"><span>${uiText('set.name')}</span><input name="title" maxlength="60" required></label>
@@ -1885,7 +1887,18 @@ async function drawPleinen(body: HTMLElement) {
     ${ui.paging(rows)}`;
   ui.bind(body);
   const f = $<HTMLFormElement>('admPlein');
-  if (!r.j.pleinen.some(p=>p.kind!=='cafe')) (f.parentElement as HTMLDetailsElement).open=true;
+  // The first day opens the starter set; the single form stays folded beside it.
+  if (firstDay && !starter.length) (f.parentElement as HTMLDetailsElement).open=true;
+  const sf = document.getElementById('admStarterForm') as HTMLFormElement | null;
+  if (sf) sf.onsubmit = async e => {
+    e.preventDefault();
+    const btn = sf.querySelector('button')!;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const x = await adm('POST', '/api/admin/pleinen/starter', { moderator: +(sf.elements.namedItem('owner') as HTMLSelectElement).value, pleinen: starter });
+    btn.disabled = false;
+    if (saved(x, uiText('firstStep.starterDone'))) drawPleinen(body);
+  };
   f.onsubmit = async e => {
     e.preventDefault();
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();

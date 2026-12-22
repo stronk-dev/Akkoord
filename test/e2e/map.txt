@@ -2254,3 +2254,7 @@ internal/store/nightlink.go              kladblok
 internal/store/nightindex.go             kladblok
 internal/store/datarights.go             kladblok
 test/e2e/kladblok.mjs                    kladblok
+# The Scene's first day (P0-44): empty screens with their first action, the starter set of pleinen.
+web/src/app/firststep.ts        pleinen agenda luisteren profile
+web/src/app/pleinstarter.ts     pleinen admin
+internal/server/pleinstarter.go pleinen

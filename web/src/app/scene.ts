@@ -17,10 +17,11 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
+import { $, esc, api, app, copy, modal, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
 import { hostNight } from './hostnight.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
+import { firstStep } from './firststep.ts';
 import { volHtml } from './listen.ts';
 import { switchTo } from './bands.ts';
 import { showScat, type Scat } from './scat.ts';
@@ -264,12 +265,51 @@ function tileActs(i: Item) {
   if (i.kind !== 'gig' && tier() !== 'aanhang' && musician()) return `<a class="btn sm" href="/scene/${i.id}#meespelen">${uiText('firstsub.join')}</a>`;
   return `<button class="sm" data-come="${i.id}">${icon('check')} ${uiText('uiScene.ikKom')}</button>`;
 }
+/** An empty week (P0-44): *Zet een vaste avond op* opens the one Vaste avond form
+ *  (host, date, who sees it and Herhalen in one sheet, E60 review); a band's lid may host
+ *  it as the band or as themselves, anyone else as themselves, who may also organise one night. */
+function firstNight(title: string) {
+  const series = { href: '/scene/spelen?vaste-avond=1', label: uiText('firstStep.series'), icon: 'repeat' as const, primary: true };
+  return may('beheer')
+    ? firstStep('scFirst', title, uiText('firstStep.seriesText'), [series])
+    : firstStep('scFirst', title, uiText('firstStep.soloText'), [series, { href: '/scene/spelen?organiseren=1', label: uiText('uiScene.eenAvondOrganiseren'), icon: 'plus' }]);
+}
+/** The one Vaste avond form (`/scene/spelen?vaste-avond=1`). A lid of a band chooses the band
+ *  or themselves as host (switching keeps the date and the text); anyone else hosts as
+ *  themselves. Who may not organise yet (no name, probation, frozen) reads why under the
+ *  choice. The three-step path (Agenda, Zichtbaarheid, Herhalen) stays. */
+async function showSeriesNew(main: HTMLElement, j: { organize: { ok: boolean; message?: string }; organizer: string; today: string; local: string }) {
+  await loadRegions();
+  if (!main.isConnected) return;
+  const me = app.me;
+  const vaste: Vaste = { band: me && tier() === 'lid' && may('beheer') && me.workspace?.id ? me.workspace.name : undefined, self: j.organizer || me?.name || '' };
+  document.title = `${uiText('uiScene.vasteAvondTitel')} · Akkoord`;
+  const draw = (host: 'band' | 'self', keep?: FormData) => {
+    const band = host === 'band' && !!vaste.band;
+    const event: Ev = { id:0, rev:0, scene_rev:0, band: band ? me!.workspace.id : 0, band_name: band ? vaste.band! : j.organizer, day:j.today, part:'avond', start:'20:00', plan_kind:'optreden', state:'bevestigd',
+      visibility:'hub', effective:'hub', kind:'jam', region:j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
+    main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>${uiText('uiScene.vasteAvondTitel')}</h2></header>
+      <div class="tkpanel scwrap" id="scSeriesNew">${band || j.organize.ok ? hostHtml({event}, vaste) : `<section class="scsec">${hostChoice(vaste, false)}<p id="scWhy">${esc(j.organize.message ?? '')}</p></section>`}</div>`;
+    const f = main.querySelector<HTMLFormElement>('#scHost');
+    main.querySelectorAll<HTMLInputElement>('#scSeriesNew [name=host]').forEach(x => x.addEventListener('change', () => draw(x.value === 'band' ? 'band' : 'self', f ? new FormData(f) : keep)));
+    if (!f) return;
+    if (keep) for (const n of ['day', 'part', 'start', 'region', 'level', 'blurb', 'address', 'rules', 'guest_cap', 'monthly_count']) {
+      const el = f.elements.namedItem(n) as HTMLInputElement | null, v = keep.get(n);
+      if (el && typeof v === 'string' && v) el.value = v;
+    }
+    wireHost(f);
+    f.onsubmit = ev => { ev.preventDefault(); void saveVaste(f, event) };
+  };
+  draw(vaste.band ? 'band' : 'self');
+}
+
 async function showAgenda(main: HTMLElement) {
   document.title = liveText('landing.ss1H') + ' · ' + liveText('rail.scene') + ' · Akkoord';
   const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; public_agenda?: boolean; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
   if (!main.isConnected) return;
   if (!r.ok) { main.innerHTML = `<p class="tkpanel">${uiText('uiScene.deAvondenKondenNietWorden')}</p>`; return }
   const {items, regions, today} = r.j;
+  if (new URLSearchParams(location.search).has('vaste-avond')) return showSeriesNew(main, r.j);
   if (new URLSearchParams(location.search).has('organiseren')) {
     const {organize, organizer} = r.j;
     await loadRegions();
@@ -330,8 +370,9 @@ async function showAgenda(main: HTMLElement) {
         return `<h3 tabindex="-1" id="scDay-${day}">${esc(title)}</h3><ul class="sclist">${events.map(tile).join('')}</ul>`;
       });
       const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
-      if (later >= 0) groups.splice(later,0,`${later ? '' : `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>`}<h2>${uiText('uiScene.later')}</h2>`);
-      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
+      const filtered = !!(levelFilter || kindFilter || genreFilter || matchOnly); // a region is the account's own default, not a search
+      if (later >= 0) groups.splice(later,0,`${later ? '' : filtered ? `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>` : firstNight(uiText('uiScene.dezeWeekNietsGevonden'))}<h2>${uiText('uiScene.later')}</h2>`);
+      wrap.querySelector('#scList')!.innerHTML = groups.join('') || (!items.length && !filtered ? firstNight(uiText('firstStep.nightsTitle')) : '') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
       drawLive();
     }, { memo: 'agendaView' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === levelFilter));
@@ -346,7 +387,7 @@ async function showAgenda(main: HTMLElement) {
       <div id="scPeriods" role="group" aria-label="${uiAttribute('firstcard.when')}">
         <button data-period="tonight">${uiText('uiScene.vanavond')}</button><button data-period="week">${uiText('agenda.thisWeek')}</button><button data-period="series">${uiText('uiScene.vasteAvonden')}</button>
       </div>
-      <nav class="scfind" aria-label="${uiAttribute('uiScene.oproepen')}">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} ${uiText('uiScene.gezochtVoorEenAvond')}</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} ${uiText('uiScene.wilSpelen')}</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} ${uiText('uiScene.eenAvondOrganiseren')}</a></nav>
+      <nav class="scfind" aria-label="${uiAttribute('uiScene.oproepen')}">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} ${uiText('uiScene.gezochtVoorEenAvond')}</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} ${uiText('uiScene.wilSpelen')}</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} ${uiText('uiScene.eenAvondOrganiseren')}</a><a class="btn sm" id="scVaste" href="/scene/spelen?vaste-avond=1">${icon('repeat')} ${uiText('uiScene.vasteAvondTitel')}</a></nav>
       <div class="scfilter" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">
         <button class="sm" id="scResetRegion" type="button" hidden></button>
         ${matches.length ? `<button type="button" class="sm" data-gap>${uiText('uiScene.plekVoor')} ${matches.length === 1 ? esc(matches[0]) : uiText('uiScene.mijnInstrument')}</button>` : ''}
@@ -614,16 +655,25 @@ function takesHtml(p: Page) {
 }
 
 type HostPage = Pick<Page,'event'|'instruments'|'rsvps'|'candidate_takes'|'takes'|'public_agenda'|'page_gig'>;
-function hostHtml(p: HostPage) {
+/** The one Vaste avond form (E60 review): who may host it. band: the band's name when
+ *  this profile may set a band event's audience (a lid); self: the organiser's own name.
+ *  Both: a choice at the top of the sheet. */
+interface Vaste { band?: string; self: string }
+const hostChoice = (v: Vaste, band: boolean) => v.band ? `<fieldset class="field" data-host><legend>${uiText('uiScene.wieOrganiseert')}</legend><div class="checks">
+        <label class="check"><input type="radio" name="host" value="band"${band ? ' checked' : ''}> ${esc(uiText('uiScene.alsBand', { name: v.band }))}</label>
+        <label class="check"><input type="radio" name="host" value="self"${band ? '' : ' checked'}> ${esc(uiText('uiScene.alsIkzelf', { name: v.self }))}</label></div></fieldset>` : '';
+function hostHtml(p: HostPage, vaste?: Vaste) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = p.instruments ?? [];
   const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? uiText('uiScene.wachtOpJullie') : uiText('uiScene.afgemeldDoorJullie'))}${x.show_name ? '' : ` ${uiText('uiScene.naamVerborgenVoorAnderen')}`}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">${uiText('uiScene.goedkeuren')}</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">${uiText('uiScene.afmelden')}</button>` : ''}</span></li>`;
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
   // invaller of the band still sees and handles the Aanmeldingen.
-  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} ${e.id ? uiText('firstday.organise') : uiText('uiScene.nieuweAvond')}</h3>
+  return `<section class="scsec" id="scHostSec"><h3>${icon(vaste ? 'repeat' : 'sliders')} ${vaste ? uiText('uiScene.vasteAvondTitel') : e.id ? uiText('firstday.organise') : uiText('uiScene.nieuweAvond')}</h3>
     ${e.band && !may('beheer') ? `<p class="small" id="scLidOnly">${uiText('uiScene.wieDitZietEnDe')}</p>` : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>${uiText('uiScene.deAfspraakIsIntussenGewijzigd')} <a href="/scene/${e.id}" target="_blank" rel="noopener">${uiText('uiScene.bekijkDeHuidigeVersie')}</a> of <button type="button" class="sm">${uiText('uiScene.verwerpMijnInvoerEnHerlaad')}</button></div>
+      ${vaste ? `<p class="small">${uiText('uiScene.vasteAvondUitleg')}</p>` : ''}
+      ${vaste ? hostChoice(vaste, !!e.band) : ''}
       ${!e.band ? `<p>${liveText('publish.eventBy', { name: '<b>'+esc(e.band_name)+'</b>' })}</p>
         <div class="field-pair"><label class="field">${uiText('uiScene.naamVanDeZaal')} <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
           <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>
@@ -636,14 +686,14 @@ function hostHtml(p: HostPage) {
         <label class="field">${uiText('firstday.starts')} <input name="start" type="time" value="${esc(e.start)}"></label></div>
       <p class="small">${uiText('uiScene.verschuifJeDeDatumOf')}</p>
       <div class="field-pair">
-        <label class="field"><span>${uiText('firstday.type')}</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>${uiText('firstday.type')}</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => vaste ? k === 'jam' : e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field"><span>${uiText('firstsub.region')}</span><select name="region"${e.band ? '' : ' required'}>${regionOptions(e.region)}</select></label>
       </div>
       <label data-kinds="jam open" class="field">${uiText('uiOpnames.niveau')} <select name="level">${levelOptions(e.level)}</select></label>
-      ${!e.band || e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
-        <label class="field">${uiText('uiLiedjes.herhalen')} <select name="monthly_count" aria-describedby="scDates">
-          <option value="0">${uiText('uiScene.alleenDezeDatum')}</option>
-          ${Array.from({length:11}, (_, i) => `<option value="${i+2}">${uiText('uiScene.maandelijks')} ${i+2} avonden in totaal</option>`).join('')}
+      ${e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
+        <label class="field">${uiText('uiLiedjes.herhalen')} <select name="monthly_count" aria-describedby="scDates"${vaste ? ' required' : ''}>
+          ${vaste ? '' : `<option value="0">${uiText('uiScene.alleenDezeDatum')}</option>`}
+          ${Array.from({length:11}, (_, i) => `<option value="${i+2}"${vaste && i+2 === 6 ? ' selected' : ''}>${uiText('uiScene.maandelijks')} ${uiText('uiScene.avondenInTotaal', { n: i+2 })}</option>`).join('')}
         </select></label>
         <p class="small" id="scDates" aria-live="polite"></p>
       </div>`}
@@ -659,7 +709,7 @@ function hostHtml(p: HostPage) {
       <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> ${uiText('uiScene.aanmeldingenGoedkeuren')}</label>
       ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> ${uiText('uiScene.tekstDelenMetDeelnemers')} <span class="small">${uiText('uiScene.alleenEigenNummersAlleenOp')}</span></label>
       <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> ${uiText('uiScene.stemmenSluiten')}</label>` : ''}
-      <div class="actions"><button class="pri" type="submit">${e.id ? uiText('firstcard.save') : uiText('firstchannel.post')}</button>${e.id && !e.band ? `<button id="scCancelNight" type="submit">${uiText('uiScene.avondAfgelasten')}</button>` : ''}</div>
+      <div class="actions"><button class="pri" type="submit">${vaste ? uiText('uiScene.vasteAvondOpzetten') : e.id ? uiText('firstcard.save') : uiText('firstchannel.post')}</button>${e.id && !e.band ? `<button id="scCancelNight" type="submit">${uiText('uiScene.avondAfgelasten')}</button>` : ''}</div>
     </form>`}
     ${!e.id ? '' : `<h3>${icon('people')} ${uiText('uiScene.aanmeldingen')}</h3>
     <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || `<li class="small">${uiText('uiScene.nogNiemand')}</li>`}</ul>`}
@@ -812,15 +862,15 @@ function wireHost(form: HTMLFormElement) {
   });
 }
 
-async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
+/** The host form's settings as the server takes them; null after a toast when a jam has no instrument. */
+function hostBody(f: HTMLFormElement, event: Ev, cancel: boolean): Record<string, unknown> | null {
   const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
   const checked = (n: string) => !!(f.elements.namedItem(n) as HTMLInputElement | null)?.checked;
-  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok: uiText('copy.cancelEvent')})) return;
   kindFields(f);
   const instruments: Record<string, number> = Object.create(null);
   if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {
     const k = instValue(li.querySelector<HTMLSelectElement>('select[data-inst]'), 'part'), n = +(li.querySelector<HTMLInputElement>('[name=jcap]')!.value || 0);
-    if (n > 100) { toast('Maximaal 100 per instrument.'); return }
+    if (n > 100) { toast('Maximaal 100 per instrument.'); return null }
     if (k) instruments[k] = Math.max(0, n || 0);
   }
   const body: Record<string, unknown> = {
@@ -832,10 +882,44 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
     day: val('day'), part: val('part'), start: val('start'),
   };
   if (body.kind === 'jam') {
-    if (!Object.keys(instruments).length) { toast(uiText('uiScene.kiesMinstensEenInstrument')); return }
+    if (!Object.keys(instruments).length) { toast(uiText('uiScene.kiesMinstensEenInstrument')); return null }
     body.instruments = instruments;
     if (+val('monthly_count')) body.monthly_count = +val('monthly_count');
   } else { body.share_lyrics = false; body.votes_locked = false }
+  return body;
+}
+
+/** Vaste avond opzetten: a band's first date is planned in its Agenda and gets its scene
+ *  side with Herhalen right after (a date the scene side refuses is taken back); a host
+ *  without a band sends it all at once. Then the first date opens. */
+async function saveVaste(f: HTMLFormElement, event: Ev) {
+  const body = hostBody(f, event, false);
+  const save = f.querySelector<HTMLButtonElement>('.pri[type=submit]')!;
+  if (!body || save.disabled) return;
+  save.disabled = true;
+  let id = 0;
+  if (event.band) {
+    const plan = await api<{ id: number; rev: number }>('POST', '/api/planner/events', { day: body.day, part: body.part, start: body.start, kind: 'optreden' });
+    if (plan.ok) {
+      const r = await api('PUT', `/api/scene/events/${plan.j.id}`, { ...body, rev: plan.j.rev, scene_rev: 0 });
+      if (r.ok) id = plan.j.id;
+      else { await api('DELETE', `/api/planner/events/${plan.j.id}`); failed(r) }
+    } else failed(plan);
+  } else {
+    const r = await api<{ id: number }>('POST', '/api/scene/avonden', body);
+    if (r.ok) id = r.j.id; else failed(r);
+  }
+  save.disabled = false;
+  if (!id) return;
+  toast(uiText('uiScene.avondenGezet', { n: Number(body.monthly_count) }), 3000, 'nod');
+  history.replaceState(null, '', '/scene/' + id);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+
+async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
+  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok: uiText('copy.cancelEvent')})) return;
+  const body = hostBody(f, event, cancel);
+  if (!body) return;
   const moved = body.day !== event.day || body.part !== event.part || body.start !== event.start;
   const path = event.band ? evPath() : '/api/scene/avonden' + (event.id ? '/' + event.id : '');
   const save = f.querySelector<HTMLButtonElement>('.pri[type=submit]')!;
@@ -851,7 +935,7 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
   }
   if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
   delete f.dataset.dirty;
-  toast(cancel ? uiText('uiScene.avondAfgelast') : body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? uiText('uiScene.bewaardWieZichAanmelddeHoort') : uiText('firstsub.saved'), 3000, 'nod');
+  toast(cancel ? uiText('uiScene.avondAfgelast') : body.monthly_count ? uiText('uiScene.avondenGezet', { n: Number(body.monthly_count) }) : moved ? uiText('uiScene.bewaardWieZichAanmelddeHoort') : uiText('firstsub.saved'), 3000, 'nod');
   redraw();
 }
 

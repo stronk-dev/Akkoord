@@ -593,7 +593,9 @@ footer a{font-weight:600}
 </div></article>
 {{end}}</section>
 {{else}}<section class="empty" id="empty"><img src="/brand/akkoord-logo.svg" alt=""><div><b>Er staat {{if .Region}}in {{.Region}} {{end}}nog niets op de uitagenda.</b>
-<p class="small">Bands zetten hier hun optredens, open jams en open repetities. Kijk later nog eens, of abonneer je hieronder: dan komt het vanzelf in je agenda.</p></div></section>
+<p class="small">Bands zetten hier hun optredens, open jams en open repetities. Kijk later nog eens, of abonneer je hieronder: dan komt het vanzelf in je agenda.</p>
+<p class="small" id="host"><b>Organiseer je zelf een avond?</b> Een band zet een optreden, jam of open repetitie in de agenda, kiest bij Zichtbaarheid Scene en vinkt Openbaar aan. Als muzikant organiseer je een jam of open podium in Scene → Uitagenda.</p>
+<div class="acts"><a class="btn" href="/scene/spelen?organiseren=1" id="hostNight">Een avond organiseren</a></div></div></section>
 {{end}}
 <section class="sub" id="subscribe"><h2>Abonneer in je agenda-app</h2>
 <p class="small">Voeg deze link toe als agenda-abonnement{{if .Region}} (alleen {{.Region}}){{end}}. Nieuwe, verschoven en afgelaste evenementen komen dan vanzelf binnen. Google Agenda: <i>Andere agenda's → Via URL</i>. Apple Agenda: <i>Archief → Nieuw agenda-abonnement</i>.</p>

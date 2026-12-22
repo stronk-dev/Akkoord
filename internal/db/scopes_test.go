@@ -52,9 +52,10 @@ workspace_photos band_questions
 
 // A row of these lives in the cell of its band when workspace_id is set,
 // and is its owner's (global, owner_account) when it is NULL: a recording
-// or photo without a band (route C, ownership step 5). Their children
+// or photo without a band (route C, ownership step 5), or the schedule of
+// a vaste avond without a band. Their children
 // follow the row.
-const ownedTables = `events media recordings`
+const ownedTables = `event_series events media recordings`
 
 // A band child inherits its owner's cell through a required foreign key.
 // The parent must itself have a direct workspace key.
