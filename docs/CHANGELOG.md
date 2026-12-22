@@ -6,6 +6,14 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `PUT /api/planner/availability` takes an optional `for` (a member id): a
+  lid records the answer another lid or invaller of the same band gave
+  elsewhere, one day part from yesterday on (403 for aanhang and invallers,
+  404 for anyone outside the band, 409 when that member answered themselves).
+  Migration `0201_availability_via` adds `availability.answered_by` and
+  `planner_changes.by_member`; the planner returns `by` and `by_name` on such
+  answers and changes. The member's own tap, *Klopt nog* or confirming all
+  makes the answer their own.
 - Every app page carries a link preview card for chat crawlers: OpenGraph and
   Twitter tags naming only the kind of page (a date, a set, a werklijst, a
   take) in the crawler's Accept-Language, and one generic 1200×630 image at

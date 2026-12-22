@@ -2079,3 +2079,5 @@ internal/server/appcard_test.go      NONE
 web/src/app/delen.ts                 buiten afspraak agenda practice
 web/src/app/delenpure.ts             buiten afspraak agenda practice
 web/src/app/delenpure.test.ts        NONE
+# E12: an answer for a bandmate (UX §4ay): the day sheet, Komend, Compleet.
+internal/store/availabilityfor.go     availability compleet afspraak reach

@@ -12706,5 +12706,17 @@
   "delen.forGig": "für {when}",
   "delen.take": "Take",
   "delen.listen": "Hör mal rein",
-  "delen.toGroup": "In den Gruppenchat"
+  "delen.toGroup": "In den Gruppenchat",
+  "avfor.via": "über {name}",
+  "avfor.fillFor": "Für {name} eintragen",
+  "avfor.head": "Was hat {name} gesagt?",
+  "avfor.clear": "Antwort entfernen",
+  "avfor.saved": "{name}: {answer}, von dir eingetragen",
+  "avfor.cleared": "Antwort für {name} entfernt",
+  "avfor.own": "{name} hat schon selbst geantwortet",
+  "avfor.failed": "Eintragen hat nicht geklappt. Versuch es noch einmal.",
+  "avfor.hint": "Im Gruppenchat etwas gehört? Tippe auf den Namen, um es einzutragen.",
+  "avfor.mine": "{name} hat das für dich eingetragen.",
+  "avfor.mineHint": "Stimmt nicht? Tippe deine eigene Antwort.",
+  "avfor.confirm": "Stimmt"
 }

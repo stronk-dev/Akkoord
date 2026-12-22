@@ -594,6 +594,19 @@ optional `state`. The rules (docs/BANDS.md §13):
   The list carries the destination and label only. Each answer goes through
   the target band's regular availability check. `/api/planner/open` stays
   band-specific.
+- **An answer for a bandmate** (E12, migration `0201_availability_via`,
+  `store.SetAvailabilityFor`, UX §4ay). `PUT /api/planner/availability`
+  with `for: <member id>`: a lid records the answer another lid or invaller
+  of the same band gave elsewhere, one day part from yesterday on (no weekly
+  answer, no range). `availability.answered_by` holds that lid
+  (NULL: the member's own answer); the change is logged with
+  `planner_changes.by_member`, and counts as someone else's change for the
+  member too. The member's own answer always wins: a via answer never
+  replaces an own one (409), also not one from a weekly answer; the
+  member's own answer, the same one again (*Klopt*), or confirming makes it
+  their own. A via answer counts everywhere an answer counts (quorum,
+  *Compleet*, open asks, reminders). A member merge moves `answered_by` and
+  `by_member` with the member.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
   `store/agendafeed.go`). Ik → Agenda (`/ik/agenda`) → *Abonneren*: one secret `.ics` link per account
   (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`

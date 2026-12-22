@@ -12706,5 +12706,17 @@
   "delen.forGig": "for {when}",
   "delen.take": "Take",
   "delen.listen": "Have a listen",
-  "delen.toGroup": "To the group chat"
+  "delen.toGroup": "To the group chat",
+  "avfor.via": "via {name}",
+  "avfor.fillFor": "Fill in for {name}",
+  "avfor.head": "What did {name} say?",
+  "avfor.clear": "Remove this reply",
+  "avfor.saved": "{name}: {answer}, filled in by you",
+  "avfor.cleared": "Removed the reply for {name}",
+  "avfor.own": "{name} already replied themselves",
+  "avfor.failed": "Could not fill this in. Try again.",
+  "avfor.hint": "Heard someone in the group chat? Tap their name to fill it in.",
+  "avfor.mine": "{name} filled this in for you.",
+  "avfor.mineHint": "Not right? Tap your own reply.",
+  "avfor.confirm": "That's right"
 }

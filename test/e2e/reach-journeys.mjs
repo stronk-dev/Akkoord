@@ -1147,6 +1147,11 @@ export const JOURNEYS = c => {
     J('leider-remind', 'leider', 'weekly', 'desk', 'Nudge who has not answered for a rehearsal', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda (the day part) → Nog geen antwoord → Herinner', act: true,
       steps: [...daySheet(prop, c.prop)], goal: { t: 'Herinner', in: '#insp,.pop', sel: 'button' },
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}`, steps: [] } }),
+    // E12 (UX §4ay): the regelaar read "ik kan" from a bandmate in the group chat and fills it in on the
+    // day sheet: the name under Wie kan er? → Kan. The answer shows "via Sanne"; the bandmate can change it.
+    J('leider-answer-for', 'leider', 'weekly', 'phone', 'Fill in a bandmate\'s answer heard in the group chat, marked via {naam} (E12)', { home: 'the day sheet → Wie kan er? → the name → Kan', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 3, act: true,
+      steps: [...daySheet(prop, c.prop), tap('#inspB .plwho [data-for]')], goal: { t: '^Kan$', in: '.pop', sel: '[role=menuitem]' },
+      trigger: { kind: 'the date in Agenda', path: `/planner/${m}?event=${c.prop}`, steps: [tap('#inspB .plwho [data-for]')] } }),
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed from Komend's row on a phone
     // and from Maand's "Nog te bevestigen" line on the desk, never behind ⋯.
     J('leider-confirm-date', 'leider', 'weekly', 'phone', 'Confirm a proposed date in one tap', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, budget: 2, act: true,
