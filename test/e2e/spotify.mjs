@@ -480,7 +480,7 @@ try {
     tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
     v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);b.set(new Uint8Array(data.buffer),44);
     const h={'Content-Type':'application/json','X-Akkoord':'1'};
-    let r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Zonnebloem origineel',kind:'original',song:${zon},size:b.length,type:'audio/wav'})})).json();
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:h,body:JSON.stringify({name:'Zonnebloem origineel',kind:'original',song:${zon},day:'2026-12-20',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
     await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});return r.id`);
   check(orig > 0, 'setup: an Origineel of Zonnebloem', orig);
@@ -496,8 +496,8 @@ try {
     await A.click('#pitchDialog [data-tm-alt]');
     check(await A.until(`return !document.querySelector('#pitchDialog[open]')&&document.querySelector('#recNow.np-along [data-src=t${orig}]')?.getAttribute('aria-pressed')==='true'&&!!document.getElementById('plAudio')`, 8000),
       `${w}: one tap plays the Origineel in the dock`, await A.ev(`return document.getElementById('dkSrc')?.innerHTML.slice(0,400)`));
-    await A.click('#dkPrac [data-pitch]');
-    check(await A.until(`return !!pitchDialog.querySelector('[data-tm-rate="0.75"]')&&!!pitchDialog.querySelector('[data-key-step="1"]')&&!pitchDialog.querySelector('[data-tm-alt]')`, 6000),
+    await A.ev(`document.querySelector('#dkPrac [data-pitch]').click()`);
+    check(await A.until(`return !!document.querySelector('#pitchDialog[open]')&&!!pitchDialog.querySelector('[data-tm-rate="0.75"]')&&!!pitchDialog.querySelector('[data-key-step="1"]')&&!pitchDialog.querySelector('[data-tm-alt]')`, 6000),
       `${w}: the Origineel can go slower and change key`, await text(A, '#pitchDialog'));
     await A.click('#pitchDialog [data-close-pitch]');
     await A.click('#recNow.np-along [data-a=close]');
