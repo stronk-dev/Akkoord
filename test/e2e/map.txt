@@ -105,6 +105,7 @@ internal/backupdir/**           backups
 internal/server/backupfolder.go backups basis admin datarights
 internal/server/backupfolder_test.go NONE
 internal/server/backupdest.go   backups basis admin datarights
+internal/server/backupremote.go   backups basis admin datarights
 internal/store/backupfiles.go   backups
 cmd/akkoord/backup.go           backups
 internal/recovery/**            backups

@@ -34,21 +34,34 @@ import (
 	"github.com/stronk-dev/akkoord/internal/backupdir"
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
 
-// The two kinds of backup destination.
+// Backup slots. The engine below knows nothing of a slot's kind: a slot
+// is one configured destination with its own run state, Hersteltest result
+// and manifest (keyed by dest). Today the slots are the folder on this
+// server and the machine with the duty Backups; another destination (an
+// S3 bucket, a second folder or machine) is one more slot and one more
+// case in backupTargetFor, so any number of copies on any mix of
+// destinations is a matter of configuration (DESIGN §9, *One backup scope*).
 const (
 	kindFolder  = "folder"
 	kindMachine = "machine"
+	kindS3      = "s3"
 )
 
-// backupTarget is where one kind of backup goes.
+// backupSlots lists the slots this server knows, in the order the loop
+// serves them.
+var backupSlots = []string{kindFolder, kindMachine}
+
+// backupTarget is one destination of a backup slot.
 type backupTarget interface {
 	// dest names it in db_backups.machine_id and the manifest tables: the
-	// folder, or the machine's id.
+	// folder, the machine's id or the bucket's id.
 	dest() string
+	// kind is the slot it serves.
 	kind() string
 	// ready: reachable and this key's, before anything is written.
 	ready(k dbbackup.Key) error
@@ -100,36 +113,64 @@ func (t folderTarget) openSnapshot(_ context.Context, key string) (io.ReadCloser
 	return f, err
 }
 
-// ---------- the machine with the duty Backups ----------
+// ---------- an object store: the machine with the duty Backups, or S3 ----------
 
-// machineTarget keeps the same sealed files in the machine's backups pool:
-// snapshots under their akb- key, files under backupdir.ObjectKey. The
-// machine confirms each object's size and SHA-256 on commit; Hersteltest
-// reads every one back.
-type machineTarget struct {
-	id    string
-	pool  vaultlink.Objects
-	space int64
+// objectStore is the part of an object store a backup needs: the backups
+// pool of a machine (vaultlink.Objects) and an S3 client (recstore.S3)
+// both are one. The store must check size and SHA-256 on Put.
+type objectStore interface {
+	Put(ctx context.Context, key string, src io.Reader, size int64, sum string) error
+	Get(ctx context.Context, key string) (io.ReadSeekCloser, error)
+	Stat(ctx context.Context, key string) (int64, error)
+	Delete(ctx context.Context, key string) error
 }
 
-func (t machineTarget) dest() string             { return t.id }
-func (t machineTarget) kind() string             { return kindMachine }
-func (t machineTarget) ready(dbbackup.Key) error { return nil }
-func (t machineTarget) free() (uint64, bool)     { return uint64(max(t.space, 0)), t.space > 0 }
-func (t machineTarget) deleteSnapshot(ctx context.Context, key string) error {
+var (
+	_ objectStore = vaultlink.Objects{}
+	_ objectStore = (*recstore.S3)(nil)
+)
+
+// storeTarget keeps the same sealed files in an object store: snapshots
+// under their akb- key, files under backupdir.ObjectKey. The store
+// confirms each object's size and SHA-256 on commit; Hersteltest reads
+// every one back.
+type storeTarget struct {
+	slot  string
+	id    string
+	pool  objectStore
+	space int64 // usable bytes, 0: unknown
+}
+
+// machineTarget: the machine with the duty Backups.
+func machineTarget(id string, pool vaultlink.Objects, space int64) storeTarget {
+	return storeTarget{slot: kindMachine, id: id, pool: pool, space: space}
+}
+
+// s3Target: an S3 bucket as a backup slot (not offered in Beheer yet). It
+// needs a client of its own whose keys lie outside the originals' prefix,
+// so backups never mix with the recordings data class in one bucket.
+func s3Target(c *recstore.S3) storeTarget {
+	return storeTarget{slot: kindS3, id: "s3-" + c.ID[:16], pool: c}
+}
+
+func (t storeTarget) dest() string             { return t.id }
+func (t storeTarget) kind() string             { return t.slot }
+func (t storeTarget) ready(dbbackup.Key) error { return nil }
+func (t storeTarget) free() (uint64, bool)     { return uint64(max(t.space, 0)), t.space > 0 }
+func (t storeTarget) deleteSnapshot(ctx context.Context, key string) error {
 	return t.pool.Delete(ctx, key)
 }
-func (t machineTarget) deleteObject(ctx context.Context, id string) error {
+func (t storeTarget) deleteObject(ctx context.Context, id string) error {
 	return t.pool.Delete(ctx, backupdir.ObjectKey(id))
 }
-func (t machineTarget) openSnapshot(ctx context.Context, key string) (io.ReadCloser, error) {
+func (t storeTarget) openSnapshot(ctx context.Context, key string) (io.ReadCloser, error) {
 	r, err := t.pool.Get(ctx, key)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, store.ErrNotFound
 	}
 	return r, err
 }
-func (t machineTarget) putSnapshot(ctx context.Context, key, src string, size int64, sum string) error {
+func (t storeTarget) putSnapshot(ctx context.Context, key, src string, size int64, sum string) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
@@ -138,7 +179,7 @@ func (t machineTarget) putSnapshot(ctx context.Context, key, src string, size in
 	return t.pool.Put(ctx, key, f, size, sum)
 }
 
-func (t machineTarget) verifyObject(ctx context.Context, k dbbackup.Key, id string, size int64, sum string) error {
+func (t storeTarget) verifyObject(ctx context.Context, k dbbackup.Key, id string, size int64, sum string) error {
 	r, err := t.pool.Get(ctx, backupdir.ObjectKey(id))
 	if err != nil {
 		return err
@@ -151,7 +192,7 @@ func (t machineTarget) verifyObject(ctx context.Context, k dbbackup.Key, id stri
 	return err
 }
 
-func (t machineTarget) putObject(ctx context.Context, k dbbackup.Key, src, work string) (n int64, sum, id string, written bool, err error) {
+func (t storeTarget) putObject(ctx context.Context, k dbbackup.Key, src, work string) (n int64, sum, id string, written bool, err error) {
 	f, err := os.Open(src)
 	if err != nil {
 		return 0, "", "", false, err
@@ -211,24 +252,29 @@ func (t machineTarget) putObject(ctx context.Context, k dbbackup.Key, src, work 
 	return n, sum, id, true, nil
 }
 
-// backupTargetFor: the destination of kind, or why there is none now.
-func (s *server) backupTargetFor(ctx context.Context, kind string) (backupTarget, error) {
-	if kind == kindFolder {
+// backupTargetFor: the destination of slot, or why there is none now.
+func (s *server) backupTargetFor(ctx context.Context, slot string) (backupTarget, error) {
+	switch slot {
+	case kindFolder:
 		set := s.st.BackupFolder(ctx)
 		if set.Path == "" {
 			return nil, errFolderNone
 		}
 		return folderTarget{set.Path}, nil
+	case kindMachine:
+	default:
+		// Not configurable yet (an S3 bucket, a second folder or machine).
+		return nil, errBackupNoMachine
 	}
 	id, pool, err := s.backupPool()
 	if err != nil {
 		return nil, err
 	}
-	t := machineTarget{id: id, pool: pool}
+	var space int64
 	if h := s.machines.hub(id); h != nil {
-		t.space = h.Status().BackupFree
+		space = h.Status().BackupFree
 	}
-	return t, nil
+	return machineTarget(id, pool, space), nil
 }
 
 // ---------- the run ----------
@@ -242,11 +288,27 @@ type destRun struct {
 	lastErr           string
 }
 
-func (b *backupService) run(kind string) *destRun {
-	if kind == kindMachine {
-		return &b.machine
+// run is slot's state (b.mu held, or a read that may race harmlessly).
+func (b *backupService) run(slot string) *destRun {
+	if b.runs == nil {
+		b.runs = map[string]*destRun{}
 	}
-	return &b.folder
+	r := b.runs[slot]
+	if r == nil {
+		r = &destRun{}
+		b.runs[slot] = r
+	}
+	return r
+}
+
+// anyBusy: some slot runs or checks (b.mu held).
+func (b *backupService) anyBusy() bool {
+	for _, r := range b.runs {
+		if r.running || r.checking {
+			return true
+		}
+	}
+	return false
 }
 
 // destBegin claims kind's run or check slot.
@@ -375,7 +437,8 @@ func (s *server) destOnce(ctx context.Context, t backupTarget) (string, error) {
 	if snaps, err := s.st.DBBackups(ctx, t.dest()); err == nil && len(snaps) > 0 && now.Unix() <= snaps[0].At {
 		now = time.Unix(snaps[0].At+1, 0)
 	}
-	if err := s.destFiles(ctx, t, k, snap, work, now.Unix()); err != nil {
+	away, err := s.destFiles(ctx, t, k, snap, work, now.Unix())
+	if err != nil {
 		return "", err
 	}
 	rows, err := s.st.BackupFiles(ctx, t.dest())
@@ -412,23 +475,37 @@ func (s *server) destOnce(ctx context.Context, t backupTarget) (string, error) {
 	}
 	slog.Info("backup made", "kind", t.kind(), "key", key, "bytes", fi.Size(), "files", len(objs))
 	s.destPrune(ctx, t)
+	if away > 0 {
+		// Made, but some originals kept elsewhere could not be read: the
+		// next run tries them again; Hersteltest names the ones still
+		// missing.
+		slog.Warn("backup made without some originals kept elsewhere", "kind", t.kind(), "originals", away)
+		return key, errOriginalsAway
+	}
 	return key, nil
 }
 
-// destFiles copies what is new or changed since the last run.
-func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, snap, work string, now int64) error {
+// destFiles copies what is new or changed since the last run: the files
+// on this host and the originals whose only copy is elsewhere. away counts
+// those that could not be read now.
+func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, snap, work string, now int64) (away int, err error) {
 	dest := t.dest()
 	live, err := walkSources(s.folderSources())
 	if err != nil {
-		return err
+		return 0, err
 	}
+	remote, err := s.remoteOriginals(ctx)
+	if err != nil {
+		return 0, err
+	}
+	live = append(live, remote...)
 	rows, err := s.st.BackupFiles(ctx, dest)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	objs, err := s.st.BackupObjects(ctx, dest)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	have := map[string]bool{}
 	for _, o := range objs {
@@ -444,7 +521,7 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 	for _, f := range live {
 		id := f.class + "/" + f.name
 		seen[id] = true
-		if r, ok := known[id]; ok && r.Bytes == f.bytes && r.Mtime == f.mtime && have[r.Obj] {
+		if r, ok := known[id]; ok && r.Bytes == f.bytes && have[r.Obj] && (f.fetch == nil && r.Mtime == f.mtime || f.fetch != nil && r.SHA256 == f.digest) {
 			continue
 		}
 		todo = append(todo, f)
@@ -456,7 +533,7 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 		need += fi.Size()
 	}
 	if free, ok := t.free(); ok && uint64(need) > free {
-		return errFolderFull
+		return 0, errFolderFull
 	}
 	b := s.backups
 	b.mu.Lock()
@@ -464,11 +541,22 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 	b.mu.Unlock()
 	for _, f := range todo {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return away, ctx.Err()
 		}
-		n, sum, id, written, err := t.putObject(ctx, k, f.path, work)
+		src, done, err := s.fetchOriginal(ctx, f, work)
+		if errors.Is(err, errWorkFull) {
+			return away, err
+		}
+		if err != nil {
+			// Unreachable or not as recorded: keep what the backup has.
+			slog.Warn("original kept elsewhere not read for the backup", "kind", t.kind(), "name", f.class+"/"+f.name, "err", err)
+			away++
+			continue
+		}
+		n, sum, id, written, err := t.putObject(ctx, k, src, work)
+		done()
 		switch {
-		case errors.Is(err, fs.ErrNotExist) && !fileThere(f.path):
+		case errors.Is(err, fs.ErrNotExist) && f.fetch == nil && !fileThere(f.path):
 			// Gone since the walk: forgotten below.
 			delete(seen, f.class+"/"+f.name)
 			continue
@@ -476,16 +564,16 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 			// Being written: the next run takes it.
 			continue
 		case err != nil:
-			return err
+			return away, err
 		}
 		if written || !have[id] {
 			if err := s.st.AddBackupObject(ctx, dest, store.BackupObject{Obj: id, Bytes: n, SHA256: sum, Created: now, Verified: now}); err != nil {
-				return err
+				return away, err
 			}
 			have[id] = true
 		}
 		if err := s.st.PutBackupFile(ctx, dest, store.BackupFile{Class: f.class, Name: f.name, Bytes: n, Mtime: f.mtime, SHA256: sum, Obj: id}); err != nil {
-			return err
+			return away, err
 		}
 		b.mu.Lock()
 		b.run(t.kind()).done++
@@ -495,11 +583,11 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 	for id, r := range known {
 		if !seen[id] {
 			if err := s.st.DeleteBackupFile(ctx, dest, r.Class, r.Name); err != nil {
-				return err
+				return away, err
 			}
 		}
 	}
-	return s.st.MarkBackupOrphans(ctx, dest, now)
+	return away, s.st.MarkBackupOrphans(ctx, dest, now)
 }
 
 func fileThere(p string) bool {
@@ -593,9 +681,18 @@ type recordingFinding struct {
 const recordingFindingsShown = 20
 
 // checkRecordings runs check-recordings on a restored backup: the database
-// in dir (opened read-only, never migrated) against files, the recordings
-// the backup holds that opened whole (name → size and SHA-256).
-func checkRecordings(ctx context.Context, dir string, files map[string]auditFile) (*recordingsCheck, error) {
+// in dir (opened read-only, never migrated) against all, the files the
+// backup holds that opened whole ("class/name" → size and SHA-256). Every
+// original counts, also one whose only copy was on another machine or in
+// S3: the backup is its second copy. Photos, videos and a musician's own
+// recordings with a placed copy are checked against that copy's digest.
+func checkRecordings(ctx context.Context, dir string, all map[string]auditFile) (*recordingsCheck, error) {
+	files := map[string]auditFile{}
+	for n, f := range all {
+		if name, ok := strings.CutPrefix(n, "recordings/"); ok && !strings.Contains(name, "/") {
+			files[name] = f
+		}
+	}
 	u := url.URL{Scheme: "file", Path: filepath.Join(dir, dbbackup.DBName), RawQuery: "mode=ro"}
 	conn, err := sql.Open("sqlite", u.String())
 	if err != nil {
@@ -626,8 +723,14 @@ func checkRecordings(ctx context.Context, dir string, files map[string]auditFile
 	out.Originals = int(a.Originals.Files + a.Parts.Files)
 	out.Derived = int(a.Derived.Files)
 	out.Verified, out.NoDigest = a.Checks.Verified, a.Checks.NoDigest
+	if err := checkPlacedCopies(ctx, conn, all, out); err != nil {
+		return nil, err
+	}
 	// Name the band of each finding, from the restored database.
 	for i, f := range out.Bad {
+		if f.Band != "" || strings.Contains(f.Name, "/") {
+			continue
+		}
 		prefix, _, _ := strings.Cut(f.Name, ".")
 		id, err := strconv.ParseInt(prefix, 10, 64)
 		if err != nil || id <= 0 {
@@ -637,6 +740,57 @@ func checkRecordings(ctx context.Context, dir string, files map[string]auditFile
 		conn.QueryRowContext(ctx, `SELECT coalesce(w.name,'') FROM recordings r JOIN workspaces w ON w.id=r.workspace_id WHERE r.id=?`, id).Scan(&out.Bad[i].Band)
 	}
 	return out, nil
+}
+
+// checkPlacedCopies: the photo and video originals and a musician's own
+// recordings that have a placed copy (and so a recorded SHA-256), against
+// the files of the backup.
+func checkPlacedCopies(ctx context.Context, conn *sql.DB, all map[string]auditFile, out *recordingsCheck) error {
+	var hasCard bool
+	if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='card_recordings')").Scan(&hasCard); err != nil {
+		return err
+	}
+	query := `SELECT 'media/'||m.id||'.o.'||c.ext,c.size,c.digest,coalesce(w.name,'')
+ FROM media m JOIN media_copies c ON c.media_id=m.id LEFT JOIN workspaces w ON w.id=m.workspace_id`
+	if hasCard {
+		query += ` UNION ALL SELECT 'recordings/card/'||id||'.'||ext,size,digest,'' FROM card_recordings
+ WHERE state='ready' AND object_key!='' AND (local_ok=1 OR remote_ok=1)`
+	}
+	rows, err := conn.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, sum, band string
+		var size int64
+		if err := rows.Scan(&name, &size, &sum, &band); err != nil {
+			return err
+		}
+		out.Originals++
+		issue := ""
+		switch f, ok := all[name]; {
+		case !ok:
+			issue = "missing"
+		case f.size != size:
+			issue = "size_mismatch"
+		case sum == "":
+			out.NoDigest++
+		case f.sum != sum:
+			issue = "digest_mismatch"
+		default:
+			out.Verified++
+		}
+		if issue == "" {
+			continue
+		}
+		if len(out.Bad) >= recordingFindingsShown {
+			out.More++
+			continue
+		}
+		out.Bad = append(out.Bad, recordingFinding{Name: name, Issue: issue, Band: band})
+	}
+	return rows.Err()
 }
 
 func (s *server) destCheckKick(kind string) bool {
@@ -677,8 +831,9 @@ func (s *server) destCheckClaimed(ctx context.Context, kind string) restoreCheck
 		slog.Warn("restore check failed", "kind", kind, "reason", res.Error, "bad", len(res.Bad))
 	}
 	end()
-	if len(res.Bad) > 0 {
-		// Copy the damaged files again now, not at the next interval.
+	if len(res.Bad) > 0 || res.Recordings != nil && len(res.Recordings.Bad) > 0 {
+		// Copy the damaged or missing files again now, not at the next
+		// interval.
 		s.destKick(kind)
 	}
 	s.adminChanged()
@@ -741,7 +896,7 @@ func (s *server) destCheckOnce(ctx context.Context, t backupTarget, res restoreC
 	res.Schema = m.Schema
 	now := s.now().Unix()
 	dropped := map[string]bool{}
-	recs := map[string]auditFile{}
+	all := map[string]auditFile{}
 	for _, o := range m.Objects {
 		if ctx.Err() != nil {
 			return fail(ctx.Err())
@@ -758,11 +913,9 @@ func (s *server) destCheckOnce(ctx context.Context, t backupTarget, res restoreC
 		s.st.VerifiedBackupObject(ctx, t.dest(), o.ID, now)
 		res.Files++
 		res.Bytes += o.Bytes
-		if o.Class == "recordings" && !strings.Contains(o.Name, "/") {
-			recs[o.Name] = auditFile{size: o.Bytes, sum: o.SHA256}
-		}
+		all[o.Class+"/"+o.Name] = auditFile{size: o.Bytes, sum: o.SHA256}
 	}
-	rc, err := checkRecordings(ctx, dir, recs)
+	rc, err := checkRecordings(ctx, dir, all)
 	if err != nil {
 		slog.Warn("check-recordings on the restored backup failed", "kind", t.kind(), "err", err)
 		return fail(err)
@@ -786,6 +939,9 @@ func (s *server) destCheckOnce(ctx context.Context, t backupTarget, res restoreC
 var (
 	// errRecordingsBad: check-recordings found missing or wrong originals.
 	errRecordingsBad = errors.New("recordings_bad")
+	// errOriginalsAway: the backup was made, but some originals whose only
+	// copy is on another machine or in S3 could not be read for it.
+	errOriginalsAway = errors.New("originals_away")
 	// errWorkFull: no room next to the database to seal a file before it
 	// goes to the machine.
 	errWorkFull = errors.New("work_full")

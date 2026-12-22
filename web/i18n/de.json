@@ -12770,6 +12770,7 @@
   "bfolder.extra": "Auch in einen Ordner auf diesem Server",
   "bcheck.why_recordings_bad": "Aufnahmen fehlen in der Sicherung oder stimmen nicht",
   "bcheck.why_work_full": "Zu wenig Platz auf dem Datenträger der Datenbank, um eine große Datei vor dem Versand an die Maschine zu verschlüsseln. Schaffe dort Platz.",
+  "bcheck.why_originals_away": "Nicht alle anderswo gespeicherten Originale gelesen: die Maschine mit den Aufnahmen, S3 oder Frameworks war nicht erreichbar oder lieferte eine andere Datei. Das Backup wurde trotzdem erstellt; das nächste versucht es erneut.",
   "bcheck.issue_missing": "fehlt",
   "bcheck.issue_size": "andere Größe als in der Datenbank",
   "bcheck.issue_digest": "anderer Inhalt als in der Datenbank",

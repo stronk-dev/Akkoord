@@ -116,6 +116,12 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 	if hasLow {
 		query += ` UNION ALL SELECT 'rlow',id,'','',0,'','',0,0,0,'' FROM recordings WHERE rlow=1`
 	}
+	if a.files != nil {
+		// A backup is every original's second copy: it holds the ones whose
+		// only other copy is on a machine or in S3 too.
+		query = strings.Replace(query, "coalesce(c.local_ok,1)", "1", 1)
+		query = strings.Replace(query, "FROM recording_parts WHERE policy!='s3'", "FROM recording_parts", 1)
+	}
 	rows, err := s.st.DB.QueryContext(ctx, query)
 	if err != nil {
 		return err

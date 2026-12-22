@@ -20,6 +20,16 @@ What bands see in the app is not listed here.
   band (`check.recordings`, reason `recordings_bad`). `akkoord admin backup
   restore -dir` also restores from a copy of a machine's `backups/` folder.
   The machine duty is now called *Back-ups*. No migration.
+- Originals kept elsewhere are backed up too: a recording, Partijen bundle,
+  musician's own recording or photo/video original whose only copy is on the
+  `class:recordings` machine, in S3 or (video) at Frameworks is read over the
+  existing link or client, checked against its recorded SHA-256 and sealed
+  into the folder or machine backup under its local name. Hersteltest
+  expects every original (and checks placed photo, video and card copies by
+  their digest). A run that cannot read one still makes its snapshot and
+  reports `originals_away`. The backup engine now works on slots (one run
+  state, check and manifest per destination) and object-store targets, so
+  more destinations (S3, more copies) are configuration later.
 - The recovery sheet: once a backup is set up, the Back-up card offers the
   key files outside the database (`backup.key`, `provider.key`, storage
   settings and keys, `media/.urlkey`) as one bundle, a printable A4 sheet

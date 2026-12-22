@@ -12770,6 +12770,7 @@
   "bfolder.extra": "Ook naar een map op deze server",
   "bcheck.why_recordings_bad": "opnames ontbreken of kloppen niet in de back-up",
   "bcheck.why_work_full": "Te weinig ruimte op de schijf van de database om een groot bestand te versleutelen voordat het naar de machine gaat. Maak daar ruimte vrij.",
+  "bcheck.why_originals_away": "Niet alle originelen van elders gelezen: de machine met de opnames, S3 of Frameworks was niet bereikbaar of gaf een ander bestand. De back-up is wel gemaakt; de volgende probeert ze opnieuw.",
   "bcheck.issue_missing": "ontbreekt",
   "bcheck.issue_size": "andere grootte dan in de database",
   "bcheck.issue_digest": "andere inhoud dan in de database",
