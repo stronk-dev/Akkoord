@@ -6720,6 +6720,21 @@ in the bar), **Voorbereiden** (Oefenen, Bronnen aanvullen), **Aanpassen**
 plaats), **Delen** (Lesbrief, Met andere band delen, Naar Spotify,
 Afdrukken, Overleg), **Beheren** (Verwijderen, which asks first).
 
+**The set's playlist (E42).** After *Naar Spotify* saves a set, the sheet
+offers **Deel met de band** and **Delen**. Deel met de band puts the
+playlist on the set: under the set's size line every member, linked to
+Spotify or not, reads *Afspeellijst in Spotify · van Anna · bijgewerkt 22
+dec* and opens it in Spotify with one tap (R3 in the car, R5 learning the
+set: the group-app link to the set, then the row). Delen hands the playlist
+name and its link to the OS share sheet, else the clipboard, else a line to
+copy by hand; a werklijst offers Delen only (it is the member's own).
+*Niet meer delen* takes it off the set. When nobody keeps it up: once the
+set changes, the row says the playlist lags until the sharer updates it (the
+sharer sees **Bijwerken in Spotify** there), derived from the set and the
+tracks last sent, never a stored flag; when the sharer unlinks, the link
+ends, the account goes, they leave the band or the admin switches Spotify
+off, the row disappears with the sharer's playlist row.
+
 **Volgorde aanpassen** is an explicit mode (`.arrange` on the page; an empty
 set starts in it): the name, date and place fields, the drag handles and
 chevrons, the row's up/down and *Weghalen*, the add row with *Pauze* and *Vul
@@ -6811,6 +6826,15 @@ the chart until the source closes.
   key and mix, so playing again is 2 taps at 390 and at 1440. On YouTube the
   chip reads **F (−1 jij) · YouTube in G** with the plain note that YouTube
   cannot be shifted.
+- *The note leads somewhere (E42):* when the source cannot slow down or
+  shift (Spotify, YouTube, a player elsewhere), the sheet names the song's own
+  recording under the note: the band's take (Referentie-take, Nieuwste take,
+  Mijn favoriet), else its uploaded track (Origineel first), and **Speel …**
+  switches the dock to it in one tap; the dock's Spotify speed note carries
+  the same **Langzamer met …**. Without any recording of the song it says so
+  and offers **Bestand kiezen** (a file from this device). Nothing to keep up:
+  the choice is derived from the song's takes and tracks each time the sheet
+  opens.
 
 ### Choosing a set before rehearsal
 

@@ -73,6 +73,7 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
         <button class="sm" data-reset-pitch>${moment ? uiText('uiOpnames.terugNaarOptreden') : stage || t.setKey ? uiText('uiOpnames.terugNaarBlad') : uiText('uiOpnames.mijnWeergave')}</button></div>
       ${!t.setKey ? `<label class="small">${uiText('uiOpnames.tijdelijkVoorMijTonen')} <select data-steps>${range(12, key)}</select></label>` : ''}` : ''}
       ${sound.notes.length ? `<p class="small tmNote">${sound.notes.map(esc).join(' ')}</p>` : ''}
+      ${t.alt ? `<p class="small tmAlt">${esc(uiText(t.alt.id === 'file' ? 'tm.altNone' : 'tm.altHint'))} <button type="button" class="sm" data-tm-alt="${esc(t.alt.id)}">${esc(t.alt.id === 'file' ? uiText('tm.altFile') : uiText('tm.altPlay', { name: t.alt.label }))}</button></p>` : ''}
       ${t.match && (sound.follow != null || t.matching) ? `<button class="sm" data-match>${t.matching ? uiText('uiOpnames.mijnBladTerug') : `${uiText('uiOpnames.bladIn')} ` + esc(t.base || 'de originele toonhoogte') + ` ${uiText('uiOpnames.zolangDitSpeelt')}`}</button>` : ''}
     </section>
     ${t.audio ? `<section><h3>${uiText('uiOpnames.opnameKlinkt')}</h3>
@@ -114,6 +115,9 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
     void apply(t); draw(t);
   };
   dialog.querySelectorAll<HTMLButtonElement>('[data-key-step]').forEach(b => b.onclick = () => change(key + Number(b.dataset.keyStep)));
+  // The note leads somewhere (E42): one tap to the song's own recording.
+  const alt = dialog.querySelector<HTMLButtonElement>('[data-tm-alt]');
+  if (alt) alt.onclick = () => { const go = t.alt; dismiss(); go?.run() };
   const match = dialog.querySelector<HTMLButtonElement>('[data-match]');
   if (match) match.onclick = () => t.match?.();
   const count = dialog.querySelector<HTMLButtonElement>('[data-tm-count]');
