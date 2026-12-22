@@ -687,5 +687,102 @@ try {
     await sleep(200); await hidePal();
     await esc();
   }
+  // E32. A member with a binder prints the set with their pen marks: each song's pages carry
+  // that song's ink in the same paper frame (4 holes, double-sided, the gutter switching sides),
+  // also a song never opened on this device; Pen in the set print dialog is the same choice as
+  // Meeprinten, and with Pen off the set prints clean.
+  {
+    const me = await p.ev(`return (await (await fetch('/api/me')).json()).id`);
+    const krijtBody = 'Title: Krijt\nKey: G\n\n[Couplet]\nG        D\nKrijt op het bord\nEm       C\nwie het leest die weet\n';
+    const krijt = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({body:${JSON.stringify(krijtBody)}})});return (await r.json()).id`);
+    // A long song: two pages of paper, so a mark lands on the back of the sheet.
+    const langBody = 'Title: Lange map\nKey: Am\n' + Array.from({ length: 30 }, (_, n) => `\n[Strofe ${n}]\nAm          F           C          G\nWe lopen langs de haven en het water is nog stil ${n}\nF           G           Am\nde lichten op de kade gaan een voor een weer aan ${n}\n`).join('');
+    const lang = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({body:${JSON.stringify(langBody)}})});return (await r.json()).id`);
+    const putInk = (song, layer, strokes) => p.ev(`const cur=(await (await fetch('/api/ink/${song}')).json()).find(l=>l.layer===${layer});
+      const r=await fetch('/api/ink/${song}/${layer}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({base:cur?cur.rev:0,strokes:[...(cur?cur.strokes:[]),...${JSON.stringify(strokes)}]})});if(!r.ok)throw Error(await r.text())`);
+    // The band's marks on every verse of the long song, so some land on a back page.
+    await putInk(lang, 0, Array.from({ length: 30 }, (_, n) => ({ id:'e32c' + n, tool: n % 2 ? 'hl' : 'pen', color: n % 2 ? '#f5c400' : '#2e8b57', w: n % 2 ? 0.8 : 0.12, s:'Strofe ' + n, o:0, k:'', p:[[1,1.2],[9,1.2]] })));
+    await putInk(id, 0, [{ id:'e32a0', tool:'pen', color:'#c0392b', w:0.12, s:'Refrein', o:0, k:'', p:[[1,0.6],[8,0.7]] }]);
+    await putInk(krijt, me, [{ id:'e32b0', tool:'pen', color:'#2f5fa7', w:0.12, s:'Couplet', o:0, k:'', p:[[1,0.6],[6,0.8]] }]);
+    const set = await p.ev(`const r=await fetch('/api/setlists',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({name:'Map van Noor',items:[{song:${lang}},{song:${id}},{song:${krijt}}]})});return (await r.json()).id`);
+    // Each printed stroke on its own song's pages, inside the section it is anchored to.
+    const printedInk = `const box=document.getElementById('print'), old=box.style.cssText;
+      box.style.cssText='display:block;position:absolute;left:0;top:0';
+      let song='';const out={pages:0, strokes:[], wrong:[]};
+      for(const [i,pg] of [...box.querySelectorAll('.ak-page')].entries()){
+        if(pg.classList.contains('ak-cover')||pg.classList.contains('ak-blank'))continue;
+        out.pages++;song=pg.querySelector('.ak-t')?.textContent||song;
+        const r=pg.getBoundingClientRect();
+        const edge=Math.round(Math.min(...[...pg.querySelectorAll('.ak-b')].map(e=>e.getBoundingClientRect().left))-r.left);
+        for(const x of pg.querySelectorAll('svg.ak-ink path[data-id]')){
+          const id=x.dataset.id, want=id.startsWith('e32b')?'Krijt':id.startsWith('e32c')?'Lange map':'Potlood';
+          const b=x.getBoundingClientRect(), sec=[...pg.querySelectorAll('.ak-b')].find(e=>e.dataset.s===(id.startsWith('e32c')?'Strofe '+id.slice(4):id==='e32b0'?'Couplet':id==='e32a0'?'Refrein':'')&&e.dataset.o==='0');
+          const sr=sec?.getBoundingClientRect();
+          const inside=!sr||(b.left>=sr.left-2&&b.left<=sr.right&&b.top>=sr.top-2&&b.top<=sr.bottom);
+          out.strokes.push({id, page:i+1, song, edge, left:Math.round(b.left-r.left), sec:sr?Math.round(sr.left-r.left):null, inside, stroke:x.getAttribute('stroke')});
+          if(song!==want||!inside)out.wrong.push(id+'@'+(i+1)+':'+song);
+        }
+      }
+      box.style.cssText=old;return out`;
+    const openPrint = async () => {
+      await p.go('/setlijsten/' + set);
+      await p.until("return !!document.querySelector('#lMain [data-a=print]')");
+      await p.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#lMain [data-a=print]').click()");
+      return p.until("return !!document.querySelector('dialog #setPaper [data-pink]')", 4000);
+    };
+    // Meeprinten on, where it always was: Tekenen -> Lagen on a song.
+    await p.size(1440, 900); await sleep(300);
+    await p.go('/liedjes/' + id);
+    await p.until(`return !!${header('Refrein')}`, 6000);
+    await songAction(p, 'ink');
+    await p.until("return !document.getElementById('inkBar').hidden");
+    await p.ev("document.querySelector('#inkBar details.layers summary').click()");
+    await p.until("return !!document.querySelector('#inkBar [data-print]')?.offsetWidth");
+    await p.ev("const c=document.querySelector('#inkBar [data-print]');if(!c.checked)c.click()");
+    await p.ev("document.querySelector('#inkBar [data-a=close]')?.click()");
+    await hidePal();
+    for (const [vw, vh] of [[1440, 900], [390, 844]]) {
+      await p.size(vw, vh); await sleep(300);
+      const row = await openPrint();
+      check(row, `E32 ${vw}: the set print dialog has Pen next to the Papier rows`);
+      if (vw === 1440) {
+        check(await p.ev(`return !!document.querySelector('dialog #setPaper [data-pink][data-v=true].on')`), 'E32: Pen in the dialog shows the Meeprinten choice');
+        for (const [k, v] of [['punch', '4'], ['duplex', 'true']]) await p.click(`dialog #setPaper [data-ps=${k}][data-v="${v}"]`);
+      }
+      check(await p.ev(`return !!document.querySelector('dialog #setPaper [data-ps=punch][data-v="4"].on')&&!!document.querySelector('dialog #setPaper [data-ps=duplex][data-v=true].on')`),
+        `E32 ${vw}: the dialog keeps 4 holes, double-sided`);
+      const labels = await p.ev(`return [...document.querySelectorAll('dialog #setPaper .ll')].map(l=>[l.firstChild.textContent.trim(),Math.round(l.getBoundingClientRect().width)])`);
+      check(labels.length >= 9 && labels.every(([, w]) => w >= 80), `E32 ${vw}: every paper row keeps its label readable, the wide choices wrap below it`, labels);
+      await shot(`e32-dialog-${vw}`);
+      await p.ev(`document.querySelector('dialog #setPaper [data-pink]').scrollIntoView({block:'center'})`);
+      await shot(`e32-dialog-pen-${vw}`);
+      await p.click('dialog[open] .pri');
+      const ink = await p.until(`if(!window.__printed)return;${printedInk}`, 6000);
+      const ids = ['e32a0', 'e32b0', ...Array.from({ length: 30 }, (_, n) => 'e32c' + n)];
+      check(ink && ids.every(x => ink.strokes.filter(s => s.id === x).length === 1) && !ink.wrong.length,
+        `E32 ${vw}: every song's ink prints on its own pages at its anchor, also the song never opened here`, ink);
+      const ours = ink ? ink.strokes.filter(s => s.id.startsWith('e32')) : [];
+      const front = ours.filter(s => s.page % 2), back = ours.filter(s => !(s.page % 2));
+      check(front.length && back.length && front.every(s => s.inside) && back.every(s => s.inside) &&
+        Math.min(...front.map(s => s.edge)) > Math.max(...back.map(s => s.edge)),
+        `E32 ${vw}: on a back page the ink follows the gutter to the other side`, { front: front.map(s => [s.id, s.page, s.edge, s.left]), back: back.map(s => [s.id, s.page, s.edge, s.left]) });
+      check(ink && ink.strokes.every(s => /^#/.test(s.stroke)), `E32 ${vw}: print keeps the stored colours`, ink && ink.strokes.map(s => s.stroke));
+    }
+    // Pen off: the same set prints without ink, and Meeprinten in the pen bar follows.
+    await p.size(1440, 900); await sleep(300);
+    if (await openPrint()) await p.click('dialog #setPaper [data-pink][data-v=false]');
+    await p.click('dialog[open] .pri');
+    const clean = await p.until(`if(!window.__printed||!document.querySelector('#print .ak-page:not(.ak-cover)'))return;return {paths:document.querySelectorAll('#print svg.ak-ink path[data-id]').length}`, 6000);
+    check(clean && clean.paths === 0, 'E32: with Pen off the set prints without ink', clean);
+    check(await p.ev(`return JSON.parse(localStorage.getItem('akkoord.ink')||'{}').print===false`), 'E32: Pen and Meeprinten are one choice');
+    // Back to single-sided without holes.
+    await openPrint();
+    for (const [k, v] of [['punch', 'none'], ['duplex', 'false']]) await p.click(`dialog #setPaper [data-ps=${k}][data-v="${v}"]`);
+    await p.click('dialog[open] .dlga button[type=button]');
+  }
   finish();
 } catch (e) { finish(e) }

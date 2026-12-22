@@ -53,7 +53,7 @@ import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLin
 import { showGone, isGone } from './gone.ts';
 import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
+import { inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
@@ -772,7 +772,9 @@ export function paperRowsHtml(id: string): string {
     + seg('duplex', uiText('songs.print'), ' ', [['false', 'Enkelzijdig'], ['true', 'Dubbelzijdig']], true)
     + seg('printAllParts',uiText('uiLiedjes.allePartijenAfdrukken'),uiText('uiLiedjes.ookDePartijenDieOp'),[['false',uiText('firstday.no')],['true',uiText('firstday.yes')]])
     + seg('printFoot', 'Onderaan', 'paginanummer, en de titel vanaf pagina 2', [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
-    + seg('setIndex', uiText('agenda.setlist'), uiText('uiLiedjes.eerstEenPaginaMetDe'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]]);
+    + seg('setIndex', uiText('agenda.setlist'), uiText('uiLiedjes.eerstEenPaginaMetDe'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]])
+    // Meeprinten (E32): the same choice as Lagen in the pen bar, for a song and a set alike.
+    + (app.me ? seg('inkPrint', uiText('set.pen'), uiText('chart.inkPrint'), [['true', uiText('common.on')], ['false', uiText('firstday.off')]]).replaceAll('data-ps="inkPrint"', 'data-pink') : '');
 }
 function setLayTab(tab: LayTab) {
   layTab = tab;
@@ -800,6 +802,7 @@ function drawPaperRows(root: HTMLElement) {
     // With every tab hidden, Solonoten has nothing left to hide.
     if (b.dataset.ps === 'hideSolos') { (b as HTMLButtonElement).disabled = settings.hideTabs; b.title = settings.hideTabs ? uiText('uiLiedjes.alleTabsZijnAlVerborgen') : '' }
   }
+  for (const b of root.querySelectorAll<HTMLElement>('[data-pink]')) { const on = String(inkPrintOn()) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }
   for (const [k, steps] of Object.entries(STEPS)) {
     const v = settings[k as keyof typeof STEPS];
     const out = root.querySelector<HTMLElement>(`[data-pv=${k}]`);
@@ -890,6 +893,8 @@ function bindLayBar() {
     if (tab) { setLayTab(tab.dataset.lt as LayTab); return }
     const ps = t.closest<HTMLElement>('[data-ps]');
     if (ps) { layPref(ps.dataset.ps!, ps.dataset.v!); return }
+    const pk = t.closest<HTMLElement>('[data-pink]');
+    if (pk) { setInkPrint(pk.dataset.v === 'true'); drawLayPrefs(); return }
     const st = t.closest<HTMLElement>('[data-pstep]');
     if (st) { layPrefStep(st.dataset.pstep as keyof typeof STEPS, +(st.dataset.d || 0)); return }
     const b = t.closest<HTMLButtonElement>('button[data-ly]'); if (!b) return;
@@ -906,8 +911,9 @@ function bindLayBar() {
   document.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (!t.closest?.('dialog .paperrows')) return;
-    const ps = t.closest<HTMLElement>('[data-ps]'), st = t.closest<HTMLElement>('[data-pstep]');
-    if (ps) { e.preventDefault(); layPref(ps.dataset.ps!, ps.dataset.v!) }
+    const ps = t.closest<HTMLElement>('[data-ps]'), st = t.closest<HTMLElement>('[data-pstep]'), pk = t.closest<HTMLElement>('[data-pink]');
+    if (pk) { e.preventDefault(); setInkPrint(pk.dataset.v === 'true'); drawLayPrefs() }
+    else if (ps) { e.preventDefault(); layPref(ps.dataset.ps!, ps.dataset.v!) }
     else if (st) { e.preventDefault(); layPrefStep(st.dataset.pstep as keyof typeof STEPS, +(st.dataset.d || 0)) }
   });
 }
@@ -3265,13 +3271,19 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
     if (blankAfter[k++]) html += blank;
   }
   // Each song with its own layout (Opmaak), so every song keeps its own fit.
+  // Its pages carry the song, so its ink lands on them in the same paper frame (E32).
+  const box = $('print'), inked = new Map<number, HTMLElement[]>();
+  box.innerHTML = html;
   views.forEach((v, i) => {
-    html += layout(v, printFrame(v, base[k]), printOpts(v), 'pt', 40, false, paperRo(v, false)).html;
-    if (blankAfter[k++]) html += blank;
+    const t = document.createElement('template');
+    t.innerHTML = layout(v, printFrame(v, base[k]), printOpts(v), 'pt', 40, false, paperRo(v, false)).html + (blankAfter[k++] ? blank : '');
+    const id = songs[i].id;
+    if (id) for (const pg of t.content.querySelectorAll<HTMLElement>('.ak-page:not(.ak-blank)')) inked.set(id, [...inked.get(id) ?? [], pg]);
+    box.append(t.content);
   });
   render(); // back to this device's open song (tuning etc.)
   usePaperRule();
-  $('print').innerHTML = html;
+  await inkPrintSongs(box, inked);
   print();
 }
 
