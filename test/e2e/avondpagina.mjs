@@ -60,7 +60,7 @@ try {
   // ---------- a musician opens the link from a group chat ----------
   await V.size(390, 844);
   await plain(V, path);
-  const txt = await V.ev(`return document.getElementById('night')?.innerText ?? ''`);
+  const txt = await V.ev(`return document.getElementById('night')?.textContent ?? ''`);
   check(['Open jam', 'De Wolven', '20:30', 'Regio Utrecht', 'Blues en funk'].every(w => txt.includes(w)), 'night: kind, host, time, region and text', txt);
   check(await V.ev(`return document.getElementById('wanted')?.textContent.includes('Drums')&&document.getElementById('wanted').textContent.includes('Bas')&&!document.getElementById('wanted').textContent.includes('Gitaar')`), 'night: the instruments with a place left (guitar is full)');
   const html = await V.ev(`return document.documentElement.outerHTML`);
@@ -123,7 +123,8 @@ try {
 
   // ---------- cancelled, then no longer Openbaar ----------
   const cur = (await call(L, 'GET', `/api/scene/events/${ev.id}`)).j;
-  check((await call(L, 'PUT', `/api/planner/events/${ev.id}`, { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', state: 'geschrapt', rev: cur.event.rev })).status === 200, 'setup: the host cancels the night');
+  const off = await call(L, 'PUT', `/api/planner/events/${ev.id}/state`, { state: 'geschrapt', rev: cur.event.rev });
+  check(off.status === 200, 'setup: the host cancels the night', off);
   await plain(V, path);
   check(await V.ev(`return document.getElementById('state')?.textContent.includes('gaat niet door')&&!document.getElementById('meespelen')`), 'cancelled: says so, no sign-up');
   cli('set', 'public_agenda', 'off');
