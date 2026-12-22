@@ -13,7 +13,7 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 
 import { afspraakPath } from './afspraakpure.ts';
 import { onLive } from './live.ts';
-import { esc, api, toast, arm, owner, tier } from './core.ts';
+import { esc, api, toast, arm, owner, tier, full } from './core.ts';
 import { icon } from './icons.ts';
 import { costNotice, warnCost } from './costnotice.ts';
 import { euro, parseEuro, eventCosts, type EventCosts } from './potmoney.ts';
@@ -94,6 +94,8 @@ async function loadSlot(el: HTMLElement, id: number) {
   const who=slotOwner();
   const st0 = slots.get(id);
   const free = !id && !st0?.ev;
+  // A cost at no event is for lids and invallers (wbw.go wbwFree): for anyone else the slot stays hidden, unasked.
+  if (!id && !full()) { el.hidden = true; return }
   const r = await api<EventPage & { events?: Evening[]; today?: string }>('GET', free ? '/api/wbw/free' : slotURL(id, st0), undefined, true);
   if(who!==slotOwner()||!el.isConnected||(!id&&r.ok&&r.j.event!==(slots.get(id)?.ev??0)))return;
   const st = slots.get(id) ?? { page: null, form: null };
