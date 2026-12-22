@@ -512,8 +512,46 @@ func cleanOffers(o machine.Offers) []byte {
 	for _, c := range o.Processing.Checks[:min(len(o.Processing.Checks), 16)] {
 		out.Processing.Checks = append(out.Processing.Checks, machine.Check{Name: mclip(c.Name, 24), OK: c.OK, Reason: mclip(c.Reason, 24)})
 	}
+	out.Ready = cleanReady(o.Ready)
 	b, _ := json.Marshal(out)
 	return b
+}
+
+var (
+	readyNVIDIA = []string{"ok", "missing", "failed", "off"}
+	readyVideo  = []string{"", "sessions", "video", "memory", "unknown"}
+	readyParts  = []string{"", "video", "memory", "busy", "unknown"}
+	readyVer    = regexp.MustCompile(`^[0-9][0-9.]{0,23}$`)
+)
+
+// cleanReady keeps a GPU host's readiness to known words and bounded
+// numbers; anything else is dropped, not shown.
+func cleanReady(r *machine.Ready) *machine.Ready {
+	if r == nil || !slices.Contains(readyNVIDIA, r.NVIDIA) {
+		return nil
+	}
+	out := &machine.Ready{At: max(r.At, 0), NVIDIA: r.NVIDIA, NVENCLimit: min(max(r.NVENCLimit, 0), 64), GPUs: []machine.ReadyGPU{}}
+	if readyVer.MatchString(r.Driver) {
+		out.Driver = r.Driver
+	}
+	if readyVer.MatchString(r.CUDA) {
+		out.CUDA = r.CUDA
+	}
+	pct := func(n int) int { return min(max(n, 0), 100) }
+	for _, g := range r.GPUs[:min(len(r.GPUs), 32)] {
+		if g.Index < 0 || g.Index > 255 || !slices.Contains(readyVideo, g.Video) || !slices.Contains(readyParts, g.Parts) {
+			continue
+		}
+		out.GPUs = append(out.GPUs, machine.ReadyGPU{Index: g.Index, Name: mclip(g.Name, 64), Busy: pct(g.Busy), Encode: pct(g.Encode), Decode: pct(g.Decode),
+			Free: min(max(g.Free, 0), 1<<20), NVENCUsed: min(max(g.NVENCUsed, -1), 1<<16), Video: g.Video, Parts: g.Parts})
+	}
+	if p := r.Parts; p != nil {
+		out.Parts = &machine.ReadyParts{Script: p.Script, Python: p.Python, Models: []machine.ReadyModel{}}
+		for _, m := range p.Models[:min(len(p.Models), 8)] {
+			out.Parts.Models = append(out.Parts.Models, machine.ReadyModel{Name: mclip(m.Name, 64), OK: m.OK})
+		}
+	}
+	return out
 }
 
 // ---------- Beheer ----------
@@ -621,7 +659,7 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		}
 		img := machineInstall(version.Version)
 		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp,
-			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback, "host_network": hostNet, "check": codeCheck(code)})
+			"image": img.Image, "image_cuda": img.CUDA, "image_parts": img.Parts, "binary": img.Binary, "loopback": loopback, "host_network": hostNet, "check": codeCheck(code)})
 	}
 }
 
@@ -632,13 +670,14 @@ const machineImage = "ghcr.io/stronk-dev/akkoord-machine"
 
 var releaseTag = regexp.MustCompile(`^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]{1,5})?$`)
 
-type machineFrom struct{ Image, CUDA, Binary string }
+// Parts is the CUDA machine with the Partijen runtime (no models).
+type machineFrom struct{ Image, CUDA, Parts, Binary string }
 
 func machineInstall(v string) machineFrom {
 	if releaseTag.MatchString(v) {
-		return machineFrom{machineImage + ":" + v, machineImage + ":" + v + "-cuda", version.Source + "/releases/download/" + v + "/akkoord-linux-amd64"}
+		return machineFrom{machineImage + ":" + v, machineImage + ":" + v + "-cuda", machineImage + ":" + v + "-parts", version.Source + "/releases/download/" + v + "/akkoord-linux-amd64"}
 	}
-	return machineFrom{machineImage + ":latest", machineImage + ":cuda", version.Source + "/releases/latest/download/akkoord-linux-amd64"}
+	return machineFrom{machineImage + ":latest", machineImage + ":cuda", machineImage + ":parts", version.Source + "/releases/latest/download/akkoord-linux-amd64"}
 }
 
 func (s *server) adminRevokeMachine(w http.ResponseWriter, r *http.Request) {

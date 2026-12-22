@@ -78,7 +78,17 @@ docker run -d --name akkoord-machine-kelder --restart unless-stopped \
   ([On another network](#on-another-network)).
 - GPU host: `:vX-cuda` with `--gpus all` needs the NVIDIA driver and the
   NVIDIA Container Toolkit; the self-check then tests NVENC for video work.
-  Partijen still need their own runtime ([Partijen runtime](../stems/README.md)).
+  For Partijen tick **Ook Sporen maken** (it ticks the NVIDIA box too): the line runs `:vX-parts`, the
+  CUDA machine with the Partijen runtime, and mounts the models volume
+  read-only; the dialog first shows the one-time line that fetches the two
+  models into it ([Partijen runtime](../stems/README.md#container)).
+- A GPU host shows **Gereedheid voor GPU-werk** in its card's Details: the
+  NVIDIA driver and the CUDA it supports, per card the free NVENC sessions
+  (of `-nvenc-sessions`) and why video or Sporen wait now, and which Sporen
+  models are in place. The machine measures it every 30 seconds; while it
+  is out of contact the card labels the last measurement as such. A
+  container started without `--gpus all` says *Geen NVIDIA-stuurprogramma
+  zichtbaar*. A machine without a GPU or Partijen runtime shows no block.
 - More flags go after the image, as for the binary (`-kinds`, `-slots`,
   `-store-budget-mib`, `-devices`).
 - Upgrade: `docker pull` the new tag, `docker rm -f akkoord-machine-kelder`
@@ -89,8 +99,9 @@ docker run -d --name akkoord-machine-kelder --restart unless-stopped \
 - Remove: `docker rm -f akkoord-machine-kelder`, then **Uitfaseren** or
   **Toegang intrekken** in Beheer, and `docker volume rm akkoord-machine-kelder`.
 
-Building the images yourself: `docker build --target machine -t akkoord-machine .`
-or `--target machine-cuda` (`--build-arg CUDA_BASE=…` picks another CUDA base).
+Building the images yourself: `docker build --target machine -t akkoord-machine .`,
+`--target machine-cuda` (`--build-arg CUDA_BASE=…` picks another CUDA base)
+or `--target machine-parts`.
 
 ### Without Docker
 

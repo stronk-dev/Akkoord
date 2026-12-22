@@ -15,11 +15,11 @@ import (
 // listener is loopback only (then the container needs the host's network).
 func TestMachineInstallLines(t *testing.T) {
 	for v, want := range map[string]machineFrom{
-		"v2026.12.22":            {machineImage + ":v2026.12.22", machineImage + ":v2026.12.22-cuda", version.Source + "/releases/download/v2026.12.22/akkoord-linux-amd64"},
-		"v2026.12.22.2":          {machineImage + ":v2026.12.22.2", machineImage + ":v2026.12.22.2-cuda", version.Source + "/releases/download/v2026.12.22.2/akkoord-linux-amd64"},
-		"v2026.12.22-3-gabcdef1": {machineImage + ":latest", machineImage + ":cuda", version.Source + "/releases/latest/download/akkoord-linux-amd64"},
-		"dev":                    {machineImage + ":latest", machineImage + ":cuda", version.Source + "/releases/latest/download/akkoord-linux-amd64"},
-		"v2026.12.22-dirty":      {machineImage + ":latest", machineImage + ":cuda", version.Source + "/releases/latest/download/akkoord-linux-amd64"},
+		"v2026.12.22":            {machineImage + ":v2026.12.22", machineImage + ":v2026.12.22-cuda", machineImage + ":v2026.12.22-parts", version.Source + "/releases/download/v2026.12.22/akkoord-linux-amd64"},
+		"v2026.12.22.2":          {machineImage + ":v2026.12.22.2", machineImage + ":v2026.12.22.2-cuda", machineImage + ":v2026.12.22.2-parts", version.Source + "/releases/download/v2026.12.22.2/akkoord-linux-amd64"},
+		"v2026.12.22-3-gabcdef1": {machineImage + ":latest", machineImage + ":cuda", machineImage + ":parts", version.Source + "/releases/latest/download/akkoord-linux-amd64"},
+		"dev":                    {machineImage + ":latest", machineImage + ":cuda", machineImage + ":parts", version.Source + "/releases/latest/download/akkoord-linux-amd64"},
+		"v2026.12.22-dirty":      {machineImage + ":latest", machineImage + ":cuda", machineImage + ":parts", version.Source + "/releases/latest/download/akkoord-linux-amd64"},
 	} {
 		if got := machineInstall(v); got != want {
 			t.Errorf("%s: %+v, want %+v", v, got, want)
@@ -38,8 +38,8 @@ func TestMachineInstallLines(t *testing.T) {
 	// The JSON field is image_cuda.
 	var raw map[string]any
 	want(t, r.ad.do("POST", "/api/admin/machines/codes", map[string]any{"name": "nas2"}, &raw), 200)
-	if raw["image_cuda"] != machineImage+":cuda" {
-		t.Fatalf("image_cuda: %v", raw["image_cuda"])
+	if raw["image_cuda"] != machineImage+":cuda" || raw["image_parts"] != machineImage+":parts" {
+		t.Fatalf("image_cuda, image_parts: %v %v", raw["image_cuda"], raw["image_parts"])
 	}
 }
 
@@ -73,8 +73,30 @@ func TestDockerfileMachineStages(t *testing.T) {
 			t.Errorf("stage %s exposes a port; a machine only dials out", st)
 		}
 	}
-	if !strings.Contains(stages["machine-cuda"], "NVIDIA_DRIVER_CAPABILITIES=compute,video,utility") {
-		t.Error("the CUDA machine must ask the toolkit for the video (NVENC) libraries")
+	for _, st := range []string{"machine-cuda", "machine-parts"} {
+		if !strings.Contains(stages[st], "NVIDIA_DRIVER_CAPABILITIES=compute,video,utility") || !strings.Contains(stages[st], "AKKOORD_MACHINE_GPU=1") {
+			t.Errorf("%s must ask the toolkit for the video (NVENC) libraries and report its GPU readiness", st)
+		}
+	}
+	// The Partijen image (E67): the machine with the separator runtime, no
+	// models (a read-only volume), state and user as the other machines.
+	parts := stages["machine-parts"]
+	for _, want := range []string{
+		`ENTRYPOINT ["/usr/local/bin/akkoord", "machine", "-state", "/state", "-join", "/state/join", "-python", "python", "-script", "/opt/akkoord-stems/worker.py", "-models", "/opt/akkoord-stems/models"]`,
+		"FROM python:3.14", "requirements-cuda.txt", "tools/stems/worker.py", "tools/stems/weights.py", "USER 65532:65532", `VOLUME ["/state"]`,
+		"--chown=65532:65532 /out/state /state", "install -d -o 65532 -g 65532 -m 0755 /opt/akkoord-stems/models", "ffmpeg",
+	} {
+		if !strings.Contains(parts, want) {
+			t.Errorf("stage machine-parts lacks %q", want)
+		}
+	}
+	if strings.Contains(parts, "EXPOSE") {
+		t.Error("the Partijen image exposes a port; a machine only dials out")
+	}
+	for _, line := range strings.Split(parts, "\n") {
+		if strings.HasPrefix(line, "RUN") && strings.Contains(line, "weights.py") {
+			t.Error("the Partijen image must not fetch the models at build time")
+		}
 	}
 	if !strings.Contains(stages["build"], "mkdir -m 0700 /out/state") {
 		t.Error("the state folder must start private (0700)")

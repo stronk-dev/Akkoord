@@ -45,7 +45,7 @@ the actual card before enabling automatic processing.
 
 ## Managed runtime
 
-Use the usual SSH deployment host and address in `deploy/deploy.env`, or
+Without Docker, or on a host whose Python and drivers you manage. Use the usual SSH deployment host and address in `deploy/deploy.env`, or
 pass `DEPLOY_HOST=…` for a separate GPU host. The remote operator needs
 root, systemd, Python 3.14 with venv and ensurepip, ffmpeg with AAC and
 FLAC, ffprobe and runuser. CUDA also needs Linux x86_64, a CUDA 13 driver
@@ -160,27 +160,36 @@ akkoord admin machine duty -name gpu-host -add job:parts -data /var/lib/akkoord/
 devices (`DEVICES=cuda` leaves `PrivateDevices` off); if they require a
 group, grant only that supplementary group.
 
-## Container alternative
+## Container
 
-Build either target from a clean Git archive. The image contains the
-machine binary and the runtime, no models and no join code. Supply a
-private 0700 state directory owned by UID 65532 and the two verified
-read-only models. Pass the join code once as `AKKOORD_MACHINE_CODE`; the
-machine keeps its key and certificate in the state directory afterwards.
-The container only dials out to the app's private machine listener.
+The machine image `ghcr.io/stronk-dev/akkoord-machine:vX-parts` (`:parts`
+for the newest release) is the CUDA machine with this runtime: Python 3.14,
+the pinned CUDA packages and the separator scripts. A GPU host needs no
+checkout, no Python of its own and no root, only Docker, the NVIDIA driver
+and the NVIDIA Container Toolkit. Linux x86_64. The image holds no models
+and no join code.
+
+In **Beheer → Machines → Machine toevoegen** tick the NVIDIA box and **Ook
+Sporen maken**. Read the model licences first (`tools/stems/README.md`),
+then run the dialog's two lines on the GPU host: once, the models into a
+volume with the image's own `weights.py` (about 630 MB), then the machine
+with that volume read-only:
 
 ```sh
-git archive HEAD | docker build -f deploy/stems/Dockerfile --target cpu -t akkoord-machine:cpu -
-docker run --rm --name akkoord-machine --read-only --tmpfs /tmp \
-  --cap-drop ALL --security-opt no-new-privileges --cpus=1.5 --memory=16g \
-  -e AKKOORD_MACHINE_CODE \
-  -v /etc/localtime:/etc/localtime:ro \
-  -v /opt/akkoord-stems/models:/opt/akkoord-stems/models:ro \
-  -v /srv/machine/state:/var/lib/akkoord-stems akkoord-machine:cpu
+docker run --rm -v akkoord-models:/opt/akkoord-stems/models --entrypoint python \
+  ghcr.io/stronk-dev/akkoord-machine:vX-parts /opt/akkoord-stems/weights.py /opt/akkoord-stems/models --download
+docker run -d --name akkoord-machine-gpu --restart unless-stopped --gpus all \
+  -e AKKOORD_MACHINE_CODE=AKM1-… -v akkoord-machine-gpu:/state \
+  -v akkoord-models:/opt/akkoord-stems/models:ro ghcr.io/stronk-dev/akkoord-machine:vX-parts
 ```
 
-For NVIDIA use the cuda target and tag, the NVIDIA container toolkit and
-add `--gpus all` before the image name.
+The download is the only time the image reaches the model hosts; the
+machine never fetches anything itself. For an offline host, place the two
+approved exports in the volume instead. Then tick **Sporen** on the
+machine's card. Its Details show **Gereedheid voor GPU-werk**: driver and
+CUDA, the free NVENC sessions, why Sporen or video wait now, and which
+model is still missing. Build it yourself with
+`docker build --target machine-parts -t akkoord-machine:parts .`.
 
 ## Operation
 
