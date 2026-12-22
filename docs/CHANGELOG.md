@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Samen reading ahead (E30, UX §4aq): a follower whose own page is past the leader keeps it while shared turns stay behind it, in either direction, and rejoins when the leader reaches it; looking back still returns on the next turn. A paused follower (offline, `paused`) keeps the song's shared chunk breaks and page instead of reflowing to solo pages (`chunkMode` gains `paused`); *Weer volgen* lets a read-ahead page go. e2e: `stagepassage` (in `followset`) now fails on either move. No migration.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

@@ -7256,8 +7256,16 @@ leader's next turn brings it to the same lines.
   is no delayed jump when they resume.
 - A follower: their own screens of the same chunks; on a large screen the
   leader's chunk reads "nu" when it is not the first. A turn of their own reads
-  on or back and keeps Volgt; *Naar nu* (one tap) or the leader's next turn
-  brings them back.
+  on or back and keeps Volgt. Reading ahead holds (E30, 22 Dec 2026): while
+  the leader's turns, forward or back, stay behind the reader's page, that
+  page stays put; the leader reaching or passing it brings the two together
+  again without a tap. Looking back, the leader's next turn brings them back.
+  *Naar nu* (one tap) returns at any time.
+- A dropped connection pauses following (*Weer volgen*) but keeps the song's
+  shared breaks and the page on screen: nothing reflows while offline or on
+  reconnecting, and *Weer volgen* starts from the leader's chunk in the same
+  breaks. While paused, a turn past the last page goes to the set's next song
+  as alone. When the session stops, Podium returns to its own pages.
 - Samen menu (leader): *Overlapregel aan/uit* repeats the last line of a chunk
   at the top of the next; *Stukken opnieuw indelen* appears when a screen that
   joined mid-song does not fit the breaks.
