@@ -20,7 +20,7 @@ const globalTables = `
 recording_id_clock account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follow_off band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
 capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
-conversations db_backup_requests db_backups direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_series_follows event_rsvps event_takes fed_keys invaller_asks
+backup_files backup_objects backup_recovery conversations db_backup_requests db_backups direct_pairs evening_asks evening_handover evening_lines evening_mail evening_mail_links evening_requests event_series_follows event_rsvps event_takes fed_keys invaller_asks
 machine_ca machine_codes machine_folders machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines video_policies
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log ops_conditions
@@ -68,11 +68,14 @@ var bandChildren = map[string]bandKey{
 	"crew_shares":           {"seat_id", "crew_seats", "id"},
 	"crew_helpers":          {"job_id", "crew_jobs", "id"},
 	"crew_assets":           {"job_id", "crew_jobs", "id"},
+	"crew_guests":           {"job_id", "crew_jobs", "id"},
 	"capture_requests":      {"member_id", "members", "id"},
 	"recording_tuning":      {"recording_id", "recordings", "id"},
+	"media_digests":         {"media_id", "media", "id"},
 	"alignment_pending":     {"recording_id", "recordings", "id"},
 	"work_receipts":         {"member_id", "members", "id"},
 	"agreement_votes":       {"agreement_id", "band_agreements", "id"},
+	"answer_links":          {"member_id", "members", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},
 	"join_requests":         {"invite_hash", "invites", "token_hash"},

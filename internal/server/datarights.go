@@ -482,44 +482,87 @@ const backupStale = 36 * time.Hour
 
 // backupTruth is the one answer to "is there a recent backup of this
 // server?" (DESIGN §9, One backup truth). Beheer → Server, the attention
-// list on Overzicht, the operator's notices and the hand-over check all read
-// it. A machine with the duty Backups (class:backups) wins; otherwise the
-// operator's stamp file (-backup-stamp) speaks for their own backup job.
+// list on Overzicht, Basis in Server inrichten, the operator's notices and
+// the hand-over check all read it. The backups Akkoord makes itself count:
+// a folder on this server (backupfolder.go) and a machine with the duty
+// Backups (class:backups); with both, each must be recent. Without either,
+// the operator's stamp file (-backup-stamp) speaks for their own backup job.
+// Whichever it is, the backup counts only once an admin confirmed the
+// recovery sheet: without the keys outside the database no backup opens.
 type backupTruth struct {
-	Configured bool   // a machine holds backups, or a stamp file is set
-	OnMachine  bool   // the machine with class:backups is the source
+	Configured bool   // a folder or machine holds backups, or a stamp file is set
+	OnMachine  bool   // the machine with class:backups is a source
 	Machine    string // that machine's name
+	Folder     string // the backup folder on this server, when set
 	At, Age    int64  // the last good backup (unix s) and its age (s); 0: none
-	Stale      bool   // older than StaleAfter, or never
+	Stale      bool   // older than StaleAfter, or never, or the folder unreachable
 	Missing    bool   // no backup at all yet (no snapshot, no stamp file)
 	StaleAfter int64  // seconds
-	Bytes      int64  // the last machine snapshot's size
-	Error      string // the machine's last error code
+	Bytes      int64  // the last snapshot's size
+	Error      string // the last error code (machine first, then folder)
+	Sheet      bool   // the recovery sheet of the current backup.key is confirmed (recovery.go)
 }
 
 // need is what the operator must do: "none" (no backup set up), "stale"
-// (set up, but old or never ran) or "" (in order).
+// (set up, but old or never ran), "sheet" (the recovery sheet of the
+// current backup.key is not confirmed, E20) or "" (in order).
 func (b backupTruth) need() string {
 	switch {
 	case !b.Configured:
 		return "none"
 	case b.Stale || b.Missing:
 		return "stale"
+	case !b.Sheet:
+		return "sheet"
 	}
 	return ""
 }
 
 func (s *server) backupTruth(ctx context.Context) backupTruth {
-	if s.backups != nil && s.classHolder("backups") != "" {
-		b := s.backupState(ctx)
-		out := backupTruth{Configured: true, OnMachine: true, Machine: b.Name, StaleAfter: b.StaleAfter, Stale: b.Stale, Error: b.Error}
-		if b.Good == 0 {
+	out := s.backupSources(ctx)
+	if out.Configured {
+		out.Sheet = s.recoveryConfirmed(ctx)
+	}
+	return out
+}
+
+func (s *server) backupSources(ctx context.Context) backupTruth {
+	machine := s.backups != nil && s.classHolder("backups") != ""
+	var b backupStatus
+	if s.backups != nil {
+		b = s.backupState(ctx)
+	}
+	if folder := b.Folder; machine || folder != nil {
+		out := backupTruth{Configured: true, StaleAfter: b.StaleAfter}
+		var goods []int64
+		if machine {
+			out.OnMachine, out.Machine, out.Error = true, b.Name, b.Error
+			out.Stale = out.Stale || b.Stale
+			goods = append(goods, b.Good)
+			if b.Last != nil {
+				out.Bytes = b.Last.Bytes
+			}
+		}
+		if folder != nil {
+			out.Folder = folder.Path
+			out.Stale = out.Stale || folder.Stale
+			if out.Error == "" {
+				out.Error = folder.Error
+			}
+			goods = append(goods, folder.Good)
+			if folder.Last != nil && (out.Bytes == 0 || folder.Good >= b.Good) {
+				out.Bytes = folder.Last.Bytes
+			}
+		}
+		// The last good backup is the newest of any source; it is missing
+		// only when no source has one.
+		for _, g := range goods {
+			out.At = max(out.At, g)
+		}
+		if out.At == 0 {
 			out.Missing, out.Stale = true, true
 		} else {
-			out.At, out.Age = b.Good, max(s.now().Unix()-b.Good, 0)
-		}
-		if b.Last != nil {
-			out.Bytes = b.Last.Bytes
+			out.Age = max(s.now().Unix()-out.At, 0)
 		}
 		return out
 	}
@@ -538,9 +581,15 @@ func (s *server) backupTruth(ctx context.Context) backupTruth {
 // backupHealth is backupTruth as Beheer → Server shows it.
 func (s *server) backupHealth(ctx context.Context) map[string]any {
 	b := s.backupTruth(ctx)
-	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter}
-	if b.OnMachine {
-		out["machine"], out["stale"], out["error"] = b.Machine, b.Stale, b.Error
+	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter, "recovery": b.Sheet}
+	if b.OnMachine || b.Folder != "" {
+		out["stale"], out["error"] = b.Stale, b.Error
+		if b.OnMachine {
+			out["machine"] = b.Machine
+		}
+		if b.Folder != "" {
+			out["folder"] = b.Folder
+		}
 		if b.Bytes > 0 {
 			out["bytes"] = b.Bytes
 		}

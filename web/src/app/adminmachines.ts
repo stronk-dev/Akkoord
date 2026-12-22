@@ -49,6 +49,9 @@ export const linkedCSS=`${videoCSS}
 
 #admMachines{display:grid;gap:14px;min-width:0}
 #admMachines h3,#admMachines h4{margin:0}
+#admMachines [data-repoint] p{margin:0 0 8px}#admMachines [data-repoint] p:last-child{margin:0}
+#admMachines .admrepointcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#admMachines .admrepointcmd code{overflow-wrap:anywhere;min-width:0;flex:1 1 16em}
 #admMachSummary{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:15px;line-height:1.5;text-wrap:pretty}
 #admMachSummary i{flex:none;width:10px;height:10px;border-radius:50%;background:#2e8540;margin-top:.45em}
 #admMachSummary[data-level=warn] i{background:var(--accent-text)}
@@ -365,12 +368,14 @@ function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
     return textRow(m,r,label,'',uiText('uiBeheer.kiesDeOpslagVanVideo'),{id:'app',name:uiText('uiBeheer.dezeServer'),row:'class:video'});
   }
   if(!m.builtin&&r.subject==='class:recordings')return recordingsRow(m,r,o);
-  // Deze server's data rows say where it lives and link to the machine that has the setting.
+  // Deze server's data rows say where it lives and link to the machine that has the setting;
+  // its own backups go to a folder, set on the Back-up card.
   if(m.builtin&&['class:recordings','class:media','class:catalogue','class:backups'].includes(r.subject)){
     const holder=holderOf(o,r.subject==='class:media'?'class:recordings':r.subject);
     const row=textRow(m,r,label,esc(rowStatus(r,true)),whyText(r.why,r.subject,m.name),holder?{id:holder.id,name:holder.name,row:r.subject==='class:media'?'class:recordings':r.subject}:undefined);
     // The catalogue's place and moves sit with whoever serves it: here
     // while no machine has the duty.
+    if(r.subject==='class:backups')return row.replace(/<\/div>$/,`<p class="small"><a data-backup-folder-link href="/beheer?tab=bewaken&amp;focus=admBackup">${uiText('bfolder.machinesLink')}</a></p></div>`);
     return r.subject==='class:catalogue'&&!holder?row.replace(/<\/div>$/,'<div data-catwhere></div></div>'):row;
   }
   if(r.subject==='class:catalogue'&&!r.held){
@@ -474,6 +479,23 @@ function keepOpen(root:HTMLElement) {
   };
 }
 
+/** After a restore onto another host (or a new -machines-listen): the machines
+ * still dialling the old address and the one command that brings each here.
+ * Derived from their last contact: a machine leaves the list once it reached
+ * the new address, or when its access is taken away. */
+export function repointStrip(o:Pick<Overview,'repoint'|'listen'>):string {
+  const r=o.repoint;
+  if(!r||!r.waiting.length)return '';
+  const list=(xs:string[],type:'conjunction'|'disjunction'='conjunction')=>new Intl.ListFormat(locale(),{type}).format(xs);
+  const cmd=`akkoord machine repoint -state /var/lib/akkoord-machine -code ${r.code}`;
+  return `<div class="admworkerhint warn" data-repoint role="status">
+    <p><strong>${esc(uiText('repoint.title'))}</strong></p>
+    <p>${esc(uiText('repoint.lead',{to:list(o.listen),from:list(r.from,'disjunction'),names:list(r.waiting.map(m=>m.name))}))}</p>
+    <p>${esc(uiText('repoint.how'))}</p>
+    <p class="admrepointcmd"><code data-repoint-cmd>${esc(cmd)}</code> <button type="button" class="sm" data-repoint-copy>${icon('copy')} ${esc(uiText('repoint.copy'))}</button></p>
+    <p class="small">${esc(uiText('repoint.docker'))} ${esc(uiText('repoint.safe'))} ${esc(uiText('repoint.gone'))}</p></div>`;
+}
+
 /** Draws the Machines section from one snapshot; returns it, or null. */
 export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHooks, given?:Overview):Promise<Overview|null> {
   const r=given?{ok:true,j:given}:await adm<Overview>('GET','/api/admin/machines/overview');
@@ -485,10 +507,14 @@ export async function drawMachineCards(root:HTMLElement, adm:Admin, hooks:PageHo
   const s=summaryText(o);
   summary.dataset.level=s.level;
   summary.querySelector('span')!.textContent=s.text;
-  root.querySelector<HTMLElement>('[data-listener]')!.innerHTML=o.listener==='off'
+  root.querySelector<HTMLElement>('[data-listener]')!.innerHTML=(o.listener==='off'
     ?`<p class="small admworkerhint" data-machines-off>${uiText('uiBeheer.koppelenStaatUitZet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuw')}</p>`
     :o.listener==='failed'?`<p class="small admworkerhint warn" role="alert">${uiText('uiBeheer.deKoppelpoortKonNietOpen')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.enHetServerlog')}</p>`
-    :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>`;
+    :`<p class="small" data-listen>${uiText('uiBeheer.machinesMakenZelfVerbindingMet')} ${esc(o.listen.join(' · '))}${uiText('uiBeheer.eenNieuweMachineDoetNiets')}</p>`)
+    +repointStrip(o);
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-repoint-copy]'))b.onclick=async()=>{
+    toast(await copy(root.querySelector('[data-repoint-cmd]')?.textContent||'')?uiText('repoint.copied'):uiText('uiBeheer.kopierenLukteNietSelecteerDe'),2500);
+  };
   const live=o.machines.filter(m=>m.state!=='revoked'), gone=o.machines.filter(m=>m.state==='revoked');
   const ov=root.querySelector<HTMLDetailsElement>('#admOverview')!;
   const first=ov.hidden;

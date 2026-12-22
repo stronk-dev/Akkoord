@@ -24,11 +24,13 @@ import (
 
 // Config is `akkoord machine`. The join code comes from JoinFile (written
 // by the installer; deleted after use) or, only while the machine has no
-// state yet, from Code (AKKOORD_MACHINE_CODE). The code is never logged.
+// state yet, from Code (AKKOORD_MACHINE_CODE). An AKP1 re-point code in
+// Code applies at every start, also to a linked machine. The code is never logged.
 type Config struct {
 	StateDir                           string
 	JoinFile                           string
 	Code                               string
+	envRepointed                       bool     // an AKP1 Code was applied in this run
 	Store                              string   // -store: a folder for recordings and media (offered only)
 	Catalogue                          string   // -catalogue: a folder for the catalogue index (offered only)
 	Spaces                             []string // host grants, never taken from the link
@@ -74,6 +76,7 @@ type state struct {
 var (
 	errRefused = errors.New("machine link: the app refused this machine (revoked or replaced)")
 	errNoState = errors.New("machine link: not enrolled")
+	errRelink  = errors.New("machine link: re-pointed")
 )
 
 func (c *Config) now() time.Time {
@@ -125,6 +128,33 @@ func Run(ctx context.Context, cfg Config) error {
 			cfg.log().Error("machine state unreadable", "err", err)
 		}
 		code, fromFile := cfg.joinCode(st == nil || refused)
+		if IsRepoint(code) {
+			// A re-point code in the join file: the app moved (a restore
+			// onto another host). Same app, same identity, new address.
+			raw := code
+			code = ""
+			if r, err := ParseRepoint(raw); err != nil {
+				cfg.log().Warn("machine re-point: the code in the join file is not valid", "err", err)
+			} else if st == nil {
+				cfg.log().Warn("machine re-point: not enrolled yet; a re-point code needs an enrolled machine")
+			} else if from, changed, err := RepointState(cfg.StateDir, r); err != nil {
+				cfg.log().Warn("machine re-point refused", "err", err)
+			} else {
+				if changed {
+					cfg.log().Info("machine re-pointed at the app's new listener", "from", strings.Join(from, ","), "to", fmt.Sprint(r.Addrs))
+				}
+				refused = false
+				st, _ = loadState(cfg.StateDir)
+				if st != nil {
+					st.now = cfg.now
+				}
+			}
+			if fromFile {
+				os.Remove(cfg.JoinFile)
+			} else {
+				cfg.envRepointed = true
+			}
+		}
 		if code != "" {
 			cfg.folders, cfg.pools = nil, nil
 			next, err := cfg.enroll(ctx, code, cfg.offers(*proc))
@@ -162,6 +192,9 @@ func Run(ctx context.Context, cfg Config) error {
 		err = cfg.link(ctx, st, proc, lanes)
 		switch {
 		case ctx.Err() != nil:
+		case errors.Is(err, errRelink):
+			cfg.log().Info("machine link re-pointed; connecting to the new address")
+			continue
 		case errors.Is(err, errRefused):
 			cfg.log().Warn("machine access refused: revoked in Beheer or replaced; enroll again with a new join code")
 			// Nothing runs for an app that no longer knows this machine.
@@ -193,8 +226,18 @@ func (c *Config) joinCode(fresh bool) (string, bool) {
 			return strings.TrimSpace(string(b)), true
 		}
 	}
+	code := strings.TrimSpace(c.Code)
+	// A re-point code in AKKOORD_MACHINE_CODE also applies to a linked
+	// machine, once per start: a Docker machine follows a restored app
+	// with an environment change and a restart.
+	if IsRepoint(code) {
+		if c.envRepointed {
+			return "", false
+		}
+		return code, false
+	}
 	if fresh {
-		return strings.TrimSpace(c.Code), false
+		return code, false
 	}
 	return "", false
 }
@@ -334,7 +377,16 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 	announced := false
 	t := time.NewTicker(c.Heartbeat)
 	defer t.Stop()
+	stamp := linkStamp(c.StateDir)
 	for {
+		if linkStamp(c.StateDir) != stamp {
+			// `akkoord machine repoint` rewrote the link: reload it.
+			return errRelink
+		}
+		if code, _ := c.joinCode(false); IsRepoint(code) {
+			// A re-point code was put in the join file: Run applies it.
+			return errRelink
+		}
 		var rep ControlReply
 		if err := st.post(ctx, hc, PathControl, c.offers(*proc), &rep); err != nil {
 			return err

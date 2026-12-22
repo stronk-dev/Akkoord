@@ -35,7 +35,7 @@ type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { live_hours?: number; frameworks_gb?: number; rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
-interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null; advanced?: { machines: boolean; video: boolean } }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
   /** Sent without an account through /melden: the reference and the notifier's contact (admins only, never the band). */
@@ -70,7 +70,7 @@ function privacyChecks(p:Policy) {
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; notes?: VersionNotes; version_check?: VersionCheck; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
-  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
+  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = uiTable(() => ([
   ['invites', uiText('uiBeheer.nieuweUitnodigingen'), uiText('uiBeheer.niemandKanNogIemandUitnodigen')],
@@ -116,7 +116,7 @@ ${lifecycleCSS}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
 .admSelect{display:none}
-.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(11,minmax(0,1fr));gap:5px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(var(--tabs,11),minmax(0,1fr));gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .admpanel,#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
@@ -130,6 +130,7 @@ ${lifecycleCSS}
 .admgrid>.admcard>.admrow:last-child{margin-top:auto}
 .admrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
 .admrow .grow{flex:1 1 200px;min-width:0}
+[data-recovery]{display:grid;gap:10px;margin-top:14px}[data-recovery]>h4,[data-recovery]>p{margin:0}[data-recovery-form]{align-items:flex-end}[data-recovery-form] .grow{flex:0 1 15em}
 .admwrap .form{max-width:none}
 .admwrap .field,.admwrap .form,.admwrap .admrow>*{min-width:0}
 .admwrap :is(input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;max-width:100%;width:100%;text-overflow:ellipsis}
@@ -147,6 +148,10 @@ ${versionCheckCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
 .admstrip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .admstripword{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+[data-folder-backup]>p,[data-folder-extra]>p{margin:8px 0}
+[data-folder-form]{align-items:flex-end;margin:12px 0 4px}
+[data-folder-form] .field{display:grid;gap:4px}
+[data-folder-extra]{margin-top:12px}
 .admstripword .ic{width:17px;height:17px;flex:none}
 .admstrip[data-state=ok] .admstripword{color:var(--ok,#2f7d4f)}
 .admstrip[data-state=warn]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--bg))}
@@ -368,8 +373,10 @@ function updateNavigation() {
   for (const [k] of tabRoutes) {
     const label=adminTab(k);
     const n=count(ov,k);
-    root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
-    root.querySelector('option[value="'+k+'"]')!.textContent=label+(n?' ('+n+')':'');
+    const button=root.querySelector('#admTab-'+k), option=root.querySelector('option[value="'+k+'"]');
+    if (!button || !option) continue; // Machines, out of sight on one box
+    button.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
+    option.textContent=label+(n?' ('+n+')':'');
   }
 }
 
@@ -393,11 +400,16 @@ export async function showBeheer() {
     return;
   }
   ov = r.j;
+  // Machines stays out of sight on one box until the operator sets up the
+  // listener, a machine, S3 or a catalogue worker, or connects Frameworks
+  // (where video originals live is chosen there); a link still opens it.
+  const adv = ov.advanced;
+  const shown = tabRoutes.filter(([k]) => k !== 'machines' || !adv || adv.machines || adv.video || tab === 'machines');
   root.innerHTML = `<div class="admrow"><h2 id="admH" class="grow">${icon('key')} ${uiText('firstday.admin')}</h2>
     <span class="small">${uiText('uiBeheer.wijzigingenStaanInHetLogboek')}</span></div>
     <div role="alert" id="admIncident" hidden></div>
-    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${tabRoutes.map(([k])=>`<option value="${k}"${k===tab?' selected':''}>${adminTab(k)}</option>`).join('')}</select></label>
-    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}">${tabRoutes.map(([k])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${adminTab(k)}</button>`).join('')}</div>
+    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${shown.map(([k])=>`<option value="${k}"${k===tab?' selected':''}>${adminTab(k)}</option>`).join('')}</select></label>
+    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}" style="--tabs:${shown.length}">${shown.map(([k])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${adminTab(k)}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   $('vAdmin').scrollTop=0;
   updateNavigation();
@@ -1676,8 +1688,8 @@ async function drawHealth(body: HTMLElement) {
   };
   // The backup as a status strip: one word for the state, then the last run.
   const strip = (state: 'ok' | 'warn' | 'none', word: string, last: string) => `<div class="admstrip" data-state="${state}" data-backup-strip><span class="admstripword">${state === 'ok' ? icon('check') : icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
-  const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">${uiText('uiBeheer.backUpsLaden')}</p></div>`
-    : !b.configured ? `${strip('none', uiText('uiBeheer.nietIngesteld'), uiText('uiBeheer.nogGeenBackUpBekend'))}<p class="small">${uiText('uiBeheer.vinkOpDeKaartVan')} <b>${uiText('uiBeheer.backUpsVanDeDatabase')}</b> ${uiText('uiBeheer.aanBij')} ${link('Machines','machines')}${uiText('uiBeheer.danMaaktAkkoordZelfElke')} <code>${uiText('uiBeheer.backupStampPadNaarLaatste')}</code> ${uiText('uiBeheer.enLaatJeEigenBack')}<code>touch</code>).</p>`
+  // The Back-up card: a folder on this server or a machine (adminbackup.ts), and with neither the form to pick a folder.
+  const backup = b.machine !== undefined || b.folder !== undefined || !b.configured ? `<div data-machine-backup><p class="small">${uiText('uiBeheer.backUpsLaden')}</p></div>`
     : b.missing ? `${strip('warn', uiText('uiBeheer.nogNooit'), uiText('uiBeheer.hetStempelbestandBestaatNogNiet'))}<p class="small">${uiText('uiBeheer.draaitDeBackUpWel')}</p>`
     : `${strip(b.stale ? 'warn' : 'ok', b.stale ? uiText('uiBeheer.teOud') : uiText('ov.accOk'), `${uiText('uiBeheer.laatste')} <b>${ago(b.age ?? 0)} geleden</b> · ${day(b.at)}`)}${b.stale ? `<p class="small">${uiText('uiBeheer.ouderDan')} ${Math.round(b.stale_after / 3600)} ${uiText('uiBeheer.uurKijkOfDeBack')}</p>` : ''}`;
   body.innerHTML = `<section><h3>${icon('device')} ${uiText('uiBeheer.server')}</h3><p class="small">${uiText('uiBeheer.eenMomentopnameHerlaadDitTabblad')} ${link('Machines','machines')}.</p></section>

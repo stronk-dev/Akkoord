@@ -324,7 +324,7 @@ func (l noticeLanguage) mailKindLabel(kind string) string {
 	switch kind {
 	case "wbw":
 		return l.line("wbw")
-	case "events", "requests", "reminders", "talk", "mededeling", "volgen", "beheer", "digest":
+	case "events", "requests", "reminders", "datum", "talk", "mededeling", "volgen", "beheer", "digest":
 		return l.line("topic." + kind)
 	}
 	return ""
@@ -357,7 +357,12 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 	nb, nsc := mk.Band, mk.Scene
 	var alerts []*Alert
 	l := m.s.noticeLanguage(ctx, a.Account)
-	for _, n := range ns {
+	all := l.alertsOf(ns)
+	for i, n := range ns {
+		// A run of date asks waits for its last one (askbundle.go): one mail for the run.
+		if al := all[i]; al != nil && al.newest > cutoff {
+			continue
+		}
 		if !(n.ID > 0 && n.ID > mk.Band || n.ID < 0 && -n.ID > mk.Scene) || n.At > cutoff {
 			continue // seen before, or still young: the tab and push come first
 		}
@@ -370,10 +375,11 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 		if n.Read || n.At < stale {
 			continue
 		}
-		if al := l.alertOf(n); al != nil && has(a.Kinds, al.Kind) {
+		if al := all[i]; al != nil && has(a.Kinds, al.Kind) {
 			alerts = append(alerts, al)
 		}
 	}
+	alerts = uniqueAlerts(alerts)
 	if len(alerts) == 0 {
 		if nb != mk.Band || nsc != mk.Scene {
 			m.s.st.SetMailMarks(ctx, a.Account, nb, nsc, false)
@@ -455,8 +461,35 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		subject = "Akkoord: " + p.Heading
 	}
 	for _, al := range alerts {
-		b.WriteString(al.Title + ": " + al.Body + "\n" + m.origin(st) + al.Path + "\n\n")
-		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path})
+		// A date ask answers from the mail (E13): Kan and Kan niet, each a
+		// single-use link for this person; the day in the app for the rest.
+		answers := m.askLinks(ctx, st, a.Account, al, l)
+		b.WriteString(al.Title + ": " + al.Body + "\n")
+		for _, x := range answers {
+			b.WriteString(x.Label + ": " + x.URL + "\n")
+		}
+		// A run of new dates (askbundle.go): every date with its own Kan and Kan niet.
+		var asks []mail.Ask
+		var dates []*Alert
+		if al.asks != nil {
+			dates = al.asks.dates
+		}
+		for _, d := range dates {
+			links := m.askLinks(ctx, st, a.Account, d, l)
+			b.WriteString("  " + d.Body + "\n")
+			for _, x := range links {
+				b.WriteString("    " + x.Label + ": " + x.URL + "\n")
+			}
+			asks = append(asks, mail.Ask{Line: d.Body, Answers: links})
+		}
+		if len(asks) > 0 {
+			b.WriteString(l.line("ans.more") + ": ")
+		}
+		if len(answers) > 0 {
+			b.WriteString(l.line("ans.more") + ": ")
+		}
+		b.WriteString(m.origin(st) + al.Path + "\n\n")
+		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path, Answers: answers, Asks: asks})
 		if !has(kinds, al.Kind) {
 			kinds = append(kinds, al.Kind)
 		}
@@ -465,6 +498,7 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		p.Action, p.Items[0].URL = &mail.Link{Label: l.line("view"), URL: p.Items[0].URL}, ""
 	} else {
 		p.Action = &mail.Link{Label: l.line("open"), URL: m.origin(st) + "/vandaag"}
+		b.WriteString(p.Action.Label + ": " + p.Action.URL + "\n") // the text says what the button does
 	}
 	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds, p, l), Unsubscribe: m.unsubLink(ctx, st, a, "alles"), Page: p}
 }
