@@ -322,24 +322,33 @@ function holderOf(o:Overview, subject:string) {
   return o.machines.find(x=>!x.builtin&&x.state!=='revoked'&&x.duties?.includes(subject));
 }
 
-// Vervangen door (E68): the open or latest move of recordings from one
+// Vervangen door (E68): the open or latest move of every duty from one
 // machine to another, as GET /api/admin/machines/overview gives it.
-interface ReplaceView { id:number; from:string; to:string; from_name:string; to_name:string; state:'copying'|'failed'|'done'|'stopped'; reason?:string;
-  total:number; done:number; failed:number; missing:number; bytes:number; bytes_done:number; waiting?:'from'|'to' }
+interface ReplaceView { id:number; from:string; to:string; from_name:string; to_name:string; state:'copying'|'failed'|'done'|'stopped'|'cleaning'; reason?:string;
+  total:number; done:number; failed:number; missing:number; bytes:number; bytes_done:number; backups:number; backups_done:number;
+  phase?:'recordings'|'backups'|'catalogue'|'duties'; note?:string; waiting?:'from'|'to'; left?:{objects:number;bytes:number;catalogue?:boolean} }
 const replaceOf=(o:Overview)=>(o as Overview&{replace?:ReplaceView|null}).replace||null;
-const replaceOpen=(o:Overview)=>{const r=replaceOf(o);return !!r&&(r.state==='copying'||r.state==='failed')};
+const replaceOpen=(o:Overview)=>{const r=replaceOf(o);return !!r&&(r.state==='copying'||r.state==='failed'||r.state==='cleaning')};
 
-// The move's state on the old machine's Opnames row: before, during,
-// failing, stopped by the server, and done.
+// The move's state on the old machine's card: before, during each step,
+// failing, stopped by the server, and done. Copies a stopped move left
+// show on the new machine's card (leftBlock).
 function replaceBlock(x:ReplaceView) {
   const from=esc(x.from_name), to=esc(x.to_name);
   const files=(n:number)=>tn('replace.files',n);
   if(x.state==='copying'){
     const wait=x.waiting?`<p>${uiText('replace.wait',{name:x.waiting==='from'?from:to})}</p>`:'';
-    return `<div class="small" data-replace data-state="copying" aria-live="polite">
+    const phase=x.phase||'recordings';
+    const bar=phase==='recordings'?`<progress max="${Math.max(1,x.total)}" value="${x.done}" aria-label="${uiAttribute('replace.progress')}"></progress>`
+      :phase==='backups'?`<progress max="${Math.max(1,x.backups)}" value="${x.backups_done}" aria-label="${uiAttribute('replace.progress')}"></progress>`
+      :`<progress aria-label="${uiAttribute('replace.progress')}"></progress>`;
+    const step=phase==='recordings'?uiText('replace.copying',{done:x.done,total:x.total,bytes:bytes(x.bytes_done),all:bytes(x.bytes)})
+      :phase==='backups'?uiText('replace.copyingBackups',{done:x.backups_done,total:x.backups})
+      :phase==='catalogue'?`${uiText('replace.building',{from,to})}${x.note?` ${uiText('replace.buildingNote',{what:esc(x.note)})}`:''}`
+      :uiText('replace.dutiesStep',{to});
+    return `<div class="small" data-replace data-state="copying" data-phase="${esc(phase)}" aria-live="polite">
       <p><b>${uiText('replace.toTitle',{to})}</b></p>
-      <progress max="${Math.max(1,x.total)}" value="${x.done}" aria-label="${uiAttribute('replace.progress')}"></progress>
-      <p>${uiText('replace.copying',{done:x.done,total:x.total,bytes:bytes(x.bytes_done),all:bytes(x.bytes)})}</p>${wait}
+      ${bar}<p>${step}</p>${wait}
       <div class="admacts"><button type="button" class="sm" data-replace-stop="${esc(x.from)}">${uiText('replace.stop')}</button></div></div>`;
   }
   if(x.state==='failed')return `<div class="small" data-replace data-state="failed">
@@ -347,9 +356,24 @@ function replaceBlock(x:ReplaceView) {
       <p role="alert">${tn('replace.failed',x.failed,{from})} ${uiText('replace.nothingChanged',{from})}</p>
       <div class="admacts"><button type="button" class="sm pri" data-replace-retry="${esc(x.from)}">${uiText('replace.retry')}</button><button type="button" class="sm" data-replace-stop="${esc(x.from)}">${uiText('replace.stop')}</button></div></div>`;
   if(x.state==='done')return `<div class="small" data-replace data-state="done">
-      <p>${uiText('replace.done',{to,files:files(x.done),from})}${x.missing?` ${uiText('replace.lost',{n:x.missing,from})}`:''}</p>
+      <p>${uiText('replace.done',{to,files:files(x.done+x.backups_done),from})}${x.missing?` ${uiText('replace.lost',{n:x.missing,from})}`:''}</p>
       <div class="admacts"><button type="button" class="sm" data-replace-retire="${esc(x.from)}">${uiText('replace.retire',{name:from})}</button></div></div>`;
-  return `<div class="small" data-replace data-state="stopped"><p role="alert">${uiText(x.reason==='to_gone'?'replace.stoppedTo':'replace.stoppedHolder',{from,to})}</p></div>`;
+  if(x.state==='stopped'&&x.reason&&x.reason!=='cleaned')return `<div class="small" data-replace data-state="stopped"><p role="alert">${uiText(x.reason==='to_gone'?'replace.stoppedTo':'replace.stoppedFrom',{from,to})}</p></div>`;
+  return '';
+}
+
+// What a stopped move left on the new machine: kept for a later move,
+// with Kopieën opruimen.
+function leftBlock(x:ReplaceView) {
+  const to=esc(x.to_name), l=x.left;
+  if(!l)return '';
+  if(x.state==='cleaning')return `<div class="small" data-replace-left data-state="cleaning" aria-live="polite">
+      <p>${uiText('replace.cleaning',{to})}</p><progress aria-label="${uiAttribute('replace.cleaning',{to})}"></progress>
+      ${x.waiting?`<p>${uiText('replace.wait',{name:to})}</p>`:''}</div>`;
+  const what=[l.objects?tn('replace.left',l.objects,{bytes:bytes(l.bytes)}):'',l.catalogue?uiText('replace.leftCatalogue'):''].filter(Boolean).join(' · ');
+  return `<div class="small" data-replace-left data-state="stopped">
+      <p>${uiText('replace.leftOn',{to,what})} ${uiText('replace.leftKept',{to})}</p>
+      <div class="admacts"><button type="button" class="sm" data-replace-cleanup="${esc(x.to)}">${uiText('replace.cleanup')}</button></div></div>`;
 }
 
 const recModes:[string,string][]=uiTable(() => ([['none',uiText('uiBeheer.nietHier')],['copy',uiText('uiBeheer.kopieHier')],['only',uiText('uiBeheer.alleenHier')]]));
@@ -370,11 +394,8 @@ function storageWarning(o:Overview) {
 // Opnames on a machine with a store: one choice for the whole server.
 function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
   const other=holderOf(o,'class:recordings'), move=replaceOf(o);
-  if(move&&replaceOpen(o)&&move.to===m.id)return textRow(m,r,uiText('rail.opnames'),'',uiText('replace.incoming',{from:move.from_name}),{id:move.from,name:move.from_name,row:'class:recordings'});
-  if(other&&other.id!==m.id){
-    const row=textRow(m,r,uiText('rail.opnames'),'',`${other.name} ${uiText('uiBeheer.bewaartDeOpnamesAlEr')}`,{id:other.id,name:other.name,row:'class:recordings'});
-    return move&&move.from===m.id&&move.state==='done'?row.replace(/<\/div>$/,`${replaceBlock(move)}</div>`):row;
-  }
+  if(move&&(move.state==='copying'||move.state==='failed')&&move.to===m.id&&other?.id===move.from)return textRow(m,r,uiText('rail.opnames'),'',uiText('replace.incoming',{from:move.from_name}),{id:move.from,name:move.from_name,row:'class:recordings'});
+  if(other&&other.id!==m.id)return textRow(m,r,uiText('rail.opnames'),'',`${other.name} ${uiText('uiBeheer.bewaartDeOpnamesAlEr')}`,{id:other.id,name:other.name,row:'class:recordings'});
   if(!r.can&&!r.held)return textRow(m,r,uiText('rail.opnames'),'',whyText(r.why,r.subject,m.name));
   const mode=r.held?r.mode||'none':'none', pick=mode==='returning'?'none':mode;
   const files=(n:number)=>`${n} ${n===1?'bestand':'bestanden'}`;
@@ -387,7 +408,6 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     ${storageWarning(o)}
     <div class="admrecnote"><p class="small" data-rec-note>${uiText('uiBeheer.inclusiefSporenEnFotoS')}${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
       <button type="button" class="sm" data-rec-bands="${esc(m.id)}">${uiText('uiBeheer.perBandAnders')}</button>${r.held&&(mode==='copy'||mode==='only')&&!replaceOpen(o)?`<button type="button" class="sm" data-rec-replace="${esc(m.id)}">${uiText('replace.button')}</button>`:''}</div>
-    ${move&&move.from===m.id&&(replaceOpen(o)||move.state==='stopped')?replaceBlock(move):''}
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
 }
 
@@ -483,6 +503,7 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
       <fieldset><legend>${uiText('uiOpnames.maken')}</legend>${make.length?make.map(r=>dutyRow(m,r,o)).join(''):`<p class="small">${esc(t.make)}.</p>`}</fieldset>
       ${bulk.length>1?`<button type="button" class="sm" data-all="${esc(m.id)}">${uiText('uiBeheer.allesWat')} ${esc(m.name)} ${uiText('uiBeheer.kan')}</button>`:''}
     </div>`}
+    ${moveBlocks(m,o)}
     <details data-details="${esc(m.id)}"><summary class="small">${uiText('uiOpnames.details')}</summary>
       <dl>${m.builtin?fact(uiText('firstday.version'),esc(m.version)):fact(uiText('firstday.version'),esc(m.version||uiText('uiBeheer.nietGemeld')))+fact(uiText('uiBeheer.laatsteContact'),esc(when(m.seen)))}
         ${!m.builtin&&t.host?fact('Machine',esc(t.host)):''}
@@ -497,8 +518,19 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
       ${!m.builtin&&m.state==='active'?`<p class="small">${uiText('uiBeheer.mijnMachineInIk')} ${m.status_account?uiText('uiBeheer.account')+m.status_account:uiText('uiBeheer.nogNietGekoppeld')}</p>
         <button type="button" class="sm" data-machine-reader="${esc(m.id)}">${m.status_account?uiText('uiBeheer.eigenaarWijzigen'):uiText('uiBeheer.eigenaarKoppelen')}</button>`:''}
       ${extra(m,o)}</details>
-    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} ${uiText('uiBand.taken')}</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?uiText('journeyAdmin.workerResume'):uiText('learn.pause')}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">${uiText('uiBeheer.uitfaseren')}</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">${uiText('uiBeheer.toegangIntrekken')}</button>`}</div>`:''}
+    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} ${uiText('uiBand.taken')}</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?uiText('journeyAdmin.workerResume'):uiText('learn.pause')}</button>${m.duties?.length&&!replaceOpen(o)?`<button type="button" class="sm" data-machine-replace="${esc(m.id)}">${uiText('replace.button')}</button>`:''}<button type="button" class="sm" data-machine-retire="${esc(m.id)}">${uiText('uiBeheer.uitfaseren')}</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">${uiText('uiBeheer.toegangIntrekken')}</button>`}</div>`:''}
   </article>`;
+}
+
+// The move on this machine's card: the old machine shows its progress,
+// the new one what it takes over or what a stopped move left there.
+function moveBlocks(m:OvMachine, o:Overview) {
+  const x=replaceOf(o);
+  if(!x||m.builtin)return '';
+  if(x.from===m.id&&x.state!=='cleaning')return replaceBlock(x);
+  if(x.to===m.id&&(x.state==='stopped'||x.state==='cleaning'))return leftBlock(x);
+  if(x.to===m.id&&(x.state==='copying'||x.state==='failed'))return `<p class="small" data-replace-incoming>${uiText('replace.incomingAll',{from:esc(x.from_name)})}</p>`;
+  return '';
 }
 
 export interface PageHooks {
@@ -616,6 +648,14 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-bands]'))b.onclick=()=>void perBand(adm,o,find(b.dataset.recBands!),redraw);
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-rec-replace]'))b.onclick=async()=>{if(await replaceMachine(adm,o,find(b.dataset.recReplace!)))await redraw()};
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-machine-replace]'))b.onclick=async()=>{if(await replaceMachine(adm,o,find(b.dataset.machineReplace!)))await redraw()};
+  for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-cleanup]'))b.onclick=async()=>{
+    const x=replaceOf(o);if(!x)return;
+    if(!await modal({title:uiText('replace.cleanupTitle',{to:x.to_name}),note:esc(uiText('replace.cleanupNote',{to:x.to_name,from:x.from_name})),ok:uiText('replace.cleanup')}))return;
+    const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(x.to)}/replace/cleanup`);
+    toast(res.ok?uiText('replace.cleanupStarted',{to:x.to_name}):uiText('firstday.failedSave'),res.ok?3000:6000,res.ok?undefined:'shake');
+    await redraw();
+  };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-replace-stop]'))b.onclick=async()=>{
     const x=replaceOf(o);if(!x)return;
     if(!await modal({title:uiText('replace.stopTitle',{to:x.to_name}),note:esc(uiText('replace.stopNote',{from:x.from_name,to:x.to_name})),ok:uiText('replace.stop')}))return;
@@ -680,10 +720,11 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
         subject==='class:catalogue'?blocked?uiText('uiBeheer.kiesTerugNaarDezeServer'):uiText('uiBeheer.zoektHierNietMeer'):
         subject==='class:backups'?uiText('uiBeheer.nieuweBackUpsStoppenControleer'):
         subject==='job:parts'?uiText('uiBeheer.zonderAndereMachineWachtenDe'):uiText('uiBeheer.nieuweTakenGaanNaarEen');
-      const swap=subject==='class:recordings'&&blocked&&!replaceOpen(o);
-      return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${swap?` ${uiText('replace.orRetire')}`:''}${blocked?` <button class="sm" value="${esc(subject)}">${uiText('uiBeheer.bekijkStap')}</button>`:''}${swap?` <button class="sm" value="replace">${uiText('replace.button')}</button>`:''}</li>`;
+      return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${blocked?` <button class="sm" value="${esc(subject)}">${uiText('uiBeheer.bekijkStap')}</button>`:''}</li>`;
     });
-    const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}<p>${left.length?uiText('uiBeheer.rondDeStappenEerstAf'):uiText('uiBeheer.erStaatNietsMeerOp')}</p>`,left.length?'':'Loskoppelen');
+    // Vervangen door… takes every duty at once, nothing back to this server.
+    const swap=steps.length&&!replaceOpen(o)?`<p class="small" data-retire-replace>${uiText('replace.orRetire')} <button class="sm" value="replace">${uiText('replace.button')}</button></p>`:'';
+    const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}${swap}<p>${left.length?uiText('uiBeheer.rondDeStappenEerstAf'):uiText('uiBeheer.erStaatNietsMeerOp')}</p>`,left.length?'':'Loskoppelen');
     if(action.startsWith('class:')){showCard(root,m.id,action);return}
     if(action==='replace'){if(await replaceMachine(adm,o,m))await redraw();return}
     if(action!=='approve'||left.length)return;
@@ -823,18 +864,27 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
   show({opener:back,dirty:()=>false});
 }
 
-interface ReplacePlan { objects:number; bytes:number; stored:number; audio:number; parts:number; media:number; cards:number;
-  from_name:string; to_name:string; free:number; stays:string[]; blocked?:string; plan?:string }
+interface ReplacePlan { objects:number; bytes:number; stored:number; audio:number; parts:number; media:number; cards:number; backups:number; backup_bytes:number;
+  from_name:string; to_name:string; free:number; backup_free:number; duties:string[]; take:string[]; back:string[];
+  catalogue?:{datasets:string[];need:number;free:number;rebuild:boolean}; blocked?:string; class?:string; plan?:string }
 const replaceBlocked:Record<string,string>=uiTable(() => ({
-  holder:'replace.bHolder', same:'replace.bSame', open:'replace.bOpen', returning:'replace.bReturning', from_offline:'replace.bFromOffline',
-  to_offline:'replace.bToOffline', to_paused:'replace.bToPaused', to_offer:'replace.bToOffer', to_space:'replace.bToSpace', storage:'replace.bStorage', stale:'replace.bStale' }));
+  nothing:'replace.bNothing', same:'replace.bSame', open:'replace.bOpen', returning:'replace.bReturning', from_offline:'replace.bFromOffline',
+  to_offline:'replace.bToOffline', to_paused:'replace.bToPaused', to_offer:'replace.bToOffer', to_offer_backups:'replace.bToOfferBackups', to_offer_catalogue:'replace.bToOfferCatalogue',
+  to_space:'replace.bToSpace', to_space_backups:'replace.bToSpaceBackups', catalogue_moving:'replace.bCatalogue', storage:'replace.bStorage', stale:'replace.bStale' }));
+const blockedKey=(reason?:string,cls?:string)=>replaceBlocked[cls&&cls!=='recordings'&&replaceBlocked[`${reason}_${cls}`]?`${reason}_${cls}`:reason||'']||'replace.bStale';
+const datasetNames:Record<string,string>={musicbrainz:'MusicBrainz',chordonomicon:'Chordonomicon',choco:'ChoCo'};
 
-/** Vervangen door…: pick the machine that takes over, see what goes, how
- *  much, its room and that this server stores nothing, then start. */
+/** Vervangen door…: pick the machine that takes over every duty, see what
+ *  goes (files and room, sealed backups, the catalogue built anew, the
+ *  processing kinds), that this server stores nothing meanwhile, then
+ *  start. */
 async function replaceMachine(adm:Admin,o:Overview,m:OvMachine):Promise<boolean>{
   const back=document.activeElement as HTMLElement|null;
   const others=o.machines.filter(x=>!x.builtin&&x.state!=='revoked'&&x.id!==m.id);
-  const can=others.filter(OffersRec);
+  // Each data class the old machine keeps needs a folder for it on the new one.
+  const classes=(m.duties||[]).filter(d=>d.startsWith('class:')).map(d=>d.slice(6));
+  const lacks=(x:OvMachine)=>classes.find(c=>!(x.offers?.pools||[]).some((p:Pool)=>p.ok&&p.classes.includes(c)));
+  const can=others.filter(x=>!lacks(x));
   const cannot=others.filter(x=>!can.includes(x));
   const {dialog:d,show}=formDialog('ask');
   d.className='dlg';d.id='admReplace';d.setAttribute('aria-labelledby','admReplaceTitle');
@@ -842,26 +892,30 @@ async function replaceMachine(adm:Admin,o:Overview,m:OvMachine):Promise<boolean>
   d.innerHTML=`<form method="dialog"><h2 id="admReplaceTitle">${icon('archive')}<span>${uiText('replace.title',{name:from})}</span></h2>
     <p class="small">${uiText('replace.intro',{name:from})}</p>
     ${can.length?`<fieldset><legend class="small">${uiText('replace.pick')}</legend>${can.map(x=>`<label><input type="radio" name="to" value="${esc(x.id)}"><span>${esc(x.name)}</span></label>`).join('')}</fieldset>`
-      :`<p data-replace-none>${uiText('replace.none')}</p>`}
-    ${cannot.length?`<details><summary class="small">${tn('replace.cannot',cannot.length)}</summary>${cannot.map(x=>{const r=x.rows.find(r=>r.subject==='class:recordings');return `<p class="small">${esc(x.name)} · ${whyText(r?.why,'class:recordings',x.name)}</p>`}).join('')}</details>`:''}
+      :`<p data-replace-none>${uiText('replace.none',{name:from})}</p>`}
+    ${cannot.length?`<details><summary class="small">${tn('replace.cannot',cannot.length)}</summary>${cannot.map(x=>{const c=lacks(x)||'recordings', subject=`class:${c}`, r=x.rows.find(r=>r.subject===subject);return `<p class="small">${esc(x.name)} · ${whyText(r?.why,subject,x.name)}</p>`}).join('')}</details>`:''}
     <div data-replace-plan aria-live="polite"></div>
     <div class="dlga"><button type="button" data-cancel>${uiText('firstsub.cancel')}</button></div></form>`;
   document.body.append(d);
   const plan=d.querySelector<HTMLElement>('[data-replace-plan]')!, acts=d.querySelector<HTMLElement>('.dlga')!;
   let token='', to='';
+  const list=(subjects:string[])=>esc(new Intl.ListFormat(locale(),{type:'conjunction'}).format(subjects.map(s=>rowTitle({subject:s},true).toLowerCase())));
   const review=async(id:string)=>{
     to=id;token='';acts.querySelector('.pri')?.remove();plan.innerHTML=`<p class="small">${uiText('adminMsg.waitCheck')}</p>`;
     const r=await adm<ReplacePlan>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to:id,rev:m.rev,preview:true});
     if(to!==id)return;
     if(!r.ok){plan.innerHTML=`<p role="alert">${uiText('firstday.failedSave')}</p>`;return}
-    const p=r.j, name=esc(p.to_name);
-    const files=tn('replace.files',p.objects);
-    const stays=p.stays.length?` ${uiText('replace.stays',{from,list:esc(p.stays.map(s=>rowTitle({subject:s},false).toLowerCase()).join(', '))})}`:'';
-    plan.innerHTML=`${p.blocked?`<p role="alert">${uiText(replaceBlocked[p.blocked]||'replace.bStale',{from,to:name})}</p>`:''}
-      <p data-replace-sizes><b>${files} · ${bytes(p.bytes)}</b><br><span class="small">${uiText('replace.kinds',{a:p.audio,p:p.parts,m:p.media,c:p.cards})}</span></p>
-      <p class="small" data-replace-space>${uiText('replace.space',{name,free:bytes(p.free),need:bytes(p.stored)})}</p>
-      <p class="small" data-replace-here>${uiText('replace.here',{from,to:name})}</p>
-      <p class="small" data-replace-then>${uiText('replace.then',{from,to:name})}${stays} ${uiText('replace.meanwhile')}</p>`;
+    const p=r.j, name=esc(p.to_name), has=(d:string)=>p.duties.includes(d);
+    const rec=has('class:recordings')?`<p data-replace-sizes><b>${tn('replace.files',p.objects)} · ${bytes(p.bytes)}</b><br><span class="small">${uiText('replace.kinds',{a:p.audio,p:p.parts,m:p.media,c:p.cards})}</span></p>
+      <p class="small" data-replace-space>${uiText('replace.space',{name,free:bytes(p.free),need:bytes(p.stored)})}</p>`:'';
+    const bak=has('class:backups')?`<p class="small" data-replace-backups>${tn('replace.backups',p.backups,{bytes:bytes(p.backup_bytes)})} ${uiText('replace.backupsSealed',{to:name})}</p>`:'';
+    const c=p.catalogue;
+    const cat=c?`<p class="small" data-replace-catalogue>${c.rebuild?uiText('replace.catalogueRebuild',{to:name,from,list:esc(c.datasets.map(x=>datasetNames[x]||x).join(', ')),need:bytes(c.need),free:bytes(c.free)}):uiText('replace.catalogueDuty',{to:name})}</p>`:'';
+    const kinds=p.take.length||p.back.length?`<p class="small" data-replace-kinds>${p.take.length?uiText('replace.kindsTo',{to:name,list:list(p.take)}):''}${p.back.length?` ${uiText('replace.kindsBack',{to:name,list:list(p.back)})}`:''}</p>`:'';
+    plan.innerHTML=`${p.blocked?`<p role="alert">${uiText(blockedKey(p.blocked,p.class),{from,to:name})}</p>`:''}
+      ${rec}${bak}${cat}${kinds}
+      ${rec||bak?`<p class="small" data-replace-here>${uiText('replace.here',{from,to:name})}</p>`:''}
+      <p class="small" data-replace-then>${uiText('replace.then',{from,to:name})}${rec?` ${uiText('replace.meanwhile')}`:''}</p>`;
     if(p.plan){token=p.plan;acts.insertAdjacentHTML('beforeend',`<button class="pri" value="approve">${uiText('replace.go')}</button>`)}
   };
   for(const i of d.querySelectorAll<HTMLInputElement>('input[name=to]'))i.onchange=()=>void review(i.value);
@@ -870,16 +924,14 @@ async function replaceMachine(adm:Admin,o:Overview,m:OvMachine):Promise<boolean>
     d.onclose=async()=>{
       d.remove();back?.focus?.({preventScroll:true});
       if(d.returnValue!=='approve'||!token){resolve(false);return}
-      const res=await adm<{reason?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to,rev:m.rev,plan:token});
-      if(!res.ok){toast(uiText(replaceBlocked[res.j?.reason||'']||'replace.bStale',{from:m.name,to:o.machines.find(x=>x.id===to)?.name||''}),8000,'shake');resolve(false);return}
+      const res=await adm<{reason?:string;class?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/replace`,{to,rev:m.rev,plan:token});
+      if(!res.ok){toast(uiText(blockedKey(res.j?.reason,res.j?.class),{from:m.name,to:o.machines.find(x=>x.id===to)?.name||''}),8000,'shake');resolve(false);return}
       toast(uiText('replace.started',{to:o.machines.find(x=>x.id===to)?.name||'',from:m.name}),4000,'nod');
       resolve(true);
     };
     const surface=show({opener:back});
   });
 }
-// A machine whose last report offers a folder for recordings.
-function OffersRec(x:OvMachine){return (x.offers?.pools||[]).some((p:Pool)=>p.ok&&p.classes.includes('recordings'))}
 
 function machinePlan(title:string,html:string,ok:string,alt=''):Promise<string>{
   const {dialog:d,show}=formDialog('ask');

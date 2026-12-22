@@ -255,9 +255,12 @@ func TestMachineReplace(t *testing.T) {
 	if x.s.moveTarget() != "" || x.move().State != "stopped" || x.s.classHolder("recordings") != x.kelder {
 		t.Fatalf("after Stoppen: %+v", x.move())
 	}
+	// What nas already has stays there for a later move; Beheer says so
+	// with Kopieën opruimen.
+	o.Replace = nil
 	want(t, x.ad.do("GET", "/api/admin/machines/overview", nil, &o), 200)
-	if o.Replace != nil {
-		t.Fatalf("a stopped move still shows: %+v", o.Replace)
+	if o.Replace == nil || o.Replace.State != "stopped" || o.Replace.Left == nil || o.Replace.Left.Objects != 2 {
+		t.Fatalf("a stopped move with copies left: %+v", o.Replace)
 	}
 
 	// Whole again: the recording is checked on nas, not sent again.

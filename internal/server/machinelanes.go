@@ -226,10 +226,13 @@ func (s *server) controlDuties(id string) ([]string, string, string) {
 	if ds == nil {
 		ds = []string{}
 	}
-	// The machine an open move copies to opens its store for this app's
-	// objects; it holds nothing for the app until the switch.
-	if id != "" && id == s.moveTarget() && !slices.Contains(ds, "class:recordings") {
-		ds = append(ds, "class:recordings")
+	// The machine an open move copies to opens the folders of the data
+	// classes it takes over; it holds nothing for the app until each
+	// switch.
+	for _, c := range s.moveClasses(id) {
+		if id != "" && !slices.Contains(ds, c) {
+			ds = append(ds, c)
+		}
 	}
 	vault := ""
 	if slices.Contains(ds, "class:recordings") && s.vault != nil && s.vault.storage != nil {
@@ -320,7 +323,7 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this machine does not offer that", "reason": "offer"})
 		return
 	}
-	if in.Subject == "class:recordings" && s.moveTarget() != "" {
+	if in.Subject == "class:recordings" && s.moveTarget() != "" || s.moveInvolves(m.ID) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "a replacement is open", "reason": "replacing"})
 		return
 	}

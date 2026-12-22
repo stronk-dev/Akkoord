@@ -38,12 +38,8 @@ type vaultService struct {
 	reserved atomic.Int64
 	session  string
 	// Vervangen door (machinereplace.go): the copier holds moveMu while it
-	// switches the holder, raw writes hold it shared; moveTo is the
-	// machine an open move copies to.
-	moveMu       sync.RWMutex
-	moveTo       atomic.Pointer[string]
-	moveWake     chan struct{}
-	replacePlans map[int64]replaceApproval
+	// switches the holder, raw writes hold it shared.
+	moveMu sync.RWMutex
 }
 type vaultReport struct {
 	Version    string `json:"version,omitempty"`
@@ -256,7 +252,6 @@ func (s *server) reconcile(id string, h *vaultlink.Hub) {
 func (s *server) startVault() {
 	v := s.vault
 	ctx := s.jobs.ctx
-	s.startReplace()
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()

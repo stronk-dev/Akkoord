@@ -6,16 +6,25 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- Vervangen door… replaces the machine that holds recordings with another
-  machine: Opnames on its card (and the Uitfaseren plan) previews the files,
-  bytes, the new machine's free space and that this server stores nothing,
-  then copies every object machine to machine through this server, checked
-  on the new machine against the original's checksum, resumes after an
-  interruption, takes a mismatching object from this server's own original
-  when there is one, and moves `class:recordings` in one step; the old
-  machine can then be retired with nothing to bring back. Routes `PUT`/`DELETE
-  /api/admin/machines/{id}/replace`, `POST …/replace/retry`; the overview
-  gains `replace`. Migration 0201 (`machine_moves`, `machine_move_objects`).
+- Vervangen door… hands every duty of a machine to another machine (card,
+  Opnames and the Uitfaseren plan): the preview names the files, bytes and
+  the new machine's free space, the sealed backups, the catalogue built anew
+  and the processing kinds; recordings, Partijen, photos, videos and card
+  recordings are copied machine to machine through this server and checked
+  against the original's checksum, the sealed database backups go as they
+  are and are read back against their recorded checksum, the new machine
+  builds the catalogue from the fixed hosts and takes over after the canary
+  queries, and the processing kinds it offers follow; each data class
+  switches in one step, the copy resumes after an interruption, and the old
+  machine can then be retired with nothing to bring back. After *Stoppen*
+  the copies on the new machine stay for reuse and its card offers *Kopieën
+  opruimen*. Routes `PUT`/`DELETE /api/admin/machines/{id}/replace`, `POST
+  …/replace/retry`, `POST …/replace/cleanup`; the overview gains `replace`.
+  CLI `akkoord admin machine replace FROM TO [-yes]` and `replace
+  status|retry|stop|cleanup`. Migration 0201 (`machine_moves`,
+  `machine_move_objects`).
+- Card recordings kept on a machine now count as objects there: the machine
+  cannot be retired and its recordings duty not dropped while one is there.
 - A machine is added without a checkout. Dockerfile stages `machine` and
   `machine-cuda` (`akkoord machine -state /state`, uid 65532, no port); the
   image workflow publishes `ghcr.io/stronk-dev/akkoord-machine:vX` and

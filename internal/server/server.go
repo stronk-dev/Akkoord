@@ -135,6 +135,7 @@ type server struct {
 	// link, and for tests the client certificate lifetime and renewal window.
 	machineAddrs []netip.AddrPort
 	machines     *machineLink
+	moves        *replaceService // Vervangen door (machinereplace.go)
 	machineTimes *[2]time.Duration
 	// e-mail (mail.go): the mailer; the relay from the server's environment,
 	// extra trusted roots, and for tests the sender, clock and short waits
@@ -198,6 +199,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	if len(s.machineAddrs) > 0 {
 		s.startMachines()
 		s.startBackups()
+		s.startReplace()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	}

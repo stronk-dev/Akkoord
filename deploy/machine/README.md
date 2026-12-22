@@ -222,27 +222,42 @@ until you remove them.
   survives restarts. **Hervatten** (or `akkoord admin machine resume
   kelder`) is one step; nothing needs re-ticking. Use it for maintenance or
   a host that is needed for something else for a while.
-- **Vervangen door…** (Opnames on the card of the machine that holds
-  recordings, also offered in the Uitfaseren plan) hands everything it keeps
-  for the app to another machine with a recordings folder, without this
-  server needing room for it. The preview lists the files and bytes, the new
-  machine's free space and the old machine's other duties, which stay. Each
-  object streams from the old machine to the new one through this server in
-  blocks; the new machine commits it only when its bytes match the old
-  machine's checksum, and this server reads it back and compares the
-  original's checksum before it counts. Playing, uploading and deleting go on
-  meanwhile; new objects follow before the switch, and for that moment new
-  copies wait on this server. Then the new machine holds recordings in one
-  step and the old one can be retired with nothing to bring back. An
-  interruption (either machine away, a restart) resumes where the new
+- **Vervangen door…** (on the machine's card, on Opnames, and in the
+  Uitfaseren plan; `akkoord admin machine replace kelder nas`) hands every
+  duty of a machine to another one, without this server needing room for
+  what it keeps, so the old one can be retired with nothing to bring back.
+  The new machine needs a folder for each data class the old one keeps. The
+  preview lists the files and bytes and the new machine's free space, the
+  sealed backups, the catalogue datasets it builds and the processing kinds
+  that go with it (a kind it cannot run goes back to this server). The move
+  goes in steps, each switching in one go once its part is there:
+  1. *Recordings.* Each object streams from the old machine to the new one
+     through this server in blocks; the new machine commits it only when its
+     bytes match the old machine's checksum, and this server reads it back
+     and compares the original's checksum before it counts. Playing,
+     uploading and deleting go on; new objects follow before the switch, and
+     for that moment new copies wait on this server. An object that does not
+     match on the old machine is written from this server's own original
+     when there is one; otherwise the card says how many, the old machine
+     keeps serving everything, and you choose *Opnieuw proberen* or
+     *Stoppen*.
+  2. *Backups.* The sealed snapshots go over as they are, never opened
+     (backup.key stays on this server), are read back on the new machine and
+     compared with the checksum this server recorded when it shipped them.
+     A snapshot already damaged on the old machine stays behind and is no
+     longer listed. The next backup waits for the moment of the switch.
+  3. *Catalogue.* The new machine downloads and builds the datasets from the
+     fixed hosts while the old one keeps answering; once the new one answers
+     the canary queries it takes over and the old one drops its datasets.
+  4. *Processing.* The kinds the new machine offers go with it.
+  An interruption (either machine away, a restart) resumes where the new
   machine's partial object ends; objects it already has are checked, not
-  sent again. An object that does not match on the old machine is written
-  from this server's own original when there is one; otherwise the card says
-  how many, the old machine keeps serving everything, and you choose
-  *Opnieuw proberen* or *Stoppen*. After *Stoppen* the copies on the new
-  machine stay in its folder (encrypted when the store is) and a later
-  replacement reuses them. The old machine keeps its own files until you
-  remove its folder (`ACTION=uninstall PURGE=yes`).
+  sent again. After *Stoppen* the copies on the new machine stay in its
+  folder (encrypted when the store is) for a later replacement; its card
+  says so with *Kopieën opruimen* (`akkoord admin machine replace cleanup`),
+  which deletes them. `akkoord admin machine replace status|retry|stop`
+  follows the move the running server carries out. The old machine keeps
+  its own files until you remove its folder (`ACTION=uninstall PURGE=yes`).
 - **Uitfaseren** in Beheer checks that nothing is left on the machine and
   then closes its link.
 - **Toegang intrekken** is for emergencies: the link closes at once, the

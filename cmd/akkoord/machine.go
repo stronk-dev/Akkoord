@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -125,9 +126,12 @@ func parseSlots(raw string) (map[string]int, error) {
 func adminMachine(args []string) error {
 	if len(args) == 0 {
 		fmt.Print(adminHelp)
-		return errors.New("machine: code, list, duty, pause, resume, revoke or source")
+		return errors.New("machine: code, list, duty, pause, resume, revoke, source or replace")
 	}
 	sub := args[0]
+	if sub == "replace" {
+		return adminMachineReplace(args[1:], os.Stdout)
+	}
 	fs := flag.NewFlagSet("admin machine "+sub, flag.ExitOnError)
 	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
 	name := fs.String("name", "", "machine name (or id)")
@@ -232,6 +236,9 @@ func adminMachine(args []string) error {
 		if err != nil {
 			return fmt.Errorf("machine %q: %w", *name, err)
 		}
+		if mv, err := st.OpenMove(ctx); err == nil && (mv.From == m.ID || mv.To == m.ID) {
+			return fmt.Errorf("%s is part of an open replacement; see admin machine replace status", m.Name)
+		}
 		for _, change := range []struct {
 			list string
 			on   bool
@@ -287,5 +294,157 @@ func adminMachine(args []string) error {
 		}
 		return st.SetMachineSource(ctx, store.CLI, m.ID, f)
 	}
-	return fmt.Errorf("machine %s: unknown (code, list, duty, pause, resume, revoke or source)", sub)
+	return fmt.Errorf("machine %s: unknown (code, list, duty, pause, resume, revoke, source or replace)", sub)
+}
+
+// adminMachineReplace is `akkoord admin machine replace`: Vervangen door
+// from the shell. FROM TO previews moving every duty of FROM to TO and
+// starts it with -yes; status, retry, stop and cleanup follow the move the
+// running server carries out.
+func adminMachineReplace(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("admin machine replace", flag.ContinueOnError)
+	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
+	yes := fs.Bool("yes", false, "start the replacement after the preview")
+	asJSON := fs.Bool("json", false, "print JSON")
+	var pos []string
+	for len(args) > 0 {
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, *dataPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	st := &store.Store{DB: conn}
+	print := func(v any, text func()) error {
+		if *asJSON {
+			return json.NewEncoder(out).Encode(v)
+		}
+		text()
+		return nil
+	}
+	switch {
+	case len(pos) == 1 && pos[0] == "status":
+		v, err := server.ReplaceStatus(ctx, st)
+		if err != nil {
+			return err
+		}
+		return print(v, func() { fmt.Fprintln(out, replaceLine(v)) })
+	case len(pos) == 1 && (pos[0] == "retry" || pos[0] == "stop"):
+		m, err := st.OpenMove(ctx)
+		if err != nil || m.State == "cleaning" || pos[0] == "retry" && m.State != "failed" {
+			return fmt.Errorf("nothing to %s", pos[0])
+		}
+		state := map[string]string{"retry": "copying", "stop": "stopped"}[pos[0]]
+		if err := st.SetMoveState(ctx, store.CLI, m.ID, state, ""); err != nil {
+			return err
+		}
+		if pos[0] == "stop" {
+			fmt.Fprintln(out, "stopped; the old machine keeps every duty. Copies on the new machine stay for a later replacement (admin machine replace cleanup removes them).")
+		} else {
+			fmt.Fprintln(out, "the files that did not check out are copied again; the running server goes on within seconds")
+		}
+		return nil
+	case len(pos) == 1 && pos[0] == "cleanup":
+		m, err := st.LatestMove(ctx)
+		if err != nil || m.State != "stopped" {
+			return errors.New("nothing to clean up")
+		}
+		left, err := st.LeftOn(ctx, m.To)
+		if err != nil || left.Objects == 0 && !left.Catalogue {
+			return errors.New("nothing to clean up")
+		}
+		if err := st.StartCleanup(ctx, store.CLI, m.ID); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "the running server deletes %d copies left by the stopped replacement\n", left.Objects)
+		return nil
+	case len(pos) == 2:
+	default:
+		return errors.New("usage: admin machine replace FROM TO [-yes] | status | retry | stop | cleanup")
+	}
+	from, err := st.MachineByName(ctx, pos[0])
+	if err != nil {
+		return fmt.Errorf("machine %q: %w", pos[0], err)
+	}
+	to, err := st.MachineByName(ctx, pos[1])
+	if err != nil {
+		return fmt.Errorf("machine %q: %w", pos[1], err)
+	}
+	p, err := server.ReplacePreview(ctx, st, from, to)
+	if err != nil {
+		return err
+	}
+	if !*yes || p.Blocked != "" {
+		if err := print(p, func() { replacePreviewText(out, p) }); err != nil {
+			return err
+		}
+		if p.Blocked != "" {
+			return fmt.Errorf("cannot replace now: %s %s", p.Blocked, p.Class)
+		}
+		if !*asJSON {
+			fmt.Fprintln(out, "run again with -yes to start")
+		}
+		return nil
+	}
+	m, err := server.StartReplace(ctx, st, store.CLI, from, to)
+	if err != nil {
+		return err
+	}
+	return print(m, func() {
+		fmt.Fprintf(out, "replacing %s by %s; the running server copies and checks every file and moves each duty (admin machine replace status)\n", from.Name, to.Name)
+	})
+}
+
+func replacePreviewText(out io.Writer, p server.ReplaceEstimate) {
+	fmt.Fprintf(out, "%s → %s\n", p.FromName, p.ToName)
+	fmt.Fprintf(out, "  duties: %s\n", strings.Join(p.Duties, ", "))
+	if p.Objects > 0 {
+		fmt.Fprintf(out, "  recordings: %d files, %d bytes (up to %d stored); %d bytes free on %s\n", p.Objects, p.Bytes, p.Stored, p.Free, p.ToName)
+	}
+	if p.Backups > 0 {
+		fmt.Fprintf(out, "  backups: %d sealed objects, %d bytes, copied as they are\n", p.Backups, p.BackupBytes)
+	}
+	if c := p.Catalogue; c != nil {
+		if c.Rebuild {
+			fmt.Fprintf(out, "  catalogue: built anew on %s (%s), about %d bytes; %s answers meanwhile\n", p.ToName, strings.Join(c.Datasets, ", "), c.Need, p.FromName)
+		} else {
+			fmt.Fprintln(out, "  catalogue: the duty moves; nothing is served there now")
+		}
+	}
+	if len(p.Take) > 0 {
+		fmt.Fprintf(out, "  processing to %s: %s\n", p.ToName, strings.Join(p.Take, ", "))
+	}
+	if len(p.Back) > 0 {
+		fmt.Fprintf(out, "  processing back to this server (%s does not offer it): %s\n", p.ToName, strings.Join(p.Back, ", "))
+	}
+	if p.Blocked != "" {
+		fmt.Fprintf(out, "  blocked: %s %s\n", p.Blocked, p.Class)
+	}
+}
+
+func replaceLine(v *server.ReplaceView) string {
+	if v == nil {
+		return "no replacement"
+	}
+	s := fmt.Sprintf("%s → %s: %s", v.FromName, v.ToName, v.State)
+	if v.Phase != "" {
+		s += " (" + v.Phase + ")"
+	}
+	if v.Reason != "" {
+		s += " " + v.Reason
+	}
+	s += fmt.Sprintf("; recordings %d/%d, backups %d/%d, failed %d, missing %d", v.Done, v.Total, v.BackupsDone, v.Backups, v.Failed, v.Missing)
+	if v.Left != nil {
+		s += fmt.Sprintf("; %d copies left on %s (admin machine replace cleanup)", v.Left.Objects, v.ToName)
+	}
+	return s
 }

@@ -1,18 +1,19 @@
-// Beheer → Machines → Opnames → Vervangen door… (E68, M05 §3.6/3.7): a
-// storage machine is replaced by another one without the app host ever
+// Beheer → Machines → Vervangen door… (E68, M05 §3.6/3.7): a storage
+// machine hands every duty to another one without the app host ever
 // needing room for what it holds. kelder keeps the originals of a
 // recording, a photo and a video only on itself (Alleen hier), so this
-// server has no copy at all. Before a second machine exists the dialog says
-// who could take over. With nas linked, the preview names what goes, how
-// much, nas's free space and that this server stores nothing meanwhile.
-// While kelder is frozen the row shows the copy waiting; afterwards it
-// goes on. A file that does not match on kelder stops the switch with that
-// count and Opnieuw proberen or Stoppen; nothing changes for the band.
-// Once kelder's file is whole again, Vervangen door resumes: what nas
-// already has is checked, not sent again. After the switch nas holds
-// recordings, every original reads byte for byte from nas, kelder's card
-// says it can go, and Uitfaseren works without bringing anything back.
-// 1440 and 390 px.
+// server has no copy at all, and the sealed database backups. Before a
+// second machine exists the dialog says who could take over. With nas
+// linked, the preview names what goes, how much, nas's free space, the
+// backups going over sealed and that this server stores nothing meanwhile.
+// A file that does not match on kelder stops the switch with that count
+// and Opnieuw proberen or Stoppen; nothing changes for the band. After
+// Stoppen nas's card shows the copies left there with Kopieën opruimen,
+// which deletes them. While kelder is frozen the card shows the copy
+// waiting; afterwards it goes on. After the move nas holds recordings and
+// backups, every original reads byte for byte from nas, a restore drill
+// opens a moved snapshot, kelder has no duty left, the CLI's status says
+// so, and Uitfaseren works without bringing anything back. 1440 and 390 px.
 // usage: node test/e2e/machinereplace.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,7 @@ import { uploadClip } from './video-zuinig.mjs';
 const [base, invite, bin, db] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
 const cli = (...args) => execFileSync(bin, ['admin', 'machine', ...args, '-data', db], { encoding: 'utf8' });
+const backup = (...args) => execFileSync(bin, ['admin', 'backup', ...args, '-data', db], { encoding: 'utf8' });
 const shots = process.env.E2E_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -54,6 +56,7 @@ try {
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
   const box = id => `#admMachines [data-machine="${id}"]`;
   const rec = id => `${box(id)} [data-row="class:recordings"]`;
+  const status = id => `${box(id)} [data-replace]`;
   const fits = async (sel, label) => {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await p.size(w, h);
@@ -115,6 +118,13 @@ try {
   for (const u of paths) before.push(await read(u));
   check(before.every(x => /^\d+:\d+$/.test(x)), 'the originals read from kelder', before);
 
+  // kelder also keeps the database backups.
+  check(await wait(() => JSON.parse(cli('list', '-json')).some(m => m.name === 'kelder' && m.offers?.pools?.some(p => p.ok && p.classes.includes('backups')))), 'kelder offers a backups folder');
+  cli('duty', '-name', 'kelder', '-add', 'class:backups');
+  check(/backup shipped/.test(backup('run', '-wait', '2m')), 'a backup is on kelder');
+  const snaps = () => +sql(`SELECT count(*) FROM db_backups WHERE machine_id='${kid}'`);
+  check(snaps() >= 1, 'kelder lists the backup', snaps());
+
   // ---- no other machine yet: the dialog says who could take over ----
   await p.go('/beheer?tab=machines');
   check(await p.until(`return !!document.querySelector('${rec(kid)} [data-rec-replace]')`, 15000), 'kelder’s Opnames has Vervangen door…',
@@ -144,41 +154,69 @@ try {
   check(await p.until(`return !!document.querySelector('#admReplace[open] input[name=to][value="${nid}"]')`), 'nas is offered');
   await p.click(`#admReplace input[name=to][value="${nid}"]`);
   const preview = await p.until(`const d=document.querySelector('#admReplace[open]');const s=d?.querySelector('[data-replace-sizes]');
-    return s&&d.querySelector('.pri')&&{sizes:s.textContent,space:d.querySelector('[data-replace-space]')?.textContent,here:d.querySelector('[data-replace-here]')?.textContent,then:d.querySelector('[data-replace-then]')?.textContent}`, 15000);
+    return s&&d.querySelector('.pri')&&{sizes:s.textContent,space:d.querySelector('[data-replace-space]')?.textContent,here:d.querySelector('[data-replace-here]')?.textContent,then:d.querySelector('[data-replace-then]')?.textContent,backups:d.querySelector('[data-replace-backups]')?.textContent}`, 15000);
   check(!!preview && /3 bestanden/.test(preview.sizes) && /nas/.test(preview.space) && /vrij/.test(preview.space),
     'the preview counts the files and names nas’s free space', preview);
   check(!!preview && /niets/.test(preview.here), 'the preview says this server stores nothing meanwhile', preview);
-  check(!!preview && /kelder/.test(preview.then) && /Uitfaseren/.test(preview.then), 'and what happens to kelder afterwards', preview);
+  check(!!preview && /kelder/.test(preview.then) && /Uitfaseren/.test(preview.then) && /geen taken/.test(preview.then), 'and that kelder has no duty left afterwards', preview);
+  check(!!preview && /Back-ups/.test(preview.backups || '') && /verzegeld/.test(preview.backups || ''), 'the backups go over sealed', preview);
   await fits('#admReplace', 'replace-preview');
   await p.click('#admReplace .pri');
-  const failed = await p.until(`const b=document.querySelector('${rec(kid)} [data-replace]');return b?.dataset.state==='failed'&&{text:b.textContent,retry:!!b.querySelector('[data-replace-retry]'),stop:!!b.querySelector('[data-replace-stop]')}`, 60000);
+  const failed = await p.until(`const b=document.querySelector('${status(kid)}');return b?.dataset.state==='failed'&&{text:b.textContent,retry:!!b.querySelector('[data-replace-retry]'),stop:!!b.querySelector('[data-replace-stop]')}`, 60000);
   check(!!failed && /1 bestand/.test(failed.text) && failed.retry && failed.stop, 'a mismatch on kelder stops the switch, with Opnieuw proberen and Stoppen', failed || await p.ev(`return document.querySelector('${rec(kid)}')?.textContent`));
   check(sql(`SELECT machine_id FROM placement_machines WHERE subject='class:recordings'`) === kid, 'kelder still holds recordings');
   const mid = [];
   for (const u of paths) mid.push(await read(u));
   check(mid[0] === before[0] && mid[2] === before[2], 'the band notices nothing: the other originals still read from kelder', mid);
-  await fits(`${rec(kid)} [data-replace]`, 'replace-failed');
-  await p.click(`${rec(kid)} [data-replace-stop]`);
+  await fits(`${status(kid)}`, 'replace-failed');
+  await p.click(`${box(kid)} [data-replace-stop]`);
   check(await p.until(`return !!document.querySelector('.dlg[open]')?.textContent.includes('nas')`), 'Stoppen asks first');
   await p.click('.dlg[open] .pri');
-  check(await p.until(`return !document.querySelector('${rec(kid)} [data-replace]')&&!!document.querySelector('${rec(kid)} [data-rec-replace]')`, 10000), 'stopped: kelder keeps everything, Vervangen door is back');
+  check(await p.until(`return !document.querySelector('${status(kid)}')&&!!document.querySelector('${rec(kid)} [data-rec-replace]')&&!!document.querySelector('${box(kid)} [data-machine-replace]')`, 10000), 'stopped: kelder keeps everything, Vervangen door is back');
 
-  // ---- the file is whole again: start over, nas's copies are reused ----
+  // ---- the copies nas already has stay, with Kopieën opruimen ----
+  const left = await p.until(`const b=document.querySelector('${box(nid)} [data-replace-left]');return b&&{text:b.textContent,clean:!!b.querySelector('[data-replace-cleanup]')}`, 10000);
+  check(!!left && /2 kopieën/.test(left.text) && left.clean, 'nas’s card shows the copies left there, with Kopieën opruimen', left || await p.ev(`return document.querySelector('${box(nid)}')?.textContent`));
+  check(objects(nas.pool).length === 2, 'nas holds the two copies', objects(nas.pool).length);
+  await fits(`${box(nid)} [data-replace-left]`, 'replace-left');
+  await p.click(`${box(nid)} [data-replace-cleanup]`);
+  check(await p.until(`return !!document.querySelector('.dlg[open]')?.textContent.includes('kelder')`), 'Kopieën opruimen asks first and says kelder keeps everything');
+  await p.click('.dlg[open] .pri');
+  check(await wait(() => objects(nas.pool).length === 0, 120), 'cleaned up: nas no longer holds the copies', objects(nas.pool).length);
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return !!document.querySelector('${box(nid)}')&&!document.querySelector('${box(nid)} [data-replace-left]')`, 15000), 'nas’s card no longer shows copies');
+  check(sql(`SELECT machine_id FROM placement_machines WHERE subject='class:recordings'`) === kid, 'kelder still holds recordings after the cleanup');
+
+  // ---- the file is whole again: start over ----
   writeFileSync(victim, whole);
   kelder.proc.kill('SIGSTOP');
-  await p.click(`${rec(kid)} [data-rec-replace]`);
+  await p.click(`${box(kid)} [data-machine-replace]`);
   await p.until(`return !!document.querySelector('#admReplace[open] input[name=to][value="${nid}"]')`);
   await p.click(`#admReplace input[name=to][value="${nid}"]`);
   await p.until(`return !!document.querySelector('#admReplace[open] .pri')`, 15000);
   await p.click('#admReplace .pri');
-  check(await p.until(`const b=document.querySelector('${rec(kid)} [data-replace]');return b?.dataset.state==='copying'&&/van 3/.test(b.textContent)&&!!b.querySelector('progress')`, 15000),
+  check(await p.until(`const b=document.querySelector('${status(kid)}');return b?.dataset.state==='copying'&&/van 3/.test(b.textContent)&&!!b.querySelector('progress')`, 15000),
     'during: the row shows the copy with its progress', await p.ev(`return document.querySelector('${rec(kid)}')?.textContent`));
-  await fits(`${rec(kid)} [data-replace]`, 'replace-during');
+  await fits(`${status(kid)}`, 'replace-during');
   kelder.proc.kill('SIGCONT');
   check(await wait(() => sql(`SELECT machine_id FROM placement_machines WHERE subject='class:recordings'`) === nid, 240), 'after the copy nas holds recordings',
     sql(`SELECT group_concat(state||':'||reason,' ') FROM machine_move_objects`));
+  check(await wait(() => sql(`SELECT state FROM machine_moves ORDER BY id DESC LIMIT 1`) === 'done', 240), 'then the backups follow and the move is done',
+    sql(`SELECT group_concat(kind||':'||state||':'||reason,' ') FROM machine_move_objects WHERE move_id=(SELECT max(id) FROM machine_moves)`));
+  check(sql(`SELECT machine_id FROM placement_machines WHERE subject='class:backups'`) === nid && snaps() === 0 && +sql(`SELECT count(*) FROM db_backups WHERE machine_id='${nid}'`) >= 1,
+    'nas holds the backups and lists every snapshot', sql(`SELECT group_concat(machine_id) FROM db_backups`));
+  check(sql(`SELECT count(*) FROM placement_machines WHERE machine_id='${kid}'`) === '0', 'kelder has no duty left');
+  const sealed = readdirSync(join(nas.pool, 'backups')).filter(f => f.endsWith('.object'));
+  check(sealed.length >= 1 && sealed.every(f => !readFileSync(join(nas.pool, 'backups', f)).includes('SQLite format 3')), 'the snapshots are on nas, still sealed', sealed);
+  const drillDir = mkdtempSync(join(tmpdir(), 'replace-drill-'));
+  rmSync(drillDir, { recursive: true, force: true });
+  let drill = '';
+  try { drill = execFileSync(bin, ['admin', 'backup', 'restore', '-data', db, '-to', drillDir, '-wait', '2m'], { encoding: 'utf8' }) } catch (e) { drill = String(e.stdout || e.message) }
+  rmSync(drillDir, { recursive: true, force: true });
+  check(/integrity_check ok/.test(drill), 'a restore drill opens a moved snapshot from nas', drill);
+  check(/kelder → nas: done/.test(cli('replace', 'status')), 'the CLI says the replacement is done', cli('replace', 'status'));
   check(objects(nas.pool).length >= 3, 'nas’s store has the objects');
-  check(sql(`SELECT count(*) FROM machine_move_objects WHERE move_id=(SELECT max(id) FROM machine_moves) AND state='done'`) === '3', 'every file copied and checked');
+  check(sql(`SELECT count(*) FROM machine_move_objects WHERE move_id=(SELECT max(id) FROM machine_moves) AND state='done' AND kind<>'backup'`) === '3', 'every file copied and checked');
   const after = [];
   for (const u of paths) after.push(await read(u));
   check(JSON.stringify(after) === JSON.stringify(before), 'every original reads the same, now from nas', { before, after });
@@ -187,11 +225,11 @@ try {
 
   // ---- done: kelder can go without bringing anything back ----
   await p.go('/beheer?tab=machines');
-  const done = await p.until(`const b=document.querySelector('${rec(kid)} [data-replace]');return b?.dataset.state==='done'&&{text:b.textContent,retire:!!b.querySelector('[data-replace-retire]')}`, 15000);
+  const done = await p.until(`const b=document.querySelector('${status(kid)}');return b?.dataset.state==='done'&&{text:b.textContent,retire:!!b.querySelector('[data-replace-retire]')}`, 15000);
   check(!!done && /nas/.test(done.text) && done.retire, 'kelder’s card: replaced by nas, Uitfaseren offered', done || await p.ev(`return document.querySelector('${rec(kid)}')?.textContent`));
   check(await p.until(`return document.querySelector('${rec(nid)}')?.dataset.mode==='only'`, 10000), 'nas’s Opnames: Alleen hier, as kelder had it');
-  await fits(`${rec(kid)} [data-replace]`, 'replace-done');
-  await p.click(`${rec(kid)} [data-replace-retire]`);
+  await fits(`${status(kid)}`, 'replace-done');
+  await p.click(`${box(kid)} [data-replace-retire]`);
   check(await p.until(`return document.querySelector('#admMachinePlan[open]')?.textContent.includes('Er staat niets meer op')`, 10000), 'Uitfaseren finds nothing left to bring back',
     await p.ev(`return document.querySelector('#admMachinePlan')?.textContent`));
   await p.click('#admMachinePlan .pri');
