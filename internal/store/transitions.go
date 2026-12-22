@@ -583,6 +583,8 @@ type LearnList struct {
 	Done        *int        `json:"done,omitempty"` // the count; for the band only when shared
 	Items       []LearnItem `json:"items,omitempty"`
 	CreatedAt   int64       `json:"created_at"`
+	Setlist     int64       `json:"setlist,omitempty"` // the event's set (E91), for links in its keys
+	Changed     bool        `json:"changed,omitempty"` // the set changed since: Bijwerken (E91)
 }
 
 // LearnItem is one song to learn, with what helps. Item is its row in the
@@ -595,7 +597,14 @@ type LearnItem struct {
 	Done      bool   `json:"done"`
 	Part      int64  `json:"part,omitempty"`       // the kept layer (member id) to learn from
 	PartLabel string `json:"part_label,omitempty"` // "Partij van Sanne (drums)"
-	Reference int64  `json:"reference,omitempty"`  // the song's reference take (song_refs)
+	Reference int64  `json:"reference,omitempty"`  // the reference take (song_refs): the slot's version's, else the song's
+	// The slot in the set (E91, learngig.go), derived at every read.
+	InSet       bool   `json:"in_set"`                 // on the event's set or a coming gig's
+	SetNo       int    `json:"set_no,omitempty"`       // which set, only when the night has more than one
+	SlotKey     string `json:"slot_key,omitempty"`     // the key the set plays it in
+	Capo        int    `json:"capo,omitempty"`         // the slot's capo
+	Version     int64  `json:"version,omitempty"`      // the version the set plays
+	VersionName string `json:"version_name,omitempty"` // its name
 }
 
 // ErrNoSet: there is no setlist to learn from.
@@ -667,7 +676,10 @@ func (s *Store) LearnSongs(ctx context.Context, ws int64, today string) (songs [
 // remake keeps the list (and whether its progress is shared) and every song
 // that stays on it, with its tick; songs no longer on the set go, unless
 // they were ticked off, which stay as history under Klaar.
-func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecessor int64) (LearnList, error) {
+//
+// event (E91): make it from that one event's set only, in set order over
+// every set; 0 reads the coming gigs as above.
+func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecessor, event int64) (LearnList, error) {
 	ws := by.Workspace.ID
 	var tier string
 	err := s.DB.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, member, ws).Scan(&tier)
@@ -686,7 +698,12 @@ func (s *Store) MakeLearnList(ctx context.Context, by Member, member, predecesso
 			return LearnList{}, ErrNotFound
 		}
 	}
-	songs, event, err := s.LearnSongs(ctx, ws, time.Now().Format("2006-01-02"))
+	var songs []int64
+	if event != 0 {
+		songs, err = s.LearnSongsOfEvent(ctx, ws, event)
+	} else {
+		songs, event, err = s.LearnSongs(ctx, ws, time.Now().Format("2006-01-02"))
+	}
 	if err != nil {
 		return LearnList{}, err
 	}
@@ -865,6 +882,7 @@ func (s *Store) LearnListOf(ctx context.Context, ws, member int64) (LearnList, e
 		s.DB.QueryRowContext(ctx, `SELECT member_id, label FROM band_parts WHERE song_id = ? AND (?2 = 0 OR member_id = ?2) ORDER BY kept_at DESC LIMIT 1`,
 			it.Song, l.Predecessor).Scan(&it.Part, &it.PartLabel)
 	}
+	s.addSlots(ctx, ws, &l, time.Now().Format(time.DateOnly))
 	return l, nil
 }
 
@@ -943,7 +961,15 @@ func (s *Store) LearnLists(ctx context.Context, m Member) ([]LearnList, error) {
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	today := time.Now().Format(time.DateOnly)
+	for i := range out {
+		out[i].Changed = s.learnChanged(ctx, m.Workspace.ID, out[i], today)
+	}
+	return out, nil
 }
 
 // LearnSongOwners: per song, whose Leerlijst it is on (display names, in
