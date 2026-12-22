@@ -27,8 +27,7 @@
 //
 // The fixture is the demo band (demo-band.mjs) plus personas, all fictional:
 // Sanne (founder lid, leads), Jules (lid), Kees (a lid who just joined),
-// Vera (invaller until a date, with a leerlijst), Ruben (a lid who went
-// quiet seven weeks ago), Joris (aanhang), Femke
+// Vera (invaller until a date, with a leerlijst), Joris (aanhang), Femke
 // (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
 // invaller in the demo band), Noor (lid and server admin), Finn (lid and
 // plein moderator), Marit (bemiddelaar, in Bemiddelband), Bo (asked to join
@@ -587,7 +586,7 @@ async function fixture() {
   console.log(`${shard}: demo ready`);
   const ws = 1;
   // People who join the demo band through a direct link (lid), then get their tier.
-  for (const n of ['Vera', 'Joris', 'Kees', 'Femke', 'Ruben']) {
+  for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) {
     await person(n, direct(ws));
     await park(n);
   }
@@ -912,15 +911,6 @@ async function fixture() {
   sql(`UPDATE members SET planner_seen_at=coalesce(planner_seen_at, created_at*1000), created_at=created_at-30*86400 WHERE id IN (${est})`);
   // Their accounts are as old (Voor jou's chores are quiet after two weeks, UX §4af).
   sql(`UPDATE accounts SET created_at=created_at-30*86400 WHERE id IN (SELECT account_id FROM members WHERE id IN (${est}))`);
-  // Ruben, a lid who went quiet (DESIGN §10.2f): nothing answered or opened in seven weeks. Sanne has the one
-  // Stil geworden notice the minute sweep gives (store/drift.go); the spell counts as told, so no other lid gets one.
-  {
-    const ruben = memberId('Ruben', ws), quiet = 'unixepoch()-49*86400';
-    sql(`UPDATE members SET created_at=unixepoch()-90*86400, opened_at=${quiet} WHERE id=${ruben}; UPDATE messages SET created_at=(${quiet})*1000 WHERE author_id=${ruben};
-      INSERT INTO notices(member_id, kind, day, what, created_at) SELECT s.id, 'stil', date(r.opened_at, 'unixepoch', 'localtime'), r.id || ':' || r.opened_at, unixepoch()*1000
-        FROM members s, members r WHERE s.id=${memberId('Sanne', ws)} AND r.id=${ruben};
-      UPDATE members SET drift_noticed_at=unixepoch() WHERE id=${ruben}`);
-  }
   // Mila follows a fresh invite link on a phone: the invite lands on Vandaag, which welcomes her (U79).
   const L = await person('Mila');
   await L.size(390, 844);
@@ -932,7 +922,7 @@ async function fixture() {
   await park('Mila');
   const mila = memberId('Mila', ws);
   const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
-  // Bo asked to join as lid through Jules's link for several people (persona M2; a personal link would
+  // Bo asked to join as lid through Jules's link for several people (persona 2.5; a personal link would
   // admit him at once, DESIGN §6.1). Such a link needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).

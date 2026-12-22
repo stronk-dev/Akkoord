@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"sort"
 	"strconv"
@@ -111,7 +112,10 @@ const followTemplate = `{{define "follow"}}<section class="volg" id="volgen" ari
 <div class="volgrow"><input id="volgAddr" name="address" type="email" required maxlength="254" autocomplete="email" inputmode="email"><button class="volgbtn" type="submit">{{.L.button}}</button></div>
 <div class="volghp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div></form>{{end}}</section>{{end}}`
 
-// followTemplate is parsed into the band page's and a release page's templates (publicposter.go, publicrelease.go).
+var (
+	_ = template.Must(publicTmpl.Parse(followTemplate))
+	_ = template.Must(pubReleaseTmpl.Parse(followTemplate))
+)
 
 // postFollow: the form. Every valid address gets the same answer: a new
 // follower, one who already follows and one asked too often look alike.
@@ -122,7 +126,7 @@ func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.bandFollows(ctx, p) {
-		notFoundPage(w, r)
+		notFoundPage(w)
 		return
 	}
 	back := "/p/" + p.Public.Slug

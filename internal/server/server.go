@@ -68,11 +68,8 @@ type server struct {
 	hub        liveFanout
 	streams    *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
-	recDir string
-	remote recstore.Storage
-	// backupS3: the S3 bucket under its backups prefix, when the server
-	// has S3 settings (a backup target only once an admin chooses it).
-	backupS3 *recstore.S3
+	recDir   string
+	remote   recstore.Storage
 	vault    *vaultService
 	target   string
 	recMax   int64
@@ -111,11 +108,9 @@ type server struct {
 	imgSem       chan struct{} // one photo decoded at a time
 	// sign-in (credentials.go): the passkey relying party (nil: passkeys off),
 	// the public limiter and the password backoff
-	rp     *webauthn.RP
-	limits *attempts
-	// listenMemo: signed-out listens per address and release this hour, memory only (numbers.go)
-	listenMemo listenMemo
-	pwFails    backoff
+	rp      *webauthn.RP
+	limits  *attempts
+	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard    requestGuard
 	fanGuard    requestGuard // Aanhang worden (fanrequests.go)
@@ -344,8 +339,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("POST /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
-	mux.Handle("GET /api/me/rekening", s.auth(s.getMyIBAN))
-	mux.Handle("PUT /api/me/rekening", s.auth(s.putMyIBAN))
 	mux.Handle("GET /api/me/settings", s.auth(s.getSettings))
 	mux.Handle("PUT /api/me/settings", s.auth(s.putSettings))
 	mux.Handle("GET /api/band", s.auth(s.getBand))

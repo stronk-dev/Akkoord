@@ -87,14 +87,11 @@ func (s *server) getPot(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "year must be YYYY")
 		return
 	}
-	m := member(r)
-	p, err := s.st.PotView(r.Context(), m, year)
+	p, err := s.st.PotView(r.Context(), member(r), year)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	// The account number of whoever the viewer owes (E53): only here.
-	s.st.PotPayTo(r.Context(), m, &p.Money)
 	writeJSON(w, http.StatusOK, p)
 }
 

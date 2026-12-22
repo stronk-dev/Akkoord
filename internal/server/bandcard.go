@@ -47,7 +47,7 @@ func (s *server) publicCard(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, err := s.st.Band(ctx, ws)
 	if err != nil {
-		notFoundPage(w, r)
+		notFoundPage(w)
 		return
 	}
 	key := bandCardKey(p.Public.Logo, b.Photo, b.Logo)
@@ -139,7 +139,7 @@ var agendaCard = sync.OnceValue(func() []byte { return agendaCardJPEG() })
 
 func (s *server) agendaPreview(w http.ResponseWriter, r *http.Request) {
 	if !s.publicAgendaOn(r) {
-		agendaNotFound(w, r)
+		agendaNotFound(w)
 		return
 	}
 	serveCard(w, agendaCard())

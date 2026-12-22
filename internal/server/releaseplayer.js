@@ -1,7 +1,5 @@
 // A small, isolated enhancement to native audio controls. No app bundle,
-// client storage, or automatic requests (the listen report is
-// releaselisten.js). Its words come from the page (data-on, data-fail,
-// data-play, data-pause), in the visitor's language.
+// client storage, or automatic requests.
 (() => {
   const follow = document.querySelector('button#follow');
   if (follow) follow.onclick = async () => {
@@ -17,9 +15,9 @@
       });
       if (!result.ok) throw Error();
       follow.setAttribute('aria-pressed', String(on));
-      follow.textContent = on ? follow.dataset.on : follow.dataset.label;
+      follow.textContent = on ? 'Volgend' : follow.dataset.label;
     } catch {
-      message.textContent = follow.dataset.fail;
+      message.textContent = 'Volgen lukt nu niet. Probeer het later opnieuw.';
     } finally { follow.disabled = false; }
   };
   const audio = document.getElementById('player');
@@ -37,7 +35,7 @@
     box.style.setProperty('--pos', seek.value / 10 + '%');
     time.textContent = clock(audio.currentTime) + (duration ? ' / ' + clock(duration) : '');
     play.textContent = audio.paused ? '▶' : 'Ⅱ';
-    play.setAttribute('aria-label', audio.paused ? play.dataset.play : play.dataset.pause);
+    play.setAttribute('aria-label', audio.paused ? 'Afspelen' : 'Pauzeren');
   }
   play.onclick = () => {
     if (!audio.paused) { audio.pause(); return; }

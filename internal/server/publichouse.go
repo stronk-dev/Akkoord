@@ -22,21 +22,20 @@ type publicDoor struct {
 	House, Intro   string
 	Agenda, Listen bool   // /uitagenda and /luisteren are on
 	Here           string // "agenda" | "listen" | "": the page itself is not linked
-	AgendaLabel    string // the link words in the page's language
+	AgendaLabel    string // the link words (Dutch unless the page speaks the visitor's language)
 	ListenLabel    string
-	Langs          []langLink // the language switch (publiclang.go)
 }
 
-func (s *server) publicDoor(r *http.Request, here string, t pubText) publicDoor {
+func (s *server) publicDoor(r *http.Request, here string) publicDoor {
 	ctx := r.Context()
 	h := s.st.PublicHouse(ctx)
-	return publicDoor{House: h.Name, Intro: h.Intro, Here: here, AgendaLabel: t.T("pub.agenda"), ListenLabel: t.T("pub.listen"), Langs: t.Links(r),
+	return publicDoor{House: h.Name, Intro: h.Intro, Here: here, AgendaLabel: "Uitagenda", ListenLabel: "Luisteren",
 		Agenda: s.publicAgendaOn(r), Listen: !s.publicOff && s.st.PublicDiscoverOn(ctx)}
 }
 
 // publicAbout: the same for the app's public views (GET /api/about).
 func (s *server) publicAbout(r *http.Request) map[string]any {
-	d := s.publicDoor(r, "", textFor("nl"))
+	d := s.publicDoor(r, "")
 	return map[string]any{"name": d.House, "intro": d.Intro, "agenda": d.Agenda, "listen": d.Listen}
 }
 
@@ -44,7 +43,7 @@ func (s *server) publicAbout(r *http.Request) map[string]any {
 // inside its footer. Plain links, so each page's own footer style applies.
 const doorTmpl = `{{define "door"}}{{if .House}}<span class="house" id="doorHouse">{{.House}}</span>{{end}}` +
 	`{{if and .Agenda (ne .Here "agenda")}}<a href="/uitagenda" id="doorAgenda">{{.AgendaLabel}}</a>{{end}}` +
-	`{{if and .Listen (ne .Here "listen")}}<a href="/luisteren" id="doorListen">{{.ListenLabel}}</a>{{end}}{{template "langs" .Langs}}{{end}}`
+	`{{if and .Listen (ne .Here "listen")}}<a href="/luisteren" id="doorListen">{{.ListenLabel}}</a>{{end}}{{end}}`
 
 // musicianPagePath: the account's public musician page ("" when it has none).
 func (s *server) musicianPagePath(ctx context.Context, acct int64) string {

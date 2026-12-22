@@ -106,9 +106,6 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("account", `SELECT id, created_at, coalesce(username, '') AS username, password_at, recovery_hash IS NOT NULL AS recovery_phrase_set,
 		admin_at IS NOT NULL AS server_admin, age16_at AS declared_16_or_older_at FROM accounts WHERE id = ?`, acct)
 	q("settings", `SELECT body_json, updated_at FROM account_settings WHERE account_id = ?`, acct)
-	// The own account number (iban.go, E53): only the person's own; never
-	// in a band export or another person's.
-	q("bank_account", `SELECT iban, iban_name AS name, iban_at AS updated_at FROM accounts WHERE id = ? AND coalesce(iban, '') != ''`, acct)
 	q("passkeys", `SELECT name, synced, created_at, last_used_at FROM passkeys WHERE account_id = ? ORDER BY id`, acct)
 	q("devices", `SELECT device, created_at, last_seen_at FROM sessions WHERE account_id = ? ORDER BY created_at`, acct)
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
@@ -159,8 +156,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
-		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at, m.opened_at AS last_opened,
-		coalesce((SELECT group_concat(day, ', ') FROM (SELECT day FROM quiet_told q WHERE q.member_id = m.id ORDER BY day)), '') AS quiet_notices,
+		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at,
 		m.minor AS marked_under_16
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
 	// What I made is found by my account, not by my band members: it
@@ -210,9 +206,6 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("release_saves", `SELECT release_id,saved_at,offline FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
 	q("public_photos", `SELECT w.name AS band, p.media_id, p.night, p.basis, p.state, p.at, p.off_at FROM media_public p JOIN members m ON m.id IN (p.by_member, p.off_by_member) AND m.account_id=?
 		JOIN workspaces w ON w.id=p.workspace_id ORDER BY p.at`, acct)
-	// The releases this account was counted as a listener of (E83): kept
-	// only so it counts once; the band never sees it.
-	q("release_listened", `SELECT release_id FROM release_listeners WHERE account_id=? ORDER BY release_id`, acct)
 	q("card_follows", `SELECT c.name,f.created_at FROM card_follows f JOIN musician_cards c ON c.account_id=f.card_account_id AND c.shown WHERE f.account_id=?`, acct)
 	q("musician_page", `SELECT public_on, public_slug, public_photo, indexable FROM musician_cards WHERE account_id=?`, acct)
 	q("card_releases", `SELECT id,card_recording_id,media_id,title,note,day,kind,audience,download,own_work,replies,state,created_at,updated_at FROM releases WHERE account_id=? ORDER BY id`, acct)
@@ -223,8 +216,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE c.account_id = ? AND c.kind='audio' AND c.state = 'ready' ORDER BY c.id`, acct)
 	q("frameworks", `SELECT f.id,f.kind,f.state,f.media_id,f.event_id,f.bytes,f.created_at FROM fw_objects f LEFT JOIN media m ON m.id=f.media_id
  WHERE (f.owner_account=?1 OR m.owner_account=?1) AND f.state<>'gone' ORDER BY f.id`, acct)
-	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at,
-		coalesce(m.conversation_id, 0) AS conversation, coalesce(m.message_id, 0) AS message
+	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
 		FROM media m LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
 	// mutual ones. Never a tick someone else made that did not become mutual.
@@ -413,7 +405,7 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("frameworks", `SELECT f.id,f.kind,f.state,f.media_id,f.event_id,f.bytes,f.created_at FROM fw_objects f LEFT JOIN media m ON m.id=f.media_id
  WHERE f.workspace_id=? AND (f.media_id IS NULL OR m.shared_at IS NOT NULL) AND f.state<>'gone' ORDER BY f.id`)
 	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
-		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' AND x.conversation_id IS NULL ORDER BY x.id`)
+		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
 	// Photos of the night on the band page: per photo whether, since when and on
 	// what basis; never a link code, an address or a visitor's contact.
 	q("media_public", `SELECT p.media_id, p.night, p.basis, p.state, coalesce(b.display_name,'') AS put_by, p.at, coalesce(o.display_name,'') AS taken_down_by, p.off_at
@@ -646,13 +638,10 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
-			// The days a quiet spell of mine was told (drift.go): mine only.
-			`DELETE FROM quiet_told WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
 			// The personal agenda feed (agendafeed.go): its link stops.
 			`DELETE FROM account_feeds WHERE account_id = ?`,
 			`DELETE FROM release_saves WHERE account_id=?`,
-			`DELETE FROM release_listeners WHERE account_id=?`,
 			`DELETE FROM musician_cards WHERE account_id = ?`,
 			`DELETE FROM card_follows WHERE account_id = ?`,
 			`DELETE FROM events WHERE owner_account = ?`,
@@ -722,7 +711,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash = NULL, link_hash = NULL, link_until = NULL, username = NULL, username_key = NULL,
-			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, iban = NULL, iban_name = '', iban_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
+			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
 		}
 		if o.Kin != nil && o.Inactive {

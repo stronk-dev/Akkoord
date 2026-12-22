@@ -34,7 +34,6 @@ import { enteringView, initNowPlaying, leaveSheet } from './nowplaying.ts';
 import { initSamen } from './bandsession.ts';
 import { initBottom } from './bottom.ts';
 import { initListen } from './listen.ts';
-import { initListenCount } from './listencount.ts';
 import { initMedia } from './media.ts';
 import { initVideos } from './videos.ts';
 import { clean, dec2 } from '../music/share.ts';
@@ -455,7 +454,6 @@ function start() {
   initTips();
   // The listening volume: before the views, so its slider keys come before their key handlers.
   initListen();
-  initListenCount();
   initOffline();
   initTravel();
   initLive();

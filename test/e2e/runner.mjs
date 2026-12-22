@@ -129,8 +129,6 @@ const JOBS = {
   luisterenoffline: { est: 27, setup: c => [c.newBand('Nachtbus'), c.direct(1)] },
   luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders'), c.bin, c.db] },
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
-  // Own work or cover after the upgrade: a band's releases written at schema 0194 (workupgrade.sql), upgraded by this binary.
-  workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
   publicrelease:  { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht'), c.db + '.mail'] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
@@ -178,7 +176,7 @@ const JOBS = {
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
-  // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS R8, R10, M2).
+  // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
@@ -225,8 +223,7 @@ const JOBS = {
   // engine (fakedocker.mjs) with the Compose update helper (E47).
   updates:        { est: 200, timeout: 900, env: c => ({ SERVER_PID: String(c.serverPid) }), server: ['-fake-version-check', 'v2099.01.01,v2031.01.01'], setup: c => [c.newBand('De Schakel'), c.bin, c.db, c.addr] },
   // A real `akkoord machine -store` holds database backups (M04).
-  // The fake S3 bucket (<db>.s3) is a third backup target (E86).
-  backups:        { est: 27, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-s3-dir', c.db + '.s3'], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
+  backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
@@ -314,12 +311,6 @@ async function runOne(name, lane, slot, tag = '') {
     bin: BIN, db, base, addr, serverPid: 0,
     newBand: name => cli('-new-workspace', name),
     direct: w => cli('-direct', '-workspace-id', String(w)),
-    // Data written before a migration: test/e2e/<name>.sql on a database at
-    // schema version upto; the first CLI call or start then upgrades it.
-    legacy: (upto, name) => {
-      execFileSync('go', ['run', './test/e2e/olddb', '-data', db, '-upto', String(upto)], { input: readFileSync(`test/e2e/${name}.sql`), stdio: 'pipe' });
-      return db;
-    },
   };
   const res = { name: id, lane, ok: 0, fail: 0, status: 'fail', secs: 0, note: '' };
   let server, script;

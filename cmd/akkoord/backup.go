@@ -22,9 +22,8 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-const backupHelp = `akkoord admin backup COMMAND [flags]   backups to any mix of targets: a folder on this server, the server's
-                                     S3 bucket (Beheer) and every machine with the duty class:backups; each
-                                     holds the database, the key files and every recordings and media file
+const backupHelp = `akkoord admin backup COMMAND [flags]   backups to a folder on this server, or on the machine with the duty class:backups
+                                     (both hold the database, the key files and every recordings and media file)
 
   folder -data PATH [-path DIR | -off]
                                 show, pick or stop the backup folder on this server (a second disk, USB
@@ -38,8 +37,7 @@ const backupHelp = `akkoord admin backup COMMAND [flags]   backups to any mix of
                                 each file is checked against its SHA-256 and the database with
                                 integrity_check. -key is backup.key or the recovery file saved from Beheer;
                                 -code is the recovery code printed on the recovery sheet. DIR may also be
-                                a copy of a backup machine's <store>/backups/ folder, or of the S3
-                                bucket's akkoord/backups/ prefix as an S3 tool downloads it
+                                a copy of a backup machine's <store>/backups/ folder
   restore -dir DIR (-key PATH | -code CODE) -in-place -data PATH [-recordings DIR] [-media DIR] [-snapshot KEY]
                                 restore into this server's own place, with the server stopped: the
                                 database at -data, the key files next to it, recordings and media in
@@ -58,17 +56,17 @@ const backupHelp = `akkoord admin backup COMMAND [flags]   backups to any mix of
                                 stops it
 
   before-update -data PATH [-wait 10m]
-                                take a backup now to every target (the running server makes it); the
-                                Compose update helper runs this before it switches
-  list -data PATH               the snapshots on every target, newest first per target
-  run -data PATH [-wait 10m]    take a backup to every target now (the running server makes them)
+                                take a backup now, to the folder or else the machine (the running server
+                                makes it); the Compose update helper runs this before it switches
+  list -data PATH               the snapshots on that machine, newest first
+  run -data PATH [-wait 10m]    take a backup now (the running server ships it)
   restore -data PATH -to DIR [-snapshot KEY] [-key PATH] [-wait 10m]
                                 restore drill: the running server fetches the snapshot (default: the
-                                newest on any target) from its target; this command opens it with backup.key into
+                                newest) from the machine; this command opens it with backup.key into
                                 DIR (empty or new), checks every file, PRAGMA integrity_check and the
                                 schema version, and prints the result. The live database is not touched.
-                                The recordings and media files stay on the target: restore them too
-                                with restore -dir on a copy of it
+                                The recordings and media files stay on the machine: restore them too
+                                with restore -dir on a copy of its backups/ folder
   restore -from FILE -key PATH -to DIR
                                 the same without a running server: FILE is a sealed backup, also a
                                 <key>.object file copied from the machine's backups/ folder
@@ -149,47 +147,25 @@ func adminBackup(args []string) error {
 	}
 	defer conn.Close()
 	st := &store.Store{DB: conn}
-	// Every chosen target: the folder, the S3 bucket and each machine with
-	// the duty Backups (DESIGN §9, Backups as a policy).
-	type target struct{ dest, name string }
-	var targets []target
-	if f := st.BackupFolder(ctx); f.Path != "" {
-		targets = append(targets, target{"folder", f.Path})
-	}
-	if b := st.BackupS3(ctx); b.Dest != "" {
-		targets = append(targets, target{b.Dest, "s3:" + b.Where})
-	}
-	holders, err := st.ClassHolders(ctx, "backups")
+	holder, err := st.ClassHolder(ctx, "backups")
 	if err != nil {
 		return err
 	}
-	names := map[string]string{}
-	if ms, err := st.Machines(ctx); err == nil {
-		for _, m := range ms {
-			names[m.ID] = m.Name
-		}
-	}
-	for _, id := range holders {
-		targets = append(targets, target{id, names[id]})
-	}
-	const noTarget = "no backup target: pick a folder (admin backup folder), S3 or a machine with the duty class:backups in Beheer"
 	switch cmd {
 	case "folder":
 		return backupFolderCmd(ctx, st, *dataPath, *folderPath, *folderOff)
 	case "list":
-		if len(targets) == 0 {
-			return errors.New(noTarget)
+		if holder == "" {
+			return errors.New("no machine has the duty class:backups (Beheer → Machines)")
+		}
+		rows, err := st.DBBackups(ctx, holder)
+		if err != nil {
+			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "SNAPSHOT\tTARGET\tTAKEN\tSIZE\tDATABASE\tSCHEMA")
-		for _, t := range targets {
-			rows, err := st.DBBackups(ctx, t.dest)
-			if err != nil {
-				return err
-			}
-			for _, r := range rows {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\n", r.Key, t.name, time.Unix(r.At, 0).Format("2006-01-02 15:04:05"), mib(r.Bytes), mib(r.DBBytes), r.Schema)
-			}
+		fmt.Fprintln(tw, "SNAPSHOT\tTAKEN\tSIZE\tDATABASE\tSCHEMA")
+		for _, r := range rows {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\n", r.Key, time.Unix(r.At, 0).Format("2006-01-02 15:04:05"), mib(r.Bytes), mib(r.DBBytes), r.Schema)
 		}
 		return tw.Flush()
 	case "before-update":
@@ -200,21 +176,21 @@ func adminBackup(args []string) error {
 		fmt.Println("backup made:", r.Detail)
 		return nil
 	case "run":
-		if len(targets) == 0 {
-			return errors.New(noTarget)
+		if holder == "" {
+			return errors.New("no machine has the duty class:backups (Beheer → Machines)")
 		}
 		r, err := request(ctx, st, "run", "", *wait)
 		if err != nil {
 			return err
 		}
-		fmt.Println("backups made:", r.Detail)
+		fmt.Println("backup shipped:", r.Detail)
 		return nil
 	case "restore":
 		if *to == "" {
 			return errors.New("restore needs -to DIR")
 		}
-		if len(targets) == 0 {
-			return errors.New(noTarget + "; or use -from with a copied file, or -dir with a copied folder")
+		if holder == "" {
+			return errors.New("no machine has the duty class:backups; use -from with a copied file")
 		}
 		if *keyPath == "" {
 			*keyPath = filepath.Join(filepath.Dir(*dataPath), dbbackup.KeyFile)
