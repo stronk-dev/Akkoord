@@ -186,6 +186,13 @@ try {
     if (link) {
       await plain(L, link);
       check(await L.until(`return document.body.dataset.ready==='1'&&/Oefenhok Noord/.test(document.body.innerText)&&!document.getElementById('loginCard')?.open`, 10000), 'signed in, the link opens the moved rehearsal', await L.ev(`return location.pathname+location.search`));
+      // The bell says the new day too, the way the mail does ("… is verplaatst naar za 14 feb").
+      await L.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden`, 8000);
+      await L.ev(`document.getElementById('noticeBtn').click()`);
+      const bellDay = await L.ev(`return new Date(${JSON.stringify(MOVED + 'T12:00')}).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})`);
+      const bellOk = await L.until(`return [...document.querySelectorAll('.ntl li')].some(li=>li.innerText.includes('verplaatst naar '+${JSON.stringify(bellDay)}))`, 8000);
+      check(bellOk, 'the bell says the moved rehearsal\'s new day (O10)', [bellDay, await L.ev(`return [...document.querySelectorAll('.ntl li')].map(li=>li.innerText).filter(t=>/verplaatst/.test(t))`)]);
+      await L.ev(`document.getElementById('inspX')?.click()`);
       const O = await newPage(BASE);
       await O.size(390, 844);
       await plain(O, link);
