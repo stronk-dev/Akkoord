@@ -18,7 +18,8 @@
 //   6. a public stream opened in an in-app browser plays or says what to do.
 // A known gap prints GAP with the item that closes it (buiten-lib.mjs gap());
 // later builds that name something outside the app add their case here
-// (E26: a night's own page; E61: the place's name on the public agenda's card).
+// (E26: a night's own page; E61: the place's name on the public agenda's card;
+// E58: the walk-in's invite for the next time, sent from the night list).
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -798,6 +799,40 @@ try {
       check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE]).length, `the lesson link: the ${app} crawler gets no lyrics or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE]));
     }
     G(/Oefenen voor/.test(lText), 'the lesson link has the practice list for the next lesson, with the take to play along', 'H21');
+  }
+
+  {
+    // host-binnenloper (E58): on the night the host invites a walk-in for the next time from the
+    // night list; the invite goes out through the share sheet to WhatsApp. The message carries
+    // the link; the preview Meta's crawler builds from it never names the walk-in or the host,
+    // and the link opened in the chat's own browser fills in her name, signed out.
+    const jamDay = sql("SELECT date('now','localtime')");
+    const jam = (await call(A, 'POST', '/api/planner/events', { day: jamDay, part: 'avond', start: '21:00', kind: 'optreden', place: 'Kelderzaal' })).j;
+    const jamSet = await call(A, 'PUT', `/api/scene/events/${jam?.id}`, { visibility: 'hub', kind: 'jam', instruments: { gitaar: 0, drums: 0 }, monthly_count: 2, rev: jam?.rev, scene_rev: 0 });
+    check(jamSet.status === 200, 'a monthly open jam tonight', jamSet);
+    await A.go(`/scene/${jam?.id}`);
+    await A.click('#scNight summary');
+    await A.until(`return !!document.querySelector('#scWalkForm')`);
+    await A.ev(`const f=document.getElementById('scWalkForm');f.elements.wname.value='Noortje';f.querySelector('select[name=winst]').value='drums';f.requestSubmit()`);
+    check(await A.until(`return !!document.querySelector('#scWalkIns [data-walk=invite]')`), 'the walk-in is on the night list with Nodig uit voor de volgende keer');
+    await A.ev(`window.__shared.length=0`);
+    await A.click('#scWalkIns [data-walk=invite]');
+    const walkShare = await A.until(`return window.__shared[0]`);
+    const walkLine = walkShare ? shareLine(walkShare) : '';
+    const walkPath = walkShare?.share?.url ? new URL(walkShare.share.url).pathname : '';
+    check(/^\/i\//.test(walkPath) && /Noortje/.test(walkLine) && !leaks(walkLine, [...LYRIC, 'Geheimpje', 'Zijdeur', 'Lars']).length, 'the WhatsApp message: hi to the walk-in, the host and her own link, nothing private', walkLine);
+    if (walkPath) {
+      for (const [app, ua] of Object.entries(CRAWLERS)) {
+        const r = await fetchAs(BASE, walkPath, ua);
+        check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Noortje']).length, `the walk-in's invite link: the ${app} crawler learns neither her name nor the host's`, leaks(previewText(r.text), [...PRIVATE, 'Noortje']));
+      }
+      await previews('the walk-in invite link', walkPath, 'O10');
+      const N = await newPage(BASE);
+      await N.send('Emulation.setUserAgentOverride', { userAgent: IN_APP['android-webview'], acceptLanguage: 'nl' });
+      await N.size(390, 844);
+      await plain(N, BASE + walkPath);
+      check(await N.until(`return document.getElementById('mjName')?.value==='Noortje' && document.getElementById('mjInst')?.value==='drums'`, 10000), 'opened in the chat\'s own browser, the link fills in her name and instrument, signed out', await N.ev(`return document.body.innerText.slice(0,200)`));
+    }
   }
 
   const gaps = openGaps();
