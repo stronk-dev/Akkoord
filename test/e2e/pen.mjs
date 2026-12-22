@@ -761,6 +761,9 @@ try {
     await lang('en');
     const twoEn = await looseText();
     check(twoEn === en['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2) && !/krabbel|wissen/.test(twoEn), 'Lagen: in English the button is English', twoEn);
+    // The highlighter's tip on the pen bar is English too.
+    const hl = await p.ev(`const b=document.querySelector('#inkBar [data-tool=hl]');return b&&[b.dataset.tip,b.getAttribute('aria-label')]`);
+    check(hl && hl[0] === en['uiLiedjes.markeerstift'] && hl[1] === en['uiLiedjes.markeerstift'], 'Pen bar: in English the highlighter tip is English', hl);
     await p.click('#inkBar [data-a=loose]'); await sleep(300);
     const left = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});return !(l?.strokes??[]).some(s=>s.s==='Coda 99')`, 6000);
     check(left && !await p.ev(`return !!document.querySelector('#inkBar [data-a=loose]')`), 'Lagen: the button clears the loose scribbles and goes');
