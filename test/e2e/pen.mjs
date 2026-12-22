@@ -15,6 +15,7 @@ import { songAction } from './song-actions.mjs';
 // point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
 // on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
 import { page, check, finish, sleep } from './cdp.mjs';
+import { readFileSync } from 'node:fs';
 const [base, invite] = process.argv.slice(2);
 let p = await page(base); // let: a fresh tab after emulated multi-touch (see freshTab)
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/pen-' + name + '.png') };
@@ -54,6 +55,8 @@ const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x
 // The palette (P58) comes on every pen hover; the older steps tap elsewhere, so it is put away between them.
 const hidePal = () => p.ev(`const e=document.getElementById('penPal');if(e)e.hidden=true`);
 const palUp = `const e=document.getElementById('penPal');return !!e&&!e.hidden&&!e.classList.contains('fade')`;
+// Words on the palette's buttons that do not fit ("Mijn laag" cut to "Mijn laa"): their text, empty when all fit.
+const palClipped = () => p.ev(`return [...document.querySelectorAll('#penPal button')].filter(b=>b.getClientRects().length&&b.textContent.trim()&&b.scrollWidth>b.clientWidth+1).map(b=>({text:b.textContent.trim(),scroll:b.scrollWidth,client:b.clientWidth}))`);
 // Keep the initial aim. Re-measuring to choose the tap point after hover
 // would hide a sheet refit caused by the palette appearing.
 const sheetTap = async (target, dx) => {
@@ -330,6 +333,8 @@ try {
     check(await p.until(palUp, 1500), `${vp}: a hovering pen brings the palette`);
     const r1 = await p.ev(`const r=document.getElementById('penPal').getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}`);
     check(!(q.x >= r1.l && q.x <= r1.r && q.y >= r1.t && q.y <= r1.b), `${vp}: the palette sits beside the tip, not under it`, { q, r1 });
+    const cut1 = await palClipped();
+    check(!cut1.length, `${vp}: every word on the palette fits its button`, cut1);
     check(await p.ev(`const d=document.getElementById('penDot');return !!d&&!d.hidden`), `${vp}: the tool dot shows where the pen hovers`);
     check(await p.until(`const e=document.getElementById('penPal');return !e||e.hidden`, 6500), `${vp}: the palette is gone 4 s after the pen`);
 
@@ -714,6 +719,8 @@ try {
       const palShown = await p.until(palUp, 2000);
       check(palShown, `E84 Podium ${vw} ${light}: the palette comes at the pen's tip`);
       if (palShown) judge(await surface('penPal'));
+      const cut = palShown ? await palClipped() : null;
+      check(cut && !cut.length, `E84 Podium ${vw} ${light}: every word on the palette fits its button`, cut);
       await shot(`e84-pal-${light}-${vw}`);
       await hidePal();
       await p.click('#stageInk');
@@ -723,6 +730,40 @@ try {
     await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
     await sleep(200); await hidePal();
     await esc();
+  }
+
+  // E84 follow-up: a cue whose line left the song stays on the member's own layer, drawn nowhere.
+  // Tekenen -> Lagen offers to clear it, counted with the language's plural, in Dutch and in English.
+  {
+    const cat = lang => JSON.parse(readFileSync(new URL(`../../web/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    const nl = cat('nl'), en = cat('en');
+    await freshTab(); await p.size(1440, 900); await sleep(300);
+    const me = await p.ev(`return (await (await fetch('/api/me')).json()).id`);
+    const seed = n => p.ev(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});
+      const add=Array.from({length:${n}},(_,i)=>({id:'gone'+Date.now()+i,tool:'pen',color:'#1d1a17',w:0.09,s:'Coda 99',o:0,k:'',p:[[0,0],[2,0]]}));
+      const r=await fetch('/api/ink/${id}/${me}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:l?.rev??0,strokes:[...(l?.strokes??[]),...add]})});if(!r.ok)throw Error(await r.text())`);
+    const looseText = async () => {
+      await p.go('/liedjes/' + id);
+      await p.until(`return !!${header('Refrein')}&&document.querySelectorAll('#pages svg.ak-ink').length>0`, 6000);
+      await songAction(p, 'ink'); await sleep(200);
+      await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
+      return p.until(`return document.querySelector('#inkBar [data-a=loose]')?.textContent`, 3000);
+    };
+    const lang = async v => { await p.go('/ik/instellingen'); await p.until(`return !!document.querySelector('[data-lang="${v}"]')`, 6000);
+      await p.click(`[data-lang="${v}"]`); await p.until(`return document.documentElement.lang==='${v}'`, 12000) };
+    await seed(1);
+    const one = await looseText();
+    check(one === nl['uiLiedjes.losseKrabbelsWissen_one'].replace('{n}', 1), 'Lagen: one loose scribble, in the singular', one);
+    await seed(1);
+    const two = await looseText();
+    check(two === nl['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2), 'Lagen: two loose scribbles, in the plural', two);
+    await lang('en');
+    const twoEn = await looseText();
+    check(twoEn === en['uiLiedjes.losseKrabbelsWissen_other'].replace('{n}', 2) && !/krabbel|wissen/.test(twoEn), 'Lagen: in English the button is English', twoEn);
+    await p.click('#inkBar [data-a=loose]'); await sleep(300);
+    const left = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});return !(l?.strokes??[]).some(s=>s.s==='Coda 99')`, 6000);
+    check(left && !await p.ev(`return !!document.querySelector('#inkBar [data-a=loose]')`), 'Lagen: the button clears the loose scribbles and goes');
+    await lang('nl');
   }
   finish();
 } catch (e) { finish(e) }
