@@ -126,6 +126,7 @@ export const linkedCSS=`${videoCSS}
 #admMachineDlg fieldset[data-install]{border:0;margin:0;padding:0;display:grid;gap:6px;min-width:0}
 #admMachineDlg fieldset[data-install] p{margin:0}
 #admMachineDlg .chk{display:flex;gap:8px;align-items:center;min-height:44px}
+#admMachineDlg .chk input{flex:none}
 #admMachineDlg [data-other-routes]{display:grid;gap:10px}
 #admMachineDlg [data-other-routes] summary{cursor:pointer;min-height:44px;line-height:44px}
 @container admin (max-width:620px){
