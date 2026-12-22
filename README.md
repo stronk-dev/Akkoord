@@ -228,6 +228,8 @@ docker compose exec akkoord akkoord invite -data /data/akkoord.db -base-url http
 
 compose.yaml has HTTPS with Caddy and database backups with Litestream ready to switch on. [SELFHOST.md](SELFHOST.md#with-docker) explains them, and the alternatives.
 
+On one box, the optional update helper in compose.yaml lets an admin update from Beheer: it pulls the image from the registry your compose file names, only for a version the admin asks for there or you pin, never on its own, takes a backup first and puts the previous version back if the new one does not start well ([SELFHOST.md](SELFHOST.md#updating-from-beheer-on-one-box)).
+
 **Run it for your band:** [SELFHOST.md](SELFHOST.md) covers the reverse proxy and HTTPS, passkeys, backups (Litestream plus the recordings and media folders), upgrades, the optional ffmpeg, and Docker.
 
 ## Documentation
