@@ -572,7 +572,7 @@ footer a{font-weight:600}
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">Muzikant? Log in</a>
-<p>Optredens, open jams en open repetities van bands op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
+<p>Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
 <main class="wrap">
 {{if gt (len .Chips) 1}}<nav class="chips" id="regions" aria-label="Regio"><span class="lbl">Regio</span>{{range .Chips}}<a href="/uitagenda{{if .ID}}?regio={{.ID}}{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{range .Months}}<section class="month"><h2>{{.Label}}</h2>
