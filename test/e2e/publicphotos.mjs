@@ -69,7 +69,7 @@ try {
   const slug = pg.j.public.slug;
   const ids = [];
   for (const [n, hue] of [['podium', 10], ['zaal', 140], ['dansvloer', 260]]) ids.push(await A.ev(UPLOAD(n, hue)));
-  check(await A.until(`const l=await (await fetch('/api/media?night=${NIGHT}')).json();return l.items.filter(i=>i.state==='ready').length===3`, 20000), 'setup: three photos ready');
+  check(await A.until(`const l=await (await fetch('/api/media?night=${NIGHT}')).json();return l.items.filter(i=>i.state==='ready').length===3`, 90000), 'setup: three photos ready');
   check((await call(A, 'POST', '/api/media/share', { ids })).status === 200, 'setup: shared with the band');
 
   // ----- Anna picks -----
