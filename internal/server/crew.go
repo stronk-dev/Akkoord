@@ -47,6 +47,7 @@ type crewPerson struct {
 	Name    string `json:"name"`
 	State   string `json:"state"`
 	Outside bool   `json:"outside"`
+	Guest   bool   `json:"guest,omitempty"` // took the task by name on its link (crewlink.go)
 }
 type crewBoard struct {
 	Seats   []crewSeat  `json:"seats,omitempty"`
@@ -139,7 +140,7 @@ func readJob(ctx context.Context, db crewQuery, m store.Member, id int64) (crewG
 	var j crewJob
 	var event int64
 	err := db.QueryRowContext(ctx, `SELECT j.event_id,j.id,j.role,j.rev,j.invite_hash IS NOT NULL,
- EXISTS(SELECT 1 FROM crew_active h WHERE h.job_id=j.id AND h.state='confirmed'),
+ EXISTS(SELECT 1 FROM crew_active h WHERE h.job_id=j.id AND h.state='confirmed') OR EXISTS(SELECT 1 FROM crew_guests WHERE job_id=j.id),
  coalesce((SELECT state FROM crew_active WHERE job_id=j.id AND account_id=? AND member_id IS NOT NULL),'')
  FROM crew_jobs j JOIN events e ON e.id=j.event_id AND e.workspace_id=j.workspace_id WHERE j.id=?`, m.Account, id).Scan(&event, &j.ID, &j.Role, &j.Rev, &j.Invite, &j.Filled, &j.Mine)
 	if err != nil {
@@ -239,7 +240,20 @@ func (j *crewJob) project(ctx context.Context, db crewQuery, g crewGig, host boo
 		}
 		j.People = append(j.People, p)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var guest crewPerson
+	err = db.QueryRowContext(ctx, `SELECT id,name FROM crew_guests WHERE job_id=?`, j.ID).Scan(&guest.ID, &guest.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	guest.State, guest.Outside, guest.Guest = "confirmed", true, true
+	j.People = append(j.People, guest)
+	return nil
 }
 
 func (s *server) showCrew(w http.ResponseWriter, r *http.Request) {
@@ -453,6 +467,16 @@ func (q crewRequest) save(ctx context.Context, tx *sql.Tx, m store.Member) ([]in
 		_, err = tx.ExecContext(ctx, `UPDATE crew_jobs SET invite_hash=? WHERE id=?`, hash, j.ID)
 	case "cancel":
 		_, err = tx.ExecContext(ctx, `DELETE FROM crew_jobs WHERE id=?`, j.ID)
+	case "unguest":
+		// Freeing a task taken by name on its link ends that link too.
+		var res sql.Result
+		res, err = tx.ExecContext(ctx, `DELETE FROM crew_guests WHERE job_id=?`, j.ID)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 0 {
+				return nil, "", store.ErrConflict
+			}
+			_, err = tx.ExecContext(ctx, `UPDATE crew_jobs SET invite_hash=NULL WHERE id=?`, j.ID)
+		}
 	case "apply", "withdraw":
 		if q.Action == "apply" {
 			var res sql.Result
@@ -536,6 +560,16 @@ func (q crewRequest) decide(ctx context.Context, tx *sql.Tx) error {
 	}
 	if q.Action == "remove" && state != "confirmed" || q.Action != "remove" && state != "pending" {
 		return store.ErrConflict
+	}
+	if q.Action == "accept" {
+		// One person per task: a name taken on the task's link gives way,
+		// and that link ends with it.
+		if _, err := tx.ExecContext(ctx, `UPDATE crew_jobs SET invite_hash=NULL WHERE id=? AND EXISTS(SELECT 1 FROM crew_guests WHERE job_id=?)`, q.ID, q.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM crew_guests WHERE job_id=?`, q.ID); err != nil {
+			return err
+		}
 	}
 	if q.Action == "accept" || q.Action == "remove" {
 		if err := crewNotify(ctx, tx, q.ID, "ended", "confirmed"); err != nil {

@@ -3897,9 +3897,13 @@ UX in docs/UX.md §4k.
   place, role and channel index. The JSON body (items with kind/label/x/y in
   percent, inputs, note) has a revision number. A save on a stale rev gets
   409 with the current plot. `stage_plot_links`: hashed tokens with a
-  public ref, revocable. `/podiumplan/{token}` is server-rendered HTML with
+  public ref, revocable. They are served at the one gig link
+  `/optreden/{token}` (below) as server-rendered HTML with
   `default-src 'none'`, no script, no-store, noindex; it shows nothing but
-  the plot body and the band name.
+  the plot body and the band name. Links made before the merge,
+  `/podiumplan/{token}`, answer 308 to `/optreden/{token}`, so a sound
+  engineer's saved link keeps working; a revoked one gets the brief's
+  *Deze link werkt niet meer*.
 - `event_brief_links` (migration 0105): a read-only page for one confirmed
   gig, for crew or an organiser without an account (UX: the day sheet's
   *Briefing zonder account*). Hashed tokens with a public ref, made and
@@ -3946,6 +3950,29 @@ UX in docs/UX.md §4k.
   longer than the link works. Nobody needs to maintain it: the part, fee and
   set are read when the page opens, and the line-up row says which person
   has a link (*Briefing: Ruben*).
+  **One gig link for crew and the room** (migration 0202): `/optreden/{token}`
+  is the one address an outsider gets for a gig. It resolves a brief link,
+  then a crew task's link (`crew_jobs.invite_hash`), then a stage plot link
+  (above). *Gast uitnodigen* on a task (*Taken*) makes the task's link, sent
+  to one person: before the task is taken it shows the day, the times, the
+  place, address and parking, the task and its instruction, a calendar
+  entry, and a form *Je naam · Ik doe dit* (a plain form post to the same
+  address, `form-action 'self'`, refused from another origin; no account,
+  no script). A name fills the task at once like a confirmed helper
+  (`crew_guests`: the job and the name, nothing else) and the band's lids
+  get the usual crew notice; then the page also shows the contact the band
+  picked for the task, the setlist's titles and, for *Geluid*, the gig's
+  stage plan, plus *Ik kan toch niet*. Never song text, member lists or
+  contacts, fees, recordings or draaiboek notes. When an account helper
+  already has the task the page says it is taken and shows no handover.
+  Someone with an account can still sign up in the app with the same token
+  (`/ik#crew=…`, the G05 flow, which consumes it). The band sees the name
+  with *via de link, zonder account*; *Plek vrijmaken*, accepting someone
+  else, *Link vervangen* or *Link intrekken* end the link, as do cancelling
+  the task, the gig no longer being a confirmed gig and noon on the day after
+  it. Nobody needs to maintain it: the times, place and plan are read when
+  the page opens, so a moved gig shows the new time; the standing crew seat
+  (K80) stays for an engineer who serves several bands.
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
   lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS

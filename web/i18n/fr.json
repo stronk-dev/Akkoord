@@ -8608,7 +8608,7 @@
   "uiBand.deBandZietJeNaam2": "Le groupe verra votre nom quand vous vous connecterez, et après confirmation vous trouverez les instructions ici et sous moi.",
   "uiBand.voorDitOptredenZijnNog": "Aucune tâche publiée pour ce concert.",
   "uiBand.privelink": "Lien privé",
-  "uiBand.deelDezePrivelinkMetEen": "Partagez ce lien privé avec une personne avec un compte Akkoord. Le lien fonctionne une fois. Après avoir fermé, vous ne pouvez en créer qu'un nouveau.",
+  "uiBand.deelDezePrivelinkMetEen": "Envoie ce lien à une seule personne. Elle voit le concert et la tâche sans compte, et prend la tâche en indiquant son nom. Une fois fermé, tu ne peux qu'en créer un nouveau.",
   "uiBand.dezeTaakIsNietMeer": "Cette tâche n'est plus disponible.",
   "uiBand.deTakenZijnAlleenOnline": "Les tâches sont uniquement disponibles en ligne.",
   "uiBand.takenLadenLuktNuNiet": "Chargement des tâches n'est pas possible maintenant. Essayez de nouveau plus tard.",
@@ -8642,7 +8642,7 @@
   "uiBand.deAanmeldingVan": "La notification de",
   "uiBand.komtInDePlaatsVan": "remplacera",
   "uiBand.nieuwePrivelink": "Nouvelle liaison privée ?",
-  "uiBand.deHuidigePrivelinkWerktDaarna": "Le lien privé actuel ne fonctionne plus après cela. Celui qui l'a déjà ne peut plus s'enregistrer avec lui.",
+  "uiBand.deHuidigePrivelinkWerktDaarna": "Le lien actuel ne fonctionnera plus : qui l'a ne voit plus le concert et ne peut plus prendre la tâche avec.",
   "uiBand.takenBijOptredens": "Tâches de Gig",
   "uiBand.takenLaden": "Chargement des tâches...",
   "uiBand.deBandpaginaBestaatNietMeer": "La page de bande n'existe plus (encore) ou n'est pas ouverte.",
@@ -12819,5 +12819,7 @@
   "pbrief.playing": "Briefing : {name}, joue",
   "pbrief.notPlaying": "Briefing : {name}, ne joue pas",
   "pbrief.noticePlaying": "{name} jouera au concert du {day}",
-  "pbrief.noticeNotPlaying": "{name} ne jouera pas au concert du {day}"
+  "pbrief.noticeNotPlaying": "{name} ne jouera pas au concert du {day}",
+  "crewLink.guest": "via le lien, sans compte",
+  "crewLink.unguestNote": "{name} ne peut plus utiliser le lien vers ce concert. La place se libère."
 }

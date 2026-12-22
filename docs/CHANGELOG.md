@@ -33,6 +33,15 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
+- One gig link for crew and the room (E15, DESIGN §13): `/optreden/{token}`
+  also serves a crew task's invite link and stage plot links;
+  `GET /podiumplan/{token}` now answers 308 to `/optreden/{token}`, and new
+  stage plot links are made at `/optreden/`. A task's link shows the gig and
+  the task without an account and takes a name through the new
+  `POST /optreden/{token}` (`action=claim|withdraw`, same-origin form);
+  `GET /optreden/{token}/agenda.ics` works for it too. `POST /api/crew`
+  gains `action: unguest`; task people carry `guest`. Migration 0202 adds
+  `crew_guests`.
 - Personal gig briefs (E14, DESIGN §13): `POST /api/planner/events/{id}/briefs`
   takes an optional `person {member, name, role, fee}` and makes one
   person's own `/optreden/{token}` page (their part from the line-up, times,
