@@ -421,6 +421,8 @@ internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
 web/src/app/spotify*.ts         spotify
 web/src/app/spotifyplay*.ts     spotify embed play
+web/src/app/spotifybrand.ts     spotify sources bulksources
+test/e2e/spotify-attr.mjs       spotify sources bulksources
 web/src/app/embedhint*.ts       embed spotify
 web/src/song/playlist.ts        spotify
 web/src/song/plausible.ts       sources import chords

@@ -9,6 +9,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // and reported, never overwritten. YouTube stays on the song's own card.
 import { formDialog, $, api, esc, full, app } from './core.ts';
 import { icon } from './icons.ts';
+import { spotifyOpen } from './spotifybrand.ts';
 import { lookupStatus, type LookupStatus } from './bronnen.ts';
 import { fmtClock, parseSong, type Song } from '../song/parse.ts';
 import { slotsOf, slotName, viaText, type Suggestion } from '../song/slots.ts';
@@ -116,7 +117,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
       const on = r.take.has(c), lock = running || r.state === 'gewijzigd';
       return at(s.match, `<label><input type="checkbox" data-take="${r.id}" data-slot="${c}"${on ? ' checked' : ''}${lock ? ' disabled' : ''}> ${s.match === 'zeker' ? 'Zeker' : 'Waarschijnlijk'}</label>
         <span class="small">${esc([hitLine(s), viaText(s.via) || (s.via === 'zoeken' ? 'op titel gezocht' : '')].filter(Boolean).join(' · '))}</span>
-        <a class="small" target="_blank" rel="noopener noreferrer" href="${esc(viewURL(s))}">${uiText('uiLiedjes.bekijk')}</a>`);
+        ${c === 'spotify' && spotifyOpen(viewURL(s), 'icon') || `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(viewURL(s))}">${uiText('uiLiedjes.bekijk')}</a>`}`);
     }
     if (r.state === 'bezig') return at('wait', '…');
     if (r.state === 'wacht' || !r.found) return at('wait', r.state === 'gestopt' ? uiText('uiLiedjes.nietGezocht') : '·');
