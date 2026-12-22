@@ -12432,6 +12432,10 @@ dialog.bc-edit[open]{--ov-width:580px}
   #vLive [data-moments]{justify-content:flex-end}
 }
 .bc-stage .bc-keys{display:flex;gap:8px}
+/* Link delen and Kijklinks (E79) share one cell of the controls. */
+.bc-stage .bc-keys [data-share-slot]{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+dialog.bc-air .bc-stage .bc-keys [data-share-slot] button{flex:1 1 7em}
+.bc-stage .bc-keys [data-share-slot]:empty{display:none}
 dialog.bc-air .bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
 .bc-stage [data-stop]{background:#9e2039;color:white;touch-action:none;user-select:none;-webkit-user-select:none}
 .bc-stage [data-stop].holding{background:linear-gradient(#761428,#761428) no-repeat #9e2039;animation:bcStop 1s linear forwards}
