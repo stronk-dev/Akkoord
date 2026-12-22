@@ -13,6 +13,7 @@ import { $, esc } from './core.ts';
 import { icon } from './icons.ts';
 import { t, locale } from './i18n.ts';
 import { languageSelect, chooseLanguage } from './language.ts';
+import { linkify } from './about.ts';
 
 export const REPO = 'https://github.com/stronk-dev/Akkoord';
 
@@ -925,6 +926,7 @@ function vragen() {
     ${q(t('landing.q3'), t('landing.a3'))}
     ${q(t('landing.q4'), t('landing.a4'))}
     ${q(t('landing.q5'), t('landing.a5'))}
+    ${q(t('landing.qGroups'), `${t('landing.aGroups')} <span id="lndGroupsTalk" hidden></span>`, 'lnd-q-groepen')}
     ${q(t('landing.q6'), t('landing.a6'), 'lnd-q-muzikant')}
     ${q(t('landing.q7'), `${t('landing.a7')} <span id="lndOpFaq" hidden></span>`)}
   </div>
@@ -1011,6 +1013,9 @@ async function facts() {
     demo.querySelector('button')!.hidden = false;
   }
   const name = about?.operator?.name as string | undefined;
+  // Groups Akkoord does not serve yet (E99): the invitation to talk only with a route to the operator.
+  const contact = (about?.operator?.contact as string | undefined)?.trim(), talk = document.getElementById('lndGroupsTalk');
+  if (talk && contact) { talk.innerHTML = `${esc(t('landing.groupsTalk'))} ${linkify(contact)}`; talk.hidden = false }
   if (name) for (const [id, key] of [['lndOp', 'landing.footOp'], ['lndOpErbij', 'landing.erOp'], ['lndOpFaq', 'landing.erOp']] as const) {
     const el = document.getElementById(id);
     if (el) { el.textContent = key === 'landing.footOp' ? t('landing.footOp', { name }) : t('landing.erOp', { name }); el.hidden = false }
