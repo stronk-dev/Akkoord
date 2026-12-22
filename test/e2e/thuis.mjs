@@ -77,10 +77,10 @@ try {
   check(JSON.stringify(await railShown(J)) === '["vandaag","overleg","scene","ik"]', 'no band: Vandaag, Overleg (own Gesprekken), Scene and Ik in the rail', await railShown(J));
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
   // The words that name Ik and the no-band page match what is there (E57: no "alleen Ik", no Overzicht-only tip).
-  check(await J.ev(`const tip=document.getElementById('railIk')?.dataset.tip||'';return tip.includes('wie betaalde wat')&&tip.includes('muzikantkaart')`), 'no band: the Ik tip names its tabs', await J.ev(`return document.getElementById('railIk')?.dataset.tip`));
+  check(await J.ev(`const tip=document.getElementById('railIk')?.dataset.tip||'';return tip.includes('geld')&&tip.includes('muzikantkaart')`), 'no band: the Ik tip names its tabs', await J.ev(`return document.getElementById('railIk')?.dataset.tip`));
   await J.ev(`document.getElementById('whoBtn').click()`);
   const ikRow = await J.until(`const b=document.querySelector('.pop.ctx [role=menuitem]');return b&&b.textContent.trim()`);
-  check(!!ikRow && ikRow.includes('wie betaalde wat') && ikRow.includes('muzikantkaart') && !/Jouw pagina: overzicht/.test(ikRow), 'no band: the name row of the Ik menu says what is behind it', ikRow);
+  check(!!ikRow && ikRow.includes('geld') && ikRow.includes('muzikantkaart') && !/Jouw pagina: overzicht/.test(ikRow), 'no band: the name row of the Ik menu says what is behind it', ikRow);
   await J.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await both(J, 'geenband', '#tErbij');
   await J.click('#tErbij a[href="/aanvragen"]');

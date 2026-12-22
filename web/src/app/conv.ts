@@ -301,7 +301,9 @@ class View implements ConvView {
   }
 
   scrollEnd() {
-    const sp = this.scroller ?? scrollParent(this.el.querySelector('.cvl')!);
+    // The list may not be drawn yet (an outbox read that lands before the first draw).
+    const list = this.el.querySelector<HTMLElement>('.cvl');
+    const sp = this.scroller ?? (list ? scrollParent(list) : null);
     if (sp) sp.scrollTop = sp.scrollHeight;
     this.unseen = 0;
     this.drawJump();
