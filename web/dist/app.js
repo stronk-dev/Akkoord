@@ -5292,8 +5292,9 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 #padBtn[hidden]{display:none}
 #padBtn[aria-expanded=true]{background:#f4ece4;color:#141210}
 #padBtn .ic{width:18px;height:18px}
-/* A phone in the evening: Kladblok joins the top bar, so the name beside the avatar steps back (as with the admin lock ≤380 px). */
-@media(max-width:440px){.top:has(#padBtn:not([hidden])) .whot{display:none}}
+/* A narrow phone with the admin lock has no room for an eighth square in the top bar: there Kladblok
+   stays in the account menu and the object header. */
+@media(max-width:420px){.top:has(#admBtn:not([hidden])) #padBtn{display:none}}
 @media(max-width:700px){#padBtn span{display:none}#padBtn{min-width:44px;min-height:44px;justify-content:center;padding:0;border:0;margin-right:0}}
 #pad{position:fixed;z-index:56;background:var(--card);color:var(--ink);display:flex;flex-direction:column;box-shadow:0 -12px 30px -16px #0008}
 #pad[hidden]{display:none}
