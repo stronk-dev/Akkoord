@@ -106,7 +106,7 @@ func TestStagePlotLink(t *testing.T) {
 
 	var link struct{ Ref, Path, URL string }
 	want(t, b.do("POST", "/api/stageplot/links", nil, &link), 201)
-	if !strings.HasPrefix(link.Path, "/podiumplan/") || !strings.HasSuffix(link.URL, link.Path) || link.Ref == "" {
+	if !strings.HasPrefix(link.Path, "/optreden/") || !strings.HasSuffix(link.URL, link.Path) || link.Ref == "" {
 		t.Fatalf("link = %+v", link)
 	}
 	get := func(p string) (int, string, http.Header) {
@@ -137,6 +137,7 @@ func TestStagePlotLink(t *testing.T) {
 	if code, page, _ := get(link.Path); code != 404 || !strings.Contains(page, "werkt niet meer") {
 		t.Fatalf("revoked link = %d", code)
 	}
+	// An old /podiumplan link follows its redirect to the gone page.
 	if code, _, _ := get("/podiumplan/nonsense"); code != 404 {
 		t.Fatalf("bogus token = %d", code)
 	}

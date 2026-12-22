@@ -33,8 +33,8 @@ func (s *server) publicDoor(r *http.Request, here string) publicDoor {
 		Agenda: s.publicAgendaOn(r), Listen: !s.publicOff && s.st.PublicDiscoverOn(ctx)}
 }
 
-// publicFacts: the same for the app's public views (GET /api/about).
-func (s *server) publicFacts(r *http.Request) map[string]any {
+// publicAbout: the same for the app's public views (GET /api/about).
+func (s *server) publicAbout(r *http.Request) map[string]any {
 	d := s.publicDoor(r, "")
 	return map[string]any{"name": d.House, "intro": d.Intro, "agenda": d.Agenda, "listen": d.Listen}
 }

@@ -15,6 +15,7 @@ import { clearOffline } from './offline.ts';
 import { dropDrafts } from './songs.ts';
 import { dropBandCollecties } from './grepen.ts';
 import { refusedText } from './badges.ts';
+import { objectBand } from './objectpage.ts';
 
 const CSS = `
 #bandBtn{display:flex;align-items:center;gap:6px;background:#ffffff14;border:1px solid #ffffff26;color:#f4ece4;border-radius:18px;padding:3px 10px 3px 4px;min-height:0;font-weight:600;font-size:13px;max-width:min(42vw,260px)}
@@ -111,7 +112,10 @@ export function drawChip() {
   el.dataset.tip = bands().length > 1 ? uiText('uiBand.wisselVanBandAlt1') : uiText('uiBand.jeBandHierBeginJe');
 }
 
-export function bandMenu(anchor: HTMLElement) {
+export function bandMenu(anchor: HTMLElement) { menu(anchor, bandItems(), uiText('uiBand.jeBands')) }
+
+/** The band chip's menu: your bands to switch to, the shared agenda, join or start one, leave. */
+function bandItems(): CtxItem[] {
   const items: CtxItem[] = [{ label: uiText('ov.bands') }];
   bands().forEach((b, i) => items.push({
     label: b.name, lead: mark(b, 20), on: b.slug === band(),
@@ -127,8 +131,19 @@ export function bandMenu(anchor: HTMLElement) {
   // Entourage members leave the band; someone waiting withdraws (lid and invaller leave through Vertrek).
   if (tier() === 'aanhang') items.push('-', { label: t('set.unfollow', { band: app.me!.workspace.name }), icon: 'leave', danger: true, run: leaveCurrent });
   if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
-  menu(anchor, items, uiText('uiBand.jeBands'));
+  return items;
 }
+
+// On a phone an object page hides the top bar: its ⋯ sheet carries the band
+// chip as one row that opens the same menu (P0-22).
+objectBand(() => {
+  const me = app.me;
+  if (!me || !band() || !document.getElementById('bandBtn')) return null;
+  const elsewhere = otherBands().reduce((n, b) => n + b.unread, 0);
+  if (homeOnly()) return { label: t('ov.bands'), icon: 'plus', sub: bandItems() };
+  const cur = { ...(bands().find(b => b.slug === band()) ?? { id: me.workspace.id, slug: band(), member: me.id, unread: 0 }), name: me.workspace.name };
+  return { label: cur.name, lead: mark(cur, 20), hint: uiText('uiBand.jeBands'), badge: elsewhere ? (elsewhere > 99 ? '99+' : elsewhere) : undefined, sub: bandItems() };
+});
 
 /** A small modal with one field (core.ts modal). Resolves with the value, or null. */
 export async function askDialog(title: string, label: string, opts: { value?: string; ok?: string; note?: string; ic?: string; type?: string } = {}): Promise<string | null> {

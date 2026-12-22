@@ -153,6 +153,14 @@ try {
   check(await L.until(`return !document.querySelector('#wbwAdd .wbwform')&&[...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Snaren en een taxi')&&x.textContent.includes('De Wolven'))`, 10000), 'saved: in Ik\'s list, with its day and band');
   const jo = (await call(J, 'GET', '/api/wbw')).j?.overview;
   check(jo?.expenses.some(x => x.description === 'Snaren en een taxi' && !x.event && x.mine === -1500), 'Joris: his € 15,00 share, at no event', jo?.expenses);
+  // E52: costs among De Wolven's own people count in the band's running balance (Band → Pot, Verrekenen), not between people here.
+  check(jo?.bands?.length === 1 && jo.bands[0].name === 'De Wolven' && jo.bands[0].balance === -1500 && !jo.people.some(p => p.member === lars), 'Joris: the € 15,00 is his stand in De Wolven, not a debt to Lars', jo);
+  const stand = await L.until(`const b=document.querySelector('#wbwBands li[data-band="${W}"]');return b&&{t:b.textContent.replace(/\\s+/g,' '),href:b.querySelector('a')?.getAttribute('href')}`, 10000);
+  check(stand && stand.t.includes('De Wolven') && stand.t.includes('€ 15,00') && stand.href === `/b/${W}/band/pot#potSettle`, 'Lars: his stand in De Wolven, with Verrekenen in the band', stand);
+  check(await L.ev(`return !document.querySelector('#wbwPeople li[data-m="${joris}"]')&&[...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Snaren en een taxi')&&!!x.querySelector('[data-inband]'))`), 'Lars: no second balance with Joris; the cost says where it counts');
+  await L.click(`#wbwBands li[data-band="${W}"] a`);
+  check(await L.until(`return location.pathname.endsWith('/band/pot')&&!!document.querySelector('#potSettle #potSettleGo')`, 10000), 'Lars: Verrekenen in De Wolven opens the band\'s Pot');
+  await L.go(`/b/${W}/ik/wiebetaaldwat`);
 
   // ---------- Piet was not there ----------
   check((await call(P, 'GET', `/api/wbw/events/${ev.id}`)).status === 404, 'Piet (not at the jam): 404 on the event\'s costs');

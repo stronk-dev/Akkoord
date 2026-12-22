@@ -2,10 +2,11 @@ import { serverProblem } from './serverproblem.ts';
 import { t as tx } from './i18n.ts';
 // The musician publishes as a person, independently of the active band.
 import { api, app, bp, esc, toast } from './core.ts';
+import { locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { coverHtml, type Release } from './releases.ts';
 import { channelLog, postItem, type Post } from './kanaal.ts';
-import { summary, type BandNumbers } from './cijfers.ts';
+import { followersLine, type BandNumbers } from './cijfers.ts';
 
 export interface CardChannel {
   releases: Release[];
@@ -13,7 +14,7 @@ export interface CardChannel {
   public_url?: string;
 }
 export interface MyChannel extends CardChannel {
-  settings: { on: boolean; photo: boolean; indexable: boolean };
+  settings: { on: boolean; photo: boolean; indexable: boolean; ask: boolean };
   pages_on: boolean;
   covers_on: boolean;
 }
@@ -31,6 +32,21 @@ export function cardMusic(c: CardChannel) {
     ${posts(c.channel_posts)}</section>`;
 }
 
+// Vraag deze muzikant (E59): what visitors of the public page asked. Only the
+// musician sees it; kept 90 days or until Weghalen. No reply from here: the
+// visitor left a phone number or address.
+interface Question { id: number; name: string; contact: string; period?: string; body: string; at: number }
+const contactLink = (c: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c) ? `<a href="mailto:${esc(c)}">${esc(c)}</a>`
+  : /^[+\d][\d ()-]{5,}$/.test(c) ? `<a href="tel:${esc(c.replace(/[^\d+]/g, ''))}">${esc(c)}</a>` : esc(c);
+function asked(qs: Question[], on: boolean) {
+  const day = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
+  return `<section id="mkVragen" aria-labelledby="mkVragenH"><h3 id="mkVragenH">${tx('cardask.h')}${qs.length ? ` (${qs.length})` : ''}</h3>
+    <p class="small">${tx(on ? 'cardask.intro' : 'cardask.off')}</p>
+    ${qs.length ? `<ul class="mkqs">${qs.map(q => `<li data-question="${q.id}"><div><b>${esc(q.name)}</b> · ${contactLink(q.contact)} <span class="small">· ${esc(day(q.at))}</span></div>
+      ${q.period ? `<div class="small">${tx('cardask.when')}: ${esc(q.period)}</div>` : ''}<p>${esc(q.body)}</p>
+      <button class="sm" data-q-remove="${q.id}">${icon('x')} ${tx('cardask.remove')}</button></li>`).join('')}</ul>` : `<p class="small" id="mkVragenNone">${tx('cardask.none')}</p>`}</section>`;
+}
+
 const generations = new WeakMap<HTMLElement, number>();
 export async function publishPanel(el: HTMLElement, on: boolean) {
   const account = app.me?.account;
@@ -41,19 +57,20 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
     el.replaceChildren();
     return;
   }
-  const [ch, nr] = await Promise.all([
+  const [ch, nr, qs] = await Promise.all([
     api<MyChannel>('GET', '/api/me/releases', undefined, true),
     api<BandNumbers>('GET', '/api/me/numbers', undefined, true),
+    api<{ questions: Question[] }>('GET', '/api/me/muzikantkaart/vragen', undefined, true),
   ]);
   if (!el.isConnected || generations.get(el) !== turn || account !== app.me?.account) return;
   if (!ch.ok) { el.textContent = tx('firstchannel.load'); return }
-  const c = ch.j, p = c.settings, nums = nr.ok ? nr.j : null, stats = nums && summary(nums);
+  const c = ch.j, p = c.settings, nums = nr.ok ? nr.j : null, questions = qs.ok ? qs.j.questions : [];
   const refresh = () => publishPanel(el, true);
   const checked = (v: boolean) => v ? ' checked' : '';
   const previous = el.querySelector<HTMLFormElement>('#mkCompose');
   const draft = previous && new FormData(previous);
   el.innerHTML = `<div><h3>${tx('firstchannel.mine')}</h3>
-    ${stats ? `<p class="small" id="mkNumbers">${tx('firstchannel.private')} · ${stats.followers} · ${stats.week}</p>` : ''}
+    ${nums ? `<p class="small" id="mkNumbers">${tx('firstchannel.private')} · ${followersLine(nums)}</p>` : ''}
     </div>
     <form id="mkCompose">
       <label class="field"><b>${tx('firstchannel.compose')}</b><textarea name="body" rows="3" maxlength="2000" required placeholder="${esc(tx('firstchannel.prompt'))}"></textarea></label>
@@ -67,8 +84,10 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
         <label class="check"><input type="checkbox" name="on"${checked(p.on)}>${tx('firstchannel.enable')}</label>
         <label class="check"><input type="checkbox" name="photo"${checked(p.photo)}>${tx('firstchannel.photo')}</label>
         <label class="check"><input type="checkbox" name="indexable"${checked(p.indexable)}>${tx('firstchannel.index')}</label>
+        <label class="check"><input type="checkbox" name="ask"${checked(p.ask)}>${tx('cardask.toggle')}</label>
         <button>${tx('firstchannel.save')}</button></form>
       </details></section>` : ''}
+    ${c.public_url || questions.length ? asked(questions, p.ask) : ''}
     ${posts(c.channel_posts)}
     ${c.channel_posts.length ? `<details class="knlog" id="mkLog"><summary>${tx('firstchannel.log')}</summary><div class="small">${tx('firstguide.loading')}</div></details>` : ''}`;
   channelLog(el, '/api/me/posts/log');
@@ -91,10 +110,18 @@ export async function publishPanel(el: HTMLElement, on: boolean) {
   if (page) page.onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(page);
-    const r = await api<{ lyrics?: boolean }>('PUT', '/api/me/muzikantkaart/public', { on: f.has('on'), photo: f.has('photo'), indexable: f.has('indexable') }, true);
+    const r = await api<{ lyrics?: boolean }>('PUT', '/api/me/muzikantkaart/public', { on: f.has('on'), photo: f.has('photo'), indexable: f.has('indexable'), ask: f.has('ask') }, true);
     if (!r.ok) { toast(r.j?.lyrics ? tx('firstchannel.cardLyrics') : tx('firstchannel.saveError'), 4500, 'shake'); return }
     toast(f.has('on') ? tx('firstchannel.visible') : tx('firstchannel.paused'), 4000, 'nod');
     void refresh();
   };
+  el.querySelectorAll<HTMLButtonElement>('[data-q-remove]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const r = await api('DELETE', '/api/me/muzikantkaart/vragen/' + b.dataset.qRemove, undefined, true);
+    if (!r.ok && r.status !== 404) { b.disabled = false; toast(tx('cardask.removeError'), 4000, 'shake'); return }
+    toast(tx('cardask.removed'), 3000, 'nod');
+    void refresh();
+  });
   if (turn === 1 && location.hash === '#mkPosts') el.scrollIntoView({ block: 'start' });
+  if (turn === 1 && location.hash === '#mkVragen') el.querySelector('#mkVragen')?.scrollIntoView({ block: 'start' });
 }

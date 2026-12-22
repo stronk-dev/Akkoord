@@ -56,7 +56,7 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
   const g = songGroups('page', { lid: false, plays: playsFrom([]), status: 'klaar', has: id => id !== 'train' });
   assert.deepEqual(ids(g), [
     'play: setlist print played',
-    'prepare: sources ink lyrics',
+    'prepare: sources ink mynotes lyrics',
     'practise: practice tune',
     'together: talk merge',
     'versions: versions',

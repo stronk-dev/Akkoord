@@ -101,6 +101,21 @@ internal/server/backup.go       backups
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
 internal/dbbackup/**            backups
+internal/backupdir/**           backups
+internal/server/backupfolder.go backups basis admin datarights
+internal/server/backupfolder_test.go NONE
+internal/server/backupdest.go   backups basis admin datarights
+internal/server/backupremote.go   backups basis admin datarights
+internal/store/backupfiles.go   backups
+cmd/akkoord/backup.go           backups
+internal/recovery/**            backups
+internal/restore/**             backups
+internal/server/firststart.go   backups
+internal/server/recovery.go     backups basis admin
+internal/server/recovery_test.go NONE
+internal/store/backuprecovery.go backups
+web/src/app/recoverysheet.ts    backups
+web/src/app/recoverysheet.test.ts NONE
 web/src/app/adminbackup.ts      backups
 web/src/app/adminupdate.ts      updates
 internal/store/update.go        updates
@@ -163,6 +178,10 @@ test/e2e/release.test.mjs       NONE
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
+test/e2e/auditcrawl.mjs         SELF
+test/e2e/audit-crawl.mjs        auditcrawl
+test/e2e/audit-checks.mjs       auditcrawl
+test/e2e/audit-surfaces.mjs     auditcrawl
 test/e2e/cover-fixture.mjs      import reach
 web/src/song/cover.ts          import reach
 test/e2e/reach-moment.test.mjs  NONE
@@ -170,6 +189,8 @@ test/e2e/reach-plan.mjs         reach
 test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/stagepassage.mjs       followset
+test/e2e/songchoice.mjs         followset
+internal/server/songchoice.go   followset
 test/e2e/song-actions.mjs        bands embed followset gig i18n import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
 test/e2e/wide-scrollbars.mjs    widescreen
 web/src/app/recstudio.ts        widescreen
@@ -364,7 +385,7 @@ web/src/app/netcheckview.ts     admin
 internal/server/netcheck.go     admin
 internal/netcheck/**            admin
 internal/server/songlookup*.go  admin import embed sources bulksources spotify
-internal/server/spotify*.go     spotify
+internal/server/spotify*.go     spotify buiten
 internal/store/spotify_slots.go spotify notify datarights
 internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
@@ -379,10 +400,11 @@ internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
 internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
-web/src/app/ink.ts              songs lineup pen followset
+web/src/app/ink.ts              songs lineup pen followset printfor
 web/src/app/editor.ts           pen
 web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
+web/src/app/ownmargin.ts        kant pen tiers printfor
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
 web/src/app/grepen.ts           chords reeks practice band songs widescreen
@@ -418,6 +440,8 @@ internal/server/chordsearch.go  chords
 internal/catalog/**             chords
 internal/server/ink.go          songs
 internal/store/ink.go           songs lineup
+internal/server/ownnotes.go     kant pen tiers datarights lineup memoriam
+internal/store/ownnotes.go      kant pen tiers datarights lineup memoriam
 internal/server/lineup.go       lineup tiers
 internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup
@@ -456,9 +480,12 @@ web/src/app/bulkimport.ts       gig import
 web/src/app/zip.ts              gig import
 web/src/song/library.ts         import gig
 web/src/app/draaiboek.ts        gig availability brief
-web/src/app/brief.ts            brief
+web/src/app/brief.ts            brief gig availability bezetting
 internal/server/brief.go        brief
 internal/store/brief.go         brief
+internal/server/briefperson.go  brief reach
+internal/db/migrations/0204_brief_person.sql brief reach
+test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief
 web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
@@ -467,7 +494,7 @@ internal/server/lesbrief.go     lesbrief
 internal/store/lesbrief.go      lesbrief publicrelease
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
-web/src/app/settimes.ts         gig afspraak
+web/src/app/settimes.ts         gig afspraak printfor
 web/src/app/stagepack.ts        gig songs play tempo
 web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
@@ -602,7 +629,7 @@ internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
 internal/server/placement.go    jobs recordings datarights partijen
 internal/server/vault.go        jobs recordings datarights partijen catworker
-internal/server/storageaudit.go jobs
+internal/server/storageaudit.go jobs backups
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
 internal/vaultlink/*.go         jobs recordings partijen catworker backups
@@ -662,6 +689,9 @@ internal/server/topics.go       pleinen tiers thuis
 internal/store/topics.go        pleinen social notify overleg gesprek
 internal/store/firstpost.go     pleinen notify
 internal/store/pleinen.go       pleinen social
+web/src/app/pleinreports.ts     pleinen
+internal/server/pleinreports.go pleinen trust admin
+internal/store/pleinreports.go  pleinen trust admin
 test/e2e/pleinen.mjs            SELF
 
 # ---- planner, availability, overleg, talk ------------------------------------
@@ -768,6 +798,10 @@ internal/store/lineup.go        jam
 
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
 internal/pot/**                 pot
+internal/pot/running*.go        pot wbw
+internal/store/settle.go        pot wbw notify buiten
+web/src/app/potsettle.ts        pot
+web/src/app/potsettle.test.ts   NONE
 internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
@@ -898,6 +932,12 @@ test/e2e/livearchive.mjs SELF
 internal/db/migrations/0182_live_archive.sql livearchive
 internal/server/livearchive.go livearchive
 internal/server/livearchive_test.go NONE
+internal/server/livereplay.go livearchive live afspraak buiten
+internal/server/livereplay_test.go NONE
+internal/store/livereplay.go livearchive buiten
+internal/db/migrations/0203_live_members_replay.sql livearchive
+web/src/app/broadcastviewer.ts livearchive
+web/src/app/broadcast.ts livearchive afspraak
 internal/server/archiveclips.go livearchive
 internal/server/archiveaudio.go livearchive
 internal/server/archiveaudio_test.go NONE
@@ -1166,6 +1206,9 @@ internal/server/start.go         crew
 internal/server/overzicht.go     crew
 internal/db/migrations/0188_move_crew.sql crew availability
 test/e2e/crew.mjs                SELF
+internal/server/crewlink.go      crew gig brief
+internal/db/migrations/0205_crew_guests.sql crew gig
+test/e2e/crewbuiten.mjs          crew buiten
 web/src/app/ik.ts                crew notify
 web/src/app/planner.ts           crew notify
 web/src/app/tiers.ts             crew
@@ -1265,8 +1308,8 @@ test/e2e/needs.mjs              SELF
 internal/db/migrations/0190_direct_agreements.sql brief afspraak bemiddeling gig reach
 internal/server/direct.go       brief afspraak bemiddeling gig reach
 internal/store/direct.go        brief afspraak bemiddeling gig reach
-internal/server/mediation.go    brief
-internal/store/mediation.go     brief
+internal/server/mediation.go    brief bemiddeling agenda mail
+internal/store/mediation.go     brief bemiddeling agenda mail
 internal/store/planner.go       brief
 web/src/app/afspraak.ts         brief gig
 web/src/app/afspraken.ts        brief
@@ -1672,6 +1715,8 @@ test/e2e/leren.mjs               SELF
 test/e2e/phonebar.mjs            SELF
 web/src/app/talkview.ts          phonebar sectiontabs
 web/src/app/tiers.ts             phonebar
+web/src/app/bar3pure.ts          phonebar about review reach
+web/src/app/bar3pure.test.ts     NONE
 web/src/app/main.ts              phonebar
 # ---- Band tabs (U66): Spullen checklist, Leden first row, Kroniek timeline, Podiumplan from the line-up, Pot per month ----
 web/src/app/minibars.ts          band played pot
@@ -1719,6 +1764,8 @@ internal/db/migrations/0165_musician_pages.sql muzikantpagina profile volgen pub
 internal/store/cardpublish.go    muzikantpagina
 internal/server/cardpublish.go   muzikantpagina
 internal/server/publicmusician.go muzikantpagina publicrelease
+internal/server/musicianquestion.go muzikantpagina
+internal/store/musicianquestions.go muzikantpagina bemiddeling
 web/src/app/cardpublish.ts       muzikantpagina
 web/src/app/muzikant.ts          muzikantpagina
 web/src/app/ikopnames.ts         muzikantpagina
@@ -2098,4 +2145,133 @@ internal/server/noticephrases.go     buiten
 internal/mail/**                     buiten
 web/src/app/releaseinfo.ts           buiten
 web/src/app/afspraak.ts              buiten
+web/src/app/spotify.ts               buiten
+
+# Naar de groepsapp (E11): Delen on a date, a set, a werklijst and a take; the app pages' link preview card.
+internal/server/appcard.go           buiten afspraak
+internal/server/appcard_test.go      NONE
+web/src/app/delen.ts                 buiten afspraak agenda practice
+web/src/app/delenpure.ts             buiten afspraak agenda practice
+web/src/app/delenpure.test.ts        NONE
+# E12: an answer for a bandmate (UX §4ay): the day sheet, Komend, Compleet.
+internal/store/availabilityfor.go     availability compleet afspraak reach
+
+# Kan of Kan niet in de melding (E13): a date ask answers from the push notification and from the mail.
+internal/server/askanswer.go         buiten notify mail availability
+internal/server/askbundle.go          buiten notify mail
+internal/server/askanswer_test.go    NONE
+internal/store/answerlinks.go        buiten notify mail
+internal/store/answerlinks_test.go   NONE
+# ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
+internal/db/migrations/0206_personal_invites.sql tiers bands invaller reach
+internal/store/personal.go tiers bands invaller notify reach
+# Basis in Server inrichten (E18): address, HTTPS, proxy test, contact, backup; Machines and Video out of sight on one box.
+test/e2e/basis.mjs                SELF
+web/src/app/serversetup.ts        basis frameworksadmin adminnoband
+web/src/app/admindashboard.ts     basis frameworksadmin
+web/src/app/beheer.ts             basis
+internal/server/basics.go         basis admin
+internal/store/basics.go          basis
+internal/server/admin.go          basis machines frameworksadmin
+internal/db/migrations/0211_settlements.sql pot wbw
+# E23: the band's own members hear it is live; Nu live on Vandaag
+internal/store/livefollowers.go live notify
+internal/server/start.go         live
+internal/server/startwidgets.go  live
+web/src/app/today.ts             live
+web/src/app/notify.ts            live
+# E24: one watch link per night and per card (Komend, Nu live, Afgelopen, Terugkijken, Link delen)
+internal/db/migrations/0202_watch_links.sql livepublic live livescene buiten
+internal/store/watchlinks.go      livepublic live livescene buiten
+internal/server/watchlink.go      livepublic live livescene buiten
+internal/server/watchlink_test.go NONE
+internal/server/publicwatch.go    buiten live
+internal/server/watchplan.go      buiten live
+web/src/watch.ts                  buiten
+web/src/app/broadcastcontrols.ts  live livearchive
+web/src/app/broadcastonair.ts     live
+web/src/app/broadcastafter.ts     live
+web/src/app/broadcast.ts          live
+# One public page per night with Ik wil meespelen (P0-40, E26).
+test/e2e/avondpagina.mjs SELF
+internal/server/publicnight.go avondpagina agenda signedout
+internal/server/publicnight_test.go NONE
+internal/store/publicnight.go avondpagina agenda
+internal/db/migrations/0202_night_requests.sql avondpagina admin
+web/src/app/nightlabel.ts avondpagina admin
+internal/server/publicagenda.go avondpagina
+internal/store/bandrequests.go avondpagina
+internal/server/bandrequests.go avondpagina
+web/src/app/aanvraag.ts avondpagina
+web/src/app/beheer.ts avondpagina
+web/src/app/scene.ts avondpagina
+internal/server/publicnight.go buiten
+# E28: the musician's own public streams on /muzikant/{slug}, the card link's name
+internal/server/publicmusician.go livehome hostlive livepublic buiten
+internal/store/publiclive.go      buiten
+internal/store/scenelive.go       hostlive
+internal/server/watchlink.go      livehome
+internal/server/musicianlive_test.go NONE
+# ---- the camera link for a helper without an account (E78) --------------------
+internal/server/camera.go           cameralink
+internal/server/camerapage.go       cameralink
+internal/server/camera_test.go      NONE
+internal/store/camera.go            cameralink
+internal/db/migrations/0203_live_cameras.sql cameralink live
+web/src/camera.ts                   cameralink
+web/src/app/broadcastcamera.ts      cameralink live livechat
+web/src/app/broadcast*.ts           cameralink
+web/src/app/broadcastviewer.ts      cameralink
+internal/server/broadcast*.go       cameralink
+internal/store/broadcast*.go        cameralink
+internal/server/brief.go            cameralink
+internal/server/crewlink.go         cameralink
+internal/server/tiers.go            cameralink
+test/e2e/cameralink.mjs             SELF
+test/e2e/camerabuiten.mjs           cameralink
+test/e2e/live-rtc.mjs               cameralink
+# E79: kijklinks for family, an unlisted audience for one night (I12)
+test/e2e/kijklink.mjs kijklink
+internal/db/migrations/0204_kijklinks.sql kijklink livepublic livearchive
+internal/store/kijklinks.go        kijklink livepublic livearchive
+internal/server/kijklink.go        kijklink livepublic
+internal/server/kijklink_test.go   NONE
+web/src/app/kijklinks.ts           kijklink live
+internal/server/livechat.go        kijklink
+web/src/app/broadcastchat.ts       kijklink
+# E79 follow-up: writing through a kijklink, kijklinks in a home stream's start panel
+web/src/watch.ts                   kijklink livechat
+internal/server/publicwatch.go     kijklink
+internal/store/broadcast.go        kijklink livehome
+web/src/app/broadcast.ts           kijklink livehome
+internal/server/livechat_test.go   NONE
+# ---- Voor wie: print for a bandmate (E33) ----
+internal/server/printfor.go          printfor
+internal/server/printfor_test.go     NONE
+internal/store/printfor.go           printfor
+internal/store/songviews.go          printfor
+web/src/app/songs.ts                 printfor
+test/e2e/printfor.mjs                printfor
+# The evening's kladblok (E81, UX §4kb)
+web/src/app/kladblok.ts                  kladblok afspraak sessionpage reach
+web/src/app/padnight.ts                  kladblok
+web/src/app/padnight.test.ts             NONE
+internal/server/pad.go                   kladblok
+internal/store/pad.go                    kladblok sessies
+internal/server/pad_test.go              NONE
+internal/db/migrations/0201_pad_lines.sql kladblok sessies datarights
+web/src/app/afspraak.ts                  kladblok
+web/src/app/sessionpage.ts               kladblok
+web/src/app/sessies.ts                   kladblok
+web/src/app/bandsession.ts               kladblok
+web/src/app/account.ts                   kladblok
+web/src/app/objectpage.ts                kladblok
+internal/store/nightlink.go              kladblok
+internal/store/nightindex.go             kladblok
+internal/store/datarights.go             kladblok
+test/e2e/kladblok.mjs                    kladblok
+# The Scene's first day (P0-44): empty screens with their first action, the starter set of pleinen.
+web/src/app/firststep.ts        pleinen agenda luisteren profile
+web/src/app/pleinstarter.ts     pleinen admin
+internal/server/pleinstarter.go pleinen
 internal/server/publicnight.go buiten

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -142,6 +143,7 @@ func mediationErr(w http.ResponseWriter, err error) {
 		store.ErrEveningState: {http.StatusConflict, "state", "Dat kan nu niet meer."},
 		store.ErrDecided:      {http.StatusConflict, "decided", "Dit voorstel is al beantwoord."},
 		store.ErrQueueFull:    {http.StatusTooManyRequests, "busy", "Er liggen nu te veel aanvragen. Probeer het later opnieuw."},
+		store.ErrNoMediator:   {http.StatusConflict, "no_mediator", "Op deze server neemt niemand aanvragen aan. Vraag een band of muzikant zelf."},
 	}
 	for e, m := range msg {
 		if errors.Is(err, e) {
@@ -164,8 +166,14 @@ func mediationErr(w http.ResponseWriter, err error) {
 // ---------- the organiser ----------
 
 func (s *server) eveningForm(w http.ResponseWriter, r *http.Request) {
+	if !s.st.HasMediator(r.Context()) {
+		// Nobody would read a request (E59): the same door leads to the
+		// bands and musicians who take questions on their public page.
+		writeJSON(w, http.StatusOK, map[string]any{"mediator": false, "regions": regionList(), "bands": s.askBands(r.Context()), "musicians": s.askMusicians(r.Context())})
+		return
+	}
 	n := s.st.PowBits(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"bits": n, "challenge": s.challenge(n), "min_seconds": int(powMinAge.Seconds()),
+	writeJSON(w, http.StatusOK, map[string]any{"mediator": true, "bits": n, "challenge": s.challenge(n), "min_seconds": int(powMinAge.Seconds()),
 		"mail": s.mail.use(r.Context(), "organisers"), "kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList()})
 }
 
@@ -207,6 +215,10 @@ func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if !s.st.HasMediator(r.Context()) { // nobody would read it (E59); SubmitEvening refuses as well
+		mediationErr(w, store.ErrNoMediator)
 		return
 	}
 	if err := s.checkWork(req.Challenge, req.Nonce); err != nil {
@@ -285,6 +297,38 @@ func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
 	pending := address != "" && s.startOrganiserMail(r, id, address)
 	s.mediatorsChanged()
 	writeJSON(w, http.StatusCreated, map[string]any{"code": store.GroupRequestCode(code), "request": id, "pending": pending})
+}
+
+// askBands: bands an organiser can ask directly (Vraag het de band on a
+// visible public page), Boekbaar bands first (E59).
+func (s *server) askBands(ctx context.Context) []store.AskTarget {
+	out := []store.AskTarget{}
+	if s.publicOff {
+		return out
+	}
+	list, _ := s.st.AskableBands(ctx)
+	for _, a := range list {
+		if _, _, ok := s.visiblePublicBand(ctx, a.Slug); ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// askMusicians: musicians an organiser can ask directly (Vraag deze
+// muzikant on a visible public page).
+func (s *server) askMusicians(ctx context.Context) []store.AskTarget {
+	out := []store.AskTarget{}
+	if s.publicOff {
+		return out
+	}
+	list, _ := s.st.AskableMusicians(ctx)
+	for _, a := range list {
+		if _, _, _, ok := s.publicMusician(ctx, a.Slug); ok {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // mediatorsChanged: the mediators' open Bemiddeling pages refresh.

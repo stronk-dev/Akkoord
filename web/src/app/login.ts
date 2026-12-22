@@ -123,7 +123,7 @@ export function drawLogin() {
   if (restoreInvite && here() === restoreInvite && !app.me) $('inbox').hidden = false;
   if (here() !== '/ik/account') restoreInvite = '';
   const invitation = !app.me && onInvitation();
-  if (!landing() && !invitation) asked = false;
+  if (!landing() && !sceneDoor() && !invitation) asked = false; // the landing page and the Scene's door open it on request
   const show = (gated() || asked) && ($('inbox').hidden || invitation);
   if (!show) {
     if (el) { el.hidden = true; if (el.open) el.close() }
