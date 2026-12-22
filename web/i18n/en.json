@@ -12733,5 +12733,6 @@
   "live.replayRestore": "Turn back on",
   "live.replaySwitchFailed": "That didn't work. Try again.",
   "live.replayRestored": "The band can watch it again.",
-  "live.replayWithdrawnToast": "Watching again withdrawn."
+  "live.replayWithdrawnToast": "Watching again withdrawn.",
+  "live.recorded": "Recorded"
 }

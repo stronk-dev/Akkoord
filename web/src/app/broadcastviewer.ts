@@ -72,7 +72,7 @@ function viewer(id:number){
     }finally{emergency.disabled=false}
   };
   const message=(key:string)=>{get('[data-cover]').textContent=key?txt(key):''};
-  let hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
+  let sawLive=false,hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
   let status:Status|undefined,grant:Grant|undefined,chat:(()=>void)|undefined;
   let offset=0,anchor=0,startTime=0,part=0,pausedAt=0,retryAt=0,timer=0,current=new AbortController();
   let deadline=0;
@@ -233,16 +233,23 @@ function viewer(id:number){
       if(!after.querySelector('[data-archive]')){
         // Opened to watch back: load it at once and try to start it; where
         // the browser holds back sound, the Terugkijken button starts it.
+        // A viewer who watched it live is not surprised by a restart: the
+        // button waits for them.
         const b=document.createElement('button');
         b.className='pri';b.dataset.archive='';b.innerHTML=icon('play')+' '+esc(txt('livefeed.replay'));
-        const start=()=>{b.hidden=true;void video.play().catch(()=>{b.hidden=false})};
+        const start=()=>{
+          b.hidden=true;
+          if(!video.getAttribute('src')){
+            stopMedia();
+            video.controls=true;video.muted=false;video.classList.remove('bc-hidden');
+            video.src=url+'/archive/file?v='+(a.low&&matchMedia('(max-width: 700px)').matches?'z':'s');
+            video.onplaying=()=>{b.hidden=true;message('')};
+          }
+          void video.play().catch(()=>{b.hidden=false});
+        };
         b.onclick=start;
         after.prepend(b);
-        stopMedia();
-        video.controls=true;video.muted=false;video.classList.remove('bc-hidden');
-        video.src=url+'/archive/file?v='+(a.low&&matchMedia('(max-width: 700px)').matches?'z':'s');
-        video.onplaying=()=>{b.hidden=true;message('')};
-        start();
+        if(!sawLive)start();
       }
     }
     if(a.members===undefined){line.hidden=true;return}
@@ -316,9 +323,11 @@ function viewer(id:number){
       channel.innerHTML=followButton(s.follow.kind,s.follow.id,s.follow.following,title());
     }
     emergency.hidden=!s.can_stop||s.state==='ended'||s.state==='stopping';
-    get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),s.started?txt('live.since',{time:fmtTime(s.started)}):''].join(' · ');
+    const over=['ended','stopping'].includes(s.state)&&!!s.stopped;
+    get('[data-title]').textContent=[txt(s.audience),txt(s.record?(over?'live.recorded':'live.recording'):'live.offShort'),over?txt('live.endedAt',{time:fmtTime(s.stopped!)}):s.started?txt('live.since',{time:fmtTime(s.started)}):''].join(' · ');
     chat??=mountBroadcastChat(get('.bc-chat'),id,!!s.owner,s.chat);
     get('[data-controls]').hidden=s.state!=='live';
+    if(!['ended','stopping'].includes(s.state))sawLive=true;
     if(['ended','stopping'].includes(s.state)){
       stopMedia();
       if(hidden){destroy();return}

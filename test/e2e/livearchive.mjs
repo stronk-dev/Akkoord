@@ -96,7 +96,7 @@ try {
   // night and the ended player, while the original stays in the host's tray.
   const archive='/api/live/streams/'+stream+'/archive';
   const back='#vAfspraak.active .bc-event [data-replay-night]';
-  const playing=`const v=document.querySelector('#vLive video');return location.pathname==='/live/${stream}'&&!!v?.getAttribute('src')?.includes('/archive/file')&&v.readyState>=1&&v.duration>4`;
+  const playing=`const v=document.querySelector('#vLive video');return location.pathname.endsWith('/live/${stream}')&&!!v?.getAttribute('src')?.includes('/archive/file')&&v.readyState>=1&&v.duration>4`;
   for(const [w,h] of [[390,844],[1440,960]]){
     await member.size(w,h);
     await member.send('Page.bringToFront');
@@ -112,6 +112,8 @@ try {
   }
   check(await status(member,url)===404&&await status(member,url+'/file?v=o')===404&&await status(member,archive+'/file?v=o')===404,'Terugkijken opens no tray item and no download of the original');
   const outsider=await page(base);
+  await outsider.send('Page.navigate',{url:base+'/healthz'});
+  await outsider.until(`return location.pathname==='/healthz'&&document.readyState==='complete'`);
   check(await status(outsider,archive+'/file?v=s')===401&&await status(outsider,archive)===401&&await status(outsider,'/api/live/events/'+id+'/replays')===401,'a signed-out visitor gets nothing');
   // The streamer withdraws it from the ended player, and turns it back on.
   await host.send('Page.bringToFront');

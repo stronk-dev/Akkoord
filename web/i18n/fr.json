@@ -12803,5 +12803,6 @@
   "live.replayRestore": "Réactiver",
   "live.replaySwitchFailed": "Cela n'a pas fonctionné. Réessayez.",
   "live.replayRestored": "Le groupe peut de nouveau le revoir.",
-  "live.replayWithdrawnToast": "Revisionnage retiré."
+  "live.replayWithdrawnToast": "Revisionnage retiré.",
+  "live.recorded": "Enregistré"
 }

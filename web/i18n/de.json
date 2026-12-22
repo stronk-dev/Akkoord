@@ -12733,5 +12733,6 @@
   "live.replayRestore": "Wieder einschalten",
   "live.replaySwitchFailed": "Das hat nicht geklappt. Versuch es noch einmal.",
   "live.replayRestored": "Die Band kann es wieder ansehen.",
-  "live.replayWithdrawnToast": "Nochmal-Ansehen zurückgezogen."
+  "live.replayWithdrawnToast": "Nochmal-Ansehen zurückgezogen.",
+  "live.recorded": "Aufgenommen"
 }

@@ -12733,5 +12733,6 @@
   "live.replayRestore": "Weer aanzetten",
   "live.replaySwitchFailed": "Dat lukte niet. Probeer het opnieuw.",
   "live.replayRestored": "De band kan weer terugkijken.",
-  "live.replayWithdrawnToast": "Terugkijken ingetrokken."
+  "live.replayWithdrawnToast": "Terugkijken ingetrokken.",
+  "live.recorded": "Opgenomen"
 }
