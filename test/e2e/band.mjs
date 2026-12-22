@@ -146,7 +146,7 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='overzicht'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='overzicht,leden,bandpagina,videos,pot,podium,spullen,instellingen'`), 'band: eight tabs, Overzicht / Leden / Bandpagina / Videos / Pot / Podium / Spullen / Instellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='overzicht'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='overzicht,leden,bandpagina,pot,podium,spullen,instellingen'`), 'band: seven tabs, Overzicht / Leden / Bandpagina / Geld / Podium / Spullen / Instellingen (I09: Video\'s live in Opnames)', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
   // The band tabs (16 Dec): never cut off from 701 px. At each width every tab is wholly inside the bar, or the bar
   // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
   const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
@@ -159,7 +159,7 @@ try {
     for (const t of ['/band/instellingen', '/band/spullen', '/band']) {
       await B.go(t);
       const f = await tabsFit(w);
-      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: eight tabs, none cut off at ${w}px (${t})`, f);
+      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: seven tabs, none cut off at ${w}px (${t})`, f);
       if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-' + t.split('/').pop()}.png`);
     }
   }
@@ -178,7 +178,7 @@ try {
       return {strip:document.getElementById('bTabs').offsetWidth,rows:rows.map(r=>r.dataset.tab).join(),sums:rows.map(r=>r.dataset.tab+': '+sum(r.dataset.tab)),
         h:Math.min(...rows.map(r=>r.offsetHeight)),back:!!document.getElementById('bBack')?.offsetWidth,head:!!document.querySelector('#bBand .bhead')?.offsetWidth,
         tiles:[...document.querySelectorAll('#bProf .tgrid>.tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
-    check(l && l.strip === 0 && l.rows === 'leden,bandpagina,videos,pot,podium,spullen,instellingen' && l.h >= 44 && !l.back && l.head && /^leden: \d+ (lid|leden)/.test(l.sums[0]),
+    check(l && l.strip === 0 && l.rows === 'leden,bandpagina,pot,podium,spullen,instellingen' && l.h >= 44 && !l.back && l.head && /^leden: \d+ (lid|leden)/.test(l.sums[0]),
       `band ${w}px: a section list instead of the tab strip, a live line per row, rows of 44 px or more`, l);
     check(l && !/bRelTile|bPlanTile/.test(l.tiles), `band ${w}px: the tiles the list already answers (Releases, Plan en opslag) step aside`, l?.tiles);
     { const x = await B.ev(sideways); check(x === true, `band ${w}px: /band scrolls nowhere sideways`, x) }

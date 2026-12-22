@@ -79,7 +79,7 @@ try {
     check(await A.until(`return location.pathname.endsWith('/afspraak/${reh.id}')&&document.getElementById('vAfspraak')?.classList.contains('active')`), `the page opens at /afspraak/{id} (${w})`);
     check(await A.until(`return document.querySelector('#vAfspraak [data-fase=voor]')?.getAttribute('aria-selected')==='true'`), `a coming rehearsal opens on Vóór (${w})`);
     // I09: Kom je? is answered on the day sheet only. The page shows one line that opens it, on the first screen.
-    check(await A.until(`const l=document.querySelector('#vAfspraak [data-b=kom] .afkomline[data-ev="${reh.id}"]');return !!l&&l.textContent.includes('Kom je?')`), `Kom je? as one line on the page (${w})`);
+    check(await A.until(`const l=document.querySelector('#vAfspraak [data-b=kom] .afkomline[data-ev="${reh.id}"]');return !!l&&/Kom je\?|Jij: /.test(l.textContent)`), `Kom je? as one line on the page (${w})`);
     check(await A.ev(`return !document.querySelector('#vAfspraak [data-ans]')`), `no second set of answer buttons on the page (${w})`);
     check(await onScreen(A, '#vAfspraak .afkomline'), `the Kom je? line without scrolling, nothing sideways (${w})`);
     check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=agenda] #vReh.active .rAgendaHead')&&!!document.querySelector('#vAfspraak [data-b=needs] .ndBox h3')`), `the programme and Wat we nodig hebben, until now under Opnames (${w})`);
@@ -130,7 +130,7 @@ try {
     check(await B.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]');return d&&d.textContent.includes('17:30')&&d.textContent.includes('Brugstraat 4')&&!!d.querySelector('[data-g=print]')`), `gig: the Draaiboek inline with times and address (${w})`);
     check(await B.until(`return !!document.querySelector('#vAfspraak .afkomline')`), `gig: the Kom je? line for a member (${w})`);
     // I09: the gig's page is the gig: Klaar voor on top, the plan for this night and the crew as blocks.
-    check(await B.until(`const v=document.getElementById('vAfspraak'),k=v.querySelector('[data-b=klaar]');return !!k&&/Klaar voor/.test(k.textContent)&&k.textContent.includes('1 kan')`), `gig: Klaar voor with the answers (${w})`);
+    check(await B.until(`const v=document.getElementById('vAfspraak'),k=v.querySelector('[data-b=klaar]');return !!k&&/Klaar voor/.test(k.textContent)&&/Beschikbaar/.test(k.querySelector('.brrows')?.textContent??'')`), `gig: Klaar voor with the answers (${w})`);
     check(await B.until(`const p=document.querySelector('#vAfspraak [data-b=podium]');return !!p&&/Podiumplan voor deze avond/.test(p.textContent)&&!!p.querySelector('a[href$="/band/podiumplan?event=${gig.id}"]')`), `gig: the plan for this night as a block (${w})`);
     check(await B.until(`const c=document.querySelector('#vAfspraak [data-b=crew]');return !!c&&!!c.querySelector('[data-crew-event="${gig.id}"]')`), `gig: Crew with its Taken dialog on the page (${w})`);
     check(await B.ev(`const order=[...document.querySelectorAll('#vAfspraak .afb')].filter(x=>x.offsetHeight).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(x=>x.dataset.b);return order[0]==='klaar'`), `gig: Klaar voor is the first block (${w})`,

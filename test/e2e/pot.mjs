@@ -266,18 +266,19 @@ try {
   const late = (await call(S, 'POST', '/api/planner/events', { day: YDAY, part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'Café De Maan' })).j;
   check((await call(S, 'POST', '/api/pot/entries', { kind: 'kosten', category: 'gear', day: YDAY, event: late.id, amount: 2000, holder: jan, description: 'Snaren', split: 'equal',
     shares: [sanne, jan, eva, bas].map(m => ({ member: m, weight: 1 })) })).status === 201, 'the strings for last night');
+  const Jn = await page({ browserContextId: J.ctx }); // Jan's first tab closed above; his sign-in stays
   for (const [w, h] of [[390, 844], [1440, 900]]) {
-    await J.size(w, h);
-    await J.go('/vandaag');
-    check(await J.until(`const a=document.querySelector('#tStraks #tMoney');return !!a&&/jij krijgt nog/.test(a.textContent)&&a.getAttribute('href').endsWith('/band/geld')`, 12000), `Vandaag: one Geld line after the gig, to Band → Geld (${w})`,
-      await J.ev(`return document.getElementById('tStraks')?.textContent`));
-    await J.go(`/afspraak/${late.id}?fase=erna`);
-    check(await J.until(`const g=document.querySelector('#vAfspraak [data-b=geld]');return !!g&&g.textContent.includes('Snaren')&&g.textContent.includes('20,00')&&!!g.querySelector('#afGeld[href*="/band/geld?gage=${late.id}"]')`, 12000), `the gig page: Gage en kosten with its lines (${w})`);
-    if (process.env.SHOTS) await J.shot(`${process.env.SHOTS}/geld-gig-${w}.png`);
+    await Jn.size(w, h);
+    await Jn.go('/vandaag');
+    check(await Jn.until(`const a=document.querySelector('#tStraks #tMoney');return !!a&&/jij krijgt nog/.test(a.textContent)&&a.getAttribute('href').endsWith('/band/geld')`, 12000), `Vandaag: one Geld line after the gig, to Band → Geld (${w})`,
+      await Jn.ev(`return document.getElementById('tStraks')?.textContent`));
+    await Jn.go(`/afspraak/${late.id}?fase=erna`);
+    check(await Jn.until(`const g=document.querySelector('#vAfspraak [data-b=geld]');return !!g&&g.textContent.includes('Snaren')&&g.textContent.includes('20,00')&&!!g.querySelector('#afGeld[href*="/band/geld?gage=${late.id}"]')`, 12000), `the gig page: Gage en kosten with its lines (${w})`);
+    if (process.env.SHOTS) await Jn.shot(`${process.env.SHOTS}/geld-gig-${w}.png`);
     // Ik → Geld: per band your stand, a tap opens that band's Geld.
-    await J.go('/ik/wiebetaaldwat');
-    check(await J.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/ik/geld'&&!!document.querySelector('#ikGeldBands li[data-band] a[href$="/band/geld"]')&&/jij krijgt nog/.test(document.getElementById('ikGeldBands').textContent)`, 12000), `Ik → Geld: your stand per band (${w})`);
-    if (process.env.SHOTS) await J.shot(`${process.env.SHOTS}/geld-ik-${w}.png`);
+    await Jn.go('/ik/wiebetaaldwat');
+    check(await Jn.until(`return location.pathname.replace(/^\\/b\\/[^/]+/,'')==='/ik/geld'&&!!document.querySelector('#ikGeldBands li[data-band] a[href$="/band/geld"]')&&/jij krijgt nog/.test(document.getElementById('ikGeldBands').textContent)`, 12000), `Ik → Geld: your stand per band (${w})`);
+    if (process.env.SHOTS) await Jn.shot(`${process.env.SHOTS}/geld-ik-${w}.png`);
   }
   finish();
 } catch (e) { finish(e) }

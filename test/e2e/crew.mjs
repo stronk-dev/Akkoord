@@ -100,7 +100,7 @@ try {
   await wait(g,action('withdraw'));
   const id=await g.ev("return document.querySelector('[data-crew-job]').dataset.crewJob");
   check(!(await g.text('#crewDialog')).includes('Daan bij de bar'),'pending sees no handover');
-  await h.go(planner+'&crew='+id);
+  await h.go('/planner/'+day.slice(0,7)+'?event='+event.id+'&crew='+id); // a crew notice still opens the day sheet with the task
   await wait(h,action('accept'));
   check((await h.text('#crewDialog')).includes('Noor'),'host identifies applicant on deep link');
   await capture(h,'host');
@@ -131,7 +131,7 @@ try {
   await wait(g,'.crewBrief');
   check((await g.text('#crewDialog')).includes('Daan bij de bar')&&(await g.text('#crewDialog')).includes('21:15'),'the move keeps the helper and reopens the updated assignment');
   await h.send('Page.bringToFront');
-  await h.go(planner+'&crew='+id);
+  await h.go('/planner/'+day.slice(0,7)+'?event='+event.id+'&crew='+id); // a crew notice still opens the day sheet with the task
   await wait(h,action('remove'));
   // Removing a helper asks in the app's own dialog (K14), never the browser's confirm.
   await h.ev("window.confirm=()=>{throw new Error('native confirm')}");
