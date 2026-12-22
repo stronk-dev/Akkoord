@@ -337,7 +337,15 @@ bin/akkoord -check-migrations -data /var/lib/akkoord/akkoord.db   # rehearses on
 - Migrations are numbered SQL files in [internal/db/migrations](internal/db/migrations), applied in order at startup, each in its own transaction. They are **forward only**: there is no downgrade. **Back up before upgrading.**
 - A binary refuses to start on a database newer than itself, so an accidental downgrade fails safely instead of damaging data.
 - `deploy/deploy.sh` runs `-check-migrations` before it swaps the binary and keeps the old one if the check fails.
-- Releases are tagged `vYYYY.MM.DD` (calendar versions); each tag publishes the Docker images. Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+- Releases are tagged `vYYYY.MM.DD` (calendar versions); each tag publishes the Docker images under its own name, and the newest tag also as `:latest` (a late push of an older tag leaves `:latest` alone). Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+### Admin notes
+
+Every release carries a short note for the people who run a server, written for someone who is not a developer: what changes for the server and what you have to do, if anything. It is built into the binary, so every server shows it without asking anyone: **Beheer → Bewaken → Status en back-ups** shows the running version (the release tag, as `/healthz`), its note and the notes of earlier versions, in your language (English, then Dutch, when it was not written in yours). Two markers stand out: **Actie nodig** (do something before or after updating) and **Beveiliging** (the version fixes a security problem); Beheer → Overzicht links to a marked note. If you skip versions when you update, read the notes in between too: the list counts the marked ones.
+
+- Versions from before the notes existed say that no note was written for them.
+- A build that is not a release (from a branch, or between tags) shows the note collecting for the next release, or says none is ready.
+- The notes live in [internal/version/adminnotes.md](internal/version/adminnotes.md); `make release` refuses a version without a Dutch note.
 
 ## Security
 

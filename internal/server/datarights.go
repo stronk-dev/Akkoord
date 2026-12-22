@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Data rights and operator pages (DESIGN §6.5 decisions, §6.7).
@@ -443,15 +444,14 @@ func (s *server) adminPolicy(w http.ResponseWriter, r *http.Request) {
 
 // ---------- server health ----------
 
-// Version is stamped at build time (-ldflags "-X …/server.Version=…");
-// without it the VCS revision Go records is used.
-var Version = ""
-
 var started = time.Now()
 
+// appVersion is the version stamped at build time (version.Version, from
+// deploy/version.sh: the release tag in a release), the same as /healthz;
+// a plain go build falls back to the VCS revision Go records.
 func appVersion() string {
-	if Version != "" {
-		return Version
+	if version.Version != "dev" && version.Version != "" {
+		return version.Version
 	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		rev, dirty := "", false
@@ -668,7 +668,19 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	backup := s.backupHealth(ctx)
+	// The running version's admin note and the earlier ones, embedded in
+	// the binary (internal/version/adminnotes.md).
+	notes, err := version.ParseAdminNotes(version.AdminNotesFile)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	own, earlier := version.NotesFor(appVersion(), notes)
+	if earlier == nil {
+		earlier = []version.AdminNote{}
+	}
 	health := map[string]any{
+		"notes":   map[string]any{"own": own, "earlier": earlier},
 		"version": appVersion(), "go": strings.TrimPrefix(goVersion(), "go"), "started": started.Unix(), "uptime": int64(time.Since(started).Seconds()),
 		"db": db, "recordings": rec, "media": med, "bands": usage, "backup": backup,
 		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),

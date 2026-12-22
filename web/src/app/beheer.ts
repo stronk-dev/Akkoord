@@ -31,6 +31,7 @@ import { drawFrameworks } from './adminframeworks.ts';
 import { drawMailAdmin } from './adminmail.ts';
 import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
 import { drawUpdate, updateCSS } from './adminupdate.ts';
+import { versionNotesHtml, versionNotesCSS, type VersionNotes } from './adminversion.ts';
 import { drawBackup } from './adminbackup.ts';
 
 interface Pause { on: boolean; message: string }
@@ -75,7 +76,7 @@ function privacyChecks(p:Policy) {
     </details>`;
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
-interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
+interface Health extends StemInfo { version: string; notes?: VersionNotes; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = uiTable(() => ([
@@ -150,6 +151,7 @@ ${lifecycleCSS}
 .admcard.on{border-color:var(--acc)}
 .admgrid>.admwide{grid-column:1/-1}
 ${updateCSS}
+${versionNotesCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
 .admstrip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .admstripword{display:inline-flex;gap:6px;align-items:center;font-weight:700}
@@ -1717,7 +1719,7 @@ async function drawHealth(body: HTMLElement) {
         ${meter('media', uiText('uiOpnames.fotoSEnVideoS'), h.media, 'Originelen en afgeleide bestanden.')}
         </div>
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
-      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p><div id="admUpdates" hidden></div></div>
+      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p>${versionNotesHtml(h.notes,/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(h.version))}<div id="admUpdates" hidden></div></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');

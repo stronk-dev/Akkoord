@@ -143,6 +143,17 @@ What bands see in the app is not listed here.
 - Signed out with a join request waiting, any band link now opens the waiting
   strip above a non-modal Inloggen dialog (before only `/` and `/band` showed
   it). Client only: no route, flag or migration.
+- Admin notes: one short note per release for operators, in
+  `internal/version/adminnotes.md` (Dutch required; English, German, French
+  optional; markers `action` and `security`), embedded in the binary.
+  `GET /api/admin/health` adds `notes` (`own`, the running version's note,
+  and `earlier`), and its `version` is now the stamped release version, as
+  `/healthz`, instead of the VCS revision. Beheer → Bewaken shows them under
+  the running version. `make release` refuses a version without a Dutch note
+  and dates the note with the tag; a reviewed release commit changes the
+  changelog and the notes. The image workflow moves `:latest` and `:slim`
+  only for the newest release tag; a late push of an older tag publishes its
+  own name only.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
