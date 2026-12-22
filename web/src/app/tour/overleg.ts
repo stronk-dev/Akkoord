@@ -52,6 +52,8 @@ register({
   ],
   // Nu echt: the real Algemeen, the text box ready.
   end: { label: 'tour.overlegReal', run: async () => {
+    // After a page load (the examples were cleared) the channel is looked up again.
+    algemeen ||= await bandChannel();
     nav(channel());
     for (let k = 0; k < 40; k++) {
       const box = document.querySelector<HTMLTextAreaElement>('#vTalk.active .cvf textarea');

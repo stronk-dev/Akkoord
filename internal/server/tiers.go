@@ -392,6 +392,7 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 var bandlessRoutes = []string{
 	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	"GET /api/account", "DELETE /api/devices/{ref}",
+	"GET /api/me/tour", "PUT /api/me/tour", // the tour's progress lives in the account (I20 F14: Jij en je account without a band)
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",

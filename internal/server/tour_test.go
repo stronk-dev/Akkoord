@@ -172,3 +172,30 @@ func TestTourOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestTourWithoutBand (I20 F14, design §3 chapter 14): an account in no band
+// still has its tour. It reads the chapters for its state (Jij en je account
+// among them) and keeps Later verder and Klaar, on the account alone.
+func TestTourWithoutBand(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Polderband")
+	joined(t, ts, st, ws, "Merel")
+	b := joined(t, ts, st, ws, "Sam")
+	setTierDB(t, st, b, store.TierAanhang)
+	want(t, b.do("POST", "/api/band/leave", nil, nil), 200)
+
+	var r tourRes
+	want(t, b.do("GET", "/api/me/tour", nil, &r), 200)
+	if !slices.Contains(r.ForYou, "account") || slices.Contains(r.ForYou, "overleg") {
+		t.Fatalf("without a band: Jij en je account, no band chapter: %v", r.ForYou)
+	}
+	want(t, b.do("PUT", "/api/me/tour", map[string]any{"chapter": "account", "step": 2, "shown": 3}, &r), 200)
+	if r.Resume == nil || r.Resume.Chapter != "account" || r.Resume.Step != 2 {
+		t.Fatalf("Later verder without a band: %+v", r.Resume)
+	}
+	want(t, b.do("PUT", "/api/me/tour", map[string]any{"chapter": "account", "done": true}, &r), 200)
+	if !r.done("account") {
+		t.Fatalf("Klaar without a band: %+v", r.Chapters)
+	}
+}

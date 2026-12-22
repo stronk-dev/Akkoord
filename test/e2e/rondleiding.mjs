@@ -20,6 +20,9 @@ const click = async (p, sel) => {
   await p.click(sel);
 };
 const tourState = p => p.ev(`return (await fetch('/api/me/tour')).json()`);
+// A chapter has ended: clearing its examples may load the page anew (F11), and the
+// app marks the page while it ends (html[data-tour-ending]) and after that load until it is done.
+const ended = p => p.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'&&!document.querySelector('#appTour')&&!document.documentElement.dataset.tourEnding&&!sessionStorage.getItem('akkoord.tourAfter')`, 15000);
 const key = async (p, k, code, vk, shift = false) => {
   const mod = shift ? 8 : 0;
   await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mod });
@@ -93,6 +96,7 @@ try {
   if (shots) await a.shot(`${shots}/rondleiding-nl-390-2-avatar.png`);
   // Esc is Later verder: back on Vandaag, the step kept in the account.
   await key(a, 'Escape', 'Escape', 27);
+  await ended(a);
   check(await a.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/vandaag')&&!document.querySelector('main').inert`), 'Esc: Later verder, back where the chapter began, nothing inert');
   let st = await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.chapter==='akkoord'&&s.resume.step===2&&s`);
   check(!!st, 'Later verder keeps chapter and step in the account', await tourState(a));
@@ -138,6 +142,7 @@ try {
   await click(b, '#appTour [data-next]');
   await step(b, 2, 3, 3, 'de', 1440);
   await click(b, '#appTour [data-next]');
+  await ended(b);
   check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')&&document.activeElement?.id==='ikTour'`), 'Klaar returns to Ik, focus back on Rundgang');
   st = await b.until(`const s=await (await fetch('/api/me/tour')).json();return !s.resume&&s.chapters.some(c=>c.chapter==='akkoord'&&c.done_at)&&s`);
   check(!!st, 'Klaar: the chapter is done in the account and the resume point is gone', await tourState(b));
@@ -151,6 +156,7 @@ try {
   await click(a, '#tourBook [data-chapter=akkoord]');
   await step(a, 0, 1, 3, 'nl', 390);
   await a.ev('history.back()');
+  await ended(a);
   check(await a.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/vandaag')`), 'the back button: Later verder, back on Vandaag');
   st = await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.step===0&&s.chapters.find(c=>c.chapter==='akkoord')?.done_at&&s`);
   check(!!st, 'the step is kept, and the chapter keeps its tick while done again', await tourState(a));

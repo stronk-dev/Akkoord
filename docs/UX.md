@@ -185,7 +185,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
 **Measured by.**
 
 - **2.1 Beginnen** · `nob-request`, `vis-bandrequest`, `anon-request`
-- **2.2 Erbij halen** · `leider-invite`, `leider-requests`, `leider-links`, `wacht-status`,
+- **2.2 Erbij halen** · `leider-invite`, `aanhang-uitnodigen-zien`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
   `leider-leerlijst`, `inv-until`, `leider-until`

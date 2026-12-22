@@ -54,17 +54,19 @@ export function startExamples(list: readonly MockNeed[]) {
 }
 
 /** End the examples: empty the Map and the shadow storage, then draw the page again from the server. */
-export async function endExamples() {
+/** Clear the examples; true when that loads the page anew. */
+export async function endExamples(): Promise<boolean> {
   const had = served.size > 0 || frames.size > 0, m = mock();
   // What only an example says (people by role, the venue, the set), in this language.
   const marks = m ? [...m.people.map(p => p.name), t('tourmock.venue'), t('tourmock.setName'), t('tourmock.bio')] : [];
   endQuiet();
-  if (!had) return;
+  if (!had) return false;
   dispatchEvent(new Event('akkoord-tour-cleared'));
   await redraw?.();
   // A screen that kept an example in its own memory, or a hidden view that still holds one:
   // load the page anew from the server, so nothing of an example stays anywhere.
-  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) location.reload();
+  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) { location.reload(); return true }
+  return false;
 }
 
 function endQuiet() {

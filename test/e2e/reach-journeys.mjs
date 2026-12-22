@@ -1282,6 +1282,9 @@ export const JOURNEYS = c => {
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → the day → Bevestigen', act: true,
       // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
       steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
+    // I20 F14 (chapter 13.4): partners, crew and fans come in as Aanhang, chosen on the same invite row.
+    J('aanhang-uitnodigen-zien', 'lid', 'rare', 'phone', 'Where do I invite a partner or a fan as Aanhang?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Band → Leden → Uitnodigen als Aanhang',
+      steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: { t: 'Aanhang', in: '#invTier', sel: 'label' } }),
     J('leider-invite', 'leider', 'monthly', 'desk', 'Invite a new member', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Uitnodigen (the first row)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-b=inv]' }),
     // U81: Leden's rows carry no controls; the row opens the member's card with every action on that member.

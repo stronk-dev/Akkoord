@@ -435,9 +435,16 @@ async function after(r: Run) {
   teardown(r);
   // The end hooks (the examples, F11) run once the chapter has left. Clearing the
   // examples may load the page anew; Nu echt then runs after that load (initTour).
-  if (r.leaving === 'real' && r.ch.end) try { sessionStorage.setItem(REAL, r.ch.id) } catch { /* private mode: no reload survives */ }
-  for (const f of hooks.end) await f(r.ch);
-  try { sessionStorage.removeItem(REAL) } catch { /* nothing kept */ }
+  const o = r.opener;
+  // Written only as the page unloads: until the examples are gone their storage is a shadow (tourmock.ts).
+  document.documentElement.dataset.tourEnding = '1'; // the chapter is still ending (tests wait for it)
+  ending = { how: r.leaving, chapter: r.ch.id, n: counter(r.present, r.i).n, focus: o?.id || (o?.hasAttribute('data-tour-start') ? 'data-tour-start' : '') };
+  // A hook that answers true loads the page anew: the rest happens after that load (afterReload).
+  let reloading = false;
+  for (const f of hooks.end) reloading = (await f(r.ch)) === true || reloading;
+  if (reloading) return;
+  ending = null;
+  delete document.documentElement.dataset.tourEnding;
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
     await routeFn();
@@ -446,9 +453,26 @@ async function after(r: Run) {
   }
   await frame();
   // The page may have been drawn anew: the same control, by id or as Begin hier.
-  const o = r.opener;
   const back = o?.isConnected ? o : o?.id ? document.getElementById(o.id) : o?.hasAttribute('data-tour-start') ? document.querySelector<HTMLElement>('[data-tour-start]') : null;
   back?.focus({ preventScroll: true });
+}
+
+/** After the page loaded anew while a chapter ended (see after): its pause line, Nu echt, or focus back on the opener. */
+async function afterReload(a: { how: Run['leaving']; chapter: string; n: number; focus: string }) {
+  document.documentElement.dataset.tourEnding = '1';
+  try { await finishReload(a) } finally { delete document.documentElement.dataset.tourEnding }
+}
+async function finishReload(a: { how: Run['leaving']; chapter: string; n: number; focus: string }) {
+  // The app first draws the page it loaded (main.ts sets data-ready), then the chapter's end follows.
+  for (let k = 0; k < 150 && document.body.dataset.ready !== '1'; k++) await new Promise(f => setTimeout(f, 100));
+  if (a.how === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(a.chapter), n: a.n }), 5000);
+  const end = chapter(a.chapter)?.end;
+  if (a.how === 'real' && end) { await end.run(); return }
+  for (let k = 0; k < 40 && a.focus; k++) {
+    const back = a.focus === 'data-tour-start' ? document.querySelector<HTMLElement>('[data-tour-start]') : document.getElementById(a.focus);
+    if (back && visible(back)) { back.focus({ preventScroll: true }); return }
+    await new Promise(f => setTimeout(f, 100));
+  }
 }
 
 /** An old device finished the six-step tour (akkoord.tour.<owner>): that is chapter 1 done, once. */
@@ -460,14 +484,15 @@ function migrate() {
   if (seen) void save({ chapter: 'akkoord', done: true });
 }
 
-/** A chapter's Nu echt that waits for the page to load anew (see after). */
-const REAL = 'akkoord.tourReal';
+/** How a chapter ended, kept over the page load that clearing its examples may need (see after). */
+const AFTER = 'akkoord.tourAfter';
+let ending: Parameters<typeof afterReload>[0] | null = null;
 
 export function initTour(route: Route) {
   routeFn = route;
-  let pending = '';
-  try { pending = sessionStorage.getItem(REAL) ?? ''; sessionStorage.removeItem(REAL) } catch { /* nothing kept */ }
-  if (pending) on('me', () => { const end = chapter(pending)?.end; pending = ''; if (end && app.me) void end.run() });
+  let pending: Parameters<typeof afterReload>[0] | null = null;
+  try { pending = JSON.parse(sessionStorage.getItem(AFTER) || 'null'); sessionStorage.removeItem(AFTER) } catch { /* nothing kept */ }
+  if (pending) on('me', () => { const a = pending; pending = null; if (a && app.me) void afterReload(a) });
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   on('me', () => {
     if (replay) replay.hidden = !eligible();
@@ -503,6 +528,7 @@ export function initTour(route: Route) {
     void after(r);
   });
   // A link or the address bar: the step is kept as Later verder.
+  addEventListener('pagehide', () => { if (ending) try { sessionStorage.setItem(AFTER, JSON.stringify(ending)) } catch { /* private mode */ } });
   addEventListener('pagehide', () => { if (run && !run.leaving) void PUT(pauseAt(run), true).catch(() => {}) });
   addEventListener('resize', () => place());
   addEventListener('scroll', () => { if (run && !run.busy) place() }, true);

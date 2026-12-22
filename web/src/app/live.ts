@@ -222,6 +222,7 @@ function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
     if (!es || !app.me || app.me.hide_where || app.me.tier === 'geen') return; // switched off, or in no band (no presence): the page says nothing
+    if (document.getElementById('appTour')) return; // a tour chapter moves the page, not the person: the band hears nothing of it
     const d = device(), body = { where: d.where, doing: d.doing }, key = JSON.stringify(body);
     if (key === sentKey) return;
     sentKey = key;
