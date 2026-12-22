@@ -223,7 +223,7 @@ func (s *server) deleteSheet(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrStale):
 		writeErr(w, http.StatusConflict, "stale")
 	case errors.Is(err, store.ErrNotFound):
-		w.WriteHeader(http.StatusNoContent) // already gone
+		writeErr(w, http.StatusNotFound, "not found") // gone or not this band's; the client drops it
 	case err != nil:
 		serverErr(w, err)
 	default:

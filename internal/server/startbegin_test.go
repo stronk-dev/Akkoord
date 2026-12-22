@@ -234,7 +234,7 @@ func TestStartBegin(t *testing.T) {
 	pim := joined(t, ts, st, other, "Pim")
 	var osl struct{ ID int64 }
 	want(t, pim.do("POST", "/api/setlists", map[string]any{"name": "Elders", "items": []any{}}, &osl), 201)
-	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(osl.ID)+"/seen", nil, nil), 204)
+	want(t, kees.do("POST", "/api/b/"+slug+"/setlists/"+itoa(osl.ID)+"/seen", nil, nil), 404) // not this band's (UX §4an)
 	var n int
 	st.DB.QueryRow(`SELECT count(*) FROM setlist_seen WHERE setlist_id = ?`, osl.ID).Scan(&n)
 	if n != 0 {

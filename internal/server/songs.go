@@ -194,9 +194,10 @@ func (s *server) deleteSong(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := s.st.DeleteSong(r.Context(), member(r).Workspace.ID, id)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		serverErr(w, err)
+	// Gone, never there or another band's: one 404 (UX §4an); the client
+	// treats it as already deleted.
+	if err := s.st.DeleteSong(r.Context(), member(r).Workspace.ID, id); err != nil {
+		storeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -271,7 +271,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     const sh = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-share]'), l = sh && lists.find(x => x.member === +sh.dataset.learnShare!);
     if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('learn.list')} · Akkoord`); return }
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
-    if (rm) arm(rm, 'Weg?', async () => { if ((await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`)).ok) leerlijstPane(box, members) });
+    if (rm) arm(rm, 'Weg?', async () => { const r = await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`); if (r.ok || r.status === 404) leerlijstPane(box, members) }); // 404: already gone
   };
 }
 

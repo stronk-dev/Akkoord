@@ -112,7 +112,7 @@ func (s *server) listSongFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	fs, err := s.st.SongFiles(r.Context(), member(r).Workspace.ID, id)
 	if err != nil {
-		serverErr(w, err)
+		storeErr(w, err) // not this band's song, or gone: 404
 		return
 	}
 	writeJSON(w, http.StatusOK, fs)

@@ -900,13 +900,20 @@ func (s *Store) ShareLearn(ctx context.Context, ws, member int64, on bool) error
 
 // DeleteLearnList drops member's list: its open songs leave the member's
 // one list; what they ticked off stays under Klaar (the FK detaches it).
+// ErrNotFound when the band has no list for that member.
 func (s *Store) DeleteLearnList(ctx context.Context, ws, member int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM work_items WHERE done_at IS NULL AND learn_list = (SELECT id FROM learn_lists WHERE workspace_id = ? AND member_id = ?)`, ws, member); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM learn_lists WHERE workspace_id = ? AND member_id = ?`, ws, member)
-		return err
+		res, err := tx.ExecContext(ctx, `DELETE FROM learn_lists WHERE workspace_id = ? AND member_id = ?`, ws, member)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
 	})
 }
 
