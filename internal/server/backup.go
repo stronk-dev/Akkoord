@@ -221,7 +221,7 @@ func (s *server) backupPass(ctx context.Context) {
 }
 
 func backupCode(err error) string {
-	for _, e := range []error{errBackupNoMachine, errBackupOffline, errBackupBusy, errBackupNoFile, errFolderFull, errFolderFiles, errRecordingsBad} {
+	for _, e := range []error{errBackupNoMachine, errBackupOffline, errBackupBusy, errBackupNoFile, errFolderFull, errFolderFiles, errRecordingsBad, errWorkFull} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}

@@ -48,7 +48,7 @@ const reasons:Record<string,string>=uiTable(() => ({
   folder_missing:uiText('bfolder.why_folder_missing'), not_mounted:uiText('bfolder.why_not_mounted'), other_key:uiText('bfolder.why_other_key'),
   full:uiText('bfolder.why_full'), corrupt_files:uiText('bfolder.why_corrupt_files'), no_folder:uiText('bfolder.why_no_folder'),
   not_absolute:uiText('bfolder.why_not_absolute'), not_dir:uiText('bfolder.why_not_dir'), inside_data:uiText('bfolder.why_inside_data'),
-  not_writable:uiText('bfolder.why_not_writable'), recordings_bad:uiText('bcheck.why_recordings_bad'),
+  not_writable:uiText('bfolder.why_not_writable'), recordings_bad:uiText('bcheck.why_recordings_bad'), work_full:uiText('bcheck.why_work_full'),
 }));
 const issues:Record<string,string>=uiTable(() => ({
   missing:uiText('bcheck.issue_missing'), size_mismatch:uiText('bcheck.issue_size'), digest_mismatch:uiText('bcheck.issue_digest'), unavailable:uiText('bcheck.issue_unavailable'),

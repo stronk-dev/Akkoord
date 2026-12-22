@@ -12769,6 +12769,7 @@
   "bfolder.machinesLink": "Back-ups naar een map op deze server",
   "bfolder.extra": "Ook naar een map op deze server",
   "bcheck.why_recordings_bad": "opnames ontbreken of kloppen niet in de back-up",
+  "bcheck.why_work_full": "Te weinig ruimte op de schijf van de database om een groot bestand te versleutelen voordat het naar de machine gaat. Maak daar ruimte vrij.",
   "bcheck.issue_missing": "ontbreekt",
   "bcheck.issue_size": "andere grootte dan in de database",
   "bcheck.issue_digest": "andere inhoud dan in de database",

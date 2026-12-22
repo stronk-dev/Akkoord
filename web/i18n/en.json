@@ -12769,6 +12769,7 @@
   "bfolder.machinesLink": "Backups to a folder on this server",
   "bfolder.extra": "Also to a folder on this server",
   "bcheck.why_recordings_bad": "recordings are missing or wrong in the backup",
+  "bcheck.why_work_full": "Too little space on the database disk to encrypt a large file before it goes to the machine. Free some space there.",
   "bcheck.issue_missing": "missing",
   "bcheck.issue_size": "a different size than in the database",
   "bcheck.issue_digest": "different contents than in the database",

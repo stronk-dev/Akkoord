@@ -12769,6 +12769,7 @@
   "bfolder.machinesLink": "Sicherungen in einen Ordner auf diesem Server",
   "bfolder.extra": "Auch in einen Ordner auf diesem Server",
   "bcheck.why_recordings_bad": "Aufnahmen fehlen in der Sicherung oder stimmen nicht",
+  "bcheck.why_work_full": "Zu wenig Platz auf dem Datenträger der Datenbank, um eine große Datei vor dem Versand an die Maschine zu verschlüsseln. Schaffe dort Platz.",
   "bcheck.issue_missing": "fehlt",
   "bcheck.issue_size": "andere Größe als in der Datenbank",
   "bcheck.issue_digest": "anderer Inhalt als in der Datenbank",

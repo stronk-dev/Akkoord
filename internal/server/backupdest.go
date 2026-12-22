@@ -181,6 +181,9 @@ func (t machineTarget) putObject(ctx context.Context, k dbbackup.Key, src, work 
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return 0, "", "", false, err
 	}
+	if free, ok := diskFree(work); ok && uint64(n)+folderMargin > free {
+		return 0, "", "", false, errWorkFull
+	}
 	tmp, err := os.CreateTemp(work, "object-*.part")
 	if err != nil {
 		return 0, "", "", false, err
@@ -780,8 +783,13 @@ func (s *server) destCheckOnce(ctx context.Context, t backupTarget, res restoreC
 	return res
 }
 
-// errRecordingsBad: check-recordings found missing or wrong originals.
-var errRecordingsBad = errors.New("recordings_bad")
+var (
+	// errRecordingsBad: check-recordings found missing or wrong originals.
+	errRecordingsBad = errors.New("recordings_bad")
+	// errWorkFull: no room next to the database to seal a file before it
+	// goes to the machine.
+	errWorkFull = errors.New("work_full")
+)
 
 type countWriter struct{ n int64 }
 
