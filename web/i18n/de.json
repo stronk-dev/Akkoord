@@ -12888,6 +12888,7 @@
   "repoint.gone": "Eine Maschine, die du nicht mehr nutzt, verschwindet hier mit Zugriff widerrufen auf ihrer Karte.",
   "repoint.copy": "Befehl kopieren",
   "repoint.copied": "Befehl kopiert",
+  "brestored.strip": "Pausiert",
   "brestored.title": "Backups nach dem Wiederherstellen pausiert",
   "brestored.lead": "Dieser Server wurde aus dem Backup vom {when} wiederhergestellt. Läuft der alte Server noch, schreiben beide in denselben Ordner oder auf dieselbe Maschine; deshalb macht dieser Server noch keine Backups.",
   "brestored.how": "Schalte den alten Server aus, damit er nicht zurückkommt, und tippe dann hier.",

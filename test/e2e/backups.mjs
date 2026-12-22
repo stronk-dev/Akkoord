@@ -412,6 +412,7 @@ try {
   check(await q.until(`const p=document.querySelector('${pause}');return !!p&&!!p.querySelector('[data-restored-confirm]')&&document.querySelector('${card}').classList.contains('on')`, 15000),
     'Back-up card on the restored server: backups paused after the restore, with Dit is nu de server', await q.ev(`return (document.querySelector('${card}')?.textContent||'').slice(0,500)`));
   check(!/\d{4}-\d{2}-\d{2}/.test(await q.ev(`return document.querySelector('${pause}').textContent`)), 'the pause names the backup date without an ISO date');
+  check(await q.ev(`const s=document.querySelector('${card} [data-folder-backup] .admstrip');return s?.dataset.state==='warn'&&!s.textContent.includes('Nog geen back-up')`), 'the folder strip says paused, not that a backup is missing', await q.ev(`return document.querySelector('${card} [data-folder-backup] .admstrip')?.textContent`));
   const runPaused = await q.ev(`const r=await fetch('/api/admin/backups/folder/run',{method:'POST',headers:{'X-Akkoord':'1'}});return r.status+' '+(await r.json()).reason`);
   check(runPaused === '409 restored', 'Nu back-up maken is refused while paused', runPaused);
   for (const [w, h] of [[390, 844], [1440, 900]]) {

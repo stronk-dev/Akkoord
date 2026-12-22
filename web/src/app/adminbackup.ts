@@ -82,7 +82,7 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
   card?.classList.toggle('on',card.classList.contains('on')||!!rec&&!b.recovery.confirmed_at);
   // After a restore into place the old host may still write to the same
   // folder or machine: nothing is backed up until an admin confirms.
-  const paused=b.restored?`<div class="admworkerhint warn" role="alert" data-restored-pause><p><strong>${uiText('brestored.title')}</strong></p><p>${uiText('brestored.lead').replace('{when}',h.day(b.restored.taken))}</p><p>${uiText('brestored.how')}</p><button type="button" class="primary" data-restored-confirm>${uiText('brestored.confirm')}</button></div>`:'';
+  const paused=b.restored?`<div data-restored-pause><div class="admworkerhint warn" role="alert"><p><strong>${uiText('brestored.title')}</strong></p><p class="small">${uiText('brestored.lead').replace('{when}',h.day(b.restored.taken))}</p><p class="small">${uiText('brestored.how')}</p></div><p><button type="button" class="primary" data-restored-confirm>${uiText('brestored.confirm')}</button></p></div>`:'';
   card?.classList.toggle('on',card.classList.contains('on')||!!paused);
   box.innerHTML=paused+(f||!b.configured?`<div data-folder-backup>${folder}</div>${machine}`:`${machine}<div data-folder-backup>${folder}</div>`)+rec;
   wireFolder(box,b,adm,h);
@@ -121,7 +121,8 @@ function pickPart(b:BackupStatus, again=false):string {
 function folderPart(f:FolderStatus, b:BackupStatus, h:Fmt):string {
   const now=Math.floor(Date.now()/1000);
   const p=b.policy;
-  const [state,word]:['ok'|'warn',string]=f.running?['ok',uiText('uiBeheer.backUpLoopt')]
+  const [state,word]:['ok'|'warn',string]=b.restored?['warn',uiText('brestored.strip')]
+    :f.running?['ok',uiText('uiBeheer.backUpLoopt')]
     :unreachable(f.error)?['warn',uiText('bfolder.unreachable')]
     :f.error&&f.error!=='busy'?['warn',uiText('uiLiedjes.mislukt')]
     :!f.good?['warn',uiText('uiBeheer.nogGeenBackUp')]
@@ -212,7 +213,7 @@ function machinePart(b:BackupStatus, h:Fmt):string {
   const p=b.policy;
   const health=!b.connected?`${icon('warn')} ${uiText('uiBeheer.nietVerbonden')}`:b.error?`${icon('warn')} ${esc(reason(b.error))}`:b.running?uiText('adminMsg.working'):uiText('adminMsg.healthy');
   // The status strip: one word for the state, then the last good run.
-  const [state,word]:['ok'|'warn',string]=!b.connected?['warn',uiText('uiBeheer.nietVerbonden')]:b.error?['warn',uiText('uiLiedjes.mislukt')]:!b.good?['warn',uiText('uiBeheer.nogGeenBackUp')]:b.stale?['warn',uiText('uiBeheer.teOud')]:b.running?['ok',uiText('uiBeheer.backUpLoopt')]:['ok',uiText('ov.accOk')];
+  const [state,word]:['ok'|'warn',string]=b.restored?['warn',uiText('brestored.strip')]:!b.connected?['warn',uiText('uiBeheer.nietVerbonden')]:b.error?['warn',uiText('uiLiedjes.mislukt')]:!b.good?['warn',uiText('uiBeheer.nogGeenBackUp')]:b.stale?['warn',uiText('uiBeheer.teOud')]:b.running?['ok',uiText('uiBeheer.backUpLoopt')]:['ok',uiText('ov.accOk')];
   const when=b.good?`${uiText('uiBeheer.laatste')} <b>${uiText('adminMsg.elapsed', {time:h.ago(Math.max(now-b.good,0))})}</b> · ${h.day(b.good)}${b.last?' · '+h.size(b.last.bytes):''}`:uiText('uiBeheer.nogGeenGeslaagdeBackUp');
   const drill=b.drill?(b.drill.ok?uiText('adminMsg.drill', {date:h.day(b.drill.at),schema:b.drill.schema??''}):`${icon('warn')} ${uiText('uiLiedjes.mislukt')} ${h.day(b.drill.at)}: ${esc(reason(b.drill.error))}`):uiText('uiBeheer.nogNietGedaan');
   return `${b.folder?`<h4>${esc(b.name||uiText('adminMsg.machine'))}</h4>`:''}${strip(state,word,when,'data-backup-strip')}
