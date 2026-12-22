@@ -562,6 +562,21 @@ func (s *server) workerRefresh(ctx context.Context, req catalogue.Request) error
 	if r == nil || s.cataloguePaused() || !r.HasCatalogue() {
 		return errUnreachable
 	}
+	// A move to the machine configures it from the sync loop. Right after
+	// the admin picked the machine that pass may not have run yet, and the
+	// machine would refuse a dataset it does not know: configure it here
+	// first (a no-op when it already runs this configuration).
+	c, err := s.st.Catalogue(ctx)
+	if err != nil {
+		return err
+	}
+	ws, err := s.workerStatus(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := s.configureWorker(ctx, c, ws); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if req.ID != "" {
@@ -572,7 +587,7 @@ func (s *server) workerRefresh(ctx context.Context, req catalogue.Request) error
 			return err
 		}
 	}
-	_, err := remoteCall[struct{}](ctx, r, "refresh", map[string]bool{"force": true})
+	_, err = remoteCall[struct{}](ctx, r, "refresh", map[string]bool{"force": true})
 	return err
 }
 

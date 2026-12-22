@@ -12697,5 +12697,15 @@
   "copy.reference": "reference",
   "copy.ratingSize": "larger = higher rating",
   "copy.myOrigin": "{origin} by you",
-  "copy.theirOrigin": "{origin} by {name}"
+  "copy.theirOrigin": "{origin} by {name}",
+  "recommend.title": "Recommend {title}",
+  "recommend.withdraw": "Withdraw recommendation",
+  "recommend.noLyrics": "Leave out the lyrics.",
+  "uiScene.openbareAgenda": "public agenda",
+  "uiScene.vanDezeServerPersoon": "with type, your name, day, region and text; never the venue, the address or who comes.",
+  "live.cohost": "Co-host",
+  "live.cohostNone": "Nobody",
+  "live.cohostEmpty": "Nobody signed up yet",
+  "live.cohostNote": "Your co-host can also start this night’s broadcast. Pick from the people who signed up; if they sign off, it lapses.",
+  "live.cohostYou": "You are co-host: you can take this night live."
 }

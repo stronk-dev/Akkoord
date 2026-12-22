@@ -445,7 +445,7 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Vandaag → Wat heb ik gemist? → onderwerp',
-      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
+      prep:c.missedTopic, steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
       goal:{ in:'#inspB', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
     J('lid-missed-take', 'lid', 'weekly', 'phone', 'Open the new take at the exact place in its evening', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
@@ -1185,6 +1185,10 @@ export const JOURNEYS = c => {
     J('host-person-jam', 'zonderband', 'monthly', 'phone', 'Organize a jam as a named person without a band', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Uitagenda → Een avond organiseren',
       steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scOrganize')], goal:'#scNewNight #scHost input[name=venue]' }),
+    // P0-37 (leader 22 Dec 2026): a night hosted by a person may be Openbaar, on /uitagenda under the host's name.
+    J('host-avond-openbaar', 'zonderband', 'monthly', 'phone', 'Put my own night on the public agenda', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Uitagenda → Een avond organiseren → Openbaar',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scOrganize')], goal:'#scNewNight #scPublic:not([hidden]) input[name=public]' }),
     J('host-jam-night', 'leider', 'monthly', 'phone', 'In a loud room, see who plays now and next on each instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
       home: 'Scene → Uitagenda → Open jam → Avondlijst',
@@ -1230,7 +1234,7 @@ export const JOURNEYS = c => {
     J('leider-release','leider','rare','desk','Release the take reviewed in Recordings',{
       ...releaseRoute,home:'Opnames → take → Uitbrengen',steps:[...songTakes(),takePage,tap('#rMain [data-release-take]'),confirmRelease]}),
     J('lid-release-live-take','lid','monthly','phone','Release an open performance take',{
-      ...releaseRoute,momentBudget:4,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
+      ...releaseRoute,momentBudget:2,home:'Take → Uitbrengen',start:`/opnames/${c.take}`,steps:[tap('#rMain [data-release-take]'),confirmRelease]}),
     J('leider-release-concept','leider','rare','desk','Finish scheduling a shared draft',{
       ...releaseRoute,prep:c.draftRelease,home:'Scene → Iets uitbrengen → Verder met → Inplannen',steps:[...startRelease,tap('#releaseStart [data-resume]'),confirmRelease]}),
     J('leider-release-bewerken','leider','rare','desk','Correct the title from the release itself',{

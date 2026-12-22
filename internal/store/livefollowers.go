@@ -23,9 +23,10 @@ func (s *Store) BroadcastChoices(ctx context.Context, acct int64) ([]BroadcastCh
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id,e.day,CASE WHEN e.workspace_id IS NULL THEN coalesce(se.hub_kind,'open') ELSE e.kind END,
  e.part,CASE WHEN e.workspace_id IS NULL THEN coalesce(nullif(e.venue,''),e.city) ELSE e.place END,coalesce(w.name,e.host_name,''),coalesce(w.slug,''),coalesce(e.setlist_id,0)
  FROM events e LEFT JOIN workspaces w ON w.id=e.workspace_id LEFT JOIN social_events se ON se.event_id=e.id
- WHERE e.state='bevestigd' AND e.day=? AND ((e.workspace_id IS NULL AND e.owner_account=?) OR EXISTS(
- SELECT 1 FROM members m WHERE m.workspace_id=e.workspace_id AND m.account_id=? AND m.removed_at IS NULL AND m.tier='lid'))
- ORDER BY e.part,e.start,e.id`, s.today(), acct, acct)
+ WHERE e.state='bevestigd' AND e.day=?1 AND ((e.workspace_id IS NULL AND (e.owner_account=?2
+  OR EXISTS(SELECT 1 FROM live_settings ls WHERE ls.event_id=e.id AND ls.cohost=?2))) OR EXISTS(
+ SELECT 1 FROM members m WHERE m.workspace_id=e.workspace_id AND m.account_id=?2 AND m.removed_at IS NULL AND m.tier='lid'))
+ ORDER BY e.part,e.start,e.id`, s.today(), acct)
 	if err != nil {
 		return nil, err
 	}

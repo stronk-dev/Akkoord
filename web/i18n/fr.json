@@ -12767,5 +12767,15 @@
   "copy.reference": "référence",
   "copy.ratingSize": "plus grand = mieux noté",
   "copy.myOrigin": "{origin} de toi",
-  "copy.theirOrigin": "{origin} de {name}"
+  "copy.theirOrigin": "{origin} de {name}",
+  "recommend.title": "Recommander {title}",
+  "recommend.withdraw": "Retirer la recommandation",
+  "recommend.noLyrics": "Retire les paroles.",
+  "uiScene.openbareAgenda": "agenda public",
+  "uiScene.vanDezeServerPersoon": "de ce serveur. Avec le type, ton nom, le jour, la région et le texte ; jamais la salle, l’adresse ni qui vient.",
+  "live.cohost": "Co-organisateur",
+  "live.cohostNone": "Personne",
+  "live.cohostEmpty": "Personne n’est encore inscrit",
+  "live.cohostNote": "Ton co-organisateur peut aussi lancer la diffusion de cette soirée. Tu choisis parmi les inscrits ; s’il se désinscrit, cela tombe.",
+  "live.cohostYou": "Tu es co-organisateur : tu peux mettre cette soirée en direct."
 }

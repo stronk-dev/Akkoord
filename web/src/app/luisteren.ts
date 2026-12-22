@@ -179,7 +179,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       b.setAttribute('aria-expanded', String(!options.hidden));
     }
     if (b.hasAttribute('data-recommend')) {
-      return recommend(x, sent => { b.textContent = sent ? 'Aangeraden' : 'Aanraden' });
+      return recommend(x, sent => { b.textContent = sent ? uiText('publish.recommended') : uiText('copy.recommend') });
     }
     if (b.hasAttribute('data-ls-share')) {
       shareRelease(x);
