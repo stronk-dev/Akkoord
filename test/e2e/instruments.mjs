@@ -179,7 +179,10 @@ try {
     if (shotDir) await B.shot(`${shotDir}/card-moments-gevonden-${w}.png`);
     await B.click('#mkTabs [data-mktab=eigenwerk]');
     check(await B.until(`return location.hash==='#eigenwerk'&&${vis('#ikCard [data-demo]')}&&${vis('#mkReleases')}&&!${vis('#mkForm')}&&!${vis('#ivList')}`), `${w}: Eigen werk: Iets uitbrengen and Mijn releases, the card form out of the way`);
+    check(await B.ev(`return ${vis('#mkOwnOff')}&&!${vis('#mkChannel')}`), `${w}: card off: Eigen werk says where posts come from instead of an empty area`);
     if (shotDir) await B.shot(`${shotDir}/card-moments-eigenwerk-${w}.png`);
+    await B.click('#mkOwnOff a[data-mktab=gevonden]');
+    check(await B.until(`return location.hash==='#gevonden'&&${vis('#mkOn')}`), `${w}: its link opens Gevonden worden at the switch`);
   }
   await B.go('/ik/muzikantkaart#invallerlijst');
   check(await B.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=gevonden]')&&!!document.querySelector('#ivList')?.offsetWidth`, 8000), 'a moment card\'s link to the invallerlijst opens Gevonden worden');

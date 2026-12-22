@@ -60,7 +60,7 @@ const MK_CSS = `
 .mktabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
 .mkmoment{display:grid;gap:14px;min-width:0}.mkmoment[hidden]{display:none}
 .mkasked{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
-.mkasked a{min-height:44px;display:inline-flex;align-items:center}
+.mkasked a,.mkownoff a{min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text);font-weight:600}
 @media (max-width:700px){.mktabs{gap:6px;border:0}.mktabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}.mktabs a.on{border-color:currentColor;background:var(--card)}}
 #mkSuggest button{min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere}
 .mkcard .mkname{color:inherit;text-decoration:none}.mkcard a.mkname:hover{text-decoration:underline}
@@ -374,6 +374,7 @@ export async function showCardEditor() {
       <button type="button" class="pri" data-demo>${icon('send')} ${tx('rs.start')}</button>
       <a class="btn" id="mkReleases" href="/ik/opnames#releases">${tx('publish.myReleases')}</a>
     </div>
+    <p class="small mkownoff" id="mkOwnOff"${c.on ? ' hidden' : ''}>${tx('firstcard.ownOff')} <a href="/ik/muzikantkaart#gevonden" data-mktab="gevonden">${tx('firstcard.momentFound')} ›</a></p>
     <span id="mkLive" hidden></span>
     <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
     <section id="mkVideos"></section>
@@ -555,6 +556,7 @@ export async function showCardEditor() {
       nav('/ik/opnames' + (publish[2] ? '#' + (publish[1] || 'upload-') + publish[2] : '#releases'));
       return;
     }
+    if (s.ok) $('mkOwnOff').hidden = body.on;
     if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
@@ -573,7 +575,7 @@ function showMoment(el: HTMLElement, m: Moment) {
   }
 }
 function wireMoments(el: HTMLElement) {
-  $('mkTabs').onclick = e => {
+  el.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-mktab]');
     if (!a || e.metaKey || e.ctrlKey) return;
     e.preventDefault();
