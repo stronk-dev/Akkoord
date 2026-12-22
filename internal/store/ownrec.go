@@ -169,7 +169,7 @@ func detachOwnTx(ctx context.Context, tx *sql.Tx, ws, member int64) error {
 	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(id) FROM recordings WHERE `+scope+` AND state!='uploading' AND `+neverSharedRound, ws, member).Scan(&recs); err != nil {
 		return err
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(id) FROM media WHERE `+scope+` AND shared_at IS NULL AND state='ready'`, ws, member).Scan(&media); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(id) FROM media WHERE `+scope+` AND shared_at IS NULL AND state='ready' AND conversation_id IS NULL`, ws, member).Scan(&media); err != nil {
 		return err
 	}
 	if recs != "[]" {

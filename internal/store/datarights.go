@@ -205,7 +205,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE c.account_id = ? AND c.kind='audio' AND c.state = 'ready' ORDER BY c.id`, acct)
 	q("frameworks", `SELECT f.id,f.kind,f.state,f.media_id,f.event_id,f.bytes,f.created_at FROM fw_objects f LEFT JOIN media m ON m.id=f.media_id
  WHERE (f.owner_account=?1 OR m.owner_account=?1) AND f.state<>'gone' ORDER BY f.id`, acct)
-	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
+	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at,
+		coalesce(m.conversation_id, 0) AS conversation, coalesce(m.message_id, 0) AS message
 		FROM media m LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
 	// mutual ones. Never a tick someone else made that did not become mutual.
@@ -394,7 +395,7 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("frameworks", `SELECT f.id,f.kind,f.state,f.media_id,f.event_id,f.bytes,f.created_at FROM fw_objects f LEFT JOIN media m ON m.id=f.media_id
  WHERE f.workspace_id=? AND (f.media_id IS NULL OR m.shared_at IS NOT NULL) AND f.state<>'gone' ORDER BY f.id`)
 	q("media", `SELECT x.id, x.name, x.kind, x.day, x.part, x.event_id, coalesce(m.display_name, '') AS uploaded_by, x.ext, x.mime, x.size, x.taken_at, x.width, x.height, x.duration
-		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' ORDER BY x.id`)
+		FROM media x LEFT JOIN members m ON m.id = x.uploader_id WHERE x.workspace_id = ? AND x.shared_at IS NOT NULL AND x.state = 'ready' AND x.conversation_id IS NULL ORDER BY x.id`)
 	if err != nil {
 		return x, err
 	}

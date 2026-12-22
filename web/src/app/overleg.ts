@@ -1,3 +1,4 @@
+import { lastAttachText } from './convattach.ts';
 import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Overleg: threads on a subject ("Intro tempo", "Wie zingt het tweede
 // couplet"), band-wide or anchored to a song (optionally a section), a setlist
@@ -140,7 +141,7 @@ function rowHtml(t: Thread, withSong: boolean, buttons = false) {
     <span class="tki">${icon(t.decision?'users':kindIcon(t.kind, !!t.recording))}</span>
     <span class="tkm"><b>${t.decision?(t.decision.change?`${uiText('uiOverleg.voorstel')} `:`${uiText('uiOverleg.bezetting')} `):t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? uiText('songs.stSuggestie') : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="${uiAttribute('uiOverleg.overDeVersie')} ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
-      ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
+      ${t.last_body || t.last_attach ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body || lastAttachText(t.last_attach))}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
     ${t.unread ? `<i class="udot" title="${t.unread} ${uiAttribute('plays.new')}"></i>` : ''}
   </button>${poll}</li>`;

@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Attachments in conversations (J08): `POST /api/convs/{id}/attachments` starts a photo, video, voice
+  message or file upload on the media chunk protocol; `POST /api/convs/{id}/messages` takes
+  `attachments: [ids]`. Migration 0207 (provisional number) adds `media.conversation_id` and
+  `media.message_id`, the kinds `voice` and `file`, and the attachment rule in the media triggers. Files stay on
+  the app host (never placed); conversation lists carry `last_attach`.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

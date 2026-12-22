@@ -36,6 +36,9 @@ import { cardHtml, playCard, viewCard, KIND_LABEL, type Card } from './convcards
 import { emojiPicker, sharePicker, closePopover } from './convpop.ts';
 import { convCss } from './convcss.ts';
 import { reportItem, blockItem } from './report.ts';
+import { attachmentsHtml, pickedHtml, outboxHtml, outbox, onOutbox, queue, retry as retryOut, discard as discardOut, hookOutbox, record, fmtDur, MAX_ITEMS,
+  type Att, type OutItem, type OutEntry, type Rec } from './convattach.ts';
+import { openLightbox, type MItem } from './media.ts';
 
 export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 
@@ -53,10 +56,14 @@ export interface Msg {
   pic?: string; // pleinen: the author's picture (or the band logo), a message-scoped URL
   /** A Mededeling for the band: everyone who reads the channel was told (store/announce.go). */
   announce?: boolean;
+  /** Photos, videos, a voice message or files sent with it (convattach.ts). */
+  attachments?: Att[];
 }
 export interface ConvInfo {
   song?: number; setlist?: number;
   id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number;
+  /** The last message carries an attachment (its kind), for the list's preview line. */
+  last_attach?: string;
   /** A 1-on-1 across bands (scope direct): my hat there (the member I speak as, in every band), the other's "Naam · Band" and hat, the space opened later, the other left Akkoord. */
   self?: number; other?: string; other_member?: number; band_space?: number; gone?: boolean;
   /** I muted it. announce: I may post a Mededeling here, from this time (unix ms; 0 = now). */
@@ -132,6 +139,13 @@ class View implements ConvView {
   people: Person[] | null = null;
   replyTo: Msg | null = null;
   card: (CardRef & { label: string }) | null = null;
+  /** Files picked or recorded for the next message (with a preview URL). */
+  picked: (OutItem & { url?: string })[] = [];
+  /** A voice message being recorded. */
+  rec: Rec | null = null;
+  /** My messages with attachments still on their way (the outbox). */
+  outs: OutEntry[] = [];
+  offOut: (() => void) | null = null;
   /** The composer sends a Mededeling (announce mode). */
   announcing = false;
   editing = 0;
@@ -201,6 +215,7 @@ class View implements ConvView {
 
   shell() {
     const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang' && c.scope !== 'direct' && full(); // aanhang cards nothing; a 1-on-1 is text only (band material stays in the band)
+    const att = this.canAttach();
     const draft = (() => { try { return localStorage.getItem(this.draftKey) ?? '' } catch { return '' } })(), names = fmtNames();
     this.el.innerHTML = `<div class="cv" data-conv="${c.id}">
       <div class="cvtop"></div>
@@ -216,9 +231,12 @@ class View implements ConvView {
               <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
               <button type="button" class="cvtb" data-a="emoji" aria-label="${uiAttribute('uiOverleg.emoji')}" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
               ${c.announce != null && !closed ? annButton(c.announce) : ''}
+              ${att ? `<button type="button" class="cvtb" data-a="attpic" aria-label="${tr('talk.attachPhotoAdd')}" data-tip="${tr('talk.attachPhotoAdd')}">${icon('image')}</button>
+              <button type="button" class="cvtb" data-a="attfile" aria-label="${tr('talk.attachFileAdd')}" data-tip="${tr('talk.attachFileAdd')}">${icon('file')}</button>` : ''}
               ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
             <div class="cvta"><textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>
+              ${att ? `<button type="button" class="cvtb cvmic" data-a="voice" aria-label="${tr('talk.voiceRecord')}" data-tip="${tr('talk.voiceRecord')}">${icon('mic')}</button>` : ''}
               <button class="pri cvsend" aria-label="${tr('talk.send')}" data-tip="${tr('talk.send')}">${icon('send')}</button></div>
             <div class="cvac pop" role="listbox" hidden></div>
           </div>
@@ -231,6 +249,12 @@ class View implements ConvView {
       ta.oninput = () => { this.grow(ta); this.autocomplete(ta); this.saveDraft(ta) };
       ta.onkeydown = e => this.keys(e, ta);
       ta.onpaste = e => this.paste(e, ta);
+      const form = this.el.querySelector<HTMLElement>('.cvf');
+      if (form && att) {
+        form.ondragover = e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); form.classList.add('drop') } };
+        form.ondragleave = () => form.classList.remove('drop');
+        form.ondrop = e => { form.classList.remove('drop'); const fs = [...(e.dataTransfer?.files ?? [])]; if (fs.length) { e.preventDefault(); this.pick(fs) } };
+      }
       ta.onblur = () => setTimeout(() => { if (document.activeElement !== ta) { this.ac = null; this.drawAc() } }, 150);
       this.grow(ta);
     }
@@ -263,6 +287,8 @@ class View implements ConvView {
       const prev = this.list[i - 1];
       out += this.msgHtml(m, i !== nu && continues(prev, m));
     });
+    const me = app.me ? { id: this.meId(), name: app.me.name } : { id: 0, name: '' };
+    for (const e of this.outs) out += outboxHtml(e, avatar(me, 34));
     ul.innerHTML = out || `<li class="small cvempty">${esc(this.o.empty ?? tr('talk.noMessages'))}</li>`;
     if (focused) ul.querySelector<HTMLElement>(`li[data-c="${focused}"]`)?.focus({ preventScroll: true });
     this.io?.disconnect();
@@ -332,6 +358,7 @@ class View implements ConvView {
     return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
+      ${m.attachments?.length ? attachmentsHtml(m.attachments) : ''}
       ${reacts ? `<div class="cvrs">${reacts}${react ? `<button type="button" class="cvr add" data-a="reactpick" aria-label="${uiAttribute('uiOverleg.reactieToevoegen')}" data-tip="${uiAttribute('uiOverleg.reactieToevoegen')}">${icon('smile')}<span>+</span></button>` : ''}</div>` : ''}
       ${extra ? `<div class="row cvextra">${extra}</div>` : ''}${confirm}</div>${bar}</li>`;
   }
@@ -342,6 +369,9 @@ class View implements ConvView {
     const bits: string[] = [];
     if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} <span>${uiText('uiOverleg.antwoordOp')} <b>${esc(this.replyTo.author_name)}</b>: ${esc(plainBody(this.replyTo.body).slice(0, 80))}</span> <button type="button" class="lnk" data-a="noreply" aria-label="${uiAttribute('uiOverleg.nietMeerAntwoorden')}">${icon('x')}</button></span>`);
     if (this.card) bits.push(`<span class="cvchip">${icon('share')} <span>${esc(KIND_LABEL[this.card.kind])}: <b>${esc(this.card.label)}</b></span> <button type="button" class="lnk" data-a="nocard" aria-label="${uiAttribute('uiOverleg.nietDelen')}">${icon('x')}</button></span>`);
+    if (this.picked.length) bits.push(pickedHtml(this.picked));
+    if (this.rec) bits.push(`<span class="cvchip cvrec" role="status"><span class="cvrecdot" aria-hidden="true"></span> <b class="cvrect">${fmtDur(this.rec.seconds())}</b> <span>${tr('talk.voiceRecording')}</span>
+      <button type="button" class="sm" data-a="voicecancel">${tr('talk.attachDiscard')}</button><button type="button" class="sm" data-a="voicestop">${tr('talk.voiceStop')}</button><button type="button" class="sm pri" data-a="voicesend">${icon('send')} ${tr('talk.send')}</button></span>`);
     if (this.announcing) bits.push(`<span class="cvchip cvannl" role="status">${icon('megaphone')} <span><b>${uiText('uiOverleg.mededeling')}</b>${uiText('uiOverleg.iedereenIn')} ${esc(this.info?.title || uiText('context.thisChannel'))} ${uiText('uiOverleg.krijgtEenMeldingOokWie')}</span> <button type="button" class="lnk" data-a="announce" aria-label="${uiAttribute('uiOverleg.tochEenGewoonBericht')}">${icon('x')}</button></span>`);
     box.innerHTML = bits.join('');
     box.hidden = !bits.length;
@@ -473,6 +503,8 @@ class View implements ConvView {
   }
 
   paste(e: ClipboardEvent, ta: HTMLTextAreaElement) {
+    const files = [...(e.clipboardData?.files ?? [])];
+    if (files.length && this.canAttach()) { e.preventDefault(); this.pick(files); return }
     const t = e.clipboardData?.getData('text/plain')?.trim() ?? '';
     if (!/^https?:\/\/\S+$/i.test(t)) return;
     const s = ta.selectionStart ?? 0, en = ta.selectionEnd ?? s;
@@ -564,6 +596,16 @@ class View implements ConvView {
       case 'cardplay': if (m?.card) playCard(m.card); return;
       case 'cardtake': if (m?.card) playCard(m.card, +(b.dataset.k ?? 0)); return;
       case 'cardview': if (m?.card) viewCard(m.card); return;
+      case 'attpic': this.choose('image/*,video/*'); return;
+      case 'attfile': this.choose(''); return;
+      case 'unpick': { const [it] = this.picked.splice(+(b.dataset.i ?? 0), 1); if (it?.url) URL.revokeObjectURL(it.url); this.drawCtx(); return }
+      case 'attview': if (m?.attachments) { const vis = m.attachments.filter(a => a.kind === 'photo' || a.kind === 'video'); openLightbox(vis as unknown as MItem[], +(b.dataset.i ?? 0)) } return;
+      case 'voice': this.startVoice(); return;
+      case 'voicecancel': this.rec?.cancel(); this.rec = null; this.drawCtx(); return;
+      case 'voicestop': this.stopVoice(false); return;
+      case 'voicesend': this.stopVoice(true); return;
+      case 'outretry': retryOut(this.id, b.dataset.k!); return;
+      case 'outdrop': discardOut(this.id, b.dataset.k!); return;
     }
     if (this.o.action && await this.o.action(a, m, b)) return;
   }
@@ -666,6 +708,8 @@ class View implements ConvView {
     let card: CardRef | null = this.card;
     const bare = !card && text && !/\s/.test(text) ? cardFromHref(text, location.origin) : null; // a bare app link becomes its card
     if (bare && this.info?.scope !== 'aanhang') card = bare;
+    if (this.rec) { await this.stopVoice(false); if (!this.picked.length) return }
+    if (this.picked.length) { await this.sendPicked(ta, replaceCodes(text), card); return }
     if (!text && !card) return;
     const btn = f.querySelector<HTMLButtonElement>('button.cvsend');
     if (btn) btn.disabled = true;
@@ -705,7 +749,66 @@ class View implements ConvView {
     return items(this, m);
   }
 
-  destroy() { this.io?.disconnect(); this.scroller?.removeEventListener('scroll', this.onScroll); views.delete(this) }
+  destroy() {
+    this.io?.disconnect(); this.scroller?.removeEventListener('scroll', this.onScroll); views.delete(this);
+    this.rec?.cancel(); this.rec = null; this.offOut?.(); this.offOut = null;
+    for (const p of this.picked) if (p.url) URL.revokeObjectURL(p.url);
+  }
+
+  // ---------- attachments (convattach.ts) ----------
+  /** Photos, files and voice messages: a band's own conversation, for lids and invallers (the server checks the same). */
+  canAttach() {
+    const c = this.info;
+    return !!c && full() && !c.archived_at && !c.plein && ['band', 'internal', 'aanhang', 'private'].includes(c.scope);
+  }
+  choose(accept: string) {
+    const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
+    if (accept) inp.accept = accept;
+    inp.onchange = () => { if (inp.files?.length) this.pick([...inp.files]) };
+    inp.click();
+  }
+  pick(files: File[]) {
+    const room = MAX_ITEMS - this.picked.length;
+    if (files.length > room) toast(tr('talk.attachMax', { n: MAX_ITEMS }), 5000);
+    for (const f of files.slice(0, Math.max(0, room))) {
+      this.picked.push({ name: f.name || tr('talk.attachFile'), type: f.type, size: f.size, blob: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined });
+    }
+    this.drawCtx();
+    this.ta()?.focus({ preventScroll: true });
+  }
+  async startVoice() {
+    if (this.rec) return;
+    if (this.picked.length >= MAX_ITEMS) { toast(tr('talk.attachMax', { n: MAX_ITEMS }), 5000); return }
+    const r = await record(s => { const t = this.el.querySelector('.cvrect'); if (t) t.textContent = fmtDur(s) });
+    if (typeof r === 'string') { toast(r, 6000, 'shake'); return }
+    if (!views.has(this)) { r.cancel(); return }
+    this.rec = r; this.drawCtx();
+  }
+  async stopVoice(send: boolean) {
+    const r = this.rec;
+    if (!r) return;
+    this.rec = null;
+    const it = await r.stop(send);
+    if (!it) { this.drawCtx(); toast(tr('talk.voiceShort'), 4000); return }
+    this.picked.push({ ...it, url: URL.createObjectURL(it.blob) });
+    this.drawCtx();
+    if (send) this.el.querySelector<HTMLFormElement>('.cvf')?.requestSubmit();
+  }
+  async sendPicked(ta: HTMLTextAreaElement, text: string, card: CardRef | null) {
+    const items = this.picked.map(({ url, ...it }) => { if (url) URL.revokeObjectURL(url); return it });
+    const c = card ? { kind: card.kind, id: card.id, ...(card.chapter ? { chapter: card.chapter } : {}) } : undefined;
+    this.picked = [];
+    await queue(this.id, text, items, this.replyTo?.id, c);
+    ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
+    try { localStorage.removeItem(this.draftKey) } catch { /* ok */ }
+    this.scrollEnd();
+  }
+  async loadOutbox() {
+    this.outs = await outbox(this.id);
+    if (!views.has(this)) return;
+    this.redraw(true);
+    if (this.nearEnd()) this.scrollEnd();
+  }
 }
 
 /** The message menu (right click, long press, or the ⋯ button). */
@@ -784,6 +887,11 @@ export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvVi
       const m = /^#m(\d+)$/.exec(location.hash);
       if (m) for (const x of views) if (x.el.isConnected && x.el.querySelector(`li[data-c="${m[1]}"]`)) x.jump(+m[1]);
     });
+    // A message from the outbox arrived: show it in place of its bubble.
+    addEventListener('akkoord-outbox-sent', ev => {
+      const d = (ev as CustomEvent<{ conv: number; message: Msg }>).detail;
+      for (const x of views) if (x.id === d.conv && d.message?.id) { x.put(d.message); x.scrollEnd(); x.o.changed?.() }
+    });
     onLive(e => {
       if (e.type !== 'changed' || e.topic !== 'talk') return;
       for (const x of [...views]) {
@@ -793,6 +901,8 @@ export function mountConv(el: HTMLElement, id: number, o: ConvOpts = {}): ConvVi
     });
   }
   v.loadPeople().then(() => v.redraw());
-  v.reload();
+  v.offOut = onOutbox(conv => { if (conv === v.id) void v.loadOutbox() });
+  void v.reload().then(() => v.loadOutbox());
+  hookOutbox();
   return v;
 }

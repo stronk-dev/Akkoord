@@ -34,6 +34,7 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.seenConv))
 	mux.Handle("POST /api/convs/seen", s.auth(s.seenAllConvs))
 	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.postMessage))
+	mux.Handle("POST /api/convs/{id}/attachments", s.auth(s.mediaOn(s.createAttachment)))
 	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.vote))
 	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.applyProposal))
 	mux.Handle("POST /api/convs/{id}/close", s.auth(s.closeProposal))
@@ -535,6 +536,7 @@ func (s *server) deleteConv(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	s.sweepAttachments(r.Context()) // its attachments, sent or not
 	s.pingConv(r, c)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -593,9 +595,11 @@ type cardIn struct {
 	Promo   bool   `json:"promo,omitempty"` // a plein: a take posted as promo (a gig always is)
 }
 
-// postMessage: {text, parent?, at?, end?, card?}. A position needs a
-// recording anchor (seconds, within its duration); a card is checked against
-// the poster's band and, in a space, turned into a space item first.
+// postMessage: {text, parent?, at?, end?, card?, attachments?}. A position
+// needs a recording anchor (seconds, within its duration); a card is checked
+// against the poster's band and, in a space, turned into a space item first;
+// attachments are the poster's own uploads for this conversation
+// (attachments.go).
 func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -610,12 +614,14 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		AsBand bool     `json:"as_band"` // a plein: post as the band (lid only)
 		// A Mededeling for the band (announce.go): a band channel only.
 		Announce bool `json:"announce"`
+		// Photos, videos, a voice message or files (attachments.go).
+		Attachments []int64 `json:"attachments"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	text, ok := cleanText(req.Text, 4000)
-	if (!ok && req.Card == nil) || (req.Text != "" && !ok && strings.TrimSpace(req.Text) != "") || req.Parent < 0 {
+	if (!ok && req.Card == nil && len(req.Attachments) == 0) || (req.Text != "" && !ok && strings.TrimSpace(req.Text) != "") || req.Parent < 0 {
 		writeErr(w, http.StatusBadRequest, "text required")
 		return
 	}
@@ -626,6 +632,12 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := store.Message{Conv: id, Body: text, Parent: req.Parent, Announce: req.Announce}
+	var attach []int64
+	if len(req.Attachments) > 0 {
+		if attach, ok = s.takeAttachments(w, r, c, req.Attachments); !ok {
+			return
+		}
+	}
 	if req.Announce && !store.CanAnnounce(c, m) {
 		writeErr(w, http.StatusForbidden, "an announcement is for a band channel")
 		return
@@ -721,6 +733,11 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	if err := s.st.AttachToMessage(r.Context(), m.ID, id, out.ID, attach); err != nil {
+		s.st.DeleteMessage(r.Context(), m, out.ID) // nothing half-sent
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "attachment gone", "code": "gone"})
+		return
+	}
 	people, _ := s.st.People(r.Context(), m, c)
 	s.pingTold(r, s.st.NotifyMessage(r.Context(), m, c, out, people))
 	s.pingConv(r, c)
@@ -802,6 +819,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	s.dropAttachments(r.Context(), id)
 	s.msgConv(r, c.Conv)
 	w.WriteHeader(http.StatusNoContent)
 }

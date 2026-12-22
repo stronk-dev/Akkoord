@@ -21,7 +21,7 @@ func (s *Store) MediaForJob(ctx context.Context, ws, id int64) (Media, error) {
 }
 
 func (s *Store) BandVideos(ctx context.Context, ws, song int64, all bool) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id=? AND m.kind='video' AND m.state!='uploading'
+	return s.mediaWhere(ctx, `m.workspace_id=? AND m.kind='video' AND m.state!='uploading' AND m.conversation_id IS NULL
  AND (? OR CASE WHEN ?=0 THEN m.day='' ELSE m.song_id=? END) ORDER BY m.created_at DESC,m.id DESC`, ws, all, song, song)
 }
 func (s *Store) CardVideos(ctx context.Context, acct, card int64) ([]Media, error) {

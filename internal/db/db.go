@@ -487,6 +487,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_conv_attachments.sql") {
+		// A voice message and a file sent in a conversation (J08).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"media", `CHECK (kind IN ('', 'photo', 'video'))`, `CHECK (kind IN ('', 'photo', 'video', 'voice', 'file'))`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

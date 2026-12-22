@@ -520,7 +520,7 @@ func (s *Store) FarewellOf(ctx context.Context, m Member) (Farewell, error) {
 		f.Recordings = append(f.Recordings, r)
 	}
 	rows.Close()
-	rows, err = s.DB.QueryContext(ctx, `SELECT id, name, kind, day FROM media WHERE workspace_id = ? AND uploader_id = ? AND state = 'ready' ORDER BY day DESC, id DESC`, m.Workspace.ID, m.ID)
+	rows, err = s.DB.QueryContext(ctx, `SELECT id, name, kind, day FROM media WHERE workspace_id = ? AND uploader_id = ? AND state = 'ready' AND conversation_id IS NULL ORDER BY day DESC, id DESC`, m.Workspace.ID, m.ID)
 	if err != nil {
 		return f, err
 	}
