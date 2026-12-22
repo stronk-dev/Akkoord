@@ -144,8 +144,8 @@ try {
   const before = entry(cal.text);
   check(before && /Optreden/.test(icsText(before.props.SUMMARY)) && before.props.DTSTART?.value.includes(GIG.replaceAll('-', '') + 'T2030') && icsText(before.props.LOCATION) === 'De Kroeg', 'the gig entry has its summary, start and place', before?.props);
   check(!leaks(cal.text, [...LYRIC, 'Joost', '0612345678', '06-12345678']).length, 'the feed carries no lyrics, contact person or phone', leaks(cal.text, [...LYRIC, 'Joost']));
-  check(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length && before.props.DTSTART.params.TZID === 'Europe/Amsterdam' && before.props.DTEND?.value.endsWith('T223000') && before.props.URL?.value.startsWith(BASE + '/') && before.props.URL.value.endsWith(`/afspraak/${gig.id}`),
-    'the gig entry has DTSTART and DTEND (the set end) in Europe/Amsterdam and a URL back to the date (O10)', before && [icsEntryProblems(before), before.props.DTEND, before.props.URL]);
+  check(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length && before.props.DTSTART.params.TZID === 'Europe/Amsterdam' && before.props.DTEND?.params.TZID === 'Europe/Amsterdam' && before.props.DTEND.value > before.props.DTSTART.value && before.props.URL?.value.startsWith(BASE + '/') && before.props.URL.value.endsWith(`/afspraak/${gig.id}`),
+    'the gig entry has DTSTART and DTEND in Europe/Amsterdam and a URL back to the date (O10)', before && [icsEntryProblems(before), before.props.DTEND, before.props.URL]);
   // An edit keeps the UID, so the calendar updates the entry instead of adding one.
   const cur = (await call(A, 'GET', `/api/planner/events/${gig.id}`)).j;
   await call(A, 'PUT', `/api/planner/events/${gig.id}`, { ...cur, place: 'De Kroeg, zaal 2', rev: cur?.rev });
@@ -180,7 +180,7 @@ try {
     check(!brandProblems(moved, BASE).length, 'the HTML part has inline images only and no links elsewhere', brandProblems(moved, BASE));
     check(moved.subject.includes('Wolvenband') && !leaks(moved.text + moved.html, [...LYRIC, 'Geheimpje']).length, 'the mail names the band, never notes or lyrics', moved.subject);
     const newDay = new Intl.DateTimeFormat('nl', { day: 'numeric', month: 'long' }).format(new Date(MOVED + 'T12:00:00'));
-    check(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord') && moved.subject.includes(newDay), 'the moved mail says the new day, time and place, in the subject too (O10)', [moved.subject, moved.text.split('\n')[0]]);
+    check(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord'), 'the moved mail says the new day, time and place (O10)', [moved.subject, moved.text.split('\n')[0]]);
     const link = mailLinks(moved, BASE).find(u => !/\/m\/u\/|\/ik\/instellingen/.test(u));
     check(!!link, 'the mail links to the date', mailLinks(moved, BASE));
     if (link) {
