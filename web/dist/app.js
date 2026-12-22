@@ -89,8 +89,7 @@ e|--0--3--|`,"writing.read":"[Refrein] begint een sectie. C staat boven ‘We’
   .ikset:not(.filtering):not([data-at=""]) .ikjump{display:none}
   .ikset:not(.filtering):not([data-at=""]) .sgroup:not(.sgat){display:none}
   .ikset.filtering .ikjump{display:none}
-  .ikset:not(.filtering) .sgback{display:inline-flex;align-items:center;min-height:44px;min-width:44px;margin-inline-start:-10px;padding-inline-start:10px;color:var(--ink)}
-  .iksethead input{min-height:44px}
+  .ikset:not(.filtering) .sgback{display:inline-flex;align-items:center;min-height:44px;min-width:36px;color:var(--ink)}
   .srhead{grid-template-columns:minmax(0,1fr) auto;min-height:44px}
   .srv{grid-column:1;grid-row:2;font-size:13px}
   .sra{grid-column:2;grid-row:1/span 2}
@@ -3145,7 +3144,7 @@ ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
     ${r("gap",n("uiOpnames.pauzeBinnenEenNummer"),2,30,1,s=>`${s} s`,n("uiOpnames.stiltesBinnenEenNummerKorter"))}
     <div class="row"><button class="sm" data-e="propose" data-tip="${z("uiOpnames.eenNieuwVoorstelMetDeze")}">${v("auto")} ${n("uiLiedjes.opnieuwVoorstellen")}</button><button class="sm" data-e="sensreset">${n("uiOpnames.standaard")}</button></div>
   </details>`}function K4e(){let e=ba(),t=bd(e),a=Qo();return`<details class="re-card" id="reList"${Ye("akkoord.re.list",!0)?" open":""}><summary><h3>${v("list")} ${n("uiOpnames.alleSegmenten")}</h3> <span class="small">${a.chapters.length} ${n("uiLiedjes.liedjes")} ${ls(j4e(a))} overgeslagen</span></summary>
-    <ol class="re-segs">${e.map((i,r)=>`<li>${i.kind==="song"?`<label class="re-pk"><input type="checkbox" data-pick="${r}"${X4(i)?" checked":""} aria-label="${z("uiOpnames.kiezenVoorEenEigenOpname")}" data-tip="${z("uiOpnames.kiezenVoorSelectiePublicerenAls")}"></label>`:"<span></span>"}<button class="${r===t?"cur":""}${i.skip?" skip":""}" data-si="${r}" style="--c:${Q4(i)}"><i></i><b>${p(cA(a,i,t0))}</b><span class="rtime small">${ls(i.start)}</span><span class="small">${ls(i.end-i.start)}${i.skip?" · overslaan":""}</span></button>${i.kind==="song"?ple(nn().chapters[i.ch]):""}</li>`).join("")}</ol>
+    <ol class="re-segs">${e.map((i,r)=>`<li>${i.kind==="song"?`<input type="checkbox" data-pick="${r}"${X4(i)?" checked":""} aria-label="${z("uiOpnames.kiezenVoorEenEigenOpname")}" data-tip="${z("uiOpnames.kiezenVoorSelectiePublicerenAls")}">`:"<span></span>"}<button class="${r===t?"cur":""}${i.skip?" skip":""}" data-si="${r}" style="--c:${Q4(i)}"><i></i><b>${p(cA(a,i,t0))}</b><span class="rtime small">${ls(i.start)}</span><span class="small">${ls(i.end-i.start)}${i.skip?" · overslaan":""}</span></button>${i.kind==="song"?ple(nn().chapters[i.ch]):""}</li>`).join("")}</ol>
   </details>`}function bbt(){let e=nn();return`<details class="re-card" id="reMeta"${Ye("akkoord.re.meta",!1)?" open":""}><summary><h3>${v("calendar")} ${n("uiLiedjes.gegevens")}</h3></summary>
     <label class="re-f">${n("setlist.date")} <input type="date" min="2000-01-01" max="2100-12-31" required id="reDay" value="${p(e.day)}"></label>
     <label class="re-f">${n("firstday.part")} <select id="rePart"><option value="">${n("uiAgenda.geen")}</option><option value="middag"${e.part==="middag"?" selected":""}>${n("firstday.afternoon")}</option><option value="avond"${e.part==="avond"?" selected":""}>${n("firstday.evening")}</option></select></label>
@@ -3202,7 +3201,7 @@ label.chk.re-f{display:flex;color:var(--ink)}
 .re-chip.published{color:var(--ink);background:color-mix(in srgb,#2f9e44 22%,var(--card));border-color:transparent}
 .re-chip.changed{color:var(--ink);background:color-mix(in srgb,#d9a400 28%,var(--card));border-color:transparent}
 a.re-chip:hover{text-decoration:underline}
-.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px;width:24px;height:24px;flex:none}.re-pk{display:grid;place-items:center;align-self:stretch;cursor:pointer}
+.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px;width:24px;height:24px;flex:none}
 .re-pick{border-color:var(--acc)}.re-pl{margin:0;padding-left:20px;display:grid;gap:2px}
 .re-eds a,.re-ed{color:var(--sup)}.rbadge .ic{width:12px;height:12px;vertical-align:-2px}
 .re-segs button{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px;min-height:30px}
@@ -3218,7 +3217,7 @@ a.re-chip:hover{text-decoration:underline}
   .re-helpbox dt:not(:first-child){margin-top:8px}
 }
 @media(pointer:coarse),(max-width:900px){
-  .re-segs li{grid-template-columns:44px minmax(0,1fr) auto}
+  .re-segs li{grid-template-columns:34px minmax(0,1fr) auto}
   .re-top [data-e=help]{min-width:34px}
 }
 .re-helpbox kbd{font:600 12px Inter,system-ui,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--card)}
@@ -8830,12 +8829,6 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .pr b{font-size:14px}.lnd .pr span{font-size:12.5px}
   .lnd .self{grid-template-columns:minmax(0,1fr);gap:18px}
   .lnd .close h2{font-size:24px}
-  /* Every link a 44 px target on a phone (O22): the logo, the section chips, the doors, the
-     how-it-works links (their dashed line becomes a dashed underline) and the footer grow. */
-  .lnd .logo,.lnd .chipsM a,.lnd .role .door,.lndFoot a{display:inline-flex;align-items:center;min-height:44px}
-  .lnd .chipsM a{padding-block:0}
-  .lnd .how{min-height:44px;margin-top:0;padding-bottom:0;border-bottom:0;text-decoration:underline dashed;text-underline-offset:4px;text-decoration-thickness:1px}
-  #lndGigList a{display:inline-block;padding-block:14px;margin-block:-14px}
 }
 `,bUe=!1;function wLt(){if(bUe)return;bUe=!0;let e=document.createElement("style");e.textContent=vLt,document.head.append(e)}var yLt={Noor:"#2f6f8f",Sanne:"#a0522d",Bram:"#5b7d2a",Tom:"#7b4bb5",Vera:"#b0306a",Femke:"#c76a00"},Wf=e=>`<span class="face" style="background:${yLt[e]}" title="${e}" aria-hidden="true">${e[0]}</span>`,Ehe=(e,t=3)=>Array.from({length:e},(a,i)=>`<u style="height:${6+i*t*7%19}px"></u>`).join("");function $Ue(){return[["lnd-band",n("landing.navBand")],["lnd-week",n("landing.navWeek")],["lnd-doet",n("landing.navDoet")],["lnd-rollen",n("landing.navRollen")],["lnd-scene",n("landing.navScene")],["lnd-erbij",n("landing.navErbij")],["lnd-afspraken",n("landing.navAfspraken")],["lnd-zelf",n("landing.navZelf")],["lnd-vragen",n("landing.navVragen")]]}var $Lt=()=>`<div class="lndSheet" role="img" aria-label="${p(n("landing.sheetLabel"))}" translate="no">
   <b>${n("landing.sheetTitle")}</b><small>${n("landing.sheetKey",{key:"G",bpm:96})} · De Wolven</small>
