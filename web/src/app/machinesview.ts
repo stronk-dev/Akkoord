@@ -17,7 +17,9 @@ export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:numbe
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
 export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
-  attention:{code:string;subject:string;n:number}[] }
+  attention:{code:string;subject:string;n:number}[];
+  /** After the listener moved (a restore onto another host): the code and the machines still dialling the old address. */
+  repoint?:{code:string;from:string[];at:number;waiting:{id:string;name:string;seen:number}[]} }
 
 /** Overview rows (merged kinds), as titles. */
 export const subjectTitles:Record<string,string> = uiTable(() => ({

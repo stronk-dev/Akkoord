@@ -1,0 +1,565 @@
+package server
+
+// The first start page (E21, DESIGN §9 "Restoring into place"): a fresh
+// server, with no band, no account and no machine yet, offers one thing
+// at /herstel: restore a backup folder with its recovery sheet into this
+// server's own place. It creates no band and no admin (a new band starts
+// on the command line, `akkoord invite`). A one-time code the server logs
+// at start guards it; the browser that typed it gets a cookie for the rest
+// of the steps. The backup is restored and checked in a staging folder
+// first (internal/restore); "Terugzetten" stops the server, moves the copy
+// into place and starts the program again with the same flags.
+//
+//	GET  /herstel   the step for this browser
+//	POST /herstel   step=code | check | again | install
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/backupdir"
+	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/dbbackup"
+	"github.com/stronk-dev/akkoord/internal/invite"
+	"github.com/stronk-dev/akkoord/internal/recovery"
+	"github.com/stronk-dev/akkoord/internal/restore"
+	"github.com/stronk-dev/akkoord/web"
+)
+
+const firstStartCookie = "ak_herstel"
+
+// WithFirstStart offers the first start page. restart stops the server,
+// runs apply (the database closed) and starts the program again; without
+// it the page is not offered.
+func WithFirstStart(restart func(apply func() error)) Option {
+	return func(s *server) { s.firstStart = &firstStart{restart: restart} }
+}
+
+type firstStart struct {
+	restart func(apply func() error)
+
+	mu        sync.Mutex
+	code      string // the code in the log; "" once used
+	tries     int
+	token     string // sha256 of the cookie of the browser that typed the code
+	phase     string // "" | staging | staged | failed | installing
+	done, all int
+	err       string // a herstel.* label
+	detail    string
+	folder    string
+	staged    restore.Staged
+	restored  *restore.Marker // the last restore into place, read at start
+}
+
+var firstStartLabels = sync.OnceValue(func() map[string]map[string]string {
+	out := make(map[string]map[string]string)
+	for _, lang := range invite.Langs {
+		data, err := web.Files.ReadFile("i18n/" + lang + ".json")
+		var catalog map[string]string
+		if err != nil || json.Unmarshal(data, &catalog) != nil {
+			panic("missing first start translations")
+		}
+		out[lang] = make(map[string]string)
+		for key, text := range catalog {
+			if strings.HasPrefix(key, "herstel.") {
+				out[lang][strings.TrimPrefix(key, "herstel.")] = text
+			}
+		}
+	}
+	return out
+})
+
+// newFirstStartCode is 8 characters as XXXX-XXXX (no 0/O, 1/I/L).
+func newFirstStartCode() string {
+	const abc = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+	b := make([]byte, 8)
+	rand.Read(b)
+	for i := range b {
+		b[i] = abc[int(b[i])%len(abc)]
+	}
+	return string(b[:4]) + "-" + string(b[4:])
+}
+
+func normFirstCode(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '-' || r == ' ' || r == '\t':
+			return -1
+		case r >= 'a' && r <= 'z':
+			return r - 'a' + 'A'
+		}
+		return r
+	}, s)
+}
+
+// place is where this server keeps its data.
+func (s *server) place() (restore.Place, error) {
+	f := s.st.DBFile(context.Background())
+	if f == "" {
+		return restore.Place{}, errors.New("no database file")
+	}
+	media := ""
+	if m, ok := s.media.(localMedia); ok {
+		media = m.dir
+	}
+	return restore.NewPlace(f, s.recDir, media)
+}
+
+// pristine: no band, no account, no linked machine yet.
+func (s *server) pristine(ctx context.Context) bool {
+	var n int
+	err := s.st.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM workspaces) + (SELECT count(*) FROM accounts) +
+		(SELECT count(*) FROM machines WHERE transport <> 'builtin' AND state <> 'revoked')`).Scan(&n)
+	return err == nil && n == 0
+}
+
+// initFirstStart reads the marker of a restore into place and, on a fresh
+// server, logs the code for the first start page.
+func (s *server) initFirstStart() {
+	f := s.firstStart
+	if f == nil {
+		return
+	}
+	p, err := s.place()
+	if err != nil {
+		return
+	}
+	if m, ok := restore.ReadMarker(p.Data()); ok {
+		f.restored = &m
+		slog.Info("restored from a backup into place", "snapshot", m.Snapshot, "taken", time.Unix(m.Taken, 0).Format(time.DateTime), "moved_aside", m.Aside)
+		s.st.LogRestored(context.Background(), fmt.Sprintf("snapshot %s, taken %s", m.Snapshot, time.Unix(m.Taken, 0).UTC().Format(time.DateTime)))
+	}
+	if !s.pristine(context.Background()) {
+		return
+	}
+	f.code = newFirstStartCode()
+	where := "/herstel"
+	if s.rp != nil {
+		where = s.rp.Origin + where
+	}
+	slog.Warn("first start: this server has no band yet. To restore a backup instead, open "+where+" and type the code", "code", f.code)
+}
+
+func (s *server) firstStartRoutes(mux *http.ServeMux) {
+	if s.firstStart == nil {
+		return
+	}
+	mux.HandleFunc("GET /herstel", s.firstStartPage)
+	mux.HandleFunc("POST /herstel", s.firstStartPage)
+}
+
+type firstStartView struct {
+	Lang    string
+	L       map[string]string
+	Fonts   template.CSS
+	Phase   string // code | source | staging | staged | installing | done | inuse | locked
+	Error   string
+	Folder  string
+	Refresh int
+	Lines   []string
+	Step    string
+}
+
+func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
+	f := s.firstStart
+	lang := invite.Negotiate("", firstNonEmpty(r.Header.Get("Accept-Language"), "nl"))
+	l := firstStartLabels()[lang]
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	v := firstStartView{Lang: lang, L: l, Fonts: s.fontFaces()}
+	render := func(status int) {
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_ = firstStartTmpl.Execute(w, v)
+	}
+	if r.Method == http.MethodPost && !sameOrigin(r) {
+		http.Error(w, l["forbidden"], http.StatusForbidden)
+		return
+	}
+	mine := false
+	if c, err := r.Cookie(firstStartCookie); err == nil && c.Value != "" {
+		sum := sha256.Sum256([]byte(c.Value))
+		hash := hex.EncodeToString(sum[:])
+		f.mu.Lock()
+		mine = f.token != "" && subtle.ConstantTimeCompare([]byte(hash), []byte(f.token)) == 1
+		if f.restored != nil && f.restored.Token != "" && subtle.ConstantTimeCompare([]byte(hash), []byte(f.restored.Token)) == 1 {
+			m := *f.restored
+			f.mu.Unlock()
+			v.Phase = "done"
+			v.Lines = []string{fill(l["doneTaken"], "when", s.firstWhen(lang, m.Taken))}
+			if m.Machines > 0 {
+				v.Lines = append(v.Lines, l["doneMachines"])
+			}
+			render(http.StatusOK)
+			return
+		}
+		f.mu.Unlock()
+	}
+	f.mu.Lock()
+	installing := f.phase == "installing" && mine
+	f.mu.Unlock()
+	if installing {
+		v.Phase, v.Refresh = "installing", 4
+		render(http.StatusOK)
+		return
+	}
+	if !s.pristine(r.Context()) {
+		v.Phase = "inuse"
+		render(http.StatusNotFound)
+		return
+	}
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		if err := r.ParseMultipartForm(256 << 10); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+			http.Error(w, l["badRequest"], http.StatusBadRequest)
+			return
+		} else if errors.Is(err, http.ErrNotMultipart) && r.ParseForm() != nil {
+			http.Error(w, l["badRequest"], http.StatusBadRequest)
+			return
+		}
+		step := r.PostFormValue("step")
+		if step == "code" {
+			s.firstStartCode(w, r, &v)
+			if v.Phase == "" {
+				http.Redirect(w, r, "/herstel", http.StatusSeeOther)
+				return
+			}
+			render(http.StatusOK)
+			return
+		}
+		if !mine {
+			v.Phase = "code"
+			render(http.StatusOK)
+			return
+		}
+		switch step {
+		case "check":
+			s.firstStartCheck(r)
+		case "again":
+			f.mu.Lock()
+			if f.phase != "staging" && f.phase != "installing" {
+				f.phase, f.err, f.detail = "", "", ""
+				if p, err := s.place(); err == nil {
+					os.RemoveAll(p.Staging())
+				}
+			}
+			f.mu.Unlock()
+		case "install":
+			s.firstStartInstall()
+		}
+		http.Redirect(w, r, "/herstel", http.StatusSeeOther)
+		return
+	}
+	if !mine {
+		f.mu.Lock()
+		v.Phase = "code"
+		if f.code == "" && f.token == "" || f.tries >= 10 {
+			v.Phase = "locked"
+		}
+		f.mu.Unlock()
+		v.Step = fill(l["step"], "n", "1")
+		render(http.StatusOK)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v.Folder = f.folder
+	switch f.phase {
+	case "staging":
+		v.Phase, v.Refresh, v.Step = "staging", 2, fill(l["step"], "n", "2")
+		if f.all > 0 {
+			v.Lines = []string{fill(fill(l["progress"], "done", strconv.Itoa(f.done)), "total", strconv.Itoa(f.all))}
+		}
+	case "staged":
+		st := f.staged
+		v.Phase, v.Step = "staged", fill(l["step"], "n", "3")
+		v.Lines = []string{
+			fill(fill(l["taken"], "when", s.firstWhen(lang, st.Manifest.Created)), "version", st.Manifest.Version),
+			fill(fill(l["holds"], "bands", strconv.Itoa(st.Bands)), "accounts", strconv.Itoa(st.Accounts)),
+			fill(fill(l["files"], "files", strconv.Itoa(st.Files)), "size", firstSize(lang, st.Bytes+st.Manifest.DBBytes)),
+			l["whole"],
+		}
+		if st.Machines > 0 {
+			v.Lines = append(v.Lines, fill(l["machines"], "n", strconv.Itoa(st.Machines)))
+		}
+	default:
+		v.Phase, v.Step = "source", fill(l["step"], "n", "2")
+		if f.phase == "failed" {
+			v.Error = l[f.err]
+			if f.err == "errOther" {
+				v.Error = fill(l["errOther"], "detail", f.detail)
+			}
+		}
+	}
+	render(http.StatusOK)
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func fill(text, name, value string) string { return strings.ReplaceAll(text, "{"+name+"}", value) }
+
+// firstWhen is a time in the page's language on this server's clock.
+func (s *server) firstWhen(lang string, unix int64) string {
+	t := time.Unix(unix, 0)
+	l := noticeNL
+	for i, c := range noticeCodes {
+		if c == lang {
+			l = noticeLanguage(i)
+		}
+	}
+	return l.date(t.Format(time.DateOnly)) + " " + t.Format("15:04")
+}
+
+// firstSize is a size in MB or GB with the language's decimal mark.
+func firstSize(lang string, n int64) string {
+	v, unit := float64(n)/1e6, "MB"
+	if v >= 1000 {
+		v, unit = v/1000, "GB"
+	}
+	out := strconv.FormatFloat(v, 'f', 1, 64)
+	if lang != "en" {
+		out = strings.Replace(out, ".", ",", 1)
+	}
+	return out + " " + unit
+}
+
+// firstStartCode checks the code from the log; it works once.
+func (s *server) firstStartCode(w http.ResponseWriter, r *http.Request, v *firstStartView) {
+	f := s.firstStart
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.code == "" || f.tries >= 10 {
+		v.Phase = "locked"
+		return
+	}
+	typed := normFirstCode(r.PostFormValue("code"))
+	if subtle.ConstantTimeCompare([]byte(typed), []byte(normFirstCode(f.code))) != 1 {
+		f.tries++
+		v.Phase, v.Error, v.Step = "code", v.L["codeWrong"], fill(v.L["step"], "n", "1")
+		if f.tries >= 10 {
+			v.Phase, v.Error = "locked", ""
+			slog.Warn("first start: too many wrong codes; restart the server for a new one")
+		}
+		return
+	}
+	raw := make([]byte, 24)
+	rand.Read(raw)
+	cookie := hex.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(cookie))
+	f.code, f.token = "", hex.EncodeToString(sum[:])
+	http.SetCookie(w, &http.Cookie{Name: firstStartCookie, Value: cookie, Path: "/herstel", MaxAge: 24 * 3600, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
+	v.Phase = ""
+}
+
+// firstStartCheck takes the folder and the key and starts restoring into
+// the staging folder.
+func (s *server) firstStartCheck(r *http.Request) {
+	f := s.firstStart
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.phase == "staging" || f.phase == "installing" {
+		return
+	}
+	fail := func(key, detail string) { f.phase, f.err, f.detail = "failed", key, detail }
+	folder := strings.TrimSpace(r.PostFormValue("folder"))
+	f.folder = folder
+	if !filepath.IsAbs(folder) {
+		fail("errRelative", "")
+		return
+	}
+	if fi, err := os.Stat(folder); err != nil || !fi.IsDir() {
+		fail("errNotThere", "")
+		return
+	}
+	var (
+		k      dbbackup.Key
+		bundle *recovery.Bundle
+		err    error
+	)
+	if file, _, ferr := r.FormFile("file"); ferr == nil {
+		raw, _ := io.ReadAll(io.LimitReader(file, 128<<10))
+		file.Close()
+		if len(raw) > 0 {
+			b, perr := recovery.Parse(raw)
+			if perr != nil {
+				fail("errFile", "")
+				return
+			}
+			bundle = &b
+			if k, err = b.Key(); err != nil {
+				fail("errFile", "")
+				return
+			}
+		}
+	}
+	if k == nil {
+		code := strings.TrimSpace(r.PostFormValue("key"))
+		if code == "" {
+			fail("errNoKey", "")
+			return
+		}
+		if k, err = recovery.ParseCode(code); err != nil {
+			fail("errCode", "")
+			return
+		}
+	}
+	switch err := backupdir.Check(folder, k); {
+	case errors.Is(err, backupdir.ErrMissing):
+		fail("errNotThere", "")
+		return
+	case errors.Is(err, backupdir.ErrNotMounted):
+		fail("errNotBackup", "")
+		return
+	case errors.Is(err, backupdir.ErrOtherKey):
+		fail("errOtherKey", "")
+		return
+	case err != nil:
+		fail("errOther", err.Error())
+		return
+	}
+	if snaps, err := backupdir.Snapshots(folder); err != nil || len(snaps) == 0 {
+		fail("errNoSnapshot", "")
+		return
+	}
+	p, err := s.place()
+	if err != nil {
+		fail("errOther", err.Error())
+		return
+	}
+	if _, err := p.Check(context.Background()); err != nil {
+		fail("errInUse", "")
+		return
+	}
+	f.phase, f.err, f.detail, f.done, f.all = "staging", "", "", 0, 0
+	go func() {
+		st, err := restore.Stage(context.Background(), p, restore.Source{Folder: folder, Key: k, Bundle: bundle}, db.Latest(), func(done, all int) {
+			f.mu.Lock()
+			f.done, f.all = done, all
+			f.mu.Unlock()
+		})
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		switch {
+		case err == nil:
+			f.phase, f.staged = "staged", st
+			slog.Info("first start: backup restored into the staging folder and checked", "snapshot", st.Snapshot, "files", st.Files)
+		case errors.Is(err, dbbackup.ErrKey), errors.Is(err, backupdir.ErrOtherKey):
+			fail("errOtherKey", "")
+		case errors.Is(err, dbbackup.ErrNewer):
+			fail("errNewer", "")
+		case errors.Is(err, dbbackup.ErrCorrupt), errors.Is(err, fs.ErrNotExist):
+			fail("errDamaged", "")
+		default:
+			fail("errOther", err.Error())
+		}
+		if err != nil {
+			slog.Warn("first start: restore check failed", "err", err)
+		}
+	}()
+}
+
+// firstStartInstall stops the server and moves the staged copy into place;
+// the program then starts again with the same flags.
+func (s *server) firstStartInstall() {
+	f := s.firstStart
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.phase != "staged" || f.restart == nil {
+		return
+	}
+	f.phase = "installing"
+	st := f.staged
+	st.Token = f.token
+	slog.Info("first start: restoring into place; the server starts again", "snapshot", st.Snapshot)
+	go func() {
+		// Let the redirect reach the browser first.
+		time.Sleep(300 * time.Millisecond)
+		f.restart(func() error {
+			aside, err := st.Install(context.Background(), time.Now())
+			if aside != "" {
+				slog.Info("first start: the fresh install's files were moved aside", "folder", aside)
+			}
+			return err
+		})
+	}()
+}
+
+var firstStartTmpl = template.Must(template.New("herstel").Parse(`<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
+<title>{{if eq .Phase "done"}}{{.L.done}}{{else}}{{.L.title}}{{end}} · Akkoord</title>
+<link rel="icon" href="/favicon.ico">
+<style>{{.Fonts}}
+*{box-sizing:border-box}body{margin:0;background:#f6f1e7;color:#1d2422;font:17px/1.55 Inter,system-ui,sans-serif}
+main{width:min(92%,640px);margin:auto;padding:clamp(20px,6vw,64px) 0}
+header{display:flex;align-items:center;gap:12px;margin-bottom:20px}header img{width:40px;height:40px}
+h1{font:740 clamp(24px,4vw,34px)/1.15 Archivo,system-ui,sans-serif;margin:0 0 6px;text-wrap:balance}
+.step{color:#5d675f;font-size:14px;font-weight:600;margin:0}
+.card{background:#fffdf8;border:1px solid #ded6c6;border-radius:16px;padding:clamp(16px,4vw,28px);margin-top:18px}
+label{display:block;font-weight:700;margin:16px 0 4px}label:first-child{margin-top:0}
+input[type=text],textarea{width:100%;font:inherit;padding:11px 13px;border:1px solid #b9b09f;border-radius:10px;background:#fff}
+textarea{min-height:5.5em;font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}
+input[type=file]{font:inherit;max-width:100%}
+.hint{color:#5d675f;font-size:14.5px;margin:4px 0 0}
+button,a.btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:700;min-height:48px;padding:10px 22px;border-radius:26px;border:none;cursor:pointer;background:#c4421a;color:#fff;text-decoration:none;margin-top:18px}
+button.sec{background:#ebe4d6;color:#1d2422}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.err{background:#fde8e1;border:1px solid #e2a08c;color:#7b2410;border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.ok{border-left:4px solid #2e8540;padding-left:12px}
+ul{padding-left:1.2em;margin:8px 0}li{margin:4px 0}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:#ebe4d6;border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+.bar{height:8px;background:#ebe4d6;border-radius:4px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:40%;background:#c4421a;animation:go 1.2s ease-in-out infinite alternate}
+@keyframes go{from{margin-left:0}to{margin-left:60%}}
+@media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.5}}
+:focus-visible{outline:3px solid #1d6b8f;outline-offset:3px}
+</style></head><body><main data-herstel="{{.Phase}}">
+<header><img src="/brand/icon.svg" alt=""><div>{{if .Step}}<p class="step">{{.Step}}</p>{{end}}<h1>{{if eq .Phase "done"}}{{.L.done}}{{else if eq .Phase "installing"}}{{.L.restarting}}{{else}}{{.L.title}}{{end}}</h1></div></header>
+{{if eq .Phase "inuse"}}<div class="card"><p>{{.L.inUse}}</p><p class="hint"><code>akkoord admin backup restore -dir … -in-place -data …</code></p><a class="btn" href="/">{{.L.toApp}}</a></div>
+{{else if eq .Phase "locked"}}<div class="card"><p role="alert">{{.L.locked}}</p></div>
+{{else if eq .Phase "code"}}<p>{{.L.lead}}</p>
+<form class="card" method="post" action="/herstel"><input type="hidden" name="step" value="code">
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+<label for="code">{{.L.codeLabel}}</label><input type="text" id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
+<p class="hint">{{.L.codeHint}}</p><button type="submit">{{.L.next}}</button></form>
+<p class="hint">{{.L.newBand}}</p>
+{{else if eq .Phase "source"}}<form class="card" method="post" action="/herstel" enctype="multipart/form-data"><input type="hidden" name="step" value="check">
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+<label for="folder">{{.L.folderLabel}}</label><input type="text" id="folder" name="folder" value="{{.Folder}}" placeholder="/mnt/usb/akkoord-backup" spellcheck="false" required autofocus>
+<p class="hint">{{.L.folderHint}}</p>
+<label for="key">{{.L.keyLabel}}</label><textarea id="key" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
+<p class="hint">{{.L.keyHint}}</p>
+<label for="file">{{.L.fileLabel}}</label><input type="file" id="file" name="file" accept=".txt,text/plain">
+<button type="submit">{{.L.check}}</button></form>
+{{else if eq .Phase "staging"}}<div class="card" role="status"><p><strong>{{.L.staging}}</strong></p>{{range .Lines}}<p>{{.}}</p>{{end}}<div class="bar"><i></i></div><p class="hint">{{.L.stagingNote}}</p></div>
+{{else if eq .Phase "staged"}}<div class="card"><p class="ok"><strong>{{.L.checked}}</strong></p><ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+<p class="hint">{{.L.installNote}}</p>
+<div class="row"><form method="post" action="/herstel"><input type="hidden" name="step" value="install"><button type="submit" autofocus>{{.L.install}}</button></form>
+<form method="post" action="/herstel"><input type="hidden" name="step" value="again"><button type="submit" class="sec">{{.L.other}}</button></form></div></div>
+{{else if eq .Phase "installing"}}<div class="card" role="status"><p>{{.L.restartingNote}}</p><div class="bar"><i></i></div></div>
+{{else if eq .Phase "done"}}<div class="card"><p class="ok"><strong>{{.L.doneLogin}}</strong></p><ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul><a class="btn" href="/beheer">{{.L.toApp}}</a></div>
+{{end}}</main></body></html>`))

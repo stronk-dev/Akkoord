@@ -1035,3 +1035,8 @@ func (s *Store) RequestSecret(ctx context.Context) []byte {
 	b, _ := hex.DecodeString(s.Setting(ctx, keySecret))
 	return b
 }
+
+// LogRestored records a restore into place in the audit log (E21).
+func (s *Store) LogRestored(ctx context.Context, detail string) error {
+	return s.logTx(ctx, nil, CLI, "restored into place", "server", detail)
+}

@@ -134,6 +134,7 @@ type server struct {
 	// The machine link (machines.go): the listener's addresses, the open
 	// link, and for tests the client certificate lifetime and renewal window.
 	machineAddrs []netip.AddrPort
+	firstStart   *firstStart
 	machines     *machineLink
 	machineTimes *[2]time.Duration
 	// e-mail (mail.go): the mailer; the relay from the server's environment,
@@ -183,6 +184,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			o(s)
 		}
 	}
+	s.initFirstStart()
 	s.st.BroadcastVisible = s.visibleLiveNotice
 	s.st.BroadcastChanged = func(account int64) { s.hub.publishAccount(account, liveEvent{Type: "changed", Topic: "notices"}) }
 	s.initSpotify()
@@ -228,6 +230,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
 	mux.HandleFunc("GET /sw.js", serveSW(a.serviceWorker()))
 	mux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	s.firstStartRoutes(mux)
 	node := &fed.Node{Keys: &fed.Keys{DB: db}, Operator: func(ctx context.Context) fed.Operator {
 		a := s.st.About(ctx)
 		return fed.Operator{Name: a.OperatorName, Contact: a.OperatorContact}
