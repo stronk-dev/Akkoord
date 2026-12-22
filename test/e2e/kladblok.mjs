@@ -127,8 +127,9 @@ try {
   await A.click('#samen');
   if (await A.until(`return document.getElementById('samen').dataset.mode==='lead'`, 3000)) await A.click('#samen');
   check(await A.until(`const i=[...document.querySelectorAll('.pop [role=menuitem]')];return i.length>0&&i[0].textContent.includes('Kladblok van vanavond')`), 'Samen: Kladblok van vanavond comes first');
+  const mode = await A.ev(`return document.getElementById('samen').dataset.mode`);
   await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')][0].click()`);
-  check(await A.until(`return !document.getElementById('pad').hidden&&document.getElementById('samen').dataset.mode==='lead'`), 'Samen keeps leading while the kladblok is open');
+  check(await A.until(`return !document.getElementById('pad').hidden&&document.getElementById('samen').dataset.mode===${JSON.stringify(mode)}`), 'Samen stays as it was while the kladblok is open', mode);
   await A.ev(`document.querySelector('#pad .padX').click()`);
 
   // ---- Podium: its own button; the song stays ----

@@ -554,7 +554,9 @@ const CSS = `
 @media(min-width:701px){
   #pad{top:0;right:0;bottom:0;width:400px;border-left:1px solid var(--line);box-shadow:-12px 0 30px -20px #0006}
   body.padOpen{padding-right:400px}
-  body.padOpen :is(#stage,#stageNav,#stageBar,#inkBar){right:400px}
+  body.padOpen #stage{right:400px}
+  /* Podium's bar keeps its whole width under the panel: its buttons need the room. */
+  body.padOpen:has(#stage:not([hidden])) #pad{bottom:calc(var(--safe-end,0px) + 60px);border-bottom:1px solid var(--line)}
 }
 #pad .padH{padding:10px 14px 8px;border-bottom:1px solid var(--line)}
 #pad .padR1{display:flex;align-items:center;gap:8px}
