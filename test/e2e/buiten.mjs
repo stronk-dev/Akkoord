@@ -294,8 +294,19 @@ try {
     // E27 review: Terugkijken klaar. Lars, a lid, gets one mail once the band's
     // own copy is ready: the band, a fixed line and the player's link, never a
     // title, chat or lyrics; the link opens the player signed in.
-    const back = await mailTo('lars@', m => /Wolvenband: de livestream is terug te kijken/.test(m.text), 90000);
-    check(!!back, 'Lars gets a mail that the band stream can be watched back', mails().map(m => m.subject));
+    // buiten streams without a camera, so the band's own copy arrives as raw
+    // chapters; mark the first as the whole video (livearchive proves the real
+    // archive and the bell). Weer aanzetten tells whoever was not told yet.
+    let arrived = false;
+    for (let i = 0; i < 60 && !arrived; i++) {
+      arrived = sql(`SELECT count(*) FROM media WHERE source_stream=${stream.id} AND source_moment IS NULL AND state='ready'`) !== '0';
+      if (!arrived) await sleep(1000);
+    }
+    check(arrived, 'the band keeps its own copy of the stream');
+    sql(`UPDATE media SET warn='',source_part=0 WHERE id=(SELECT min(id) FROM media WHERE source_stream=${stream.id} AND source_moment IS NULL)`);
+    for (const members of [false, true]) await call(A, 'PUT', `/api/live/streams/${stream.id}/archive`, { members });
+    const back = await mailTo('lars@', m => /Wolvenband: de livestream is terug te kijken/.test(m.text), 45000);
+    check(!!back, 'Lars gets a mail that the band stream can be watched back', [mails().map(m => m.subject), (await call(L, 'GET', `/api/live/streams/${stream.id}/archive`)).j]);
     if (back) {
       check(!mailHeaderProblems(back, BASE).length && !leaks(back.text + back.html, [...LYRIC, 'Geheimpje']).length, 'the Terugkijken mail has its headers and no lyrics or notes', mailHeaderProblems(back, BASE));
       const player = mailLinks(back, BASE).find(u => new URL(u).pathname.endsWith('/live/' + stream.id));
