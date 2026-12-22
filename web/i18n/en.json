@@ -5917,6 +5917,7 @@
   "uiOpnames.timing": "Timing...",
   "uiOpnames.geluidsbron": "Sound source",
   "uiOpnames.dezeSpelerGeeftGeenPositie": "This player does not pass a position. Press playback here and in the player at once.",
+  "uiOpnames.spotifyLooptNietMee": "With Spotify the sheet does not follow along by itself and Sing along is off. With your own recording or YouTube it does.",
   "uiOpnames.origineelAlsKlok": "Use original for timing",
   "uiOpnames.meerAfspeelopties": "More playback options",
   "uiOpnames.eenStapLangzamerDeToonhoogte2": "One step slower, the pitch stays the same; from the lowest back to normal",

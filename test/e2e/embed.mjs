@@ -324,7 +324,7 @@ try {
   await A.click('#dkPlay');
   check(await A.until(`return window.__sp.calls.includes('play')&&document.getElementById('dkPlay').dataset.on==='true'`), 'Spotify: play() starts it');
   await A.click('#recNow.np-along [data-a=fwd]'); await A.click('#recNow.np-along [data-a=fwd]');
-  check(await A.until(`return window.__sp.calls.some(c=>/^seek:1[01]$/.test(c))&&document.querySelector('#pages .ak-now')?.dataset.seq==='0'&&dkTiming.textContent.startsWith('Secties geschat')`), 'Spotify: whole seconds, its own 215 s clock ignores the YouTube stamps', [await A.ev(`return window.__sp.calls`), await now()]);
+  check(await A.until(`return window.__sp.calls.some(c=>/^seek:1[01]$/.test(c))&&!document.querySelector('#pages .ak-now')&&!dkNoFollow.hidden&&dkTiming.textContent.startsWith('Secties geschat')`), 'Spotify: whole seconds, its own 215 s clock ignores the YouTube stamps; the sheet does not follow it by itself (O29)', [await A.ev(`return window.__sp.calls`), await now()]);
   await A.click('#dkPlay');
   check(await A.until(`return window.__sp.calls.includes('pause')&&document.getElementById('dkPlay').dataset.on==='false'`), 'Spotify: pause');
   await A.click('#dkCopyTiming');
@@ -335,7 +335,7 @@ try {
   await A.click('[data-te=save]');
   check(await A.until(`return !document.querySelector('#timingEditor')&&dkTiming.textContent.includes('Uitgelijnd')`),'Spotify: saved timing per link');
   await A.click('#pages [data-seq="1"] .ak-sh');
-  check(await A.until(`return window.__sp.calls.includes('seek:12')&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`),'Spotify: section jump now uses the copied offset');
+  check(await A.until(`return window.__sp.calls.includes('seek:12')&&!document.querySelector('#pages .ak-now')`),'Spotify: a tapped section still jumps, with the copied offset, and nothing lights up by itself');
   check(await A.ev(`return Object.values(JSON.parse(localStorage.getItem('akkoord.play.src')||'{}')).includes('https://open.spotify.com/track/${SP_ID}')`), 'the pick is stored for this song on this device');
   await A.click('#recNow.np-along [data-a=close]');
   await A.click('#sLinks [data-play]');
