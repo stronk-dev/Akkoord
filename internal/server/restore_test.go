@@ -219,7 +219,7 @@ func TestFirstStartRestore(t *testing.T) {
 		t.Fatal("a refused check touched the place:", err)
 	}
 	html := check(map[string]string{"folder": usb, "key": strings.ToLower(recovery.Code(k))}, nil)
-	if phase(html) != "staged" || !strings.Contains(html, "1 bands, 1 accounts") || !strings.Contains(html, "elk bestand klopt") || regexp.MustCompile(`\d{4}-\d{2}-\d{2}`).MatchString(html) {
+	if phase(html) != "staged" || !strings.Contains(html, "1 band, 1 account<") || !strings.Contains(html, "elk bestand klopt") || regexp.MustCompile(`\d{4}-\d{2}-\d{2}`).MatchString(html) {
 		t.Fatalf("staged: %s", html)
 	}
 	if _, err := os.Stat(filepath.Join(root, "data", restore.StagingName, "akkoord.db")); err != nil {

@@ -373,6 +373,7 @@ try {
   const strip = '#admMachines [data-repoint]';
   check(await q.until(`const s=document.querySelector('${strip}');return !!s&&s.textContent.includes('kluis')&&s.textContent.includes('127.0.0.1:${mach2}')&&/AKP1-/.test(s.querySelector('[data-repoint-cmd]')?.textContent||'')`, 20000),
     'Beheer → Machines on the new host: kluis still dials the old address, with the one command to re-point it', await q.ev(`return location.href+' | '+(document.querySelector('#admMachines')?.textContent||'').slice(0,600)`));
+  check(await q.ev(`const m=document.querySelector('#admMachSummary');return m?.dataset.level==='warn'&&m.textContent.includes('kluis')`), 'the machines summary warns, naming kluis, instead of Alles in orde', await q.ev(`return document.querySelector('#admMachSummary')?.textContent`));
   const cmd = await q.ev(`return document.querySelector('${strip} [data-repoint-cmd]').textContent`);
   check(/^akkoord machine repoint -state \S+ -code AKP1-[A-Z2-7-]+$/.test(cmd), 'the command is complete', cmd);
   for (const [w, h] of [[390, 844], [1440, 900]]) {
@@ -398,6 +399,7 @@ try {
   check(await q.until(`return !document.querySelector('${strip}')&&!!document.querySelector('#admMachines [data-machine="${kid}"]')&&!(document.querySelector('#admMachines [data-machine="${kid}"]')?.textContent||'').includes('geen contact')`, 20000),
     'the re-point step is gone once kluis reached the new address; its card is there with its duties', await q.ev(`return (document.querySelector('#admMachines')?.textContent||'').slice(0,600)`));
   check(await q.ev(`return !!document.querySelector('#admMachines [data-machine="${kid}"] [data-duty="class:backups"]')?.checked`), 'kluis keeps its duty on the new host');
+  check(await q.ev(`return document.querySelector('#admMachSummary')?.dataset.level`) === 'ok', 'the machines summary is back to ok');
 
   // ---- E21: a fresh server's first start page restores only ----
   const host3 = temp(), db3 = join(host3, 'data', 'akkoord.db');
@@ -442,7 +444,7 @@ try {
   check(await r3.until(`return document.querySelector('[data-herstel]')?.dataset.herstel==='staged'`, 60000), 'the backup is restored and checked in a staging folder', await r3.ev(`return document.body.textContent.slice(0,500)`));
   L = await lang3();
   const stagedText = await r3.ev(`return document.querySelector('main').textContent`);
-  check(stagedText.includes(L['herstel.whole']) && stagedText.includes('Akkoord ') && !/\d{4}-\d{2}-\d{2}/.test(stagedText) && /1\D+1\D/.test(stagedText) && existsSync(join(host3, 'data', '.akkoord-restore', 'akkoord.db')),
+  check(stagedText.includes(L['herstel.whole']) && stagedText.includes('Akkoord ') && !/\d{4}-\d{2}-\d{2}/.test(stagedText) && stagedText.includes(L['herstel.holds'].replace('{bands}', L['herstel.bands_one'].replace('{n}','1')).replace('{accounts}', L['herstel.accounts_one'].replace('{n}','1'))) && stagedText.includes(L['herstel.machines_one'].replace('{n}','1')) && existsSync(join(host3, 'data', '.akkoord-restore', 'akkoord.db')),
     'staged: when, which version, 1 band, 1 account, files whole; no ISO date; nothing in place yet', stagedText);
   await shots('staged');
   const pid3 = s3.proc.pid;

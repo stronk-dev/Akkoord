@@ -295,12 +295,12 @@ func (s *server) firstStartPage(w http.ResponseWriter, r *http.Request) {
 		v.Phase, v.Step = "staged", fill(l["step"], "n", "3")
 		v.Lines = []string{
 			fill(fill(l["taken"], "when", s.firstWhen(lang, st.Manifest.Created)), "version", st.Manifest.Version),
-			fill(fill(l["holds"], "bands", strconv.Itoa(st.Bands)), "accounts", strconv.Itoa(st.Accounts)),
-			fill(fill(l["files"], "files", strconv.Itoa(st.Files)), "size", firstSize(lang, st.Bytes+st.Manifest.DBBytes)),
+			fill(fill(l["holds"], "bands", firstCount(lang, st.Bands, l["bands_one"], l["bands_other"])), "accounts", firstCount(lang, st.Accounts, l["accounts_one"], l["accounts_other"])),
+			fill(firstCount(lang, st.Files, l["files_one"], l["files_other"]), "size", firstSize(lang, st.Bytes+st.Manifest.DBBytes)),
 			l["whole"],
 		}
 		if st.Machines > 0 {
-			v.Lines = append(v.Lines, fill(l["machines"], "n", strconv.Itoa(st.Machines)))
+			v.Lines = append(v.Lines, firstCount(lang, st.Machines, l["machines_one"], l["machines_other"]))
 		}
 	default:
 		v.Phase, v.Step = "source", fill(l["step"], "n", "2")
@@ -333,6 +333,16 @@ func (s *server) firstWhen(lang string, unix int64) string {
 		}
 	}
 	return l.date(t.Format(time.DateOnly)) + " " + t.Format("15:04")
+}
+
+// firstCount picks the singular or plural label ({n}); French takes the
+// singular for 0 and 1, the other catalogue languages only for 1.
+func firstCount(lang string, n int, one, other string) string {
+	text := other
+	if n == 1 || (lang == "fr" && n == 0) {
+		text = one
+	}
+	return fill(text, "n", strconv.Itoa(n))
 }
 
 // firstSize is a size in MB or GB with the language's decimal mark.
@@ -538,7 +548,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:#ebe4d6
 @media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.5}}
 :focus-visible{outline:3px solid #1d6b8f;outline-offset:3px}
 </style></head><body><main data-herstel="{{.Phase}}">
-<header><img src="/brand/icon.svg" alt=""><div>{{if .Step}}<p class="step">{{.Step}}</p>{{end}}<h1>{{if eq .Phase "done"}}{{.L.done}}{{else if eq .Phase "installing"}}{{.L.restarting}}{{else}}{{.L.title}}{{end}}</h1></div></header>
+<header><img src="/brand/favicon.svg" alt=""><div>{{if .Step}}<p class="step">{{.Step}}</p>{{end}}<h1>{{if eq .Phase "done"}}{{.L.done}}{{else if eq .Phase "installing"}}{{.L.restarting}}{{else}}{{.L.title}}{{end}}</h1></div></header>
 {{if eq .Phase "inuse"}}<div class="card"><p>{{.L.inUse}}</p><p class="hint"><code>akkoord admin backup restore -dir … -in-place -data …</code></p><a class="btn" href="/">{{.L.toApp}}</a></div>
 {{else if eq .Phase "locked"}}<div class="card"><p role="alert">{{.L.locked}}</p></div>
 {{else if eq .Phase "code"}}<p>{{.L.lead}}</p>

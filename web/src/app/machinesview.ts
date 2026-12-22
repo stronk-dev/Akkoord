@@ -147,8 +147,12 @@ function merged(cs:OvConsequence[]) {
 
 /** The page's one sentence: the most urgent problem first, else who does
  *  what and that Deze server does the rest. */
-export function summaryText(o:Pick<Overview,'summary'>, now=Date.now()/1000): {level:'ok'|'warn'; text:string} {
+export function summaryText(o:Pick<Overview,'summary'>&Partial<Pick<Overview,'repoint'>>, now=Date.now()/1000): {level:'ok'|'warn'; text:string} {
   const s = o.summary;
+  // After a restore elsewhere, machines that have not reached the new
+  // listener do nothing yet: that comes first.
+  const moved = o.repoint?.waiting.map(w => w.name) || [];
+  if (moved.length) return {level:'warn', text:uiText('repoint.summary').replace('{names}', list(moved))};
   if (s.only_app) return {level:'ok', text:uiText('uiBeheer.allesDraaitOpDezeServer')};
   const problems = s.problems.map(p => {
     const state = p.code==='paused' ? uiText('journeyAdmin.workerPaused') : p.code==='expired' ? uiText('uiBeheer.heeftEenVerlopenCertificaat') : uiText('uiBeheer.isNietBereikbaar');
