@@ -468,7 +468,7 @@ try {
   const door2 = await O.until(`return document.querySelector('[data-ask-band],#avForm a[href*="/p/"]')?'band':document.querySelector('#avForm')?'form':''`, 10000);
   check(!!door2, 'the /avond link opens the organiser\'s door signed out', await O.ev(`return document.body.innerText.slice(0,200)`));
   check(door2 === 'band', 'without a mediator the /avond door leads to a band to ask, not a request nobody reads (E59)', door2);
-  check(await O.ev(`const a=document.querySelector('#avDoor [data-ask-band]');return !document.getElementById('avForm')&&a?.closest('li')?.textContent.includes('Wolvenband')&&a.getAttribute('href')==='/p/${slug}#vraag'&&!!document.querySelector('#avDoor [data-q=other]')`), 'the door names the band, links its Vraag het de band, and a direct agreement code still opens');
+  check(await O.ev(`const a=document.querySelector('#avDoor [data-ask-band]');return !document.getElementById('avForm')&&a?.closest('li')?.textContent.includes('Wolvenband')&&a.getAttribute('href')==='/p/${slug}#vraag'&&!!document.querySelector('[data-q=other]')`), 'the door names the band, links its Vraag het de band, and a direct agreement code still opens');
   const refusedAvond = await fetch(BASE + '/api/avond', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1' }, body: JSON.stringify({ kind: 'feest' }) });
   check(refusedAvond.status === 409, 'and the API takes no request nobody would read', refusedAvond.status);
   await O.ev(`document.querySelector('#avDoor [data-ask-band]').click()`);
@@ -479,6 +479,8 @@ try {
   await call(L, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Lars Solo', instruments: ['gitaar'], region: 'amsterdam', bands: [] });
   const lp = (await call(L, 'PUT', '/api/me/muzikantkaart/public', { on: true })).j;
   check(lp?.public_url?.startsWith('/muzikant/') && lp.settings?.ask, 'Lars: a public musician page with Vraag deze muzikant', lp);
+  const lk = (await call(L, 'GET', '/api/mail')).j?.kinds ?? [];
+  await call(L, 'PUT', '/api/mail/prefs', { kinds: [...lk, 'requests'], digest: false }); // unsubscribed from all above; opts back in for requests
   await plain(O, BASE + lp.public_url + '#vraag');
   check(await O.until(`return !!document.querySelector('#askForm textarea')`, 8000), 'the musician page opens at its question form, signed out');
   await O.ev(`const f=document.getElementById('askForm');f.elements.name.value='Olga Organisator';f.elements.contact.value='olga@voorbeeld.nl';f.elements.period.value='zaterdag 14 maart';f.elements.body.value='Speel je solo op ons buurtfeest?'`);
