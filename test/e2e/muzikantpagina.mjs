@@ -91,6 +91,9 @@ try {
   await a.click('#mkOn');
   await a.click('#mkForm .pri');
   check(await find(a, '#mkPublic'), 'channel appears after saving the card');
+  // The card by moment (P0-30): the posts live under Eigen werk, the card under Gevonden worden.
+  await a.click('#mkTabs [data-mktab=eigenwerk]');
+  check(await a.until(`return !!document.querySelector('#mkPublic')?.offsetWidth&&!document.querySelector('#mkForm')?.offsetWidth&&location.hash==='#eigenwerk'`), 'Eigen werk: the posts, the card form out of the way');
   const id = await a.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.id`);
   const channel = '/scene/muzikanten/' + id;
   await b.go(channel);
@@ -119,6 +122,8 @@ try {
   check(await a.until(`return !document.querySelector('#relDlg[open]') && location.pathname.endsWith('/ik/opnames')`), 'cancel leaves the private file in the library');
   await a.click('#ikOpnames .otop a[href*="/ik/muzikantkaart"]');
   check(await find(a, '#mkPublic summary'), 'public consent stays with the card');
+  check(await a.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=gevonden]')&&!!document.querySelector('#mkSample')?.offsetWidth`), 'the sample link opens Gevonden worden, where Zo klinkt het is chosen');
+  await a.click('#mkTabs [data-mktab=eigenwerk]');
   await a.click('#mkPublic summary');
   check(await find(a, '#mkPublic [name=on]:not(:checked)'), 'separate public consent');
   await a.click('#mkPublic [name=on]');
@@ -244,7 +249,7 @@ try {
   }
   await forms(a);
   await a.size(1440,900);
-  await a.go('/ik/muzikantkaart');
+  await a.go('/ik/muzikantkaart#eigenwerk');
   check(await find(a, '#mkPublic [name=on]:checked'), 'opt-in persists');
   await a.click('#mkPublic summary');
   await a.click('#mkPublic [name=on]');
@@ -275,6 +280,7 @@ try {
   await guestCard.go('/ik/muzikantkaart');
   check(await find(guestCard,'#mkForm') && await guestCard.ev(`return !document.querySelector('#mkPhotoSet') &&
     !!document.querySelector('#mkReleases') && (await (await fetch('/api/me')).json()).tier==='geen'`),'without a band the card offers personal releases but no unavailable profile link');
+  await guestCard.click('#mkTabs [data-mktab=eigenwerk]');
   await placement(guestCard,'#ikCard [data-demo]','card-launch');
   await guestCard.click('#ikCard [data-demo]');
   check(await guestCard.until(`const d=document.querySelector('#releaseStart[open]');return d?.querySelectorAll('[data-source]').length===3 && d.querySelector('[data-source=take]')?.innerText.includes('Eigen opname')`),'the artist can launch a personal release directly from the card');
@@ -290,7 +296,7 @@ try {
     await guestCard.go(pub?'/':'/ik/muzikantkaart');
     const launch=pub?'#tDemo [data-demo]':'#ikCard [data-demo]';
     check(await find(guestCard,launch),'no band needed to release at '+w);
-    if(!pub)await guestCard.type('#mkForm [name=about]','Een schets');
+    if(!pub){await guestCard.type('#mkForm [name=about]','Een schets');await guestCard.click('#mkTabs [data-mktab=eigenwerk]')}
     await guestCard.click(launch);
     if(!await find(guestCard,'#releaseStart [data-source=file]')){check(false,'Bestand at '+w);break}
     await guestCard.click('#releaseStart [data-source=file]');

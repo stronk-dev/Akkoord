@@ -246,6 +246,11 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands, "band_start": bandStartRoute(bands),
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
 		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
+	// What the person plays according to their own Muzikantkaart, saved or not shown:
+	// someone in no band answers "what do I play" there once, and the grips follow it (P0-30).
+	if c, err := s.st.Card(r.Context(), m.Account); err == nil && len(c.Instruments) > 0 {
+		out["card_instruments"] = c.Instruments
+	}
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true

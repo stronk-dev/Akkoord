@@ -5,7 +5,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // editor. Only your own profile can be changed. The picture pipeline (shrink +
 // upload) is shared with the band logo.
 
-import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier, may } from './core.ts';
+import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier, may, setBandInstrument } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
@@ -124,6 +124,7 @@ async function saveRoles(role:string, choice:string) {
     toast(uiText('uiIk.jeRollenZijnNietOpgeslagen'),5000,'shake');return;
   }
   app.me={...app.me,roles:saved.roles,usual:saved.usual};
+  setBandInstrument(app.me.instrument ?? ''); // the grips (and Grepen → Instrument) follow the usual roles at once (P0-30)
   if(!r.ok)toast(uiText('uiIk.jeRollenZijnEldersGewijzigd'),6000,'shake');
   else if(normRole($<HTMLInputElement>('prRoleNew')?.value??'')===role||!saved.roles.includes(role))$<HTMLInputElement>('prRoleNew')&&($<HTMLInputElement>('prRoleNew').value='');
   if(box.isConnected&&$('vIk').classList.contains('active')){

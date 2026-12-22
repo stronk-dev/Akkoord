@@ -3,7 +3,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, sheetParts, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, ownInstrument, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
@@ -17,6 +17,8 @@ export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; band_start?: 'direct' | 'request' | 'waiting'; instrument?: string; tier?: Tier;
+  /** The instruments on my own Muzikantkaart (shown or not): the answer of someone in no band (P0-30). */
+  card_instruments?: string[];
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
@@ -264,10 +266,12 @@ export const settings: Settings = layered();
 // ---------- the instrument I play (J57): the song's part, my band, my account ----------
 let songParts: readonly PartLite[] | null = null;
 function instrumentProfile() {
-  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual,
+  return { band: bandOver.instrument as string | undefined, usual: app.me?.usual, card: app.me?.card_instruments,
     account: (device.instrument ?? account.instrument) as string | undefined };
 }
 export const suggestedInstruments = () => profileInstruments(instrumentProfile());
+/** What I play outside a song and where that answer comes from (Grepen → Instrument shows it, P0-30). */
+export const ownInstrumentNow = (choice = true) => { const p = instrumentProfile(); return ownInstrument(choice ? p : { ...p, band: undefined }) };
 /** The instrument I play now: in the open song (its Bezetting), else this band's, else the account's (instrumentfor.ts). */
 export function playing(parts: readonly PartLite[] | null = songParts): Playing {
   const profile = instrumentProfile();
@@ -313,6 +317,9 @@ let bandInstHook: (v: string) => void = () => {};
 export const setBandInstHook = (f: typeof bandInstHook) => { bandInstHook = f };
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
   const prev = settings.instrument;
+  if (k === 'instrument' && app.me && !(k in device) && !v) { // follow what I play again (roles, card): drop this band's choice
+    delete bandOver.instrument; bandInstHook(''); applied(prev); return;
+  }
   if (k === 'instrument' && app.me && !(k in device)) { // per band (Q4): the account's stays the default for other bands
     bandOver.instrument = v; bandInstHook(v as string);
     // Set once (J57): an account without its own instrument takes it too, so a new band starts from it.

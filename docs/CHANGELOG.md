@@ -6,6 +6,16 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- "What do I play" is asked once (P0-30). `GET /api/me` returns
+  `card_instruments` (the person's own Muzikantkaart instruments, also while
+  the card is off; only to that person). Grepen en akkoorden → *Instrument*
+  shows the derived instrument and its source (fixed role, card, own choice)
+  and `PATCH /api/me {"instrument": ""}` from *Weer volgen wat je speelt*
+  drops a band's own choice. The Prikbord's *Beschikbaar* form and the
+  release sheet's bare-card line start from that answer. Ik → Muzikantkaart
+  is split into *Gevonden worden* (`#gevonden`) and *Eigen werk*
+  (`#eigenwerk`; `#mkPosts` lands there), with a line pointing to Scene →
+  Voor jou while an invaller question waits. No migration.
 - Ik → Instellingen has four tabs (`/ik/instellingen#apparaat`, `#muzikant`,
   `#veilig`, `#ingrijpend`); every group address (`#meldingen`, `#gegevens`,
   `/ik/account`, …) still works and opens its tab. *Weergave en muziek* is

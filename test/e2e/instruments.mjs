@@ -145,5 +145,45 @@ try {
   }
   check(await B.ev(`const f=(await (await fetch('/api/me/muzikantkaart')).json()).card;
     return !f.on && !f.instruments.length && !(await (await fetch('/api/me/invaller')).json()).optin.instruments.length`), 'trying an instrument changes neither saved card nor private opt-ins');
+
+  // P0-30, asked once: Bram said "Vast: bas" in Jij in De Wolven. Grepen → Instrument shows
+  // that answer and where it came from, never a guitar he did not choose; a choice for this
+  // band overrides it and Weer volgen gives the answer back.
+  const instRow = '[data-row="f-instrument"]';
+  for (const w of [390, 1440]) {
+    await B.size(w, w === 390 ? 844 : 900);
+    await B.go('/ik/instellingen#muziek');
+    check(await B.until(`const v=document.querySelector('${instRow} .srv');return !!v&&/bas/i.test(v.textContent)&&/volgt je vaste rol/.test(v.textContent)&&!/^\\s*Gitaar/.test(v.textContent)`, 8000),
+      `${w}: Grepen → Instrument says Basgitaar, following the fixed role`, await B.ev(`return document.querySelector('${instRow}')?.textContent.replace(/\\s+/g,' ').slice(0,200)`));
+    if (shotDir) { await B.ev(`document.querySelector('${instRow}').scrollIntoView({block:'center',behavior:'instant'})`); await B.shot(`${shotDir}/instrument-follows-${w}.png`) }
+  }
+  if (!(await B.ev(`return !!document.querySelector('${instRow} .ikinst select')?.offsetWidth`))) await B.click(`${instRow} [data-unfold]`);
+  check(await B.until(`return document.querySelector('${instRow} .ikinst select')?.value===''&&!!document.querySelector('#ikInstLine a[href="/ik/profiel#prRoles"]')`), 'the editor: follows what I play, with the way to Jij in De Wolven');
+  await B.ev(`const s=document.querySelector('${instRow} .ikinst select');s.value='guitar7';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await B.until(`return (await (await fetch('/api/me')).json()).instrument==='guitar7'&&/zelf gekozen voor/.test(document.querySelector('${instRow} .srv')?.textContent)`), 'a choice for this band overrides, and says so');
+  check(await B.until(`return !!document.querySelector('#ikInstFollow')?.offsetWidth&&document.querySelector('#ikInstFollow').offsetHeight>=32`), 'Weer volgen wat je speelt is offered');
+  await B.click('#ikInstFollow');
+  check(await B.until(`return (await (await fetch('/api/me')).json()).instrument===''&&/volgt je vaste rol/.test(document.querySelector('${instRow} .srv')?.textContent)`), 'Weer volgen: the band choice is dropped, the fixed role decides again');
+  // Beschikbaar on the Prikbord asks "Wat speel je": it starts from the same answer, nothing placed.
+  await B.go('/scene/prikbord/nieuw?soort=beschikbaar');
+  check(await B.until(`return !!document.querySelector('#pkForm [name=inst][value=basgitaar]:checked')&&!document.querySelector('#pkForm [name=inst][value=drums]:checked')`, 8000), 'Prikbord → Beschikbaar: basgitaar ticked from the fixed role, not the occasional drums');
+  check(!(await call(B, 'GET', '/api/prikbord/mine')).j?.length, 'nothing is placed before Plaatsen');
+
+  // The card's jobs by moment: Gevonden worden (card, invallerlijst) and Eigen werk (release, posts).
+  for (const w of [390, 1440]) {
+    await B.size(w, w === 390 ? 844 : 900);
+    await B.go('/ik/muzikantkaart');
+    const vis = sel => `!!document.querySelector('${sel}')?.offsetWidth`;
+    check(await B.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=gevonden]')&&${vis('#mkForm')}&&${vis('#ivList')}&&!${vis('#ikCard [data-demo]')}`, 8000), `${w}: the card opens on Gevonden worden: the card and the invallerlijst, no release button`);
+    check(await B.ev(`const n=document.getElementById('mkTabs'),r=n.getBoundingClientRect();return [...n.querySelectorAll('a')].every(a=>{const b=a.getBoundingClientRect();return b.height>=44&&b.left>=r.left-1&&b.right<=r.right+1&&b.right<=innerWidth})&&document.documentElement.scrollWidth<=innerWidth+1`), `${w}: both moment tabs fit, 44 px high`);
+    if (shotDir) await B.shot(`${shotDir}/card-moments-gevonden-${w}.png`);
+    await B.click('#mkTabs [data-mktab=eigenwerk]');
+    check(await B.until(`return location.hash==='#eigenwerk'&&${vis('#ikCard [data-demo]')}&&${vis('#mkReleases')}&&!${vis('#mkForm')}&&!${vis('#ivList')}`), `${w}: Eigen werk: Iets uitbrengen and Mijn releases, the card form out of the way`);
+    if (shotDir) await B.shot(`${shotDir}/card-moments-eigenwerk-${w}.png`);
+  }
+  await B.go('/ik/muzikantkaart#invallerlijst');
+  check(await B.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=gevonden]')&&!!document.querySelector('#ivList')?.offsetWidth`, 8000), 'a moment card\'s link to the invallerlijst opens Gevonden worden');
+  await B.go('/ik/muzikantkaart#mkPosts');
+  check(await B.until(`return !!document.querySelector('#mkTabs a.on[data-mktab=eigenwerk]')`, 8000), 'Mijn opnames → Muzikantkaart (#mkPosts) opens Eigen werk');
 } catch (e) { check(false, 'script error', String(e?.stack || e)) }
 finish();

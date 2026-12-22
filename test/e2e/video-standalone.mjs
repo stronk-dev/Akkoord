@@ -96,7 +96,7 @@ export async function standalone() {
     await click(a,'dialog.choose[open] [data-choice="-2"]');
     await click(a,'dialog.dlg[open] [value=ok]');
     check(await a.until(`const j=await (await fetch('/api/media/${id}')).json();return j.night.day&&j.night.part==='avond'&&j.song===${song}&&!document.querySelector('${row}')`),w+' move to an evening with the song link intact');
-    await a.go('/ik/muzikantkaart');
+    await a.go('/ik/muzikantkaart#eigenwerk');
     const own=await clip(a,'#mkVideos','Eigen'+w,w===390?'green':'yellow');
     const show=`#mkVideos [data-video-id="${own}"] [data-video-action=show]`;
     const visible=`/api/muzikanten/${card}/videos/${own}?v=s`;

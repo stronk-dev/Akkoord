@@ -297,9 +297,9 @@ ex-member (2.8), invaller looking for work (2.3).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Bij een band komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page or band chip → *Bij een band komen*; the link `/i/{code}`; Ik → *Uitnodigen* |
-| 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart; Scene → Prikbord |
-| 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
-| 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Posts and public profile in Muzikantkaart → *Mijn berichten* · `/muzikant/{slug}` |
+| 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Nummers die ik ken*, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart → *Gevonden worden* (the page's first tab); Scene → Prikbord |
+| 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou; while a question waits, the Muzikantkaart has one line pointing there, never a second answer place |
+| 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Live, *Iets uitbrengen*, posts, videos and the public profile in Muzikantkaart → *Eigen werk* → *Mijn berichten* · `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames* |
 
@@ -435,7 +435,7 @@ page, retires the offer on this device for that band member and keeps
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
   `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,
   `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`
-- **8.3 Instellen** · `lid-instrument`, `lid-bar-swap`, `lid-photo`, `lid-theme`, `lid-lefty`, `lid-pen`,
+- **8.3 Instellen** · `lid-instrument`, `lid-instrument-follows`, `lid-bar-swap`, `lid-photo`, `lid-theme`, `lid-lefty`, `lid-pen`,
   `lid-offline`, `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`,
   `lid-spotify-playlist`, `taal-often`, `taal-en-recordings`, `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
@@ -1698,7 +1698,8 @@ The rules are in DESIGN §6.5. In the app:
 - **Another band's card** (`/scene/bands/{id}`): logo, badges, region and genres, the bio, links, shared gigs and pinned takes with a player.
 - **The public page** `/p/{slug}` looks like a record sleeve with the public logo or the band's initials. Jump links appear only when there is music or a date to visit. The newest public take leads the listening area. Visitors can download the public gig calendar, browse opted-in names, open the Uitagenda when available and learn what Aanhang means. Admission is by private invitation. There is no public invitation form. A page that is off says *Deze bandpagina bestaat niet (meer).*
 - In the editor, *Bandpagina bekijken* opens the live page. *Link kopiëren* copies only its public URL. Publication switches save separately from the profile draft.
-- **Mijn berichten** lives beside the card editor on wide screens and below it on phones. A musician can publish a personal upload to signed-in listeners, optionally announce it, or write a standalone post. Replies start off. Followers open the post or release from the musician’s card. The owner alone sees follower and play totals. The separate public switch enables a page and RSS feed for public posts and original releases. Availability, samples and replies stay signed-in. The photo and search indexing each need a separate opt-in.
+- **Mijn berichten** lives under the card page's *Eigen werk* tab (P0-30), with *Iets uitbrengen*, *Mijn releases*, going live and the videos. A musician can publish a personal upload to signed-in listeners, optionally announce it, or write a standalone post. Replies start off. Followers open the post or release from the musician’s card. The owner alone sees follower and play totals. The separate public switch enables a page and RSS feed for public posts and original releases. Availability, samples and replies stay signed-in. The photo and search indexing each need a separate opt-in.
+- **Ik → Muzikantkaart by moment (P0-30, 22 Dec 2026).** Two tabs over the page, the moments of domain 5: *Gevonden worden* (`#gevonden`, the default: the card with its preview, levels and *Zo klinkt het*, the invallerlijst, *Nummers die ik ken*, my Prikbord posts) and *Eigen werk* (`#eigenwerk`: *Iets uitbrengen*, *Mijn releases*, going live, *Mijn berichten* and the public page, videos). *Gevraagd worden* keeps its own place in Scene → Voor jou; while a band's question waits, one line above the tabs says so and links there. Old anchors land on their moment (`#invallerlijst`, `#mkPublish…` on Gevonden worden; `#mkPosts` on Eigen werk). Before: seven jobs on one long phone page.
 - **Ik → Muzikantkaart**: *Mijn Muzikantkaart laten zien* (off by default), naam, instrumenten, regio, genres, *Wanneer kun je* (typed, not from the planner), *Over jou*, and the bands to show (none ticked by default). *Foto tonen* (off by default) shows your picture from the first band on the card. Others see it under Scene → *Muzikanten* (`/scene/muzikanten`): initials, or that picture when *Foto tonen* is on.
 ## 4n. Scene: the hub agenda, event pages and the open jam (built Dec 2026)
 
@@ -2009,8 +2010,8 @@ Her card is on and she is on the invallerlijst.
    no band. Before U35 she was not asked at all (no home), and could not
    have been picked.
 4. Between gigs she keeps the invallerlijst opt-in up to date: Ik →
-   Muzikantkaart → *Invallerlijst*: 2 taps at 1440 (Ik, tab), 3 at 390
-   (avatar, Ik, row).
+   Muzikantkaart → *Gevonden worden* → *Invallerlijst* (the first tab, so
+   no extra tap): 2 taps at 1440 (Ik, tab), 3 at 390 (avatar, Ik, row).
 
 **Journey 3 · a musician invited once who never joined (2.5).** Lotte
 opened an invite link (or asked *Aanhang worden* on a band page), waited
@@ -7737,18 +7738,38 @@ instrument without grips (zang, sax, drums) shows none on the sheet. On
 stage every song of the set resolves on its own: the sheet head says
 "Jij: Bas" or "Jij: Zang", and the grips follow, without a tap.
 
+*Asked once (P0-30, 22 Dec 2026).* "What do I play" has one answer per
+band: the roles in Jij in {band} (*Vast*), or, for someone in no band, the
+instruments on their own Muzikantkaart (sent to that person only in
+`/api/me` as `card_instruments`, also while the card is off). Every other
+place that used to ask takes it from there. Grepen en akkoorden →
+*Instrument* shows the derived instrument and its source ("Basgitaar · volgt
+je vaste rol", "· volgt je Muzikantkaart"); a choice there is for this band
+only and says "zelf gekozen voor {band}", with *Weer volgen wat je speelt*
+to drop it; with no answer yet it says the guitar grips are a default
+("je zei nog niet wat je speelt") and links to the one place to answer. The
+Muzikantkaart offers the answer as one-tap chips (*Uit je profiel*), the
+invallerlijst lists a switch per answered instrument (off), the Prikbord's
+*Beschikbaar* form and the release sheet's bare-card line start filled in.
+None of these publishes or opts in by itself: the person still saves,
+switches or places. When nobody keeps it up: roles that change move the
+grips at once; a stale band choice is labelled as a choice, never as what
+the person plays.
+
 *Where it is chosen.* One grouped select with *Andere…* (typed, normalised
 by the list) for the song Bezetting's instrument, the Muzikantkaart, the
 jam's instruments and places, the departure's part; the prikbord and the
 invallerlijst group their typed lists by family; Ik → Instellingen →
-Weergave → Instrument offers every instrument (per band; an account without
-its own instrument takes it too, so a new band starts from it).
+Ik als muzikant → Grepen en akkoorden → Instrument offers every instrument
+as an override (per band; an account without its own instrument takes it
+too, so a band without roles starts from it).
 
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
 | Bram on stage, song 3 is one he sings (`lid-stage-mypart`) | switch the instrument in Ik between songs, or read guitar grips | 0 taps per song once Podium is open (Setlijst → Podium: 2 to start) | same |
 | Lies reads her alto part on a tablet stand (`lid-stage-alto`) | transpose the chart by hand | 0 taps per song in Podium | same |
 | Lies sets alto sax once (`lid-instrument`) | not possible: six fretted instruments only | Ik → Instellingen → Weergave → Instrument → Altsaxofoon: 4 | 3 (Ik is on the rail) |
+| Bram checks which instrument his grips follow (`lid-instrument-follows`, P0-30) | the row said Gitaar while his fixed role was bas | Ik → Instellingen → Ik als muzikant → Grepen en akkoorden → Instrument: "Basgitaar · volgt je vaste rol" | same, Ik on the rail |
 | Sanne gives the tweede stem its instrument (`leider-song-part`) | free text | Song → ⋯ → Bezetting → Partij toevoegen → Instrument: 4 from the song | Song → Bezetting → Partij toevoegen → Instrument: 3 |
 
 *Reading a part (J85).* Ik → Instellingen → Weergave → Blad lezen defaults

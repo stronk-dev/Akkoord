@@ -2048,3 +2048,9 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+# P0-30: what I play asked once (Grepen → Instrument, Beschikbaar, the release sheet) and the card by moment
+web/src/app/muzikant.ts              instruments invaller livehome videostandalone muzikantpagina reach
+web/src/app/instrumentfor.ts         instruments
+web/src/app/prikbord.ts              instruments
+web/src/app/ik.ts                    instruments
+internal/server/members.go           instruments

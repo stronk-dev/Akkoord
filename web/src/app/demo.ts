@@ -1,5 +1,5 @@
 import { t } from './i18n.ts';
-import { api, app, esc } from './core.ts';
+import { api, app, esc, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
 import { startRelease } from './releases.ts';
 import { loadRegions, regionOptions } from './regions.ts';
@@ -14,8 +14,10 @@ export function bindDemo(root:HTMLElement) {
 interface Card { id?:number; on:boolean; name:string; instruments:string[]; region:string }
 const profile=()=>api<{card:Card}>('GET','/api/me/muzikantkaart',undefined,true);
 
-// Offer the missing fields in place. The normal card editor retains its
-// bands, levels, picture, sample and longer introduction.
+// Offer the missing fields in place. The instruments start from what the person
+// already said they play (Jij in {band}), never asked a second time (P0-30).
+// The normal card editor retains its bands, levels, picture, sample and longer
+// introduction.
 export async function cardLine():Promise<string> {
   const [r]=await Promise.all([profile(),loadRegions()]);
   if(!r.ok)return '';
@@ -24,7 +26,7 @@ export async function cardLine():Promise<string> {
   if(c.instruments?.length&&c.region)return consent;
   return `<fieldset class="rsCard"><legend>${t('firstday.musician')}</legend>${consent}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
-    ${!c.instruments?.length?`<label class="small">${t('firstcard.instruments')}<input style="width:100%" name="cardInstrument" maxlength="30"></label>`:''}
+    ${!c.instruments?.length?`<label class="small">${t('firstcard.instruments')}<input style="width:100%" name="cardInstrument" maxlength="60" value="${esc(suggestedInstruments().slice(0,3).join(', '))}"></label>`:''}
     ${!c.region?`<label class="small">${t('firstsub.region')}<select style="width:100%" name="cardRegion">${regionOptions('')}</select></label>`:''}
     </div></fieldset>`;
 }
@@ -43,7 +45,8 @@ export async function saveCardLine(form:HTMLFormElement,newCard?:string):Promise
   const region=String(values.get('cardRegion')??'');
   // Re-read before filling gaps, keeping any new details from another tab.
   if(c.on&&(!instrument||c.instruments?.length)&&(!region||c.region))return true;
-  if(!c.instruments?.length&&instrument)c.instruments=[instrument];
+  // Filled in from what the person plays (P0-30), visible and editable before it is sent.
+  if(!c.instruments?.length&&instrument)c.instruments=[...new Set(instrument.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12);
   if(!c.region)c.region=region;
   const saved=await api('PUT','/api/me/muzikantkaart',{...c,on:true});
   if(!saved.ok||account!==app.me?.account)return false;
