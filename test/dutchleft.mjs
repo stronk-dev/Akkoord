@@ -21,6 +21,9 @@ export function areaOf(file) {
 
 const dutch = /\b(?:speelt|opent|maakt|analyseren|bewaard|uitvoeringen?|gepubliceerde|(?<!-)voorstel|verstuurd|aan|alle|alleen|alles|als|al|ander[es]?|anders|andere|ben|bezig|bij|binnen|buiten|deze|dit|doen|door|een|eerste|geen|gebruiken|geef|geweest|heb|hebben|heeft|het|hoe|hier|iedereen|iets|ik|is er|je|jij|jouw|kan|kies|klaar|klopt|kom|komt|krijg|kun|later|laatste|leden|liever|maar|mijn|misschien|moet|naar|niet|niets|nog|nu|of je|om te|onze|ook|opnieuw|over|per liedje|persoon|stap|terug|toe|uit|uitnodigen|van|verder|voor|waar|waarom|wanneer|wat|wel|wij|wil|wordt|zien|zijn|zo|zonder|zou|afspraak|afspraken|afspelen|akkoorden|annuleren|antwoord|bandlid|bandleden|bedrag|beheer|bevestigen|bewerken|bijwerken|delen|dempen|gesprek|gewijzigd|greep|grepen|instellingen|koppelen|laden|leeg|liedjes?|luisteren|maand|maken|meer|melding|mislukt|naam|nieuw|nieuwe|oefenen|omlaag|omhoog|opname[ns]?|opslaan|optreden|opnieuw|overleg|plaatsen|privé|repetitie|sessie|setlijst|sluiten|speel|spelen|spreken|stemmen|toevoegen|verwijderen|volgen|volgende|voorbeeld|vorige|wijzigen|wacht|wachtwoord|zang|zoeken)\b/iu;
 
+// Letter pairs English words seldom have and Dutch words often do.
+const dutchSpelling = /ij|ee|oe|aa|uu|ui|sch|eu/i;
+
 export function scan(source, shell = false) {
   const found = [];
   const patterns = {
@@ -29,6 +32,9 @@ export function scan(source, shell = false) {
     attribute: /(?:aria-label|placeholder|data-tip|title|alt)="([^"<>]{2,350})"/g,
     markup: />([^<>\n]{2,350})</g,
     literal: /(?<![\w-])['"]([^'"\n<>]{3,260})['"]/g,
+    // A short label handed to a helper (a toast, a button's tip) may be one
+    // word or miss the common words above; Dutch spelling gives it away.
+    argument: /(?<!\b(?:el|getElementById|querySelector|closest))[(,]\s*['"]([A-Z][\p{Ll}]+(?: [\p{Ll}]+){0,5}[.!?]?)['"]\s*(?=[,)])/gu,
   };
   for (const [i, line] of source.split(/\r?\n/).entries()) {
     if (/^\s*(?:\/\/|\/\*|\*|import |export type )/.test(line)) continue;
@@ -37,7 +43,7 @@ export function scan(source, shell = false) {
     for (const [kind, pattern] of Object.entries(patterns)) {
       for (const [, raw] of line.matchAll(pattern)) {
         const text = raw.replace(/\$\{[^{}]*\}/g, '…').trim().replace(/\s+/g, ' ');
-        if (!dutch.test(text) || seen.has(text) || /[{};]|^[./#]|\w\.\w|=>|\b(?:const|return|data-|if\s*\()/.test(text)) continue;
+        if (!(dutch.test(text) || (kind === 'argument' && dutchSpelling.test(text))) || seen.has(text) || /[{};]|^[./#]|\w\.\w|=>|\b(?:const|return|data-|if\s*\()/.test(text)) continue;
         if (kind === 'literal' && !text.includes(' ')) continue;
         if (kind === 'template' && text.endsWith('-') && /\.download\s*=/.test(line)) continue; // filename prefix
         seen.add(text);

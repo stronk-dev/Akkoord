@@ -11,7 +11,7 @@ import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
-import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText } from './firstday.ts';
+import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText, roleText, type RoleLine } from './firstday.ts';
 import { addMonths, isoLocal } from './quorum.ts';
 import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -43,7 +43,7 @@ export interface Start {
   context: string;
   summary: { text: string; kind: Kind };
   bands: { slug: string; name: string; tier: string }[];
-  roles: { role: 'admin' | 'mediator'; text: string; href: string }[];
+  roles: RoleLine[];
   next: Commitment[];
   todo: Todo[];
   practice: { title: string; hint?: string; href: string }[];
@@ -63,6 +63,7 @@ export interface Start {
 export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 'other' }
 /** One widget as the composer sends it (startwidgets.go). */
 export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: boolean; r?: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
+interface LiveNow { id: number; band: string; started: number; path: string }
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
@@ -223,7 +224,18 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
   switch (w.id) {
     case 'beheer': case 'mediation': {
       const r = d as Start['roles'][number];
-      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })}</div>` });
+      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: roleText(r), href: r.href, data: { role: r.role, ...(r.calm ? { calm: '1' } : {}) } })}</div>` });
+    }
+    // Nu live (LIVE.md, The band's own members): a band stream running now, Kijken to the player.
+    case 'live': {
+      const [l, ...more] = (d.streams ?? []) as LiveNow[];
+      if (!l) return '';
+      const started = (x: LiveNow) => x.started ? tr('firstday.liveStarted', { ago: ago(Date.now() - x.started * 1000) }) : '';
+      return T({
+        id: 'tLive', title: tr('firstday.live'), value: l.band, lines: [started(l)].filter(Boolean),
+        extra: `<div class="row"><a class="btn pri" id="tLiveWatch" href="${esc(l.path)}">${icon('play')} ${tr('firstday.liveWatch')}</a></div>` +
+          (more.length ? `<div class="trows">${more.map(x => row({ icon: 'play', title: x.band, hint: started(x), href: x.path })).join('')}</div>` : ''),
+      });
     }
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {

@@ -28,7 +28,7 @@ import { reportButton } from './report.ts';
 import { followButton } from './volgen.ts';
 import { startRelease } from './releasestart.ts';
 import { openSheet } from './releasesheet.ts';
-import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
+import { followersLine, type BandNumbers } from './cijfers.ts';
 
 import { t } from './i18n.ts';
 import { mountReleaseVideo } from './videos.ts';
@@ -38,7 +38,7 @@ export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as 
 export interface Release {
   announce?: boolean;
   listeners?: { aanhang: number; followers: number };
-  told_count?: number; told_at?: number; released_at?: number; week_plays?: number;
+  told_count?: number; told_at?: number; released_at?: number;
   media_id?: number; video_locked?: boolean; video?: string; low_video?: string;
   comment_mode?: 'on' | 'aanhang';
   recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];
@@ -152,10 +152,6 @@ const CSS = `
 #relNums{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;margin:4px 0 10px}
 #relNums>span{min-width:0;overflow-wrap:anywhere}
 #relNums b{font:700 20px/1.1 var(--display,inherit)}
-.relplays{display:flex;flex-wrap:wrap;gap:4px 8px;overflow-wrap:anywhere;align-items:flex-end;margin-top:2px}
-.relbars{display:inline-flex;gap:2px;align-items:flex-end;height:16px;flex:none}
-.relbars i{display:block;width:5px;min-height:2px;border-radius:2px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
-.relbars i.on{background:var(--accent,#ff744e)}
 ak-premiere{display:flex;flex-wrap:wrap;gap:12px;min-width:0}
 ak-premiere .premiereControls{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;flex:1 1 11rem;background:color-mix(in srgb,var(--accent,#ff744e) 10%,var(--card));border-radius:16px;padding:14px}
 ak-premiere [data-premiere-clock]{font-variant-numeric:tabular-nums}
@@ -387,28 +383,19 @@ export async function showOwnReleases(el: HTMLElement) {
     api<{ releases: Release[]; covers: boolean; public_page?: string }>('GET', '/api/band/releases', undefined, true),
     api<BandNumbers>('GET', '/api/band/numbers', undefined, true)]);
   if (!r.ok) { el.innerHTML = ''; return }
-  const nums = nr.ok ? nr.j : null, now = new Date();
-  const plays = (x: Release) => {
-    if (!nums) return '';
-    const n = nums.releases.find(p => p.id === x.id);
-    if (!n && x.state === 'withdrawn') return '';
-    const weeks = lastWeeks(n?.weeks ?? [], now), top = Math.max(1, ...weeks.map(w => w.plays));
-    const label = t('plays.chart', { counts: weeks.map(w => w.plays).join(', ') });
-    return `<span class="relplays small" data-plays="${n?.total ?? 0}"><span class="relbars" role="img" aria-label="${esc(label)}">${weeks.map(w => `<i class="${w.plays ? 'on' : ''}" style="height:${Math.round(100 * w.plays / top)}%"></i>`).join('')}</span><span>${esc(playsLine(n, nums.week))}</span></span>`;
-  };
+  const nums = nr.ok ? nr.j : null;
   ownList = r.j.releases; ownCovers = r.j.covers; ownPublicPage = r.j.public_page ?? '';
   const row = (x: Release) => {
     const gone = x.state === 'withdrawn';
     const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : t('publish.withdrawn')) : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
     return `<li data-release="${x.id}" id="bRelease-${x.id}" tabindex="-1" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
-      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.work==='cover'?' · '+t('publish.coverSong'):x.own_work?' · '+t('uiOpnames.eigenWerk'):''}${x.updated && !gone ? ' · ' + t('uiOpnames.bijgewerkt') : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${releaseStatus(x, false)}${plays(x)}</span>
+      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.work==='cover'?' · '+t('publish.coverSong'):x.own_work?' · '+t('uiOpnames.eigenWerk'):''}${x.updated && !gone ? ' · ' + t('uiOpnames.bijgewerkt') : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${releaseStatus(x)}</span>
       ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} ${uiText('firstchannel.edit')}</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} ${uiText('firstchannel.withdraw')}</button></span>`}</li>`;
   };
-  const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} ${t('firstchannel.releases')}</h3>
     <button type="button" data-band-release>${icon('send')} ${t('rs.start')}</button>
     <p class="small">${t('publish.start')}</p>
-    ${sum ? `<div id="relNums" role="group" aria-label="${esc(t('plays.title'))}"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
+    ${nums ? `<div id="relNums" role="group" aria-label="${esc(t('plays.title'))}"><span id="relFollowers">${icon('users')} <b>${esc(followersLine(nums))}</b></span></div>
     <p class="small" id="relNumsWhy">${esc(t('plays.why'))}</p>` : ''}
     ${ownList.length ? `<ul class="rellist" id="bRelList">${ownList.map(row).join('')}</ul>` : `<p class="small" id="bRelNone">${uiText('uiOpnames.nogNietsUitgebracht')}</p>`}`;
 }

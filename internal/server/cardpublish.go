@@ -64,11 +64,19 @@ func (s *server) publicCardPostOK(ctx context.Context, acct, release int64) bool
 }
 
 func (s *server) putCardPage(w http.ResponseWriter, r *http.Request) {
-	var p store.CardPage
-	if !readJSON(w, r, &p) {
+	var req struct {
+		store.CardPage
+		Ask *bool `json:"ask"` // left out: as it was (E59)
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
 	ctx, acct := r.Context(), member(r).Account
+	p := req.CardPage
+	p.Ask = s.st.CardPage(ctx, acct).Ask
+	if req.Ask != nil {
+		p.Ask = *req.Ask
+	}
 	if p.On {
 		if s.publicOff || !s.st.MusicianPagesOn(ctx) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "public pages are off", "refused": "server"})

@@ -248,6 +248,8 @@ svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
 #inkBar button.on{background:var(--acc);color:#fff}
 #inkBar .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:30px;height:30px;min-width:30px;min-height:30px;padding:0}
 #inkBar .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
+/* A ring keeps every swatch visible on the bar, also a light counterpart on Podium (E31). */
+:is(#inkBar,#penPal) .sw{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 45%,transparent)}
 #inkBar details{position:static}
 #inkBar summary{list-style:none;cursor:pointer;padding:6px 8px;border-radius:8px}
 #inkBar summary::-webkit-details-marker{display:none}
@@ -1080,7 +1082,7 @@ textarea#src:focus-visible{outline:none}
   .secback a .ic{width:18px;height:18px}
   .secback h2{margin:0;font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #bBand .bhead.bsub,#bConf .iksethead h2{display:none}
-  #vBand:has(#bConf:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #bBack,#vIk:has(#ikSettings:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #ikBack{display:none}
+  #vBand:has(#bConf:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #bBack{display:none}
   #bProf #bRelTile,#bProf #bPlanTile,#ikOverview #ovMoney,#ikOverview #ovCard,#ikOverview #ovOwn{display:none}
 }
 /* Band: sections that were tabs once (Kroniek on Profiel, Afspraken and Leerlijst on Leden) */
@@ -1259,6 +1261,7 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 .ak-pause{display:grid;place-items:center;align-content:center;gap:12px;height:100%;width:100%;color:#141210;font:700 9vmin/1.1 Inter,system-ui,sans-serif}.ak-pause span{font-size:4vmin;font-weight:500;color:#6b645c}
 
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
+.ak-cover dl.times{display:grid;grid-template-columns:max-content 1fr;gap:1pt 10pt;margin:0 0 16pt;font:11pt/1.5 Inter,system-ui,sans-serif}.ak-cover dl.times dt{font-weight:700;font-variant-numeric:tabular-nums}.ak-cover dl.times dd{margin:0}.ak-cover dl.times span{color:#6b645c;font-size:9.5pt}
 #stage .ak-pn,#pages.screen .ak-pn{display:none}
 
 #stageNav #stageDots button{min-width:24px;width:24px;height:36px;border:0;background:transparent;padding:0;display:grid;place-items:center}
@@ -1348,6 +1351,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageTools .grp>span{text-align:center}
 #stageTools small{display:block;font-size:12px;font-weight:500}
 #stageTools #stageParts{max-width:75px;white-space:normal}
+#stageTools #stageShare{max-width:80px;white-space:normal}
 #stageTransport{max-width:100%;overflow:hidden}
 #stageAudio{min-width:0}
 #stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}
@@ -1374,6 +1378,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageKeyName{max-width:100px}
  #stageTools .grp>span{white-space:nowrap}
  #stageNav #stageLockBtn{border-color:currentColor}
+ #stageTools #stageShare{flex-direction:column;gap:1px}
 }
 @media(min-width:1221px) and (max-width:1439px){
  #stageNav{font-size:11px}
@@ -1386,7 +1391,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools #samenGroup{max-width:52px}
  #stageNav #stageStrip #samen{font-size:11px}
  #stageTools #stageLockBtn{font-size:10px}
- #stageNav #stageParts{max-width:64px}
+ #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
 }
 @media(max-width:1220px){
  #stageStrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:3px;padding-inline:3px}
@@ -1449,6 +1454,25 @@ body:has(#stage:not([hidden])) #recMini{display:none}
   :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) :is(.ak-s,.ak-m,.ak-sh,.ak-lb,.ak-pause span,.ak-rm,.ak-tb,.ak-at){color:var(--st-label)}
   :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-b :is(.ak-nt span,.ak-kt,.ak-kc,.ak-kd){color:var(--st-note)}
   #stage:is([data-light=dark],[data-light=amber],[data-light=red]) :is(.ak-page,.ak-chead,.ak-pause){--ak-chord:var(--st-root)!important}
+  /* Ink in the stage's light (E31): each stored pen colour has a counterpart that reads
+     at 4.5:1 or more on the dark page, the highlighter lightens instead of multiplying.
+     ink.ts draws var(--ak-ink-N, stored colour), so print and light pages keep the ink as stored.
+     The pen bar and palette show the same counterparts while Podium is up. */
+  :is(#stage[data-light=dark],body[data-stagelight=dark] :is(#inkBar,#penPal,#penDot),:root[data-theme=dark] #pages.screen,
+    :root[data-theme=dark] body:is(:not([data-stagelight]),[data-stagelight=""]):has(#pages.screen) :is(#inkBar,#penPal,#penDot)){
+    --ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a;--ak-ink-hl:#f5c400;--ak-ink-hlo:.38;--ak-ink-blend:screen
+  }
+  @media(prefers-color-scheme:dark){
+    :is(:root:not([data-theme=light]) #pages.screen,:root:not([data-theme=light]) body:is(:not([data-stagelight]),[data-stagelight=""]):has(#pages.screen) :is(#inkBar,#penPal,#penDot)){
+      --ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a;--ak-ink-hl:#f5c400;--ak-ink-hlo:.38;--ak-ink-blend:screen
+    }
+  }
+  :is(#stage[data-light=amber],body[data-stagelight=amber] :is(#inkBar,#penPal,#penDot)){
+    --ak-ink-0:#ffcf8a;--ak-ink-1:#ff7f3f;--ak-ink-2:#ffe9b8;--ak-ink-3:#d9b45a;--ak-ink-hl:#ffb000;--ak-ink-hlo:.4;--ak-ink-blend:screen
+  }
+  :is(#stage[data-light=red],body[data-stagelight=red] :is(#inkBar,#penPal,#penDot)){
+    --ak-ink-0:#ff6a6a;--ak-ink-1:#ff3030;--ak-ink-2:#ff9a9a;--ak-ink-3:#e04a4a;--ak-ink-hl:#ff3030;--ak-ink-hlo:.45;--ak-ink-blend:screen
+  }
 }
 #stageNav[data-light=dark]{--type:white;--paper:black;--pad:#181818;--border:#4d4d4d;--chosen:white;--contrast:black}
 body[data-stagelight=dark] :is(#stagePulse,#stageClock,#stageNext,#stageLock button){background:#181818;color:white;border-color:#444}
@@ -1495,6 +1519,18 @@ body[data-stagelight=dark] #stageNext :is(.sn-key,.sn-k){color:inherit}
 #stageNav[data-light=red]{filter:invert(1) url(#akRed)}
 body:is([data-stagelight=amber],[data-stagelight=red]) :is(#stagePulse,#stageClock,#stageNext,#stageLock button){background:#000;color:#ff9a3c;border-color:#5a2a00}
 body[data-stagelight=red] :is(#stagePulse,#stageClock,#stageNext,#stageLock button){color:#d22;border-color:#400}
+/* The pen bar, its Lagen panel and the palette on a dark stage (E84): the stage's black, text
+   and icons in the light's hue at 4.5:1, the active tool filled in that hue. The bar's own rules
+   read --card, --ink, --line and --acc, so they follow without a second set. */
+body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal,#penDot){--sl:#fff;--sl-pad:#181818;--sl-line:#4d4d4d}
+body[data-stagelight=amber] :is(#inkBar,#penPal,#penDot){--sl:#ff9a3c;--sl-pad:#1f0f00;--sl-line:#5a2a00}
+body[data-stagelight=red] :is(#inkBar,#penPal,#penDot){--sl:#ff3838;--sl-pad:#1f0000;--sl-line:#5a0000}
+body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal){
+  --bg:#000;--card:var(--sl-pad);--ink:var(--sl);--mut:var(--sl);--line:var(--sl-line);--acc:var(--sl);--sup:var(--sl);
+  color-scheme:dark;accent-color:var(--sl);background:#000;color:var(--sl);border-color:var(--sl-line);box-shadow:none}
+body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) :is(#inkBar,#penPal) button.on{color:#000}
+body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #penPal [data-gum=locked]{box-shadow:inset 0 0 0 2px #000}
+body:is([data-stagelight=dark],[data-stagelight=amber],[data-stagelight=red]) #penDot{box-shadow:0 0 0 1.5px var(--sl)}
 #stageLockBtn[aria-pressed=true]{background:var(--acc);color:#fff}
 #stageLock{position:fixed;inset:0;z-index:60;background:transparent;touch-action:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(var(--safe-end) + 10px)}
 #stageLock button{position:relative;overflow:hidden;border-radius:22px;padding:10px 18px;background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -1591,6 +1627,12 @@ dialog.pdfsplit:not([open]){display:none}
 .lbpanel label{display:block;margin:8px 0}.lbpanel label.field{display:grid;gap:4px}.lbpanel fieldset{border:0;padding:0;margin:10px 0}.lbpanel .lbtake{justify-content:space-between;flex-wrap:wrap;gap:6px;margin:6px 0}.lbpanel .lbtake select{max-width:100%}.lbpanel #lbUrl{flex:1;min-width:0}
 #print{display:none}
 @page{size:A4;margin:0}
+#print .recsheet{font:10.5pt/1.45 Inter,system-ui,sans-serif;color:#141210;padding:15mm 18mm;box-sizing:border-box;width:210mm;background:#fff}#print .recsheet h1{font:800 19pt Archivo,Inter,sans-serif;margin:0 0 1.5mm}
+#print .recsheet header p{margin:0 0 4mm;font-size:9pt;color:#444}#print .recsheet h2{font:700 12pt Archivo,Inter,sans-serif;margin:4.5mm 0 1.5mm}#print .recsheet p{margin:1.5mm 0}
+#print .recsheet .reccode{font:600 14pt/1.7 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;border:1.5px solid #141210;border-radius:3mm;padding:2.5mm 4mm}
+#print .recsheet .recsmall{font-size:8.5pt;color:#444}#print .recsheet ul,#print .recsheet ol{margin:1mm 0;padding-left:6mm}#print .recsheet li{margin:.8mm 0}
+#print .recsheet .recline{font:8.5pt/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}#print .recsheet .reccheck{margin-top:5mm;font-size:11pt;border-top:1px dashed #141210;padding-top:3mm}
+#print .recsheet .reccheck b{font:700 16pt ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em}
 @media print{body>*:not(#print){display:none!important}body{display:block;overflow:visible;background:#fff}#print{display:block}
   #print .ak-page{break-after:page;page-break-after:always}#print .ak-page:last-child{break-after:auto;page-break-after:auto}}
 
@@ -1711,7 +1753,7 @@ dialog.pdfsplit:not([open]){display:none}
 }
 .laybar [data-lpane=screen]{padding-top:8px;border-top:1px solid var(--line)}.laybar .lsec{display:block;color:var(--fg,inherit);font-size:13px}
 .laybar .lpane>.lsub{color:var(--mut);font-size:12px}
-.laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
+.laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .ll{flex:1 1 12em}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
 .laybar .lfoot .lmine{flex:1 1 180px}
 .prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lhead .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 #vSongs:has(#pLay[aria-expanded=true]) .prev[data-lay=side]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
@@ -1860,7 +1902,7 @@ body[data-tier=geen][data-home] nav.rail a[data-nav=scene]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
-   lid and invaller: Vandaag, Liedjes, Scene or Oefenen (body[data-bar3], the account's choice, SC16), Agenda
+   lid and invaller: Vandaag, Liedjes, Oefenen or Scene (body[data-bar3], SC16; Automatisch or the account's choice, E51), Agenda
    (Komend, Maand and Setlijsten), Overleg, then Meer (Opnames, the other of Scene and Oefenen, Band).
    aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
@@ -1872,7 +1914,7 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:1}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:2}body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:3}body[data-tier=aanhang] nav.rail [data-nav=scene]{order:4}
   body[data-tier=aanhang] #railMore{display:none}
   nav.rail a[data-nav=oefenen]{position:relative}
-  /* The third slot holds the Scene (by default for a lid; Oefenen for an invaller): Oefenen goes under Meer. */
+  /* The third slot holds the Scene (chosen, or Automatisch for someone who mostly opens it): Oefenen goes under Meer. */
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
@@ -2447,7 +2489,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <a href="/bemiddeling" data-nav="bemiddeling" id="railMed" hidden data-tip="Bemiddeling: aanvragen van organisatoren, bands vragen, afspraken" data-i18n="rail.bemiddeling" data-i18n-tip="rail.bemiddelingTip"><span data-ic="calendar"></span>Bemiddeling</a>
   <a href="/agenda" data-nav="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
   <a href="/band" data-nav="band" data-i18n="rail.band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
-  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik · Overzicht, agenda en instellingen" data-i18n="rail.ik" data-i18n-tip="rail.ikTip"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
+  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik · Agenda, wie betaalde wat, muzikantkaart en instellingen" data-i18n="rail.ik" data-i18n-tip="rail.ikTip"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
   <button id="railMore" aria-haspopup="menu" aria-label="Meer onderdelen" data-i18n="rail.more" data-i18n-label="rail.moreLabel"><span data-ic="dots"></span>Meer</button>
 </nav>
 
@@ -2693,6 +2735,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <section id="stageSongTools"><h3 data-i18n="chart.this">Dit liedje</h3>
         <div class="grp" data-tip="Alleen op dit scherm" data-i18n-tip="chart.here"><button id="stageDn" aria-label="Halve toon omlaag" data-i18n-label="setlist.lower">−½</button><span><b data-i18n="chart.pitch">Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog" data-i18n-label="setlist.raise">+½</button></div>
         <button id="stageParts" hidden aria-pressed="false" data-i18n="chart.show">Andere partijen tonen</button>
+        <button id="stageShare" hidden data-tip="Opent het bij de band; ieder leest zelf" data-i18n-tip="uiBand.deelDitNummerHint" data-i18n="uiBand.deelDitNummer"><span data-ic="share"></span>Deel dit nummer</button>
       </section>
       <section id="stageSheetTools"><h3 data-i18n="songs.sheetLabel">Blad</h3>
         <div class="grp"><button id="stageSmaller" aria-label="Kleinere letters" data-i18n-label="chart.smaller">−</button><span data-i18n="chart.text">Letters<small id="stageScale"></small></span><button id="stageBigger" aria-label="Grotere letters" data-i18n-label="chart.larger">+</button></div>

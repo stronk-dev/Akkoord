@@ -55,6 +55,7 @@ func newMedWorld(t *testing.T) *medWorld {
 	w.raaf = joined(t, ts, st, mk("Raven"), "Rik")
 	w.mus = joined(t, ts, st, mk("Mussen"), "Mia")
 	w.anon = newClient(t, ts.URL)
+	standingMediator(t, st) // someone takes the requests (E59); Marit gets the role herself below
 	st.SetNumber(ctx, store.CLI, "pow_bits", 8)
 	feest := []string{"feest", "cafe"}
 	for _, x := range []struct {
@@ -74,6 +75,20 @@ func newMedWorld(t *testing.T) *medWorld {
 	// Uilen has an optie that evening.
 	want(t, w.uil.do("POST", "/api/planner/events", map[string]any{"day": w.day, "part": "avond", "kind": "optreden", "state": "optie", "place": "Geheime zaal", "note": "Besloten feest"}, nil), 201)
 	return w
+}
+
+// standingMediator gives the server a Bemiddelaar without a band (Mila), so
+// /avond takes requests (E59). Idempotent.
+func standingMediator(t *testing.T, st *store.Store) int64 {
+	t.Helper()
+	var id int64
+	if st.DB.QueryRow(`SELECT id FROM accounts WHERE username = 'mila-bemiddelt'`).Scan(&id) == nil {
+		return id
+	}
+	if err := st.DB.QueryRow(`INSERT INTO accounts(username, mediator_at) VALUES ('mila-bemiddelt', 1) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func (w *medWorld) organiser(body map[string]any) (int, map[string]any) {
