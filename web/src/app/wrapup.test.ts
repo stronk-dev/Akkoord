@@ -11,6 +11,7 @@ test('a rehearsal says what came out, without ticks or a werklijst chore', () =>
   assert.deepEqual(lines(r), [['takes', '12 takes'], ['gespeeld', 'Gespeeld · 4 liedjes'], ['media', '1 foto of video']]);
   for (const l of wrapSummary(r)) assert.equal('done' in l || 'optional' in l, false);
   assert.deepEqual(wrapSummary(night({ kind: 'repetitie' })), [], 'nothing came out: nothing to list, nothing to do');
+  assert.deepEqual(lines(night({ kind: 'repetitie', judge: 2 })), [['takes', '2 takes']], 'takes waiting to be rated count as takes');
 });
 
 test('open agenda points are carried, not ticked', () => {

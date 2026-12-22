@@ -17,7 +17,9 @@ export interface WrapOptions { ledger?: boolean; carried?: number; nextDay?: str
 
 export function wrapSummary(r: WrapRow, o: WrapOptions = {}): WrapLine[] {
   const gig = r.kind === 'optreden', out: WrapLine[] = [];
-  if (r.takes) out.push({ task: 'takes', text: tn('wrap.takes', r.takes) });
+  // Takes split from a recording, or the takes of this night in the member's judge queue.
+  const takes = Math.max(r.takes ?? 0, r.judge ?? 0);
+  if (takes) out.push({ task: 'takes', text: tn('wrap.takes', takes) });
   if (!gig && r.open?.includes('opnames')) out.push({ task: 'opnames', text: uiText('uiLiedjes.eenOpnameIsNogIn') });
   if (r.played) out.push({ task: 'gespeeld', text: tn('wrap.played', r.played) });
   const media = r.photos + r.videos;

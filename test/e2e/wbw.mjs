@@ -187,9 +187,9 @@ try {
     const placement=await L.ev(`const f=document.querySelector('${costs}.wbwform').getBoundingClientRect(),
       c=document.querySelector('#afronden .afcontext').getBoundingClientRect(),
       l=document.querySelector('#afronden #rnCheck').getBoundingClientRect(),v=document.querySelector('#vAfspraak').getBoundingClientRect();
-      return {width:f.width,inside:f.left>=v.left&&f.right<=v.right+1,side:c.right<=f.left&&c.top>=v.top-1&&l.bottom>f.top,below:c.bottom<=f.top}`);
+      return {width:f.width,inside:f.left>=v.left&&f.right<=v.right+1,side:c.right<=f.left&&l.right<=f.left+1&&c.top>=v.top-1,below:c.bottom<=f.top}`);
     check(placement.inside && (w===1440 ? placement.width>=540 && placement.side : placement.width>=280 && placement.below),
-      'the receipt uses the page with date and checklist beside it on desktop, stacked on a phone at '+w,placement);
+      'the receipt uses the page with date and summary beside it on desktop, stacked on a phone at '+w,placement);
     if(SHOTS)await L.shot(SHOTS+'/gig-cost-'+w+'.png');
     await L.click(costs+'[name=pot][value="0"]');
     check(await L.ev(`const f=document.querySelector('${costs}.wbwform');return f.elements.amount.value==='39,50'&&

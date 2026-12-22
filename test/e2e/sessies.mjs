@@ -43,7 +43,11 @@ const shots=async (p,name,selector)=>{
         view.scrollLeft===initial&&view.scrollWidth<=view.clientWidth+1&&!outside.length,
         left:r.left,right:r.right,width:innerWidth,scroll:el.scrollWidth,client:el.clientWidth,outside:outside.slice(0,6)}`);
     check(bounds.fit,name+' fits '+w,bounds);
-    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
+    if(process.env.E2E_SHOTS){
+      // A Vandaag card sits below the fold: bring it into the picture.
+      if(selector.startsWith('#jd')){await p.ev(`document.querySelector('${selector}')?.scrollIntoView({block:'center',behavior:'instant'})`);await sleep(120)}
+      await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
+    }
   }
 };
 // J68: an Agenda view (Komend, Maand, Geweest) is the one scroll owner under the header. It fills that
