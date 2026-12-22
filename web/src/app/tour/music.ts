@@ -65,7 +65,14 @@ export async function settle(path: string, id: string, press = false) {
   await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
   e = ready();
   if (!e) return;
-  if (press) e.click(); else e.focus();
+  if (press) { e.click(); return }
+  e.focus();
+  // The place may draw once more as its data arrives: keep the focus on the control for a moment.
+  for (let k = 0; k < 15; k++) {
+    await new Promise(r => setTimeout(r, 100));
+    const now = ready();
+    if (now && document.activeElement !== now && (document.activeElement === document.body || !document.activeElement)) now.focus();
+  }
 }
 
 // ---------- taps: what a probeer step waits for ----------

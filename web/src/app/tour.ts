@@ -235,6 +235,8 @@ function place() {
   }
   // On a probeer step, what the try opens (a menu, Podium) is shown and tappable through the shade.
   const opened = !looking && s.kind === 'probeer' ? openedBoxes() : [];
+  // Podium covers the page: the ring stays off the control hidden under it.
+  if (opened.length && [...document.querySelectorAll<HTMLElement>('#stage:not([hidden])')].some(visible)) ringBox = null;
   shade([ringBox, tryBox, ...opened].filter((b): b is Box => !!b));
   ringAt(ringBox);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
@@ -325,8 +327,8 @@ async function show(i: number, d: 1 | -1 = 1) {
         let opened = '';
         r.poll = window.setInterval(() => {
           if (run !== r) return;
-          // A menu or Podium opened or closed: the shade lets it through.
-          const now = openedBoxes().map(b => [b.left, b.top, b.width, b.height].map(Math.round).join()).join('|');
+          // A menu or Podium opened or closed, or the control moved (the page drew again): the shade follows.
+          const now = [...openedBoxes(), boxOf(resolve(s.try?.anchor ?? s.anchor)), boxOf(resolve(s.anchor))].map(b => b ? [b.left, b.top, b.width, b.height].map(Math.round).join() : '-').join('|');
           if (now !== opened) {
             opened = now;
             // While the person uses a menu the try opened, the card steps aside (it would cover the menu on a phone).
