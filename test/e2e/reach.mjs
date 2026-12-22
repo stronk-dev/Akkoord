@@ -626,6 +626,9 @@ async function fixture() {
   // Her last private round goes through the actual departure. No direct insert into the personal library.
   const solo = await uploadRound(people.Femke, 'Solo thuis');
   check(!!solo.id, 'fixture: Femke completes her private recording');
+  // E93: an own kanttekening on a band song before she goes; it stays hers under Ik (dep-notes).
+  const fsong = await must(people.Femke, 'GET', `/api/songs/${demo.ids.zomerregen}`);
+  await must(people.Femke, 'POST', `/api/margin/${demo.ids.zomerregen}`, { rev_id: fsong.rev, from: 0, to: 0, text: 'rustig inzetten' });
   const dep = await must(people.Femke, 'POST', '/api/departures', {});
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
   // On the invallerlijst; Bemiddelband (Marit, her only band) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).

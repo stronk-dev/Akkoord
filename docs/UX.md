@@ -306,7 +306,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
 | 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* or *Mijn releases*. Posts and public profile in Muzikantkaart → *Mijn berichten* · `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
-| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames* |
+| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2); your own chart notes and private pen, also after an invaller's end date (E93). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames*, *Eigen aantekeningen* |
 
 A band invitation offers *Heb je al een Akkoord-account? Log in* before
 asking for a new name. After sign-in, confirm the invitation with the
@@ -322,7 +322,7 @@ Accounts koppelen* for both shared and separate bands.
 - **5.4 Eigen werk** · `nob-channel`, `nob-own-recordings`, `nob-live-uitgave`, `lid-own-recording`
 - **5.5 Meerdere bands** · `two-week`, `two-clash`, `two-answer`, `two-switch`, `two-roles`,
   `two-busy-name`, `lid-agenda`, `lid-ics`
-- **5.6 Na een band** · `nob-takeaway`, `nob-farewell-recordings`, `oud-first`
+- **5.6 Na een band** · `nob-takeaway`, `nob-farewell-recordings`, `oud-first`, `dep-notes`
 
 **Flows.** *Musician without a band*, *Musician without a band publishes
 publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
@@ -6887,6 +6887,17 @@ on **Alleen ik**.
   zijn ze uit de band.* Nothing to choose: nobody else ever read them. After
   a removal by a lid or In memoriam they are in the person's own export
   (*na_vertrek*); an undone In memoriam brings them back.
+- *After the end date (E93).* Jesse dep'd for De Wolven until Friday, then
+  *daarna aanhang*. Weeks later another band asks him for the same song. Ik
+  → **Eigen aantekeningen** (a tile in Overzicht at 1440, 2 taps; a row of
+  the section list at 390, 3 taps; on Afscheid a button, 2 taps) lists by
+  band *Meegenomen op …*, per song title *Refrein · 2e keer* and *pas na de
+  kick*, and *Privé-pen · 3 streken*; never a line of the song. *Wissen* per
+  item, *Alles van De Wolven wissen* (armed), *Als tekst bewaren* (a .txt).
+  Asked back next season: *Terugzetten op de kaart* puts them back as his
+  own notes (only while he plays there). Nothing goes to the band. With
+  nothing kept there is no tile or row; the page itself says what comes
+  there.
 
 ### The section panel
 

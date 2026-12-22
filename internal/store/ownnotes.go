@@ -226,13 +226,15 @@ type LeftNote struct {
 	Song    int64  `json:"song"`
 	Title   string `json:"title"`
 	Section string `json:"section,omitempty"`
-	Text    string `json:"text"`
-	Row     int64  `json:"row"`
-	RevID   int64  `json:"rev_id"`
-	From    int64  `json:"from"`
-	To      int64  `json:"to"`
-	Whole   bool   `json:"whole"`
-	At      int64  `json:"updated_at"`
+	// Nth: which appearance of that section (1 the first; 0 unknown, E93).
+	Nth   int    `json:"nth,omitempty"`
+	Text  string `json:"text"`
+	Row   int64  `json:"row"`
+	RevID int64  `json:"rev_id"`
+	From  int64  `json:"from"`
+	To    int64  `json:"to"`
+	Whole bool   `json:"whole"`
+	At    int64  `json:"updated_at"`
 }
 
 // Empty: nothing of their own on any song.
@@ -273,16 +275,17 @@ func ownNotesOf(ctx context.Context, q queryer, member int64) (OwnNotesLeft, err
 		if err := rows.Scan(&n.Song, &n.Title, &body, &n.Text, &n.Row, &n.RevID, &n.From, &n.To, &n.Whole, &n.At); err != nil {
 			return o, err
 		}
-		n.Section = sectionNameAt(body, n.From)
+		n.Section, n.Nth = sectionAt(body, n.From)
 		o.Notes = append(o.Notes, n)
 	}
 	return o, rows.Err()
 }
 
-// sectionNameAt is the name of the [Section] that source row r is in (or
-// heads); "" before the first one. Only the header's name, never a line.
-func sectionNameAt(body string, r int64) string {
-	name := ""
+// sectionAt is the name of the [Section] that source row r is in (or
+// heads) and which appearance of that name it is (1 the first); "", 0
+// before the first one. Only the header's name, never a line.
+func sectionAt(body string, r int64) (string, int) {
+	name, seen := "", map[string]int{}
 	for i, line := range strings.Split(body, "\n") {
 		if int64(i) > r {
 			break
@@ -290,9 +293,13 @@ func sectionNameAt(body string, r int64) string {
 		t := strings.TrimSpace(line)
 		if len(t) > 2 && t[0] == '[' && t[len(t)-1] == ']' {
 			name = strings.TrimSpace(t[1 : len(t)-1])
+			seen[strings.ToLower(name)]++
 		}
 	}
-	return name
+	if name == "" {
+		return "", 0
+	}
+	return name, seen[strings.ToLower(name)]
 }
 
 // leaveOwnNotesTx: member's membership ends. Their own notes are handed to
@@ -371,7 +378,7 @@ func restoreOwnNotesTx(ctx context.Context, tx *sql.Tx, member, since int64) err
 // a path that did not do it itself. Returns how many memberships it handled.
 func (s *Store) SweepOwnNotes(ctx context.Context) (int, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT m.id FROM members m
-		WHERE (m.tier = 'oud-lid' OR m.removed_at IS NOT NULL)
+		WHERE (m.tier NOT IN ('lid', 'invaller') OR m.removed_at IS NOT NULL)
 		AND (EXISTS (SELECT 1 FROM ink_private i WHERE i.member_id = m.id) OR EXISTS (SELECT 1 FROM margin_notes n WHERE n.member_id = m.id))`)
 	if err != nil {
 		return 0, err

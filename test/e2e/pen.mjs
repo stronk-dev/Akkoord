@@ -14,6 +14,7 @@ import { songAction } from './song-actions.mjs';
 // P58b: the live stroke is drawn on a canvas and goes into the SVG at the lift; every coalesced
 // point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
 // on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
+// E93: a bandmate's private pen goes with him when he is made aanhang (Ik → Eigen aantekeningen).
 import { page, check, finish, sleep } from './cdp.mjs';
 import { readFileSync } from 'node:fs';
 const [base, invite, second] = process.argv.slice(2);
@@ -886,6 +887,26 @@ try {
     const left = await p.until(`const l=(await (await fetch('/api/ink/${id}')).json()).find(x=>x.layer===${me});return !(l?.strokes??[]).some(s=>s.s==='Coda 99')`, 6000);
     check(left && !await p.ev(`return !!document.querySelector('#inkBar [data-a=loose]')`), 'Lagen: the button clears the loose scribbles and goes');
     await lang('nl');
+  }
+
+  // E93: Bram's private pen goes with him when he stops reading the band (made aanhang):
+  // Ik → Eigen aantekeningen lists it by song title as a count; Noor never receives it.
+  {
+    const qcall = (method, path, body) => q.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+    const mine = (await qcall('GET', `/api/ink/${id}`)).j?.find(l => l.private);
+    const put = await qcall('PUT', `/api/ink/${id}/private`, { base: mine?.rev ?? 0, strokes: [{ id: 'bram-adem', tool: 'pen', w: 0.12, s: 'Refrein', o: 0, k: '', p: [[1, 0.5], [3, 0.6]] }] });
+    check(put.status === 200, 'E93: Bram draws with his own private pen', put.status);
+    const bram = (await qcall('GET', '/api/me')).j.id;
+    check((await p.ev(`return (await fetch('/api/members/${bram}/tier',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({tier:'aanhang'})})).status`)) === 200, 'E93: Noor makes Bram aanhang');
+    await q.send('Page.bringToFront');
+    await q.size(390, 844);
+    await sleep(800);
+    let kept = null;
+    for (let i = 0; i < 20 && !kept; i++) { try { kept = (await qcall('GET', '/api/me/aantekeningen')).j } catch { await sleep(300) } }
+    check(kept?.length === 1 && kept[0].eigen_inkt.length === 1 && kept[0].eigen_inkt[0].strokes === 1 && !JSON.stringify(kept).includes('bram-adem'), 'E93: his pen is kept for him as a count, the strokes stay in his export', kept);
+    for (let i = 0; i < 20; i++) { try { await q.go('/ik/aantekeningen'); break } catch { await sleep(300) } }
+    check(await q.until(`const t=document.getElementById('ikNotes')?.innerText||'';return t.includes('Privé-pen')&&t.includes('1 streek')`, 9000), 'E93: Ik → Eigen aantekeningen shows his pen at 390');
+    check(!(await p.ev(`return (await (await fetch('/api/ink/${id}')).text()).includes('bram-adem')`)), 'E93: Noor never receives his strokes');
   }
   finish();
 } catch (e) { finish(e) }

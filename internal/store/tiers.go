@@ -260,6 +260,12 @@ func (s *Store) SetTier(ctx context.Context, m Member, id int64, tier string) (p
 	if _, err := tx.ExecContext(ctx, `UPDATE members SET `+setTier+` WHERE id = ?`, tier, s.today(), id); err != nil {
 		return false, err
 	}
+	// Aanhang and wacht read no chart: their own notes go with them first (E93).
+	if !ReadsCharts(tier) {
+		if _, err := s.leaveOwnNotesTx(ctx, tx, id); err != nil {
+			return false, err
+		}
+	}
 	// A lower tier (or the same) settles an open raise of this member.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id = ? AND kind = 'tier'`, id); err != nil {
 		return false, err

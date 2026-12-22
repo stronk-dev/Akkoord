@@ -438,13 +438,16 @@ interface Farewell { band: string; left: number; open: boolean; departure: numbe
 export async function showAfscheid() {
   document.title = 'Afscheid · Akkoord';
   const box = $('byeWrap');
-  const [fr, rr, ar] = await Promise.all([api<Farewell>('GET', '/api/afscheid'), api<RestState>('GET', '/api/rust', undefined, true), api<Agreements>('GET', '/api/afspraken', undefined, true)]);
+  const [fr, rr, ar, nr] = await Promise.all([api<Farewell>('GET', '/api/afscheid'), api<RestState>('GET', '/api/rust', undefined, true), api<Agreements>('GET', '/api/afspraken', undefined, true),
+    api<unknown[]>('GET', '/api/me/aantekeningen', undefined, true)]);
+  // Own notes this or another membership handed over (E93): one tap to them.
+  const notes = nr.ok && nr.j.length > 0;
   const f = fr.ok ? fr.j : null, rest = rr.ok ? rr.j : null, agreed = ar.ok ? ar.j.current : null;
   const name = f?.band ?? app.me?.workspace.name ?? uiText('firstday.theBand');
   box.innerHTML = `<akkoord-mascot follow></akkoord-mascot>
     <h2 id="byeTitle">${uiText('uiAgenda.oudLidVan')} ${esc(name)}</h2>
     <p>${uiText('uiAgenda.jeHebt')} ${f?.left ? 'op ' + msDay(f.left) + ' ' : ''}${uiText('uiAgenda.afscheidGenomenWatJeDeed')}${f?.open ? uiText('uiAgenda.behalveJeAfscheidsmap') : ''}.</p>
-    <p><a class="btn" id="byeOwn" href="/ik/opnames">${icon('mic')} ${esc(t('ov.own'))}</a></p>
+    <p class="row"><a class="btn" id="byeOwn" href="/ik/opnames">${icon('mic')} ${esc(t('ov.own'))}</a>${notes ? `<a class="btn" id="byeNotes" href="/ik/aantekeningen">${icon('pencil')} ${esc(t('keptNotes.title'))}</a>` : ''}</p>
     ${f?.departure ? `<p><a class="btn" href="${bp('/api/afscheid/takeaway')}" download>${icon('download')} ${uiText('uiAgenda.watIkMeenamDownloaden')}</a></p>` : ''}
     ${f?.open ? `<section class="lnbye" id="byeMap"><h3>${uiText('uiAgenda.afscheidsmap')}</h3>
       ${f.recordings.length ? `<ul class="lnlist">${f.recordings.map(r => `<li data-rec="${r.id}"><span><b>${esc(r.name || uiText('firstcard.recording'))}</b> <span class="small">${esc(longDay(r.day))}</span></span>
