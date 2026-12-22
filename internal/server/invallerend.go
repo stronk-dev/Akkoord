@@ -90,6 +90,7 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	if err := s.st.SweepCameras(ctx, time.Now().Format("2006-01-02")); err != nil && ctx.Err() == nil {
 		slog.Error("camera link sweep", "err", err)
 	}
+	s.st.PurgeWalkIns(ctx)       // a night's walk-ins, WalkInKeepDays after it (walkins.go)
 	// an evening request's organiser details, EveningKeepDays after the evening (mediation.go)
 	if bands, err := s.st.PurgeEveningRequests(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("evening request purge", "err", err)

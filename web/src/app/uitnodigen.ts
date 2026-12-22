@@ -132,10 +132,10 @@ export async function showInvites(el: HTMLElement) {
 // ---------- the link: /i/{code} ----------
 
 type Banner = (html: string, buttons: [string, () => void][], input?: boolean, age?: boolean) => void;
-interface Info { musician: true; inviter: string; expires: number }
+interface Info { musician: true; inviter: string; expires: number; night?: boolean; name?: string; instrument?: string }
 
 /** The page of a musician invite (main.ts links). welcome: after signing up. */
-export async function musicianJoin(tok: string, info: Info, banner: Banner, leave: () => void, welcome: (me: any) => void) {
+export async function musicianJoin(tok: string, info: Info, banner: Banner, leave: () => void, welcome: (me: any, to?: string) => void) {
   style();
   const who = esc(info.inviter || uiText('uiScene.eenMuzikant'));
   if (app.me) { // a musician invite never merges accounts or moves a member
@@ -144,10 +144,16 @@ export async function musicianJoin(tok: string, info: Info, banner: Banner, leav
   }
   await loadRegions();
   const insts = ['gitaar', 'basgitaar', 'drums', 'toetsen', 'zang', 'blazers', 'strijkers', 'anders'];
-  banner(`<span><b>${who} ${uiText('uiBand.nodigtJeUitOpAkkoord')}</b>${uiText('uiBand.eenPlekAlleenVoorMuzikanten')}</span>
+  // From a night's list (hostnight.ts): for the next time, with the name
+  // and instrument the host typed filled in.
+  const inst = info.instrument ?? '';
+  if (inst && !insts.includes(inst)) insts.unshift(inst);
+  const lead = info.night ? `<b>${uiText('walkin.pageLead', { inviter: who })}</b> ${uiText('walkin.pageNext')}`
+    : `<b>${who} ${uiText('uiBand.nodigtJeUitOpAkkoord')}</b>${uiText('uiBand.eenPlekAlleenVoorMuzikanten')}`;
+  banner(`<span id="mjLead">${lead}</span>
     <span class="mjform" id="mjForm">
-      <label class="field"><span>${uiText('invite.namePlaceholder')}</span><input id="mjName" maxlength="40" autocomplete="name" required></label>
-      <label class="field"><span>${uiText('uiBand.jeInstrumentOptioneel')}</span><select id="mjInst"><option value="">${uiText('uiBand.kiesLater')}</option>${insts.map(x => `<option>${x}</option>`).join('')}</select></label>
+      <label class="field"><span>${uiText('invite.namePlaceholder')}</span><input id="mjName" maxlength="40" autocomplete="name" required value="${esc(info.name ?? '')}"></label>
+      <label class="field"><span>${uiText('uiBand.jeInstrumentOptioneel')}</span><select id="mjInst"><option value="">${uiText('uiBand.kiesLater')}</option>${insts.map(x => `<option${x === inst ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
       <label class="field"><span>${uiText('uiBand.jeRegioOptioneel')}</span><select id="mjRegion">${regionOptions('', uiText('uiBand.kiesLater'))}</select></label>
       <span class="small">${uiText('uiBand.jeNaamInstrumentEnRegio')}</span>
     </span>`, [[uiText('uiBand.accountMaken'), go], [uiText('uiBand.ikHebAlEenAccount'), () => { leave(); openLogin() }]], false, true);
@@ -163,7 +169,7 @@ export async function musicianJoin(tok: string, info: Info, banner: Banner, leav
     const inst = $<HTMLSelectElement>('mjInst').value, region = $<HTMLSelectElement>('mjRegion').value;
     const r = await api('POST', '/api/join', { token: tok, name, instruments: inst ? [inst] : [], region, age16: true });
     sending = false;
-    if (r.ok) { welcome(r.j); return }
+    if (r.ok) { welcome(r.j, typeof r.j?.land === 'string' && r.j.land.startsWith('/scene/') ? r.j.land : undefined); return }
     const msg = r.status === 423 ? uiText('uiBand.aanmeldenStaatOpDezeServer') + (r.j?.message ? ` ${uiText('uiBand.berichtVanDeBeheerder')}${esc(r.j.message)}”` : '')
       : r.status === 409 ? uiText('uiBand.ditApparaatIsAlIngelogd')
       : r.status === 429 ? uiText('uiBand.teVeelPogingenProbeerHet')

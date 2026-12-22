@@ -769,10 +769,21 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   and it is the jam window (the day until 06:00 next morning, `JamWindow`). Covers and other
   bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
-  everyone on that instrument played once. On a confirmed jam the acting host can open
-  *Avondlijst* on the event page to see the current and next players per instrument. With
+  everyone on that instrument played once. On a confirmed jam the acting host, a band or the
+  person whose night it is, can open *Avondlijst* on the event page to see the current and next players per instrument. With
   no songs it rotates confirmed players in sign-up order. Advancing stores only the pool
-  id or round number in this tab, never names, and changes no sign-ups or votes. The host attaches published takes of the night
+  id or round number in this tab, never names, and changes no sign-ups or votes.
+  **Walk-ins** (migration `event_walkins`, `store/walkins.go`, `server/walkins.go`; leader
+  22 Dec 2026): under the list the host puts someone who walked in without signing up on it
+  with a name and an instrument (both needed, at most 60 a night). They play in the rotation
+  and in the suggested line-up after the sign-ups; their slot names no RSVP, so only the host
+  sees them, never players, the public night page or *Nog eens samen spelen?*. From the list,
+  *Nodig uit voor de volgende keer* makes a musician invite (§6.4) on the tapping host's own
+  quota, probation, freeze and pauses; the list says before a tap why it cannot. The link's
+  note names the walk-in under Ik → Uitnodigen (`/ik/uitnodigen`), its page fills in their name and instrument, and
+  the account it makes opens on the next confirmed date of the night's series it may see,
+  else the night itself, else Vandaag. The row then says *Heeft nu een account*. Nobody has
+  to clean up: walk-ins go with the night and 30 days after it (`PurgeWalkIns`). The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
 - **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*), nobody else any count.
