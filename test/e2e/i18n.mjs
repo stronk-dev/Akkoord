@@ -488,6 +488,8 @@ try {
     check(await A.until(`return document.documentElement.lang === '${lang}' && document.querySelector('[data-lang="${lang}"].on') != null`, 12000),
       `${lang}: operator language set`);
     await A.go('/beheer');
+    // The CLI grants' security notices (beheerder, bemiddelaar) ask to be seen first, one at a time.
+    for (let i = 0; i < 3 && await A.until(`return !!document.querySelector('#secAlerts:not([hidden]) [data-seen]')`, 1500); i++) { await A.ev(`document.querySelector('#secAlerts [data-all]')?.click()??document.querySelector('#secAlerts [data-seen]')?.click()`); await sleep(300) }
     await measure(A, lang, 'admin', '#admWrap');
     await A.go('/beheer?tab=inrichten&view=video');
     const words=['fw.hours','fw.concurrent','fw.gb'].map(k=>cat(lang)[k]);
