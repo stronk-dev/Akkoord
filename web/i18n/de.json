@@ -10813,7 +10813,7 @@
   "uiBeheer.advertiseGedeeld": "Das ist eine Tailscale-IPv4-Adresse (gemeinsam genutzter Adressraum, nicht privat). Nimm die IPv6-Adresse deines Tailnets (fd7a:115c:a1e0::…) oder eine LAN- oder WireGuard-Adresse.",
   "uiBeheer.advertiseOngeldig": "Gib eine private, Loopback- oder Link-Local-IP-Adresse ein, optional mit :Port. Eine öffentliche Adresse oder ein Name geht nicht.",
   "uiBeheer.advertiseLuktNiet": "Speichern hat nicht geklappt. Versuche es noch einmal.",
-  "uiBeheer.advertiseOpgeslagen": "Adresse für Maschinen gespeichert. Neue Kopplungscodes geben sie weiter.",
+  "uiBeheer.advertiseOpgeslagen": "Adresse für Maschinen gespeichert. Gekoppelte Maschinen bekommen die neue Adresse von selbst; nur eine Maschine, die aus war, braucht einen neuen Code.",
   "uiBeheer.advertiseGewist": "Adresse für Maschinen gelöscht. Neue Kopplungscodes geben wieder die Adresse des Kopplungsports weiter.",
   "uiBeheer.reachDoorgegeven": "Adresse für Maschinen",
   "uiBeheer.reachDoorgegevenNiet": "Die Adresse für Maschinen antwortet nicht auf diesem Server selbst. Aus einem Container ist das normal; der Test auf dieser Maschine zeigt, ob sie sie erreicht. Der Kopplungsport selbst lauscht auf {bound}.",

@@ -10888,7 +10888,7 @@
   "uiBeheer.advertiseGedeeld": "C’est une adresse IPv4 Tailscale (espace d’adresses partagé, non privé). Utilisez l’adresse IPv6 de votre tailnet (fd7a:115c:a1e0::…) ou une adresse LAN ou WireGuard.",
   "uiBeheer.advertiseOngeldig": "Saisissez une adresse IP privée, de bouclage ou link-local, éventuellement avec :port. Une adresse publique ou un nom n’est pas possible.",
   "uiBeheer.advertiseLuktNiet": "L’enregistrement a échoué. Réessayez.",
-  "uiBeheer.advertiseOpgeslagen": "Adresse pour les machines enregistrée. Les nouveaux codes de liaison la transmettent.",
+  "uiBeheer.advertiseOpgeslagen": "Adresse pour les machines enregistrée. Les machines liées reçoivent la nouvelle adresse d’elles-mêmes ; seule une machine qui était éteinte a besoin d’un nouveau code.",
   "uiBeheer.advertiseGewist": "Adresse pour les machines effacée. Les nouveaux codes de liaison transmettent à nouveau l’adresse du port de liaison.",
   "uiBeheer.reachDoorgegeven": "adresse pour les machines",
   "uiBeheer.reachDoorgegevenNiet": "L’adresse pour les machines ne répond pas depuis ce serveur lui-même. Depuis un conteneur, c’est normal ; le test sur cette machine dit si elle la joint. Le port de liaison lui-même écoute sur {bound}.",
