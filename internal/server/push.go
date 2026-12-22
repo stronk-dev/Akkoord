@@ -227,6 +227,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line(n.What, a.Body)
 		case "changed":
 			a.Body = l.line("change", a.Body)
+		case "playing", "notplaying": // a personal brief's answer (E14)
+			a.Body = l.line(n.What, n.Subject, a.Body)
 		}
 		if n.By != "" {
 			a.Body += l.line("who", n.By)

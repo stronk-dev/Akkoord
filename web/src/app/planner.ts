@@ -47,6 +47,7 @@ import {
 import { finePointer } from './touch.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
+import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
@@ -208,6 +209,9 @@ const CSS = `
 @media(max-width:600px){.plslot{grid-template-columns:minmax(0,1fr) auto}.plslot .plsr{grid-area:2/1/3/-1}.plslot .plsa{grid-area:1/2}}
 .plslot button{justify-self:start;margin-top:2px}
 .plsacts{display:flex;flex-wrap:wrap;gap:4px}.plsacts button{margin-top:0}
+.plsacts [data-a=brief].on{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+#pbDlg .pbhas{list-style:none;padding:0;margin:4px 0 10px;display:grid;gap:3px}#pbDlg .pbhas li{display:flex;gap:6px;align-items:flex-start}#pbDlg .pbhas svg{flex:none;width:16px;height:16px;margin-top:1px}
+#pbDlg #pbOld{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#pbDlg #pbResult .row{gap:6px;margin-top:6px}
 .plslotsf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}.plown{color:var(--mut)}
 .plbandline .plline{flex:1;min-width:0}
 #inspB .plextra{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px}
@@ -601,6 +605,8 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
     const gaps = slots.filter(x => x.state === 'open' && x.role);
     const x = gaps[0] ?? slots.find(x => x.state !== 'optioneel') ?? slots[0];
     const who = person(member), answer = member ? answerOf(day, part)(member) : undefined;
+    // One link per outsider (E14): a personal gig brief from this row, for the player or whoever fills the part.
+    const brief = !!ev && personalBriefs(ev);
     const word = x.state === 'speelt' ? tr('firstday.plays') : x.state === 'over' ? tr('firstday.override', { name:person(x.original)?.name ?? tr('firstday.theBand') })
       : x.state === 'invaller' ? `${tr('agenda.substitute')} (${x.sub})` : x.state === 'misschien' ? tr('agenda.fxMaybe') : x.state === 'wacht' ? tr('firstday.waitingReply') : x.state === 'optioneel' ? tr('firstday.optional') : answer === 'niet' ? tr('agenda.fxNo') : tr('firstday.open').toLowerCase();
     const name = x.state === 'invaller' ? tr('firstday.sub') : who ? esc(who.name) + (who.id === me() ? ` (${tr('firstday.youName')})` : '') : tr('firstday.open');
@@ -608,10 +614,11 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
       <span class="plsw">${who && x.state !== 'invaller' ? avatar(who, 26) : `<span class="plsnone" aria-hidden="true">${icon('people')}</span>`}<span class="plsn">${name}</span></span>
       <span class="plsr">${slots.map(s=>`${s.role ? roleIcon(s.role) : ''}${esc(slotLabel(s))}${s.state==='optioneel'?` (${tr('firstday.optional')})`:''}`).join(' · ')}</span>
       <span class="plsa ${SLOT_CLASS[x.state].split(' ')[0]}">${icon(SLOT_IC[x.state])} ${esc(word)}</span>
-      ${gaps.length && ev && day >= today() ? `<span class="plsacts">
+      ${(gaps.length || brief) && ev && day >= today() ? `<span class="plsacts">
         ${gaps.filter(g=>takeable(g,c.slots)).map(g=>`<button class="sm pri" data-a="takeover" data-id="${ev.id}" data-role="${esc(g.role)}">${icon('check')} ${gaps.length>1 ? esc(tr('firstday.cover', { role:g.role })) : tr('firstday.takeOver')}</button>`).join('')}
-        ${ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
-        ${may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}</span>` : ''}
+        ${gaps.length && ask ? `<button class="sm" data-a="findsub" data-id="${ev.id}" data-roles="${esc(JSON.stringify(gaps.map(g=>g.role)))}">${icon('users')} ${tr('firstday.find')}</button>` : ''}
+        ${gaps.length && may('beheer') ? `<button class="sm" data-a="invitedate" data-id="${ev.id}" data-role="${esc(x.role)}">${icon('link')} ${tr('firstday.invite')}</button>` : ''}
+        ${brief ? briefButton(ev.id, who ? member : 0, x.role, who?.name ?? '') : ''}</span>` : ''}
     </li>`;
   }).join('');
   // The replacement owns the part. Keep the absent player alongside it
@@ -1300,6 +1307,7 @@ function dayClick(e: MouseEvent) {
     case 'lineup': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void openEventLineup(x) } break;
     case 'takeover': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) void takeOver(x, b.dataset.role!) } break;
     case 'invitedate': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) inviteForDate(b, x, b.dataset.role!) } break;
+    case 'brief': { const x = plan.events.find(x => x.id === +b.dataset.id!); if (x) openPersonBrief(b, x) } break;
     case 'nextask': void goNextAsk({ day: b.dataset.day!, event: +(b.dataset.ev ?? 0) || undefined }); break;
     case 'undoDel': toast(tr('firstday.kept')); break;
     case 'plan': editing = { ev: { kind: 'repetitie', state: 'bevestigd', part: b.closest<HTMLElement>('[data-part]')!.dataset.part as Part } }; drawDay(); break;
@@ -1406,6 +1414,7 @@ function drawKom() {
     <h4 class="plwhoh">${tr('firstday.whoCan')}</h4>${whoHtml(e.day, e.part)}
     ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}`;
   fillInval(host);
+  void markBriefs(host, e.id);
 }
 function komClick(ev: MouseEvent) {
   const t = ev.target as HTMLElement, e = plan.events.find(x => x.id === komId);
@@ -1426,6 +1435,7 @@ function komClick(ev: MouseEvent) {
     case 'lineup': void openEventLineup(e); break;
     case 'takeover': void takeOver(e, b.dataset.role!); break;
     case 'invitedate': inviteForDate(b, e, b.dataset.role!); break;
+    case 'brief': openPersonBrief(b, e); break;
     // The day sheet's Volgende (another day that asks) opens that day's own page.
     case 'nextask': nav(b.dataset.ev ? afspraakPath(+b.dataset.ev) : eventPath(b.dataset.day)); break;
   }

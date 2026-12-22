@@ -456,9 +456,12 @@ web/src/app/bulkimport.ts       gig import
 web/src/app/zip.ts              gig import
 web/src/song/library.ts         import gig
 web/src/app/draaiboek.ts        gig availability brief
-web/src/app/brief.ts            brief
+web/src/app/brief.ts            brief gig availability bezetting
 internal/server/brief.go        brief
 internal/store/brief.go         brief
+internal/server/briefperson.go  brief reach
+internal/db/migrations/0201_brief_person.sql brief reach
+test/e2e/briefbuiten.mjs        brief
 web/src/app/lesbrief.ts         lesbrief
 web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
