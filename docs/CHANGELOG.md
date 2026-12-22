@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Browser tests: `test/e2e/keywalk.mjs` walks Tab the way the platform does
+  (one stop per radio group, the parts of a date field or a player as stops
+  inside it, nothing inside a closed `<details>`) and names each control Tab
+  never reaches; the audit crawler's keyboard check and the new `keyboard`
+  job (/melden, /avond, a set's page) use it.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

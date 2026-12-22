@@ -171,6 +171,7 @@ test/e2e/keyboard.mjs           SELF
 test/e2e/keywalk.mjs            keyboard auditcrawl
 web/src/app/avond.ts            keyboard
 internal/server/publicnotice.go keyboard
+web/src/app/setlists.ts         keyboard
 test/e2e/cover-fixture.mjs      import reach
 web/src/song/cover.ts          import reach
 test/e2e/reach-moment.test.mjs  NONE
