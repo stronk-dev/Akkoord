@@ -840,6 +840,10 @@ web/src/app/notify.ts           notify
 internal/mail/**                mail mailrecover
 test/e2e/eml.mjs                mail mailrecover
 web/brand/akkoord-logo-mail.png mail mailrecover
+# Volgen per e-mail (E64): fans follow a band's public page by mail.
+internal/server/mailfollow.go   mail publicrelease signedout buiten profile
+internal/store/mailfollow.go    mail publicrelease buiten
+internal/db/migrations/0201_mail_follows.sql mail publicrelease buiten
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin

@@ -283,14 +283,15 @@ func (s *Store) MailStats(ctx context.Context) (verified, failing int) {
 	return
 }
 
-// SweepMail drops unverified addresses after a day, used or expired links
-// after a day, and the send log after 30 days.
+// SweepMail drops unverified addresses and unconfirmed follows after a day,
+// used or expired links after a day, and the send log after 30 days.
 func (s *Store) SweepMail(ctx context.Context) {
 	t := now()
 	s.DB.ExecContext(ctx, `DELETE FROM mail_addresses WHERE verified_at IS NULL AND added_at < ?`, t-86400)
 	s.DB.ExecContext(ctx, `DELETE FROM mail_tokens WHERE expires_at < ?`, t-86400)
 	s.DB.ExecContext(ctx, `DELETE FROM mail_sent WHERE at < ?`, t-30*86400)
 	s.sweepAnswerLinks(ctx)
+	s.DB.ExecContext(ctx, `DELETE FROM mail_follows WHERE verified_at IS NULL AND asked_at < ?`, t-86400) // Volgen per e-mail, never confirmed
 }
 
 // WeekEvents: the band's optie and bevestigd events from day from to to (inclusive).
