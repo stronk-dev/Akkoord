@@ -26,8 +26,8 @@ export interface Stroke {
 interface Layer { layer: number; name: string; part?: string; rev: number; strokes: Stroke[]; updated_by?: string }
 type Tool = 'pen' | 'hl' | 'eraser' | 'ptr';
 
-const COLORS = ['#1d1a17', '#c0392b', '#2f5fa7', '#2e8b57'];
-const HL = '#f5c400';
+const COLORS = P.PEN_COLORS;
+const HL = P.HL_COLOR;
 const PREFS = 'akkoord.ink';
 const FADE = 4000;
 
@@ -242,7 +242,9 @@ function pathD(pts: number[][], ox: number, oy: number, row: number): string {
 }
 function strokeSvg(st: Stroke, a: Anchor, row: number, extra = ''): string {
   const hl = st.tool === 'hl';
-  return `<path d="${pathD(st.p, a.x0, a.y0, row)}" fill="none" stroke="${esc(st.color ?? (hl ? HL : COLORS[1]))}" stroke-width="${(st.w * row).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${hl ? ' opacity=".38" style="mix-blend-mode:multiply"' : ''}${extra}/>`;
+  // The stroke attribute is the stored colour (print, light pages); the style draws the page's counterpart (E31).
+  const paint = `stroke:${P.inkPaint(st.tool, st.color)}${hl ? ';opacity:var(--ak-ink-hlo,.38);mix-blend-mode:var(--ak-ink-blend,multiply)' : ''}`;
+  return `<path d="${pathD(st.p, a.x0, a.y0, row)}" fill="none" stroke="${esc(st.color ?? (hl ? HL : COLORS[1]))}" stroke-width="${(st.w * row).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${hl ? ' opacity=".38"' : ''} style="${esc(paint)}"${extra}/>`;
 }
 
 // ---------- drawing on rendered pages ----------
@@ -271,7 +273,7 @@ function drawPage(page: HTMLElement, id = songOf(page)) {
     const op = g.layer == null ? Math.max(0, 1 - (now - g.at) / FADE) : 1;
     h += `<g opacity="${op.toFixed(2)}" data-g="${esc(gid)}"${g.layer == null ? '' : ' data-preview="1"'}>${strokeSvg(g.st, a, row)}`;
     const last = g.st.p[g.st.p.length - 1];
-    if (g.by) h += `<text x="${(a.x0 + last[0] * row + 6).toFixed(1)}" y="${(a.y0 + last[1] * row - 6).toFixed(1)}" font-size="${(row * 0.6).toFixed(1)}" fill="${esc(g.st.color ?? COLORS[1])}" font-family="system-ui,sans-serif" font-weight="700">${esc(g.by)}</text>`;
+    if (g.by) h += `<text x="${(a.x0 + last[0] * row + 6).toFixed(1)}" y="${(a.y0 + last[1] * row - 6).toFixed(1)}" font-size="${(row * 0.6).toFixed(1)}" fill="${esc(g.st.color ?? COLORS[1])}" style="fill:${esc(P.inkPaint('pen', g.st.color ?? COLORS[1]))}" font-family="system-ui,sans-serif" font-weight="700">${esc(g.by)}</text>`;
     h += `</g>`;
   }
   svg.innerHTML = h;
@@ -693,14 +695,18 @@ function liveBegin(d: Drawing) {
     lives.set(page, l);
   }
   const hl = d.st.tool === 'hl';
+  // The live stroke in the page's light (E31): the counterpart the saved stroke will get.
+  const cs = getComputedStyle(page), key = P.inkKey(d.st.tool, d.st.color), v = (n: string) => cs.getPropertyValue(n).trim();
+  const paint = (key && v('--ak-ink-' + key)) || (d.st.color ?? (hl ? HL : COLORS[1]));
+  const look = hl ? `;opacity:${v('--ak-ink-hlo') || '.38'};mix-blend-mode:${v('--ak-ink-blend') || 'multiply'}` : '';
   for (const [c, x] of [[l.c, l.cx], [l.t, l.tx]] as const) {
     const w = Math.ceil(W * k), h = Math.ceil(H * k);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h } else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h) }
-    c.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none${hl ? ';opacity:.38;mix-blend-mode:multiply' : ''}`;
+    c.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none${look}`;
     c.hidden = false;
     x.setTransform(k, 0, 0, k, 0, 0);
     x.lineWidth = d.st.w * d.row; x.lineCap = 'round'; x.lineJoin = 'round';
-    x.strokeStyle = d.st.color ?? (hl ? HL : COLORS[1]);
+    x.strokeStyle = paint;
     delete c.dataset.n; delete c.dataset.pred; delete c.dataset.predAll;
   }
   l.k = k;
@@ -844,7 +850,7 @@ function dot(x: number | null, y = 0) {
   if (!dotEl) { ensurePal(); dotEl = document.createElement('div'); dotEl.id = 'penDot'; document.body.append(dotEl) }
   dotEl.hidden = false;
   dotEl.style.left = x + 'px'; dotEl.style.top = y + 'px';
-  dotEl.style.background = tool === 'eraser' ? 'transparent' : tool === 'hl' ? HL : tool === 'ptr' ? '#e2462c' : color;
+  dotEl.style.background = tool === 'eraser' ? 'transparent' : tool === 'hl' ? P.inkPaint('hl') : tool === 'ptr' ? '#e2462c' : P.inkPaint('pen', color);
   dotEl.style.border = tool === 'eraser' ? '2px solid var(--ink)' : '0';
 }
 
@@ -902,7 +908,7 @@ function toolsHtml(): string {
   const samen = inSession();
   const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="${uiAttribute('uiLiedjes.liveBijIedereenInDe')}">${icon('pointer')}<span>${uiText('uiLiedjes.aanwijzen')}</span></button></span>` : '';
   const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="${uiAttribute('uiLiedjes.brengVolgersNaarJeLaatst')}">${icon('eye')} ${uiText('uiLiedjes.kijkHier')}</button>` : '';
-  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
+  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${P.inkPaint('pen', c)}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
     `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
     `<span class="seg grp"><button data-target="me" aria-label="${uiAttribute('uiLiedjes.mijnLaag')}. ${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}" class="${target === 'me' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}">${uiText('uiLiedjes.mijnLaag')}</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpDeGedeeldeBandlaag')}">${uiText('rail.band')}</button></span>`;
 }

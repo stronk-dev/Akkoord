@@ -248,6 +248,8 @@ svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
 #inkBar button.on{background:var(--acc);color:#fff}
 #inkBar .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:30px;height:30px;min-width:30px;min-height:30px;padding:0}
 #inkBar .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
+/* A ring keeps every swatch visible on the bar, also a light counterpart on Podium (E31). */
+:is(#inkBar,#penPal) .sw{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 45%,transparent)}
 #inkBar details{position:static}
 #inkBar summary{list-style:none;cursor:pointer;padding:6px 8px;border-radius:8px}
 #inkBar summary::-webkit-details-marker{display:none}
@@ -1449,6 +1451,25 @@ body:has(#stage:not([hidden])) #recMini{display:none}
   :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) :is(.ak-s,.ak-m,.ak-sh,.ak-lb,.ak-pause span,.ak-rm,.ak-tb,.ak-at){color:var(--st-label)}
   :is(#pages.screen,#stage:is([data-light=dark],[data-light=amber],[data-light=red])) .ak-b :is(.ak-nt span,.ak-kt,.ak-kc,.ak-kd){color:var(--st-note)}
   #stage:is([data-light=dark],[data-light=amber],[data-light=red]) :is(.ak-page,.ak-chead,.ak-pause){--ak-chord:var(--st-root)!important}
+  /* Ink in the stage's light (E31): each stored pen colour has a counterpart that reads
+     at 4.5:1 or more on the dark page, the highlighter lightens instead of multiplying.
+     ink.ts draws var(--ak-ink-N, stored colour), so print and light pages keep the ink as stored.
+     The pen bar and palette show the same counterparts while Podium is up. */
+  :is(#stage[data-light=dark],body[data-stagelight=dark] :is(#inkBar,#penPal,#penDot),:root[data-theme=dark] #pages.screen,
+    :root[data-theme=dark] body:is(:not([data-stagelight]),[data-stagelight=""]):has(#pages.screen) :is(#inkBar,#penPal,#penDot)){
+    --ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a;--ak-ink-hl:#f5c400;--ak-ink-hlo:.38;--ak-ink-blend:screen
+  }
+  @media(prefers-color-scheme:dark){
+    :is(:root:not([data-theme=light]) #pages.screen,:root:not([data-theme=light]) body:is(:not([data-stagelight]),[data-stagelight=""]):has(#pages.screen) :is(#inkBar,#penPal,#penDot)){
+      --ak-ink-0:#f4efe9;--ak-ink-1:#ff8a7a;--ak-ink-2:#8fb0ff;--ak-ink-3:#6fdc9a;--ak-ink-hl:#f5c400;--ak-ink-hlo:.38;--ak-ink-blend:screen
+    }
+  }
+  :is(#stage[data-light=amber],body[data-stagelight=amber] :is(#inkBar,#penPal,#penDot)){
+    --ak-ink-0:#ffcf8a;--ak-ink-1:#ff7f3f;--ak-ink-2:#ffe9b8;--ak-ink-3:#d9b45a;--ak-ink-hl:#ffb000;--ak-ink-hlo:.4;--ak-ink-blend:screen
+  }
+  :is(#stage[data-light=red],body[data-stagelight=red] :is(#inkBar,#penPal,#penDot)){
+    --ak-ink-0:#ff6a6a;--ak-ink-1:#ff3030;--ak-ink-2:#ff9a9a;--ak-ink-3:#e04a4a;--ak-ink-hl:#ff3030;--ak-ink-hlo:.45;--ak-ink-blend:screen
+  }
 }
 #stageNav[data-light=dark]{--type:white;--paper:black;--pad:#181818;--border:#4d4d4d;--chosen:white;--contrast:black}
 body[data-stagelight=dark] :is(#stagePulse,#stageClock,#stageNext,#stageLock button){background:#181818;color:white;border-color:#444}

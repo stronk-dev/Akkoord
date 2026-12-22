@@ -117,7 +117,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-agenda-last`, `lid-chart`, `lid-song-en`, `leider-song-de`,
   `lid-opmaak-letters`, `lid-mijn-partij-tik`,
   `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-j10-pin`, `lid-setlist`, `lid-stage-mypart`,
-  `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`, `lid-stage-key`,
+  `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-ink-donker`, `lid-stage-slot`, `lid-stage-key`,
   `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
   `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
   `lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
@@ -2566,6 +2566,13 @@ The first part (E1) as built. Each change says for whom it is.
 - **Layers.** One layer per member plus a shared band layer; each viewer switches
   layers on/off per device.
 - **Print.** Optional, off by default.
+- **Dark pages.** On Podium Donker, Amber and Rood, and on the screen sheet in
+  the dark theme, each pen colour is drawn in a counterpart that reads at 4.5:1 or
+  more on the dark page (in the light's own hues on Amber and Rood), and the
+  highlighter lightens the line instead of darkening it; the pen bar and palette
+  show the same counterparts while Podium is up. Only the drawing changes: a
+  stroke keeps the colour it was saved with, so print, the paper preview and
+  light pages show it as drawn. Derived from the light, so nothing to keep up.
 - **Input.** Pointer Events. In Tekenen a finger, the pen and the mouse all draw
   (the pen: pressure → width, barrel/eraser end erases); a finger draws also after
   the pen drew (band leader, 20 Dec, J35). Palm rejection: a touch while a stroke
