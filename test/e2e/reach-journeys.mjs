@@ -1020,6 +1020,16 @@ export const JOURNEYS = c => {
       liveNow:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:1,
       home:'/kijken/{key} → Komend with the countdown and Herinner me',
       start:c.watchLink, steps:[], goal:'[data-countdown]' }),
+    // E79 (I12): a lid makes a kijklink for family on tonight's Live block;
+    // family without an account open it from WhatsApp and watch the band-only stream.
+    J('lid-kijklink-maken', 'leider', 'monthly', 'phone', 'Make a watch link for my family on tonight’s Live block', {
+      liveNow:true,act:true,moment:'one-hand',hands:'one',eyes:'glance',noise:'ambient',momentBudget:3,
+      home:'Afspraak (tonight) → Live → Kijklinks → Nieuwe kijklink',start:`/afspraak/${c.bandNightId}`,
+      steps:[tap('.bc-event [data-kijk-open]'),tap('dialog.bc [data-kijk-new]')],goal:'dialog.bc [data-kijk-form] [name=label]' }),
+    J('fam-kijklink', 'bezoeker', 'rare', 'phone', 'Family without an account watch the band’s stream from the kijklink in WhatsApp', {
+      liveNow:true,moment:'glance',hands:'one',eyes:'screen',noise:'ambient',momentBudget:1,
+      home:'/kijken/{token} → Live kijken (one tap)',
+      start:c.kijkLink, steps:[], goal:'#watch' }),
     // E29: before the show the band picks who looks after the live chat, so nobody on stage has to.
     J('leider-live-mods', 'leider', 'monthly', 'phone', 'Before the gig, pick who looks after the live chat', {
       liveNow:true,moment:'one-hand',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,

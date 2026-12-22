@@ -454,6 +454,47 @@ on the after page: the phone's share sheet, else the clipboard.
 or the card's), and `GET /api/live/streams/{id}` returns `link`. The old
 poster address `/kijken/agenda/{event}` redirects to the night's link.
 
+### Kijklinks
+
+A kijklink (I12, migration 0204, table `kijklinks`) is an unlisted audience
+for one night, or for one home stream, besides the stream's own audience.
+Whoever may stream the night (a lid of the band, the host or co-host of a
+personal night) makes one while Live is on and the audience is not Openbaar;
+at home the streamer makes one on the running or prepared stream. A trial
+has none.
+
+- `GET /api/live/events/{id}/kijklinks` lists the links that work now
+  (`id`, `label`, `by`, `term`, `until`); `POST` with `label` (a name only
+  the band sees, up to 60 characters) and `term` (`night`, `7d`, `30d`,
+  default `7d`) returns 201 with `path`, `/kijken/{token}`, once; `DELETE
+  …/kijklinks/{ref}` revokes it. The same under `/api/live/streams/{id}` for
+  a home stream. `GET /api/live/options?event=` adds `kijk`, the count, when
+  this person may make them.
+- The server keeps the token's SHA-256 only. `until_at` is the morning after
+  the night at 06:00 local (`night`), or the end of the 7th or 30th day after
+  it; a trigger moves it with the night's date. A home stream counts from the
+  day the link was made.
+- `/kijken/{token}` is the watch page of the night's link, with its own
+  states: *Komend* (the countdown, *Zet in mijn agenda* from
+  `/kijken/ics/{token}`, no follow or reminder), the live player, *Terugkijken*
+  while the link lasts and a recording exists (never for `night`),
+  *Afgelopen*, *Dit optreden wordt niet uitgezonden* (cancelled or Live off),
+  *Er was geen uitzending* (after 06:00 the next morning), and *Deze link werkt
+  niet meer* (revoked or expired, 410, without the band's name). The preview
+  card reads "{band} live · {date}, {start}": no venue, setlist, label or
+  names. `GET`, `POST /play`, `/status` and `/chat` under `/api/kijken/{token}`
+  answer as for a public stream, after the same check on every request: the
+  link works, the stream is not a trial and its streamer may still stream it
+  as set up; a signed-in viewer must not block or be blocked by the host. No
+  rights tick, no probation rule of the viewer, no viewer cap.
+- The chat reads along with names; writing needs an account and a seat in
+  the stream's audience. The signed-in chat returns `kijk: true` while links
+  work, and writers see that kijklinks read along.
+- A recording that the band kept without a public replay stays at the video
+  service, after the archive is in place, as long as a 7- or 30-day link of
+  that night works; once none does (revoked or expired) the next connector
+  tick deletes it (`ReleaseKijkHolds`). The archive in the tray is unchanged.
+
 The band's page and the agenda link a night by its watch link, one button
 per night. The poster checks the current audience and opens the player at
 the first public signal. This step grants no playback and does not start

@@ -1,0 +1,117 @@
+// Kijklinks (I12, E79): a lid makes a link for family on the night's Live
+// block; family without an account open it from a chat app, see Komend, watch
+// the band's stream that is not public, read the chat along, and the link
+// stops when it is revoked. Only the live service and media edges are synthetic.
+import {execFileSync} from 'node:child_process';
+import {page,check,finish,sleep} from './cdp.mjs';
+import {fake} from './live-rtc.mjs';
+const [base,invite,bin,db]=process.argv.slice(2);
+const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',db,q],{encoding:'utf8'}).trim();
+const call=(p,method,path,body)=>p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});
+  const j=await r.json().catch(()=>null);return {status:r.status,j}`);
+const shot=async(p,name,w)=>{if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/kijklink-${name}-${w}.png`)};
+const fits=p=>p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('button:not([hidden]),a.btn')].filter(el=>el.offsetWidth).every(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=44})`);
+const PRIVATE=['Kelderzaal','Besloten notitie','Oma en opa','Noor'];
+const leaks=p=>p.ev(`const t=document.body.innerText;return ${JSON.stringify(PRIVATE)}.filter(w=>t.includes(w))`);
+const WHATSAPP='WhatsApp/2.23.20.0 A';
+try{
+  const lid=await page(base),fam=await page(base),late=await page(base);
+  for(const p of [fam,late])await p.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
+  await lid.join(invite,'Noor');
+  execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
+  check((await call(lid,'POST','/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'local synthetic video service');
+  // Live and video on, public pages off: a kijklink needs neither Openbaar nor a band page.
+  sql("UPDATE plans SET live=1,video=1,may_public=0 WHERE key='basis'");
+  const day=sql("SELECT date('now','localtime')");
+  const ev=await call(lid,'POST','/api/planner/events',{day,part:'avond',start:'23:59',kind:'optreden',state:'bevestigd',place:'Kelderzaal',note:'Besloten notitie'});
+  check(ev.status===201,'tonight’s gig',ev);
+  const id=ev.j.id;
+  check((await call(lid,'PUT','/api/live/events/'+id,{enabled:true,audience:'band',record:true})).status===200,'Live on for the band only, with recording');
+  const made=[];
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await lid.size(w,h);
+    await lid.go('/afspraak/'+id);
+    check(await lid.until(`const b=document.querySelector('.bc-event [data-kijk-open]');return b?.offsetHeight>=44&&document.querySelector('.bc-event [data-kijk-line]')?.textContent.includes('Alleen de band')`,8000),w+' the night’s Live block offers Kijklinks under who watches');
+    await lid.click('.bc-event [data-kijk-open]');
+    check(await lid.until(`return !!document.querySelector('dialog.bc .bc-kijk [data-kijk-new]')?.offsetWidth`,5000),w+' Kijklinks opens with Nieuwe kijklink');
+    await lid.click('dialog.bc [data-kijk-new]');
+    check(await lid.until(`const f=document.querySelector('dialog.bc [data-kijk-form]');return f&&!f.hidden&&f.querySelector('[name=term][value="7d"]').checked&&/Tot /.test(f.querySelector('[data-kijk-until]').textContent)&&document.activeElement===f.querySelector('[name=label]')`,3000),w+' two fields: Voor wie and Geldig tot, 7 dagen by default with its date');
+    await lid.type('dialog.bc [name=label]','Oma en opa '+w);
+    await lid.click('dialog.bc [name=term][value="night"]');
+    check(await lid.ev(`return /06:00/.test(document.querySelector('dialog.bc [data-kijk-until]').textContent)`),w+' Na de avond ends the next morning, without watching back');
+    await lid.click('dialog.bc [name=term][value="7d"]');
+    await shot(lid,'form',w);
+    await lid.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d.url)}`);
+    await lid.click('dialog.bc [data-kijk-form] [type=submit]');
+    check(await lid.until(`const u=document.querySelector('dialog.bc [data-kijk-url]')?.value||'';return /\\/kijken\\/[0-9a-f]{32}$/.test(u)&&!document.querySelector('dialog.bc [data-kijk-made]').hidden`,6000),w+' Link maken shows the link once, in full');
+    const url=await lid.ev(`return document.querySelector('dialog.bc [data-kijk-url]').value`);
+    made.push(new URL(url).pathname);
+    await lid.click('dialog.bc [data-kijk-share]');
+    check(await lid.until(`return window.__shared.length===1&&window.__shared[0]===${JSON.stringify(url)}`,3000),w+' Delen hands the kijklink to the share sheet');
+    check(await lid.until(`return [...document.querySelectorAll('dialog.bc [data-kijk-list] li')].some(li=>li.textContent.includes('Oma en opa ${w}')&&li.textContent.includes('Noor')&&li.querySelector('[data-kijk-revoke]'))`,4000),w+' the list names it, who made it, until when, and Intrekken');
+    check(await lid.ev(`return !document.querySelector('dialog.bc [data-kijk-list]').textContent.includes(${JSON.stringify(made.at(-1).slice(8))})`),w+' the list never shows the link again');
+    check(await fits(lid),w+' the kijklink sheet fits');
+    await shot(lid,'made',w);
+    await lid.click('dialog.bc [data-kijk-done]');
+    await lid.ev(`document.querySelector('dialog.bc')?.close()`);
+    check(await lid.until(`return document.querySelector('.bc-event [data-kijk-line]')?.textContent.includes('+ ${made.length} kijklink')`,5000),w+' the Live block counts the kijklinks');
+  }
+  const link=made[0];
+  // Family without an account: the link from the chat app, before the night.
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await fam.size(w,h);
+    await fam.go(link);
+    check(await fam.until(`return !!document.querySelector('[data-countdown]')?.textContent.includes('23:59')&&!!document.querySelector('[data-kijk]')&&!!document.querySelector('a[data-ics]')&&document.body.innerText.includes('Geen account nodig')`,6000),w+' Komend with the countdown, Zet in mijn agenda and no account needed');
+    check(!(await leaks(fam)).length&&await fam.ev(`return !document.querySelector('[data-signin],[data-follow],[data-share]')`),w+' no venue, notes, label or names, and no follow or share for family',await leaks(fam));
+    check(await fits(fam),w+' the poster fits');
+    await shot(fam,'poster',w);
+  }
+  const preview=await (await fetch(base+link,{headers:{'User-Agent':WHATSAPP,'Accept-Language':'*'}})).text();
+  const title=/property="og:title" content="([^"]*)"/.exec(preview)?.[1]||'';
+  check(/live · .*23:59/.test(title)&&!PRIVATE.some(w=>preview.includes(w)),'the chat-app preview: the band, live, the date and start, nothing private',title);
+  const ics=await (await fetch(base+'/kijken/ics/'+link.slice(8))).text();
+  check(ics.includes('BEGIN:VEVENT')&&ics.includes('URL:')&&!ics.includes('Kelderzaal'),'Zet in mijn agenda gives one entry without the venue');
+  // The band goes live for the band only; the open poster turns into the player.
+  const stream=await call(lid,'POST','/api/live/streams',{event:id,audience:'band',record:true,chat:true,replay:'none',notice:true});
+  check(!!stream.j?.id,'a stream for the band only',stream);
+  if(!stream.j?.id)throw Error('no stream');
+  check(await lid.until(`return (await (await fetch('/api/live/streams/${stream.j.id}')).json()).state==='live'`,23000),'the stream is live');
+  check(await fam.until(`return location.pathname==='${link}'&&!!document.querySelector('#watch')?.offsetWidth&&!window.edges.length`,15000),'the open poster becomes the player at the same link, without autoplay');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await fam.size(w,h);
+    await fam.go(link);
+    await fam.click('#watch');
+    check(await fam.until(`return window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&document.querySelector('video').srcObject?.active`,9000),w+' family watch the band’s stream without an account');
+    check(await fam.until(`return !!document.querySelector('[data-quality]')?.offsetWidth`,5000),w+' Kwaliteit with Alleen geluid');
+    check(await fits(fam)&&!(await leaks(fam)).length,w+' the player fits and shows nothing private');
+    await shot(fam,'live',w);
+  }
+  check((await call(lid,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Welkom familie'})).status===200,'the band writes in the chat');
+  check(await fam.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Welkom familie')&&!document.querySelector('textarea')&&document.querySelector('aside').innerText.includes('Log in')`,9000),'family read the chat along, writing asks to sign in');
+  check((await call(fam,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Hoi'})).status===401,'without an account nobody writes');
+  await shot(fam,'chat',1440);
+  // Revoke the second link in the app: it stops working for whoever has it.
+  await lid.size(1440,900);
+  await lid.go('/afspraak/'+id);
+  check(await lid.until(`return !!document.querySelector('.bc-event [data-kijk-open]')?.offsetWidth`,8000),'Kijklinks during the stream');
+  await lid.click('.bc-event [data-kijk-open]');
+  check(await lid.until(`return [...document.querySelectorAll('dialog.bc [data-kijk-list] li')].length===2`,5000),'both links listed');
+  await lid.ev(`[...document.querySelectorAll('dialog.bc [data-kijk-list] li')].find(li=>li.textContent.includes('Oma en opa 1440')).querySelector('[data-kijk-revoke]').click()`);
+  check(await lid.until(`return document.querySelector('dialog.bc [data-kijk-status]').textContent.includes('Ingetrokken')&&document.querySelectorAll('dialog.bc [data-kijk-list] li').length===1`,5000),'Intrekken removes it and says what happens');
+  await lid.ev(`document.querySelector('dialog.bc')?.close()`);
+  const gone=await fetch(base+made[1]);
+  check(gone.status===410&&(await gone.text()).includes('Deze link werkt niet meer'),'a revoked kijklink says it no longer works');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await late.size(w,h);
+    await late.go(made[1]);
+    check(await late.until(`return document.body.innerText.includes('Vraag de band om een nieuwe')&&!document.querySelector('#watch:not([hidden])')`,5000)&&!(await leaks(late)).length&&await fits(late),w+' the revoked page asks for a new link, without the band’s details');
+    await shot(late,'revoked',w);
+  }
+  check((await (await fetch(base+'/api/kijken/'+made[1].slice(8)+'/play?protocol=HLS',{method:'POST',headers:{'X-Akkoord':'1'}})).status)===404,'no new grant through a revoked link');
+  // After the stream: watching back while the link lasts.
+  check((await call(lid,'POST','/api/live/streams/'+stream.j.id+'/stop',{})).status===200,'the band stops');
+  check(await fam.until(`return document.querySelector('.tag')?.textContent==='Afgelopen'`,16000),'family see the end');
+  check(await fam.until(`return !!document.querySelector('a[data-replay]')?.offsetWidth`,40000),'Terugkijken while the link lasts');
+  await shot(fam,'replay',390);
+  finish();
+}catch(e){finish(e)}

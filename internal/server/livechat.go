@@ -48,7 +48,10 @@ func (s *server) publicChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, err := s.st.LiveStream(ctx, source.Stream)
-	if err != nil || b.Audience != "public" || !b.Rights || b.Trial {
+	// A kijklink (E79) reads the chat of the stream it plays.
+	_, kerr := s.st.KijklinkByToken(ctx, r.PathValue("key"))
+	kijk := kerr == nil
+	if err != nil || !kijk && (b.Audience != "public" || !b.Rights) || b.Trial {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -97,6 +100,7 @@ func (s *server) chatRoom(ctx context.Context, kind string, id, viewer int64) (s
 		return room, store.ErrNotFound
 	}
 	room = store.LiveChatRoom{Kind: kind, ID: id, Host: b.Streamer, Disabled: !b.Chat, Public: b.Audience == "public", Closed: b.State == "ended" || b.State == "stopping"}
+	room.Kijk = s.st.KijkCount(ctx, b.Event, b.ID) > 0
 	if !room.Closed {
 		if !s.mayWatch(ctx, c, b, viewer) {
 			return room, store.ErrNotFound

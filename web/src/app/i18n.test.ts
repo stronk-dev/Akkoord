@@ -107,7 +107,7 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
     for (const m of src.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]); // markup localize() translates
   }
   // The isolated public player shares the catalogue but has its own entry point.
-  const viewer = readFileSync(new URL('../watch.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/publicwatch.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/watchlink.go', dir), 'utf8');
+  const viewer = readFileSync(new URL('../watch.ts', dir), 'utf8') + readFileSync(new URL('../../../internal/server/publicwatch.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/watchlink.go', dir), 'utf8') + readFileSync(new URL('../../../internal/server/kijklink.go', dir), 'utf8');
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\.(\w+)/g)) used.add('watch.' + m[1]);
   for (const m of viewer.matchAll(/(?:labels|\.Labels)\["(\w+)"\]/g)) used.add('watch.' + m[1]);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).

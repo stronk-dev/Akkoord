@@ -33,7 +33,8 @@ type watchResolved struct {
 	Title  string // ended, idle: the public name (band, host or card), or ""
 	Band   int64
 	Host   int64
-	Latest int64 // ended: the newest stream of the night, for its release
+	Latest int64           // ended: the newest stream of the night, for its release
+	Kijk   *store.Kijklink // the page is a kijklink (E79)
 }
 
 func validWatchKey(key string) bool {
@@ -152,7 +153,21 @@ func (s *server) watchLinkStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	l, err := s.st.WatchLinkByKey(r.Context(), key)
 	if err != nil {
-		writeErr(w, 404, "not found")
+		// A kijklink: live or replay plays; otherwise its still state.
+		state := ""
+		if row, ok := s.publicLiveFor(r, key); ok {
+			state = watchLive
+			if row.Replay {
+				state = watchReplay
+			}
+		} else if v, ok := s.resolveKijk(r, key); ok {
+			state = v.State
+		}
+		if state == "" {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"state": state, "path": "/kijken/" + key})
 		return
 	}
 	v, ok := s.resolveWatch(r, l)
@@ -182,6 +197,12 @@ func (s *server) watchPreview(w http.ResponseWriter, r *http.Request) {
 		if l, err := s.st.WatchLinkByKey(ctx, key); err == nil && l.Event != 0 {
 			if e, err := s.st.SceneEvent(ctx, l.Event); err == nil {
 				band = e.Band
+			}
+		} else if k, kerr := s.st.KijklinkByToken(ctx, key); kerr == nil {
+			if k.Event != 0 && k.Active(s.now().Unix()) {
+				if e, err := s.st.SceneEvent(ctx, k.Event); err == nil {
+					band = e.Band
+				}
 			}
 		} else if err != nil {
 			if rows, err := s.st.PublicLive(ctx, 0, 0, key, !s.st.PublicAgendaOff(ctx)); err == nil && len(rows) == 1 {

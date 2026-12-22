@@ -2103,3 +2103,12 @@ web/src/app/broadcastcontrols.ts  live livearchive
 web/src/app/broadcastonair.ts     live
 web/src/app/broadcastafter.ts     live
 web/src/app/broadcast.ts          live
+# E79: kijklinks for family, an unlisted audience for one night (I12)
+test/e2e/kijklink.mjs kijklink
+internal/db/migrations/0204_kijklinks.sql kijklink livepublic livearchive
+internal/store/kijklinks.go        kijklink livepublic livearchive
+internal/server/kijklink.go        kijklink livepublic
+internal/server/kijklink_test.go   NONE
+web/src/app/kijklinks.ts           kijklink live
+internal/server/livechat.go        kijklink
+web/src/app/broadcastchat.ts       kijklink

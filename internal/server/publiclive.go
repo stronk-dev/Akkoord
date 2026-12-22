@@ -171,6 +171,10 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 	if _, err := hex.DecodeString(key); err != nil {
 		return zero, store.FWConfig{}, false
 	}
+	// A kijklink (E79) plays the night's stream for whoever holds it.
+	if v, c, ok, kijk := s.kijkSource(ctx, key, acct); kijk {
+		return v, c, ok
+	}
 	c, err := s.st.Frameworks(ctx)
 	if err != nil || !c.Ready() {
 		return zero, c, false

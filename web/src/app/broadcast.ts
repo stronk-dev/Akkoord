@@ -9,6 +9,7 @@ import {txt,base,path,sheet,audience,shareButton,wireShare,type Status} from './
 import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
+import {kijkButton,kijkLine,wireKijk} from './kijklinks.ts';
 
 type Target={id:number;kind:string;day:string;part:string;place:string;band?:string;slug?:string;setlist?:number};
 type Destination={events:Target[];choose:(id:number)=>void};
@@ -22,6 +23,7 @@ type Options={
   // (by answer id); the co-host only starts the stream.
   cohosts?:{id:number;name:string}[];cohost?:number;is_cohost?:boolean;
   watch?:string;
+  kijk?:number; // kijklinks of the night that work now (E79), when this person may make them
   moderators?:Candidate[];
 };
 type Candidate={member:number;name:string;band?:string;role:string;sees:string;picked?:boolean;self?:boolean};
@@ -37,9 +39,13 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   const [all,opt]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined]);
   if(!el.isConnected)return;
   const active=all.ok&&all.j.find(s=>s.event===e.id);
+  // Kijklinks (E79): who watches besides the audience, and where to make one.
+  const kijk=(o?:Options)=>o?.kijk===undefined?'':`<p class="small" data-kijk-line>${esc(kijkLine(txt(o.settings.audience),o.kijk))}</p>${kijkButton()}`;
+  const scope={scope:'events' as const,id:e.id,day:e.day,title:eventName(e.kind)};
   if(active){
-    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}`;
+    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}${kijk(opt?.ok?opt.j:undefined)}`;
     wireShare(el,eventName(e.kind));
+    wireKijk(el,scope,()=>void mountLive(el,e,host));
     el.hidden=false;
     return;
   }
@@ -50,8 +56,9 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   if(o.is_cohost&&!enabled){el.hidden=true;return}
   el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
     ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}
-    ${enabled?shareButton(o.watch):''}`;
+    ${enabled?shareButton(o.watch):''}${enabled?kijk(o):''}`;
   wireShare(el,eventName(e.kind));
+  wireKijk(el,scope,()=>void mountLive(el,e,host));
   const settings=el.querySelector<HTMLButtonElement>('[data-bc=settings]');
   if(settings)settings.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
   const open=el.querySelector<HTMLButtonElement>('[data-bc=open]');

@@ -15,6 +15,7 @@ type LiveChatRoom struct {
 	Event, Band                       int64 // a stream of a night: its event and band (moderators picked before the show)
 	ReleaseUpdatedAt                  int64 // audience snapshot for release writes, milliseconds
 	Manager, Closed, Public, Disabled bool
+	Kijk                              bool // kijklinks read along (E79)
 }
 
 type LiveChatMessage struct {
@@ -37,6 +38,7 @@ type LiveChat struct {
 	Slow       bool              `json:"slow"`
 	Closed     bool              `json:"closed"`
 	Public     bool              `json:"public"`
+	Kijk       bool              `json:"kijk,omitempty"` // kijklink holders read along (E79)
 	Manager    bool              `json:"manager"`
 	Moderate   bool              `json:"moderate"`
 	Blocked    bool              `json:"blocked"`
@@ -62,7 +64,7 @@ const chatVisible = `c.body<>'' AND NOT EXISTS (
 
 func (s *Store) LiveChat(ctx context.Context, r LiveChatRoom, viewer int64) (v LiveChat, err error) {
 	now := s.clock()
-	v = LiveChat{Enabled: !r.Disabled, Closed: r.Closed, Public: r.Public, Manager: r.Manager || viewer == r.Host, Messages: []LiveChatMessage{}}
+	v = LiveChat{Enabled: !r.Disabled, Closed: r.Closed, Public: r.Public, Kijk: r.Kijk && !r.Public, Manager: r.Manager || viewer == r.Host, Messages: []LiveChatMessage{}}
 	v.Moderate = v.Manager
 	var room, until, last int64
 	var mod bool

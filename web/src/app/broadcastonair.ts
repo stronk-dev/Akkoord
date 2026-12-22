@@ -3,6 +3,7 @@ import {afterBroadcast,type Destination,type Recorder} from './broadcastafter.ts
 import {icon} from './icons.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
 import {txt,path,sheet,mark,clip,hold,shareButton,wireShare,type Status} from './broadcastcontrols.ts';
+import {kijkButton,wireKijk} from './kijklinks.ts';
 import {clock,retryDelay} from './broadcastpure.ts';
 import {connectPeer,health} from './broadcastrtc.ts';
 
@@ -200,7 +201,12 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
       status=r.j;offset=r.j.now-Date.now();
       // Link delen: the night's or card's watch link, once the server has it.
       const slot=get('[data-share-slot]');
-      if(!pub.trial&&!r.j.trial&&r.j.link&&!slot.firstChild){slot.innerHTML=shareButton(r.j.link);wireShare(slot,destination.title)}
+      if(!pub.trial&&!r.j.trial&&r.j.link&&!slot.firstChild){
+        // Kijklinks (E79) for a stream that is not Openbaar.
+        slot.innerHTML=shareButton(r.j.link)+(r.j.audience!=='public'?kijkButton():'');
+        wireShare(slot,destination.title);
+        wireKijk(slot,r.j.event?{scope:'events',id:r.j.event,title:destination.title}:{scope:'streams',id:r.j.id,title:destination.title});
+      }
       if(status.state==='interrupted'&&!retry&&source)schedule();
       if(status.state==='live'&&reconnect&&!source){reconnect=false;audioState()}
       if(inspect&&!retry){

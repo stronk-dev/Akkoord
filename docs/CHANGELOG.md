@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Kijklinks (I12): an unlisted audience for one night or home stream.
+  Migration 0204 (provisional) adds `kijklinks` (token hash, label, term,
+  `until_at` that follows the night's date). Routes `GET`/`POST
+  /api/live/events/{id}/kijklinks`, `DELETE …/kijklinks/{ref}`, the same
+  under `/api/live/streams/{id}`; `GET /api/live/options?event=` adds `kijk`.
+  `/kijken/{token}` and `/api/kijken/{token}` (play, status, chat) serve a
+  kijklink like a public stream; `/kijken/ics/{token}` gives the poster's
+  calendar entry. The signed-in chat adds `kijk`. A recording without a public
+  replay stays at the video service while a 7- or 30-day kijklink of its night
+  works, then the connector tick deletes it. The privacy page's Frameworks
+  line names kijklinks.
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the
