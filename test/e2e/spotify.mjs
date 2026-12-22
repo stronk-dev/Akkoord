@@ -416,9 +416,11 @@ try {
   await A.click('#dkMedia [data-a=sp-devs]');
   check(await A.until(`const p=document.getElementById('spDevs');return !!p.querySelector('[data-sp-devs-state=empty]')&&!!p.querySelector('a[data-a=sp-open]')&&!!p.querySelector('[data-a=sp-devs-refresh]')`, 8000), 'nothing open: the list says to open Spotify, with Spotify openen and Vernieuwen', await text(A, '#spDevs'));
   if (shots) await A.shot(`${shots}/spotify-devices-empty-390.png`);
-  await fake(A, '?cmd=broken&n=1');
+  await fake(A, '?cmd=broken&n=50');
   await A.click('#spDevs [data-a=sp-devs-refresh]');
   check(await A.until(`return !!document.querySelector('#spDevs [data-sp-devs-state=failed]')&&!!document.querySelector('#spDevs [data-a=sp-devs-refresh]')`, 8000), 'Spotify not answering: said in the list, with Opnieuw', await text(A, '#spDevs'));
+  if (shots) await A.shot(`${shots}/spotify-devices-failed-390.png`);
+  await fake(A, '?cmd=broken&n=0');
   await fake(A, '?wake=Testtelefoon');
   await A.click('#spDevs [data-a=sp-devs-refresh]');
   check(await A.until(`return (()=>{${picker}})()==='phone1*'`, 8000), 'after opening Spotify, Opnieuw lists it', await A.ev(picker));
