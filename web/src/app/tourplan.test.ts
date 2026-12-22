@@ -77,3 +77,12 @@ test('one ring around several chips, and a shade with a hole per ring', () => {
   assert.equal(union([]), null);
   assert.equal(shadePath(100, 50, [{ left: 10, top: 10, width: 20, height: 10 }], 0), 'M0 0H100V50H0Z M10 10h20v10h-20Z');
 });
+
+test('holes that overlap (the ring and the control to try, a menu it opened) stay open: even-odd would fill them again', () => {
+  const ring = { left: 10, top: 10, width: 20, height: 10 };
+  assert.equal(shadePath(100, 50, [ring, ring], 0), 'M0 0H100V50H0Z M10 10h20v10h-20Z');
+  assert.equal(shadePath(100, 50, [ring, { left: 25, top: 15, width: 20, height: 10 }], 0), 'M0 0H100V50H0Z M10 10h35v15h-35Z');
+  // Apart they stay two holes; a hole padded into another one joins it.
+  assert.equal(shadePath(100, 50, [ring, { left: 60, top: 10, width: 10, height: 10 }], 0), 'M0 0H100V50H0Z M10 10h20v10h-20Z M60 10h10v10h-10Z');
+  assert.equal(shadePath(100, 50, [ring, { left: 36, top: 10, width: 10, height: 10 }], 4), 'M0 0H100V50H0Z M6 6h44v18h-44Z');
+});
