@@ -124,6 +124,10 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	} else if len(told) > 0 {
 		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
 	}
+	// A shared evening not settled a week before: one reminder to both bands (doublebill.go).
+	if told := s.st.BillReminders(ctx, time.Now()); len(told) > 0 {
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+	}
 }
 
 // sweepInvallers: at start, then every minute.

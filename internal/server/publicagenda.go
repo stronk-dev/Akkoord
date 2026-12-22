@@ -152,6 +152,7 @@ func agendaWhen(t pubText, e store.PublicEvent) string {
 
 type uitItem struct {
 	Streams                              []publicLiveRow
+	Bands                                []store.PublicBand // a shared evening: each band with its page
 	ID                                   int64
 	Kind, KindKey, Band, Slug, When      string
 	Weekday, DayNum, Month, Region, Text string
@@ -224,7 +225,7 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 		}
 		n++
 		d, _ := time.Parse("2006-01-02", e.Day)
-		it := uitItem{ID: e.ID, Streams: streams[e.ID], Kind: agendaKind(t, e.Kind), KindKey: e.Kind, Band: e.BandName, Slug: e.Slug, When: agendaWhen(t, e),
+		it := uitItem{ID: e.ID, Streams: streams[e.ID], Kind: agendaKind(t, e.Kind), KindKey: e.Kind, Band: e.BandName, Slug: e.Slug, Bands: e.Bands, When: agendaWhen(t, e),
 			Weekday: t.Weekday(e.Day), DayNum: strconv.Itoa(d.Day()), Month: t.MonthShort(e.Day),
 			Text: e.Blurb, Cancelled: e.Cancelled, Scene: e.Scene, Date: t.Long(e.Day), Time: agendaTime(t, e)}
 		_, it.Region = shownRegion(e.Region)
@@ -603,7 +604,7 @@ footer .house{font-weight:700;color:var(--ink)}
 {{range .Items}}<article class="ev{{if .Cancelled}} cancelled{{end}}" id="e{{.ID}}" data-kind="{{.KindKey}}">
 <div class="date" aria-hidden="true"><span>{{.Weekday}}</span><b>{{.DayNum}}</b><span>{{.Month}}</span></div>
 <div class="body"><div class="tags"><span class="kind {{.KindKey}}">{{.Kind}}</span>{{if .Cancelled}}<span class="off">{{t "night.cancelled"}}</span>{{end}}</div>
-<h3><a href="/uitagenda/{{.ID}}">{{.Band}}</a></h3>
+<h3><a href="/uitagenda/{{.ID}}">{{if .Bands}}{{range $i, $b := .Bands}}{{if $i}} + {{end}}{{if eq $b.Name "gast"}}{{t "pub.a.guest"}}{{else}}{{$b.Name}}{{end}}{{end}}{{else}}{{.Band}}{{end}}</a></h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · {{t "pub.a.regionLine" "region" .Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
 {{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}{{t "night.streamUpcoming"}}{{else if .Replay}}{{t "night.streamReplay"}}{{else}}{{t "night.streamLive"}}{{end}}</a>{{end}}{{if and .Scene (ne .KindKey "gig")}}<a class="btn" href="/uitagenda/{{.ID}}#meespelen">{{t "night.play"}}</a>{{else if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{t "night.signup"}}</a>{{end}}<a class="btn ghost" href="/uitagenda/{{.ID}}">{{t "pub.a.aboutNight"}}</a>{{if .Slug}}<a class="ics" href="/p/{{.Slug}}">{{t "pub.a.bandPage"}}</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">{{t "night.ics"}}</a></div>{{end}}

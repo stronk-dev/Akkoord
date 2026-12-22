@@ -2403,3 +2403,20 @@ web/src/app/prikbord.ts              instruments
 web/src/app/ik.ts                    instruments
 internal/server/members.go           instruments
 internal/db/migrations/0233_account_iban.sql pot profile datarights
+
+# ---- one evening, two bands (E80) -------------------------------------------
+web/src/app/doublebill.ts       avondsamen
+web/src/app/doublebillpure.ts   avondsamen
+internal/server/doublebill.go   avondsamen buiten
+internal/store/doublebill.go    avondsamen buiten
+test/e2e/avondsamen.mjs         SELF
+web/src/app/afspraak.ts         avondsamen
+web/src/app/planner.ts          avondsamen
+web/src/app/pot.ts              avondsamen
+web/src/app/prikbord.ts         avondsamen
+web/src/app/draaiboek.ts        avondsamen
+internal/store/sharedcost.go    avondsamen
+internal/store/planner.go       avondsamen
+internal/store/publicagenda.go  avondsamen
+internal/server/crewlink.go     avondsamen buiten
+internal/db/migrations/0234_double_bills.sql avondsamen

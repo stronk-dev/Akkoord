@@ -139,6 +139,9 @@ func (s *server) gigLink(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
+		if s.billVenue(w, r, tok) {
+			return
+		}
 	}
 	s.publicBrief(w, r)
 }
@@ -159,6 +162,9 @@ func (s *server) gigLinkICS(w http.ResponseWriter, r *http.Request) {
 		if !errors.Is(err, store.ErrNotFound) {
 			briefHeaders(w)
 			serverErr(w, err)
+			return
+		}
+		if s.billVenueICS(w, r, tok) {
 			return
 		}
 	}

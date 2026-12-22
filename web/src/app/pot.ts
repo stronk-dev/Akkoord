@@ -31,7 +31,8 @@ interface Entry {
 interface Bal { member: number; name: string; balance: number; wbw?: number; paid?: number }
 export interface SharedBand { band: number; name: string; players: number; share?: number; amount: number; status: string; decided_by?: string; mine?: boolean }
 export interface SharedCost { id: number; origin: number; origin_name: string; event?: number; room?: number; room_name?: string; month?: string; day: string;
-  description: string; amount: number; split: string; created_by: string; bands: SharedBand[] }
+  description: string; amount: number; split: string; created_by: string; bands: SharedBand[];
+  bill?: number; revenue?: boolean; with?: string }
 interface Summary { year: string; income: number; costs: number; by_category: Record<string, number>; result: number; km: number; gigs: number; settled: number; per_member: Bal[] }
 interface Pot { invaller_fees?: {event:number;member:number;fee:number}[]; year: string; years: string[]; members?: { id: number; name: string }[]; names: Record<string, string>; entries: Entry[]; balances: Bal[];
   kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean; money?: Money }
@@ -291,9 +292,11 @@ function summaryHtml(s: Summary) {
 function proposalHtml(c: SharedCost) {
   const mine = c.bands.find(b => b.mine);
   const members = pot?.members ?? [];
-  return `<div class="potprop" data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)} · totaal ${euro(c.amount)}</span>
+  // One evening, two bands (E80): the share comes from the shared card, with the other band named.
+  const from = c.bill ? uiText('bill.potWith', { day: fmtDay(c.day), band: c.with ?? '' }) : `${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)}`;
+  return `<div class="potprop" data-sc="${c.id}"${c.bill ? ` data-bill="${c.bill}"` : ''}><b>${esc(c.description)}</b>${c.revenue ? ` <span class="small">${uiText('bill.revenue')}</span>` : ''} <span class="small">${c.bill ? esc(from) : from} · totaal ${euro(c.amount)}</span>
     ${splitTable(c)}
-    <p>${uiText('uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>
+    <p>${uiText(c.revenue ? 'bill.potIncome' : 'uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>
     ${accepting === c.id ? `<form class="potacc" data-sc="${c.id}">
       <label>${uiText('uiBand.betaaldDoor2')} <select name="holder"><option value="0">${uiText('uiBand.dePot')}</option>${members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
       <fieldset><legend class="small">${uiText('uiOpnames.gedeeldDoor2')}</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}

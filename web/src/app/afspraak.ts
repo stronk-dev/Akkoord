@@ -17,6 +17,7 @@ import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment
 import { mountKom, refreshKom } from './planner.ts';
 import { directAgreement, organiserSet } from './booking.ts';
 import { CARD_CSS } from './afspraken.ts';
+import { mountBill, mountBillStart, billLabel, BILL_CSS } from './doublebill.ts';
 import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, type Details } from './draaiboek.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
@@ -38,7 +39,8 @@ import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, 
 import { delen, shareButton } from './delen.ts';
 import { dateLine } from './delenpure.ts';
 
-type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
+type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string;
+  bill?: { id: number; role: string; with: string; state: string; other?: string; first?: boolean } };
 const today = () => isoLocal(new Date());
 
 let ev: Ev | null = null, phase: Phase = 'voor', seq = 0;
@@ -93,12 +95,15 @@ async function reload() {
   const id = ev.id, my = ++seq;
   const got = await appointment(id) as Ev | undefined;
   if (my !== seq || !got || !active()) return;
-  const changed = got.agreement !== ev.agreement || got.start !== ev.start || got.place !== ev.place || got.state !== ev.state || got.day !== ev.day || got.part !== ev.part || got.setlist !== ev.setlist || got.kind !== ev.kind || JSON.stringify(got.details ?? {}) !== JSON.stringify(ev.details ?? {});
+  const changed = JSON.stringify(got.bill ?? null) !== JSON.stringify(ev.bill ?? null) || got.agreement !== ev.agreement || got.start !== ev.start || got.place !== ev.place || got.state !== ev.state || got.day !== ev.day || got.part !== ev.part || got.setlist !== ev.setlist || got.kind !== ev.kind || JSON.stringify(got.details ?? {}) !== JSON.stringify(ev.details ?? {});
   const newCard = got.agreement_rev !== ev.agreement_rev;
   ev = got;
   if (changed) draw(); else {
     head(); void refreshKom();
     if (newCard) loadAgreement();
+    // The shared evening's card follows the other band's changes, unless a form in it is open.
+    const bill = root().querySelector<HTMLElement>('#afBill');
+    if (bill && ev.bill && !bill.querySelector('form')) void mountBill(bill, ev.id, () => void reload());
   }
 }
 
@@ -115,6 +120,9 @@ function agreement(e: Ev) {
     <div data-cardbox="${e.mediated}"><p class="small">${tr('common.loading')}</p></div></details>`;
 }
 
+/** A lid's own upcoming gig without a shared evening may become one (E80). */
+const startable = (e: Ev) => e.kind === 'optreden' && e.state !== 'geschrapt' && e.day >= today() && may('beheer') && !e.mediated;
+
 function loadAgreement() {
   const direct = root().querySelector<HTMLElement>('#afAgreement[open] [data-direct]');
   if (direct && ev) void directAgreement(direct, ev.id, ev.agreement_rev);
@@ -128,8 +136,8 @@ function head() {
   const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), time || (e.part === 'middag' ? tr('agenda.afternoon') : tr('agenda.evening')), e.place].filter(Boolean).join(' · ');
   const state = e.state && e.state !== 'bevestigd' ? e.state === 'geschrapt' ? tr('firstday.cancel') : eventState(e.state) : '';
   const h = v.querySelector<HTMLElement>('.afhead');
-  const announce = announceButton(e);
-  if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(eventName(e.kind) ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
+  const announce = announceButton(e), together = billLabel(e.bill);
+  if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(eventName(e.kind) ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}${together ? ` · <span data-together>${esc(together)}</span>` : ''}</div>
     <h2>${esc(e.place || eventName(e.kind) || tr('firstday.event'))}</h2><p class="small">${esc(when)}</p>
     <div class="row afacts">${shareButton('data-a="delen"')}${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="${esc(tr('firstday.manageEvent'))}">${icon('calendar')} ${tr('firstday.inPlanner')}</a></div>`;
   h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
@@ -180,6 +188,7 @@ function draw() {
     <header class="afhead"></header>
     <div class="row bc-event" hidden></div>
     ${agreement(e)}
+    ${e.bill ? `<section id="afBill"></section>` : startable(e) ? `<div id="afBillStart" hidden></div>` : ''}
     ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} ${esc(tr('firstday.cancelEvent', { kind:eventName(e.kind).toLowerCase() }))}</p>` : ''}
     <div class="afphase" role="tablist" aria-label="${esc(tr('firstday.phase'))}">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${tr(p === 'voor' ? 'firstday.before' : p === 'dag' ? 'firstday.day' : 'firstday.after')}</button>`).join('')}</div>
     ${e.kind === 'optreden' && e.state !== 'geschrapt' ? `<div class="afcues" hidden></div>` : ''}
@@ -194,6 +203,13 @@ function draw() {
   head();
   void mountLive(v.querySelector<HTMLElement>('.bc-event')!,e);
   v.querySelector('#afAgreement')?.addEventListener('toggle', loadAgreement);
+  const bill = v.querySelector<HTMLElement>('#afBill'), billStart = v.querySelector<HTMLElement>('#afBillStart');
+  if (bill) {
+    void mountBill(bill, e.id, () => void reload()).then(() => {
+      if (new URLSearchParams(location.search).has('afspraken') && bill.isConnected) bill.scrollIntoView({ block: 'start' });
+    });
+  }
+  if (billStart) void mountBillStart(billStart, e.id, () => void showAfspraak(e.id));
   const exportSet = v.querySelector<HTMLDetailsElement>('#afOrganiserSet');
   exportSet?.addEventListener('toggle', () => {
     if (exportSet.open) void organiserSet(exportSet.querySelector('div')!, e.id);
@@ -409,6 +425,7 @@ const CSS = `
 #vAfspraak .afhead h2{margin:0;font-size:24px}
 #vAfspraak .afhead p{margin:0}
 ${CARD_CSS}
+${BILL_CSS}
 #afAgreement,#afOrganiserSet{min-width:0}
 #afTerms{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));align-items:end;background:var(--card);border-radius:12px;border:1px solid var(--line);padding:14px}
 #afTerms>p,#afTerms>.row{grid-column:1/-1;margin:0}

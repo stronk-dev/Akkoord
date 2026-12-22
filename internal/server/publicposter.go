@@ -180,7 +180,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{if .Gigs}}<section id="gigs" class="live"><h2>{{t "pub.p.gigs"}}</h2><ol class="timeline">{{range .Gigs}}<li class="show">
 <time class="when" aria-hidden="true"><small>{{.Weekday}}</small><b>{{.Day}}</b><small>{{.Month}}</small></time>
 <div><b>{{if .Place}}{{.Place}}{{else}}{{t "pub.p.gig"}}{{end}}</b>
-<span>{{.Date}} · {{.Time}}</span></div></li>{{end}}</ol>
+<span>{{.Date}} · {{.Time}}{{if .With}} · {{t "pub.p.with" "with" .With}}{{end}}</span></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>{{t "pub.p.ics"}}</a></section>{{end}}
 </div>{{end}}
 {{if .Nights}}<section class="nights program-full" id="fotos" aria-labelledby="fotosH" style="margin-top:clamp(28px,4vw,48px)"><h2 id="fotosH">{{t "pub.p.nightPhotos"}}</h2>

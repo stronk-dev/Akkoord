@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
+	"strings"
 )
 
 // The public agenda (DESIGN §7.0.3, migration 0054): this server's events
@@ -56,6 +57,10 @@ type PublicEvent struct {
 	Scene     bool  // marked Openbaar on the scene: it has an event page to sign up on
 	Rev       int64 // the planner event's revision: SEQUENCE in iCal
 	Updated   int64 // unix seconds: the planner event's or the scene side's last change
+	// Bands: a shared evening of two bands (doublebill.go) in playing order,
+	// each with its page when on; BandName then reads "A + B". A guest band
+	// that did not allow its name is "gast" without a page.
+	Bands []PublicBand
 }
 
 // publicEventSelect is the one projection of a planner event onto what may be
@@ -108,8 +113,26 @@ func (s *Store) publicEvents(ctx context.Context, where string, args ...any) ([]
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if bands := s.billPublic(ctx, s.DB, out[i].ID); len(bands) > 0 {
+			out[i].Bands = bands
+			names := make([]string, len(bands))
+			for j, b := range bands {
+				names[j] = b.Name
+			}
+			out[i].BandName = strings.Join(names, " + ")
+		}
+	}
+	return out, nil
 }
+
+// notGuestGig: a guest band's gig of an open shared evening is listed once,
+// under the host's item (one UID), never as an item of its own.
+const notGuestGig = ` AND NOT EXISTS (SELECT 1 FROM double_bills s WHERE s.guest_event = e.id AND s.cancelled_at IS NULL AND s.guest_cancelled_at IS NULL)`
 
 // openbaar: the one "Openbaar" rule over publicEventSelect's joins. A scene
 // event its host ticked Openbaar, or a gig marked Openbaar on the band's
@@ -130,7 +153,7 @@ func (s *Store) openbaar() string {
 
 // PublicEvents lists the public events from day `from` on, by date (at most 500).
 func (s *Store) PublicEvents(ctx context.Context, from string) ([]PublicEvent, error) {
-	return s.publicEvents(ctx, `e.day >= ? AND `+s.openbaar(), from)
+	return s.publicEvents(ctx, `e.day >= ? AND `+s.openbaar()+notGuestGig, from)
 }
 
 // PromoGig: band ws's gig ev as a plein may show it (a promo card), by the

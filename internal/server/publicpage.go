@@ -167,7 +167,7 @@ type publicView struct {
 }
 
 type publicLink struct{ Kind, Label, Href string }
-type publicGig struct{ Date, Day, Month, Weekday, Time, Place string }
+type publicGig struct{ Date, Day, Month, Weekday, Time, Place, With string }
 type publicTake struct {
 	Name, Date, Src, Length string
 	Bars                    []waveBar
@@ -305,7 +305,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			if g.Start == "" && g.Part != "" {
 				at = t.T("pub.part." + g.Part)
 			}
-			pg := publicGig{Date: t.Long(g.Day), Time: at, Place: g.Place}
+			pg := publicGig{Date: t.Long(g.Day), Time: at, Place: g.Place, With: g.With}
 			if d, err := time.Parse("2006-01-02", g.Day); err == nil {
 				pg.Day, pg.Month, pg.Weekday = strconv.Itoa(d.Day()), t.MonthShort(g.Day), t.Weekday(g.Day)
 			}

@@ -3935,6 +3935,64 @@ expired and unconfirmed addresses even when mail is disabled.
 
 Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`, `TestOrganiserHandover`, `TestOrganiserMessages`, `TestOrganiserContactTerm`. Browser journeys in `bemiddeling.mjs`, `agenda.mjs` and `mail.mjs`.
 
+### 10.14b One evening, two bands (E80, built Dec 2026)
+
+Band leader's decisions, 22 Dec 2026 (evening): a guest band without public
+pages is listed as "*host* + gast" until it allows its name; when the host
+calls the evening off it lapses for both bands; streaming is decided per
+set, with an automatic pause during a set without consent.
+
+`double_bills` (migration 0234) holds one card per host gig: the
+host and guest band, both bands' own events (the guest's is created as a
+voorstel when the host starts the card, optie on the guest's confirmation,
+bevestigd when both lines are confirmed), the running order (`times`:
+load-in, soundcheck, doors, first set, end, changeover, who plays first),
+one line per band (set length, what it brings, contact, stream consent
+nee | leden | openbaar and replay), each band's confirmation and what changed
+since, the guest's cancellation and reason, the host's choice afterwards,
+the manual "Nu speelt", and the hashed venue key. It is separate from the
+mediated evening's `evening_requests`, which is organiser-centred (phone,
+status links, purge). The host's gig being struck lapses the card and
+strikes the guest's gig (also by trigger on delete); a moved host gig moves
+the guest's on its next confirmation and asks both again.
+
+Only members of the two bands read the card; a lid after probation
+changes its own line, the times (both confirm again), costs and the venue
+link. The other band's availability is one word; members who play in both
+are a count. `busyDays` skips the other band's gig of an open shared
+evening, so a member of both is not "bezet" against the other set.
+
+Costs reuse shared costs (`shared_costs.bill_id`, `revenue`, `advanced_ws`;
+`shared_cost_bands.paid_at`): each band's share is a proposal in its own
+Pot and lands on its own gig when accepted; income only from the evening
+day on. The card lists transfers between the bands, never either band's Pot.
+
+Public: the listing and the band pages name both bands (`PublicEvent.Bands`,
+"host + gast" until the guest confirmed and its page is public); the guest's
+own gig is never listed separately. The venue link (`/optreden/{key}`,
+after the crew and plot links) shows the running order and each band's
+stage plot, no money, notes or contacts; `/optreden/{key}/agenda.ics` is one
+entry for the evening.
+
+Streaming (rule 5's Frameworks paragraph applies unchanged): a lid of
+either band may start the one stream on the host's gig. `BillLiveFor` gives
+the set playing now (the manual override, else the card's clock) and its
+consent; the viewer gate narrows the stream's audience to that consent
+(leden = members and entourage of both bands) and pauses it during a set
+without consent: viewers get the status with `set_paused` and no grant. A
+no from either band keeps recording off for the evening (per-set clips into
+each band's tray are a later step).
+
+Notices (`event`, what `samen…`) go to both bands' lids and invallers, with
+push and mail lines; Vandaag lists a line that waits for the band; a card
+not settled a week before reminds both bands once.
+
+Routes: `GET/POST /api/samen`, `GET /api/samen/options`, `GET/POST
+/api/samen/{id}`, `POST /api/samen/{id}/costs`, `GET /api/samen/{id}/live`.
+Tests: Go `TestDoubleBillJourney`, `TestDoubleBillGuestCancels`,
+`TestDoubleBillStream`; browser `avondsamen.mjs`; outside the app in
+`buiten.mjs` (venue preview and calendar entry).
+
 ### 10.15 E-mail (built Dec 2026)
 
 Band leader's decision, 18 Dec 2026: e-mail is an optional module and a

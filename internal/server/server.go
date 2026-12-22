@@ -500,6 +500,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
 	s.mediationRoutes(mux, limits)                   // the mediated evening: /avond, Bemiddeling, Boekbaar (mediation.go)
+	s.billRoutes(mux)                                // one evening, two bands (doublebill.go)
 	s.sceneRoutes(mux)                               // social events and open jams (social.go)
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)

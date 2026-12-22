@@ -1,3 +1,4 @@
+import { billFromReaction } from './doublebill.ts';
 import { serverProblem } from './serverproblem.ts';
 import { localizeLabel, locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as tx } from './i18n.ts';
@@ -521,6 +522,7 @@ function ownerHtml(c: Page): string {
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} ${uiText('context.chat')}</a>` : x.direct ? `<span class="small">${uiText('uiScene.gesprekMetZNTweeen')}</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} ${uiText('uiScene.ruimte')}</a>`)
           : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} ${p.kind === 'support' ? 'Ruimte openen' : 'Kennismaken'}</button><button class="sm" data-ignore="${x.id}">${uiText('uiScene.latenLiggen')}</button>` : ''}
           ${c.lid && live && p.kind === 'gezocht' && x.state === 'accepted' && (x.conv || x.space) ? trialButton : ''}
+          ${c.lid && p.kind === 'support' && x.state === 'accepted' && x.band ? `<button class="sm" data-bill-from="${x.id}">${icon('users')} ${uiText('bill.fromReaction')}</button>` : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="${uiAttribute('firstday.more')}" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`
         : `<p class="small">${uiText('uiOverleg.nogGeenReacties')}</p>`}</section>`;
   }
@@ -566,6 +568,8 @@ async function click(e: MouseEvent, main: HTMLElement) {
   }
   if (a === 'unreact') { await api('DELETE', `/api/prikbord/${p.id}/react`); toast('Teruggenomen.', 3000); return reload() }
   if (a === 'uninterest') { await api('DELETE', `/api/prikbord/${p.id}/interest`); toast('Teruggenomen.', 3000); return reload() }
+  const fromBill = t.closest<HTMLElement>('[data-bill-from]');
+  if (fromBill) { await billFromReaction(+fromBill.dataset.billFrom!); return }
   const acc = t.closest<HTMLElement>('[data-accept]'), ign = t.closest<HTMLElement>('[data-ignore]'), ans = t.closest<HTMLElement>('[data-answer]'), more = t.closest<HTMLElement>('[data-rmore]');
   if (acc || ign) {
     let mode: string | null = '';
