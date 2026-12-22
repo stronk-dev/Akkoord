@@ -276,7 +276,13 @@ try {
     await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events'], digest: false });
   }
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
-  await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' });
+  const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
+  // E11: a date ask shares as a question, Kun je?, with the same day, time, place and link.
+  await A.go(`/afspraak/${askEv?.id}`);
+  await A.ev(`window.__shared.length=0`);
+  const askShare = await A.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
+  const askLine = askShare ? shareLine(askShare) : '';
+  check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
   const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && !/verplaatst/.test(m.subject), 5000);
   G(ask && mailLinks(ask, BASE).filter(u => !/\/m\/u\/|\/ik\//.test(u)).length >= 2, 'a date ask reaches the member by mail with the ask and two answer links', 'E13', ask?.subject ?? 'no mail');
 
