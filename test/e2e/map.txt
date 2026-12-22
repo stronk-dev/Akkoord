@@ -95,8 +95,10 @@ tools/stems/**                  partijen jobs
 internal/procworker/**          partijen jobs workerjobs
 internal/stemload/**            jobs workerjobs
 internal/server/stems.go        partijen jobs workerjobs machines
-internal/machine/**             machinelink workerjobs backups
-internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups
+internal/machine/**             machinelink workerjobs backups machinereplace
+internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups machinereplace
+internal/server/machinereplace.go machinereplace machinelink machines
+internal/store/machinemoves.go  machinereplace
 internal/server/backup.go       backups
 internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
@@ -116,9 +118,9 @@ internal/store/machines.go      machinelink machines catworker
 internal/store/machine_status.go machinelink ik reach
 internal/server/overzicht.go    machinelink
 web/src/app/ikoverzicht.ts      machinelink
-web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
+web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups machinereplace
 web/src/app/machineinstall.ts   machinelink machines
-internal/server/machinesview.go machines machinelink workerjobs admin backups
+internal/server/machinesview.go machines machinelink workerjobs admin backups machinereplace
 web/src/app/machinesview.ts     machines machinelink admin jobs backups
 web/src/app/units.ts            machines admin jobs catworker bestanden
 internal/server/stemoutput.go   partijen jobs
@@ -218,7 +220,7 @@ web/src/app/ik.ts               wideforms
 web/src/app/settingsui.ts       wideforms
 web/src/app/ikoverzicht.ts      wideforms
 web/src/app/beheer.ts           wideforms
-web/src/app/adminmachines.ts    wideforms
+web/src/app/adminmachines.ts    wideforms machinereplace
 web/src/app/account.ts          wideforms
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
@@ -573,7 +575,7 @@ internal/store/videoplacement.go videoplacement machines machinelink photos
 internal/store/videocache.go    videoplacement videozuinig photos workerjobs
 internal/server/videoplacement.go videoplacement machines machinelink
 web/src/app/adminvideo.ts       videoplacement machines
-web/src/app/adminmachines.ts    videoplacement
+web/src/app/adminmachines.ts    videoplacement machinereplace
 internal/server/media.go        videoplacement frameworksvideo
 internal/store/mediacopies.go   videoplacement
 internal/server/mediaplace.go   videoplacement
@@ -606,7 +608,7 @@ internal/server/vault.go        jobs recordings datarights partijen catworker
 internal/server/storageaudit.go jobs
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
-internal/vaultlink/*.go         jobs recordings partijen catworker backups
+internal/vaultlink/*.go         jobs recordings partijen catworker backups machinereplace
 internal/vaultdisk/*.go         jobs recordings partijen backups
 internal/vaultcodec/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
