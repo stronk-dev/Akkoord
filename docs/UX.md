@@ -263,11 +263,11 @@ visitor and audience (2.18).
   `vis-gig`
 - **4.2 Uitbrengen** · `leider-audience`, `leider-release-choose`, `leider-release`, `leider-release-bestand`,
   `leider-release-plan`, `lid-release-live-take`, `leider-release-concept`, `leider-release-bewerken`, `lid-premiere`,
-  `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`,
+  `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `vis-instagram`, `lid-tijdreactie`, `leider-releases`,
   `lid-cijfers`, `lid-delen-insta`, `leider-post`
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`
-- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`,
+- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
 - **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,

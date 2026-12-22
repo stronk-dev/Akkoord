@@ -1075,7 +1075,8 @@ withdrawn, hidden and refused items all give the same 404.
   retain their previous audience.
 - Publication records `releases.told_count` and the first `told_at` (0198).
   A wider audience adds the new recipients. The band sees a total and
-  weekly plays on the release, in *Van jou* and in Band → Releases.
+  weekly plays on the release, in *Van jou* and under Releases on
+  Band → Bandpagina (`/band/bandpagina`).
   *Net uit* offers *Delen* in Luisteren for seven days.
 - **Bell.** A new release or post an account may see, from an owner it follows: one
   `scene-release` or `scene-post` notice per owner per day ("De Wolven bracht *Nachtbus* uit",
