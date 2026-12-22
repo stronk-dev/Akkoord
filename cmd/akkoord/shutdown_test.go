@@ -36,7 +36,7 @@ func TestAdminShutdownCLI(t *testing.T) {
 	if err := run("shutdown", "-readonly", day(10), "-final", day(30), "-message", "Wij stoppen"); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []string{"shutdown", "status", "handover-check", "export-settings"} {
+	for _, c := range []string{"shutdown", "status", "handover-check", "card", "export-settings"} {
 		if err := run(c); err != nil {
 			t.Fatalf("%s: %v", c, err)
 		}

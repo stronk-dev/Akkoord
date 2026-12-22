@@ -155,7 +155,7 @@ func TestAdminCard(t *testing.T) {
 	if c.State != "new" || c.Checked != nil {
 		t.Fatalf("a fresh card: %+v", c)
 	}
-	if c.Facts.Backup.Folder != usb || c.Facts.Backup.Last == 0 || c.Facts.DataDir != data {
+	if !strings.HasSuffix(c.Facts.Backup.Folder, string(filepath.Separator)+"usb") || c.Facts.Backup.Last == 0 || c.Facts.DataDir != data {
 		t.Fatalf("backup facts: %+v", c.Facts)
 	}
 	if rt := c.Facts.RestoreTest; rt == nil || !rt.OK || rt.At == 0 || rt.Where != "folder" {

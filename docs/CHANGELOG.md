@@ -6,6 +6,16 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The second admin's card (Beheer → Inrichten → Server overdragen of stoppen → Beheerderskaart):
+  what lives outside the database for whoever takes the server over. `GET /api/admin/card` (the
+  server's own facts: public address, data folder, backups and the last good one, the last
+  Hersteltest, the recovery sheet, the machine listener, managed updates, the admins; the typed
+  values with who and when; the state `new`, `checked`, `changed` or `stale`), `PUT /api/admin/card
+  {fields: {key: {value, was}}}` (409 `stale`, 400 `secret` for a value that looks like a password,
+  key, token or recovery code) and `POST /api/admin/card/check`. The hand-over checks gain `card`
+  (checked in the last 180 days, no new admin or machine since, complete), also in `akkoord admin
+  handover-check`. Kaart downloaden saves the card as text. Migration 0210 (`admin_card`,
+  `admin_card_checks`; provisional number). Audit `admin_card` (field names only), `admin_card_check`.
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed

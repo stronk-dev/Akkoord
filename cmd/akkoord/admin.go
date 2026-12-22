@@ -26,8 +26,11 @@ Admins:
   grant -account N              make an account admin
   revoke -account N             take it away (never the last admin)
 Hand-over to another operator (SELFHOST.md, Handing the server over; Beheer → Inrichten → Server overdragen of stoppen):
-  handover-check                what a next operator needs: a second admin, who runs it, the privacy text
+  handover-check                what a next operator needs: a second admin, who runs it, the privacy text,
+                                the admin card (Beheerderskaart: checked, recent, complete)
                                 (the backup and -public-url are checked in Beheer)
+  card                          the Beheerderskaart: what admins typed, its machines and its state
+                                (the server's own facts are in Beheer)
   export-settings               the server's settings as JSON on stdout, without secrets
   handover -account N -from M   make N admin and take it from M (N first: never without an admin)
 Stopping the server (every band sees the notice; read-only from the first date, closed after the last day):
@@ -655,11 +658,31 @@ func admin(args []string) error {
 		}
 		return st.DecideHeldInvite(ctx, a, *ref, !*rejectInv)
 	case "handover-check":
-		labels := map[string]string{"second_admin": "a second admin", "operator": "who runs the server (Over deze server: name and contact)", "privacy": "the privacy text (Publiek → Beleid)"}
+		labels := map[string]string{"second_admin": "a second admin", "operator": "who runs the server (Over deze server: name and contact)", "privacy": "the privacy text (Publiek → Beleid)",
+			"card": "the admin card, checked in the last 180 days and complete (Server overdragen of stoppen → Beheerderskaart)"}
 		for _, c := range st.HandoverChecks(ctx) {
 			fmt.Fprintf(tw, "%s\t%s\n", map[bool]string{true: "ok", false: "MISSING"}[c.OK], labels[c.Key])
 		}
 		fmt.Fprintf(tw, "-\tthe backup and -public-url: see Beheer → Inrichten → Server overdragen of stoppen\n")
+	case "card":
+		c, err := st.AdminCard(ctx)
+		if err != nil {
+			return err
+		}
+		checked := "never"
+		if c.Checked != nil {
+			checked = day(c.Checked.At) + " by " + c.Checked.By
+		}
+		fmt.Fprintf(tw, "state\t%s (checked %s)\n", c.State, checked)
+		for _, f := range c.Fields {
+			fmt.Fprintf(tw, "%s\t%s\n", f.Key, f.Value)
+		}
+		for _, m := range c.Machines {
+			fmt.Fprintf(tw, "machine %s\towner: %s; access: %s\n", m.Name, m.Owner.Value, m.Access.Value)
+		}
+		if len(c.Missing) > 0 {
+			fmt.Fprintf(tw, "missing\t%s\n", strings.Join(c.Missing, ", "))
+		}
 	case "export-settings":
 		e, err := st.ExportSettings(ctx)
 		if err != nil {
