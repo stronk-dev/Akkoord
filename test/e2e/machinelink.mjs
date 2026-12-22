@@ -497,10 +497,14 @@ try {
   await fits(p, 'with the NAS');
   // E67: the real binary on a NAS reports no GPU readiness. The same binary
   // as the CUDA images start it (AKKOORD_MACHINE_GPU=1) on this runner, which
-  // has no NVIDIA driver, is a container started without --gpus all: its
-  // Details say no driver is visible and what to do.
-  check(!nr.offers?.ready && await p.ev(`return ![...document.querySelectorAll('${others}')].find(c=>c.textContent.includes('NAS van Kim'))?.querySelector('[data-ready]')`),
-    'the NAS reports no GPU readiness and its card shows none', nr.offers);
+  // has no usable NVIDIA GPU, is a container started without --gpus all: its
+  // Details say so and what to do. A runner with nvidia-smi installed but no
+  // device reachable (a sandbox) reports that the driver does not answer,
+  // also for the NAS: NVIDIA tools are there, so it is worth showing.
+  const smi = spawnSync('sh', ['-c', 'command -v nvidia-smi']).status === 0;
+  const nasReady = JSON.parse(cli('list', '-json')).find(m => m.name === 'NAS van Kim')?.offers?.ready;
+  check(smi ? nasReady?.nvidia === 'failed' : !nasReady && await p.ev(`return ![...document.querySelectorAll('${others}')].find(c=>c.textContent.includes('NAS van Kim'))?.querySelector('[data-ready]')`),
+    smi ? 'nvidia-smi without a device: even the NAS says the driver does not answer' : 'the NAS reports no GPU readiness and its card shows none', nasReady);
   const gpuCode = JSON.parse(cli('code', '-name', 'gpu-doos', '-ttl', '10m', '-json')).code;
   const gdir = mkdtempSync(join(tmpdir(), 'akkoord-machine-'));
   const gproc = spawn(bin, ['machine', '-state', join(gdir, 'state'), '-join', join(gdir, 'join')],
@@ -512,9 +516,10 @@ try {
   const gpuCard = `[...document.querySelectorAll('${others}')].find(c=>c.querySelector('h4')?.textContent.includes('gpu-doos'))`;
   check(await p.until(`const c=${gpuCard};if(!c?.querySelector('[data-ready]'))return false;c.querySelector('details[data-details]').open=true;return true`, 30000),
     'a GPU machine reports its readiness over the real heartbeat', gm.log);
-  const gt = await p.ev(`return ${gpuCard}.querySelector('[data-ready]').textContent.replace(/\s+/g,' ')`);
-  check(gt.includes('Geen NVIDIA-stuurprogramma zichtbaar') && gt.includes('--gpus all') && /Gemeten/.test(gt), 'without a driver: said, with what to do and when it was measured', gt);
-  check(JSON.parse(cli('list', '-json')).find(m => m.name === 'gpu-doos')?.offers?.ready?.nvidia === 'missing', 'the app keeps the report as sent: nvidia missing');
+  const gt = await p.ev(`return ${gpuCard}.querySelector('[data-ready]').textContent.replace(/\\s+/g,' ')`);
+  check(gt.includes(smi ? 'Het NVIDIA-stuurprogramma antwoordt niet' : 'Geen NVIDIA-stuurprogramma zichtbaar') && gt.includes('--gpus all') && /Gemeten/.test(gt),
+    'without a usable driver: said, with what to do and when it was measured', gt);
+  check(JSON.parse(cli('list', '-json')).find(m => m.name === 'gpu-doos')?.offers?.ready?.nvidia === (smi ? 'failed' : 'missing'), 'the app keeps the report as sent', smi);
   await fits(p, 'with a GPU machine');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }
