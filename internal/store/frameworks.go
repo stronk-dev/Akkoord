@@ -76,6 +76,7 @@ type FWObject struct {
 
 // TrackFW is the source boundary for future upload and stream jobs. It
 // checks ownership again at registration. A source may disappear mid-job.
+// A night hosted by a person: its host, or the co-host the host named.
 func (s *Store) TrackFW(ctx context.Context, o FWObject) (int64, error) {
 	if (o.Workspace == 0) == (o.Account == 0) || o.Remote == "" || o.Media != 0 && o.Event != 0 {
 		return 0, ErrBadChoice
@@ -90,7 +91,8 @@ func (s *Store) TrackFW(ctx context.Context, o FWObject) (int64, error) {
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO fw_objects(workspace_id,owner_account,media_id,event_id,kind,remote_id,remote_name,state,bytes,seconds,only_copy,created_at,changed_at)
  SELECT ?1,?2,?3,?4,?5,?6,?7,'pending',?8,?9,?10,?11,?11 FROM fw_connector WHERE rev=?12 AND enabled=1 AND disconnecting=0
  AND (?3 IS NULL OR EXISTS(SELECT 1 FROM media WHERE id=?3 AND kind='video' AND state='ready' AND workspace_id IS ?1 AND (?1 IS NOT NULL OR owner_account=?2)))
- AND (?4 IS NULL OR EXISTS(SELECT 1 FROM events WHERE id=?4 AND workspace_id IS ?1 AND (?1 IS NOT NULL OR owner_account=?2)))`, nullable(o.Workspace), nullable(o.Account), nullable(o.Media), nullable(o.Event), o.Kind, o.Remote, o.Name, o.Bytes, o.Seconds, o.OnlyCopy, s.clock(), c.Rev)
+ AND (?4 IS NULL OR EXISTS(SELECT 1 FROM events WHERE id=?4 AND workspace_id IS ?1 AND (?1 IS NOT NULL OR owner_account=?2
+  OR EXISTS(SELECT 1 FROM live_settings ls WHERE ls.event_id=?4 AND ls.cohost=?2))))`, nullable(o.Workspace), nullable(o.Account), nullable(o.Media), nullable(o.Event), o.Kind, o.Remote, o.Name, o.Bytes, o.Seconds, o.OnlyCopy, s.clock(), c.Rev)
 	if err != nil {
 		return 0, err
 	}

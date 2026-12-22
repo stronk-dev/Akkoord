@@ -21,13 +21,27 @@ playback grants. Only the public grant permits anonymous requests.
 - `POST /streams` starts or prepares a stream. Pass `event` for a confirmed
   date in the jam window. Its band comes exclusively from the event.
   A band member can publish for their own band and the organiser can
-  publish a personal scene evening. An open jam or rehearsal requires
+  publish a personal scene evening, as can the one co-host that organiser
+  named (below). An open jam or rehearsal requires
   `notice: true` at start. The audience can narrow the date's settings.
   At home, the default is `hub`. Other options are `followers`, `band`
   with the ID of a band the musician plays in, or `public`.
 - `public` requires permission on the plan and server, an account out of
   probation and `rights: true`. A public event also has to qualify for the
-  public agenda. A private trial (`trial: true`) disables recording, chat
+  public agenda; a personal scene evening qualifies once its host ticked
+  Openbaar (DESIGN §7.0.3, band leader's decision of 22 Dec 2026, P0-37).
+- **Co-host of a personal scene evening.** In the evening's live settings
+  the host may name one co-host among the people signed up as going
+  (`cohost`: their answer id; `0` clears it; absent keeps it). The options
+  list them for the host only (`cohosts`, `cohost`), by answer id and name,
+  never an account id. The co-host sees `is_cohost`, finds the evening among
+  today's start choices and on its page, and may start the stream as the
+  host could, Openbaar included under the same rights tick and probation;
+  only the host saves the settings (403 otherwise). The stream, its
+  recording and its live hours are the co-host's own, as for any personal
+  stream. When the co-host signs off, the right lapses at once and a running
+  stream ends; nobody has to remove them. The host may stop a public replay
+  that the co-host streamed. Migration `live_settings.cohost`. A private trial (`trial: true`) disables recording, chat
   and discovery. Only the publisher can watch it.
 - Recording defaults off. `record: true` requires video capability.
   `session: true` requests a band session recording. `replay` describes

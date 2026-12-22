@@ -124,6 +124,15 @@ func (s *server) personalHost(w http.ResponseWriter, r *http.Request) (sceneView
 	return v, true
 }
 
+// personalPublic: may the signed-in host of a night without a band mark it
+// Openbaar? The server's public agenda and the basis plan decide, as for a
+// band; the public agenda lists it only while its host is out of probation
+// (store openbaar), so a host in probation is not offered the tick.
+func (s *server) personalPublic(r *http.Request) bool {
+	acct := member(r).Account
+	return s.publicAgendaOn(r) && s.st.MayPublic(r.Context(), 0) && s.st.ProbationUntil(r.Context(), acct) == 0 && s.st.FrozenUntil(r.Context(), acct) == 0
+}
+
 func (s *server) canOrganize(r *http.Request) prikCan {
 	m, ctx := member(r), r.Context()
 	if s.st.PersonName(ctx, m.Account) == "" {
@@ -327,7 +336,7 @@ func (s *server) sceneAgenda(w http.ResponseWriter, r *http.Request) {
 		rl = append(rl, map[string]string{"id": id, "name": n})
 	}
 	sort.Slice(rl, func(i, j int) bool { return rl[i]["name"] < rl[j]["name"] })
-	writeJSON(w, http.StatusOK, map[string]any{"organize": s.canOrganize(r), "organizer": s.st.PersonName(r.Context(), m.Account), "items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
+	writeJSON(w, http.StatusOK, map[string]any{"organize": s.canOrganize(r), "organizer": s.st.PersonName(r.Context(), m.Account), "public_agenda": s.personalPublic(r), "items": items, "regions": rl, "local": local, "today": s.now().Format(time.DateOnly), "prefer_match": store.Full(m.Tier) && len(card.Instruments) > 0})
 }
 
 func (s *server) sceneFollow(w http.ResponseWriter, r *http.Request) {
@@ -436,6 +445,13 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 			}
 			out["announcement"], out["last_announcement"] = current, last
 		}
+	}
+	if owner {
+		// A night hosted by a person may be Openbaar too (leader 22 Dec
+		// 2026, P0-37): offered when the server and the basis plan allow it.
+		out["public_agenda"] = s.personalPublic(r)
+	} else if personal && s.coHost(ctx, e, m.Account) {
+		out["cohost"] = true // its host named you: you may start the night's stream
 	}
 	if v.acting || owner {
 		if e.Kind == "jam" { // the jam-oproep (invaller.go): which instruments were called; never who was asked
@@ -644,7 +660,7 @@ func (s *server) putScene(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Address = cleanName(in.Address, 200)
-	if personal || !s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band) {
+	if personal && !s.personalPublic(r) || !personal && (!s.publicAgendaOn(r) || !s.st.MayPublic(r.Context(), v.e.Band)) {
 		in.Public = nil // not offered: keep what was stored (it is not listed anyway)
 	}
 	var okText bool

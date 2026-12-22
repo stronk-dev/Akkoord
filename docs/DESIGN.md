@@ -755,9 +755,20 @@ feeds), the tick in `web/src/app/scene.ts`.
   A gig can be both; the Organiseren tick then says it is already on through the band page.
   The two flags stay separate rows (a jam or open repetitie has no band page entry), and the
   agenda reads either.
+  - a **night hosted by a person** without a band (migration 0155, `events.owner_account`;
+    band leader's decision, 22 Dec 2026, P0-37): its host ticks **Openbaar** in the same form,
+    offered when the server's agenda is on, the basis plan allows public pages (the plan a
+    personal stream uses, docs/LIVE.md) and the host is out of probation and not frozen.
+    Shown with the host's name where a band's would be (no band page, so no link), kind, region
+    and the text; never the venue name, the city or the address. It is listed only while its
+    host is out of probation and not frozen, checked on every read (`store.openbaar`): when
+    nobody keeps the host's standing up, a frozen or new host's night drops off by itself and
+    comes back when that lapses; the stored tick never claims it is public meanwhile (the
+    host is not offered the tick then).
 - **Which.** `PublicEvents(from)`: today on, `bevestigd`, plus `geschrapt` ones (listed as
   *Afgelast*, so feeds can cancel); never a voorstel or optie; a band whose plan has
-  `may_public = 0` has none. Sorted by day, day part, start.
+  `may_public = 0` has none, nor a person's night while the basis plan has it. Sorted by day,
+  day part, start.
 - **What, never what.** `PublicEvent` has only band name, public page slug, day, part, start,
   kind, region and the scene text. Never the address, the planner place or note, setlists,
   songs or lyrics, participants (names or counts), followers. `TestPublicAgenda` checks the page,

@@ -12696,5 +12696,12 @@
   "copy.theirOrigin": "{origin} van {name}",
   "recommend.title": "{title} aanraden",
   "recommend.withdraw": "Aanbeveling intrekken",
-  "recommend.noLyrics": "Laat de songtekst weg."
+  "recommend.noLyrics": "Laat de songtekst weg.",
+  "uiScene.openbareAgenda": "openbare agenda",
+  "uiScene.vanDezeServerPersoon": "van deze server. Met soort, jouw naam, dag, regio en de tekst; nooit de zaal, het adres of wie er komen.",
+  "live.cohost": "Mede-host",
+  "live.cohostNone": "Niemand",
+  "live.cohostEmpty": "Nog niemand aangemeld",
+  "live.cohostNote": "Je mede-host kan de uitzending van deze avond ook starten. Je kiest uit wie zich heeft aangemeld; meldt die zich af, dan vervalt het.",
+  "live.cohostYou": "Je bent mede-host: je kunt deze avond live zetten."
 }

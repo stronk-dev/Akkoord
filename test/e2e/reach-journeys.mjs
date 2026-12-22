@@ -1178,6 +1178,10 @@ export const JOURNEYS = c => {
     J('host-person-jam', 'zonderband', 'monthly', 'phone', 'Organize a jam as a named person without a band', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Uitagenda → Een avond organiseren',
       steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scOrganize')], goal:'#scNewNight #scHost input[name=venue]' }),
+    // P0-37 (leader 22 Dec 2026): a night hosted by a person may be Openbaar, on /uitagenda under the host's name.
+    J('host-avond-openbaar', 'zonderband', 'monthly', 'phone', 'Put my own night on the public agenda', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Uitagenda → Een avond organiseren → Openbaar',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scOrganize')], goal:'#scNewNight #scPublic:not([hidden]) input[name=public]' }),
     J('host-jam-night', 'leider', 'monthly', 'phone', 'In a loud room, see who plays now and next on each instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
       home: 'Scene → Uitagenda → Open jam → Avondlijst',

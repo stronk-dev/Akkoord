@@ -210,6 +210,8 @@ const JOBS = {
   livescene: { est: 72, server: ['-fake-frameworks'], setup: c => [c.newBand('Getij'), c.newBand('Licht'), c.newBand('Strand'), c.bin, c.db] },
   livehome: { est: 92, server: ['-fake-frameworks'], setup: c => [c.newBand('Kaartband'), c.direct(1), c.newBand('Licht'), c.bin, c.db] },
   livepublic: { est: 35, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondklok'), c.bin, c.db] },
+  // A night hosted by a person: Openbaar on /uitagenda, a co-host streams it (P0-37).
+  hostlive: { est: 40, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondhuis'), c.direct(1), c.bin, c.db] },
   livearchive: { est: 68, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'), c.direct(1), c.bin, c.db] },
   livechat: { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Chatband'), c.direct(1), c.direct(1), c.bin, c.db] },
   live: { est: 39, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'),c.direct(1),c.bin,c.db] },

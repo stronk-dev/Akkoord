@@ -12696,5 +12696,12 @@
   "copy.theirOrigin": "{origin} von {name}",
   "recommend.title": "{title} empfehlen",
   "recommend.withdraw": "Empfehlung zurückziehen",
-  "recommend.noLyrics": "Lass den Songtext weg."
+  "recommend.noLyrics": "Lass den Songtext weg.",
+  "uiScene.openbareAgenda": "öffentlichen Veranstaltungsseite",
+  "uiScene.vanDezeServerPersoon": "dieses Servers. Mit Art, deinem Namen, Tag, Region und Text; nie der Saal, die Adresse oder wer kommt.",
+  "live.cohost": "Mitveranstalter",
+  "live.cohostNone": "Niemand",
+  "live.cohostEmpty": "Noch niemand angemeldet",
+  "live.cohostNote": "Dein Mitveranstalter kann die Übertragung dieses Abends auch starten. Du wählst aus den Angemeldeten; meldet sich die Person ab, entfällt es.",
+  "live.cohostYou": "Du bist Mitveranstalter: Du kannst diesen Abend live schalten."
 }
