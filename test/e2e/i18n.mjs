@@ -54,6 +54,19 @@ const fits = (p, sel) => p.ev(`const box=document.querySelector(${JSON.stringify
 /** The element's own text (not its icons or badges), as the shell translates it. */
 const own = sel => `[...(document.querySelector(${JSON.stringify(sel)})?.childNodes??[])].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim()`;
 const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
+/** Shown text, tooltips and accessible names that equal a Dutch message the reader's catalogue
+ *  translates (as the audit crawler judges a page), each with the element that shows it. */
+async function dutchLeft(p, lang) {
+  const nl = cat('nl'), c = cat(lang), dutch = {};
+  for (const [k, v] of Object.entries(nl)) if (typeof v === 'string' && !/[{}<]/.test(v) && v.trim().split(/\s+/).length >= 2 && v.trim().length >= 10 && c[k] !== v) dutch[v.trim()] = k;
+  return p.ev(`const D=${JSON.stringify(dutch)},out=[];
+    const shown=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
+    const where=e=>{const a=[];for(let x=e;x&&x!==document.body&&a.length<4;x=x.parentElement)a.unshift(x.tagName.toLowerCase()+(x.id?'#'+x.id:'')+(x.classList[0]?'.'+x.classList[0]:''));return a.join('>')};
+    const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    for(let n;(n=w.nextNode());){const t=n.textContent.trim();if(D[t]&&n.parentElement&&shown(n.parentElement))out.push(D[t]+' @ '+where(n.parentElement))}
+    for(const e of document.querySelectorAll('[aria-label],[title],input[placeholder]')){if(!shown(e))continue;for(const a of ['aria-label','title','placeholder']){const v=(e.getAttribute(a)||'').trim();if(D[v])out.push(D[v]+' ['+a+'] @ '+where(e))}}
+    return [...new Set(out)]`);
+}
 
 try {
   // ---------- the first member: a Dutch browser, Dutch as before ----------
@@ -210,6 +223,47 @@ try {
   }
 
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Ochtendzon', items: [{song:song.id, note:'Stilte na het refrein'}] })).j;
+  // ---------- O24: nothing drawn before the language is known stays Dutch ----------
+  // The views built their controls while the bundle loaded, before the
+  // catalogue arrived; the evening form showed the server's Dutch labels.
+  for (const lang of ['de', 'en', 'fr']) {
+    const P = members[lang], c = cat(lang), nl = cat('nl');
+    await P.size(1440, 900);
+    await P.go('/planner');
+    const legend = await P.until(`const d=document.querySelector('#plLegend .plexpl');return d&&d.textContent`);
+    const planLeft = await dutchLeft(P, lang);
+    check(!planLeft.length, `${lang}: nothing Dutch left on the planner`, planLeft);
+    check(legend && legend.includes(c['firstday.legendFull']) && legend.includes(c['firstday.legendCancel']) && !legend.includes(nl['firstday.legendFull']),
+      `${lang}: the planner legend (Uitleg) in ${lang}`, legend?.slice(0, 160));
+    await P.go(`/liedjes/${song.id}`);
+    const sheet = await P.until(`const t=document.getElementById('sTalk'),g=document.querySelector('#vSongs .vgrip');return t&&g&&[t.getAttribute('aria-label'),g.getAttribute('aria-label')]`);
+    const sheetLeft = await dutchLeft(P, lang);
+    check(!sheetLeft.length, `${lang}: nothing Dutch left on the song page`, sheetLeft);
+    check(sheet?.[0] === c['uiOverleg.overlegOverDitLiedje'] && sheet?.[1] === c['copy.resizeList'], `${lang}: the song page's talk button and list grip are labelled in ${lang}`, sheet);
+    await P.go('/opnames');
+    const grip = await P.until(`return document.querySelector('#vRec>.vgrip')?.getAttribute('aria-label')`);
+    const recLeft = await dutchLeft(P, lang);
+    check(!recLeft.length, `${lang}: nothing Dutch left in Opnames`, recLeft);
+    check(grip === c['uiOpnames.sleepOmDeBibliotheekBreder'], `${lang}: the Opnames library grip is labelled in ${lang}`, grip);
+    const grips = await P.ev(`return [...document.querySelectorAll('.vgrip')].map(g=>g.getAttribute('aria-label'))`);
+    check(grips.every(g => g !== nl['copy.resizeList'] && g !== nl['copy.resizePane'] && g !== nl['uiOpnames.sleepOmDeBibliotheekBreder']), `${lang}: no grip keeps its Dutch label`, grips);
+    await P.go('/avond');
+    const form = await P.until(`const f=document.getElementById('avForm');return f&&[[...f.querySelectorAll('.avchecks label')].map(l=>l.textContent.trim()),[...f.querySelectorAll('#avKind option')].map(o=>o.textContent.trim())]`, 8000);
+    check(form && form[0].includes(c['uiAgenda.geluidPA']) && form[0].includes(c['uiAgenda.stroomVoorEenBand']) && form[1].includes(c['uiAgenda.kindBruiloft']) && !form[0].includes(nl['uiAgenda.geluidPA']),
+      `${lang}: Avond aanvragen lists what is there and the kinds of evening in ${lang}`, form);
+    const avondLeft = await dutchLeft(P, lang);
+    check(!avondLeft.length, `${lang}: nothing Dutch left on Avond aanvragen`, avondLeft);
+    await shot(P, `o24-${lang}-avond-1440`);
+    // A shared version without lyrics, as a member of another band would open it.
+    const share = (await call(A, 'POST', `/api/songs/${song.id}/share`, {})).j?.path;
+    if (share) {
+      await P.go(share.replace(BASE, ''));
+      await P.until(`return document.body.dataset.ready==='1'`, 8000);
+      const shareLeft = await dutchLeft(P, lang);
+      check(!shareLeft.length, `${lang}: nothing Dutch left on a shared version without lyrics`, shareLeft);
+    } else check(false, `${lang}: a share link for the scat page`);
+  }
+
   // ---------- the shell in the member's language (I07) ----------
   for (const lang of ['de', 'en', 'fr']) {
     const P = members[lang], c = cat(lang);

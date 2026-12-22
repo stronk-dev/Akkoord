@@ -335,7 +335,7 @@ function drawAlong(r: P.PRec) {
   }).join('');
   waveKey = '';
   const source=P.following()!.source();
-  full?.refresh(r,l,source==='Meespelen'?source:'Meespelen · '+esc(source),'');
+  full?.refresh(r,l,source==='Meespelen'?source:uiText('uiShell.meespelen2')+' '+esc(source),'');
   drawWave(); tick();
 }
 

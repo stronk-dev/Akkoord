@@ -423,7 +423,7 @@ async function onClick(e: MouseEvent) {
       toast(res.j?.error==='stale'?(th.decision?.change?uiText('uiOverleg.intussenGewijzigdDeNieuwereVersie'):uiText('uiOverleg.deBezettingIsIntussenGewijzigd')):res.status===409?uiText('uiOverleg.hetVoorstelIsIntussenVeranderd'):uiText('uiLiedjes.ditLukteNietControleerJe'),5000);
       if(res.status===409)await openThread(th.id,p.back);
     };
-    if(action==='undo'||action==='withdraw')arm(control,action==='undo'?'Echt terugdraaien?':uiText('uiBand.echtIntrekken'),send);
+    if(action==='undo'||action==='withdraw')arm(control,action==='undo'?uiText('uiBand.echtTerugdraaien'):uiText('uiBand.echtIntrekken'),send);
     else await send();
     return;
   }

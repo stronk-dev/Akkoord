@@ -317,7 +317,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       const sameTitle=match(r.trackName,title.value), sameArtist=match(r.artistName,artist.value);
       const expected=parseClock(length);
       const delta=expected && duration ? Math.round(Math.abs(expected-r.duration)) : null;
-      const why = !artist.value.trim() ? (sameTitle?'Titel gelijk':'Titel wijkt af') :
+      const why = !artist.value.trim() ? (sameTitle?'Titel gelijk':uiText('uiLiedjes.titelWijktAf')) :
         sameArtist && sameTitle ? uiText('uiLiedjes.titelEnArtiestGelijk') : !sameArtist ? uiText('uiLiedjes.andereArtiest') : uiText('uiLiedjes.titelWijktAf');
       if(pendingLink&&match(r.trackName,title.value)&&(!artist.value||match(r.artistName,artist.value))){
         r.hit={title:r.trackName,artist:r.artistName,source:'Eigen link',...r.hit,

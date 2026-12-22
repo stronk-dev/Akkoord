@@ -496,3 +496,69 @@ test('a print for a bandmate speaks their language for that render only (E33)', 
   assert.equal(inSpeech(null, () => t('context.pause')), 'Pauze', 'no bandmate: mine');
   assert.equal(inSpeech(speech('nl', null), () => t('context.pause')), 'Pauze');
 });
+
+// O24: text drawn before the account's language is known stays Dutch. Two
+// causes: the app's views built their controls while the bundle loaded, and
+// lists the server sends with Dutch labels were shown as sent.
+const source = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+test('the views are built after the interface language has loaded, not while the bundle loads', () => {
+  const main = source('./main.ts');
+  // Top-level code is what runs when the bundle loads: no view setup and no catalogue reads there.
+  const top: string[] = [];
+  let depth = 0;
+  for (const line of main.split('\n')) {
+    if (depth === 0 && !/^\s*(\/\/|\*|\/\*)/.test(line)) top.push(line);
+    for (const ch of line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '')) depth += ch === '{' ? 1 : ch === '}' ? -1 : 0;
+  }
+  const early = top.filter(l => /\binit[A-Z]\w*\(|\bdragWidth\(|\b(t|uiText|tn|uiAttribute)\(/.test(l) && !/^(export )?((async )?function |const \w+ = (async )?\([^)]*\)(: [\w<>]+)? =>)/.test(l));
+  assert.deepEqual(early, [], 'drawn before the catalogue loads');
+  const boot = main.indexOf("await Promise.all([api<Me>('GET', '/api/me'), startLanguage()])");
+  assert.ok(boot > 0 && main.indexOf('start();', boot) > boot, 'start() runs after startLanguage() resolved');
+  for (const init of ['initPlanner', 'initSongs', 'initRecordings', 'initOverleg', 'initEditor', 'initStudio'])
+    assert.ok(!top.some(l => l.includes(init + '(')), init);
+});
+
+test('evening kinds and what an organiser has: the app labels the server keys in the reader\'s language', () => {
+  const store = readFileSync(new URL('../../../internal/store/mediation.go', import.meta.url), 'utf8');
+  const keys = (name: string) => [...store.slice(store.indexOf('var ' + name)).split('}\n')[0].matchAll(/\{"(\w+)", "[^"]+"\}/g)].map(m => m[1]);
+  const afspraken = source('./afspraken.ts');
+  for (const [table, list] of [['KIND', 'EveningKinds'], ['PRESENT', 'EveningPresent']] as const) {
+    const line = afspraken.split('\n').find(l => l.startsWith(`export const ${table}:`))!;
+    assert.ok(keys(list).length >= 6, list);
+    for (const k of keys(list)) {
+      const v = new RegExp(`\\b${k}: (uiText\\('([\\w.]+)'\\)|'[^']*')`).exec(line);
+      assert.ok(v, `${table} has no label for the server's ${k}`);
+      // A product word may stay as is; any other label comes from the catalogue.
+      if (v[1].startsWith("'")) assert.equal(v[1], "'Backline'", `${table}.${k} is a Dutch literal`);
+      else for (const l of shipped) assert.ok(cat(l)[v[2]], `${l} ${v[2]}`);
+    }
+  }
+  // The forms show the server's list through the app's table.
+  assert.match(source('./avond.ts'), /labelled\(form\.present, PRESENT\)/);
+  assert.match(source('./avond.ts'), /labelled\(form\.kinds, KIND\)/);
+  assert.match(source('./boekbaar.ts'), /labelled\(kinds, KIND\)/);
+  assert.doesNotMatch(source('./avond.ts') + source('./boekbaar.ts'), /\b(form\.present|form\.kinds|\bkinds)\.map\(/);
+});
+
+test('no app module spells out a Dutch catalogue message instead of asking the catalogue for it', () => {
+  // A literal equal to a Dutch message stays Dutch in every language; t() with
+  // that message's key follows the reader. Music modules keep their Dutch
+  // hints by design (practicecopy.ts translates them), so only the app counts.
+  const plainMessage = (s: string) => !/[{}<]/.test(s) && s.trim().split(/\s+/).length >= 2 && s.trim().length >= 10;
+  const messages = new Map<string, string>();
+  for (const [k, v] of Object.entries(nl)) if (plainMessage(v) && !messages.has(v.trim())) messages.set(v.trim(), k);
+  const found: string[] = [];
+  for (const f of readdirSync(new URL('.', import.meta.url))) {
+    if (!f.endsWith('.ts') || f.endsWith('.test.ts')) continue;
+    const code = source('./' + f).replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+    code.split('\n').forEach((line, i) => {
+      if (/^\s*\/\//.test(line)) return;
+      line = line.replace(/\s\/\/\s.*$/, '');
+      for (const m of line.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`([^`$]*)`/g)) {
+        const s = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+        if (messages.has(s)) found.push(`${f}:${i + 1} '${s}' (${messages.get(s)})`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
+});

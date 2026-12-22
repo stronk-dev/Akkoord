@@ -230,7 +230,7 @@ async function copyLink(el: HTMLElement) {
   else {
     const node = el.querySelector('#bpUrl .small, b');
     if (node) window.getSelection()?.selectAllChildren(node);
-    toast('Kopieer de geselecteerde link.');
+    toast(uiText('uiBand.kopieerDeGeselecteerdeLink'));
   }
 }
 

@@ -255,7 +255,7 @@ function sharePanel() {
       };
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     }
-    if (a === 'code') out(await enc2(s), 'Code gekopieerd.');
+    if (a === 'code') out(await enc2(s), uiText('adminMsg.copied'));
     if (a === 'link') {
       if (app.me && s.sid && st.revs[s.sid]) {
         const r = await api('POST', `/api/sheets/${s.sid}/share`);
