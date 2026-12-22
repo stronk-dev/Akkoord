@@ -543,7 +543,8 @@ func TestMailNoticeKinds(t *testing.T) {
 	e, anna, bas, _ := noticeEnv(t)
 	ctx := context.Background()
 	base := len(e.box.all())
-	// Marker words in the message, a song, a place and a note.
+	// Marker words in the message, a song and a note. The place is not one:
+	// a moved date says where it is now (the new time and place).
 	alg := channelID(t, anna, "Algemeen")
 	want(t, anna.do("POST", "/api/convs/"+itoa(alg)+"/messages", map[string]any{"text": "@Bas het geheime woord is ZWEMBAD"}, nil), 201)
 	anna.do("POST", "/api/songs", map[string]any{"title": "Liedje KROKODIL", "body": "[Verse]\nG\nTekst PAPEGAAI"}, nil)
@@ -562,7 +563,8 @@ func TestMailNoticeKinds(t *testing.T) {
 	e.m.round(ctx)
 	ms := e.box.wait(t, base+1)
 	m := ms[base].msg
-	if m.To != "bas@example.org" || !strings.Contains(m.Body, "De repetitie van ") || !strings.Contains(m.Body, "verplaatst") || strings.Contains(m.Body, "noemde je") {
+	if m.To != "bas@example.org" || !strings.Contains(m.Body, "De repetitie van ") || !strings.Contains(m.Body, "verplaatst naar ") ||
+		!strings.Contains(m.Body, "21:00, Zaal OLIFANT") || strings.Contains(m.Body, "noemde je") {
 		t.Fatalf("notice mail: %+v", m)
 	}
 	if !strings.Contains(m.Body, "https://akkoord.example/b/de-wolven/planner/") || !strings.HasPrefix(m.Unsubscribe, "https://akkoord.example/m/u/") {
@@ -587,7 +589,7 @@ func TestMailNoticeKinds(t *testing.T) {
 	}
 	for _, x := range ms[base:] {
 		all := x.msg.Subject + x.msg.Body + htmlOf(t, x)
-		for _, marker := range []string{"ZWEMBAD", "KROKODIL", "PAPEGAAI", "OLIFANT", "GIRAF", "geheim"} {
+		for _, marker := range []string{"ZWEMBAD", "KROKODIL", "PAPEGAAI", "GIRAF", "geheim"} {
 			if strings.Contains(all, marker) {
 				t.Fatalf("%s in a mail: %s", marker, all)
 			}

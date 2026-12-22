@@ -105,8 +105,9 @@ try {
 
   // ---------- 1. link previews as the crawlers see them ----------
   await previews('the release page', rel.public_url);
-  await previews('the band page', '/p/' + slug, 'O10');
-  await previews('the public agenda', '/uitagenda', 'O10');
+  // O10: a card made on the server (1200×630) from the band's photo or logo, else the drawn sleeve.
+  await previews('the band page', '/p/' + slug);
+  await previews('the public agenda', '/uitagenda');
   // A band-only page: the crawler has no session, so the card may name the
   // app and the kind of page, never what is on it.
   await previews('a rehearsal link (band-only)', `/afspraak/${reh.id}`, 'E11');
@@ -143,7 +144,8 @@ try {
   const before = entry(cal.text);
   check(before && /Optreden/.test(icsText(before.props.SUMMARY)) && before.props.DTSTART?.value.includes(GIG.replaceAll('-', '') + 'T2030') && icsText(before.props.LOCATION) === 'De Kroeg', 'the gig entry has its summary, start and place', before?.props);
   check(!leaks(cal.text, [...LYRIC, 'Joost', '0612345678', '06-12345678']).length, 'the feed carries no lyrics, contact person or phone', leaks(cal.text, [...LYRIC, 'Joost']));
-  G(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length, 'the gig entry has DTSTART and DTEND with TZID and a URL back to the page', 'O10', before && icsEntryProblems(before));
+  check(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length && before.props.DTSTART.params.TZID === 'Europe/Amsterdam' && before.props.DTEND?.value.endsWith('T223000') && before.props.URL?.value.startsWith(BASE + '/') && before.props.URL.value.endsWith(`/afspraak/${gig.id}`),
+    'the gig entry has DTSTART and DTEND (the set end) in Europe/Amsterdam and a URL back to the date (O10)', before && [icsEntryProblems(before), before.props.DTEND, before.props.URL]);
   // An edit keeps the UID, so the calendar updates the entry instead of adding one.
   const cur = (await call(A, 'GET', `/api/planner/events/${gig.id}`)).j;
   await call(A, 'PUT', `/api/planner/events/${gig.id}`, { ...cur, place: 'De Kroeg, zaal 2', rev: cur?.rev });
@@ -155,7 +157,7 @@ try {
   const pubGig = icsEvents(pub.text)[0];
   check(!icsLint(pub.text).length && pubGig && /Optreden/.test(icsText(pubGig.props.SUMMARY)), 'the public band calendar passes the lint and lists the gig', icsLint(pub.text));
   check(!leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'the public calendar has no address, contact, set, notes or names', leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']));
-  G(pubGig && !icsEntryProblems(pubGig).length, 'the public gig entry has DTSTART and DTEND with TZID, LOCATION and a URL', 'O10', pubGig && icsEntryProblems(pubGig));
+  check(pubGig && !icsEntryProblems(pubGig, { place: 'De Kroeg', url: BASE + '/p/' + slug }).length, 'the public gig entry has DTSTART and DTEND with TZID, LOCATION and a URL to the band page (O10)', pubGig && icsEntryProblems(pubGig, { place: 'De Kroeg', url: BASE + '/p/' + slug }));
 
   // ---------- 4. the mail ----------
   let mail = (await call(A, 'GET', '/api/admin/mail')).j;
@@ -178,7 +180,7 @@ try {
     check(!brandProblems(moved, BASE).length, 'the HTML part has inline images only and no links elsewhere', brandProblems(moved, BASE));
     check(moved.subject.includes('Wolvenband') && !leaks(moved.text + moved.html, [...LYRIC, 'Geheimpje']).length, 'the mail names the band, never notes or lyrics', moved.subject);
     const newDay = new Intl.DateTimeFormat('nl', { day: 'numeric', month: 'long' }).format(new Date(MOVED + 'T12:00:00'));
-    G(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord'), 'the moved mail says the new day, time and place', 'O10', moved.text.split('\n')[0]);
+    check(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord') && moved.subject.includes(newDay), 'the moved mail says the new day, time and place, in the subject too (O10)', [moved.subject, moved.text.split('\n')[0]]);
     const link = mailLinks(moved, BASE).find(u => !/\/m\/u\/|\/ik\/instellingen/.test(u));
     check(!!link, 'the mail links to the date', mailLinks(moved, BASE));
     if (link) {

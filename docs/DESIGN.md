@@ -423,8 +423,9 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 - *Openbaar* takes: published takes only (whole takes, never a recording, chapter or session), only with *eigen werk / we mogen dit delen* ticked, after a warning that sung words are audible; revocable at any time. Served from `/p/{slug}/take/{id}?e=&t=`: a URL signed with the per-server secret (HMAC-SHA256, valid about 6 hours), Range requests, `no-store`; every request re-checks the page, the *takes* switch and the mark.
 - Never song text, chords text, setlists, event notes, private recordings, or member names, unless a member ticks their own name (then their name and roles, and their picture only with its own tick).
 - Layout (U57): the hero with logo or initials, region, genre chips and the members' faces; links as pills with a line icon drawn by the page (nothing loaded from the services); gigs as a timeline with a date block; public takes with a static SVG waveform from the take's stored overview peaks (64 bars, decorative) above the native player.
-- Rendered on the server with `html/template`: no app bundle, no script, no external resource, system fonts, the brand mascot from `/brand/`, Dutch, OpenGraph tags, a link *Muzikant? Log in*. The poster template in `publicposter.go` gets the same filtered view as the metadata. Previews use the approved logo or the local app icon. Aanhang access stays invitation-only. Neither the poster nor the public agenda accepts anonymous invitation requests (a question through Vraag het de band is not one). CSP `default-src 'none'` with only images, media and inline style from the page itself. The service worker leaves `/p/` alone.
+- Rendered on the server with `html/template`: no app bundle, no script, no external resource, system fonts, the brand mascot from `/brand/`, Dutch, OpenGraph tags, a link *Muzikant? Log in*. The poster template in `publicposter.go` gets the same filtered view as the metadata. Previews use a card made on the server (`GET /p/{slug}/og.jpg`, 1200×630 JPEG, `bandcard.go`, O10): the group photo cropped to fit, else the logo on the release card's sleeve, else that drawn sleeve, each only while the logo switch shows them, so the card follows the band's own choice without anyone maintaining it; `?v=` names the picture's version, so a new photo gets a new URL in a chat app's cache. A chat app shows a large card only from 600×315; the app icon gave a bare link. Aanhang access stays invitation-only. Neither the poster nor the public agenda accepts anonymous invitation requests (a question through Vraag het de band is not one). CSP `default-src 'none'` with only images, media and inline style from the page itself. The service worker leaves `/p/` alone.
 - `noindex, nofollow` (meta and `X-Robots-Tag`) until the band ticks *vindbaar voor zoekmachines*; the `.ics` and takes are always `noindex`.
+- **Calendar entries name their zone** (O10). The band feed (`/cal/<token>.ics`), the personal feed, `/p/{slug}/agenda.ics` and `/uitagenda.ics` write `DTSTART;TZID=Europe/Amsterdam` and `DTEND` (the set's end when the gig has one, past midnight the next day; else three hours later) with one `VTIMEZONE` for that zone, the zone push and mail use for the planner's wall-clock times. A floating time shifted on a phone in another zone; `DURATION` alone left the end to the app. Each entry has a `URL` back: the date in the band (`/b/{slug}/afspraak/{id}`; for aanhang the planner on that date) in the band and personal feeds, `/scene/{id}` for a scene event, Ik → Agenda for an invalbeurt, the band page for its public gigs. A day part without a start time stays an all-day entry.
 - Its own rate limiter: 60 requests a client a minute and 1200 for the server, each request counted (429 with `Retry-After`).
 - `-public-pages=false` (server flag, default on) and a plan with `may_public = 0` (Beheer → Plannen (`/beheer?tab=plannen`), *Openbare bandpagina*) switch every public page off (404) and refuse switching one on (403 `{refused: server|plan}`).
 - Unknown, off and refused pages give the same 404. Threats: §6.3's table (scraping, hot-linking, enumeration).
@@ -769,14 +770,16 @@ feeds), the tick in `web/src/app/scene.ts`.
   the text), *Aanmelden* (gig) or *Aanmelden of meespelen* → `/scene/{id}`, and *In je
   agenda zetten (.ics)*. Region chips (`?regio=<id>`, ids from the one list; the regions that have
   something on, plus the chosen one; an unknown value is ignored). Title, description and
-  OpenGraph follow the region and the count. `noindex, nofollow` (the band page's *vindbaar*
+  OpenGraph follow the region and the count; the preview image is `/uitagenda/og.jpg`, a fixed
+  1200×630 card (the mascot beside a calendar sheet, `bandcard.go`), so a chat app shows a large
+  card. `noindex, nofollow` (the band page's *vindbaar*
   choice is per band; this page mixes bands). `Cache-Control: no-cache, no-transform`, as every
   HTML page.
 - **Feeds.** `/uitagenda.ics[?regio=]` and `/uitagenda.rss[?regio=]`, plus `/uitagenda.ics?id=N`
   for one event. iCal: `UID:agenda-<id>@<host>` (not the band feed's `event-<id>`, so both can sit
   in one calendar), `SEQUENCE` = planner rev − 1 (a move or cancel raises it), `DTSTAMP` = the
-  latest change, `STATUS:CONFIRMED | CANCELLED`, `LOCATION:Regio <name>`, floating local time like
-  the band feed. A deleted event drops out (subscribed calendars remove it on the next refresh).
+  latest change, `STATUS:CONFIRMED | CANCELLED`, `LOCATION:Regio <name>`, times in
+  `Europe/Amsterdam` like the band feed (below). A deleted event drops out (subscribed calendars remove it on the next refresh).
   RSS 2.0 with `atom:link rel=self`, a `guid` per event. `Cache-Control: public, max-age=300,
   no-transform`; `X-Robots-Tag: noindex`.
 - **Aanmelden signed out.** `/scene/{id}` is an app route (also without `/b/{slug}`; the old `/overleg/scene/{id}` redirects there).
@@ -2716,7 +2719,11 @@ bell (`store.AccountNotices`, the same audience rules) into
 `{kind, title, body, path, tag}`: the band (or Akkoord) as the title, one
 line in the recipient’s selected language ("Anna noemde je in Algemeen" in Dutch), the in-app path with
 `/b/{band}`. Never lyrics, never message text, never an excerpt; an
-expense's description is the one user-written word in it. `GET /api/notices`
+expense's description is the one user-written word in it. A moved date says
+where it is now, read from the event at send time, so a mail or a lock-screen
+line is enough without the planner: "De repetitie van 7 januari is verplaatst
+naar vr 8 januari, 19:30, Oefenhok Noord" (the weekday, the day, the start or
+the day part, and the place; never the note). `GET /api/notices`
 carries each notice's `alert`, so the open tab says the same as a push.
 
 **Direct messages, once per burst** (K50, `store.addDirectNotice`).

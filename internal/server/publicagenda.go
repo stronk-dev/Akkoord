@@ -35,6 +35,7 @@ func (s *server) publicAgendaRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /uitagenda", lim.wrap(s.agendaPage))
 	mux.HandleFunc("GET /uitagenda.ics", lim.wrap(s.agendaICS))
 	mux.HandleFunc("GET /uitagenda.rss", lim.wrap(s.agendaRSS))
+	mux.HandleFunc("GET /uitagenda/og.jpg", lim.wrap(s.agendaPreview)) // the link preview card (bandcard.go)
 	mux.HandleFunc("GET /api/uitagenda", lim.wrap(s.agendaNext))
 }
 
@@ -235,7 +236,7 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 	v.ICS, v.ICSHost = base+"/uitagenda.ics"+q, base
 	v.Webcal = "webcal://" + strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://") + "/uitagenda.ics" + q
 	v.RSS = base + "/uitagenda.rss" + q
-	v.Image = base + "/brand/akkoord-logo-512.png"
+	v.Image = base + "/uitagenda/og.jpg"
 	v.Title = "Uitagenda"
 	where := "van bands op deze Akkoord-server"
 	if v.Region != "" {
@@ -327,8 +328,8 @@ func (s *server) agendaICS(w http.ResponseWriter, r *http.Request) {
 // agendaICal renders public events. UID agenda-<id>@host stays the same for
 // an event (a different UID than the band's own feed, so both may sit in one
 // calendar app); SEQUENCE is the planner revision, so a move or a cancel
-// supersedes what a calendar holds. Floating local time, as the band feed.
-// LOCATION is the region, never an address.
+// supersedes what a calendar holds. Times in the band's zone, as the band
+// feed (icsZone). LOCATION is the region, never an address.
 func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 	var b strings.Builder
 	add := func(l string) { b.WriteString(fold(l)) }
@@ -338,8 +339,12 @@ func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 	add("CALSCALE:GREGORIAN")
 	add("METHOD:PUBLISH")
 	add("X-WR-CALNAME:" + icsText(name))
+	add("X-WR-TIMEZONE:" + icsZone)
 	add("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
 	add("X-PUBLISHED-TTL:PT1H")
+	for _, l := range icsVTimezone {
+		add(l)
+	}
 	if host == "" {
 		host = "akkoord"
 	}
@@ -352,11 +357,7 @@ func agendaICal(name, base, host string, evs []store.PublicEvent) string {
 		add(fmt.Sprintf("UID:agenda-%d@%s", e.ID, icsText(host)))
 		add("DTSTAMP:" + time.Unix(e.Updated, 0).UTC().Format("20060102T150405Z"))
 		add(fmt.Sprintf("SEQUENCE:%d", max(e.Rev-1, 0)))
-		if e.Start != "" {
-			start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
-			add("DTSTART:" + start.Format("20060102T150405"))
-			add("DURATION:PT3H")
-		} else {
+		if e.Start == "" || !icsTimed(add, e.Day, e.Start, "") {
 			add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
 			add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
 			add("TRANSP:TRANSPARENT")
@@ -491,7 +492,8 @@ var agendaTmpl = template.Must(template.New("a").Parse(`<!DOCTYPE html>
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="text/calendar" title="{{.Title}} (iCal)" href="/uitagenda.ics{{.Query}}">
 <link rel="alternate" type="application/rss+xml" title="{{.Title}} (RSS)" href="/uitagenda.rss{{.Query}}">

@@ -31,6 +31,7 @@ import (
 //	GET /p/{slug}/agenda.ics      the public gigs
 //	GET /p/{slug}/logo            the logo, when shown
 //	GET /p/{slug}/photo           the group photo, when the logo is shown
+//	GET /p/{slug}/og.jpg          the link preview card, 1200×630 (bandcard.go)
 //	POST /p/{slug}/vraag          Vraag het de band: a visitor's question (publicquestion.go)
 //	GET /p/{slug}/take/{id}?e=&t= a take marked Openbaar: a signed URL that expires, Range requests
 //	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
@@ -53,6 +54,7 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}/agenda.ics", lim.wrap(s.publicICS))
 	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
 	mux.HandleFunc("GET /p/{slug}/photo", lim.wrap(s.publicPhoto))
+	mux.HandleFunc("GET /p/{slug}/og.jpg", lim.wrap(s.publicCard))   // the link preview card (bandcard.go)
 	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
 	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
@@ -339,16 +341,10 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		base = scheme + "://" + r.Host
 	}
 	v.URL = base + "/p/" + p.Public.Slug
-	if v.Photo != "" {
-		v.Image = base + v.Photo
-	} else if v.Logo {
-		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
-	}
+	// A chat app's large card: made from the photo or logo (bandcard.go).
+	v.Image = v.URL + "/og.jpg?v=" + bandCardKey(p.Public.Logo, b.Photo, b.Logo)
 	v.Agenda = s.publicAgendaOn(r)
 	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
-	if v.Image == "" {
-		v.Image = base + "/brand/icon-512.png"
-	}
 	v.Desc = v.Bio
 	if v.Desc == "" {
 		parts := []string{v.Name}
@@ -417,7 +413,8 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	w.Header().Set("Content-Disposition", `inline; filename="`+p.Public.Slug+`.ics"`)
-	w.Write([]byte(ics(b.Name, r.Host, evs, time.Now())))
+	page := s.baseURL(r) + "/p/" + p.Public.Slug + "#gigs" // the public page: the address stays in the band
+	w.Write([]byte(ics(b.Name, r.Host, evs, func(store.Event) string { return page })))
 }
 
 func (s *server) publicLogo(w http.ResponseWriter, r *http.Request) {

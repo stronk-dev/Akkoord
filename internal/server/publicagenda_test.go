@@ -55,7 +55,7 @@ func icsEvents(t *testing.T, body string) []map[string]string {
 						t.Fatalf("VEVENT without %s: %v", req, cur)
 					}
 				}
-				if cur["DTSTART"] == "" && cur["DTSTART;VALUE=DATE"] == "" {
+				if cur["DTSTART;TZID=Europe/Amsterdam"] == "" && cur["DTSTART;VALUE=DATE"] == "" {
 					t.Fatalf("VEVENT without DTSTART: %v", cur)
 				}
 				out = append(out, cur)
@@ -259,7 +259,7 @@ func TestPublicAgenda(t *testing.T) {
 	}
 	_, ics2, _ := pubGet(t, ts.URL+"/uitagenda.ics?regio=utrecht", nil)
 	j1 := icsEvents(t, ics2)[0]
-	if j1["UID"] != j0["UID"] || j1["SEQUENCE"] <= j0["SEQUENCE"] || j1["DTSTART"] != strings.ReplaceAll(next, "-", "")+"T190000" {
+	if j1["UID"] != j0["UID"] || j1["SEQUENCE"] <= j0["SEQUENCE"] || j1["DTSTART;TZID=Europe/Amsterdam"] != strings.ReplaceAll(next, "-", "")+"T190000" {
 		t.Fatalf("moved: before %v after %v", j0, j1)
 	}
 	// Cancelled: still in the feed, as cancelled; on the page as Afgelast, without Aanmelden.
