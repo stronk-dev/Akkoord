@@ -181,8 +181,14 @@ On each machine:
 
 ```sh
 sudo -u akkoord-machine /opt/akkoord-machine/akkoord machine repoint -state /var/lib/akkoord-machine -code AKP1-…
-# Docker: docker exec <container> akkoord machine repoint -state <state folder> -code AKP1-…
 ```
+
+In Docker, set `AKKOORD_MACHINE_CODE=AKP1-…` in the machine's environment
+(compose file or `docker run -e`) and restart the container: an AKP1 code
+there applies at every start, also to a machine that is already linked, and
+changes nothing once the machine points at that address. (`docker exec
+<container> akkoord machine repoint -state <state folder> -code AKP1-…` works
+too.)
 
 An AKP1 code holds the new listener addresses and the CA fingerprint, no
 secret. The machine takes it only when the fingerprint is the one it pinned

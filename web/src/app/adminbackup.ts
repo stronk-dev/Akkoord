@@ -28,6 +28,7 @@ export interface BackupStatus {
   snapshots:BackupSnap[];
   folder?:FolderStatus; machines_on?:boolean;
   recovery:RecoveryStatus; own?:boolean;
+  restored?:{ at:number; snapshot:string; taken:number };
 }
 
 type Adm=<T = any>(method:string, path:string, body?:unknown)=>Promise<ApiRes<T>>;
@@ -41,7 +42,7 @@ const reasons:Record<string,string>=uiTable(() => ({
   folder_missing:uiText('bfolder.why_folder_missing'), not_mounted:uiText('bfolder.why_not_mounted'), other_key:uiText('bfolder.why_other_key'),
   full:uiText('bfolder.why_full'), corrupt_files:uiText('bfolder.why_corrupt_files'), no_folder:uiText('bfolder.why_no_folder'),
   not_absolute:uiText('bfolder.why_not_absolute'), not_dir:uiText('bfolder.why_not_dir'), inside_data:uiText('bfolder.why_inside_data'),
-  not_writable:uiText('bfolder.why_not_writable'),
+  not_writable:uiText('bfolder.why_not_writable'), restored:uiText('brestored.why'),
 }));
 const reason=(e?:string)=>e?reasons[e]||reasons.failed:'';
 // The folder cannot be written now: the disk is away, another server's, or full.
@@ -79,8 +80,19 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:Fmt) {
   // The recovery sheet, once any backup is set up (or its sheet was kept).
   const rec=f||b.configured||b.own||b.recovery?.confirmed_at?recoveryPart(b.recovery):'';
   card?.classList.toggle('on',card.classList.contains('on')||!!rec&&!b.recovery.confirmed_at);
-  box.innerHTML=(f||!b.configured?`<div data-folder-backup>${folder}</div>${machine}`:`${machine}<div data-folder-backup>${folder}</div>`)+rec;
+  // After a restore into place the old host may still write to the same
+  // folder or machine: nothing is backed up until an admin confirms.
+  const paused=b.restored?`<div class="admworkerhint warn" role="alert" data-restored-pause><p><strong>${uiText('brestored.title')}</strong></p><p>${uiText('brestored.lead').replace('{when}',h.day(b.restored.taken))}</p><p>${uiText('brestored.how')}</p><button type="button" class="primary" data-restored-confirm>${uiText('brestored.confirm')}</button></div>`:'';
+  card?.classList.toggle('on',card.classList.contains('on')||!!paused);
+  box.innerHTML=paused+(f||!b.configured?`<div data-folder-backup>${folder}</div>${machine}`:`${machine}<div data-folder-backup>${folder}</div>`)+rec;
   wireFolder(box,b,adm,h);
+  const confirm=box.querySelector<HTMLButtonElement>('[data-restored-confirm]');
+  if(confirm)confirm.onclick=async()=>{
+    confirm.style.pointerEvents='none'; confirm.textContent=uiText('uiBeheer.bezig');
+    const res=await adm<BackupStatus>('POST','/api/admin/backups/restored',{});
+    toast(res.ok?uiText('brestored.done'):uiText('uiLiedjes.mislukt'),4000,res.ok?'nod':'shake');
+    if(res.ok)render(box,res.j,adm,h); else await drawBackup(box,adm,h);
+  };
   wireRecovery(box,adm,async status=>{ if(status)render(box,status,adm,h); else await drawBackup(box,adm,h) });
   if(b.configured)wireMachine(box,adm,h);
   // While a copy or a check runs, follow it.

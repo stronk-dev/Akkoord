@@ -19,7 +19,12 @@ What bands see in the app is not listed here.
   with one command, `akkoord machine repoint -state DIR -code AKP1-…` (new
   listener addresses and the CA fingerprint, no secret; also in the join
   file); `akkoord admin machine repoint-code` prints the code. New settings
-  `machines_listen_known` and `machines_moved`; no migration.
+  `machines_listen_known`, `machines_moved` and `backups_restored_pause`: a
+  restored server makes no folder or machine backup until an admin taps *Dit
+  is nu de server* on the Back-up card (`POST /api/admin/backups/restored`).
+  `AKKOORD_MACHINE_CODE` with an AKP1 code re-points a linked machine at
+  start. The restart after `/herstel` hands its listening socket over
+  (`AKKOORD_LISTEN_FD`). No migration.
 - The recovery sheet: once a backup is set up, the Back-up card offers the
   key files outside the database (`backup.key`, `provider.key`, storage
   settings and keys, `media/.urlkey`) as one bundle, a printable A4 sheet

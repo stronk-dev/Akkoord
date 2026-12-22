@@ -12883,9 +12883,15 @@
   "repoint.title": "Machines naar het nieuwe adres verwijzen",
   "repoint.lead": "Deze server luistert nu op {to}; eerder was dat {from}. Nog niet bereikt via het nieuwe adres: {names}.",
   "repoint.how": "Voer op elke machine deze opdracht uit. De machine houdt zijn naam, sleutel en taken, en maakt binnen een paar seconden verbinding.",
-  "repoint.docker": "Draait een machine in Docker: zet docker exec en de containernaam voor de opdracht, met -state naar zijn statusmap in de container.",
+  "repoint.docker": "Draait een machine in Docker: zet de code (vanaf AKP1-) in AKKOORD_MACHINE_CODE in zijn omgeving en start de container opnieuw.",
   "repoint.safe": "De code bevat alleen het adres en de vingerafdruk van deze server. Een machine neemt hem alleen aan van de server waarmee hij gekoppeld is.",
   "repoint.gone": "Een machine die je niet meer gebruikt, verdwijnt hier met Toegang intrekken op zijn kaart.",
   "repoint.copy": "Opdracht kopiëren",
-  "repoint.copied": "Opdracht gekopieerd"
+  "repoint.copied": "Opdracht gekopieerd",
+  "brestored.title": "Back-ups gepauzeerd na het terugzetten",
+  "brestored.lead": "Deze server is teruggezet uit de back-up van {when}. Als de oude server nog draait, schrijven ze allebei naar dezelfde map of machine; daarom maakt deze server nog geen back-ups.",
+  "brestored.how": "Zet de oude server uit, zodat hij niet terugkomt, en tik dan hier.",
+  "brestored.confirm": "Dit is nu de server",
+  "brestored.done": "Back-ups lopen weer",
+  "brestored.why": "Gepauzeerd na het terugzetten: bevestig eerst dat dit nu de server is."
 }

@@ -306,6 +306,31 @@ func TestFirstStartRestore(t *testing.T) {
 	if log, _ := st2.AdminLog(ctx, 5); len(log) == 0 || log[0].Action != "restored into place" {
 		t.Fatalf("audit: %+v", log)
 	}
+
+	// The old host may still be running against the same folder: nothing
+	// is backed up until an admin says this is now the server.
+	app := h2.jobs.s
+	if p := app.backupState(ctx).Restored; p == nil || p.Snapshot == "" || p.Taken == 0 {
+		t.Fatalf("backups not paused after the restore: %+v", p)
+	}
+	if _, err := app.folderOnce(ctx); !errors.Is(err, errBackupRestored) {
+		t.Fatal("a folder backup ran while paused:", err)
+	}
+	if _, err := app.backupOnce(ctx); !errors.Is(err, errBackupRestored) {
+		t.Fatal("a machine backup ran while paused:", err)
+	}
+	if err := st2.ConfirmRestored(ctx, store.CLI); err != nil {
+		t.Fatal(err)
+	}
+	if app.backupState(ctx).Restored != nil {
+		t.Fatal("still paused after the confirmation")
+	}
+	if _, err := app.folderOnce(ctx); err != nil {
+		t.Fatal("folder backup after the confirmation:", err)
+	}
+	if log, _ := st2.AdminLog(ctx, 5); len(log) == 0 || log[0].Action != "backups resumed after restore" {
+		t.Fatalf("audit: %+v", log)
+	}
 }
 
 func must[T any](v T, err error) T {
@@ -368,6 +393,11 @@ func TestRepointAfterRestore(t *testing.T) {
 	_, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) { c.JoinFile = join })
 	id := <-enrolled
 	r.until("kelder heartbeats", func() bool { m, _ := r.st.MachineByID(ctx, id); return m.Seen > 0 })
+	// zolder runs in Docker: its code comes from AKKOORD_MACHINE_CODE.
+	zdir := t.TempDir()
+	stopZolder, zenrolled := r.startWith(r.code("zolder"), zdir, nil)
+	zid := <-zenrolled
+	r.until("zolder heartbeats", func() bool { m, _ := r.st.MachineByID(ctx, zid); return m.Seen > 0 })
 
 	// The restore: the old app's database on a new host (another port).
 	copyPath := filepath.Join(t.TempDir(), "restored.db")
@@ -389,7 +419,7 @@ func TestRepointAfterRestore(t *testing.T) {
 		t.Fatal("no re-point step after the listener moved")
 	}
 	waiting := view["waiting"].([]map[string]any)
-	if len(waiting) != 1 || waiting[0]["name"] != "kelder" {
+	if len(waiting) != 2 || waiting[0]["name"] == waiting[1]["name"] {
 		t.Fatalf("waiting: %+v", waiting)
 	}
 	code, err := RepointCode(ctx, st)
@@ -411,8 +441,20 @@ func TestRepointAfterRestore(t *testing.T) {
 	// it): the running machine takes it, keeps its identity and removes the
 	// file.
 	os.WriteFile(join, []byte(strings.ToLower(code)+"\n"), 0o600)
-	r.until("kelder reaches the restored app, and the step goes", func() bool {
+	r.until("kelder reaches the restored app; zolder still waits", func() bool {
 		m, err := st.MachineByID(ctx, id)
+		v := app.repointView(ctx)
+		if err != nil || m.Seen < moved || v == nil {
+			return false
+		}
+		w := v["waiting"].([]map[string]any)
+		return len(w) == 1 && w[0]["name"] == "zolder"
+	})
+	// zolder: the AKP1 code in its environment and a restart.
+	stopZolder()
+	r.startWith(code, zdir, nil)
+	r.until("zolder reaches the restored app after a restart with the code in its environment, and the step goes", func() bool {
+		m, err := st.MachineByID(ctx, zid)
 		return err == nil && m.Seen >= moved && app.repointView(ctx) == nil
 	})
 	if _, err := os.Stat(join); !errors.Is(err, os.ErrNotExist) {

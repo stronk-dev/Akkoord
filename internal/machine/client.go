@@ -24,11 +24,13 @@ import (
 
 // Config is `akkoord machine`. The join code comes from JoinFile (written
 // by the installer; deleted after use) or, only while the machine has no
-// state yet, from Code (AKKOORD_MACHINE_CODE). The code is never logged.
+// state yet, from Code (AKKOORD_MACHINE_CODE). An AKP1 re-point code in
+// Code applies at every start, also to a linked machine. The code is never logged.
 type Config struct {
 	StateDir                           string
 	JoinFile                           string
 	Code                               string
+	envRepointed                       bool     // an AKP1 Code was applied in this run
 	Store                              string   // -store: a folder for recordings and media (offered only)
 	Catalogue                          string   // -catalogue: a folder for the catalogue index (offered only)
 	Spaces                             []string // host grants, never taken from the link
@@ -149,6 +151,8 @@ func Run(ctx context.Context, cfg Config) error {
 			}
 			if fromFile {
 				os.Remove(cfg.JoinFile)
+			} else {
+				cfg.envRepointed = true
 			}
 		}
 		if code != "" {
@@ -222,8 +226,18 @@ func (c *Config) joinCode(fresh bool) (string, bool) {
 			return strings.TrimSpace(string(b)), true
 		}
 	}
+	code := strings.TrimSpace(c.Code)
+	// A re-point code in AKKOORD_MACHINE_CODE also applies to a linked
+	// machine, once per start: a Docker machine follows a restored app
+	// with an environment change and a restart.
+	if IsRepoint(code) {
+		if c.envRepointed {
+			return "", false
+		}
+		return code, false
+	}
 	if fresh {
-		return strings.TrimSpace(c.Code), false
+		return code, false
 	}
 	return "", false
 }

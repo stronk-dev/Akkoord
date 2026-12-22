@@ -403,6 +403,31 @@ try {
   check(await q.ev(`return !!document.querySelector('#admMachines [data-machine="${kid}"] [data-duty="class:backups"]')?.checked`), 'kluis keeps its duty on the new host');
   check(await q.ev(`return document.querySelector('#admMachSummary')?.dataset.level`) === 'ok', 'the machines summary is back to ok');
 
+  // The old server (still running here) writes to the same folder: the
+  // restored one backs up nothing until an admin says it is now the server.
+  const folderSnaps = () => readdirSync(join(usb, 'db')).filter(f => f.endsWith('.akbak')).length;
+  const snapsPaused = folderSnaps();
+  await q.go('/beheer?tab=bewaken&focus=admBackup');
+  const pause = `${card} [data-restored-pause]`;
+  check(await q.until(`const p=document.querySelector('${pause}');return !!p&&!!p.querySelector('[data-restored-confirm]')&&document.querySelector('${card}').classList.contains('on')`, 15000),
+    'Back-up card on the restored server: backups paused after the restore, with Dit is nu de server', await q.ev(`return (document.querySelector('${card}')?.textContent||'').slice(0,500)`));
+  check(!/\d{4}-\d{2}-\d{2}/.test(await q.ev(`return document.querySelector('${pause}').textContent`)), 'the pause names the backup date without an ISO date');
+  const runPaused = await q.ev(`const r=await fetch('/api/admin/backups/folder/run',{method:'POST',headers:{'X-Akkoord':'1'}});return r.status+' '+(await r.json()).reason`);
+  check(runPaused === '409 restored', 'Nu back-up maken is refused while paused', runPaused);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await q.size(w, h);
+    await sleep(250);
+    check(await q.ev(`const s=document.querySelector('${pause}'),r=s.getBoundingClientRect(),b=s.querySelector('button').getBoundingClientRect();return r.right<=innerWidth+1&&b.right<=r.right+1&&b.height>=36`), `the pause fits at ${w}px`);
+    if (process.env.E2E_SHOTS) { await q.ev(`document.querySelector('${pause}').scrollIntoView({block:'center'})`); await sleep(150); await q.shot(`${process.env.E2E_SHOTS}/backups-restored-pause-${w}.png`) }
+  }
+  await q.size(1440, 900);
+  check(folderSnaps() === snapsPaused, 'no folder snapshot from the restored server while paused');
+  await q.click(`${pause} [data-restored-confirm]`);
+  check(await q.until(`return !document.querySelector('${pause}')`, 10000), 'Dit is nu de server: the pause is gone');
+  check(await wait(() => sql2(`SELECT count(*) FROM admin_log WHERE action='backups resumed after restore'`) === '1', 40), 'the confirmation is in the admin log');
+  const runAgain = await q.ev(`return (await fetch('/api/admin/backups/folder/run',{method:'POST',headers:{'X-Akkoord':'1'}})).status`);
+  check(await wait(() => folderSnaps() > snapsPaused, 360), 'the restored server backs up to the folder again', runAgain + ' ' + s2.log.slice(-600));
+
   // ---- E21: a fresh server's first start page restores only ----
   const host3 = temp(), db3 = join(host3, 'data', 'akkoord.db');
   mkdirSync(dirname(db3), { recursive: true });

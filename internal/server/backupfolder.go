@@ -270,6 +270,9 @@ func (s *server) folderClaimed(ctx context.Context) (string, error) {
 }
 
 func (s *server) folderOnce(ctx context.Context) (string, error) {
+	if s.st.RestoredPaused(ctx) != nil {
+		return "", errBackupRestored
+	}
 	set := s.st.BackupFolder(ctx)
 	if set.Path == "" {
 		return "", errFolderNone
@@ -824,6 +827,10 @@ func (s *server) adminBackupFolderRun(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if s.backups == nil || s.st.BackupFolder(ctx).Path == "" {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no backup folder", "reason": "no_folder"})
+		return
+	}
+	if s.st.RestoredPaused(ctx) != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "paused after a restore", "reason": errBackupRestored.Error(), "status": s.backupState(ctx)})
 		return
 	}
 	if !s.folderKick() {

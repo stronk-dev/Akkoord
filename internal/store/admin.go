@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -1039,4 +1040,50 @@ func (s *Store) RequestSecret(ctx context.Context) []byte {
 // LogRestored records a restore into place in the audit log (E21).
 func (s *Store) LogRestored(ctx context.Context, detail string) error {
 	return s.logTx(ctx, nil, CLI, "restored into place", "server", detail)
+}
+
+// RestoredPauseKey holds the restore that paused this server's backups:
+// after a restore into place the old host may still be running and write
+// to the same folder or machine, so nothing is written until an admin says
+// this is now the server (E21).
+const RestoredPauseKey = "backups_restored_pause"
+
+// RestoredPause is the restore the backups wait on.
+type RestoredPause struct {
+	At       int64  `json:"at"`
+	Snapshot string `json:"snapshot"`
+	Taken    int64  `json:"taken"`
+}
+
+// PauseAfterRestore stops backups until ConfirmRestored.
+func (s *Store) PauseAfterRestore(ctx context.Context, p RestoredPause) error {
+	b, _ := json.Marshal(p)
+	return s.setSetting(ctx, nil, RestoredPauseKey, string(b))
+}
+
+// RestoredPaused is the pending restore, or nil.
+func (s *Store) RestoredPaused(ctx context.Context) *RestoredPause {
+	raw := s.Setting(ctx, RestoredPauseKey)
+	if raw == "" {
+		return nil
+	}
+	var p RestoredPause
+	if json.Unmarshal([]byte(raw), &p) != nil {
+		p = RestoredPause{}
+	}
+	return &p
+}
+
+// ConfirmRestored resumes backups and logs who confirmed.
+func (s *Store) ConfirmRestored(ctx context.Context, a Actor) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM server_settings WHERE key = ?`, RestoredPauseKey)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return s.logTx(ctx, tx, a, "backups resumed after restore", "server", "this is now the server")
+	})
 }

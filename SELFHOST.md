@@ -225,12 +225,12 @@ akkoord admin backup restore -dir /mnt/backup -key ~/herstel.txt -in-place -data
   -recordings /srv/opnames -media /srv/media                                                                # the recovery file; the folders as the server uses them
 ```
 
-Both put the database at `-data`, `backup.key`, `provider.key` and `storage/` next to it, and the recordings and media (with the media link key, so links handed out before still work) in their folders, each file checked against its SHA-256 first. They refuse a place that already holds a band, an account, a machine or files; what a first start made is moved into `replaced-<time>/` next to the database, never deleted. Sessions come back too: whoever was signed in stays signed in. The restored server keeps backing up to the same folder.
+Both put the database at `-data`, `backup.key`, `provider.key` and `storage/` next to it, and the recordings and media (with the media link key, so links handed out before still work) in their folders, each file checked against its SHA-256 first. They refuse a place that already holds a band, an account, a machine or files; what a first start made is moved into `replaced-<time>/` next to the database, never deleted. Sessions come back too: whoever was signed in stays signed in. The restored server then backs up nothing until you confirm on its Back-up card (`/beheer?tab=bewaken&focus=admBackup`) that the old server is off: **Dit is nu de server**. Until then, an old host that still runs would write to the same folder or machine.
 
 **Linked machines** keep their identity (it is in the database) but still dial the old address. Start the new server with its own `-machines-listen`; Beheer → Machines (`/beheer?tab=machines`) then lists the machines that did not reach it yet with one command for each of them (also `akkoord admin machine repoint-code -data …`):
 
 ```sh
-akkoord machine repoint -state /var/lib/akkoord-machine -code AKP1-…      # in Docker: docker exec <container> akkoord machine repoint -state <state folder> -code AKP1-…
+akkoord machine repoint -state /var/lib/akkoord-machine -code AKP1-…      # in Docker: set AKKOORD_MACHINE_CODE=AKP1-… and restart the container
 ```
 
 The code holds only the new address and the server's fingerprint; a machine takes it only from the server it was linked with, keeps its duties and reconnects within seconds. Putting the code in the machine's join file works too. A machine linked after the backup was made is unknown to the restored server: give it a new join code.

@@ -12957,9 +12957,15 @@
   "repoint.title": "Rediriger les machines vers la nouvelle adresse",
   "repoint.lead": "Ce serveur écoute maintenant sur {to} ; avant, c’était {from}. Pas encore joint à la nouvelle adresse : {names}.",
   "repoint.how": "Lance cette commande sur chaque machine. La machine garde son nom, sa clé et ses tâches, et se connecte en quelques secondes.",
-  "repoint.docker": "Machine sous Docker : place docker exec et le nom du conteneur devant la commande, avec -state vers son dossier d’état dans le conteneur.",
+  "repoint.docker": "Une machine dans Docker : mets le code (à partir de AKP1-) dans AKKOORD_MACHINE_CODE de son environnement et redémarre le conteneur.",
   "repoint.safe": "Le code ne contient que l’adresse et l’empreinte de ce serveur. Une machine ne l’accepte que du serveur auquel elle est liée.",
   "repoint.gone": "Une machine que tu n’utilises plus quitte cette liste avec Révoquer l’accès sur sa carte.",
   "repoint.copy": "Copier la commande",
-  "repoint.copied": "Commande copiée"
+  "repoint.copied": "Commande copiée",
+  "brestored.title": "Sauvegardes en pause après la restauration",
+  "brestored.lead": "Ce serveur a été restauré depuis la sauvegarde du {when}. Si l’ancien serveur tourne encore, les deux écrivent dans le même dossier ou sur la même machine ; ce serveur ne fait donc pas encore de sauvegardes.",
+  "brestored.how": "Éteins l’ancien serveur pour qu’il ne revienne pas, puis touche ici.",
+  "brestored.confirm": "C’est maintenant le serveur",
+  "brestored.done": "Les sauvegardes reprennent",
+  "brestored.why": "En pause après la restauration : confirme d’abord que c’est maintenant le serveur."
 }

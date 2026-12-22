@@ -251,10 +251,18 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	} else {
 		close(closed)
 	}
+	listenAddr := addr
+	if listenAddr == "" {
+		listenAddr = ":http"
+	}
+	ln, err := listen(listenAddr)
+	if err != nil {
+		return err
+	}
 	errc := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", addr, "data", dataPath)
-		errc <- srv.ListenAndServe()
+		errc <- srv.Serve(ln)
 	}()
 
 	var apply func() error
@@ -269,6 +277,12 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		slog.Info("restoring into place: stopping the server")
 	}
 
+	// Restoring: keep the socket open through the restart, so a browser
+	// that reloads waits for the new run instead of seeing an error.
+	keep := -1
+	if apply != nil {
+		keep = keepListener(ln)
+	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -297,7 +311,7 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	} else {
 		slog.Info("restored into place; starting again")
 	}
-	return reexec()
+	return reexec(keep)
 }
 
 // invite prints an invite link, creating the workspace if asked. This is how

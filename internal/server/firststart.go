@@ -40,6 +40,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/invite"
 	"github.com/stronk-dev/akkoord/internal/recovery"
 	"github.com/stronk-dev/akkoord/internal/restore"
+	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/web"
 )
 
@@ -145,6 +146,13 @@ func (s *server) initFirstStart() {
 		f.restored = &m
 		slog.Info("restored from a backup into place", "snapshot", m.Snapshot, "taken", time.Unix(m.Taken, 0).Format(time.DateTime), "moved_aside", m.Aside)
 		s.st.LogRestored(context.Background(), fmt.Sprintf("snapshot %s, taken %s", m.Snapshot, time.Unix(m.Taken, 0).UTC().Format(time.DateTime)))
+		// The old host may still run against the same folder or machine:
+		// back up nothing until an admin says this is now the server.
+		if err := s.st.PauseAfterRestore(context.Background(), store.RestoredPause{At: m.At, Snapshot: m.Snapshot, Taken: m.Taken}); err != nil {
+			slog.Error("could not pause backups after the restore", "err", err)
+		} else {
+			slog.Warn("backups paused after the restore: once the old server is off, confirm in Beheer → Bewaken → Back-up (Dit is nu de server)")
+		}
 	}
 	if !s.pristine(context.Background()) {
 		return

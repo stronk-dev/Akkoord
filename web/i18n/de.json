@@ -12883,9 +12883,15 @@
   "repoint.title": "Maschinen auf die neue Adresse umleiten",
   "repoint.lead": "Dieser Server lauscht jetzt auf {to}; vorher war es {from}. Noch nicht über die neue Adresse erreicht: {names}.",
   "repoint.how": "Führe diesen Befehl auf jeder Maschine aus. Die Maschine behält Namen, Schlüssel und Aufgaben und verbindet sich innerhalb weniger Sekunden.",
-  "repoint.docker": "Maschine in Docker: Setze docker exec und den Containernamen vor den Befehl, mit -state auf ihren Statusordner im Container.",
+  "repoint.docker": "Eine Maschine in Docker: setze den Code (ab AKP1-) in AKKOORD_MACHINE_CODE in ihrer Umgebung und starte den Container neu.",
   "repoint.safe": "Der Code enthält nur die Adresse und den Fingerabdruck dieses Servers. Eine Maschine nimmt ihn nur vom Server an, mit dem sie verbunden ist.",
   "repoint.gone": "Eine Maschine, die du nicht mehr nutzt, verschwindet hier mit Zugriff widerrufen auf ihrer Karte.",
   "repoint.copy": "Befehl kopieren",
-  "repoint.copied": "Befehl kopiert"
+  "repoint.copied": "Befehl kopiert",
+  "brestored.title": "Backups nach dem Wiederherstellen pausiert",
+  "brestored.lead": "Dieser Server wurde aus dem Backup vom {when} wiederhergestellt. Läuft der alte Server noch, schreiben beide in denselben Ordner oder auf dieselbe Maschine; deshalb macht dieser Server noch keine Backups.",
+  "brestored.how": "Schalte den alten Server aus, damit er nicht zurückkommt, und tippe dann hier.",
+  "brestored.confirm": "Das ist jetzt der Server",
+  "brestored.done": "Backups laufen wieder",
+  "brestored.why": "Nach dem Wiederherstellen pausiert: bestätige zuerst, dass dies jetzt der Server ist."
 }
