@@ -52,6 +52,7 @@ web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
 test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
+test/goshard.sh                 NONE
 test/e2e/sectiontabs.mjs        SELF
 web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
 web/src/app/sectionlinks.ts     sectiontabs phonebar recfind
