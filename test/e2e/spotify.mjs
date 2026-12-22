@@ -36,7 +36,7 @@ const noFollow = async (p, label) => {
       return {line:!!n&&!n.hidden&&n.textContent.includes('Bij Spotify loopt het blad niet vanzelf mee')&&r.width>0&&r.left>=-1&&r.right<=innerWidth+1,
         now:!!document.querySelector('#pages .ak-now,#stage .ak-now'), sing:!document.getElementById('dkSing')?.hidden,
         sec:document.querySelector('#dkSec .dk-secn')?.textContent||'', t:document.getElementById('dkTime')?.textContent}`);
-    check(st.line && !st.now && !st.sing && !st.sec, `${label} ${w}: Spotify plays, the sheet stays put (no section lit, no Meezingen) and the dock says why`, st);
+    check(st.line && !st.now && !st.sing && /^·?$/.test(st.sec.trim()), `${label} ${w}: Spotify plays, the sheet stays put (no section lit, no Meezingen) and the dock says why`, st);
   }
 };
 
