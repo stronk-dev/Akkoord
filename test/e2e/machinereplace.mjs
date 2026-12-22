@@ -24,7 +24,6 @@ import { uploadClip } from './video-zuinig.mjs';
 const [base, invite, bin, db] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
 const cli = (...args) => execFileSync(bin, ['admin', 'machine', ...args, '-data', db], { encoding: 'utf8' });
-const backup = (...args) => execFileSync(bin, ['admin', 'backup', ...args, '-data', db], { encoding: 'utf8' });
 const shots = process.env.E2E_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -43,7 +42,7 @@ function machine(name) {
 // Committed objects in a machine's store (any depth: the store keeps them in a folder of its own).
 const objects = dir => {
   const out = [];
-  const walk = d => { if (!existsSync(d)) return; for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.object')) out.push(p) } };
+  const walk = d => { if (!existsSync(d)) return; for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { if (!(d === dir && e.name === 'backups')) walk(p) } else if (e.name.endsWith('.object')) out.push(p) } };
   walk(dir);
   return out;
 };
@@ -121,9 +120,8 @@ try {
   // kelder also keeps the database backups.
   check(await wait(() => JSON.parse(cli('list', '-json')).some(m => m.name === 'kelder' && m.offers?.pools?.some(p => p.ok && p.classes.includes('backups')))), 'kelder offers a backups folder');
   cli('duty', '-name', 'kelder', '-add', 'class:backups');
-  check(/backup shipped/.test(backup('run', '-wait', '2m')), 'a backup is on kelder');
   const snaps = () => +sql(`SELECT count(*) FROM db_backups WHERE machine_id='${kid}'`);
-  check(snaps() >= 1, 'kelder lists the backup', snaps());
+  check(await wait(() => snaps() >= 1, 240), 'the app shipped a backup to kelder by itself', kelder.log.slice(-400));
 
   // ---- no other machine yet: the dialog says who could take over ----
   await p.go('/beheer?tab=machines');
@@ -211,7 +209,7 @@ try {
   const drillDir = mkdtempSync(join(tmpdir(), 'replace-drill-'));
   rmSync(drillDir, { recursive: true, force: true });
   let drill = '';
-  try { drill = execFileSync(bin, ['admin', 'backup', 'restore', '-data', db, '-to', drillDir, '-wait', '2m'], { encoding: 'utf8' }) } catch (e) { drill = String(e.stdout || e.message) }
+  try { drill = execFileSync(bin, ['admin', 'backup', 'restore', '-data', db, '-to', drillDir, '-wait', '2m'], { encoding: 'utf8' }) } catch (e) { drill = String(e.stdout || '') + String(e.stderr || e.message) }
   rmSync(drillDir, { recursive: true, force: true });
   check(/integrity_check ok/.test(drill), 'a restore drill opens a moved snapshot from nas', drill);
   check(/kelder → nas: done/.test(cli('replace', 'status')), 'the CLI says the replacement is done', cli('replace', 'status'));
