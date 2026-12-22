@@ -427,7 +427,10 @@ async function after(r: Run) {
     return;
   }
   await frame();
-  if (r.opener?.isConnected) r.opener.focus({ preventScroll: true });
+  // The page may have been drawn anew: the same control, by id or as Begin hier.
+  const o = r.opener;
+  const back = o?.isConnected ? o : o?.id ? document.getElementById(o.id) : o?.hasAttribute('data-tour-start') ? document.querySelector<HTMLElement>('[data-tour-start]') : null;
+  back?.focus({ preventScroll: true });
 }
 
 /** An old device finished the six-step tour (akkoord.tour.<owner>): that is chapter 1 done, once. */
