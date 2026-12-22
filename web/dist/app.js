@@ -10988,7 +10988,7 @@ Repeteren
         ${e.allow_from&&e.state!=="revoked"?Jc(n("journeyAdmin.workerAllowed"),m(e.allow_from)):""}
         ${e.builtin?"":Jc(n("journeyAdmin.workerLinked"),m($ge(e.created)+(e.created_by?` ${n("uiBeheer.codeVan")} `+e.created_by:"")))}
         ${k}</dl>
-      ${e.builtin||e.state==="revoked"?"":TFe(o.ready,{stale:e.status==="unreachable",image:t.image_parts||"ghcr.io/stronk-dev/akkoord-machine:parts",when:yge,copyIcon:v("copy")})}
+      ${e.builtin||e.state==="revoked"?"":TFe(o.ready,{stale:e.status==="unreachable"||e.status==="expired",image:t.image_parts||"ghcr.io/stronk-dev/akkoord-machine:parts",when:yge,copyIcon:v("copy")})}
       ${!e.builtin&&e.state==="active"?`<p class="small">${n("uiBeheer.mijnMachineInIk")} ${e.status_account?n("uiBeheer.account")+e.status_account:n("uiBeheer.nogNietGekoppeld")}</p>
         <button type="button" class="sm" data-machine-reader="${m(e.id)}">${e.status_account?n("uiBeheer.eigenaarWijzigen"):n("uiBeheer.eigenaarKoppelen")}</button>`:""}
       ${a(e,t)}</details>

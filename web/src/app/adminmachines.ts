@@ -455,7 +455,7 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
         ${m.allow_from&&m.state!=='revoked'?fact(uiText('journeyAdmin.workerAllowed'),esc(m.allow_from)):''}
         ${m.builtin?'':fact(uiText('journeyAdmin.workerLinked'),esc(date(m.created)+(m.created_by?` ${uiText('uiBeheer.codeVan')} `+m.created_by:'')))}
         ${typicals}</dl>
-      ${m.builtin||m.state==='revoked'?'':readyHTML(offers.ready,{stale:m.status==='unreachable',image:o.image_parts||'ghcr.io/stronk-dev/akkoord-machine:parts',when,copyIcon:icon('copy')})}
+      ${m.builtin||m.state==='revoked'?'':readyHTML(offers.ready,{stale:m.status==='unreachable'||m.status==='expired',image:o.image_parts||'ghcr.io/stronk-dev/akkoord-machine:parts',when,copyIcon:icon('copy')})}
       ${!m.builtin&&m.state==='active'?`<p class="small">${uiText('uiBeheer.mijnMachineInIk')} ${m.status_account?uiText('uiBeheer.account')+m.status_account:uiText('uiBeheer.nogNietGekoppeld')}</p>
         <button type="button" class="sm" data-machine-reader="${esc(m.id)}">${m.status_account?uiText('uiBeheer.eigenaarWijzigen'):uiText('uiBeheer.eigenaarKoppelen')}</button>`:''}
       ${extra(m,o)}</details>
