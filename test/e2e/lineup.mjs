@@ -116,6 +116,14 @@ try {
   check(await S.until(`return !!document.querySelector('#ikOverview [data-farewell][href$="/afscheid"]')`), 'Ik shows the open farewell folder');
   await S.click('#ikOverview [data-farewell]');
   check(await S.until(`${path}==='/afscheid'&&!!document.querySelector('#byeMap [data-rec="${source.id}"]')`), 'the folder opens with my recording');
+  // The folder is the former member's page only: a lid opening an old /afscheid link lands on Vandaag.
+  await A.go('/afscheid');
+  check(await A.until(`${path}==='/vandaag'&&document.getElementById('vToday').classList.contains('active')&&!document.getElementById('vBye').classList.contains('active')`), 'lid: /afscheid lands on Vandaag', await A.ev(path));
+  // Overleg's composers and topic page are a band's: the oud-lid lands on their Inbox.
+  for (const to of ['/overleg/nieuw', '/overleg/ruimte/nieuw', '/overleg/onderwerpen']) {
+    await S.go(to);
+    check(await S.until(`${path}==='/overleg/inbox'&&!!document.querySelector('#vTalk.active #talkIndex')&&!document.querySelector('#vTalk #tNew,#vTalk #tNewSp,#vTalk #bTalk')`), `oud-lid: ${to} lands on the Inbox`, await S.ev(path));
+  }
   // The kept part is a labelled band layer; the taken one left.
   const ink0 = (await call(A, 'GET', `/api/ink/${songs[0]}`)).j, ink1 = (await call(A, 'GET', `/api/ink/${songs[1]}`)).j;
   check(ink0.length === 1 && ink0[0].layer === sid && ink0[0].part === 'Partij van Sanne (drums)', 'leave: the kept part is a band layer', ink0);

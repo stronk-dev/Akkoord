@@ -74,6 +74,26 @@ async function welcome(p, tier, width) {
     tier+': the next visit has no repeated welcome');
 }
 
+// Overleg's composers and topic page (Nieuw kanaal, Nieuwe ruimte, Onderwerpen)
+// open only for whoever can use them; anyone else lands on the Inbox with the
+// address replaced. /afscheid is a former member's page only: anyone else lands
+// on Vandaag.
+const OVERLEG_SEL = { '/overleg/nieuw': '#tNew', '/overleg/ruimte/nieuw': '#tNewSp', '/overleg/onderwerpen': '#bTalk' };
+async function overlegPaths(P, who, open) {
+  for (const [to, sel] of Object.entries(OVERLEG_SEL)) {
+    await P.go(to);
+    const ok = open.includes(to)
+      ? await P.until(`return ${JSON.stringify(to)}===location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')&&!!document.querySelector('#vTalk.active ${sel}')`)
+      : await P.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&!!document.querySelector('#vTalk.active #talkIndex')&&!document.querySelector('#vTalk ${sel}')`);
+    check(ok, `${who}: ${to} ${open.includes(to) ? 'opens' : 'lands on the Inbox'}`, await P.ev(`return location.pathname+' '+(document.querySelector('#vTalk .tkmain')?.innerText||'').slice(0,120)`));
+  }
+}
+async function afscheidPath(P, who) {
+  await P.go('/afscheid');
+  check(await P.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/vandaag'&&document.getElementById('vToday').classList.contains('active')&&!document.getElementById('vBye')?.classList.contains('active')`),
+    `${who}: /afscheid lands on Vandaag`, await P.ev(`return location.pathname+' '+(document.querySelector('main .active,section.active')?.innerText||'').slice(0,120)`));
+}
+
 try {
   const A = await page(), B = await page(), G = await page(), V = await page(), W = await page();
   await G.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
@@ -137,6 +157,8 @@ try {
   check(await G.until(`${path}==='/agenda'`), 'aanhang: the planner is Agenda');
   await G.go('/setlijsten/' + sl.id);
   check(await G.until(`${path}.startsWith('/overleg')`), 'aanhang: a setlist link leads to Overleg');
+  await overlegPaths(G, 'aanhang', []);
+  await afscheidPath(G, 'aanhang');
   await G.go('/opnames');
   check(await G.until(`return document.getElementById('vRec').classList.contains('active')&&!!document.querySelector('#vRec .rl-top')`), 'aanhang: Opnames opens');
   check(await G.ev(`const b=document.getElementById('rNew');return !b||getComputedStyle(b).display==='none'`), 'aanhang: no "Opname toevoegen"');
@@ -292,6 +314,10 @@ try {
   check(await V.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return t.some(x=>x.includes('Algemeen'))&&!t.some(x=>x.includes('Bestuur'))`), 'invaller: Algemeen, not the internal channel',
     await V.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await A.ev(`return (await (await fetch('/api/convs?kind=channel')).json()).some(c=>c.title==='Bestuur')`), 'lid: sees the internal channel');
+  // An invaller keeps Nieuw kanaal and Onderwerpen; Nieuwe ruimte is the band's business (may beheer).
+  await overlegPaths(V, 'invaller', ['/overleg/nieuw', '/overleg/onderwerpen']);
+  await afscheidPath(V, 'invaller');
+  await overlegPaths(A, 'lid', Object.keys(OVERLEG_SEL));
   await V.go('/liedjes/' + song.id);
   check(await V.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`), 'invaller: reads the lyrics');
   // E85 (P61): Anna's own margin note and private pen stroke stay hers. The invaller and the
@@ -525,6 +551,10 @@ try {
   check((await call(V, 'GET', `/api/songs/${song.id}`)).status===403, 'phone: demotion revokes API access to the previously opened song');
   lk = await leak(V);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
+  // Someone in no band any more (or only on a crew seat) has their own Gesprekken only.
+  check((await call(V, 'POST', '/api/band/leave')).status < 300 && await tierOf(V) === 'geen', 'geen: Vera leaves her only band');
+  await V.size(1280, 860);
+  await overlegPaths(V, 'geen', []);
   finish();
   const mainPlayer=(await call(A,'GET','/api/me')).j.id;
   const slots=[{member:mainPlayer,role:'gitaar'},{member:mainPlayer,role:'zang',own_part:true},{member:gid,role:'drums'}];

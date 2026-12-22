@@ -18,7 +18,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, TIER_NAME, type Tier, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, TIER_NAME, type Tier, type CtxItem } from './core.ts';
 import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
@@ -95,6 +95,12 @@ function parse(p: string): Route {
   return { kind: 'home' };
 }
 
+/** Nieuw kanaal and Onderwerpen need a lid or invaller (POST /api/convs, GET
+ *  /api/threads); Nieuwe ruimte needs the band's beheer (POST /api/spaces,
+ *  /api/connections). Anyone else following an old or shared link lands on
+ *  their Inbox, where the side list leads (aanhang, oud-lid, geen and crew). */
+const mayOpen = (k: Route['kind']) => k === 'new' || k === 'topics' ? full() : k === 'newspace' ? full() && may('beheer') : true;
+
 let sideVersion = 0;
 async function loadSide() {
   const ticket = ++sideVersion, who = app.me;
@@ -158,7 +164,7 @@ function sideHtml() {
     <h4>${tr('talk.otherBands')}</h4>
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
       ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
-    <a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>`;
+    ${may('beheer') ? `<a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>` : ''}`;
 }
 
 function drawSide() {
@@ -202,6 +208,7 @@ export async function showTalk() {
     v.onclick = click;
     v.onsubmit = submit;
   }
+  if (!mayOpen(route.kind)) { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
   if (!await loadSide()) return;
   if (route.kind === 'home') {
     // Overleg always lands on the Inbox (U99c), at every width and for any
@@ -252,10 +259,10 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}, ${tr('talk.newSpace')}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
-      ${full() ? `<div class="jlinks tkinlinks"><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a><a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a></div>` : ''}
+      ${full() ? `<div class="jlinks tkinlinks"><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>

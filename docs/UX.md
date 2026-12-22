@@ -1941,7 +1941,8 @@ Rules in DESIGN §10.2b. In the app:
   the same list read-only, plus *Afscheidsmap openlaten*. *Afscheid nemen* /
   *Vertrek voltooien* (armed) finishes it, and *Toch niet* / *Annuleren* drops it. An
   open departure shows at the top of Leden.
-- **Oud-lid.** *Afscheid* (`/afscheid`) shows the date, a link to *Opnames
+- **Oud-lid.** *Afscheid* (`/afscheid`, a former member's page only: a lid,
+  invaller or aanhang opening the link lands on Vandaag) shows the date, a link to *Opnames
   zonder band*, the takeaway download, the optional afscheidsmap (their uploads
   that stayed with the band), the Bandregels and, of
   a resting band, *Band wekken voor een reünie* and the Kroniek. The member
@@ -3482,7 +3483,10 @@ to the conversation. They do not notify people who have yet to vote.
   inspector), *Hernoemen*, *Archiveren* / *Terughalen* (icons only on a
   phone). *Nieuw kanaal* (`/overleg/nieuw`): name and who reads (the band,
   only members, band and aanhang, or people you pick). In a space it is for
-  both bands. Every Overleg form (new channel, rename, new space, invite
+  both bands. *Nieuw kanaal* and *Onderwerpen* (`/overleg/onderwerpen`) are for lids
+  and invallers, *Nieuwe ruimte* (`/overleg/ruimte/nieuw`) for whoever has the
+  band's beheer; anyone else following an old or shared link to one of them
+  lands on their Inbox with the address replaced. Every Overleg form (new channel, rename, new space, invite
   link, directory listing, also in Bandinstellingen) uses the shared form
   primitives: `.form` with `.field` (label above the control, one left edge,
   full width up to 560 px), `.check` rows for checkboxes and radios with a
