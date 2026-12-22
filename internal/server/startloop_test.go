@@ -401,9 +401,8 @@ func TestStartYoursFirst(t *testing.T) {
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: &withWay, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
 		t.Fatalf("newcomer with the recovery phrase: %s", got)
 	}
-	// Invited with songs to learn: the leerlijst is part of that week too, before the line;
-	// Begin hier asks for an answer sooner (in two days, the gig is in six), so it leads (F16, §8.1).
-	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,learn,loop,decide,straks" {
+	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {
 		t.Fatalf("newcomer with a leerlijst: %s", got)
 	}
 

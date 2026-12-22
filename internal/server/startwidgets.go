@@ -278,18 +278,22 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	}
 
 	// Begin hier (startbegin.go): the tab band's list for this membership's
-	// role, above Te doen and Voor jou. Binnenkort while it asks for an
-	// answer on a date, else Wacht op je while a row is open; Klaar is Rustig.
+	// role, above Te doen and Voor jou. Binnenkort in someone's first weeks
+	// or while it asks for an answer on a date (undated, so a dated leerlijst
+	// stays first), else Wacht op je while a row is open; Klaar is Rustig.
 	rest := composeBegin(out, out.Todo)
 	beginAsks := false
 	if bg := out.Begin; bg != nil {
 		u, d := uCalm, 99
 		if bg.Open > 0 {
 			u = uWaits
+			if bg.New {
+				u = uSoon
+			}
 		}
 		for _, t := range bg.Rows {
 			if !t.Done && t.Kind == "begin_planner" && t.Details != nil && t.Details.Day != "" {
-				beginAsks, u, d = true, uSoon, startDays(t.Details.Day, f.now)
+				beginAsks, u = true, uSoon
 			}
 		}
 		i := add("begin", u, d, beginData(bg))
