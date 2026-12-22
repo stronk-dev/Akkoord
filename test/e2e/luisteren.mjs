@@ -154,7 +154,8 @@ try {
   check(await find(X,'#recNow [data-volg=band][aria-pressed=true]'),'follow without leaving playback');
   // E83: the outsider hears the whole (short) track from Luisteren: one person.
   check(await X.until(`const a=document.getElementById('recAudio');return a.src.includes('/releases/${open.id}/audio')&&a.currentTime>0`, 8000), 'the outsider plays the track from Luisteren');
-  check(await X.until(`const a=document.getElementById('recAudio');return a.ended||a.paused&&a.currentTime>2`, 15000) && await (async () => { for (let i = 0; i < 20 && people(open.id) !== 1; i++) await sleep(250); return people(open.id) === 1 })(),
+  // (the queue may move on to the next track once it ends: wait for the count)
+  check(await (async () => { for (let i = 0; i < 80 && people(open.id) !== 1; i++) await sleep(250); return people(open.id) === 1 })(),
     'played through in Luisteren, the band counts one person', people(open.id));
   await X.go('/scene');
   check(await find(X,'#scMusic [data-play-release]')&&await X.ev(`return document.querySelectorAll('#scMusic li').length===1`),'Voor jou highlights only the accessible release');
