@@ -234,8 +234,11 @@ try {
         // Deel met de band (E42): right after saving, on the set for every
         // member, and Delen for the group app with the playlist's own link.
         check(await A.until(`return document.querySelector('dialog.spdlg [data-sp-band]')?.offsetWidth>0&&!!document.querySelector('dialog.spdlg [data-sp-delen]')`), `${w} made: the saved playlist offers Deel met de band and Delen`, await text(A, 'dialog.spdlg'));
+        check(await A.ev(`const t=document.querySelector('dialog.spdlg [data-sp-sharebox]')?.textContent||'';return t.includes('Ontkoppel je Spotify')&&t.includes('verdwijnt')`), `${w} made: before sharing, the sheet says the playlist leaves the set when you unlink Spotify`, await text(A, 'dialog.spdlg [data-sp-sharebox]'));
         await A.click('dialog.spdlg [data-sp-band]');
         check(await A.until(`const t=document.querySelector('dialog.spdlg [data-sp-shared]')?.textContent||'';return t.includes('Op de setlijst voor de band')&&!!document.querySelector('dialog.spdlg [data-sp-unshare]')`, 8000), `${w} made: shared on the set, with Niet meer delen`, await text(A, 'dialog.spdlg'));
+        // The share lives on the sharer's own playlist record (rule 5): say so.
+        check(await A.ev(`const t=document.querySelector('dialog.spdlg [data-sp-sharebox]')?.textContent||'';return t.includes('Ontkoppel je Spotify')&&t.includes('verdwijnt')`), `${w} made: the shared sheet says the playlist leaves the set when you unlink Spotify`, await text(A, 'dialog.spdlg [data-sp-sharebox]'));
         check(await fits(A, 'dialog.spdlg'), `${w} made: the shared sheet fits`);
         // Delen: the OS share sheet gets the playlist's name and its own link.
         await A.ev(`window.__shared=[];Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared.push(d)}})`);
@@ -456,6 +459,26 @@ try {
 
   // ---- Toon en mix (E42): Spotify cannot slow down or transpose; one tap
   // to the band's own recording of this song when there is one ----
+  // A real pointer tap at the control's centre, as a musician taps it: the
+  // control must be the topmost element there (no overlay, toast or panel).
+  const tap = async (sel, what) => {
+    const at = await A.until(`const b=document.querySelector(${JSON.stringify(sel)});if(!b?.offsetWidth)return false;
+      b.scrollIntoView({block:'nearest',behavior:'instant'});
+      const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y);
+      return {x,y,hit:b.contains(top),top:top?(top.id?'#'+top.id:'')+' '+top.tagName+'.'+top.className+' '+(top.textContent||'').trim().slice(0,60):'none'}`, 6000);
+    check(at?.hit, `${what}: nothing covers it at its centre`, at);
+    if (!at) return;
+    for (const type of ['mousePressed','mouseReleased']) await A.send('Input.dispatchMouseEvent',{ type, x:at.x, y:at.y, button:'left', clickCount:1 });
+  };
+  // The hint and its button read as one line of text: no stretched gap above
+  // the line that holds the button (the button sits on the text's centre line).
+  const tidy = sel => A.ev(`const p=document.querySelector(${JSON.stringify(sel)}),b=p?.querySelector('button');if(!p||!b)return 'missing';
+    const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),rects=[];let n;
+    while((n=w.nextNode())){if(b.contains(n)||!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);rects.push(...[...r.getClientRects()].filter(x=>x.width>1))}
+    const tops=[...new Set(rects.map(r=>Math.round(r.top)))].sort((a,c)=>a-c),lh=parseFloat(getComputedStyle(p).fontSize)*1.7;
+    const gaps=tops.slice(1).map((t,i)=>t-tops[i]),br=b.getBoundingClientRect(),last=rects.filter(r=>Math.round(r.top)===tops.at(-1));
+    const lastMid=last.length?(last[0].top+last[0].bottom)/2:0,beside=last.some(r=>Math.abs(r.top-br.top)<br.height&&r.right<=br.left+1);
+    return gaps.every(g=>g<=lh)&&(!beside||Math.abs(lastMid-(br.top+br.bottom)/2)<=3)?true:JSON.stringify({tops,gaps,lh,lastMid,btn:[br.top,br.bottom]})`);
   const mixSheet = async () => {
     await A.go('/liedjes/' + zon);
     await sources(A);
@@ -464,7 +487,7 @@ try {
     const dock = `return JSON.stringify({src:document.getElementById('dkSrc')?.innerHTML.slice(0,300),prac:document.getElementById('dkPrac')?.outerHTML.slice(0,400),media:document.getElementById('dkMedia')?.innerHTML.slice(0,200),now:document.getElementById('recNow')?.className})`;
     check(await A.until(`return document.querySelector('#recNow.np-along [data-src=m0]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#dkPrac:not([hidden]) [data-pitch]:not([hidden])')`, 8000),
       'Meespelen plays Zonnebloem from Spotify, with Toon en mix', await A.ev(dock));
-    await A.ev(`document.querySelector('#dkPrac [data-pitch]').click()`);
+    await tap('#dkPrac [data-pitch]', 'Toon en mix in the dock');
     if (!await A.until(`return !!document.querySelector('#pitchDialog[open]')`, 6000)) {
       check(false, 'Toon en mix opens', await A.ev(dock));
       if (shots) await A.shot(`${shots}/spotify-mix-fail.png`);
@@ -492,11 +515,13 @@ try {
       `${w}: the Spotify note offers the band's Origineel of this song`, await text(A, '#pitchDialog'));
     check(await A.ev(`const b=document.querySelector('#dkRateNote [data-rate-alt]');return !!b&&b.dataset.rateAlt==='t${orig}'`), `${w}: the dock's speed note offers the same Origineel`, await text(A, '#dkRateNote'));
     check(await fits(A, '#pitchDialog'), `${w}: Toon en mix fits`);
+    const even = await tidy('#pitchDialog .tmAlt');
+    check(even === true, `${w}: the Origineel hint and its Speel button sit on even lines`, even);
     if (shots) await A.shot(`${shots}/spotify-mix-alt-${w}.png`);
     await A.click('#pitchDialog [data-tm-alt]');
     check(await A.until(`return !document.querySelector('#pitchDialog[open]')&&document.querySelector('#recNow.np-along [data-src=t${orig}]')?.getAttribute('aria-pressed')==='true'&&!!document.getElementById('plAudio')`, 8000),
       `${w}: one tap plays the Origineel in the dock`, await A.ev(`return document.getElementById('dkSrc')?.innerHTML.slice(0,400)`));
-    await A.ev(`document.querySelector('#dkPrac [data-pitch]').click()`);
+    await tap('#dkPrac [data-pitch]', `${w}: Toon en mix after the Origineel`);
     check(await A.until(`return !!document.querySelector('#pitchDialog[open]')&&!!pitchDialog.querySelector('[data-tm-rate="0.75"]')&&!!pitchDialog.querySelector('[data-key-step="1"]')&&!pitchDialog.querySelector('[data-tm-alt]')`, 6000),
       `${w}: the Origineel can go slower and change key`, await text(A, '#pitchDialog'));
     await A.click('#pitchDialog [data-close-pitch]');
