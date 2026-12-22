@@ -239,7 +239,8 @@ const JOBS = {
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
   screenshots:    { est: 45, server: ['-ffmpeg', 'none', '-ffprobe', 'none', '-presence-grace', '2h'], env: () => ({ TZ: 'Europe/Amsterdam' }), setup: c => [c.newBand('De Demoband'), '--check', c.bin, c.db] },
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
-  reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
+  // The machine link on, as an operator with machines runs it: adding a GPU host walks to the install lines.
+  reach:          { est: 240, timeout: 1500, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -391,7 +392,7 @@ async function main() {
       const name = 'reach-' + (i + 1);
       shards.push(name);
       JOBS[name] = { ...JOBS.reach, script: 'reach',
-        server: batch.some(j => j.liveNow) ? [...JOBS.reach.server, '-fake-frameworks'] : JOBS.reach.server,
+        server: c => [...JOBS.reach.server(c), ...(batch.some(j => j.liveNow) ? ['-fake-frameworks'] : [])],
         env: c => ({
         REACH_SHARD: name, REACH_ONLY: batch.map(j => j.id).join(','), REACH_SERVER: String(c.serverPid),
         REACH_OUT: process.env.REACH_OUT || process.env.E2E_SHOTS || join(LOGS, 'reach'),
