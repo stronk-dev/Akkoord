@@ -11,11 +11,13 @@
 // person gets their part, the set as scat, the fee and an agenda entry
 // (briefbuiten.mjs, O08's family); their own row then says so; a member's
 // row gets their own link; Intrekken in the same sheet stops it.
-// usage: node test/e2e/brief.mjs <baseURL> <invite> [screenshot dir]
+// usage: node test/e2e/brief.mjs <baseURL> <invite> <db> (screenshots: E2E_SHOTS)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 import { checkOrganiserSet } from './organiser-set.mjs';
 import { checkBriefOutside } from './briefbuiten.mjs';
-const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
+import { execFileSync } from 'node:child_process';
+const [BASE, INV, DB] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
+const sql = q => execFileSync('sqlite3', [DB, '.timeout 3000', q], { encoding: 'utf8' }).trim();
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAY = ymd(new Date(Date.now() + 20 * 864e5)), OPT = ymd(new Date(Date.now() + 21 * 864e5));
@@ -163,6 +165,19 @@ try {
   check(await A.until(`return /Ruben/.test(document.querySelector('${open}')?.textContent||'')`), 'the row now says the part has a briefing for Ruben', await A.ev(`return document.querySelector('${open}')?.textContent`));
   const never = ['vlinderkoorts', 'stille straat', 'maanlicht', 'geheimpje', 'Gage contant', 'Winterset', 'Anna', 'Vera Vos'];
   await checkBriefOutside(O, personal, { person: 'Ruben', role: 'gitaar', fee: '€ 50,00', title: 'Kadelicht', never }, SHOTS, 'brief-person');
+
+  // The band picks a reference take after the link went out: a chapter of a
+  // longer rehearsal. Until this server has cut it, the page says it is being
+  // prepared (the cut itself: Go TestPersonalBriefReferenceCut, real ffmpeg).
+  sql(`INSERT INTO recordings(workspace_id,day,size,state,visibility,shared_at,duration,chapters_json)
+    SELECT workspace_id,'${DAY}',1,'published','band',unixepoch(),300,'[{"start":13.6,"end":77,"song":${song},"id":"take"}]' FROM songs WHERE id=${song};
+    INSERT INTO song_refs(workspace_id,song_id,recording_id,chapter,set_at)
+    SELECT workspace_id,${song},id,'take',unixepoch()*1000 FROM recordings WHERE id=last_insert_rowid()`);
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url: personal }); await sleep(800);
+  const pending = await O.ev(`const r=document.querySelector('#s1 .ref');return {text:r?.textContent||'',audio:!!document.querySelector('#s1 audio'),fits:document.documentElement.scrollWidth<=390}`);
+  check(/wordt klaargezet/.test(pending.text) && !pending.audio && pending.fits, 'a reference take still being cut: the page says so, no player yet', pending);
+  if (SHOTS) await O.shot(SHOTS + '/brief-person-pending-390.png');
 
   // A member's own row: their own link, with the part from the line-up.
   await A.click(`.plslot [data-a=brief][data-member="${annaId}"]`);

@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -205,5 +209,83 @@ func TestPersonalBriefLink(t *testing.T) {
 	st.DB.QueryRow(`SELECT count(*), count(*) FILTER (WHERE person != '') FROM event_brief_links WHERE event_id=?`, ev.ID).Scan(&n, &people)
 	if n != 1 || people != 0 {
 		t.Fatalf("after the sweep: %d links, %d personal", n, people)
+	}
+}
+
+// The reference take is a chapter of a longer rehearsal: the personal brief
+// says it is being prepared while the cut is pending (also for a reference
+// set after the link was made), then plays the cut, and the served audio is
+// that chapter's span, not the rehearsal. Runs the real ffmpeg.
+func TestPersonalBriefReferenceCut(t *testing.T) {
+	ff, fp := FindFFmpeg("", "")
+	if ff == "" || fp == "" {
+		t.Skip("no ffmpeg/ffprobe on PATH: the chapter cut of a reference take is tested on the remote runner")
+	}
+	ts, st, _, jobs := setupFF(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Band")
+	a := joined(t, ts, st, ws, "Anneloes")
+	song, _ := mkSong(t, a, "Title: Nachtbus\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts in de stille straat\n")
+	var sl struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Winterset", "items": []any{map[string]any{"song": song}}}, &sl), 201)
+	var ev store.Event
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": time.Now().AddDate(0, 0, 5).Format("2006-01-02"), "part": "avond", "kind": "optreden", "setlist": sl.ID}, &ev), 201)
+
+	// A 20 s rehearsal: the song is the chapter from 6 to 10 s.
+	wav := filepath.Join(t.TempDir(), "repetitie.wav")
+	if out, err := exec.Command(ff, "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=20", "-ac", "1", "-ar", "22050", wav).CombinedOutput(); err != nil {
+		t.Fatalf("make audio: %v %s", err, out)
+	}
+	data, _ := os.ReadFile(wav)
+	var rec recDoc
+	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-01", "part": "avond", "size": len(data), "type": "audio/wav"}, &rec), 201)
+	if code, got := chunk(a, rec.ID, 0, data); code != 200 || got != int64(len(data)) {
+		t.Fatalf("upload = %d %d", code, got)
+	}
+	want(t, a.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, nil), 200)
+	share(t, a, rec.ID)
+	jobs.waitIdle()
+	if _, err := st.DB.Exec(`UPDATE recordings SET duration=20, chapters_json=? WHERE id=?`, fmt.Sprintf(`[{"id":"c1","start":6,"end":10,"song":%d}]`, song), rec.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// The link exists before the band picks the reference take.
+	var link struct{ Path string }
+	want(t, a.do("POST", "/api/planner/events/"+itoa(ev.ID)+"/briefs", map[string]any{"person": map[string]any{"name": "Ruben", "role": "gitaar"}}, &link), 201)
+	if _, err := st.DB.Exec(`INSERT INTO song_refs(workspace_id,song_id,recording_id,chapter,set_at) VALUES(?,?,?,'c1',1)`, ws, song, rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	get := func(p string) (int, []byte, http.Header) {
+		t.Helper()
+		res, err := http.Get(ts.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, b, res.Header
+	}
+	// Pending: no audio yet, and the page says so (this view asks for the cut).
+	if code, _, _ := get(link.Path + "/referentie/" + itoa(song)); code != 404 {
+		t.Fatalf("reference before the cut = %d", code)
+	}
+	if code, page, _ := get(link.Path); code != 200 || !strings.Contains(string(page), "wordt klaargezet") || strings.Contains(string(page), "/referentie/") {
+		t.Fatalf("pending page = %d\n%s", code, page)
+	}
+	jobs.waitIdle()
+	code, page, _ := get(link.Path)
+	if code != 200 || !strings.Contains(string(page), `src="`+link.Path+"/referentie/"+itoa(song)+`"`) || strings.Contains(string(page), "wordt klaargezet") {
+		t.Fatalf("after the cut = %d\n%s", code, page)
+	}
+	code, audio, h := get(link.Path + "/referentie/" + itoa(song))
+	if code != 200 || h.Get("Content-Type") != "audio/webm" || len(audio) == 0 {
+		t.Fatalf("cut = %d %v", code, h)
+	}
+	cut := filepath.Join(t.TempDir(), "cut.webm")
+	os.WriteFile(cut, audio, 0o600)
+	out, err := exec.Command(fp, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", cut).Output()
+	d, perr := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+	if err != nil || perr != nil || d < 3.7 || d > 4.3 {
+		t.Fatalf("the served take lasts %q (%v %v), want the 4 s chapter, not the 20 s rehearsal", out, err, perr)
 	}
 }

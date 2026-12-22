@@ -106,10 +106,27 @@ func (s *server) briefRefState(r *http.Request, ws, song int64, ref store.BriefR
 	if _, err := os.Stat(s.derivedPath(rec.ID, chapterFile(rec.Rev, c.ID))); err == nil {
 		return rec, c, "play"
 	}
-	if s.derives("chapter") {
-		return rec, c, "wait"
+	if !s.derives("chapter") {
+		return rec, c, ""
 	}
-	return rec, c, ""
+	// A cut that failed is not promised again; a newer edit of the
+	// recording (a higher rev) asks for a new cut.
+	var state string
+	var rev int64
+	s.st.DB.QueryRowContext(r.Context(), `SELECT state, coalesce(json_extract(spec_json,'$.rev'),0) FROM jobs WHERE workspace_id=? AND recording_id=? AND kind='chapter' AND chapter=?`,
+		ws, rec.ID, c.ID).Scan(&state, &rev)
+	if state == "failed" && rev >= rec.Rev {
+		return rec, c, ""
+	}
+	return rec, c, "wait"
+}
+
+// briefCut asks once for the cut of a reference take (deduplicated by the
+// job queue: a queued or running cut is left alone, a failed one is not retried).
+func (s *server) briefCut(ws int64, rec store.Recording, c recChapter, by int64) {
+	if s.jobs != nil {
+		s.jobs.derive(store.JobSpec{Workspace: ws, Recording: rec.ID, Kind: "chapter", Chapter: c.ID, Input: store.JobInput{By: by, Rev: rec.Rev}})
+	}
 }
 
 // briefCutRefs asks for the cuts of the set's reference takes that are not
@@ -135,7 +152,7 @@ func (s *server) briefCutRefs(r *http.Request, ws, event int64) {
 		}
 		rec, c, state := s.briefRefState(r, ws, song, ref)
 		if state == "wait" {
-			s.jobs.derive(store.JobSpec{Workspace: ws, Recording: rec.ID, Kind: "chapter", Chapter: c.ID, Input: store.JobInput{By: by, Rev: rec.Rev}})
+			s.briefCut(ws, rec, c, by)
 		}
 	}
 }
@@ -203,7 +220,12 @@ func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Eve
 		sv.Grips, sv.Moved = nil, false
 		ps := personalSong{Song: x.Item.Song, lessonSongView: sv}
 		if ref, ok := refs[x.Item.Song]; ok {
-			_, _, ps.Ref = s.briefRefState(r, ws.ID, x.Item.Song, ref)
+			var rec store.Recording
+			var c recChapter
+			rec, c, ps.Ref = s.briefRefState(r, ws.ID, x.Item.Song, ref)
+			if ps.Ref == "wait" { // a reference set after the link was made gets its cut on the next view
+				s.briefCut(ws.ID, rec, c, 0)
+			}
 			v.Wait = v.Wait || ps.Ref == "wait"
 		}
 		v.Songs = append(v.Songs, ps)
