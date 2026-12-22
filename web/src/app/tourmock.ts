@@ -78,7 +78,14 @@ export async function endExamples(): Promise<boolean> {
   await redraw?.();
   // A screen that kept an example in its own memory, or a hidden view that still holds one:
   // load the page anew from the server, so nothing of an example stays anywhere.
-  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) { dispatchEvent(new Event('akkoord-tour-reload')); location.reload(); return true }
+  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) {
+    // The chapter handed focus back (Rondleiding, the step's control): it stays there after the reload.
+    const f = document.activeElement?.id;
+    if (f) try { sessionStorage.setItem(FOCUS, f) } catch { /* private mode */ }
+    dispatchEvent(new Event('akkoord-tour-reload'));
+    location.reload();
+    return true;
+  }
   return false;
 }
 
@@ -384,9 +391,25 @@ function css() {
 
 // ---------- wiring ----------
 /** Install the guard and the end triggers. route: draws the current page from the server (main.ts). */
+const FOCUS = 'akkoord.tour.focus';
+/** After the reload of endExamples: focus where the chapter left it, once the page has drawn it. */
+function refocus() {
+  let id: string | null = null;
+  try { id = sessionStorage.getItem(FOCUS); sessionStorage.removeItem(FOCUS) } catch { return }
+  if (!id) return;
+  const until = Date.now() + 8000;
+  const tick = () => {
+    const el = document.getElementById(id!);
+    if (el?.getClientRects().length) el.focus({ preventScroll: true });
+    else if (Date.now() < until) setTimeout(tick, 100);
+  };
+  tick();
+}
+
 export function initTourMock(route: () => Promise<void> | void) {
   redraw = route;
   install();
+  refocus();
   // Signed out or another member in this tab: the examples go at once.
   on('me', () => { if (examplesOn() && (!app.me || owner() !== who)) void endExamples() });
   addEventListener('pagehide', () => endQuiet());
