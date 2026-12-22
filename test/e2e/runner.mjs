@@ -165,6 +165,8 @@ const JOBS = {
   // E-mail: every mail an .eml file in <db>.mail, waits of seconds.
   mail:           { est: 40,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   mailrecover:    { est: 30,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
+  // Outside the app (O08): previews, share lines, .ics, mail (.eml sink) and a public stream (synthetic video service).
+  buiten:         { est: 60, server: c => ['-fake-smtp-dir', c.db + '.mail', '-fake-frameworks'], setup: c => [c.newBand('Wolvenband'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
@@ -195,7 +197,7 @@ const JOBS = {
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
   samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
   gig:            { est: 50,  setup: c => [c.newBand('Gigband'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
-  brief:          { est: 20,  setup: c => [c.newBand('Gigband')] },
+  brief:          { est: 20,  setup: c => [c.newBand('Gigband'), c.db] },
   lesbrief:       { est: 20,  setup: c => [c.newBand('Bandklas')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
@@ -239,6 +241,8 @@ const JOBS = {
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
   screenshots:    { est: 45, server: ['-ffmpeg', 'none', '-ffprobe', 'none', '-presence-grace', '2h'], env: () => ({ TZ: 'Europe/Amsterdam' }), setup: c => [c.newBand('De Demoband'), '--check', c.bin, c.db] },
   // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
+  // The platform audit's crawler (audit-crawl.mjs): long by design, so it runs only when named (--only auditcrawl) and passes at once otherwise.
+  auditcrawl:     { est: 2, timeout: 5000, env: () => ({ AUDIT_SELECTED: process.argv.some((a, i) => process.argv[i - 1] === '--only' && a.split(',').includes('auditcrawl')) ? '1' : '' }), server: c => ['-ffmpeg', 'none', '-ffprobe', 'none', '-fake-frameworks', '-fake-spotify', '-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband'), c.newBand('Leegband'), c.newBand('Wegwerpband')] },
   reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
@@ -451,7 +455,8 @@ async function main() {
       writeFileSync(join(dest, 'reach.json'), JSON.stringify(report, null, 1));
       for (const s of report.shards) console.log(`${s.name}: ${s.journeys} journeys, peak RSS ${s.peakMiB} MiB`);
       for (const j of report.journeys) if (j.noPath) console.log(`noPath ${j.id} (${j.persona}, ${j.moment}): ${j.noPath}`);
-      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions`);
+      for (const l of report.gaps) console.log(l);
+      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions, ${report.gaps.length} known gaps`);
     } catch (e) {
       if (!failed.some(s => shards.includes(s))) throw e;
       console.error(e.message);

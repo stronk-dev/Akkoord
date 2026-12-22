@@ -819,7 +819,7 @@ Short numbered flows. Each ends with how the person leaves.
 
 ### Publishing and following (partly built, DESIGN §7.0.5)
 
-Built: a band's release with its pages, feed, download and embed, the band's channel with posts and replies, following with the bell, push, e-mail and digest, and the signed-out notice form. Not built: a musician's own recordings, releases, posts, public page and numbers (the third flow). The band's own numbers (step 6 of the first flow) are built (U29).
+Built: a band's release with its pages, feed, download and embed, the band's channel with posts and replies, following with the bell, push, e-mail and digest, and the signed-out notice form. Not built: a musician's own recordings, releases, posts, public page and numbers (the third flow). The band's own numbers (step 6 of the first flow) are built (U29); since E17 they show the follower total only, plays stay hidden until they count one real listen once per person.
 
 **Lid publishes a release.** Anna, lid of De Wolven, after a rehearsal where three takes of their own song *Nachtbus* were published in the band.
 1. In Opnames she opens the best take and picks *Uitbrengen…*.
@@ -846,7 +846,7 @@ Built: a band's release with its pages, feed, download and embed, the band's cha
 2. *Uitbrengen…* with audience *Iedereen*. She switches *Openbare pagina* on; her page `/muzikant/femke` shows her name, instruments, region, the release and a feed. Not her availability, not her photo, not the band she is aanhang of.
 3. She posts *Zoek een drummer voor een trio, regio Utrecht*. Replies on her posts are off by default; she leaves them off.
 4. A bandleader browsing Scene → Muzikanten hears the release and sends a contact request (§10.5) instead of a reply.
-5. Her own numbers show plays per week and how many follow her, never who.
+5. Her own numbers show how many follow her, never who. Listens are not counted yet (DESIGN §7.0.5, E17).
 6. Exit: switching the public page off takes it down at once. Deleting her account deletes her recordings, releases, posts and page.
 
 **A reply is reported.** Under De Wolven's post *Nieuwe drummer gezocht*, account X insults the singer, Mo.

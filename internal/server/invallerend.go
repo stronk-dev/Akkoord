@@ -82,6 +82,10 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	}
 	s.st.PurgePublicNotices(ctx) // the notifier's contact, 6 months after the decision (publicnotice.go)
 	s.st.PurgeBandQuestions(ctx) // a visitor's question from the public band page, after 90 days (bandquestions.go)
+	// a personal brief link's name and fee, once the link stopped working (store/brief.go)
+	if err := s.st.SweepBriefLinks(ctx, time.Now().Format("2006-01-02")); err != nil && ctx.Err() == nil {
+		slog.Error("brief link sweep", "err", err)
+	}
 	// an evening request's organiser details, EveningKeepDays after the evening (mediation.go)
 	if bands, err := s.st.PurgeEveningRequests(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("evening request purge", "err", err)
