@@ -3503,7 +3503,7 @@ h2 .rbadge{font-size:12px}
 .rwork li button{margin-left:auto;min-height:40px}.rbadge.warn{background:color-mix(in srgb,#e03131 25%,var(--card))}
 .rgain{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.rgain input{width:4.2em;min-height:30px}
 .rday.new{box-shadow:inset 3px 0 0 var(--acc)}
-.pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
+.pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--accent-text)}
 .redit .seg button[disabled]{opacity:.4}
 @media(max-width:700px),(max-height:500px){
   #vRec .recm{padding:8px 10px 24px}

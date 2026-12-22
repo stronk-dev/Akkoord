@@ -114,7 +114,7 @@ const CSS = `
 a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
 .pkcard.closed{opacity:.72}
 .pktop{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap}
-.pkkind{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--k)}
+.pkkind{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:color-mix(in srgb,var(--k) 70%,var(--ink))}
 .pktitle{font-family:Archivo,Inter,sans-serif;font-weight:700;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
 .pkby{font-size:13px;color:var(--mut)}
 .pkby a{color:inherit}

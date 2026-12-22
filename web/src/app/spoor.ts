@@ -291,7 +291,7 @@ export const SPOOR_CSS = `
 .lpname{display:grid;justify-items:center;margin-top:3px;font-weight:700;font-size:13.5px}
 .lpn{font:800 22px/1.05 Archivo,Inter,sans-serif}
 .lpst.you .lpname{color:var(--accent-text)}
-.lpjij{display:inline-block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:0 5px;border-radius:4px;background:var(--acc);color:#fff;vertical-align:1px}
+.lpjij{display:inline-block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:0 5px;border-radius:4px;background:var(--action);color:#fff;vertical-align:1px}
 .lphint{margin:2px 0 0;font-size:12px;color:var(--mut);line-height:1.3;max-width:200px;overflow-wrap:anywhere}
 .lpmine{color:var(--accent-text);font-weight:700}
 .lpgig{display:grid;gap:1px;border:1px solid var(--line);border-radius:10px;padding:5px 8px;font-size:11.5px;text-align:left;width:100%;max-width:180px;background:var(--bg)}

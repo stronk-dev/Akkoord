@@ -162,9 +162,9 @@ const CSS = `
 .plpreview div{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
 .plpreview div+div{border-top:1px solid var(--line)}
 /* Quiet until someone answered; my own answer as icon and word. */
-.pp.quiet .pn{opacity:.6}.pp .me:empty{display:none}
+.pp.quiet .pn{color:var(--mut)}.pp .me:empty{display:none}
 .pp.quiet:not(.has-ev,.new,.chg,.stale,[data-mine=kan],[data-mine=misschien],[data-mine=niet]){border-color:transparent;background:color-mix(in srgb,var(--line) 32%,transparent)}
-.pp[data-mine] .pn{font-weight:600}.pp[data-mine=kan] .pn{color:#2f9e44}.pp[data-mine=misschien] .pn{color:#9a7300}.pp[data-mine=niet] .pn{color:var(--accent-text)}
+.pp[data-mine] .pn{font-weight:600}.pp[data-mine=kan] .pn{color:var(--ok)}.pp[data-mine=misschien] .pn{color:var(--maybe)}.pp[data-mine=niet] .pn{color:var(--accent-text)}
 .pp.ok[data-mine] .pn{color:#fff}.pp[data-mine=""] .pn{font-weight:400;color:var(--mut)}
 .pp:not(.ok):hover{border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
 .pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:1}
@@ -231,7 +231,7 @@ const CSS = `
 .plknext[data-band-link]{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:center}
 .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
-.plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.plkans button.on[data-ans=kan]{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #inspB .plday.kom-middag>.plpart[data-part=middag]>:is(.plmine,.plviamine),#inspB .plday.kom-avond>.plpart[data-part=avond]>:is(.plmine,.plviamine){display:none}
@@ -247,8 +247,8 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 @media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf,#inspB .plkc [data-remind]{display:none}}
 /* On a phone, Komend and the day sheet carry Bevestigen; the month keeps its room. */
 @media (max-width:700px){#plConfirm{display:none!important}}
-.plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:#2f9e44}
-.plconfirm .plk{font-weight:600}.plconfirm>.ic{color:#2f9e44}
+.plkby{display:inline-flex;align-items:center;gap:4px}.plkby .ic{width:14px;height:14px;color:var(--ok)}
+.plconfirm .plk{font-weight:600}.plconfirm>.ic{color:var(--ok)}
 .plkc:has([data-remind]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}.plkc [data-remind]{margin-inline-start:auto;min-height:40px}
 @media (max-width:700px){
   /* One place for management: nothing of it inline on the sheet. */

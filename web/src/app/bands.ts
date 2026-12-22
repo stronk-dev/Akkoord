@@ -23,7 +23,7 @@ const CSS = `
 #bandBtn:hover,#bandBtn[aria-expanded=true]{background:#ffffff24}
 #bandBtn .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bandBtn .ic{width:14px;height:14px;flex:none;opacity:.8}
-#bandBtn .bdot{min-width:16px;height:16px;border-radius:8px;background:var(--acc);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
+#bandBtn .bdot{min-width:16px;height:16px;border-radius:8px;background:var(--action);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
 .bmark{--s:22px;width:var(--s);height:var(--s);border-radius:6px;flex:none;display:inline-grid;place-items:center;background:#6b645c;color:#fff;font-size:11px;font-weight:700;object-fit:cover}
 .agFeed{margin:8px 0 12px}.agFeed summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align-items:center}.agFeed textarea{width:100%;min-height:3.2em}
 #agOpen:empty{display:none}
@@ -56,11 +56,11 @@ const CSS = `
 .aglchip.st-geschrapt{opacity:.6;text-decoration:line-through;border-left-color:var(--mut)}
 .aglchip.clash{outline:2px solid var(--acc);outline-offset:-1px}.aglchip .ic{width:13px;height:13px;color:var(--accent-text)}
 .agList .agw{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0}
-.agList .agst{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:#2f9e44;color:#fff;flex:none}
+.agList .agst{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--ok-fill);color:#fff;flex:none}
 .agList .agst.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}
-.agList .agst.st-optie{background-color:#b88a00;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.3) 4px 7px)}
-.agList .agst.st-geschrapt{background:var(--mut)}.agList li.st-geschrapt .agw{text-decoration:line-through;opacity:.65}
-.agList .agclash{color:var(--acc);font-weight:600;font-size:12px;display:inline-flex;gap:3px;align-items:center}
+.agList .agst.st-optie{background-color:#8a6700;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.3) 4px 7px)}
+.agList .agst.st-geschrapt{background:#6b645c}.agList li.st-geschrapt .agw{text-decoration:line-through;color:var(--mut)}
+.agList .agclash{color:var(--accent-text);font-weight:600;font-size:12px;display:inline-flex;gap:3px;align-items:center}
 .agList .agfx{color:var(--mut)}
 .agHow .ic{vertical-align:-.2em}
 @media (max-width:700px){.agList li{flex-wrap:wrap;gap:4px 8px}.agList .agd{min-width:0}.agList .agb{margin-left:0}}

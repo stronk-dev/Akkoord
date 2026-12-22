@@ -558,13 +558,13 @@ const CSS = `
 .pfitems li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:40px}
 .pfitems button{min-height:32px;padding:0 6px;flex:none}
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
-.pfplay{width:32px;justify-content:center;color:var(--acc)}
+.pfplay{width:32px;justify-content:center;color:var(--accent-text)}
 .pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit;display:inline-block;vertical-align:middle;line-height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}
 .pfitems li.los .pft{white-space:normal}
-.pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--acc);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
+.pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--accent-text);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
 .pfadopt:hover{text-decoration:underline}
 .pfempty{margin:0}
 .pfasset{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.pfasset .small{flex:1 1 200px}

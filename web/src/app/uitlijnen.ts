@@ -53,7 +53,7 @@ const CSS = `
 .alChip::before{content:"";position:absolute;left:var(--pin);bottom:0;top:0;border-left:3px solid var(--acc)}
 .alChip.bar{cursor:ew-resize;color:var(--mut)}.alChip.bar::before,.alChip.doubt::before{border-left-style:dashed}
 .alChip:hover{background:color-mix(in srgb,var(--acc) 22%,transparent)}
-.alChip.sel{background:var(--acc);color:#fff;outline:2px solid color-mix(in srgb,var(--acc) 40%,transparent);outline-offset:1px}
+.alChip.sel{background:var(--action);color:#fff;outline:2px solid color-mix(in srgb,var(--acc) 40%,transparent);outline-offset:1px}
 .alChip.drag{cursor:grabbing;z-index:3;pointer-events:none;box-shadow:0 6px 18px #0003}
 .alLine:has(.drag){z-index:3}
 .alChip.doubt:not(.sel){border-left-style:dashed;background:repeating-linear-gradient(135deg,#f5b40033 0 .2em,transparent .2em .4em)}
@@ -91,7 +91,7 @@ const CSS = `
 #alignDlg .alFoot{position:sticky;bottom:0;background:var(--bg);padding-block:6px;z-index:2}
 #alignDlg .alFoot button{min-height:44px;min-width:44px}
 .alLines button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);color:inherit}
-.alLines button b{color:var(--acc)}
+.alLines button b{color:var(--accent-text)}
 .alLines button.doubt{box-shadow:inset 3px 0 0 #f5b400}
 #alignDlg .alMsg{min-height:1.2em}
 @media(max-width:600px){

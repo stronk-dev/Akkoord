@@ -225,6 +225,7 @@ const CSS = `
 [data-colour=rustig] .tiled>[data-u="3"]{background:var(--card)}
 [data-colour=rustig] .tiled>[data-u="4"]{background:var(--bg)}
 .tiled :is(button,a.btn){color:var(--ink)}
+.tiled :is(button.pri,a.btn.pri){color:#fff}
 .tiled .tile .tmore,.tiled .tile .tsub{color:var(--accent-text)}
 /* Size classes: type and how much shows (xl, l, m, s, strip). */
 .tiled>[data-sd=xl] .tv{font-size:46px}.tiled>[data-sd=l] .tv{font-size:34px}.tiled>[data-sd=m] .tv{font-size:24px}.tiled>[data-sd=s] .tv{font-size:22px}

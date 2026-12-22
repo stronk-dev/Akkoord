@@ -12,8 +12,8 @@ const CSS = `
 .bdg{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;line-height:1;padding:3px 7px 3px 5px;border-radius:10px;background:var(--line);color:var(--ink);vertical-align:.1em;white-space:nowrap}
 .bdg .ic{width:12px;height:12px}
 .bdg.b-beheer{background:#2a1d16;color:#f4ece4}
-.bdg.b-officieel{background:var(--acc);color:#fff}
-.bdg.b-geverifieerd{background:#2f9e44;color:#fff}
+.bdg.b-officieel{background:var(--action);color:#fff}
+.bdg.b-geverifieerd{background:var(--ok-fill);color:#fff}
 .bdgs{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}
 .tkfilter{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:14px}
 `;

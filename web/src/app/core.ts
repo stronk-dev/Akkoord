@@ -373,10 +373,13 @@ export function adoptAccount(doc: Doc) {
   if (JSON.stringify(settings) !== before) applied(prev);
 }
 const CHORD_COLORS = { red: '#c33620', blue: '#1f45c7', ink: '#141210' };
+// On the screen sheet the paper follows the theme (app.html #pages.screen): chords keep AA on dark paper too.
+const CHORD_SCREEN = { red: 'light-dark(#c33620,#ff917e)', blue: 'light-dark(#1f45c7,#a8beff)', ink: 'var(--st-fret)' };
 export function applyTheme() {
   const r = document.documentElement;
   if (settings.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = settings.theme;
   r.style.setProperty('--ak-chord', CHORD_COLORS[settings.chordColor] ?? CHORD_COLORS.red);
+  r.style.setProperty('--ak-chord-screen', CHORD_SCREEN[settings.chordColor] ?? CHORD_SCREEN.red);
   r.style.setProperty('--editor-chord', settings.chordColor === 'ink' ? 'var(--ink)' : settings.chordColor === 'blue' ? 'var(--sup)' : 'var(--accent-text)');
   r.style.setProperty('--ak-chord-w', settings.chordBold ? '700' : '400');
   r.style.setProperty('--dia-w', Math.round(86 * settings.diaSize) + 'px');

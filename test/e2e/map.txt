@@ -186,12 +186,13 @@ test/e2e/pngdiff.test.mjs       NONE
 test/e2e/release.test.mjs       NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough reach targets screenshots
+test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots
 test/e2e/reach-journeys.mjs     reach
 test/e2e/auditcrawl.mjs         SELF
 test/e2e/alreadygone.mjs        SELF
 test/e2e/audit-crawl.mjs        auditcrawl
-test/e2e/audit-checks.mjs       auditcrawl
+test/e2e/audit-checks.mjs       auditcrawl contrast
+test/e2e/contrast.mjs           SELF
 test/e2e/audit-surfaces.mjs     auditcrawl
 test/e2e/cover-fixture.mjs      import reach
 web/src/song/cover.ts          import reach
@@ -2335,3 +2336,21 @@ web/src/app/setlists.ts         alreadygone
 internal/server/songs.go        alreadygone
 internal/server/setlists.go     alreadygone
 internal/store/setlists.go      alreadygone
+
+# ---- text contrast (O21): the pages contrast.mjs measures --------------------
+web/src/app/tiles.ts               contrast
+web/src/app/planner.ts             contrast
+web/src/app/afspraak.ts            contrast
+web/src/app/bands.ts               contrast
+web/src/app/landing.ts             contrast
+web/src/app/bandpage.ts            contrast
+web/src/app/prikbord.ts            contrast
+web/src/app/about.ts               contrast
+web/src/app/scene.ts               contrast
+web/src/app/convcss.ts             contrast
+web/src/app/talkcss.ts             contrast
+web/src/app/invaller.ts            contrast
+web/src/app/spoor.ts               contrast
+web/src/app/practice.ts            contrast
+web/src/app/judge.ts               contrast
+internal/server/publicagenda.go    contrast

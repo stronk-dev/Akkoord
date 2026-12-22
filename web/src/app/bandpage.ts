@@ -120,8 +120,10 @@ const CSS = `
 .bpedit .ic{width:14px;height:14px}
 .bpvis{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;min-height:32px}
 .bpvis input{margin:0}
-.bpblk.bpoff>:not(.bpbh){opacity:.45}
-.bpview[data-view=public] .bpitemoff{opacity:.45}
+/* Hidden from the public page: the text stays readable (AA); the dashed edge and faded pictures say it is off. */
+.bpblk.bpoff{border-style:dashed;border-color:var(--mut)}.bphero2.bpoff{outline:2px dashed #79928a;outline-offset:-2px}
+.bpblk.bpoff>:not(.bpbh) :is(img,svg,video,canvas),.bpblk.bpoff>:is(img,svg,video,canvas){opacity:.45}
+.bpview[data-view=public] .bpitemoff{outline:1px dashed var(--mut);outline-offset:2px;border-radius:6px}.bpview[data-view=public] .bpitemoff :is(img,svg,video,canvas){opacity:.45}
 .bpstate{font-size:12px;font-weight:700;border-radius:12px;padding:2px 9px;white-space:nowrap}
 .bpstate.pub{background:color-mix(in srgb,#2a9d6a 16%,var(--bg));color:#1d5149}.bpstate.bands{background:color-mix(in srgb,var(--mut) 14%,var(--bg))}
 .bphero2{grid-column:1/-1;background:#152c29;color:#fff8e9;border:0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px 18px}
@@ -146,7 +148,7 @@ const CSS = `
 .bpgig time{display:grid;justify-items:center;width:50px;flex:none;padding:4px 0;border-radius:10px;background:var(--ink);color:var(--bg);line-height:1.1}
 .bpgig time b{font-size:19px}.bpgig time small{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 #bpGigs,#bpTakes{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-#bpGigs li:first-child time{background:var(--acc);color:#fff}
+#bpGigs li:first-child time{background:var(--action);color:#fff}
 .bpseg button{min-height:32px;font-size:12px;padding:0 9px;white-space:nowrap}.bpseg .ic{width:13px;height:13px}
 .bptake{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-width:0}
 .bptake .grow{flex:1 1 150px;min-width:0}
