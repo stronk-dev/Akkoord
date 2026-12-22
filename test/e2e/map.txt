@@ -772,6 +772,11 @@ internal/store/spaces.go        social review bands profile lineup
 internal/server/cards.go        social review recordings songrecs nightpage pleinen tracks
 internal/store/conversations.go social review overleg recordings bands search songrecs jam pleinen versions gesprek
 internal/store/messages.go      social review overleg recordings songrecs trust pleinen gesprek
+web/src/app/convattach.ts       overleg gesprek photos kanaal
+test/e2e/attach-lib.mjs         overleg
+internal/server/attachments.go  overleg gesprek photos kanaal
+internal/store/attachments.go   overleg gesprek photos kanaal
+internal/db/migrations/0230_conv_attachments.sql overleg gesprek photos kanaal
 internal/store/notices.go       social bands recordings songrecs jam pleinen notify wbw tiers prikbord gesprek invaller judge
 
 # ---- trust layer (contact requests, person blocks, Melden, probation, minors) ----

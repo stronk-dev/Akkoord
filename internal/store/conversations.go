@@ -186,6 +186,7 @@ type Conv struct {
 	LastAt        int64     `json:"last_at"`    // unix ms
 	LastBy        string    `json:"last_by,omitempty"`
 	LastBody      string    `json:"last_body,omitempty"`
+	LastAttach    string    `json:"last_attach,omitempty"` // the last message carries a photo, video, voice message or file (its first)
 	LastMember    int64     `json:"last_member,omitempty"` // who wrote the last message (for a face); 0 for a label or a blocked person
 	Messages      int       `json:"messages"`
 	Unread        int       `json:"unread"` // messages by others I have not read (1 for a new thread without any)
@@ -404,7 +405,9 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
 				AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0)),
 		coalesce((SELECT coalesce(x.author_id, 0) || char(10) || coalesce(lm.display_name, x.author_label, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
-			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), '')
+			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), ''),
+		coalesce((SELECT a.kind FROM media a WHERE a.message_id = (SELECT x.id FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1)
+			AND a.state IN ('ready', 'processing') ORDER BY a.id LIMIT 1), '')
 		FROM conversations c LEFT JOIN songs sg ON sg.id = c.song_id LEFT JOIN setlists sl ON sl.id = c.setlist_id LEFT JOIN events e ON e.id = c.event_id
 		LEFT JOIN recordings rc ON rc.id = c.recording_id LEFT JOIN spaces sp ON sp.id = c.space_id
 		LEFT JOIN members cm ON cm.id = c.created_by LEFT JOIN members xm ON xm.id = c.closed_by
@@ -429,7 +432,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
 			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &c.Quiet, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
-			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last); err != nil {
+			&c.PostAudience, &c.Replies, &c.Release, &c.Messages, &c.Unread, &last, &c.LastAttach); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -463,6 +466,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			// A plein: no counts and no preview leave the store (SOCIAL §2.3);
 			// its unread dot comes from Pleinen, for joined pleinen only.
 			c.Scope, c.plSpace, c.Space, c.SpaceName, c.Messages, c.Unread, last = ScopePlein, c.Space, 0, "", 0, 0, ""
+			c.LastAttach = ""
 			if c.plState == PleinClosed && c.Archived == 0 {
 				c.Archived = c.LastAt
 			}
@@ -471,6 +475,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			// A post: no counts, no preview and no author leave the store
 			// (SOCIAL §2.3; a post as the band names no member).
 			c.Messages, c.Unread, last, c.CreatedBy, c.Creator = 0, 0, "", 0, ""
+			c.LastAttach = ""
 		}
 		if author, rest, ok := strings.Cut(last, "\n"); ok {
 			by, body, _ := strings.Cut(rest, "\n")
@@ -484,7 +489,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 					blocked = s.BlockedMembers(ctx, m.Account)
 				}
 				if blocked[c.LastMember] {
-					c.LastMember, c.LastBy, c.LastBody = 0, "", ""
+					c.LastMember, c.LastBy, c.LastBody, c.LastAttach = 0, "", "", ""
 				}
 			}
 		}
