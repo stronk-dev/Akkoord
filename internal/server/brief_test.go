@@ -101,6 +101,18 @@ func TestEventBriefLink(t *testing.T) {
 			t.Fatalf("full page leaks %q:\n%s", no, page)
 		}
 	}
+	// The chat preview (a full card: title, line, image, twitter:card) and
+	// the calendar entry, as on a personal or a task's link (E14).
+	for _, w := range []string{`property="og:title" content="Optreden · De Band · `, `property="og:description" content="`,
+		`property="og:image" content="` + ts.URL + `/og/akkoord.jpg"`, `name="twitter:card" content="summary_large_image"`, `href="` + full.Path + `/agenda.ics"`} {
+		if !strings.Contains(page, w) {
+			t.Fatalf("full page lacks %q:\n%s", w, page)
+		}
+	}
+	if code, ics, _ := get(full.Path + "/agenda.ics"); code != 200 || !strings.Contains(ics, "BEGIN:VEVENT") || !strings.Contains(ics, "De Zaal") ||
+		strings.Contains(ics, "Joost") || strings.Contains(ics, "Winterset") || strings.Contains(ics, "geheimpje") {
+		t.Fatalf("brief .ics = %d\n%s", code, ics)
+	}
 	code, page, _ = get(bare.Path)
 	if code != 200 || !strings.Contains(page, "17:30") || !strings.Contains(page, "Grote Markt 1") {
 		t.Fatalf("bare page = %d\n%s", code, page)

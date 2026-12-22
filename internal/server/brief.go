@@ -5,6 +5,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -171,10 +172,11 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, personalBriefPage(v, "/optreden/"+r.PathValue("token")))
+		io.WriteString(w, personalBriefPage(v, s.baseURL(r), "/optreden/"+url.PathEscape(r.PathValue("token"))))
 		return
 	}
-	v := briefView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start}
+	v := briefView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start,
+		Origin: s.baseURL(r), Path: "/optreden/" + url.PathEscape(r.PathValue("token"))}
 	if ev.Details != nil {
 		v.Details = ev.Details.Public()
 		if show.Contact {
@@ -253,15 +255,18 @@ type briefView struct {
 	Catering                       string           // when ticked
 	Plot                           *plotBody        // when ticked
 	Titles                         []string         // when ticked
+	Origin, Path                   string           // for the chat preview and the calendar entry
 }
 
 func briefPage(v briefView) string {
 	e := html.EscapeString
 	var sb strings.Builder
 	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(linkCardMeta(v.Origin, "Optreden · "+v.Band+" · "+v.Day, "Tijden, plaats en wat je nodig hebt voor dit optreden."))
 	sb.WriteString(`<title>Optreden · ` + e(v.Band) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
 ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}
+.cal{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #d8d2ca;border-radius:8px;text-decoration:none;font-weight:650;margin:4px 0 8px}
 </style></head><body>`)
 	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
@@ -305,6 +310,9 @@ ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,s
 	}
 	if len(facts) > 0 {
 		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+	}
+	if v.Path != "" {
+		sb.WriteString(`<a class="cal" href="` + e(v.Path+"/agenda.ics") + `">In je agenda zetten</a>`)
 	}
 	if len(v.Titles) > 0 {
 		sb.WriteString(`<h2>Setlijst</h2><ol class="set">`)

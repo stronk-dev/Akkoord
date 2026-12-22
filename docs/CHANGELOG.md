@@ -44,10 +44,16 @@ What bands see in the app is not listed here.
   line with the code, a state volume, an optional granted folder and the CUDA
   image for a GPU host, and the download, checkout and join-file routes under
   *Zonder Docker* (deploy/machine/README.md).
+- Faster full verify (test tooling): `make test-go GO_SHARDS=N` runs `./internal/server` as N parallel test processes beside the other packages (`test/goshard.sh`: every listed test exactly once, counts checked); the wide remote slot uses 20 and runs `go vet` alongside. `INTEGRATOR=1` lets an integrator's `make e2e-remote` selection take the wide slot when it is free, else a small slot.
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
   timers, and the reach fixture refreshes its admin's sign-in before connecting Frameworks.
+- Gig links in a chat (E14 follow-up): every `/optreden/{token}` page (the
+  organiser's brief, a personal brief, a crew task's link) carries a full
+  link preview: `og:title`, `og:description`, `og:image` (`/og/akkoord.jpg`,
+  1200×630) and `twitter:card`. The organiser's brief now links its
+  calendar entry (`/optreden/{token}/agenda.ics`, already served).
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

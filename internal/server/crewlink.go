@@ -301,7 +301,7 @@ func (s *server) crewLinkPage(w http.ResponseWriter, r *http.Request, c crewLink
 	title := "Optreden · " + c.Band + " · " + day
 	desc := "Taak: " + role + ". Tijden, plaats en wat de band van je vraagt."
 	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
-	sb.WriteString(`<meta property="og:type" content="website"><meta property="og:site_name" content="Akkoord"><meta property="og:title" content="` + e(title) + `"><meta property="og:description" content="` + e(desc) + `"><meta name="description" content="` + e(desc) + `">`)
+	sb.WriteString(linkCardMeta(s.baseURL(r), title, desc))
 	sb.WriteString(`<title>` + e(title) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0;overflow-wrap:anywhere}
 a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}ol{padding-left:1.4em}

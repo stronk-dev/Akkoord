@@ -531,9 +531,22 @@ try {
   const bText = visibleText(b.text);
   check(b.status === 200 && /Kadelicht/.test(bText) && /20:30/.test(bText), 'the brief link shows the set and the time without an account', b.status);
   check(!leaks(previewText(b.text), [...LYRIC, 'Anna', 'Lars', 'Geheimpje', 'Zijdeur']).length, 'the brief link has no lyrics, notes or member names (rule 1)', leaks(previewText(b.text), [...LYRIC, 'Anna', 'Lars']));
-  G(/\bEm\b/.test(bText) && /\bC G\b/.test(bText), 'the brief link shows the chords with scat for the invaller', 'E14');
-  G(/href="[^"]*\.ics/.test(b.text), 'the brief link offers the gig as a calendar entry', 'E14');
-  await previews('the brief link', brief.path, 'E14');
+  // The organiser's brief carries the set's titles only (DESIGN §13); the calendar entry and the chat card as every gig link.
+  check(!/\bEm C\b/.test(bText), 'the organiser brief shows the set as titles, no charts', bText.slice(0, 300));
+  const bIcs = (b.text.match(/href="([^"]*\/agenda\.ics)"/) || [])[1];
+  const bCal = bIcs ? await fetchAs(BASE, bIcs, 'Mozilla/5.0') : { status: 0, text: '' };
+  check(bCal.status === 200 && !icsLint(bCal.text).length && /De Kroeg/.test(bCal.text) && !leaks(bCal.text, [...LYRIC, ...PRIVATE, 'Joost', 'Winterset']).length,
+    'the brief link offers the gig as a calendar entry (no contact, note or set name)', { href: bIcs, status: bCal.status, lint: icsLint(bCal.text) });
+  await previews('the brief link', brief.path);
+  // The invaller's own brief (E14, one link per outsider): the set as chords with scat, never the lyric lines (rules 1 and 2).
+  const own = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { contact: true, setlist: true, person: { name: 'Ruben', role: 'gitaar', fee: 0 } })).j;
+  const o = await fetchAs(BASE, own?.path || '/optreden/none', 'Mozilla/5.0');
+  const oText = visibleText(o.text);
+  check(o.status === 200 && /Kadelicht/.test(oText) && /\bEm C\b/.test(oText) && /\bC G\b/.test(oText), 'the invaller\'s own brief shows the chords with scat', oText.slice(0, 400));
+  check(!leaks(previewText(o.text), [...LYRIC, 'Anna', 'Lars', 'Geheimpje', 'Zijdeur']).length && !/stille straat|langs de kade|tot de ochtend/.test(oText),
+    'the invaller\'s own brief has scat in place of every lyric line (rule 1)', leaks(oText, LYRIC));
+  check(/href="[^"]*\/agenda\.ics"/.test(o.text), 'the invaller\'s own brief offers the gig as a calendar entry');
+  await previews('the invaller\'s own brief', own?.path || '/optreden/none');
   const les = (await call(A, 'POST', `/api/setlists/${set.id}/lesbrief`, { times: 'di 19:00', place: 'Muziekschool', scat: true, days: 14 })).j;
   const l = await fetchAs(BASE, les?.path || '/lesbrief/none', 'Mozilla/5.0');
   const lText = visibleText(l.text);
@@ -734,7 +747,7 @@ try {
       const r = await fetchAs(BASE, crewPath, ua);
       check(r.status === 200 && !leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Joost', 'Anna bij de bar']).length, `the crew link: the ${app} crawler gets the gig and the task, no lyrics, contact or names`, leaks(previewText(r.text), [...LYRIC, ...PRIVATE, 'Joost']));
     }
-    await previews('the crew link', crewPath, 'E14');
+    await previews('the crew link', crewPath);
     const C = await newPage(BASE);
     await checkCrewLinkOutside(C, BASE + crewPath, { name: 'Ruben', role: 'Deur', place: 'Feestzaal Oost', brief: 'Kaartjes scannen', contact: 'Anna bij de bar', title: 'Kadelicht',
       never: [...LYRIC, 'Geheimpje', 'Joost', '06-12345678', 'Lars'] }, process.env.E2E_SHOTS, 'o09-crewlink');

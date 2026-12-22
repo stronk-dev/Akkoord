@@ -111,7 +111,8 @@ func TestPersonalBriefLink(t *testing.T) {
 	// sections and chords; the WhatsApp preview; the agenda entry.
 	for _, w := range []string{"Voor <b class=\"person\">Ruben</b>", "jouw partij: <b class=\"role\">gitaar</b>", "€ 50,00", "Nachtbus", "Toonsoort A", "128 bpm",
 		"Couplet", "Refrein", "Joost (zaal)", `href="tel:0612345678"`, "Soep om zes", "Grote Markt 1, Utrecht", "17:30", "De Zaal",
-		`property="og:title" content="Optreden · De Band`, `href="` + ruben.Path + `/agenda.ics"`} {
+		`property="og:title" content="Optreden · De Band`, `href="` + ruben.Path + `/agenda.ics"`,
+		`property="og:image" content="` + ts.URL + `/og/akkoord.jpg"`, `name="twitter:card" content="summary_large_image"`} {
 		if !strings.Contains(page, w) {
 			t.Fatalf("Ruben's page lacks %q:\n%s", w, page)
 		}
