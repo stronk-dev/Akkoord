@@ -162,7 +162,7 @@ try {
   await shots(L, 'jamcall', '#scCall');
   await L.ev(`document.querySelector('#scCall [data-sc=call][data-inst=drums]').click()`);
   check(await toast(L, /Oproep verstuurd: drums/), 'Oproep sent');
-  check(await L.until(`return !!document.querySelector('#scCall button[disabled]')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
+  check(await L.until(`return !!document.querySelector('#scCall button[aria-disabled=true][data-tip]:not([disabled])')&&document.querySelector('#scCall').textContent.includes('drums gedaan')`), 'one call per instrument: "Oproep: drums gedaan"');
   await D.go('/scene');
   check(await D.until(`const q=document.querySelector('#ivQs .ivq');return q&&q.textContent.includes('Jam-oproep')&&q.querySelector('h3').textContent.startsWith('Speel je mee')&&q.textContent.includes('Eén nummer per keer.')`), 'Dirk: the jam card, with the house rules');
   await shots(D, 'jamquestion', '#ivQuestions');
