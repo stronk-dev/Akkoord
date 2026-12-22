@@ -7775,16 +7775,16 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 
 **Where.** The day sheet, the one place *Kom je?* is answered (I09). Under *Wie kan er?* the names under *Nog geen antwoord* are buttons for a lid, with one line under the list: *Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.* A tap opens a short sheet *Wat zei Noor?* with Kan · Misschien · Kan niet (and *Antwoord weghalen* when the answer was filled in by someone). The answer counts at once like any other: the count, *Compleet*, the line-up, the date's open asks (Noor's badge and *Nog jouw antwoord* drop the date, Herinner no longer reaches her for it). Under the name it says *via Sam*; the trail reads *Noor: kan (via Sam)*. The date's page shows the same names and marks, read only, and points to the day sheet.
 
-**The member's side.** Noor's own *Kom je?* shows her answer pressed and *Sam vulde dit voor je in. Klopt het niet? Tik je eigen antwoord.* with *Klopt*; Komend reads *Jij: kan · via Sam*. *Klopt*, *Klopt nog*, *Alles klopt nog* or any answer of her own makes it hers (no "via"); the change shows to the band as her own.
+**The member's side.** Noor's own *Kom je?* shows her answer pressed and *Sam vulde dit voor je in. Klopt het niet? Tik je eigen antwoord.* with *Klopt*; Komend reads *Jij: kan · via Sam*. Her bell says *Sam vulde voor je in: kan, do 14 jan avond* (band leader's decision, 22 Dec 2026: the bell only, never a push or an e-mail; one notice per date, the latest); a tap opens her *Kom je?* on that day sheet. *Klopt*, *Klopt nog*, *Alles klopt nog* or any answer of her own makes it hers (no "via"); the change shows to the band as her own, and the bell notice goes.
 
-**Who may.** A lid, for another lid or invaller of the same band, on a day part with an appointment that goes ahead (where *Kom je?* asks), from today on, one day part at a time. Never aanhang, never an invaller for someone else, never across bands (the server refuses: 403, 404). **Her own answer always wins:** a name that answered itself (also through a weekly answer) is no button, and a later via answer is refused (409) unless she clears or changes her own first. Another lid may correct a via answer.
+**Who may.** A lid, for another lid or invaller of the same band, on a day part with an appointment that goes ahead (where *Kom je?* asks), from today on, one day part at a time. Never aanhang, never an invaller for someone else, never across bands (the server refuses: 403, 404). **Her own answer always wins:** a name that answered itself for that date is no button, and a later via answer is refused (409) unless she clears or changes her own first. Another lid may correct a via answer. **A weekly answer is a default, not her word for that date** (band leader's decision, 22 Dec 2026): Noor has *Elke donderdag: kan* but says in the group chat she cannot this Thursday, so her name stays a button and Sam fills in *Kan niet* for that date only. Her other Thursdays keep the weekly answer; when Noor clears that date, or Sam takes it back, the weekly answer returns.
 
 **When nobody maintains it.** A via answer is a manual answer like any other: it goes stale after six weeks without a re-confirm, faded and a stale *kan* counting as *misschien*, and it is always marked *via {naam}*, so the band never reads it as the member's own word. Nothing is derived from the group chat itself: Akkoord does not read it.
 
 | Moment | Path | Taps |
 |---|---|---|
 | The regelaar fills in what Noor said (`leider-answer-for`) | the day sheet → Noor → Kan | 2 from the date; 4 from Vandaag (Agenda → the date → Noor → Kan) |
-| Noor checks what was filled in for her | the day sheet → *Klopt* | 1 from the date |
+| Noor checks what was filled in for her | the day sheet → *Klopt* | 1 from the date; 2 from the bell (the notice → *Klopt*) |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

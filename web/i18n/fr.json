@@ -12788,5 +12788,6 @@
   "avfor.hint": "Entendu quelqu'un dans le groupe ? Touche son nom pour le remplir.",
   "avfor.mine": "{name} l'a rempli pour toi.",
   "avfor.mineHint": "Pas juste ? Touche ta propre réponse.",
-  "avfor.confirm": "C'est juste"
+  "avfor.confirm": "C'est juste",
+  "avfor.notice": "{name} a répondu pour toi : {answer}"
 }

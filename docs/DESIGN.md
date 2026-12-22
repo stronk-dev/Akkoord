@@ -602,9 +602,16 @@ optional `state`. The rules (docs/BANDS.md §13):
   (NULL: the member's own answer); the change is logged with
   `planner_changes.by_member`, and counts as someone else's change for the
   member too. The member's own answer always wins: a via answer never
-  replaces an own one (409), also not one from a weekly answer; the
+  replaces an own answer for that date (409). A weekly answer is a default
+  (band leader's decision, 22 Dec 2026): a via answer may replace its row
+  for that one date, and clearing it (by the member or a lid) brings the
+  weekly answer back; a lid cannot clear the weekly answer itself (409). The
   member's own answer, the same one again (*Klopt*), or confirming makes it
-  their own. A via answer counts everywhere an answer counts (quorum,
+  their own. The member hears of it in the bell only: a notice of kind
+  `invullen` (`by_member`, `event_id`, `day`, `what` = `answer:part`), one per
+  date and day part (an unread one is replaced, taking back deletes it),
+  shown while the answer is still via; it has no push or mail alert and opens
+  the day sheet at the event. A via answer counts everywhere an answer counts (quorum,
   *Compleet*, open asks, reminders). A member merge moves `answered_by` and
   `by_member` with the member.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,

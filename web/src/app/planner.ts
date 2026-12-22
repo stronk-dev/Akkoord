@@ -541,7 +541,8 @@ function viaNote(id: number, day: string, part: Part) {
 function mayAnswerFor(id: number, day: string, part: Part) {
   if (tier() !== 'lid' || id === me() || day < today() || !liveEvent(day, part) || !plan.members.some(m => m.id === id)) return false;
   const k = key(id, day, part);
-  return !answers.has(k) || vias.has(k);
+  // A standing weekly answer is a default, not their word for this date (leader, 22 Dec 2026).
+  return !answers.has(k) || vias.has(k) || plan.availability.some(a => a.member === id && a.day === day && a.part === part && a.weekly && !a.auto);
 }
 /** The answers a lid can record for a bandmate, as a short sheet: "Wat zei Noor?" */
 function answerForMenu(at: HTMLElement, day: string, part: Part, id: number) {

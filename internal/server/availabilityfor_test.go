@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -184,5 +185,110 @@ func TestAvailabilityForCountsForReadiness(t *testing.T) {
 	want(t, sam.do("PUT", "/api/planner/availability", map[string]any{"day": day, "part": "avond", "answer": "kan", "for": memberID(t, noor)}, nil), 204)
 	if n := open(); n != 0 {
 		t.Fatalf("still waiting for %d after the via answer", n)
+	}
+}
+
+type fillNotice struct {
+	store.Notice
+	Alert *json.RawMessage `json:"alert"`
+}
+
+func fillNotices(t *testing.T, c *client) []fillNotice {
+	t.Helper()
+	var ns []fillNotice
+	want(t, c.do("GET", "/api/notices", nil, &ns), 200)
+	var out []fillNotice
+	for _, n := range ns {
+		if n.Kind == "invullen" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// The member hears in the bell only (leader, 22 Dec 2026: no push, no mail)
+// who filled in what for which date; the notice goes once the answer is theirs.
+// A standing weekly answer is a default: a bandmate may fill over it for that
+// one date, taking it back brings the weekly answer back, and the member's own
+// answer for that date still wins.
+func TestAvailabilityForNoticeAndWeekly(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	sam, noor, finn := joined(t, ts, st, ws, "Sam"), joined(t, ts, st, ws, "Noor"), joined(t, ts, st, ws, "Finn")
+	noorID := memberID(t, noor)
+	day := time.Now().AddDate(0, 0, 5).Format(time.DateOnly)
+	ev := mkEvent(t, sam, day, "avond", "repetitie")
+	put := func(c *client, body map[string]any) int {
+		t.Helper()
+		return c.do("PUT", "/api/planner/availability", body, nil)
+	}
+	forNoor := func(ans any) map[string]any {
+		return map[string]any{"day": day, "part": "avond", "answer": ans, "for": noorID}
+	}
+	answer := func() store.Availability {
+		t.Helper()
+		var p store.Planner
+		want(t, sam.do("GET", "/api/planner?from="+day+"&to="+day, nil, &p), 200)
+		for _, a := range p.Availability {
+			if a.Member == noorID && a.Part == "avond" {
+				return a
+			}
+		}
+		return store.Availability{}
+	}
+
+	// Noor's weekly "kan" for this weekday makes her answer for the rehearsal.
+	want(t, put(noor, map[string]any{"day": day, "part": "avond", "answer": "kan", "weekly": true}), 204)
+	if a := answer(); a.Answer != "kan" || !a.Weekly || a.By != 0 {
+		t.Fatalf("weekly answer = %+v", a)
+	}
+	// Sam heard she cannot this time: a via answer over the weekly one, for this date.
+	want(t, put(sam, forNoor(nil)), 409) // the weekly answer itself is not his to clear
+	want(t, put(sam, forNoor("niet")), 204)
+	if a := answer(); a.Answer != "niet" || a.Weekly || a.By == 0 {
+		t.Fatalf("via over weekly = %+v", a)
+	}
+	ns := fillNotices(t, noor)
+	if len(ns) != 1 || ns[0].By != "Sam" || ns[0].What != "niet" || ns[0].Day != day || ns[0].State != "avond" || ns[0].Event != ev.ID || ns[0].Alert != nil {
+		t.Fatalf("Noor's bell = %+v", ns)
+	}
+	if got := fillNotices(t, finn); len(got) != 0 || len(fillNotices(t, sam)) != 0 {
+		t.Fatalf("only Noor hears of it: finn %+v", got)
+	}
+	// Corrected: still one notice, the latest.
+	want(t, put(finn, forNoor("misschien")), 204)
+	if ns := fillNotices(t, noor); len(ns) != 1 || ns[0].By != "Finn" || ns[0].What != "misschien" {
+		t.Fatalf("after a correction = %+v", ns)
+	}
+	// Taken back: the weekly answer returns, the notice goes.
+	want(t, put(finn, forNoor(nil)), 204)
+	if a := answer(); a.Answer != "kan" || !a.Weekly || a.By != 0 {
+		t.Fatalf("taken back = %+v", a)
+	}
+	if ns := fillNotices(t, noor); len(ns) != 0 {
+		t.Fatalf("notice after taking back = %+v", ns)
+	}
+	// Filled over again; Noor undoes it herself: clearing brings her weekly answer back.
+	want(t, put(sam, forNoor("niet")), 204)
+	want(t, put(noor, map[string]any{"day": day, "part": "avond", "answer": nil}), 204)
+	if a := answer(); a.Answer != "kan" || !a.Weekly {
+		t.Fatalf("Noor's undo = %+v", a)
+	}
+	if ns := fillNotices(t, noor); len(ns) != 0 {
+		t.Fatalf("the notice outlived her own answer: %+v", ns)
+	}
+	// Her own answer for that date still wins.
+	want(t, put(noor, map[string]any{"day": day, "part": "avond", "answer": "misschien"}), 204)
+	want(t, put(sam, forNoor("kan")), 409)
+	// Klopt on a via answer ends its notice too.
+	want(t, put(noor, map[string]any{"day": day, "part": "avond", "answer": nil}), 204)
+	want(t, put(sam, forNoor("niet")), 204)
+	if len(fillNotices(t, noor)) != 1 {
+		t.Fatal("no notice")
+	}
+	want(t, put(noor, map[string]any{"day": day, "part": "avond", "answer": "niet"}), 204)
+	if ns := fillNotices(t, noor); len(ns) != 0 {
+		t.Fatalf("notice after Klopt = %+v", ns)
 	}
 }

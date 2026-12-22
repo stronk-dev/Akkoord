@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- An answer filled in for a bandmate tells them in the bell, and may fill over a weekly answer for one date (E12, band leader's decisions, 22 Dec 2026; UX §4ay, DESIGN §7.0.1). New notice kind `invullen` (the notices CHECK widens with migration `0201_availability_via`): "Sam vulde voor je in: kan, do 14 jan avond", one per date and day part, only for the member, never pushed or mailed, gone once the answer is theirs; it opens their Kom je?. `SetAvailabilityFor` now accepts a date whose row came from a weekly answer (weekly=1), for that date only; clearing it restores the weekly answer, and an own dated answer still returns 409. Go `TestAvailabilityForNoticeAndWeekly`; e2e `availability.mjs`, `compleet.mjs`.
 - `PUT /api/planner/availability` takes an optional `for` (a member id): a
   lid records the answer another lid or invaller of the same band gave
   elsewhere, one day part with an appointment that goes ahead, from

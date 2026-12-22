@@ -78,6 +78,11 @@ try {
   await p.click(`.pday[data-day="${day}"] .dn`);
   const trail = await p.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plrec')?.textContent`);
   check(trail?.includes('Vera: kan (via Anna)'), 'the trail names who answered for her', trail);
+  // Vera hears it in her bell only (no push): Anna, kan, the day; nobody else does.
+  const fills = async x => (await call(x, 'GET', '/api/notices')).filter(n => n.kind === 'invullen');
+  const vn = await fills(v);
+  check(vn.length === 1 && vn[0].by === 'Anna' && vn[0].what === 'kan' && vn[0].day === day && !vn[0].alert, 'Vera gets one bell notice "Anna vulde voor je in: kan", never a push', vn);
+  check((await fills(a)).length === 0 && (await fills(p)).length === 0, 'only Vera hears of it');
   if (process.env.E2E_SHOTS) await a.shot(`${process.env.E2E_SHOTS}/compleet-via-390.png`);
   await a.size(1440, 900); await sleep(200);
   s = await panel();
@@ -89,6 +94,7 @@ try {
   await call(v, 'PUT', '/api/planner/availability', { day, part: 'avond', answer: 'kan' });
   s = await panel();
   check(s.green && s.text.includes('Compleet: elke partij wordt gespeeld.') && s.text.includes('Vera: kan'), 'the invaller who can replaces the lid who cannot: every part played', s);
+  check((await fills(v)).length === 0, 'her own answer ends the bell notice');
   if (process.env.E2E_SHOTS) await a.shot(`${process.env.E2E_SHOTS}/compleet-1440.png`);
 
   // Band's header counts who plays, the same numbers as the Leden tile.

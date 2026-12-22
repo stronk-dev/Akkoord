@@ -12718,5 +12718,6 @@
   "avfor.hint": "Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.",
   "avfor.mine": "{name} vulde dit voor je in.",
   "avfor.mineHint": "Klopt het niet? Tik je eigen antwoord.",
-  "avfor.confirm": "Klopt"
+  "avfor.confirm": "Klopt",
+  "avfor.notice": "{name} vulde voor je in: {answer}"
 }

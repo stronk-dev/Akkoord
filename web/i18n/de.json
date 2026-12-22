@@ -12718,5 +12718,6 @@
   "avfor.hint": "Im Gruppenchat etwas gehört? Tippe auf den Namen, um es einzutragen.",
   "avfor.mine": "{name} hat das für dich eingetragen.",
   "avfor.mineHint": "Stimmt nicht? Tippe deine eigene Antwort.",
-  "avfor.confirm": "Stimmt"
+  "avfor.confirm": "Stimmt",
+  "avfor.notice": "{name} hat für dich eingetragen: {answer}"
 }

@@ -12718,5 +12718,6 @@
   "avfor.hint": "Heard someone in the group chat? Tap their name to fill it in.",
   "avfor.mine": "{name} filled this in for you.",
   "avfor.mineHint": "Not right? Tap your own reply.",
-  "avfor.confirm": "That's right"
+  "avfor.confirm": "That's right",
+  "avfor.notice": "{name} filled in for you: {answer}"
 }
