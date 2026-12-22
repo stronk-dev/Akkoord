@@ -5,7 +5,7 @@ import {icon} from './icons.ts';
 import {openLightbox,type MItem} from './media.ts';
 import {publicArchive} from './archivepublic.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
-import {txt,path,sheet,audience,shareButton,wireShare,type Status} from './broadcastcontrols.ts';
+import {txt,path,sheet,audience,shareButton,wireShare,type Status,type Archive} from './broadcastcontrols.ts';
 import {clock} from './broadcastpure.ts';
 import type {Publisher} from './broadcastonair.ts';
 
@@ -14,7 +14,7 @@ export interface Recorder {
   active():boolean; stop():void; mark?:(btn:HTMLElement)=>void;
   receipt():{id:number; seconds:number; error:string; progress?:number};
 }
-type End=Status&{stopped:number; replay:string; archive_failed?:boolean; clips_pending?:boolean};
+type End=Status&{stopped:number; replay:string; archive_failed?:boolean; clips_pending?:boolean; archive?:Archive};
 const style=`
 .bc-after .bc-result{width:min(100%,760px);box-sizing:border-box;margin-inline:auto;overflow:auto;min-height:0;padding:16px;display:grid;gap:12px;align-content:start;overflow-wrap:anywhere}
 .bc-result section{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px}
@@ -43,6 +43,8 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
       <p class="small" data-audio-state role="status"></p></div><span data-take></span></section>
     <section data-clips hidden>${icon('flag')}<div><b></b><p class="small">${txt('after.private')}</p></div></section>
     <section data-link hidden>${icon('share')}<div><b>${txt('live.share')}</b><p class="small">${txt('live.shareNote')}</p></div><span data-link-share></span></section>
+    <section data-members hidden>${icon('users')}<div><b>${txt('live.replayTitle')}</b>
+      <p class="small" data-members-state role="status"></p></div><span data-members-switch></span></section>
     <section data-replay hidden>${icon('globe')}<div><b>${txt('livepub.replay')}</b><p></p></div>
       <button data-after="replay" hidden>${txt('set.change')}</button></section>
     <div class="row"><p class="small" data-chat-state></p><button data-after="chat" aria-expanded="false">${txt('live.chat')}</button></div>
@@ -72,6 +74,25 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
     get('[data-link]').hidden=false;
   };
   linkShare(status?.link);
+  // Terugkijken for the band (P0-34): on by default, the video stays in the
+  // streamer's tray; only the streamer withdraws or restores it.
+  let membersOn:boolean|undefined;
+  function members(a?:Archive){
+    if(!a||a.members===undefined||personal||a.members===membersOn)return;
+    membersOn=a.members;
+    get('[data-members]').hidden=false;
+    get('[data-members-state]').textContent=txt(a.members?(a.audience==='band'?'live.replayBand':'live.replayAanhang'):'live.replayWithdrawn');
+    const slot=get('[data-members-switch]');
+    slot.innerHTML=`<button type="button" data-after="members">${txt(a.members?'live.replayWithdraw':'live.replayRestore')}</button>`;
+    const b=slot.querySelector<HTMLButtonElement>('button')!;
+    b.onclick=async()=>{
+      b.disabled=true;
+      const r=await api<Archive>('PUT',path(pub.id)+'/archive',{members:!a.members},true);
+      if(!current())return;
+      if(!r.ok){b.disabled=false;get('[data-members-state]').textContent=txt('live.replaySwitchFailed');return}
+      members(r.j);
+    };
+  }
   let replay=dest.replay,enabled=status?.chat??pub.chat;
   function showReplay(item?:MItem){
     const show=pub.record&&pub.audience==='public';
@@ -128,7 +149,7 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
     if(!current())return;
     const r=await api<End>('GET',path(pub.id),undefined,true);
     if(!current())return;
-    if(r.ok)linkShare(r.j.link);
+    if(r.ok){linkShare(r.j.link);members(r.j.archive)}
     if(r.ok&&r.j.owner){
       if(r.j.started&&r.j.stopped)get('h2').textContent=headline(r.j.stopped-r.j.started);
       enabled=r.j.chat;replay=r.j.replay;

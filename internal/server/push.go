@@ -360,6 +360,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		switch {
 		case n.Kind == "scene-live" && n.What == "broadcast":
 			a.Body = l.line("broadcast", a.Title)
+		case n.Kind == "scene-live" && n.What == "replay":
+			a.Body = l.line("replay", a.Title)
 		case n.Kind == "scene-live":
 			a.Body = l.line("premiere", n.Band)
 		case n.Kind == "scene-rec":
@@ -372,8 +374,9 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line("new", n.Band)
 		}
 		// The person's own band going live (LIVE.md, The band's own
-		// members): "events", on by default, not a follow.
-		if n.Kind == "scene-live" && n.What == "broadcast" && n.OwnBand {
+		// members) and its stream ready to watch back (Terugkijken klaar):
+		// "events", on by default, not a follow.
+		if n.Kind == "scene-live" && (n.What == "broadcast" && n.OwnBand || n.What == "replay") {
 			a.Kind = "events"
 		}
 		switch {
