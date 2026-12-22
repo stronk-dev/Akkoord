@@ -76,13 +76,14 @@ async function inspect(target,c) {
 }
 
 async function endOfStage(label, set=false) {
-  await p.ev(`const s=document.getElementById('stage');
-    if(s.classList.contains('scroll')) s.scrollTop=s.scrollHeight;
-    else document.querySelector('#stageDots:not([hidden]) button:last-of-type')?.click()`);
+  // After a resize the stage lays its pages out again, which can land after
+  // a first jump to the end (under load it did, and the jump was undone).
+  // Go to the end on every poll until the last page is the one shown.
   const result = await p.until(`const s=document.getElementById('stage');
     if (s.classList.contains('moving')) return;
+    if (s.classList.contains('scroll')) s.scrollTop=s.scrollHeight;
     const page=s.querySelector('.ak-page:last-child:not([hidden])');
-    if (!page) return;
+    if (!page) { document.querySelector('#stageDots:not([hidden]) button:last-of-type')?.click(); return }
     const line=page.querySelector('.ak-b:last-of-type > div:last-child')?.getBoundingClientRect();
     const box=id=>document.getElementById(id).getBoundingClientRect();
     const nav=box('stageNav'), x=box('stageX'), clock=box('stageClock'), next=box('stageNext');
@@ -94,7 +95,7 @@ async function endOfStage(label, set=false) {
       cues:clock.width>0 && next.width>0 && Math.max(clock.bottom,next.bottom)<=stage.top+1 &&
         (clock.right<=next.left+1 || clock.bottom<=next.top+1) && next.right<=innerWidth+1 &&
         document.getElementById('stageNext').textContent.includes('Een trap')
-    }`,2000);
+    }`);
   check(result?.clear && result?.tools, label+' final line above reachable controls', result);
   if (set) check(result?.cues, label+' clock and upcoming song stay out of the music',result);
   return result;
@@ -130,6 +131,36 @@ try {
     await p.until("return document.getElementById('stage').hidden");
   }
 
+  // A player on a dark stage needs both the bass line and the chord shapes.
+  // Read the colours of the actual marks against the sheet, before and after
+  // choosing the stage light. A filter would invalidate those measurements.
+  const media = theme => p.send('Emulation.setEmulatedMedia',{features:[
+    {name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-color-scheme',value:theme}]});
+  const bass = {title:'Na achten'};
+  bass.id = await post('/api/songs',{body:'Title: '+bass.title+'\n\n[Intro]\nC  Am\nBas:\nG|------|------|\nD|------|------|\nA|-3----|-0----|\nE|----3-|----0-|'});
+  async function stageContrast(w,light,automatic=false) {
+    const label=(automatic?'automatic ':'chosen ')+light+' at '+w;
+    const data=await p.ev(`const sheet=document.querySelector('#stage .ak-page:not([hidden])');
+      const luminance=rgb=>rgb.match(/[\\d.]+/g).slice(0,3).reduce((sum,v,i)=>{
+        const c=v/255;return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+      },0);
+      const bg=luminance(getComputedStyle(sheet).backgroundColor);
+      const contrast=(selector,prop)=>{
+        const marks=[...sheet.querySelectorAll(selector)].filter(n=>n.getClientRects().length);
+        return marks.length && Math.min(...marks.map(n=>{
+          const fg=luminance(getComputedStyle(n)[prop]);
+          return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+        }));
+      };
+      return {bg,light:stage.dataset.light,filter:getComputedStyle(stage).filter,
+        frets:contrast('.ak-sf','color'), names:contrast('.ak-sn','color'),
+        bars:contrast('.ak-sb','borderLeftColor'), strings:contrast('.ak-sl','borderTopColor'),
+        grips:contrast('.ak-dg svg line','stroke')}`);
+    check(data.light===light && data.bg===0 && data.filter==='none' &&
+      data.frets>=4.5 && data.names>=4.5 && data.bars>=3 && data.strings>=3 && data.grips>=3,
+      'bass tab and grip diagrams contrast with black on Podium, '+label,data);
+    await shot('bass-'+w+'-'+(automatic?'auto':light));
+  }
   // A typed staff is drawn: string lines, frets, bars across the staff and
   // its techniques, with the original lines as the text alternative. A lone
   // line stays text. At 390 the stage wraps it at a bar instead of scrolling.
@@ -137,7 +168,7 @@ try {
   await open(riffChart);
   for (const [w,h] of [[1440,900],[390,844]]) for (const t of ['light','dark']) {
     await resize(w,h);
-    await p.ev(`document.documentElement.dataset.theme='${t}'`);
+    await media(t);
     await sleep(200);
     const st = await p.until(`const rows=[...document.querySelectorAll('#pages .ak-st')];
       if(rows.length<7) return;
@@ -168,6 +199,31 @@ try {
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
   }
+  for(const automatic of [true,false]) {
+    await media(automatic?'dark':'light');
+    for(const [w,h] of [[1440,900],[390,844]]) {
+      await resize(w,h);
+      await open(bass);
+      await p.click('#sStage');
+      await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-sf')");
+      if(automatic) await stageContrast(w,'dark',true);
+      else {
+        for(const light of ['amber','red','dark','normal']) {
+          if(w===390) {
+            await p.click('#stageMore');
+            const choice='#stageLights [data-light='+light+']';
+            check(await p.until(`return !!document.querySelector('${choice}')?.offsetWidth`),'light choice in More: '+light);
+            await p.click(choice);
+            await p.click('#stageMore');
+          } else await p.click('#stageLight');
+          if(light!=='normal') await stageContrast(w,light);
+        }
+      }
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+    }
+  }
+
   // P48. A staff with bars only at its ends cannot wrap, so a narrow column
   // shrinks it to fit. Its strings and bars keep the stroke weight of the
   // page's text instead of thinning out to faint lines, in the sheet, the

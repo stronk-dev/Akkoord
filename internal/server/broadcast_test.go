@@ -192,6 +192,13 @@ func TestBroadcastRecordAndReconnect(t *testing.T) {
 	}
 	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
 	want(t, f.member.do("POST", p.path()+"/play?part="+itoa(parts[0].ID), nil, nil), 404)
+	f.exec("UPDATE live_streams SET archive_error='archive' WHERE id=?", p.ID)
+	var host, viewer map[string]any
+	want(t, f.host.do("GET", p.path(), nil, &host), 200)
+	want(t, f.member.do("GET", p.path(), nil, &viewer), 200)
+	if host["archive_failed"] != true || host["clips_pending"] != false || viewer["archive_failed"] != nil || viewer["clips_pending"] != nil || host["viewers"] != nil {
+		t.Fatal("only the publisher may see archive progress and viewer counts are transient")
+	}
 }
 func TestBroadcastHome(t *testing.T) {
 	f := broadcastSetup(t)
@@ -437,4 +444,64 @@ func TestBroadcastIngestAndPrivateSelections(t *testing.T) {
 		}
 	}
 	want(t, f.host.do("POST", p.path()+"/moments", m, nil), 404)
+}
+
+func TestBroadcastPromote(t *testing.T) {
+	f := broadcastSetup(t)
+	f.enable()
+	p := f.create(map[string]any{"event": f.event, "trial": true})
+	f.fake.Signal(true, 2)
+	trial := f.poll(p.ID, "live")
+	in := map[string]any{"event": f.event, "audience": "public", "rights": true, "chat": true, "record": true, "session": true, "replay": "none"}
+	want(t, f.host.do("POST", p.path()+"/start", in, nil), 403)
+	in["audience"] = "band"
+	want(t, f.member.do("POST", p.path()+"/start", in, nil), 404)
+	want(t, f.member.do("POST", p.path()+"/play", nil, nil), 404)
+	f.fake.Signal(false, 0)
+	want(t, f.host.do("POST", p.path()+"/start", in, nil), 409)
+	f.fake.Signal(true, 2)
+	want(t, f.host.do("POST", p.path()+"/start", in, nil), 200)
+	b := f.poll(p.ID, "live")
+	if b.Trial || !b.Chat || !b.Session || !b.Record || b.Playback != trial.Playback || b.Object.ID != trial.Object.ID {
+		t.Fatal("live choices or ingest changed")
+	}
+	want(t, f.host.do("POST", p.path()+"/start", in, nil), 404)
+	checkBroadcastGrant(t, f.member, p.path()+"/play", trial.Object.Name)
+	parts, err := f.st.BroadcastParts(t.Context(), p.ID)
+	if err != nil || len(parts) != 1 {
+		t.Fatal("first recording should start during the existing signal", err)
+	}
+	f.fake.Signal(false, 0)
+	f.poll(p.ID, "interrupted")
+	f.fake.Signal(true, 1)
+	f.poll(p.ID, "live")
+	parts, err = f.st.BroadcastParts(t.Context(), p.ID)
+	if err != nil || len(parts) != 2 {
+		t.Fatal("recording should continue across reconnect", err)
+	}
+}
+
+func TestBroadcastPromoteFollowers(t *testing.T) {
+	f := broadcastSetup(t)
+	card, err := f.st.SaveCard(t.Context(), account(f.host), store.MusicianCard{Name: "Licht", On: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, f.member.do("PUT", "/api/muzikanten/"+itoa(card.ID)+"/follow", map[string]any{"on": true}, nil), 200)
+	p := f.create(map[string]any{"trial": true})
+	f.fake.Signal(true, 1)
+	b := f.poll(p.ID, "live")
+	in := map[string]any{"audience": "public", "chat": true, "record": false, "session": false, "replay": "none"}
+	want(t, f.host.do("POST", p.path()+"/start", in, nil), 403)
+	if len(liveBell(t, f.member)) != 0 {
+		t.Fatal("trial disclosed after refused public start")
+	}
+	in["audience"] = "followers"
+	want(t, f.host.do("POST", p.path()+"/start", in, nil), 200)
+	f.poll(p.ID, "live")
+	checkBroadcastGrant(t, f.member, p.path()+"/play", b.Object.Name)
+	want(t, f.visitor.do("POST", p.path()+"/play", nil, nil), 404)
+	if notices := liveBell(t, f.member); len(notices) != 1 || notices[0].Page != "/live/"+itoa(p.ID) {
+		t.Fatalf("expected one notice on promotion, got %+v", notices)
+	}
 }

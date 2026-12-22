@@ -45,8 +45,8 @@ import { icon } from './icons.ts';
 import { rehearsalRuns, periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { roleIcon } from './roleicon.ts';
-import { PLAYED, partName } from './lineuppure.ts';
-import { isStale } from './quorum.ts';
+import { groupByMember, PLAYED, partName } from './lineuppure.ts';
+import { countLabel, isStale } from './quorum.ts';
 import { askLine } from './askline.ts';
 import { onLive } from './live.ts';
 import { t, locale } from './i18n.ts';
@@ -98,6 +98,27 @@ export function agendaTabs(active: 'komend' | 'maand' | 'geweest' | 'sets') {
   return `<nav class="agseg" role="tablist" aria-label="${esc(t('rail.agenda'))}">${tab('komend', '/agenda', t('agenda.upcoming'))}${tab('maand', '/planner', t('agenda.month'))}${tab('geweest', '/agenda/geweest', t('agenda.past'))}${tab('sets', '/setlijsten', t('rail.setlijsten'))}</nav>`;
 }
 
+/** Fill `box` with the agenda tab strip and `rest`. An unchanged strip
+ *  stays in place as the same element, so a tap that lands while the view
+ *  redraws after loading (pointer down before, up after) still opens its
+ *  tab instead of being lost. */
+export function withAgendaTabs(box: HTMLElement, tabs: string, rest: string) {
+  const kept = box.querySelector<HTMLElement>(':scope > nav.agseg');
+  // Compare what the strip says and links to, not its markup: keyboard
+  // and tooltip helpers add attributes to the tabs after they are drawn.
+  const fresh = document.createElement('template');
+  fresh.innerHTML = tabs;
+  // (The band prefix is also added to each href once it is in the page.)
+  const sig = (n: Element | null) => n ? n.getAttribute('aria-label') + [...n.querySelectorAll('a')].map(a => `|${a.getAttribute('data-agseg')} ${a.getAttribute('aria-selected')} ${a.textContent}`).join('') : '';
+  if (kept && sig(kept) === sig(fresh.content.firstElementChild)) {
+    // Never detach the strip, even for a moment: a press on a link that
+    // leaves the document gets no click when the pointer comes up.
+    while (kept.previousSibling) kept.previousSibling.remove();
+    while (kept.nextSibling) kept.nextSibling.remove();
+    kept.insertAdjacentHTML('afterend', rest);
+  } else box.innerHTML = tabs + rest;
+}
+
 interface BandPlan extends UpcomingPlan {
   events?: Gig[];
   gigs?: Record<number, { total: number; klaar: number; to_learn?: number }>;
@@ -123,14 +144,14 @@ async function pastRhythm() {
 
 async function showBandAgenda(tick?: Set<string>) {
   const box = $('agWrap');
-  if (!box.querySelector('#agList')) box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('common.loading')}</p>`;
+  if (!box.querySelector('#agList')) withAgendaTabs(box, agendaTabs('komend'), `<p class="small">${t('common.loading')}</p>`);
   const now = new Date(), to = new Date(now);
   to.setDate(to.getDate() + 120);
   const today = iso(now), target = Number(new URLSearchParams(location.search).get('event'));
   const { from } = maatRange(today, false);
   const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${from}&to=${iso(to)}&upcoming=1&maat=1`), askBadge()]);
   if (!$('vAgenda').classList.contains('active') || !/^\/agenda\/?$/.test(here())) return;
-  if (!r.ok) { box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('agenda.unavailable')}</p>`; return }
+  if (!r.ok) { withAgendaTabs(box, agendaTabs('komend'), `<p class="small">${t('agenda.unavailable')}</p>`); return }
   const me = app.me?.id ?? 0;
   const own = (r.j.availability ?? []).filter(a => a.member === me && a.day >= today && !a.auto); // an automatic answer follows the other band
   const mine = new Map((r.j.availability ?? []).filter(a => a.member === me).map(a => [a.day + ' ' + a.part, a.answer]));
@@ -160,18 +181,25 @@ async function showBandAgenda(tick?: Set<string>) {
   }
   const lineup = (e: Gig) => {
     const c = coverage.get(e.id)!;
-    const marks = c.slots.map(slot => {
-      const role = partName(slot, r.j.members);
-      const state = PLAYED.has(slot.state) ? 'yes' : slot.state === 'misschien' ? 'maybe' : 'open';
-      const player = r.j.members.find(m => m.id === (slot.by ?? (slot.state === 'invaller' ? 0 : slot.member)));
-      const name = slot.state === 'invaller' ? t('agenda.substitute') : player?.name;
-      const standIn = slot.state === 'over' || player?.tier === 'invaller' || slot.state === 'invaller';
-      const text = name ? (standIn && slot.role ? `${role}: ${name}` : name) : role;
-      const label = state === 'open' ? t('agenda.missing',{ parts:role }) : role + ' · ' + t(state === 'yes' ? 'agenda.can' : 'agenda.maybe');
-      return `<span class="agmark ${state}" data-tip="${esc(label)}">${roleIcon(slot.role)}<span>${esc(text)}</span></span>`;
+    const required = c.slots.filter(s => s.state === 'wacht' || s.state === 'open');
+    const missing = required.map(s => partName(s, r.j.members));
+    const people = groupByMember(c.slots.map(s => ({ ...s, member: s.state === 'invaller' ? 0 : s.by || s.member || 0 })));
+    const marks = people.map(({member, slots}) => {
+      const player = r.j.members.find(m => m.id === member);
+      const roles = slots.map(s => partName(s, r.j.members)).join(', ');
+      const external = slots[0].state === 'invaller';
+      const name = external ? t('agenda.substitute') : player?.name;
+      const standIn = external || player?.tier === 'invaller' || slots.some(s => s.state === 'over');
+      const text = name ? (standIn ? `${roles}: ${name}` : name) : roles;
+      const state = slots.some(s => s.state === 'misschien') ? 'maybe' : slots.some(s => PLAYED.has(s.state)) ? 'yes' : slots.every(s => s.state === 'optioneel') ? 'optional' : 'open';
+      const label = state === 'open' ? t('agenda.missing',{ parts:roles }) : state === 'optional' ? roles : roles + ' · ' + t(state === 'yes' ? 'agenda.can' : 'agenda.maybe');
+      return `<span class="agmark ${state}" data-tip="${esc(label)}"><span class="agparts">${slots.map(s=>roleIcon(s.role)).join('')}</span><span>${esc(text)}</span></span>`;
     });
-    const text = !marks.length ? t('agenda.noParts') : c.green ? t('agenda.complete') : t('agenda.missing', { parts:c.missing.join(', ') });
-    return `<span class="agline small${c.green ? ' ready' : marks.length ? ' missing' : ''}"><span class="agmarks">${marks.join('')}</span><span>${esc(text)}</span></span>`;
+    const text = !marks.length ? t('agenda.noParts') : [
+      c.maybe ? countLabel(c) : '',
+      c.green ? t('agenda.complete') : missing.length ? t('agenda.missing', { parts:missing.join(', ') }) : '',
+    ].filter(Boolean).join(' · ');
+    return `<span class="agline small${c.green ? ' ready' : missing.length ? ' missing' : ''}"><span class="agmarks">${marks.join('')}</span><span>${esc(text)}</span></span>`;
   };
   const weekday = new Intl.DateTimeFormat(locale(), { weekday:'short' });
   const shortMonth = new Intl.DateTimeFormat(locale(), { month:'short' });
@@ -235,12 +263,12 @@ async function showBandAgenda(tick?: Set<string>) {
     if (k && mine.has(k) && !asking.has(k)) changed.add(k);
   }
   const offset = box.querySelector('#agList') ? box.querySelector('.deMaat')?.scrollLeft : undefined;
-  box.innerHTML = `${agendaTabs('komend')}
+  withAgendaTabs(box, agendaTabs('komend'), `
     <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
     ${deMaat(r.j, { today, past:false, me, canPlan:mayPlan(), asking, tick:changed })}
     ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...conf.values())) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all data-tip="${esc(t('firstday.myAvail'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
     ${line ? `<nav class="plask" id="agAsks" aria-label="${esc(t('agenda.asksLabel'))}">${icon('open')} ${line}</nav>` : ''}
-    ${evs.length ? `<ul class="gigs" id="agList">${rows.join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
+    ${evs.length ? `<ul class="gigs" id="agList">${rows.join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`);
   positionMaat(box, offset);
   box.querySelectorAll<HTMLButtonElement>('[data-still]').forEach(b => b.addEventListener('click', async () => {
     const [day, part, answer] = b.dataset.still!.split('|');

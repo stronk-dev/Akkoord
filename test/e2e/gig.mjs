@@ -129,7 +129,7 @@ try {
   check(await A.until(`return /nog 3 min tot pauze · 1 min uitloop/.test(document.getElementById('stageClock').textContent)&&document.getElementById('stageClock').dataset.pace==='over'`, 4000), 'five minutes into a 4-minute song: one minute over', await A.ev(`return document.getElementById('stageClock').textContent`));
   await A.ev(`Date.now=window.__dn`);
   await A.click('#stageLight');
-  check(await A.ev(`const s=document.getElementById('stage');return s.dataset.light==='amber'&&/invert/.test(getComputedStyle(s).filter)`), 'Podiumlicht: amber on black');
+  check(await A.ev(`const s=document.getElementById('stage');return s.dataset.light==='amber'&&getComputedStyle(s).backgroundColor==='rgb(0, 0, 0)'&&getComputedStyle(s).color==='rgb(255, 179, 74)'`), 'Podiumlicht: amber on black');
   await A.click('#stageLight');
   check(await A.ev(`return document.getElementById('stage').dataset.light==='red'`), 'and red');
   if (SHOTS) await A.shot(SHOTS + '/gig-stage-red.png');
@@ -230,9 +230,10 @@ try {
   // An empty plan starts from the members' fixed roles: one tap puts the line-up on the stage.
   const rolesBefore = await A.ev(`const me=await (await fetch('/api/me')).json();const ms=await (await fetch('/api/members')).json();const m=ms.find(x=>x.id===me.id);return m?{roles:m.roles??[],usual:m.usual??m.roles??[]}:null`);
   check((await A.ev(req('PUT', '/api/planner/roles', { roles: ['zang', 'gitaar'], usual: ['zang', 'gitaar'] }))).status < 300, 'fixed roles for the plot');
+  const players={};
   const player=async (invite,name)=>{
     const tab=await newPage(BASE);
-    await tab.join(invite,name);
+    await tab.join(invite,name); players[name]=tab;
     return (await tab.ev(req('GET','/api/me'))).j.id;
   };
   const anna=(await A.ev(req('GET','/api/me'))).j.id;
@@ -241,7 +242,6 @@ try {
   const parts=(member,...roles)=>roles.map((role,i)=>({member,role,lead:i===0,own_part:role==='zang'}));
   const others=[...parts(anna,'gitaar','zang'),...parts(lies,'altsaxofoon','toetsen'),...parts(jules,'drums','backings')];
   check((await A.ev(req('PUT','/api/planner/lineup',{slots:[...others,...parts(bram,'bas','zang')]}))).status===200,'four players with two parts each');
-  check((await A.ev(req('PUT',`/api/planner/events/${ev.id}/lineup`,{slots:[...others,...parts(vera,'bas')]}))).status===200,'the gig has its own line-up');
   await A.go(`/band/podium?event=${ev.id}`);
   check(await A.until(`return location.pathname.endsWith('/band/podiumplan') && location.search==='?event=${ev.id}' && !!document.querySelector('#ppGrid')`), 'the Podiumplan alias retains the selected date');
   await A.go("/band/podiumplan");
@@ -251,6 +251,36 @@ try {
   const bass=filled?.items?.find(i=>i.m===bram);
   check(filled?.items?.length===4 && filled.inputs.length===12 && bass?.roles.length===2 && filled.items.some(i=>i.m===jules && i.y<25) && !filled.items.some(i=>i.m===vera),'four players, twelve channels and the singing drummer stays at the back',filled);
   check(filled?.inputs?.some(i=>i.who==='Bram' && i.mic==='DI') && filled.inputs.some(i=>i.who==='Bram' && i.mic==='SM58'),'both the bass and vocal microphone have an owner');
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    check(await A.until(`const people=[...document.querySelectorAll('#ppGrid .k-persoon')];
+      const inputs=[...document.querySelectorAll('#ppIn tbody td:not(:last-child)')];
+      return !document.querySelector('.pppal [data-add=bas]')&&people.length===4&&people.every(p=>/kana(?:al|len) [0-9]/i.test(p.innerText))&&inputs.length===72&&
+      (innerWidth>600||inputs.every(td=>td.querySelector('.ppfield')?.offsetWidth))`,2000),'people have named channels and every phone field has a visible label at '+w);
+    if(process.env.E2E_SHOTS){await A.ev(`document.querySelector('#ppIn').scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/plot-inputs-${w}.png`)}
+  }
+  const availability=async(tab,answer)=>check((await tab.ev(req('PUT','/api/planner/availability',{day:DAY,part:'avond',answer}))).status<300,'answer '+answer);
+  await availability(players.Bram,'niet');
+  await availability(players.Jules,'misschien');
+  const absent=(await A.ev(req('GET',`/api/stageplot?event=${ev.id}`))).j;
+  check(!absent.own && absent.body.items.some(i=>i.m===bram && i.out && i.x===bass.x) && absent.body.inputs.filter(i=>i.who==='Bram'&&i.out).length===2 && absent.body.items.some(i=>i.m===jules&&!i.out),'only a firm absence silences the channels before any line-up edit');
+  await A.go(`/band/podiumplan?event=${ev.id}`);
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    check(await A.until(`return [...document.querySelectorAll('#ppGrid .ppout')].some(i=>i.textContent.includes('Bram') && getComputedStyle(i).textDecorationLine==='line-through')&&document.querySelector('.pppeople')?.textContent.includes('niet deze avond')`,2500),'absent spot and reason at '+w);
+    if(process.env.E2E_SHOTS){await A.ev(`document.querySelector('#ppGrid')?.scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/gig-absent-${w}.png`)}
+  }
+  await A.go('/agenda');
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    check(await A.until(`const r=document.querySelector('#agList [data-gig="${ev.id}"] .agline');
+      const marks=[...r?.querySelectorAll('.agmark')??[]],drum=marks.find(m=>m.textContent.includes('Jules'));
+      return marks.length===4 && drum?.classList.contains('maybe') && drum.querySelectorAll('svg').length===2 && r.textContent.includes('+ 1?')&&!/Mist:.*drums/i.test(r.textContent) && r.textContent.includes('bas')`,3000),'a drummer who also sings appears once, doubtful, while bass is missing at '+w);
+    if(process.env.E2E_SHOTS){await A.ev(`document.querySelector('#agList [data-gig="${ev.id}"]')?.scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/gig-komend-${w}.png`)}
+  }
+  await A.go('/band/podiumplan');
+  check(await A.until(`return !document.querySelector('#ppGrid .ppout')&&document.querySelector('#ppGrid')?.textContent.includes('Bram')`),'the regular plan remains unchanged');
+  check((await A.ev(req('PUT',`/api/planner/events/${ev.id}/lineup`,{slots:[...others,...parts(vera,'bas')]}))).status===200,'the gig has its own line-up');
   const tonight=(await A.ev(req('GET',`/api/stageplot?event=${ev.id}`))).j;
   check(!tonight.own && tonight.body.items.some(i=>i.m===vera && i.x===bass?.x && i.for==='Bram') && tonight.body.inputs.some(i=>i.who==='Vera' && i.out),'the stand-in takes the bass position and the omitted mic is struck');
   await A.ev(`window.print=()=>{};document.querySelector('#bPlot [data-p=print]').click()`);
@@ -269,10 +299,10 @@ try {
   check((await A.ev(req('PUT', '/api/stageplot', { body: { items: [], inputs: [] }, rev: cur.rev }))).status === 200, 'plot emptied again');
   if (rolesBefore) await A.ev(req('PUT', '/api/planner/roles', rolesBefore));
   await A.go("/band/podium");
-  check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=zang]')`), 'the Podium tab: stage plot and input list');
-  await A.click('[data-add=zang]'); await sleep(100);
+  check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=mic]')`), 'the Podium tab: stage plot and input list');
+  await A.click('[data-add=mic]'); await sleep(100);
   await A.ev(`const i=document.getElementById('ppLabel');i.value='Anna';i.dispatchEvent(new Event('input',{bubbles:true}))`);
-  await A.click('[data-add=drums]'); await sleep(100);
+  await A.click('[data-add=monitor]'); await sleep(100);
   const g = await A.ev(`const g=document.getElementById('ppGrid').getBoundingClientRect(),d=document.querySelector('[data-it="1"]').getBoundingClientRect();return {gx:g.x,gy:g.y,gw:g.width,gh:g.height,x:d.x+d.width/2,y:d.y+d.height/2}`);
   await mouse('mousePressed', g.x, g.y);
   for (let i = 1; i <= 5; i++) await mouse('mouseMoved', g.x + (g.gx + g.gw * 0.5 - g.x) * i / 5, g.y + (g.gy + g.gh * 0.2 - g.y) * i / 5);
@@ -289,7 +319,7 @@ try {
   const O = await newPage(BASE); // a fresh browser context: signed out
   await O.send('Page.navigate', { url }); await sleep(800);
   const view = await O.ev(`return document.body.innerText`);
-  check(/Podiumplan · Gigband/.test(view) && /Anna/.test(view) && /Drums/.test(view) && /Beta 52/.test(view), 'signed out: the plot and the input list', view);
+  check(/Podiumplan · Gigband/.test(view) && /Anna/.test(view) && /Monitor/.test(view) && /Beta 52/.test(view), 'signed out: the plot and the input list', view);
   check(!/Wij lopen|al jaren hier|la la|06-12345678|Joost/.test(view) && !(await O.ev(`return !!document.querySelector('script')`)), 'no lyrics, no contacts, no script');
   await A.ev(`document.querySelector('[data-p=revoke]').click()`); await sleep(100);
   await A.ev(`document.querySelector('[data-p=revoke]').click()`);

@@ -6,8 +6,11 @@ the other docs ([README](README.md)) are the detail behind it.
 
 **Live event.** At a confirmed rehearsal or gig, *Live instellen* sets the
 audience and recording defaults. During the event an eligible band member
-can use *Live gaan* with a phone or encoder. Viewers open *Nu live* on
-the same appointment. A recorded stream offers *Vanaf het begin*, a
+can use *Live gaan* with a phone or encoder. Before a public broadcast,
+the poster offers *Volgen* and *Herinner me*. Viewers open *Nu live* on
+the same appointment. *Kwaliteit* switches between automatic video and
+audio alone. When a public replay is available, the viewer shows a link
+and how long it remains available. A recorded stream offers *Vanaf het begin*, a
 timeline, and a return to the live edge. Signed-in viewers chat next to
 the video on a desktop or beneath it on a phone. On a monitor the video
 uses the space above the controls. Seek across the player width and keep
@@ -248,7 +251,7 @@ visitor and audience (2.18).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Laten zien | The band page and the public page, a group photo, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}` |
-| 2. Uitbrengen | Choose an audience, release a take or video, schedule a première or publish a band post. | Scene → Luisteren → Van jou → *Een take van de band uitbrengen* or Opnames → take → *Wie hoort dit?* → *Uitbrengen*. Manage in Band → Bandpagina → *Releases* (with the lids' numbers: plays per week, followers, never who), *Berichten van de band* |
+| 2. Uitbrengen | Release a finished file, take or video now or later. Schedule a première, edit a release or publish a post. | Scene → *Iets uitbrengen*, or open a take in Opnames → *Uitbrengen*. Edit from the release itself. Band → Bandpagina → *Releases* lists releases and weekly totals. |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
 | 4. Volgen | Follow a band or musician, watch a live performance or replay, hear releases and get updates. | Scene → Luisteren → Nu live, Voor jou, *Volgen* on a band page or card, `/p/{slug}` feeds |
 | 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Uitagenda, Gids; `/uitagenda` |
@@ -258,12 +261,13 @@ visitor and audience (2.18).
 
 - **4.1 Laten zien** · `leider-bandpage`, `leider-bandphoto`, `muzikant-waar-spelen`, `vis-post`,
   `vis-gig`
-- **4.2 Uitbrengen** · `leider-audience`, `leider-release`, `leider-release-plan`, `lid-premiere`,
-  `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`,
+- **4.2 Uitbrengen** · `leider-audience`, `leider-release-choose`, `leider-release`, `leider-release-bestand`,
+  `leider-release-plan`, `lid-release-live-take`, `leider-release-concept`, `leider-release-bewerken`, `lid-premiere`,
+  `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `vis-instagram`, `lid-tijdreactie`, `leider-releases`,
   `lid-cijfers`, `lid-delen-insta`, `leider-post`
-- **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-onderweg`, `aan-event-nonames`,
+- **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-binnenkort`, `aan-niet-volgen`, `aan-onderweg`, `aan-event-nonames`,
   `aan-rsvp`, `aan-unfollow`, `vis-fan`
-- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`,
+- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
 - **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
@@ -364,7 +368,7 @@ plein moderator for escalation (2.17), providers (2.22).
 |---|---|---|
 | 1. Opzetten | Install, the setup link, become admin. | Setup link; `akkoord admin claim` |
 | 2. Toelaten | Review admission and handle requests, plans, accounts and mediators. | Beheer → Toelaten, Bands, Plannen, Mensen |
-| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional FrameWorks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
+| 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional Frameworks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
 | 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. | Beheer → Moderatie |
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
@@ -966,16 +970,17 @@ and also browsable on its own.
   one long page in the interface language, with self-hosted fonts, no rail,
   no app header and no band data. A sticky bar carries the logo, nine section
   chips (a scrolling row on a phone; the chip of the section in view is lit)
-  and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
-  muziek samenkomt", the band's tool and the Scene around it, *Inloggen
-  of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Een
-  week bij De Wolven* (a fictional band from choosing a song to playing
-  it live, with links that reveal the corresponding examples); *Wat Akkoord
-  voor je doet* (follow the leader, find a take, practise with it at home).
-  Six more examples open on demand. A native button describes the next view
-  for Samen, Partijen, grip and tab. A tap, click, Enter or Space changes
-  it. Pointing alone leaves it in place. All illustrations are silent.
-  *Twee kanten, één plek* (the private band workspace and the Scene);
+  and *Inloggen*, always in view. The hero introduces the band's tool and
+  the Scene around it with *Inloggen of code invullen*, *Hoe kom ik erbij?*
+  and the line "tik op je link". *Twee kanten, één plek* shows the private
+  band workspace and the Scene. *Een week bij De Wolven* follows a fictional
+  band from choosing a song to playing it live, with links to examples.
+  *Wat Akkoord voor je doet* shows all ten examples on wide screens. On a
+  phone it opens with three examples. A native button describes the next view
+  for Samen, Partijen, grip, tab and scat. The last switches between grey
+  placeholders and a fictional rhythm rendered as scat on the server
+  (`/api/about`). A tap, click, Enter or Space changes the view. Pointing alone
+  leaves it in place. All illustrations are silent. The remaining sections are
   *Wie ben jij?* (in the band,
   per instrument, around the band without an account, each pointing at its
   door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
@@ -1213,10 +1218,13 @@ and also browsable on its own.
 - **Editor tabs — Tekst | Grepen.** *Tekst*: the plain-text editor, highlighted
   (chords, sections, fields, notes) with a hover diagram for every chord, a click
   popover (other grip, this section only), a section popover (grips of this section,
-  duplicate, move) and chord autocomplete (Tab). *Invoegen* adds a section,
-  a tab, a band note or material from the collection. *Gereedschap* targets
-  a spot and *Aanvullen* reviews the song. *Meer* offers chord following
-  while typing, song data and parts. The header also opens song data.
+  duplicate, move) and chord autocomplete (Tab). On desktop *+ Sectie*
+  also offers material from the collection. *+ Tab* and *+ Notitie* insert
+  at the caret. *Veld* opens song data, *Partijen* names the player's part
+  and *Volgen* toggles chord following. Phones and narrow panes group
+  insertions under *Invoegen*, with song data, parts and chord following
+  under *Meer*. *Gereedschap* targets a spot and *Aanvullen* reviews the
+  song. The header also opens song data.
   Help shows a worked example with the chords above the words.
   When assembling a set, a member can scan the last eight evenings in
   Liedjes. A note marks a play, an accent a gig and a rest a missed
@@ -1718,18 +1726,28 @@ keeps the author in the conversation when someone answers.
   Onderwerpen and *Andere bands* (spaces and *Nieuwe ruimte*); its inbox still lists the joined
   pleinen, which open in the Scene. The planner's event card
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
-- **Reacties op de opname.** On a signed-in release, choose a point on the waveform or use *Waar ik nu luister*. The form shows the writer's name and who can read the message. A marker plays from that moment in the same player. Answers inherit the time of the comment. The band or musician can hide a message, restore it or switch off the discussion when editing the release. A writer can remove their own message. A report can include nearby messages chosen by the reporter. These reactions stay off the public page, feeds and the band's private recording.
+- **Reacties.** Write a message about the whole release or choose *Reageer op* beside the playing time. A marker seeks to that point. The form shows the writer’s name and who can read the message. Visible replies to related channel posts appear in the same discussion and stay with their post. Answers to timed comments inherit the time. The band or musician can hide or restore a message or switch off the discussion. A writer can remove their own message. A report can include nearby messages chosen by the reporter. Reactions stay off the public page, feeds and the band's private recording.
+- **Delen.** The artist, title and cover preview sit above one link. *Delen* opens the system share menu where available. *Link kopiëren* copies the public address when there is one. Otherwise, listeners need to sign in and have access. A public release also offers a QR code and an embed code inside the app. A publisher can create and copy a private listening link with one tap, change its limits or revoke it. The default is 14 days and 20 plays, subject to server limits. A video preview includes its audio. Picture requires separate public playback access.
+- **Public listening.** The public band page lists players under *Luisteren*. Open the release to seek on the waveform, follow the artist, subscribe to RSS or use *Vraag de band* when the band accepts questions. Visitors can play without signing in. Following in Akkoord requires an account.
 - **Recommending music.** On a release or in the listening row menu, *Aanraden* opens a preview naming the band or musician. A current lid can sign for their band. A musician with a visible card can sign as themselves. If both apply the sender chooses. A single optional line accompanies the release. The confirmation explains that the artist sees the name and eligible followers receive a notice. *Aangeraden* opens the same choice to withdraw. The listener sees the note under *Van wie je volgt*. The release page offers *Melden* next to the relevant note. The queue plays a release only once even when several people recommend it.
 - **Listening.** Luisteren opens with music from followed bands and musicians. *Alles afspelen* starts the list in Nu speelt, including its Media Session controls and automatic advance. Below it are *Nieuw op deze server* with region, genre and kind filters, *Jouw lijst* (private saves) and, for musicians, *Van jou*. The server checks every release and every audio request against its current audience. No listener or follower counts appear. Voor jou offers up to three recent releases. A musician without a band can select a file on Vandaag with *Iets laten horen*. It stays private until they confirm the release.
 - **Listening offline.** A listener can choose *Bewaren voor onderweg* for *Jouw lijst* or one song from its menu. *Onderweg afspelen* starts those songs in saved order, including covers. Copies last up to 30 days on this device. *Van dit apparaat halen* keeps the song on the private list. The next connection also removes copies that lost their audience. *Zuinig afspelen* in Ik → Instellingen → Luisteren applies to audio and video.
 - **Listening together.** Select *Inplannen voor later* and *Als première* on a band or musician release. Before publication the owner sees a countdown. A follower’s bell opens the release. *Meeluisteren* joins the current point, and *Vanaf het begin* restarts just that listener. The signed-in room closes when the track ends and ordinary playback stays available.
-- **Releasing music.** In *Van jou*, upload your own recording or choose an existing band take by title or date. Each owner action opens the matching release in Mijn opnames or Bandpagina. Search results distinguish a new release from a take that already has a release or première. The editor suggests the take’s line-up and the URLs from the song header. A musician with an active card can agree to a credit from their bell. Only that musician can opt into public attribution or withdraw on the release page. Changing a role requires fresh permission. An artist confirms everyone on the recording agrees before publishing it outside the app. *Delen* opens after publishing and from the release or *Van jou*. It offers the access-checked link and a QR code. Public releases add an external link and embed code. Native sharing uses the public link when available. External music services are plain links.
+- **Releasing music.** *Iets uitbrengen* on each Scene tab opens the same picker as Band, Opnames and the song menu. A song puts its own takes first. Pick a finished audio file, a take or a video. A take row and the screen after a stream can skip the picker. On a personal channel the middle choice opens the musician's own recordings. A musician without a band can start from Vandaag.
+- **Review and schedule.** Check the source, title and song attribution. A file uploads while the form is open. An unknown song needs an explicit original or cover choice. The audience and notice counts are visible above the fold. Public consent includes the proposed public address when the page is off. Scheduling and premières start with the next Friday at 20:00 local time. Under *Meer*, check credits, external links, the note, download and reply settings and whether to announce a scheduled release. The primary action stays visible. Closing an unfinished form saves a draft. Another band member can finish it without inheriting consent.
+- **After publishing.** The confirmation names the release, the time or the reached audience and the next actions. Open the release to correct it or withdraw it. *Van jou* remains a shortcut to existing releases. A musician can accept a credit from the bell and later withdraw it. Changing a credited role requires fresh permission. External music services remain plain links.
 - **Introducing yourself.** A musician without a band can open Café →
   *Stel je voor* and use the hint in the reply field. Nothing is posted
   until they send it. Personal messages show *Nieuw hier* during the first
   14 days of probation. Their inviter hears about the first one. If the
   musician's first topic still has no answer after one day, the moderators
   of that forum can open the question directly from their bell.
+- **De maat van de scene.** On *Voor jou*, two measures run from Monday
+  through Sunday, this week and next. A note opens that evening. A gig
+  has an accent and an open stage a hollow note. Your own band's shared
+  events appear in ink, without an invitation ring. Only upcoming events
+  can offer a place for your instrument. The region filter applies to
+  both weeks.
 - **Spelen.** *Vanavond* shows this evening, *Deze week* starts with the next seven days
   (a day strip on desktop) and keeps later dates under *Later*. *Niveau* remembers whether the player wants
   events explicitly marked *Beginners welkom*, *Gevorderd* or *Alle niveaus*. Tap a selected level
@@ -3105,7 +3123,7 @@ to the conversation. They do not notify people who have yet to vote.
   use the same code but their decoders decide which codecs work (Ogg/WebM Opus need a recent
   Safari). A file no piece decoder takes is decoded whole up to
   400 MB, beyond that it is listened to at 4× (slow, but any format the browser plays).
-- **Listen first, then decide who hears it** (U56 #7, built 19 Dec 2026). A take's page leads with its title, waveform and transport; below them the facts, the actions and one ladder, *Wie hoort dit?*: Band → Aanhang → Hub → Bandpagina → Uitgebracht. The current step is filled in ink, the steps below it are ticked, and a line says who hears it now in words. Each step also reaches everyone below it, so choosing a step turns on the steps under it and turns off the ones above. Any step can be chosen directly (open choice, see below); Bandpagina and Uitgebracht first ask, naming who can hear the take afterwards. Picking a take and advancing to its release form leave access unchanged. Confirming an immediate release also enables the audiences shown in the first step. Scheduling preserves existing access to the take and shows *Ingepland* until publication. *Uitgebracht* then opens the exact release in Band → Bandpagina → Releases for editing or withdrawal. The lower steps wait until withdrawal. Only a lid reaches the bandpagina or releases; the aanhang and hub steps are for the take's publisher or a lid; the server checks each step's own endpoint as before. *Delen met andere band…*, *Met deelnemers…*, *Openbaar op de bandpagina…* and *Van de bandpagina halen* sit under ⋯. Open choice for the band leader: *stap voor stap of meteen kiezen?* Built as recommended: elke trede direct kiezen, met een bevestiging voor bandpagina en uitbrengen.
+- **Listen first, then decide who hears it.** A take opens with its waveform and transport. *Wie hoort dit?* controls the recording through Band → Aanhang → Hub → Bandpagina. The current audience is marked and spelled out. Choosing Bandpagina asks for confirmation. A separate *Uitbrengen* button opens the release editor directly for band members. A release has its own audience, including when scheduled. Releasing, cancelling and withdrawing leave all previous recording shares intact. *Ingepland* or *Uitgebracht* reopens that release for management.
 - **Take strips** (U56 #13). In Opnames (by session or Per liedje) and on a session page each take is a strip: play, the uploader's face, name and date, a small waveform (server thumbnail, 40 bins) and the rating. Tapping the waveform plays that take from that spot in the mini player.
 - **Sessies as a timeline** (U56 #16). Past sessions hang on a rail with month headings: who said *kan* as faces (named in the label), what was played as chips (at most eight, then +n) and a small waveform when the night has a whole recording the member sees.
 - **Afronden on every width.** On a rehearsal’s date page, review the takes, put songs from *Gespeeld* on your own *Werklijst*, carry open agenda points to the next rehearsal and settle room expenses. Marking the list *Klaar* records a personal decision. It does not complete the songs or change the band’s log. For a gig the list covers *Gespeeld*, the fee in *Pot*, expenses and optional photos or videos. The file picker uploads to the member’s private tray. An unpaid gig never needs a fee, and missing photos never keep an evening open. Only a band member who can manage *Pot* sees the ledger action. On wide screens the checklist, date and played songs stay beside the expense form.
@@ -5352,7 +5370,8 @@ reason:
   Unlabelled staves and the shared words stay visible to everyone.
 - *Write a new tab staff* (`lid-tab-new`): monthly → rare. A tab staff is
   written once per riff, while arranging a song; most songs never get one.
-  From the song page it is 3 taps (Bewerken, Tab, Invoegen).
+  From the song page this takes two taps on desktop (Bewerken, + Tab)
+  and three on phones (Bewerken, Invoegen, Tab).
 
 Searching counts the field's Enter as part of typing it, as a phone
 keyboard's *Ga*: on Liedjes, Enter opens the first song the search leaves.
@@ -7416,7 +7435,7 @@ them read.
 
 **Who and when.**
 - **Noor, leider, at the desk.** Sets once who normally plays what (Band →
-  Leden → *Vaste bezetting*, or the planner's *Rollen en beschikbaarheid*). For one
+  Leden → *Wie speelt wat*, or the planner's *Rollen en beschikbaarheid*). For one
   gig she changes it: drums out for the acoustic set, Vera on bass because
   Bram is away. (`leider-date-lineup`, moment *desk*.)
 - **Jules, lid, on the bus.** Opens Saturday's page and sees per part who
@@ -7436,7 +7455,9 @@ appointment (`leider-score`). A person's name opens their member card.
   change another player's usual parts. The affected player gets a notice.
   *Kan ook* skills stay available without creating required parts.
 - A player chooses *Zang (eigen partij)* or *Backing (zingt mee)* explicitly.
-  Only the former needs cover. The song's own Bezetting still takes precedence.
+  Only the former needs cover. Migration 0194 restores backing parts for legacy
+  second voices on the band and event line-ups. A song-specific choice
+  changes only that song. The song's own Bezetting still takes precedence.
 - Every rehearsal and gig **follows it**, until someone who may manage the
   event gives that date **its own copy** (*Bezetting aanpassen* on the role
   slots, on the day sheet and on the afspraak page): a part left out, another
@@ -7459,7 +7480,7 @@ appointment (`leider-score`). A person's name opens their member card.
 | Planner grid | the green cell (Compleet) |
 | Day sheet, afspraak page | the role slots (one per person with their roles and *Invaller zoeken* when needed), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
 | Planner → Rollen en beschikbaarheid | personal roles and a link to Band → Leden |
-| Band → Leden → Vaste bezetting | the players and their parts, *Bezetting aanpassen* (lid) |
+| Band → Leden → Wie speelt wat | the players and their parts, *Bezetting aanpassen* (lid) |
 | Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
 
 **Journeys (taps from the natural start).**

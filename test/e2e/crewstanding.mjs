@@ -15,7 +15,10 @@ export async function regularCrew({base,h,g,day,wait,press,capture}) {
     const selector='[data-crew-event="'+gig.id+'"]';
     await wait(h,selector); await h.click(selector);
   };
-  await request(h,'PUT','/api/stageplot',{body:{items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Kick',mic:'Beta 52'}]},rev:0});
+  const host=(await request(h,'GET','/api/me')).id;
+  await request(h,'PUT','/api/planner/lineup',{slots:[{member:host,role:'bas'}]});
+  await request(h,'PUT','/api/planner/availability',{day:next,part:'avond',answer:'niet'});
+  await request(h,'PUT','/api/stageplot',{body:{auto:true,items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Kick',mic:'Beta 52'}]},rev:0});
   await h.go('/band/leden');
   await wait(h,'#bCrewSeats select');
   await h.type('#bCrewSeats select','sound');
@@ -71,6 +74,7 @@ export async function regularCrew({base,h,g,day,wait,press,capture}) {
   await wait(g,plan);
   const url=await g.ev(`return document.querySelector('${plan}').getAttribute('href')`);
   check(await g.ev(`return (await fetch('${url}')).ok&&!crewBody.innerText.includes('Linde')`),'only the selected gig’s technical plan is accessible');
+  check(await g.ev(`const html=await (await fetch('${url}')).text();return html.includes('k-drums')&&!html.includes('class="it k-persoon')`),'the technical plan omits the absent position without exposing the answer');
   await g.click('[data-tech-gear] summary');
   check(await g.until("return document.querySelector('[data-tech-gear]')?.innerText.includes('3 × monitors') && crewBody.innerText.includes('Zaal 1 · band 1 · tekort 1') && !document.querySelector('[data-tech-gear]').innerText.includes('Jules')"),'technical release shows the gig’s missing equipment');
   await capture(g,'regular');

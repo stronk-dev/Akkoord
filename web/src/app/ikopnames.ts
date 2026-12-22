@@ -7,12 +7,12 @@ import { icon } from './icons.ts';
 import { mountVideos } from './videos.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
-import { coverHtml, planned, releaseDialog, type Release, type TakeRef } from './releases.ts';
+import { coverHtml, planned, releaseDialog, startRelease, type Release, type TakeRef } from './releases.ts';
 import { playsLine, type BandNumbers } from './cijfers.ts';
 import type { MyChannel } from './cardpublish.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
-interface OwnRec { release?: number; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
+interface OwnRec { release?: number; peaks?: number[]; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
 interface OwnItem { id: number; kind: string; name: string; day: string; thumb?: string; display?: string; poster?: string; file: string; play?: string }
 interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: number }
 
@@ -27,7 +27,7 @@ export async function uploadOwn(file: File, status: (t: string) => void, expecte
   const id = c.j.id, CH = 8 << 20;
   let sent = 0;
   while (sent < file.size) {
-    status(`Uploaden… ${Math.floor(sent / file.size * 100)}%`);
+    status(t('rs.upload',{n:Math.floor(sent / file.size * 100)}));
     let res: Response;
     try {
       res = await fetch(`/api/me/opnames/${id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: file.slice(sent, Math.min(file.size, sent + CH)),
@@ -47,6 +47,30 @@ export async function uploadOwn(file: File, status: (t: string) => void, expecte
   });
   const fin = await api('POST', `/api/me/opnames/${id}/complete`, { duration: Math.round(duration * 1000) / 1000 });
   return fin.ok ? id : false;
+}
+
+// A personal file with embedded tags may need a listening copy before
+// it can be released. Keep the upload private if processing fails.
+export async function uploadDemo(file:File,status:(text:string)=>void,account:number|undefined,signal:AbortSignal,onPeaks?:(peaks:number[])=>void):Promise<number|false> {
+  if(!account||signal.aborted)return false;
+  const id=await uploadOwn(file,status,account);
+  if(!id)return false;
+  for(let i=0;i<30&&account===app.me?.account&&!signal.aborted;i++){
+    const r=await api<Own>('GET','/api/me/opnames',undefined,true);
+    if(!r.ok||account!==app.me?.account||signal.aborted)return false;
+    const rec=r.j.recordings.find(x=>x.id===id);
+    // WAV and MP3 can already be shared while the server is measuring
+    // them. Give short demos a chance to include their waveform on the
+    // first visit without holding up a large file or a busy server.
+    if(rec?.shareable&&(!rec.working||i>=4)){
+      if(rec.peaks?.length)onPeaks?.(rec.peaks);
+      return id;
+    }
+    if(!rec?.working)return false;
+    status(t('uiLanding.luisterversieMaken'));
+    await new Promise(resolve=>setTimeout(resolve,rec.shareable?500:2000));
+  }
+  return false;
 }
 
 const clock = (s: number) => s > 0 ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : '';
@@ -165,28 +189,31 @@ const channel = () => Promise.all([
   api<MyChannel>('GET', '/api/me/releases', undefined, true),
 ]);
 
-// An upload can start a first card only through the explicit consent in the
-// release dialog. A musician who turned off an existing card must opt back in.
-export async function publishPersonal(take: TakeRef, active: () => boolean, disabled: () => void) {
+// The release sheet asks separately before reactivating a hidden card.
+export async function publishPersonal(take: TakeRef, active: () => boolean) {
   const [profile, page] = await channel();
   if (!active()) return null;
   if (!profile.ok || !page.ok) { toast(t('firstchannel.load')); return null }
   const card = profile.j.card;
-  if (!card.on && card.id) { disabled(); return null }
   const existing = page.j.releases.find(x => x.mine && x.card === card.id && !x.media_id && x.recording === take.id);
   if (existing) { nav('/ik/opnames#release-' + existing.id); return null }
-  return releaseDialog({ ...take, newCard: card.on ? undefined : card.name }, undefined, page.j.covers_on, page.j.public_url, true);
+  return releaseDialog({ ...take, newCard: card.on || card.id ? undefined : card.name }, undefined, page.j.covers_on, page.j.public_url, true);
 }
 
 function focusOwn(el: HTMLElement, active: () => boolean) {
   const focus = () => {
     if (!active() || !el.isConnected) return;
+    // The confirmation may itself open the share sheet. Defer focus
+    // until the row is no longer inert behind either modal.
+    const modal = document.querySelector('#relDone[open], #relShare[open]');
+    if (modal) {
+      modal.addEventListener('close', focus, { once: true });
+      return;
+    }
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: 'center' });
   };
-  const sharing = document.querySelector('#relShare[open]');
-  if (sharing) sharing.addEventListener('close', focus, { once: true });
-  else focus();
+  focus();
 }
 
 // The owner list includes scheduled and hidden releases. It cannot be
@@ -295,7 +322,7 @@ export async function showOwnRecordings(root: HTMLElement) {
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">${uiText('copy.keepAudio')}
         ${picker ? `${uiText('uiIk.opJe')} <a href="/ik/muzikantkaart">${uiText('firstday.musician')}</a> ${uiText('uiIk.kunJeEenVoorbeeldKiezen')}` : ''}</p></div>
-      <div class="oacts">${jump && !managing ? `<a class="btn sm" href="/ik/opnames#releases">${t('publish.myReleases')}</a>` : ''}
+      <div class="oacts">${picker?`<button type="button" class="sm pri" data-release-start>${icon('send')} ${t('firstday.demo')}</button>`:''}${jump && !managing ? `<a class="btn sm" href="/ik/opnames#releases">${t('publish.myReleases')}</a>` : ''}
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} ${uiText('uiIk.opnameToevoegen')}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="${uiAttribute('uiIk.opnameToevoegen')}"></label>
       <small id="ownUse" role="status">${uiText('uiIk.uploads')} ${bytes(o.used ?? 0)} ${uiText('uiBeheer.van')} ${bytes(o.quota)}</small></div>` : ''}</div></div>
     ${managing ? `<section id="releases" aria-labelledby="ownReleaseHeading">
@@ -306,6 +333,8 @@ export async function showOwnRecordings(root: HTMLElement) {
     ${unavailable ? `<p class="onote" tabindex="-1" role="status" id="ownUnavailable">${t('personalMusic.missing')}</p>` : ''}
     ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="${uiAttribute('uiIk.opnamesZoeken')}" placeholder="${uiAttribute('uiIk.zoekOpNaamOfDatum')}">` : ''}
     <div id="ownAudioRecovery"></div><div id="ownResults"></div><section id="ownVideos"></section>`;
+  const release=root.querySelector<HTMLButtonElement>('[data-release-start]');
+  if(release)release.onclick=()=>void startRelease(release,true);
   void recoverAudio(root.querySelector<HTMLElement>('#ownAudioRecovery')!,()=>{if(mine===turn&&account===owner())void showOwnRecordings(root)});
   if (picker) mountVideos(root.querySelector<HTMLElement>('#ownVideos')!, 'card');
   const results = root.querySelector<HTMLElement>('#ownResults')!;
@@ -380,7 +409,7 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[], act
       publish.disabled = true;
       const current = () => active() && row.isConnected;
       try {
-        const saved = await publishPersonal({id:x.id, name:x.name, day:x.day}, current, () => nav('/ik/muzikantkaart#mkPublish-'+x.id));
+        const saved = await publishPersonal({id:x.id, name:x.name, day:x.day}, current);
         if (saved && current()) nav('/ik/opnames#release-'+saved.id);
       } finally { publish.disabled = false }
     };

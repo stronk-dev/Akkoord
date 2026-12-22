@@ -1,5 +1,6 @@
 // Authenticated Scene music at both shell widths. Use a private band release,
 // an audience-wide release, and a real personal upload from the no-band start.
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
@@ -21,11 +22,11 @@ async function target(p, selector, name, fold = false) {
         e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`), `${name} fits and receives taps at ${w}`,
       await p.ev(`const e=document.querySelector(${JSON.stringify(selector)}),r=e?.getBoundingClientRect();return [r,document.documentElement.scrollWidth,r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.className]`));
     if (name === 'owner') check(await p.ev(`const actions=[...document.querySelectorAll('#scListenOwn :is(a,button)')];
-      return actions.length===4 && actions.every(el=>{
+      return actions.length===2 && !document.querySelector('#scListenOwn button') && actions.every(el=>{
         const r=el.getBoundingClientRect();
         return r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 &&
           el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
-      }) && !document.querySelector('[data-listen=nieuw] .lsmanage')`), 'all four owner actions fit and respond, while discovery stays compact at '+w);
+      }) && !document.querySelector('[data-listen=nieuw] .lsmanage')`), 'both release libraries fit and respond, while discovery stays compact at '+w);
     const dir = process.env.E2E_SHOTS || process.env.SHOTS;
     if (dir) await p.shot(`${dir}/luisteren-${name}-${w}.png`);
   }
@@ -38,20 +39,40 @@ try {
     const me = (await p.ev(req('GET','/api/me'))).j;
     check((await A.ev(req('PUT',`/api/members/${me.id}/tier`,{tier:'aanhang'}))).status===200,'joins the audience');
   }
+  await F.go('/agenda');
+  const account=(await F.ev(req('GET','/api/me'))).j.account;
+  const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',DB,q],{encoding:'utf8'}).trim();
+  // Replay the migration's backfill on the browser runner's isolated database.
+  // This account had no follow row before the upgrade.
+  const migration=new URL('../../internal/db/migrations/0196_aanhang_follow.sql',import.meta.url);
+  if(existsSync(migration)){
+    const backfill=readFileSync(migration,'utf8').split('-- Existing supporters')[1];
+    if(!backfill)throw Error('missing supporter backfill');
+    sql(`BEGIN IMMEDIATE;
+      DELETE FROM band_follows WHERE account_id=${account} AND workspace_id=${band};
+      DELETE FROM scene_notices WHERE account_id=${account} AND kind='aanhang';
+      ${backfill}
+      COMMIT;`);
+  }
+  check(sql(`SELECT count(*) FROM band_follows WHERE account_id=${account} AND workspace_id=${band}`)==='1','existing supporter follows after migration');
+  check(await F.ev(`const list=await (await fetch('/api/notices')).json();return list.filter(n=>n.kind==='scene-aanhang'&&n.follow_band===${band}).length===1&&!list.some(n=>n.kind==='scene-release')`),'one notice and no previous releases');
   await J.go('/agenda');
   check((await J.ev(req('POST','/api/band/leave'))).status<300,'musician leaves only band');
   await J.go('/vandaag');
-  check(await find(J, '#tDemo [data-demo-file]'), 'the no-band home offers a personal file');
+  check(await find(J, '#tDemo [data-demo]'), 'the no-band home offers a personal file');
   await target(J,'#tDemo [data-demo]', 'demo');
+  await J.click('#tDemo [data-demo]');
+  await find(J,'#releaseStart input[type=file]');
   await J.ev(`${MAKE_WAV}
     const dt=new DataTransfer();dt.items.add(new File([b],'Maanlicht.wav',{type:'audio/wav'}));
-    const input=document.querySelector('#tDemo [data-demo-file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))`);
+    const input=document.querySelector('#releaseStart input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await J.until(`const f=document.querySelector('#relDlg[open] form');return f&&f.elements.namedItem('title').value==='Maanlicht'&&f.kind.value==='demo'&&f.aud.value==='scene'`,30000),'title, Demo and server audience are ready');
-  await J.ev(`const own=document.querySelector('#relDlg [name=own]');if(!own.checked)own.click()`);
+  check(await find(J,'#relDlg [name=own][value=own]:checked')&&await find(J,'#relSave:enabled'),'a personal demo starts as own work');
   await J.click('#relSave');
-  check(await find(J,'#relShare[open] .dlga button'), 'the signed-in link is ready');
-  await J.click('#relShare .dlga button');
-  check(await find(J, '#relPage'), 'confirmed personal release opens after upload');
+  check(await find(J,'#relDone[open] [data-done-page]'), 'the signed-in link is ready');
+  await J.click('#relDone [data-done-page]');
+  check(await find(J, '#relPage #relTitle')&&await J.text('#relTitle')==='Maanlicht', 'confirmed personal release opens after upload');
+  check(await find(J, '#relPage svg.relwave path[d]'), 'personal upload has its own waveform when processing finishes');
   const card = (await J.ev(req('GET','/api/me/muzikantkaart'))).j.card;
   check(card.on && card.id, 'the artist agreed to appear on a card');
   await A.go('/opnames');
@@ -67,17 +88,43 @@ try {
   const takes = await A.until(`const l=(await (await fetch('/api/recordings')).json()).filter(r=>r.take&&r.state!=='uploading');return l.length===2&&l`, 30000);
   check(takes?.length === 2, 'two takes', takes);
 
+  const later=Date.now()+3*86400000;
+  const future=(await A.ev(req('POST','/api/band/releases',{recording:takes[0].id,title:'Morgenlicht',audience:'aanhang',release_at:later}))).j;
+  const secret=(await A.ev(req('POST','/api/band/releases',{recording:takes[1].id,title:'Geheime brug',audience:'scene',release_at:later,announce:false}))).j;
+  await F.send('Page.bringToFront');
+  await F.go('/scene/luisteren');
+  const upcoming='[data-upcoming="'+future.id+'"]';
+  check(await find(F,upcoming)&&await F.ev(`return document.querySelector('#lsUpcoming').innerText.includes('Binnenkort')&&!document.querySelector('#scListening').innerText.includes('Geheime brug')&&(await fetch('/api/releases/${future.id}/audio')).status===404`),'announced and secret releases three days before publication');
+  await target(F,upcoming+' [data-remind]','upcoming',true);
+  await F.click(upcoming+' [data-remind]');
+  check(await find(F,upcoming+' [data-remind][aria-pressed=true]'),'a supporter can request a reminder without hearing the recording');
+  await X.go(secret.page);
+  check(await find(X,'#relGone'),'the private schedule has no teaser even for its future audience');
+  for(const x of [future,secret])check((await A.ev(req('PUT','/api/band/releases/'+x.id,{state:'withdrawn'}))).status===200,'remove the unused reservation');
   const hidden = (await A.ev(req('POST','/api/band/releases',{recording:takes[0].id,title:'Alleen hier',audience:'aanhang'}))).j;
   const open = (await A.ev(req('POST','/api/band/releases',{recording:takes[1].id,title:'De brug',audience:'scene',kind:'studio',own_work:true}))).j;
   check(hidden.id && open.id && open.kind==='studio','band releases made for two different audiences');
 
   await F.go('/agenda');
-  for (const path of [`/api/scene/follow/${band}`,`/api/muzikanten/${card.id}/follow`])
-    check((await F.ev(req('PUT',path,{on:true}))).status===200,'a fan can follow both publishers');
+  const heard=await F.ev(`const rows=await(await fetch('/api/notices')).json();return rows.some(n=>n.kind==='scene-release'&&n.follow_band===${band}&&n.count===2)`);
+  check(heard,'the next two releases reach the migrated supporter without a manual follow');
+  if(!heard)await F.ev(req('PUT',`/api/scene/follow/${band}`,{on:true}));
+  check((await F.ev(req('PUT',`/api/muzikanten/${card.id}/follow`,{on:true}))).status===200,'a fan can also follow another publisher');
   await F.size(390,844);
   await F.click('nav.rail [data-nav=scene]');
   check(await find(F,'[data-play-all]:not([hidden])')&&await F.ev(`return [...document.querySelectorAll('#scTabs a:not([hidden])')].map(a=>a.dataset.tab).join()==='luisteren,agenda'&&!document.querySelector('#scListenOwn')`),'first tap opens Luisteren, Spelen is next');
   await target(F,'[data-play-all]','fan',true);
+  const stop='#scListening [data-stop-auto]';
+  check(await F.ev(`return !!document.querySelector('${stop}')?.offsetWidth&&document.querySelector('#scListening').innerText.includes('Je volgt')`),'the one-time notice lets a supporter opt out');
+  if(await F.ev(`return !!document.querySelector('${stop}')`)){
+    await target(F,stop,'notice',true);
+    await F.click(stop);
+    check(await F.until(`return !!document.querySelector('#scListening [data-auto-again]')?.offsetWidth&&!document.querySelector('[data-listen=volg] [data-release="${hidden.id}"]')`),'opt-out removes the band from the queue');
+    check((await F.ev(req('GET',`/api/releases/${hidden.id}`))).status===200,'opting out does not remove access');
+    await target(F,'[data-auto-again]','optout',true);
+    await F.click('[data-auto-again]');
+    check(await F.until(`return !!document.querySelector('[data-listen=volg] [data-release="${hidden.id}"]')?.offsetWidth&&!document.querySelector('${stop}')`),'Toch volgen restores the queue without another notice');
+  }
   await F.click('[data-play-all]');
   const starts = id => F.until(`const a=document.querySelector('#recAudio');return a&&!a.paused&&a.currentTime>0&&a.src.includes('/releases/${id}/audio')`);
   check(await starts(open.id),'second tap starts the most recent track');
@@ -111,7 +158,7 @@ try {
   check(await X.until(`return document.querySelectorAll('[data-listen=nieuw] li').length===1&&!!document.querySelector('${row}')`),'kind filters discovery');
   await A.go('/scene/luisteren');
   check(await find(A,`[data-listen=eigen] [data-release="${hidden.id}"]`),'band owner manages their releases');
-  await target(A,'#scListenOwn [data-demo]','owner');
+  await target(A,'#scListenOwn a[href$="/band/bandpagina#uitgaven"]','owner');
   check(await find(A, '#scListenOwn a[href$="/ik/opnames#releases"]'), 'my releases opens personal recordings');
   await A.click(`[data-listen=eigen] [data-release="${hidden.id}"] [data-manage-release]`);
   check(await A.until(`return location.hash==='#release-${hidden.id}' && document.activeElement?.id==='bRelease-${hidden.id}'`), 'Van jou goes directly to management of the chosen band release');

@@ -89,8 +89,8 @@ func TestReleasePlays(t *testing.T) {
 		t.Fatalf("overview tile = %+v", ov)
 	}
 
-	// Followers: a number only.
-	if o.Followers != 0 {
+	// Followers: a number only. The aanhang follows the band from joining.
+	if o.Followers != 1 {
 		t.Fatalf("followers = %d", o.Followers)
 	}
 	want(t, f.other.do("PUT", "/api/scene/follow/"+itoa(f.ws), map[string]any{"on": true}, nil), 200)

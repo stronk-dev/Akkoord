@@ -46,9 +46,6 @@ func TestStagePlotForGig(t *testing.T) {
 	if err := st.SetBandLineup(ctx, ws, []store.LineupSlot{{Member: m.ID, Role: "bas"}, {Member: m.ID, Role: "zang"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveLineup(ctx, store.Member{Workspace: store.Workspace{ID: ws}}, ev.ID, []store.LineupSlot{{Member: v.ID, Role: "bas"}}, nil); err != nil {
-		t.Fatal(err)
-	}
 	const band = "/api/stageplot"
 	gig := band + "?event=" + itoa(ev.ID)
 	read := func(path string) struct {
@@ -66,6 +63,21 @@ func TestStagePlotForGig(t *testing.T) {
 	}
 	body := plotBody{Auto: true, Items: []plotItem{{K: "persoon", M: m.ID, X: 21, Y: 40, Monitor: "Mix 2"}}}
 	want(t, a.do("PUT", band, map[string]any{"body": body}, nil), 200)
+	answer := func(value string) {
+		want(t, a.do("PUT", "/api/planner/availability", map[string]string{"day": day, "part": "avond", "answer": value}, nil), 204)
+	}
+	answer("misschien")
+	if read(gig).Body.Items[0].Out {
+		t.Fatal("tentative player lost their place")
+	}
+	answer("niet")
+	absent := read(gig).Body
+	if len(absent.Items) != 1 || !absent.Items[0].Out || absent.Items[0].X != 21 || len(absent.Inputs) != 2 || !absent.Inputs[0].Out || !absent.Inputs[1].Out || read(band).Body.Items[0].Out {
+		t.Fatalf("uncovered player: %+v", absent)
+	}
+	if err := st.SaveLineup(ctx, store.Member{Workspace: store.Workspace{ID: ws}}, ev.ID, []store.LineupSlot{{Member: v.ID, Role: "bas"}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	p := read(gig)
 	if p.Own || p.Rev != 0 || len(p.Body.Items) != 1 || p.Body.Items[0].X != 21 || p.Body.Items[0].For != "Bram" || p.Body.Items[0].L != "Vera" || len(p.Body.Inputs) != 2 || !p.Body.Inputs[1].Out {
 		t.Fatalf("inherited %+v", p)

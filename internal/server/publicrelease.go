@@ -19,7 +19,8 @@ import (
 
 // Public releases (DESIGN §7.0.5): a band's release with audience "public"
 // on the band's public page, for people without an account. Server pages
-// like /p/{slug}: no app bundle, no script, no external resource. Only eigen
+// have no app bundle or external resource. The release page alone has the
+// isolated player enhancement (releasepreview.go). Only eigen
 // werk is ever public: the take's tick is read again on every request, so
 // unticking it (or the operator switching covers off) takes the release off
 // at once. Shown: cover, title, band, day, the band's note and the audio.
@@ -42,7 +43,9 @@ func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /p/{slug}/r/{rid}", lim.wrap(s.pubReleasePage))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/audio", lim.wrap(s.pubReleaseAudio))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/download", lim.wrap(s.pubReleaseDownload))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/og.jpg", lim.wrap(s.pubReleasePreview))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/cover", lim.wrap(s.pubReleaseCover))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/upcoming-cover", lim.wrap(s.publicUpcomingCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/embed", lim.wrap(s.pubReleaseEmbed))
 	mux.HandleFunc("GET /p/{slug}/feed.rss", lim.wrap(s.pubFeed))
 	mux.HandleFunc("GET /p/{slug}/bericht/{pid}", lim.wrap(s.pubPostPage))
@@ -53,21 +56,25 @@ const feedURLLife = 7 * 24 * time.Hour
 
 // publicRelease: release id of band ws when it is public now.
 func (s *server) publicRelease(ctx context.Context, ws, id int64) (releaseCtx, bool) {
+	return s.publicCandidate(ctx, ws, id, false)
+}
+
+func (s *server) publicCandidate(ctx context.Context, ws, id int64, upcoming bool) (releaseCtx, bool) {
 	x, err := s.st.ReleaseByID(ctx, id)
-	if err != nil || x.Band != ws || x.ReleaseAt != 0 {
+	if err != nil || x.Band != ws || (x.ReleaseAt != 0) != upcoming || upcoming && !x.Announce {
 		return releaseCtx{}, false
 	}
 	c := releaseCtx{x: x}
 	if x.MediaID != 0 {
 		s.loadReleaseVideo(ctx, &c)
-	} else if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.Published() {
+	} else if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.ReleaseSource() {
 		c.rec, c.recOK = rec, true
 	} else if x.State == "live" {
-		s.st.WithdrawRelease(ctx, x.ID) // the take follows
+		s.withdrawRelease(ctx, x.ID) // the take follows
 		return c, false
 	}
 	if x.MediaID == 0 {
-		c.own = s.st.TakeOwnWork(ctx, ws, c.rec)
+		c.own = s.st.ReleaseOwnWork(ctx, x, c.rec)
 	}
 	c.aud = store.EffectiveAudience(x.Audience, c.own, s.st.ReleaseCoversOn(ctx))
 	return c, c.live() && c.own && c.aud == store.AudPublic
@@ -209,15 +216,19 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.serveAnnouncementCover(w, r, c.x)
+}
+
+func (s *server) serveAnnouncementCover(w http.ResponseWriter, r *http.Request, x store.Release) {
 	ctx := r.Context()
-	switch c.x.Cover {
+	switch x.Cover {
 	case "image":
-		if mime, b, v, err := s.st.ReleaseCover(ctx, c.x.ID); err == nil {
+		if mime, b, v, err := s.st.ReleaseCover(ctx, x.ID); err == nil {
 			serveSocialImage(w, r, mime, b, v) // short and private: a withdrawal is soon gone everywhere
 			return
 		}
 	case "logo":
-		if mime, b, v, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
+		if mime, b, v, err := s.st.BandLogo(ctx, x.Band); err == nil {
 			serveSocialImage(w, r, mime, b, v)
 			return
 		}
@@ -227,14 +238,17 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
-	Premiere                                                                                                         bool
-	Video                                                                                                            string
-	IsVideo                                                                                                          bool
-	Wave                                                                                                             string
-	Links                                                                                                            []store.ReleaseLink
-	Credits                                                                                                          []store.ReleaseCredit
-	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Embed, Feed, Melden string
-	Updated, Indexable                                                                                               bool
+	Script                                                                                                    template.JS
+	Following, Ask                                                                                            bool
+	Login, FollowPath                                                                                         string
+	Premiere                                                                                                  bool
+	Video                                                                                                     string
+	IsVideo                                                                                                   bool
+	Wave                                                                                                      string
+	Links                                                                                                     []store.ReleaseLink
+	Credits                                                                                                   []store.ReleaseCredit
+	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Feed, Melden string
+	Updated, Indexable                                                                                        bool
 }
 
 func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) (pubReleaseView, error) {
@@ -276,8 +290,6 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 			v.Desc = string(rs[:199]) + "…"
 		}
 	}
-	v.Embed = `<iframe src="` + base + path + `/embed" title="` + template.HTMLEscapeString(c.x.Title+" · "+name) +
-		`" width="100%" height="152" style="border:0;border-radius:12px;max-width:560px" loading="lazy"></iframe>`
 	return v
 }
 
@@ -318,7 +330,7 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
-	s.publicReleaseVideo(r, c, &v)
+	s.releasePlayer(w, r, c, &v, p.Public.Ask)
 	if err := pubReleaseTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -493,7 +505,8 @@ var pubReleaseTmpl = template.Must(template.New("r").Parse(`<!DOCTYPE html>
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="{{.Band}}" href="{{.Feed}}">
@@ -506,10 +519,15 @@ var pubReleaseTmpl = template.Must(template.New("r").Parse(`<!DOCTYPE html>
 h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacing:-.05em}
 .note{white-space:pre-line;max-width:60ch}
 .acts{display:flex;gap:10px;flex-wrap:wrap}
-.share{border-top:1px solid var(--line);margin-top:34px;padding-top:20px;display:grid;gap:14px}
-.share h2{font-size:20px;letter-spacing:-.03em}
-.share label{display:grid;gap:4px;font-size:14px;font-weight:600}
-.share input,.share textarea{font:13px/1.4 ui-monospace,monospace;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.cov{height:auto}
+[hidden]{display:none!important}
+button{color:inherit;background:none;font:inherit;cursor:pointer}
+#listen{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:4px 14px}
+#listen button{grid-row:span 2;width:52px;height:52px;background:var(--ink);color:var(--cream);border:none;border-radius:50%;font-weight:800;font-size:21px}
+#listen label{position:relative;display:grid;align-items:center;min-height:44px;background:linear-gradient(to right,var(--orange) var(--pos),var(--line) var(--pos));border-radius:8px;overflow:hidden}
+#listen label:focus-within{outline:3px solid;outline-offset:3px}
+#listen input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
+#listen span{font-size:13px;font-variant-numeric:tabular-nums}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
@@ -523,18 +541,20 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 {{if .Premiere}}<p class="badge">Nu in première</p>{{end}}
 {{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">{{if .Premiere}}Meekijken{{else}}Video bekijken{{end}}</a></p>{{end}}
 {{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
-{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
-{{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
-{{if .Credits}}<h2>Wie speelt</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>
+<div id="listen" hidden><button type="button" aria-label="Afspelen">▶</button>
+<label>{{if .Wave}}<svg viewBox="0 0 480 60" width="100%" height="52" preserveAspectRatio="none" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
+<input type="range" min="0" max="1000" value="0" aria-label="Positie"></label><span>0:00</span></div>{{end}}
+{{if .Credits}}<h2>Wie werkte mee</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
 {{if .Links}}<h2>Ook op</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
-<p class="acts">{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
+<p class="acts">
+{{if .Login}}<a id="follow" class="btn pri" href="{{.Login}}">Volg met je account</a>{{else if .FollowPath}}<button id="follow" class="btn pri" type="button" aria-pressed="{{.Following}}" data-label="Volg {{.Band}}" data-follow-path="{{.FollowPath}}">{{if .Following}}Volgend{{else}}Volg {{.Band}}{{end}}</button><span id="follow-status" role="status"></span>{{end}}
+{{if .Ask}}<a id="ask" class="btn" href="{{.OwnerURL}}#vraag">Vraag de band</a>{{end}}
+{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
 </div></article>
-<section class="share" aria-labelledby="shareH"><h2 id="shareH">Delen</h2>
-<label>Link naar deze pagina<input id="shareLink" readonly value="{{.URL}}"></label>
-<label>Insluiten op een andere site<textarea id="embedCode" readonly rows="3">{{.Embed}}</textarea></label></section>
 <footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
-</main></body></html>
+</main><script>{{.Script}}</script></body></html>
 `))
 
 var pubEmbedTmpl = template.Must(template.New("e").Parse(`<!DOCTYPE html>

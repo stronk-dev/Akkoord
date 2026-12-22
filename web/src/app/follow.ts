@@ -1588,7 +1588,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
   : '';
 
 /** The "Meespelen" button next to the song's links. */
-export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="${esc(tr('songs.playAlong'))}" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> ${esc(tr('songs.playAlong'))}</span><span class="compactLabel" aria-hidden="true">${esc(tr('songs.playShort'))}</span></button>`;
+export const playButton = () => `<button class="sm lnk" data-play data-tour="along" data-tip="${esc(tr('tour.alongTip'))}">${icon('listen')}<span class="lbl">${esc(tr('firstchannel.listen'))}</span></button>`;
 
 export function initFollow(h: FollowHooks) {
   alongRepeat({ repeat: () => repeatSection(), slower });
@@ -1690,6 +1690,13 @@ function stageAudio(show: boolean) {
   if (!box || box.hidden === !show) return;
   const rate = $('dkRate'), home = $('dkAB');
   if (!rate || !home) return;
+  // Match the other percentages in the compact row. The option's full
+  // text is still there when the select returns to the player.
+  const normal = rate.querySelector<HTMLOptionElement>('option[value="1"]');
+  if (normal) {
+    if (show) normal.label = '100%';
+    else normal.removeAttribute('label');
+  }
   if (show) {
     const pitch = $('dkPrac').querySelector<HTMLElement>('[data-pitch]')!;
     const pulse = $('dkPrac').querySelector<HTMLElement>('[data-audio-click]')!;

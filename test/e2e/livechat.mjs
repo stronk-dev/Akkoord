@@ -83,11 +83,18 @@ try{
   await host.click('.bc [name=enabled]');await host.click('.bc [data-start]');
   await visible(host,'[data-bc=open]');await host.click('[data-bc=open]');
   await host.until(`return !document.querySelector('.bc [data-start]')?.disabled&&window.constraints?.video`);
-  await host.click('.bc [data-start]');
+  await host.click('.bc [data-trial]');
+  const promote=await host.until(`return !!document.querySelector('.bc-air [data-promote]:enabled')?.offsetWidth`,19000);
+  check(promote,'go live from the private rehearsal');
+  if(!promote)throw Error('No promotion from the running trial');
+  const trial=Number(sql("SELECT max(id) FROM live_streams WHERE trial AND state='live'"));
+  check(trial>0&&await viewer.ev(`return (await fetch('/api/live/streams/${trial}/chat')).status===404`),'trial has no readable chat');
+  await host.click('.bc-air [data-promote]');
   check(await host.until(`return !!document.querySelector('.bc-air .liveChat form input')?.offsetWidth`,26000),'host chat appears with the real live signal');
   const id=Number(sql("SELECT max(id) FROM live_streams WHERE state='live'"));
+  check(id===trial&&await host.ev(`return window.edges.filter(e=>e.host==='ingest.test').length===1`),'chat opens on the same connection');
   const path=`/api/live/streams/${id}/chat`;
-  check(await guest.ev(`return (await fetch('${path}')).status===401`),'a signed-out viewer cannot read the chat');
+  check(await guest.ev(`return (await fetch('${path}')).status===401`),'a signed-out viewer cannot read a band rehearsal chat');
   for(const p of [mod,viewer]){await p.go('/live/'+id);check(await visible(p,'.liveChat form input'),'viewer opens the signed-in chat')}
   const help=await message(mod,'Ik help met de chat');
   check(await sees(host,help),'the host sees the volunteer');
@@ -155,5 +162,29 @@ try{
   check(await messageContext(host,help)&&await actions(host)==='remove,report','a fellow moderator has no mute or block command');
   check((await post(mod,path,{action:'remove',id:Number(help)})).status===200,'another moderator retracts a message in an open menu');
   check(await host.until(`return !document.querySelector('${lineTarget(help)}')&&!document.querySelector('.pop.ctx')`,10000),'a retracted message leaves no stale actions or preview');
+  // A new public concert has its own audience. Enter from the signed-out agenda.
+  check((await post(host,'/api/live/streams/'+id+'/stop',{})).status===200,'end the private rehearsal');
+  await host.until(`return (await(await fetch('/api/live/streams/${id}')).json()).state==='ended'`,20000);
+  const gig=await post(host,'/api/planner/events',{day:sql("SELECT date('now','localtime')"),kind:'optreden',part:'middag',state:'bevestigd'});
+  const put=(url,value)=>host.ev(`return (await fetch('${url}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(value)})})).ok`);
+  check(gig.status===201&&await put('/api/band/page',{region:'utrecht',public:{on:true,gigs:true}})&&
+    await put('/api/band/page/gigs/'+gig.j.id,{public:true})&&await put('/api/live/events/'+gig.j.id,{enabled:true,audience:'public'}),'concert listed for public viewing');
+  const concert=await post(host,'/api/live/streams',{event:gig.j.id,audience:'public',chat:true,notice:true,rights:true});
+  if(!concert.j?.id)throw Error('concert setup '+concert.status);
+  const api='/api/live/streams/'+concert.j.id;
+  check(await host.until(`return (await(await fetch('${api}')).json()).state==='live'`,24000),'second signal on air');
+  await front(guest);
+  await guest.send('Page.navigate',{url:base+'/uitagenda'});
+  await visible(guest,'a[href^="/kijken/"]');
+  await guest.click('a[href^="/kijken/"]');
+  check(await visible(guest,'#watch'),'guest reaches the public concert');
+  await mod.go('/live/'+concert.j.id);
+  check(await mod.until(`return document.querySelector('.liveChat .lc-public')?.innerText.includes('Deze chat is openbaar te lezen')`),'writer sees the public audience before posting');
+  const line=await message(mod,'Een mooie avond');
+  await front(guest);
+  check(await guest.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Ari')&&log.innerText.includes('Een mooie avond')`,8000),'signed-out visitor reads the new line with its name');
+  for(const action of ['post','remove','mute'])check((await post(guest,api+'/chat',{action,id:Number(line),body:'Gast'})).status===401,'signed out cannot '+action);
+  check((await post(host,api+'/chat',{action:'remove',id:Number(line)})).status===200,'host removes the public message');
+  check(await guest.until(`const log=document.querySelector('[role=log]');return log&&!log.textContent.includes('Een mooie avond')`,8000),'removed messages disappear for visitors');
   finish();
 }catch(e){finish(e)}

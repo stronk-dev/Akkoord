@@ -1,3 +1,4 @@
+import { bassToolbar } from './editor-ui.mjs';
 // Browser test of the edit model (docs/UX.md §4b3 (edit model), E1): the song head's −½/+½
 // is Bekijken (a personal view, remembered per member per song, no revision),
 // Podium and a setlist start from it (the set key takes precedence), Toepassen voor de
@@ -267,6 +268,34 @@ try {
     'accepting the key adds a labelled revision and preserves the keyless edit', afterKey.slice(0,2));
   await A.go(`/setlijsten/${list.id}`);
   check(await A.until(`return document.querySelector('#lItems .slotKey')?.textContent.trim()==='Am'`),'the set now displays the chosen key');
+  await A.size(1440,900);
+  const roles='/api/songroles/'+sample.id;
+  const me=(await call(A,'GET','/api/me')).j, lineup=(await call(A,'GET',roles)).j;
+  await call(A,'PUT',roles,{key:'',base:lineup.base,part:{label:'Bas',instrument:'bas',cue:'',players:[{id:me.id}],state:'assigned'}});
+  await A.go('/liedjes/'+sample.id);
+  await A.until("return src.offsetWidth && sRoles.textContent.includes('Bas')");
+  await bassToolbar(A,check,async name=>{
+    if(process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/editview-'+name+'.png');
+  });
+  // The submit action stays reachable even with several source links.
+  await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:false,prev:true}))");
+  const linked=(await call(A,'POST','/api/songs',{body:'Title: Bruglicht\n'+[1,2,3,4].map(n=>'Link: https://example.org/'+n).join('\n')+'\n\n[Intro]\nC G\n'})).j;
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await A.size(w,h);
+    await A.go('/liedjes/'+linked.id);
+    await A.click('#sFacts [data-fact=gegevens]');
+    await A.until('return document.querySelectorAll("#edData [name=url]").length===4');
+    const canSave=`const b=document.querySelector('#edData .pri'),r=b.getBoundingClientRect();
+      return r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`;
+    check(await A.until(canSave,1200),'Gegevens shows Bewaren on opening at '+w);
+    if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/editview-gegevens-'+w+'.png');
+    await A.type('#edData [name=artist]','De Bogen '+w);
+    await A.ev("document.querySelector('#edData [data-add]').scrollIntoView()");
+    check(await A.ev(canSave),'Bewaren stays reachable at the last link at '+w);
+    await A.click('#edData .pri');
+    check(await A.until(`return (await(await fetch('/api/songs/${linked.id}')).json()).body.includes('Artist: De Bogen ${w}')`,8000),
+      'the visible save action persists the edited artist at '+w);
+  }
   finish();
 } catch (e) {
   finish(e);

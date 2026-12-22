@@ -72,7 +72,7 @@ func (s *server) privacyModules(ctx context.Context) []privacyModule {
 		{"push", "Pushdienst", push, `- **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in.`},
 		{"relay", "Mailserver", mail, `- **De mailserver van de beheerder** verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in.`},
 		{"agenda", "Openbare agenda", agenda, `- **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen.`},
-		{"frameworks", "Video en live", fw, `- **Video en live via FrameWorks**. Bij gebruik gaan video’s en livebeelden naar FrameWorks. Tijdens het kijken krijgt FrameWorks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten.`},
+		{"frameworks", "Video en live", fw, `- **Video en live via Frameworks**. Bij gebruik gaan video’s en livebeelden naar Frameworks. Tijdens het kijken krijgt Frameworks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten. Bij een openbare uitzending en de openbare opname kan iedereen in Akkoord de chat met namen meelezen. Alleen ingelogde kijkers kunnen schrijven.`},
 	}
 }
 
@@ -130,7 +130,7 @@ func (s *server) policyDestinations(ctx context.Context) []policyDestination {
 	}
 	if cfg, e := s.st.Frameworks(ctx); e == nil && cfg.On {
 		if u, err := url.Parse(cfg.Endpoint); err == nil {
-			out = append(out, policyDestination{netcheck.Host{Host: u.Host, Group: "frameworks", Label: "FrameWorks", Use: "frameworks"}, true})
+			out = append(out, policyDestination{netcheck.Host{Host: u.Host, Group: "frameworks", Label: "Frameworks", Use: "frameworks"}, true})
 		}
 	}
 	if s.mail != nil {

@@ -8,6 +8,7 @@ import (
 
 func TestReleaseSchedule(t *testing.T) {
 	f := newReleaseFixture(t)
+	establishPublisher(t, f)
 	ctx := context.Background()
 	want(t, f.fan.do("PUT", "/api/scene/follow/"+itoa(f.ws), map[string]any{"on": true}, nil), 200)
 	when := time.Now().Add(24 * time.Hour).UnixMilli()

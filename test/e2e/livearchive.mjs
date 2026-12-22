@@ -3,6 +3,7 @@
 import { releaseClip } from './video-standalone.mjs';
 import {execFileSync} from 'node:child_process';
 import {page, check, finish} from './cdp.mjs';
+import {hlsEdge,watchHLS} from './live-hls.mjs';
 import {fake} from './live-rtc.mjs';
 
 const [base, invite, second, bin, db] = process.argv.slice(2);
@@ -62,6 +63,28 @@ try {
   const source=await ready(host,night,stream,false);
   check(source?.name==='Uitzending.mp4'&&source.mine&&!source.shared&&source.can_clip&&source.duration>4&&!source.session_recording,'the playable original reaches only the host’s tray at this event',source);
   if (!source) throw Error('archive did not arrive at '+night);
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await host.size(w,h);
+    const video='.bc-after[open] [data-after=video]';
+    const offered=await visible(host,video,3500);
+    check(offered,w+' finished archive opens from the stop screen');
+    if(offered){
+      check(await fit(host,'.bc-after')&&await host.ev(`return document.querySelector('.bc-after [data-after=night]')?.href.includes('/opnames/sessie/${night}')&&!document.querySelector('.bc-after [data-after=audio]')`),w+' the recording points at this exact evening without inventing a take');
+      await shot(host,'ready',w);
+      await host.click(video);
+      check(await visible(host,'dialog.mlb[open] [data-archive-action=clip]')&&await host.ev(`return document.querySelector('dialog.mlb[open] [download]')?.href.includes('/media/${source.id}/')`),w+' open the saved video with its clip action');
+      await host.click('dialog.mlb[open] [data-m=lbclose]');
+      // T66: Uitbrengen on the stop screen starts the sheet with this stream as its source.
+      check(await visible(host,'.bc-after[open] [data-after=release]'),w+' the stop screen offers Uitbrengen');
+      await host.click('.bc-after[open] [data-after=release]');
+      check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`const d=document.querySelector('#relDlg');
+        return d.querySelector('[name=kind]').value==='live'&&d.querySelector('[name=title]').value==='Uitzending'&&!!d.querySelector('[data-source-preview]')`),w+' Uitbrengen opens the sheet with the stream as its source');
+      await host.click('#relDlg [data-rel=no]');
+      check(await host.until(`return !document.querySelector('#relDlg[open]')&&!!document.querySelector('.bc-after[open]')`,12000),w+' closing the sheet returns to the stop screen');
+    }
+  }
+  await host.click('.bc-after [data-after=night]');
+  check(await visible(host,tile(source.id)),'the stop screen opens the private tray at the same rehearsal');
   const url=media(source.id);
   check(await status(member,url)===404&&await status(member,url+'/file?v=o')===404&&await status(member,url+'/clips')===404,'a bandmate cannot inspect, download or list marks on the private source');
   check((await post(member,url+'/clips',{from:0,to:1000})).status===404,'a bandmate cannot clip the private source');
@@ -78,9 +101,17 @@ try {
     await host.click(tile(source.id));
     const action='dialog.mlb[open] [data-archive-action=clip]';
     check(await visible(host,action)&&await host.until(`const v=document.querySelector('dialog.mlb[open] video');return v?.readyState>=1&&v.duration>4`,12000),w+' original has playable media and a clip action');
-    await host.click('dialog.mlb[open] [data-archive-action=release]');
+    const rel='dialog.mlb[open] [data-archive-action=release]';
+    if(!await visible(host,rel)){
+      check(false,w+' the full stream offers Uitbrengen in the night viewer',await host.ev(`const d=document.querySelector('dialog.mlb[open]');
+        return {buttons:[...(d?.querySelectorAll('[data-archive-action]')??[])].map(b=>b.dataset.archiveAction+':'+b.offsetWidth+':'+Math.round(b.getBoundingClientRect().top)),
+          item:(await (await fetch('/api/media?night=${night}')).json()).tray.filter(it=>it.id===${source.id}).map(it=>[it.kind,it.state,it.warn,it.duration,it.mine])}`));
+      throw Error('No Uitbrengen in the night viewer at '+w);
+    }
+    await host.click(rel);
     check(await visible(host,'#relDlg[open] [name=title]')&&await fit(host,'#relDlg')&&await host.ev(`return document.querySelector('#relDlg [name=kind]').value==='live'`),w+' open full stream as a live release');
     await host.click('#relDlg [data-rel=no]');
+    await host.until(`return !document.querySelector('#relDlg[open]')`,12000);
     await host.click(action);
     check(await visible(host,'#archiveClip[open] [data-marks] button')&&await fit(host,'#archiveClip'),w+' clip dialog and saved mark fit');
     await host.click('#archiveClip [data-marks] button');
@@ -142,6 +173,15 @@ try {
   await host.click('#archivePublic [data-publish]');
   const listed=await host.until(`return document.querySelector('#archivePublic [data-view]')?.getAttribute('href')`,55000);
   check(!!listed&&await status(member,'/api'+listed)===200,'the clip reaches the public player');
+  const visitor=await page(base);
+  await hlsEdge(visitor);
+  await visitor.size(390,844);
+  await visitor.send('Page.bringToFront');
+  await visitor.send('Page.navigate',{url:base+listed});
+  await watchHLS(visitor,'signed-out archive clip');
+  check(await visitor.ev("return !document.querySelector('[role=log]')"),'a published clip never inherits the source chat');
+  await shot(visitor,'visitor',390);
+  await host.send('Page.bringToFront');
   await host.click('#archivePublic [data-close]');
   await host.size(1440,960);await host.go('/opnames/album/'+night);
   await visible(host,shared);await host.click(shared);await visible(host,manage);await host.click(manage);

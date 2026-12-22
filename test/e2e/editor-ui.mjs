@@ -9,11 +9,12 @@ export async function editorTool(p,label) {
   await chooseEditorItem(p,label);
 }
 export async function newTab(p) {
+  if(await p.ev('return !!edTab.offsetWidth')) return p.click('#edTab');
   await p.click('#edAdd');
   await chooseEditorItem(p,'Tab');
 }
 export async function partChoice(p,label) {
-  await p.click('#edMore');
+  await p.click(await p.ev("return edParts.offsetWidth?'#edParts':'#edMore'"));
   await chooseEditorItem(p,label);
 }
 
@@ -21,15 +22,22 @@ export async function partChoice(p,label) {
 // text until the player actually types in a paired lyric.
 export async function toggleChordMove(p,wasOn) {
   const before=await p.ev("return document.getElementById('src').value");
-  await p.click('#edMore');
+  const direct=await p.ev('return !!edFollow.offsetWidth');
   const label='Akkoorden meeschuiven met tekst';
-  const found=await p.until(`const b=[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild?.textContent==='${label}');
-    return b?.querySelector('.mi-b')?.textContent==='${wasOn?'Aan':'Uit'}' && (b.getAttribute('aria-current')==='true')===${wasOn} && !!b.querySelector('.small')`);
-  if(!found)throw Error('Incorrect chord movement preference');
-  await chooseEditorItem(p,label);
+  if(direct) {
+    if(!await p.ev(`return edFollow.getAttribute('aria-pressed')==='${wasOn}'&&edFollow.getAttribute('aria-label')==='${label}'`))
+      throw Error('Incorrect chord movement button');
+    await p.click('#edFollow');
+  } else {
+    await p.click('#edMore');
+    const found=await p.until(`const b=[...document.querySelectorAll('.ctx [role=menuitem]')].find(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild?.textContent==='${label}');
+      return b?.querySelector('.mi-b')?.textContent==='${wasOn?'Aan':'Uit'}' && (b.getAttribute('aria-current')==='true')===${wasOn} && !!b.querySelector('.small')`);
+    if(!found)throw Error('Incorrect chord movement preference');
+    await chooseEditorItem(p,label);
+  }
   return p.until(`const msg=document.getElementById('toast');
     return !msg.hidden && msg.textContent.startsWith('${wasOn?'Akkoorden blijven staan':'Akkoorden schuiven mee'}') &&
-    document.activeElement===document.getElementById('edMore') &&
+    (${direct} ? edFollow.getAttribute('aria-pressed')==='${!wasOn}' : document.activeElement===edMore) &&
     localStorage.getItem('akkoord.ed.follow')==='${wasOn?'0':'1'}' &&
     document.getElementById('src').value===${JSON.stringify(before)}`);
 }
@@ -51,4 +59,26 @@ export async function tapEditorLine(p, prefix) {
   if(!point) throw Error('Editor line not reachable: '+prefix);
   for (const type of ['mousePressed','mouseReleased'])
     await p.send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...point});
+}
+
+// A bassist at the desk should see the assignment before adding any notes.
+export async function bassToolbar(p,check,shot) {
+  const toolbar=await p.ev(`const row=document.querySelector('#edTools');
+    const controls=[...row.querySelectorAll('button')].filter(b=>b.offsetWidth);
+    return {labels:controls.map(b=>b.innerText.trim()), fit:row.scrollWidth<=row.clientWidth+1&&
+      controls.every(b=>b.getBoundingClientRect().bottom<=row.getBoundingClientRect().bottom+1&&b.scrollWidth<=b.clientWidth+1)}`);
+  check(toolbar.fit && toolbar.labels.includes('+ Tab') && toolbar.labels.includes('Volgen') &&
+    toolbar.labels.some(s=>s.includes('Partijen')&&s.includes('Bas')), 'desktop shows + Tab, Partijen with Bas and Volgen in one row',toolbar);
+  await shot('bass-toolbar');
+  if(!toolbar.labels.includes('+ Tab')) return;
+  await p.click('#edParts');
+  check(await p.until(`return [...document.querySelectorAll('.ctx')].some(m=>m.innerText.includes('Bas')&&/jouw partij/i.test(m.innerText))`),
+    'Partijen identifies the member’s part in the menu');
+  await shot('bass-parts');
+  await chooseEditorItem(p,'Mijn partij open, rest ingeklapt');
+  await p.ev(`const t=document.getElementById('src');t.focus();const i=t.value.indexOf('\\n',t.value.indexOf('[',0));t.setSelectionRange(i,i)`);
+  await p.click('#edTab');
+  check(await p.until(`return document.querySelector('#tabEdit[open] #tgPart')?.selectedOptions[0].textContent==='Bas (jij)' &&
+    document.querySelectorAll('#tabEdit .tgm[data-m="0"] .tgn').length===4`),'one tap opens the assigned four-string bass tab');
+  if(await p.ev("return !!document.querySelector('#tabEdit[open]')")) await p.click('#tabEdit [data-a=cancel]');
 }

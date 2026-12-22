@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -86,6 +87,18 @@ func (s *server) getSong(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, songOut(d))
 }
 
+func validAttribution(w http.ResponseWriter, a *store.SongWork) bool {
+	if a == nil {
+		return true
+	}
+	a.Makers = strings.Join(strings.Fields(a.Makers), " ")
+	if (a.Work != "" && a.Work != "own" && a.Work != "cover") || utf8.RuneCountInString(a.Makers) > 200 || (a.Work == "" && a.Makers != "") {
+		writeErr(w, http.StatusBadRequest, "invalid attribution")
+		return false
+	}
+	return true
+}
+
 // putSong saves a new revision on top of base (the head revision the client
 // edited). With sheet, the grips are saved in the same revision (id 0
 // creates the song's grepenset). A stale base or sheet rev answers 409 with
@@ -99,9 +112,10 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		Body       string `json:"body"`
 		Base       int64  `json:"base"`
 		Checkpoint bool   `json:"checkpoint"`
-		Kind       string `json:"kind"`
-		Label      string `json:"label"`
-		Sheet      *struct {
+		*store.SongWork
+		Kind  string `json:"kind"`
+		Label string `json:"label"`
+		Sheet *struct {
 			ID     int64  `json:"id"`
 			Rev    int64  `json:"rev"`
 			Chords []Grip `json:"chords"`
@@ -115,7 +129,10 @@ func (s *server) putSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	e := store.Edit{Body: req.Body, Checkpoint: req.Checkpoint, Kind: req.Kind, Label: req.Label}
+	if !validAttribution(w, req.SongWork) {
+		return
+	}
+	e := store.Edit{Attribution: req.SongWork, Body: req.Body, Checkpoint: req.Checkpoint, Kind: req.Kind, Label: req.Label}
 	if sh := req.Sheet; sh != nil {
 		_, body, msg := (&sheetReq{Chords: sh.Chords}).validate()
 		if msg != "" {
@@ -253,8 +270,23 @@ func (s *server) patchSong(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Status string `json:"status"`
+		Base   int64  `json:"base"`
+		*store.SongWork
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.SongWork != nil {
+		if !validAttribution(w, req.SongWork) {
+			return
+		}
+		if req.Status != "" {
+			writeErr(w, 400, "separate status change required")
+			return
+		}
+		m := member(r)
+		d, err := s.st.SaveSongEdit(r.Context(), m.Workspace.ID, id, req.Base, m.ID, store.Edit{Attribution: req.SongWork, MetadataOnly: true})
+		writeSave(w, d, err, nil)
 		return
 	}
 	if !slices.Contains(store.Statuses, req.Status) {

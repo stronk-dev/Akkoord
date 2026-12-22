@@ -13,7 +13,7 @@ import { icon } from './icons.ts';
 
 export type Kind = 'session' | 'home' | 'original' | 'backing' | 'karaoke' | 'stem';
 /** A recording as far as its kind goes (Rec, LibRow and the tracks endpoint carry these). */
-export interface Kinded { kind?: string; own_work?: boolean; stem_group?: string; stem_label?: string }
+export interface Kinded { kind?: string; origin?:string; master?:boolean; release_master?:boolean; own_work?: boolean; stem_group?: string; stem_label?: string }
 
 export const KIND_NL: Record<Kind, string> = uiTable(() => ({
   session: uiText('uiOpnames.sessieRepetitieOptreden'), home: 'Thuisopname', original: 'Origineel',
@@ -38,7 +38,7 @@ export const otherArtists = (k?: string) => k === 'original' || k === 'backing' 
 /** Whether the eigen-werk tick applies to a kind (other artists' tracks are never own work). */
 export const ownWorkKind = (k?: string) => k === 'home' || k === 'stem';
 /** May it leave the band (a shared space, …)? The server's mayShareTrack, for what the app offers. */
-export const mayLeave = (r: Kinded) => !isLoose(r) || (!otherArtists(r.kind) && !!r.own_work);
+export const mayLeave = (r: Kinded) => !r.release_master && (!isLoose(r) || (!otherArtists(r.kind) && !!r.own_work));
 
 /**
  * Where a recording comes from (K27, migration 0131): a night (repetitie, optreden, jam, soundcheck), a studio day,
@@ -102,12 +102,21 @@ export function newStemGroup(): string {
   return [...b].map(x => abc[x % abc.length]).join('');
 }
 
+/** A studio mix and a voice memo both use the home upload pipeline. */
+export function recordingKind(r:Kinded,short=false):string {
+  const k=(r.kind||'session') as Kind;
+  if(k==='home'&&r.origin&&r.origin!=='thuis')return ORIGIN_NL[originOf(r)];
+  return (short?KIND_SHORT:KIND_NL)[k];
+}
+
 /** The kind as a small chip ("Origineel", "Stem · Bas"), with its icon. */
 export function kindChip(r: Kinded): string {
   const k = (r.kind || 'session') as Kind;
   if (k === 'session') return '';
-  const label = KIND_SHORT[k] + (k === 'stem' && r.stem_label ? ` · ${r.stem_label}` : '');
-  return `<span class="rchip rkind k-${k}" data-tip="${esc(KIND_TIP[k])}">${icon(KIND_IC[k])} ${esc(label)}</span>`;
+  const label = recordingKind(r,true) + (k === 'stem' && r.stem_label ? ` · ${r.stem_label}` : '');
+  const tip=k==='home'&&r.origin?label:KIND_TIP[k];
+  const mark=r.master?`<span class="rchip">${icon('flag')} ${uiText('songWork.master')}</span>`:'';
+  return `<span class="rchip rkind k-${k}" data-tip="${esc(tip)}">${icon(KIND_IC[k])} ${esc(label)}</span>${mark}`;
 }
 
 /** The "what is it?" question: one button per kind (pressed: chosen). */

@@ -1,7 +1,7 @@
 // The landing page (docs/UX.md §3, DESIGN §6 Front door): what a signed-out
 // visitor at `/` sees. One long page with a sticky bar (section chips and
 // Inloggen, always in view). Follow a band through the week, then see
-// rehearsal, takes and home practice. More examples open on demand.
+// rehearsal, takes and home practice. On phones more examples open on demand.
 // Illustrations use fictional data and made-up syllables, without audio.
 // Motion is decorative and respects prefers-reduced-motion.
 //
@@ -187,6 +187,11 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .loop{margin-top:22px!important;display:flex;gap:10px;align-items:center;justify-content:center;color:var(--mut);font-size:14.5px;text-align:center}
 .lnd .loop .ic{color:var(--at)}
 /* what Akkoord does: still examples, one flip per card */
+.lnd .sample{display:grid;gap:4px;line-height:1.55;font:15px/1.55 ui-monospace,Menlo,Consolas,monospace}
+.lnd .sample b{color:var(--at);white-space:pre}
+.lnd .sample i{height:.75em;margin:.4em 0;border-radius:4px;background:var(--line);width:80%}
+.lnd .sample i:last-child{width:55%}
+.lnd .sample span{overflow-wrap:anywhere;min-height:1.55em}
 .lnd .examples>summary{cursor:pointer;padding:14px 0;margin-top:16px;font-weight:700;color:var(--at)}
 .lnd .dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:30px}
 .lnd .dm{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:20px;display:grid;gap:12px;align-content:start;scroll-margin-top:80px;min-width:0}
@@ -456,7 +461,7 @@ const wave = (n: number, seed = 3) => Array.from({ length: n }, (_, i) => `<u st
 
 /** The sections in page order: anchor id and the chip's label. */
 function sections(): [string, string][] {
-  return [['lnd-week', t('landing.navWeek')], ['lnd-doet', t('landing.navDoet')], ['lnd-band', t('landing.navBand')], ['lnd-rollen', t('landing.navRollen')],
+  return [['lnd-band', t('landing.navBand')], ['lnd-week', t('landing.navWeek')], ['lnd-doet', t('landing.navDoet')], ['lnd-rollen', t('landing.navRollen')],
     ['lnd-scene', t('landing.navScene')], ['lnd-erbij', t('landing.navErbij')], ['lnd-afspraken', t('landing.navAfspraken')], ['lnd-zelf', t('landing.navZelf')], ['lnd-vragen', t('landing.navVragen')]];
 }
 
@@ -745,6 +750,16 @@ function exOffline() {
      <div class="offbar">${I('wifioff')} ${t('landing.xOffBar')}</div>
      <div class="setl">${songs.map(([n, d]) => `<div>${icon('check')}<span>${n}</span><em>${d}</em></div>`).join('')}<div class="rec2">${icon('wave')}<span>${t('landing.xOffRec')}</span><em>${t('landing.xOffOnline')}</em></div></div></div>`);
 }
+function exScat() {
+  const view = (outside: boolean) => {
+    const line = outside ? '<span data-scat></span>' : '<i aria-hidden="true"></i>';
+    return `<div class="${outside ? 's2' : 's1'} gx stage2">
+      <b>${t(outside ? 'landing.xScatPublic' : 'landing.xScatBand')}</b>
+      <div class="sample" translate="no"><b>G          Em</b>${line}<b>C       D</b>${line}</div></div>`;
+  };
+  return card('scat', 'lock', t('landing.xScatH'), t('landing.xScatP'), view(false) + view(true),
+    { flip: t('landing.xScatShow'), back: t('landing.xScatHide') });
+}
 function doet() {
   const more = (ic: string, h: string, p: string) => `<div>${I(ic)}<b>${h}</b><span>${p}</span></div>`;
   return `<section class="s" id="lnd-doet" aria-labelledby="lnd-doet-h"><div class="wrap">
@@ -753,7 +768,7 @@ function doet() {
   <p class="lead">${t('landing.doetLead')}</p>
   <div class="dgrid">${exSamen()}${exTakes()}${exParts()}</div>
   <details class="examples"><summary>${t('landing.moreH')}</summary>
-  <div class="dgrid">${exGrip()}${exTap()}${exSheet()}${exTab()}${exPen()}${exOffline()}</div>
+  <div class="dgrid">${exGrip()}${exTap()}${exSheet()}${exTab()}${exPen()}${exOffline()}${exScat()}</div>
   <div class="more">
     ${more('search', t('landing.m1H'), t('landing.m1P'))}${more('wave', t('landing.m2H'), t('landing.m2P'))}${more('mic', t('landing.m3H'), t('landing.m3P'))}
     ${more('star', t('landing.m4H'), t('landing.m4P'))}${more('server', t('landing.m5H'), t('landing.m5P'))}
@@ -909,7 +924,7 @@ export function landingHtml(): string {
   <span class="sp"></span>
   <button class="btn sm pri" id="lndBarLogin" data-login>${icon('key')} ${t('landing.barLogin')}</button>
 </div><nav class="chipsM" aria-label="${esc(t('landing.navLabel'))}">${chips}</nav></div>
-${hero()}${week()}${doet()}${sides()}${roles()}${scene()}${erbij()}${afspraken()}${zelf()}${vragen()}
+${hero()}${sides()}${week()}${doet()}${roles()}${scene()}${erbij()}${afspraken()}${zelf()}${vragen()}
 <div class="close"><div class="wrap">
   <h2>${t('landing.closeH')}</h2>
   <p class="mut" style="margin-top:8px">${t('landing.closeP')}</p>
@@ -932,6 +947,12 @@ function goTo(v: HTMLElement, id: string) {
   if (el.classList.contains('dm')) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400) }
 }
 function bind(v: HTMLElement, open: () => void) {
+  const more = v.querySelector<HTMLDetailsElement>('details.examples')!;
+  const wide = matchMedia('(min-width:1000px)');
+  more.open = wide.matches;
+  wide.addEventListener('change', () => { if (!more.contains(document.activeElement)) more.open = wide.matches });
+  const button = v.querySelector<HTMLButtonElement>('#lnd-ex-scat button')!;
+  button.hidden = true;
   v.addEventListener('click', e => {
     const tg = e.target as HTMLElement;
     if (tg.closest('[data-login]')) { open(); return }
@@ -967,6 +988,12 @@ interface UitEvent { kind: string; band: string; slug?: string; day: string; sta
 /** The three server facts, after the page is drawn: the operator, Band aanvragen, the next public gigs. */
 async function facts() {
   const [about, form, uit] = await Promise.all([getJSON('/api/about'), getJSON('/api/band-requests/form'), getJSON('/api/uitagenda')]);
+  const scat = about?.landing_scat;
+  const demo = document.getElementById('lnd-ex-scat');
+  if (demo && Array.isArray(scat) && scat.length === 2 && scat.every(x => typeof x === 'string')) {
+    demo.querySelectorAll('[data-scat]').forEach((el,i) => { el.textContent = scat[i] });
+    demo.querySelector('button')!.hidden = false;
+  }
   const name = about?.operator?.name as string | undefined;
   if (name) for (const [id, key] of [['lndOp', 'landing.footOp'], ['lndOpErbij', 'landing.erOp'], ['lndOpFaq', 'landing.erOp']] as const) {
     const el = document.getElementById(id);

@@ -383,5 +383,50 @@ try {
   await call(B, 'PUT', '/api/talk/muted', { muted: false });
   await A.size(1280, 900);
   if (process.env.SHOTS) { await A.shot(process.env.SHOTS + '/song.png'); await B.ev(`document.getElementById('bTalk').scrollIntoView()`); await B.click('#bTalk .tkrow'); await B.until(`return !!document.querySelector('#inspB .tkh')`); await B.shot(process.env.SHOTS + '/band.png') }
+  const roles=(await call(B,'GET','/api/songroles/'+made.id)).j;
+  const vote=await call(B,'POST','/api/threads/part',{target:{song:made.id},deadline:Date.now()+5*86400000,edit:{base:roles.base,key:'',part:{label:'Sologitaar',instrument:'gitaar',cue:'Na het intro',state:'open',players:[]}}});
+  check(!!vote.j?.id,'a real five-day decision',vote.status);
+  await A.go('/overleg/inbox');
+  const pending=`#inboxChords [data-chord="${vote.j?.id}"]`;
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    check(await A.until(`return document.querySelector('${pending}')?.hasAttribute('data-waiting')`),'proposal awaits a vote');
+    const sign=await A.ev(`const a=document.querySelector('${pending}'),s=a?.querySelector('svg');
+      if(!s)return null;
+      const lines=[...s.querySelectorAll('line')].filter(l=>l.getAttribute('x1')!==l.getAttribute('x2')).map(l=>+l.getAttribute('y1'));
+      const heads=[...s.querySelectorAll('ellipse')].map(e=>+e.getAttribute('cy'));
+      const stem=s.querySelector('line[y1="42"][y2="2"]'),ring=s.querySelector('circle[r="17"]');
+      return {text:a.innerText,lines,heads,stem:!!stem,ring:ring?.getAttribute('cy'),width:s.getBoundingClientRect().width}`);
+    check(/nog 5 d\b/i.test(sign?.text),'five days left at '+w,sign);
+    check(sign?.lines.join()==='14,21,28,35,42'&&sign.heads.join()==='42,31.5,28'&&sign.stem&&sign.ring==='35'&&sign.width===48,'sus4 root and fifth on lines, fourth in the space, ring below the fermata at '+w,sign);
+    // One bit per pixel of the 48 × 52 suspended chord in the approved design.
+    // Compare the silhouette independently of theme colours and antialiasing.
+    const delta=await A.ev(`const s=document.querySelector('${pending} svg');
+      if(!s)return null;
+      const xml=new XMLSerializer().serializeToString(s).replace(/var[(][^)]+[)]/g,'black');
+      const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml);
+      await img.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      const mask=atob('AADgDwAAAABwHAAAAAAIMAAAAAAMcAAAAACEcQAAAACGcwAAAACCcQAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAAAMAAAAAD/NwAAAOADPgAAAHAAcAAAABwA8AEAAA4AsAMAAAfAPwMAAAPwPwYAgAHwPwwAwMD7PwwAwPD/PxgAYPj/PxgAYPj/PzAAYPz/PzAAYPz/NzAAIPwfMDAAIPwPMDAAcPgHMDAAIOAAMDAAIACANzAAYADgPzAAYADwPzAAYAD4PxAAwAD8PxgAwAD8PxgAgAH4HwwAgAH4Dw4AAAPwBwYAAAYAAAMAAAwAwAEAADgA4AAAAOAAPAAAAMD/DwAAAAD8AQAAAAAAAAAA');
+      // The reference staff fills a 366px phone card with two 10px
+      // insets and a hairline border. Compare at that same scale.
+      const scale=344/366;
+      let best=48*52;
+      for(const dx of [-.5,0,.5])for(const dy of [-.5,0,.5]){
+        ctx.clearRect(0,0,48,52);
+        ctx.drawImage(img,24.5-24*scale+dx,14.5-14*scale+dy,48*scale,52*scale);
+        const data=ctx.getImageData(0,0,48,52).data;
+        let changed=0;
+        for(let i=0;i<48*52;i++){
+          if((data[i*4+3]>122)!==!!(mask.charCodeAt(i>>3)&(1<<(i%8))))changed++;
+        }
+        best=Math.min(best,changed);
+      }
+      return best`);
+    check(delta!==null && delta<130,'suspended chord matches the reference crop at '+w,delta);
+    if(process.env.E2E_SHOTS&&sign){await A.ev(`document.querySelector('#inboxChords').scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/overleg-vote-${w}.png`)}
+  }
+  await A.click('#inboxChords [data-show-votes]');
+  check(await A.until(`return document.querySelector('#bTalk [data-filter=voorstellen].on')?.textContent.includes('Stemmen') && document.querySelector('#bTalk').innerText.includes('Sologitaar')`),'heading opens the votes including the pending part');
 } catch (e) { finish(e) }
 finish();

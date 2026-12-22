@@ -25,12 +25,13 @@ func (s *server) overzichtRoutes(mux *http.ServeMux) {
 }
 
 type ovBand struct {
-	Slug   string   `json:"slug"`
-	Name   string   `json:"name"`
-	Tier   string   `json:"tier"`
-	Logo   int64    `json:"logo,omitempty"`
-	Roles  []string `json:"roles"`
-	Unread int      `json:"unread"`
+	Follow *store.AanhangFollow `json:"follow,omitempty"`
+	Slug   string               `json:"slug"`
+	Name   string               `json:"name"`
+	Tier   string               `json:"tier"`
+	Logo   int64                `json:"logo,omitempty"`
+	Roles  []string             `json:"roles"`
+	Unread int                  `json:"unread"`
 	// An invaller's last day and what follows (aanhang | oud-lid).
 	Until string `json:"until,omitempty"`
 	After string `json:"after,omitempty"`
@@ -116,6 +117,11 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	if tab == "" {
 		tab = me.Workspace.Slug
 	}
+	fans, err := s.st.AanhangFollows(ctx, me.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	var full []store.MyBand
 	for _, b := range bands {
 		if b.Tier == store.TierOudLid {
@@ -125,6 +131,14 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		o := ovBand{Slug: b.Slug, Name: b.Name, Tier: b.Tier, Logo: b.Logo, Roles: []string{}, Unread: b.Unread}
+		if b.Tier == store.TierAanhang {
+			for i := range fans {
+				if fans[i].Band == b.ID {
+					o.Follow = &fans[i]
+					break
+				}
+			}
+		}
 		if store.Full(b.Tier) {
 			full = append(full, b)
 			// Your own row of the band's member list: the usual roles and an invaller's end.
