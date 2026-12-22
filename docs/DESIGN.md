@@ -1371,8 +1371,8 @@ Numbers never appear on any page someone else can see, in a feed or in an export
 account. Bandpagina → Releases (`/band/bandpagina#uitgaven`) shows the follower total, one line
 saying what a listen is, and per release the people who listened in its status line; the
 release page shows the same status line to the band's lids; Ik → Mijn opnames (`/ik/opnames`)
-shows it under each of the musician's own releases with the same explanation; Ik →
-Muzikantkaart (`/ik/muzikantkaart`) shows the musician's own follower total. Luisteren (*Van
+shows it under each of the musician's own releases with the same explanation;
+Ik → Muzikantkaart (`/ik/muzikantkaart`) shows the musician's own follower total. Luisteren (*Van
 jou*), the done card, the Releases tile and the phone's Bandpagina row show no count.
 
 **One real listen, once per person** (band leader's decision, 22 Dec 2026, E17 then E83). E17
