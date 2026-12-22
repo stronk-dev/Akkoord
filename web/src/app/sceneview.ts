@@ -203,7 +203,7 @@ const CSS = `
   #vScene #mkList .mkcard .acts{padding-inline-start:0;margin-inline-start:0}
   #mkViews .guidefilters{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:2px 6px}
   #mkViews .guidefilters select{padding-inline:6px}
-  #mkViews .guidefilters .guidefree{grid-column:1/-1}
+  #mkViews .guidefilters .guidefree{grid-column:1/-1;order:1}
   #mkViews .guidefilters .guidefree input{flex:1}
   #tDir .tknsb{display:block;max-width:100%;overflow-wrap:anywhere}
   #plAll .plcard .grow{flex-basis:144px}
