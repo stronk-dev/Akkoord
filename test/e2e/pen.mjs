@@ -696,15 +696,19 @@ try {
     const krijtBody = 'Title: Krijt\nKey: G\n\n[Couplet]\nG        D\nKrijt op het bord\nEm       C\nwie het leest die weet\n';
     const krijt = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
       body:JSON.stringify({body:${JSON.stringify(krijtBody)}})});return (await r.json()).id`);
+    // A long song: two pages of paper, so a mark lands on the back of the sheet.
+    const langBody = 'Title: Lange map\nKey: Am\n' + Array.from({ length: 30 }, (_, n) => `\n[Strofe ${n}]\nAm          F           C          G\nWe lopen langs de haven en het water is nog stil ${n}\nF           G           Am\nde lichten op de kade gaan een voor een weer aan ${n}\n`).join('');
+    const lang = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+      body:JSON.stringify({body:${JSON.stringify(langBody)}})});return (await r.json()).id`);
     const putInk = (song, layer, strokes) => p.ev(`const cur=(await (await fetch('/api/ink/${song}')).json()).find(l=>l.layer===${layer});
       const r=await fetch('/api/ink/${song}/${layer}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
       body:JSON.stringify({base:cur?cur.rev:0,strokes:[...(cur?cur.strokes:[]),...${JSON.stringify(strokes)}]})});if(!r.ok)throw Error(await r.text())`);
-    // The band's marks on the chorus and on every coda, so some land on a back page.
-    await putInk(id, 0, [{ id:'e32a0', tool:'pen', color:'#c0392b', w:0.12, s:'Refrein', o:0, k:'', p:[[1,0.6],[8,0.7]] },
-      ...Array.from({ length: 14 }, (_, n) => ({ id:'e32c' + n, tool: n % 2 ? 'hl' : 'pen', color: n % 2 ? '#f5c400' : '#2e8b57', w: n % 2 ? 0.8 : 0.12, s:'Coda ' + n, o:0, k:'', p:[[1,1.2],[9,1.2]] }))]);
+    // The band's marks on every verse of the long song, so some land on a back page.
+    await putInk(lang, 0, Array.from({ length: 30 }, (_, n) => ({ id:'e32c' + n, tool: n % 2 ? 'hl' : 'pen', color: n % 2 ? '#f5c400' : '#2e8b57', w: n % 2 ? 0.8 : 0.12, s:'Strofe ' + n, o:0, k:'', p:[[1,1.2],[9,1.2]] })));
+    await putInk(id, 0, [{ id:'e32a0', tool:'pen', color:'#c0392b', w:0.12, s:'Refrein', o:0, k:'', p:[[1,0.6],[8,0.7]] }]);
     await putInk(krijt, me, [{ id:'e32b0', tool:'pen', color:'#2f5fa7', w:0.12, s:'Couplet', o:0, k:'', p:[[1,0.6],[6,0.8]] }]);
     const set = await p.ev(`const r=await fetch('/api/setlists',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
-      body:JSON.stringify({name:'Map van Noor',items:[{song:${id}},{song:${krijt}}]})});return (await r.json()).id`);
+      body:JSON.stringify({name:'Map van Noor',items:[{song:${lang}},{song:${id}},{song:${krijt}}]})});return (await r.json()).id`);
     // Each printed stroke on its own song's pages, inside the section it is anchored to.
     const printedInk = `const box=document.getElementById('print'), old=box.style.cssText;
       box.style.cssText='display:block;position:absolute;left:0;top:0';
@@ -715,8 +719,8 @@ try {
         const r=pg.getBoundingClientRect();
         const edge=Math.round(Math.min(...[...pg.querySelectorAll('.ak-b')].map(e=>e.getBoundingClientRect().left))-r.left);
         for(const x of pg.querySelectorAll('svg.ak-ink path[data-id]')){
-          const id=x.dataset.id, want=id.startsWith('e32b')?'Krijt':'Potlood';
-          const b=x.getBoundingClientRect(), sec=[...pg.querySelectorAll('.ak-b')].find(e=>e.dataset.s===(id.startsWith('e32c')?'Coda '+id.slice(4):id==='e32b0'?'Couplet':id==='e32a0'?'Refrein':'')&&e.dataset.o==='0');
+          const id=x.dataset.id, want=id.startsWith('e32b')?'Krijt':id.startsWith('e32c')?'Lange map':'Potlood';
+          const b=x.getBoundingClientRect(), sec=[...pg.querySelectorAll('.ak-b')].find(e=>e.dataset.s===(id.startsWith('e32c')?'Strofe '+id.slice(4):id==='e32b0'?'Couplet':id==='e32a0'?'Refrein':'')&&e.dataset.o==='0');
           const sr=sec?.getBoundingClientRect();
           const inside=!sr||(b.left>=sr.left-2&&b.left<=sr.right&&b.top>=sr.top-2&&b.top<=sr.bottom);
           out.strokes.push({id, page:i+1, song, edge, left:Math.round(b.left-r.left), sec:sr?Math.round(sr.left-r.left):null, inside, stroke:x.getAttribute('stroke')});
@@ -754,10 +758,10 @@ try {
       await shot(`e32-dialog-${vw}`);
       await p.click('dialog[open] .pri');
       const ink = await p.until(`if(!window.__printed)return;${printedInk}`, 6000);
-      const ids = ['e32a0', 'e32b0', ...Array.from({ length: 14 }, (_, n) => 'e32c' + n)];
+      const ids = ['e32a0', 'e32b0', ...Array.from({ length: 30 }, (_, n) => 'e32c' + n)];
       check(ink && ids.every(x => ink.strokes.filter(s => s.id === x).length === 1) && !ink.wrong.length,
         `E32 ${vw}: every song's ink prints on its own pages at its anchor, also the song never opened here`, ink);
-      const ours = ink ? ink.strokes.filter(s => s.id.startsWith('e32c') || s.id === 'e32a0') : [];
+      const ours = ink ? ink.strokes.filter(s => s.id.startsWith('e32')) : [];
       const front = ours.filter(s => s.page % 2), back = ours.filter(s => !(s.page % 2));
       check(front.length && back.length && front.every(s => s.inside) && back.every(s => s.inside) &&
         Math.min(...front.map(s => s.edge)) > Math.max(...back.map(s => s.edge)),
