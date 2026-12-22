@@ -124,12 +124,15 @@ try {
   check((await quiet(A)).length === 1, 'an invaller still counts: the notice stays');
   // Vraag hoe het gaat: a Bericht with Sanne.
   await A.ev(`document.querySelector('#inspB [data-quiet-ask]').click()`);
-  check(await A.until(`return /^\\/overleg\\/\\d+/.test(location.pathname)&&!!document.querySelector('#vTalk .tkdirect, #vTalk .cvf textarea')`, 10000), 'Vraag hoe het gaat opens a Bericht with Sanne', await A.ev('return location.pathname'));
+  check(await A.until(`return /^(\\/b\\/[^/]+)?\\/overleg\\/\\d+/.test(location.pathname)&&!!document.querySelector('#vTalk .tkdirect, #vTalk .cvf textarea')`, 10000), 'Vraag hoe het gaat opens a Bericht with Sanne', await A.ev('return location.pathname'));
   // Sanne answers a date by the link in a mail: she is back, the notice leaves the bell by itself.
   sql(`INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at) VALUES (${wolven}, ${sanne.id}, date('now','+9 days'), 'avond', 'kan', unixepoch(), unixepoch())`);
   check((await quiet(A)).length === 0, 'Sanne answered: the notice is gone');
   sql(`DELETE FROM availability WHERE member_id=${sanne.id}`);
   sql(`UPDATE members SET tier='lid' WHERE id=${sanne.id}`);
+  await A.size(1440, 900);
+  await A.go('/beheer?tab=mensen&view=accounts&category=inactive');
+  await A.until(`return !!document.querySelector('#admIdleForm [name=months]')&&!!document.querySelector('#admAccts [data-acct]')`, 15000);
 
   // ---- the threshold is a setting, and the privacy text follows it ----
   await A.size(1440, 900);
