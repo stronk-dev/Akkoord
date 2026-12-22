@@ -48,7 +48,7 @@ try {
   check(['Dit apparaat', 'Ik als muzikant', 'Account en veiligheid', 'Ingrijpend', 'Probleem melden', 'Wat is nieuw', 'Uitloggen'].every(l => (items||[]).some(t => t.startsWith(l))) && !(items||[]).some(t => /^(Mijn profiel|Privacy|Account)(?! en veiligheid)/.test(t)), 'ik-menu: the four settings tabs, report, what is new, sign out (no profile or privacy)', items);
   check(await A.ev(`return document.querySelectorAll('#who .av').length`) === 1, 'ik-menu: one picture in the header');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Ik als muzikant')).click()`);
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&document.querySelector('#ikSettings .ikinst select')?.offsetWidth>0`), 'ik-menu: Ik als muzikant opens Instellingen at the instrument');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&document.querySelector('#ikSettings [data-field=instrument]')?.offsetWidth>0`), 'ik-menu: Ik als muzikant opens Instellingen at the instrument');
   const [wx, wy] = await A.ev(`const r=document.getElementById('whoBtn').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await A.send('Input.dispatchMouseEvent', { type, x: wx, y: wy, button: 'right', buttons: 2, clickCount: 1 });
   items = await A.until(`const m=[...document.querySelectorAll('.ctx button')].map(b=>b.textContent);return m.length?m:null`);

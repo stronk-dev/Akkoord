@@ -564,7 +564,9 @@ function places(): Place[] {
     // The four tabs themselves (P0-30).
     ...setTabs(state()).map(x => ({ title: x.label, where: [t('rail.ik'), t('menu.settings')].join(' → '), href: '/ik/instellingen#' + x.id, words: x.label })),
     ...[grepen, blad, akkoorden].flatMap(x => fields(x, t('set.gMuziek'), 'muziek')),
-    ...[podium, penGroup].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
+    // Weergave shows its first rows without a small heading; Pen has one.
+    ...fields(podium, t('set.gWeergave'), 'weergave').map(p => ({ ...p, where: P(t('set.gWeergave')) })),
+    ...fields(penGroup, t('set.gWeergave'), 'weergave'),
     { title: t('set.sheetRow'), where: [t('rail.liedjes'), uiText('uiIk.opmaak')].join(' → '), href: '/liedjes?opmaak=scherm', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
@@ -684,6 +686,13 @@ export function initIk() {
     }
   });
   on('settings', redraw);
+  // A link that only changes the address's group or tab (#meldingen, #veilig) on this page.
+  addEventListener('hashchange', () => {
+    if (!active() || tab !== 'instellingen') return;
+    const [g, , tb] = fromLocation(null);
+    if (tb) openTab(tb);
+    openGroup(g);
+  });
   onOfflineChange(() => { const el = document.getElementById('ikOff'); if (el) el.innerHTML = offlineSummary() });
   onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
   on('me', () => { if (active()) { quiet = true; try { showIk(tab) } finally { quiet = false } } });

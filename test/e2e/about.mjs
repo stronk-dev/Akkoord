@@ -181,8 +181,8 @@ try {
   check(await A.ev(`const t=document.querySelector('#whoBtn .whot'),b=document.querySelector('#bandBtn');return !!t&&!t.offsetWidth&&b.scrollWidth<=b.clientWidth+1&&document.getElementById('whoBtn').getAttribute('aria-label').startsWith('Ik: ')`), 'phone: header shows your picture without your name, so the band name is not cut off');
   await shot(A, 'ik-agenda-390');
   await A.click('#whoBtn');
-  await A.until(`return document.querySelector('[role=menu] hr + [role=menuitem]')?.textContent.includes('Uitloggen')`);
-  await A.click('[role=menu] hr + [role=menuitem]');
+  await A.until(`return [...document.querySelectorAll('[role=menu] hr + [role=menuitem]')].at(-1)?.textContent.includes('Uitloggen')`);
+  await A.ev(`[...document.querySelectorAll('[role=menu] hr + [role=menuitem]')].at(-1).click()`);
   check(await A.until(`return location.pathname==='/'&&document.body.classList.contains('landing')&&(await fetch('/api/me')).status===401`), 'signing out via the avatar lands on the public homepage');
   await A.size(1440, 900);
 

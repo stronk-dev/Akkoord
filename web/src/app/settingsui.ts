@@ -215,6 +215,9 @@ export function settingsCss() {
 .sra{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .sred{padding:2px 0 14px;display:grid;gap:8px;min-width:0}
 .sred>.field:first-child{margin-top:0}
+/* A choice never clips its words: the segments wrap onto a second line when the row is too narrow. */
+.sred .seg{flex-wrap:wrap;max-width:100%}
+.sred .seg button,.sra .seg button{flex:none;max-width:100%;white-space:normal}
 .srdanger .srlab{color:light-dark(#a11e18,#ff9789)}
 .srmiss,.sgmiss{display:none!important}
 .sw{position:relative;display:inline-flex;align-items:center;min-height:38px;cursor:pointer}
@@ -227,7 +230,10 @@ export function settingsCss() {
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ikset .snone{padding:10px 0}
 .ikset.filtering .ikjump{visibility:hidden}
-/* Tabs over the groups (Ik's Instellingen): one tab's groups at a time; the filter searches all. */
+/* Tabs over the groups (Ik's Instellingen): one tab's groups at a time; the filter searches all.
+   Four equal columns that wrap their words, so every label shows in every language. */
+.iksettabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;mask-image:none;-webkit-mask-image:none}
+.iksettabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
 .iksettabs a.tdanger{color:light-dark(#a11e18,#ff9789)}
 .iksettabs a.tdanger.on{border-bottom-color:currentColor}
 .ikset.filtering .iksettabs a.on{color:var(--mut);border-bottom-color:transparent}
@@ -263,8 +269,8 @@ export function settingsCss() {
   .srv{grid-column:1;grid-row:2;font-size:13px}
   .sra{grid-column:2;grid-row:1/span 2}
   .sgdanger{border-top:0;padding-top:0}
-  .iksettabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0;overflow:visible}
-  .iksettabs a{min-height:44px;justify-content:center;text-align:center;white-space:normal;border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}
+  .iksettabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0}
+  .iksettabs a{border:1px solid var(--line);border-radius:10px;margin:0;padding:4px 8px}
   .iksettabs a.on{border-color:currentColor;background:var(--card)}
   .ikset.tabbed .ikjump{display:none}
   .ikset.tabbed:not(.filtering)[data-at] .ikgroups{display:grid}

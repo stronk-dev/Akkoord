@@ -52,6 +52,7 @@ try {
   check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='account,apparaten,privacy,gegevens'&&document.getElementById('aExport')?.offsetWidth>0`), 'Account en veiligheid: Account, Apparaten, Privacy, Je gegevens; Downloaden in view of the tab', await A.ev(inTab));
   await A.click('#ikSetTabs a[data-settab=ingrijpend]');
   check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='ingrijpend'`), 'Ingrijpend: only its own group');
+  await A.go('/b/de-wolven/liedjes');
   await A.go('/b/de-wolven/ik/instellingen#gegevens');
   check(await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.querySelector('[data-group=gegevens]').offsetWidth>0`), 'an old group address opens the tab that holds it');
   await A.go('/b/de-wolven/ik/instellingen#apparaat');
@@ -68,7 +69,7 @@ try {
   await A.click('[data-unfold="f-stageLight"]');
   check(await A.until(`return !document.querySelector('[data-row="f-stageLight"] .sred').hidden&&!!document.querySelector('[data-set=stageLight][data-v=amber]').offsetWidth`), 'Wijzigen unfolds the control under the row');
   await A.click('[data-set=stageLight][data-v=amber]');
-  check(await A.until(`const r=document.querySelector('[data-row="f-stageLight"]');return r.querySelector('.srv').textContent==='Amber'&&!r.querySelector('.sred').hidden`), 'a change shows in the value; the row stays open');
+  check(await A.until(`const r=document.querySelector('[data-row="f-stageLight"]');return r.querySelector('.srv').textContent==='Amber op zwart'&&!r.querySelector('.sred').hidden`), 'a change shows in the value; the row stays open');
   await A.click('[data-set=stageLight][data-v=auto]');
   await A.click('#ikSetTabs a[data-settab=muzikant]');
   await A.until(`return document.getElementById('ikProfile')?.offsetWidth>0`);
