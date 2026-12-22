@@ -313,10 +313,10 @@ func TestFirstStartRestore(t *testing.T) {
 	if p := app.backupState(ctx).Restored; p == nil || p.Snapshot == "" || p.Taken == 0 {
 		t.Fatalf("backups not paused after the restore: %+v", p)
 	}
-	if _, err := app.folderOnce(ctx); !errors.Is(err, errBackupRestored) {
+	if _, err := app.destOnceKind(ctx, kindFolder); !errors.Is(err, errBackupRestored) {
 		t.Fatal("a folder backup ran while paused:", err)
 	}
-	if _, err := app.backupOnce(ctx); !errors.Is(err, errBackupRestored) {
+	if _, err := app.destOnceKind(ctx, kindMachine); !errors.Is(err, errBackupRestored) {
 		t.Fatal("a machine backup ran while paused:", err)
 	}
 	if err := st2.ConfirmRestored(ctx, store.CLI); err != nil {
@@ -325,7 +325,7 @@ func TestFirstStartRestore(t *testing.T) {
 	if app.backupState(ctx).Restored != nil {
 		t.Fatal("still paused after the confirmation")
 	}
-	if _, err := app.folderOnce(ctx); err != nil {
+	if _, err := app.destOnceKind(ctx, kindFolder); err != nil {
 		t.Fatal("folder backup after the confirmation:", err)
 	}
 	if log, _ := st2.AdminLog(ctx, 5); len(log) == 0 || log[0].Action != "backups resumed after restore" {

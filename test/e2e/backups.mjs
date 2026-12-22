@@ -5,16 +5,21 @@
 // media; Basis turns green; Hersteltest passes; an unmounted disk is named
 // without writing to the mount point; `akkoord admin backup restore -dir`
 // brings every file back with matching checksums; Stoppen keeps the files.
-// Then database backups on a linked machine (M04, DESIGN §9 "Backups on a
-// machine"). Beheer → Server says backups are not set up and points to the
-// duty. A real `akkoord machine -store …` links; ticking "Back-ups van de
-// database" under Bewaren on its card opens its backups/ folder and the app
-// ships a sealed snapshot by itself; the card and the summary line name the
-// machine. The Server tab shows the last backup's age and size, the machine
-// and its health; "Nu back-up maken" adds one and "Hersteltest" restores a
-// disposable copy and checks it. `akkoord admin backup restore -to DIR` fetches a snapshot through
-// the running server and verifies it; `-from` opens a file copied from the
-// machine with backup.key. A damaged snapshot is refused.
+// Then backups on a linked machine (M04, E22, DESIGN §9 "Backups on a
+// machine"): the same scope as the folder. Beheer → Server says backups are
+// not set up and points to the duty. A real `akkoord machine -store …`
+// links; ticking "Back-ups" under Bewaren on its card opens its backups/
+// folder and the app ships a sealed snapshot and every recordings and media
+// file by itself (Anna's uploaded recording included); the card and the
+// summary line name the machine. The Server tab shows what it holds, the
+// last backup's age and size, the machine and its health; "Nu back-up
+// maken" adds one and "Hersteltest" restores a disposable copy, opens every
+// file and runs check-recordings on it. When the recording's copy is gone
+// from the machine, Hersteltest names it with its band; the next run sends
+// it again. `akkoord admin backup restore -dir` on the machine's backups/
+// folder brings the recording back byte for byte; `-to DIR` fetches a
+// snapshot through the running server and verifies it; `-from` opens a file
+// copied from the machine with backup.key. A damaged snapshot is refused.
 // Then the host is lost (E21, DESIGN §9 "Restoring into place"): the CLI
 // refuses to restore over a server in use and restores into an empty place
 // with other recordings and media folders; that server starts with its own
@@ -64,7 +69,7 @@ try {
   await p.click(`${basisItem} [data-item-action]`);
   check(await p.until(`return location.search.includes('tab=bewaken')&&!!document.querySelector('${card} [data-folder-form] [name=path]')`, 15000),
     'the step opens the folder form on the Back-up card', await p.ev(`return location.href+' | '+document.querySelector('${card}')?.textContent`));
-  check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('Niet ingesteld')&&t.includes('USB-schijf')&&t.includes('Back-ups van de database')&&t.includes('-backup-stamp')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`),
+  check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('Niet ingesteld')&&t.includes('USB-schijf')&&t.includes('vink Back-ups aan')&&t.includes('-backup-stamp')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`),
     'not set up: the folder first, a machine and an own job as the other ways', await p.ev(`return document.querySelector('${card}')?.textContent`));
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await p.size(w, h);
@@ -223,7 +228,7 @@ try {
 
   // ---- not set up yet: the card points to the duty ----
   await p.go('/beheer?tab=server&focus=admBackup');
-  check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('Back-ups van de database')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`, 10000),
+  check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('vink Back-ups aan')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`, 10000),
     'Server says backups are not set up and names the machine duty next to the folder', await p.ev(`return document.querySelector('${card}')?.textContent`));
 
   // ---- a machine with a store folder links and offers backups ----
@@ -249,43 +254,89 @@ try {
   await p.go('/beheer?tab=machines');
   const box = `#admMachines [data-machine="${kid}"]`;
   check(await p.until(`const f=document.querySelector('${box} [data-duty="class:backups"]');return !!f&&!f.checked`, 15000),
-    'kluis offers Back-ups van de database under Bewaren, unticked', await p.ev(`return document.querySelector('#admMachines')?.textContent`));
+    'kluis offers Back-ups under Bewaren, unticked', await p.ev(`return document.querySelector('#admMachines')?.textContent`));
   check(!existsSync(join(pool, 'backups')), 'no backups folder before the duty');
   await p.click(`${box} [data-duty="class:backups"]`);
   check(await p.until(`return document.querySelector('${box} [data-duty="class:backups"]')?.checked`, 10000), 'the duty is ticked');
   check(await wait(() => existsSync(join(pool, 'backups', '.akkoord-vault')), 80), 'kluis opened its backups folder', log);
   check(!existsSync(join(pool, '.akkoord-vault')), 'a backups duty does not mark the recordings store');
   check(await wait(() => +sql(`SELECT count(*) FROM db_backups`) >= 1, 120), 'the app shipped a backup by itself', log);
-  const objects = () => readdirSync(join(pool, 'backups')).filter(f => f.endsWith('.object'));
+  const objects = () => readdirSync(join(pool, 'backups')).filter(f => f.startsWith('akb-') && f.endsWith('.object'));
+  const files = () => readdirSync(join(pool, 'backups')).filter(f => f.startsWith('ako-') && f.endsWith('.object'));
+  check(await wait(() => +sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}'`) >= 2 && files().length >= 2, 120), 'the same scope as the folder: the recordings and media files went to kluis too',
+    sql(`SELECT class||'/'||name FROM backup_files WHERE dest='${kid}'`));
   const first = objects()[0];
-  const raw = readFileSync(join(pool, 'backups', first));
-  check(!raw.includes('SQLite format 3') && !raw.includes('Back-upband') && !raw.includes('Anna'), 'the machine holds ciphertext only');
-  check(existsSync(join(dirname(db), 'backup.key')) && !raw.includes(readFileSync(join(dirname(db), 'backup.key'), 'utf8').trim()), 'backup.key stays on the app host');
+  const keyText = readFileSync(join(dirname(db), 'backup.key'), 'utf8').trim();
+  check([...objects(), ...files()].every(f => { const raw = readFileSync(join(pool, 'backups', f)); return !raw.includes('SQLite format 3') && !raw.includes('Back-upband') && !raw.includes('Anna') && !raw.includes('e2e-take') && !raw.includes('e2e-photo') && !raw.includes('RIFF') && !raw.includes(keyText) }),
+    'the machine holds ciphertext only, and never backup.key');
 
   // ---- the machines page names the machine ----
   await p.go('/beheer?tab=machines');
   check(await p.until(`const r=document.querySelector('${box} [data-row="class:backups"]');return !!r&&r.querySelector('[data-duty]').checked&&r.querySelector('[data-status]').textContent==='versleuteld'
-      &&(document.getElementById('admMachSummary')?.textContent||'').includes('kluis bewaart back-ups van de database')`, 15000),
+      &&(document.getElementById('admMachSummary')?.textContent||'').includes('kluis bewaart back-ups')`, 15000),
     'the card and the summary: back-ups on kluis', await p.ev(`return document.getElementById('admMachSummary')?.textContent+' | '+document.querySelector('${box} [data-row="class:backups"]')?.textContent`));
   check(await p.ev(`const r=document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]');return !!r&&!r.querySelector('input')&&r.textContent.includes('Niet hier')&&r.querySelector('a[data-goto="${kid}"]')?.textContent==='Wijzigen bij kluis'`),
     'Deze server keeps no backups of its own, says why and links to kluis\'s row');
+
+  // ---- Anna's recording, uploaded the way a member does (a Partijen job then waits, so after the summary check) ----
+  await p.go('/opnames');
+  const upl = await p.ev(`const rate=8000,n=rate*6,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Repetitie',day:'2026-12-12',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+  check(upl?.id > 0, 'Anna uploads a recording', upl);
+  check(await p.until(`const r=await (await fetch('/api/recordings/${upl.id}')).json();return !!r.id&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')`, 30000), 'its derived files are made');
+  const original = sql(`SELECT CASE WHEN local_token!='' THEN id||'.take-'||local_token||'.'||ext ELSE id||'.'||ext END FROM recordings WHERE id=${upl.id}`);
+  const originalSum = sum(readFileSync(join(data, 'recordings', original)));
+  const band = sql(`SELECT name FROM workspaces WHERE id=(SELECT workspace_id FROM recordings WHERE id=${upl.id})`);
 
   // ---- Server tab: last backup, Nu back-up maken, Hersteltest ----
   await p.go('/beheer?tab=server&focus=admBackup');
   check(await p.until(`const c=document.querySelector('${card}');return c&&c.textContent.includes('geleden')&&c.querySelector('[data-backup-machine]')?.textContent.includes('kluis')&&c.querySelector('[data-backup-health]')?.textContent==='Gezond'&&!c.classList.contains('on')&&c.querySelector('[data-backup-strip]')?.dataset.state==='ok'&&/In orde|Back-up loopt/.test(c.querySelector('[data-backup-strip]').textContent)`, 15000),
     'the card opens with a status strip (In orde, the last run) and shows age, size, kluis and Gezond', await p.ev(`return document.querySelector('${card}')?.textContent`));
-  check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('15 minuten')&&t.includes('backup.key')&&/MB|GB/.test(t)`), 'with the interval, the size and the key to keep');
+  check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('15 minuten')&&t.includes('backup.key')&&/MB|GB|kB/.test(t)`), 'with the interval, the size and the key to keep', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  check(await p.ev(`const w=document.querySelector('${card} [data-backup-what]')?.textContent||'';return w.includes('opnames')&&w.includes(' bestanden')&&w.includes('backup.key')`), 'what kluis holds: the database, the keys, the recordings and media, sealed',
+    await p.ev(`return document.querySelector('${card} [data-backup-what]')?.textContent`));
   check(await p.ev(`const a=document.querySelector('${card} [data-backup-setting]');return a?.textContent==='Instellen bij kluis'&&a.getAttribute('href').includes('card=${kid}')&&a.getAttribute('href').includes('row=class%3Abackups')&&!document.querySelector('${card} :disabled')`),
     'the setting is a link to kluis\'s Back-ups row; no disabled button');
   const before = +sql(`SELECT count(*) FROM db_backups`);
   await p.until(`return !!document.querySelector('${card} [data-backup-run]')`, 10000);
   await p.click(`${card} [data-backup-run]`);
-  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Back-up gemaakt')`, 20000), 'Nu back-up maken: a toast', await p.ev(`return document.querySelector('#toast')?.textContent`));
-  check(+sql(`SELECT count(*) FROM db_backups`) === before + 1, 'one more backup recorded');
-  await p.until(`return !!document.querySelector('${card} [data-backup-drill]')`, 10000);
-  await p.click(`${card} [data-backup-drill]`);
+  check(await p.until(`return document.querySelector('#toast')?.textContent.includes('Back-up gestart')`, 20000), 'Nu back-up maken: a toast', await p.ev(`return document.querySelector('#toast')?.textContent`));
+  check(await wait(() => +sql(`SELECT count(*) FROM db_backups`) === before + 1, 80), 'one more backup recorded');
+  check(sql(`SELECT count(*) FROM backup_files WHERE dest='${kid}' AND class='recordings' AND name='${original}'`) === '1', 'Anna\'s new original went to kluis with that run');
+  const drill = async () => {
+    await p.until(`return !!document.querySelector('${card} [data-backup-drill]')`, 20000);
+    await p.click(`${card} [data-backup-drill]`);
+    await p.until(`return !document.querySelector('${card} [data-backup-drill]')`, 5000);
+    await p.until(`return !!document.querySelector('${card} [data-backup-drill]')`, 30000);
+  };
+  await drill();
+  check(await p.until(`const d=document.querySelector('${card} [data-backup-drill-result]');return d?.textContent.startsWith('Gelukt')&&d.querySelector('[data-check-recordings=ok]')?.textContent.includes('elk origineel')`, 20000),
+    'Hersteltest: the restored copy is whole and check-recordings finds every original', await p.ev(`return document.querySelector('${card}')?.textContent`));
+
+  // ---- the recording's copy is gone from kluis: named, then sent again ----
+  const obj = sql(`SELECT obj FROM backup_files WHERE dest='${kid}' AND class='recordings' AND name='${original}'`);
+  rmSync(join(pool, 'backups', `ako-${obj}.object`));
+  await drill();
+  check(await p.until(`const d=document.querySelector('${card} [data-backup-drill-result]');const b=d?.querySelector('[data-check-recordings=bad]')?.textContent||'';return d.textContent.includes('Mislukt')&&b.includes(${JSON.stringify(original)})&&b.includes(${JSON.stringify(band)})&&b.includes('ontbreekt')`, 20000),
+    'Hersteltest names the missing original with its band', await p.ev(`return document.querySelector('${card} [data-backup-drill-result]')?.textContent`));
+  check(await p.ev(`return document.querySelector('${card}').classList.contains('on')`), 'the card asks for attention');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h);
+    await sleep(250);
+    check(await p.ev(`const c=document.querySelector('${card}');return c.scrollWidth<=c.clientWidth+1`), `the named finding fits at ${w}px`);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/backups-machine-missing-${w}.png`);
+  }
+  await p.size(1440, 900);
+  check(await wait(() => existsSync(join(pool, 'backups', `ako-${obj}.object`)), 120), 'the next run sends the original again', log);
+  await p.go('/beheer?tab=server&focus=admBackup');
+  await drill();
   check(await p.until(`return document.querySelector('${card} [data-backup-drill-result]')?.textContent.startsWith('Gelukt')`, 20000),
-    'Hersteltest: the restored copy is whole', await p.ev(`return document.querySelector('${card}')?.textContent`));
+    'Hersteltest passes again', await p.ev(`return document.querySelector('${card} [data-backup-drill-result]')?.textContent`));
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
     await sleep(250);
@@ -306,7 +357,13 @@ try {
   const out = admin('backup', 'restore', '-data', db, '-to', to);
   check(out.includes('integrity_check ok') && existsSync(join(to, 'akkoord.db')), 'admin backup restore -to: fetched, opened and verified', out);
   check(sql(`SELECT count(*) FROM db_backup_requests WHERE kind='fetch' AND state='done'`) === '1', 'the running server answered the fetch');
-  // Without a server: a file copied from the machine and backup.key.
+  // Without a server: the machine's backups/ folder and backup.key bring
+  // back the database and every file.
+  const whole = join(temp(), 'whole');
+  const all = admin('backup', 'restore', '-dir', join(pool, 'backups'), '-key', join(dirname(db), 'backup.key'), '-to', whole);
+  check(all.includes('integrity_check ok') && all.includes('checksums ok') && existsSync(join(whole, 'recordings', original)) && sum(readFileSync(join(whole, 'recordings', original))) === originalSum,
+    'admin backup restore -dir on the machine\'s backups folder: Anna\'s original back byte for byte', all);
+  // One file copied from the machine and backup.key.
   const copied = join(temp(), first);
   writeFileSync(copied, readFileSync(join(pool, 'backups', objects().sort().at(-1))));
   const off = admin('backup', 'restore', '-from', copied, '-key', join(dirname(db), 'backup.key'), '-to', join(temp(), 'offline'));

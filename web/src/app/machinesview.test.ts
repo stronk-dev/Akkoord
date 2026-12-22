@@ -42,7 +42,7 @@ test('cells and rows in a few words', () => {
 test('media and backups are Bewaren rows; the catalogue without datasets is off', () => {
   const s = {...base(), does: [{machine: 'm1', name: 'kelder', subjects: ['recordings', 'media', 'backups']}]};
   assert.equal(summaryText({summary: s}).text,
-    'Alles in orde. kelder bewaart kopieën van opnames, foto’s en back-ups van de database; Deze server doet de rest.');
+    'Alles in orde. kelder bewaart kopieën van opnames, foto’s en back-ups; Deze server doet de rest.');
   assert.equal(rowTitle({subject:'class:video'},true),'Video’s');
   assert.match(summaryText({summary:{...s,does:[{machine:'m1',name:'kelder',subjects:['video_original']}]}}).text,/kelder bewaart video’s/);
   assert.equal(cellText({mark: 'off', why: 'none'}), 'Uit');

@@ -104,6 +104,8 @@ internal/dbbackup/**            backups
 internal/backupdir/**           backups
 internal/server/backupfolder.go backups basis admin datarights
 internal/server/backupfolder_test.go NONE
+internal/server/backupdest.go   backups basis admin datarights
+internal/server/backupremote.go   backups basis admin datarights
 internal/store/backupfiles.go   backups
 cmd/akkoord/backup.go           backups
 internal/recovery/**            backups
@@ -622,7 +624,7 @@ internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
 internal/server/placement.go    jobs recordings datarights partijen
 internal/server/vault.go        jobs recordings datarights partijen catworker
-internal/server/storageaudit.go jobs
+internal/server/storageaudit.go jobs backups
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
 internal/vaultlink/*.go         jobs recordings partijen catworker backups

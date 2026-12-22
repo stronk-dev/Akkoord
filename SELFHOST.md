@@ -207,7 +207,8 @@ The simplest backup on one server is a folder Akkoord fills itself. Mount a seco
 Every 15 minutes (the same policy as below) Akkoord then puts there, sealed under `backup.key`:
 
 - a consistent snapshot of the database with `provider.key` and the storage keys, kept as on a machine (the newest 8, one per day for 7 days, one per week for 8 weeks);
-- every file in `recordings/` and `media/` (uploads in progress and hidden files excepted), each sealed on its own, once per content. Only new and changed files are copied, and each is read back before it counts.
+- every file in `recordings/` and `media/` (uploads in progress and hidden files excepted), each sealed on its own, once per content. Only new and changed files are copied, and each is read back before it counts;
+- every original whose only copy is on the [machine that keeps recordings](#optional-recordings-on-a-machine), in S3 or (a video) at Frameworks: Akkoord reads it over that link, checks it against the SHA-256 it recorded and seals it in under the same name, so each original has a second copy. When that home is unreachable, the backup is still made, Beheer says *Niet alle originelen van elders gelezen*, and the next run tries again.
 
 The folder must already exist: Akkoord never makes it, and it writes a marker file into it once. When the disk is not mounted, the empty mount point has no marker, so nothing is written to the main disk and Beheer says *Map niet bereikbaar* at once. A full disk is reported before anything is written. *Hersteltest* restores the newest snapshot into a scratch folder, runs `integrity_check` and opens every file it names; it also runs once a week by itself. A damaged file is named and copied again by the next run. Beheer shows the last good copy, what the folder holds, the space it takes and what is free on that disk; it warns when the folder is on the same disk as the database.
 
@@ -387,7 +388,7 @@ Recording originals, Partijen and media originals can go to one private S3-compa
 3. Restart. Beheer → Machines (`/beheer?tab=machines`) then shows the storage choice: keep everything here, keep a copy in the bucket, or keep originals only there. Each copy is read back and checked before a local original is removed.
 4. Tell your bands: the provider holds the original audio, private uploads included.
 
-S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machine) are alternatives; choose one. A database backup alone cannot restore objects in a bucket: keep the bucket's own versioning or a second copy.
+S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machine) are alternatives; choose one. A database backup alone cannot restore objects in a bucket; a backup folder or a machine with the duty Back-ups also keeps a sealed copy of every original that lives only there ([Backups](#backups)).
 
 ## Optional recordings on a machine
 
@@ -397,13 +398,14 @@ The app selects placement for all recordings in scope, including private rounds,
 
 ## Database backups on a linked machine
 
-Instead of (or next to) Litestream, a linked machine (`akkoord machine -store …`, see [deploy/machine/README.md](deploy/machine/README.md)) can keep the database backups. In Beheer → Machines (`/beheer?tab=machines`) tick **Back-ups van de database bewaren** on the machine; a machine with only that duty is a backup-only machine. The app then, every 15 minutes:
+Instead of (or next to) Litestream, a linked machine (`akkoord machine -store …`, see [deploy/machine/README.md](deploy/machine/README.md)) can keep the backups: the same as a backup folder, the database, the keys, recordings and media. In Beheer → Machines (`/beheer?tab=machines`) tick **Back-ups** on the machine; a machine with only that duty is a backup-only machine. The app then, every 15 minutes:
 
 - takes a consistent snapshot of the database (`VACUUM INTO`, no downtime),
 - packs it with `provider.key` and the recordings storage settings and keys (`storage/config.json`, `storage/keys/`), and seals the lot with AES-256-GCM under **`backup.key`** (made next to the database on first use),
-- ships it over the machine link into `backups/` inside the machine's store folder, and keeps the newest 8, one per day for 7 days and one per week for 8 weeks, at most 20 GiB (`akkoord admin backup policy -interval 15 -keep 8 -daily 7 -weekly 8 -budget-mib 20480` changes it).
+- seals every new or changed file under `recordings/` and `media/` (originals and derived files), and every original kept only on another machine, in S3 or at Frameworks, on its own under the same key,
+- ships it all over the machine link into `backups/` inside the machine's store folder (the first run copies everything, later runs only what changed), and keeps the newest 8, one per day for 7 days and one per week for 8 weeks, at most 20 GiB (`akkoord admin backup policy -interval 15 -keep 8 -daily 7 -weekly 8 -budget-mib 20480` changes it).
 
-You lose at most one interval of work while the machine is reachable. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the age and size of the last good one, the machine's state, **Nu back-up maken** and **Hersteltest**, and warns when the last good backup is older than an hour (four intervals).
+You lose at most one interval of work while the machine is reachable. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows what it holds, the age and size of the last good one, the machine's state, **Nu back-up maken** and **Hersteltest** (it restores the newest snapshot into a scratch folder, opens every file and runs `check-recordings` on what came back, naming each missing or wrong original with its band; weekly by itself), and warns when the last good backup is older than an hour (four intervals).
 
 **Keep the recovery sheet off the server** (see [Backups](#backups)): `backup.key` never goes to the machine, so it only ever holds ciphertext; without the key no backup opens. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows its fingerprint so you can check your copy.
 
@@ -417,13 +419,13 @@ akkoord admin backup restore -data /var/lib/akkoord/akkoord.db -to /tmp/akkoord-
 
 The running server fetches the snapshot from the machine (only it holds the link); the command opens it with `backup.key`, checks every file against the manifest, runs `PRAGMA integrity_check`, checks the schema version and prints the result. A damaged snapshot or the wrong key is refused. Delete the folder afterwards.
 
-If the server itself is gone, copy a snapshot from the machine (`<store>/backups/akb-….object`) and your copy of `backup.key` to the new host:
+The fetch brings the database and the keys; the recordings and media files stay on the machine. If the server itself is gone, copy the machine's whole `<store>/backups/` folder and your copy of `backup.key` to the new host:
 
 ```sh
-akkoord admin backup restore -from akb-20261218T120000Z-ab12cd34.object -key backup.key -to /var/lib/akkoord-restore
+akkoord admin backup restore -dir /mnt/copy-of-backups -key backup.key -to /var/lib/akkoord-restore
 ```
 
-The folder then holds `akkoord.db`, `provider.key` and `storage/` (config and keys). For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), and point the machine that holds recordings at the new server (Beheer → Machines (`/beheer?tab=machines`) gives `akkoord machine repoint`, see [Backups](#backups)); a machine the restored database does not know is enrolled again. Recording originals, Partijen and media originals that have a copy on that machine come back through it (their own copy class, read with the restored keys); listening copies, waveforms and thumbnails are made again. Originals that lived only on the old server come from your rsync of `recordings/` and `media/`, as below. Check them with `check-recordings` before starting the app.
+The folder then holds `akkoord.db`, `provider.key`, `storage/` (config and keys), `recordings/` and `media/`, every file checked against its SHA-256. One snapshot file alone (`akkoord admin backup restore -from akb-….object -key backup.key -to …`) brings only the database and the keys. For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), `recordings/` and `media/` where `-recordings` and `-media` point, and point the machine that holds recordings at the new server (Beheer → Machines (`/beheer?tab=machines`) gives `akkoord machine repoint`, see [Backups](#backups)); a machine the restored database does not know is enrolled again. Originals whose only home was another machine or S3 come back through it (their own copy class, read with the restored keys). Check the recordings with `check-recordings` before starting the app.
 
 ## Backups with Litestream
 
