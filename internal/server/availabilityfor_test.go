@@ -54,6 +54,7 @@ func TestAvailabilityForBandmate(t *testing.T) {
 	want(t, put(sam, forBody(fanID, "kan")), 404)
 	want(t, put(sam, map[string]any{"day": day, "part": "avond", "answer": "kan", "for": noorID, "weekly": true}), 400)
 	want(t, put(sam, forBody(noorID, "ja")), 400)
+	want(t, put(sam, map[string]any{"day": day, "part": "middag", "answer": "kan", "for": noorID}), 400) // nothing asks that afternoon
 	want(t, put(sam, map[string]any{"day": time.Now().AddDate(0, 0, -3).Format(time.DateOnly), "part": "avond", "answer": "kan", "for": noorID}), 400)
 	if a := get(sam, noorID); a.Answer != "" {
 		t.Fatalf("a refused request still answered: %+v", a)

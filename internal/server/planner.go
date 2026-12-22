@@ -194,6 +194,8 @@ func (s *server) putAvailabilityFor(w http.ResponseWriter, r *http.Request, targ
 	switch err := s.st.SetAvailabilityFor(r.Context(), m, target, day, part, ans); {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, 404, "not a member of this band")
+	case errors.Is(err, store.ErrNoAppointment):
+		writeErr(w, 400, "no appointment on that day part")
 	case errors.Is(err, store.ErrOwnAnswer):
 		writeErr(w, 409, "own answer")
 	case err != nil:

@@ -64,15 +64,20 @@ try {
   const face = `#inspB .plpart[data-part=avond] .plwho [data-for="${ids.Vera}"]`;
   const target = await a.until(`const b=document.querySelector('${face}');if(!b)return false;const r=b.getBoundingClientRect();return {h:Math.round(r.height),w:Math.round(r.width),label:b.getAttribute('aria-label'),hint:document.querySelector('#inspB .plpart[data-part=avond] .plforhint')?.textContent??''}`);
   check(target && target.h >= 44 && target.w >= 44 && target.label === 'Invullen voor Vera' && target.hint.includes('groepsapp'), 'phone: Vera under Nog geen antwoord is a 44 px target, Invullen voor Vera, with one line why', target);
-  check(!(await a.ev(`return !!document.querySelector('#inspB .plwho [data-for="${ids.Pim}"]')`)), 'phone: Pim answered himself, his name is not a target');
+  check(!(await a.ev(`return !!document.querySelector('#inspB .plpart[data-part=avond] .plwho [data-for="${ids.Pim}"]')`)), 'phone: Pim answered himself, his name is not a target');
+  check(!(await a.ev(`return !!document.querySelector('#inspB .plpart[data-part=middag] [data-for]')`)), 'phone: an afternoon without an appointment asks nobody, so nobody is filled in there');
   await a.click(face);
   const sheet = await a.until(`const m=document.querySelector('.pop.ctx');return m&&{head:m.textContent.includes('Wat zei Vera?'),items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())}`);
   check(sheet && sheet.head && sheet.items.join('|') === 'Kan|Misschien|Kan niet', 'phone: Wat zei Vera? Kan, Misschien, Kan niet', sheet);
   await a.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>x.textContent.trim()==='Kan').click()`);
   s = await panel();
-  const via = await a.ev(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-kan')?.nextElementSibling;return [...(dd?.querySelectorAll('.pname')??[])].find(x=>x.textContent.includes('Vera'))?.textContent.replace(/\s+/g,' ').trim()??''`);
+  const via = await a.ev(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-kan')?.nextElementSibling;return [...(dd?.querySelectorAll('.pname')??[])].find(x=>x.textContent.includes('Vera'))?.textContent.replace(/\\s+/g,' ').trim()??''`);
   check(s.green && s.text.includes('3/3') && !s.geen.includes('Vera') && via.includes('via Anna'), 'phone: Vera counts as kan (3/3), marked via Anna; the date waits for nobody', { via, geen: s.geen });
-  check(s.text.includes('Vera: kan (via Anna)'), 'the trail names who answered for her', s.text.slice(0, 300));
+  // The trail, as Pim reads it on the same day (Anna's own act is not news to her).
+  await p.go('/planner/' + day.slice(0, 7));
+  await p.click(`.pday[data-day="${day}"] .dn`);
+  const trail = await p.until(`return document.querySelector('#inspB .plpart[data-part=avond] .plrec')?.textContent`);
+  check(trail?.includes('Vera: kan (via Anna)'), 'the trail names who answered for her', trail);
   if (process.env.E2E_SHOTS) await a.shot(`${process.env.E2E_SHOTS}/compleet-via-390.png`);
   await a.size(1440, 900); await sleep(200);
   s = await panel();

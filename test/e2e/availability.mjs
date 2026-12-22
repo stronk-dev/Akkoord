@@ -419,11 +419,11 @@ try {
     await front(S);
     await S.size(390, 844);
     await S.go(sheet);
-    const mine = await S.until(`const k=document.querySelector('#inspB .plkom');const v=k?.querySelector('.plkvia');return v&&{pressed:k.querySelector('[data-ans=kan]').getAttribute('aria-pressed'),text:v.textContent.replace(/\s+/g,' ').trim(),ok:!!v.querySelector('[data-viaok]')}`);
+    const mine = await S.until(`const k=document.querySelector('#inspB .plkom');const v=k?.querySelector('.plkvia');return v&&{pressed:k.querySelector('[data-ans=kan]').getAttribute('aria-pressed'),text:v.textContent.replace(/\\s+/g,' ').trim(),ok:!!v.querySelector('[data-viaok]')}`);
     check(mine && mine.pressed === 'true' && mine.text.includes('Lars vulde dit voor je in.') && mine.ok, 'E12 phone: Sanne\'s Kom je? shows Kan, "Lars vulde dit voor je in." and Klopt', mine);
     if (SHOTS) await S.shot(`${SHOTS}/e12-sanne-390.png`);
     await S.go(`/b/${W}/agenda`);
-    const row = await S.until(`return document.querySelector('#agList [data-gig="${ev.id}"] .agmine')?.textContent.replace(/\s+/g,' ').trim()`);
+    const row = await S.until(`return document.querySelector('#agList [data-gig="${ev.id}"] .agmine')?.textContent.replace(/\\s+/g,' ').trim()`);
     check(row?.includes('Jij: kan') && row.includes('via Lars'), 'E12: Komend says "Jij: kan · via Lars"', row);
     await S.go(sheet);
     await S.until(`return !!document.querySelector('#inspB .plkom [data-viaok]')`);

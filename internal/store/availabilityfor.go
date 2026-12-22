@@ -17,11 +17,16 @@ import (
 // ErrOwnAnswer: the member answered this day part themselves.
 var ErrOwnAnswer = errors.New("the member answered themselves")
 
+// ErrNoAppointment: nothing on that day part goes ahead, so nothing asks.
+var ErrNoAppointment = errors.New("no appointment on that day part")
+
 // SetAvailabilityFor records answer for member target of by's band on day
 // and part, as given via by. answer "" takes back an answer that was given
 // via someone (never the member's own). ErrNotFound: target is no lid or
-// invaller of by's band, or is by. ErrOwnAnswer: target answered this day
-// part themselves (also through their weekly rehearsal answer).
+// invaller of by's band, or is by. ErrNoAppointment: no appointment of the
+// band goes ahead on that day part (Kom je? asks only for one).
+// ErrOwnAnswer: target answered this day part themselves (also through
+// their weekly rehearsal answer).
 func (s *Store) SetAvailabilityFor(ctx context.Context, by Member, target int64, day, part, answer string) error {
 	if target == by.ID || by.Tier != TierLid {
 		return ErrNotFound
@@ -38,6 +43,13 @@ func (s *Store) SetAvailabilityFor(ctx context.Context, by Member, target int64,
 		}
 		if !ok {
 			return ErrNotFound
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE workspace_id = ? AND day = ? AND part = ? AND state <> 'geschrapt')`,
+			by.Workspace.ID, day, part).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return ErrNoAppointment
 		}
 		var old string
 		var via int64

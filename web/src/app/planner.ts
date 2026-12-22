@@ -535,10 +535,11 @@ function viaNote(id: number, day: string, part: Part) {
   return by ? ` <span class="plvia">${icon('people')} ${esc(tr('avfor.via', { name: by }))}</span>` : '';
 }
 /** Voor een bandgenoot invullen (E12, UX §4ay): a lid fills in what another
- *  lid or invaller said elsewhere, from today on, unless that member answered
+ *  lid or invaller said elsewhere, for an appointment that goes ahead, from
+ *  today on (where Kom je? asks), unless that member answered
  *  themselves (their own answer always wins; store.SetAvailabilityFor). */
 function mayAnswerFor(id: number, day: string, part: Part) {
-  if (tier() !== 'lid' || id === me() || day < today() || !plan.members.some(m => m.id === id)) return false;
+  if (tier() !== 'lid' || id === me() || day < today() || !liveEvent(day, part) || !plan.members.some(m => m.id === id)) return false;
   const k = key(id, day, part);
   return !answers.has(k) || vias.has(k);
 }

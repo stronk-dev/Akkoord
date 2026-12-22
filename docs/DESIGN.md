@@ -597,8 +597,8 @@ optional `state`. The rules (docs/BANDS.md §13):
 - **An answer for a bandmate** (E12, migration `0201_availability_via`,
   `store.SetAvailabilityFor`, UX §4ay). `PUT /api/planner/availability`
   with `for: <member id>`: a lid records the answer another lid or invaller
-  of the same band gave elsewhere, one day part from yesterday on (no weekly
-  answer, no range). `availability.answered_by` holds that lid
+  of the same band gave elsewhere, one day part with an appointment that goes
+  ahead, from yesterday on (no weekly answer, no range; 400 otherwise). `availability.answered_by` holds that lid
   (NULL: the member's own answer); the change is logged with
   `planner_changes.by_member`, and counts as someone else's change for the
   member too. The member's own answer always wins: a via answer never

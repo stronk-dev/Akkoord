@@ -7777,7 +7777,7 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 
 **The member's side.** Noor's own *Kom je?* shows her answer pressed and *Sam vulde dit voor je in. Klopt het niet? Tik je eigen antwoord.* with *Klopt*; Komend reads *Jij: kan · via Sam*. *Klopt*, *Klopt nog*, *Alles klopt nog* or any answer of her own makes it hers (no "via"); the change shows to the band as her own.
 
-**Who may.** A lid, for another lid or invaller of the same band, from today on, one day part at a time. Never aanhang, never an invaller for someone else, never across bands (the server refuses: 403, 404). **Her own answer always wins:** a name that answered itself (also through a weekly answer) is no button, and a later via answer is refused (409) unless she clears or changes her own first. Another lid may correct a via answer.
+**Who may.** A lid, for another lid or invaller of the same band, on a day part with an appointment that goes ahead (where *Kom je?* asks), from today on, one day part at a time. Never aanhang, never an invaller for someone else, never across bands (the server refuses: 403, 404). **Her own answer always wins:** a name that answered itself (also through a weekly answer) is no button, and a later via answer is refused (409) unless she clears or changes her own first. Another lid may correct a via answer.
 
 **When nobody maintains it.** A via answer is a manual answer like any other: it goes stale after six weeks without a re-confirm, faded and a stale *kan* counting as *misschien*, and it is always marked *via {naam}*, so the band never reads it as the member's own word. Nothing is derived from the group chat itself: Akkoord does not read it.
 
