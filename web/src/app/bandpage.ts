@@ -20,7 +20,7 @@ import {mountChannelLive} from './scenelive.ts';
 // the page. Bandprofiel (3) opens the fields in place, Bewaren (4) saves them.
 // Laten weten opens the same audience choice as the planner.
 
-import { formDialog, api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
+import { formDialog, api, copy, owner, esc, toast, app, emit, clientId, bp, may, offTip } from './core.ts';
 import { gigSheet } from './gigannounce.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -95,6 +95,8 @@ let editing: '' | 'hero' | 'links' = '';
 
 const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const lid = () => may('beheer');
+/** A switch's tip, with why it is locked for whoever is not a lid. */
+const lidTip = (tip: string) => lid() ? tip : `${tip} ${uiText('uiBand.alleenLedenPassenDeBandpagina')}`;
 
 /** The band's region, genres and links as one line of HTML (the band header). */
 export function pageFacts(p: Page | null) {
@@ -245,7 +247,7 @@ export function fillFacts() {
 function vis(k: keyof PublicPage, label = uiText('firstchannel.everyone')) {
   const d = doc!;
   if (!d.public_allowed || !d.page.public.on) return '';
-  return `<label class="bpvis" data-tip="${uiAttribute('uiBand.opDeOpenbarePaginaVoor')}"><input type="checkbox" data-show="${k}"${d.page.public[k] ? ' checked' : ''}${lid() ? '' : ' disabled'}>${icon('globe')} ${esc(label)}</label>`;
+  return `<label class="bpvis" data-tip="${esc(lidTip(uiText('uiBand.opDeOpenbarePaginaVoor')))}"><input type="checkbox" data-show="${k}"${d.page.public[k] ? ' checked' : ''}${offTip(!lid())}>${icon('globe')} ${esc(label)}</label>`;
 }
 const pencil = (blk: string, label: string) => lid() ? `<button type="button" class="bpedit" data-bp="edit" data-blk="${blk}">${icon('pencil')} ${esc(label)}</button>` : '';
 /** Is a block off for visitors? Dimmed when looking as a visitor. */
@@ -294,8 +296,8 @@ function heroBlock(d: Doc) {
 function takesBlock(d: Doc) {
   const items = d.takes.length ? `<ul id="bpTakes">${d.takes.map(t => `<li class="bptake${t.public ? '' : ' bpitemoff'}" data-take="${t.id}"><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>
       <span class="seg bpseg bpwho" role="group" aria-label="${uiAttribute('uiBand.wieKanHemAfspelen')}">
-        <button type="button" data-bp="tbands" class="${t.public ? '' : 'on'}" aria-pressed="${!t.public}"${lid() ? '' : ' disabled'} data-tip="${uiAttribute('uiBand.andereBandsOpDezeServer')}">${uiText('uiBand.alleenBands')}</button>
-        <button type="button" data-bp="tpub" class="${t.public ? 'on' : ''}" aria-pressed="${t.public}"${lid() ? '' : ' disabled'} data-tip="${uiAttribute('uiBand.ookOpDeOpenbareBandpagina')}">${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
+        <button type="button" data-bp="tbands" class="${t.public ? '' : 'on'}" aria-pressed="${!t.public}"${offTip(!lid())} data-tip="${esc(lidTip(uiText('uiBand.andereBandsOpDezeServer')))}">${uiText('uiBand.alleenBands')}</button>
+        <button type="button" data-bp="tpub" class="${t.public ? 'on' : ''}" aria-pressed="${t.public}"${offTip(!lid())} data-tip="${esc(lidTip(uiText('uiBand.ookOpDeOpenbareBandpagina')))}">${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
       ${lid() ? `<button type="button" class="sm" data-bp="tdel" aria-label="${uiAttribute('livepub.remove')}" data-tip="${uiAttribute('livepub.remove')}">${icon('x')}</button>` : ''}</li>`).join('')}</ul>`
     : `<p class="bpnote" id="bpNoTakes">${uiText('uiBand.nogGeenTakesOpDe')}</p>`;
   return `<section class="bpblk${offFor('takes') ? ' bpoff' : ''}" id="bpTakesBlk" aria-labelledby="bpTakesH">
@@ -369,7 +371,7 @@ function draw(el: HTMLElement) {
     <header class="bpbar"><h3 id="opdebandpagina">${icon('globe')} ${uiText('uiBand.bandpaginaBewerken')}</h3>
       <span class="seg" role="group" aria-label="${uiAttribute('uiBand.bekijkenAls')}">
         <button type="button" data-bp="view" data-v="bands" class="${view === 'bands' ? 'on' : ''}" aria-pressed="${view === 'bands'}" data-tip="${uiAttribute('uiBand.watAndereBandsOpDeze')}">${uiText('uiBand.ingelogdeBands')}</button>
-        <button type="button" data-bp="view" data-v="public" class="${view === 'public' ? 'on' : ''}" aria-pressed="${view === 'public'}"${pubOn ? '' : ` disabled data-tip="${uiAttribute('uiBand.eerstDeOpenbareBandpaginaAanzetten')}"`}>${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
+        <button type="button" data-bp="view" data-v="public" class="${view === 'public' ? 'on' : ''}" aria-pressed="${view === 'public'}"${pubOn ? '' : `${offTip(true)} data-tip="${uiAttribute('uiBand.eerstDeOpenbareBandpaginaAanzetten')}"`}>${icon('globe')} ${uiText('firstchannel.everyone')}</button></span>
       ${pubOn && d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} ${uiText('uiBand.bekijkenAlsBezoeker')}</a>` : ''}</header>
     ${lid() ? '' : `<p class="small">${uiText('uiBand.alleenLedenPassenDePagina')}</p>`}
     ${lid() ? `<nav class="row" aria-label="${uiAttribute('uiBand.waarGebruikenJullieHetBandprofiel')}">

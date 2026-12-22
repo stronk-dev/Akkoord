@@ -62,7 +62,7 @@ try {
   check(!!item, 'leave: a lid has "Sanne vertrekt…" on her row', item);
   await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.includes('Sanne vertrekt')).click()`);
   check(await A.until(`return document.getElementById('depPanel')&&document.getElementById('inspT').textContent.includes('Sanne vertrekt')`), 'leave: the Vertrek opens for the lid');
-  check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
+  check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.getAttribute('aria-disabled')==='true')&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
   check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
 
   check(await A.ev(`return document.querySelector('#depPanel [data-dep=finish]')?.textContent==='Vertrek voltooien'`), 'a departure has its own completion action');
