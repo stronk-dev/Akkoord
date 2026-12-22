@@ -71,6 +71,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'event' && n.event) return afspraakPath(n.event);
   if (n.kind === 'scene-event' && n.what === 'series' && n.event) return '/scene/' + n.event + '#meespelen';
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;
+  if (n.kind === 'scene-wbw' && (n.what === 'verrekenen' || n.what === 'betaald')) return '/band/pot'; // Verrekenen: that band's Pot (home_slug)
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-aanhang') return '/scene/luisteren';

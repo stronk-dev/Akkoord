@@ -790,6 +790,10 @@ internal/store/lineup.go        jam
 
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
 internal/pot/**                 pot
+internal/pot/running*.go        pot wbw
+internal/store/settle.go        pot wbw notify
+web/src/app/potsettle.ts        pot
+web/src/app/potsettle.test.ts   NONE
 internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
@@ -2126,3 +2130,4 @@ web/src/app/beheer.ts             basis
 internal/server/basics.go         basis admin
 internal/store/basics.go          basis
 internal/server/admin.go          basis machines frameworksadmin
+internal/db/migrations/0211_settlements.sql pot wbw

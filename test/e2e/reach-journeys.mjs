@@ -645,6 +645,10 @@ export const JOURNEYS = c => {
     // a member on the phone checks whether they still owe.
     J('leider-pot-behind', 'leider', 'monthly', 'desk', 'After a gig: who is behind with the pot, and why? (De mengtafel, J53-6)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Pot → Wie krijgt wat → tap the channel below 0 (Alleen <naam>, Verrekend ready)',
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' }), tap('#potBal .potmix li[data-m] .pmbtn:has(svg.pmfader.neg)')], goal: '#potRegels .potwho [data-kind=verrekend]' }),
+    // E52 Verrekenen: after a gig the regelaar settles the running balance (gage, costs, the band's own outings) in the
+    // fewest transfers or lets it run on; each receiver marks Betaald. No payment link.
+    J('leider-afrekenen', 'leider', 'monthly', 'desk', 'After a gig: who pays whom to settle up, or let it run on? (Verrekenen, E52)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Band → Pot → Verrekenen (the fewest transfers, Zo verrekenen or Laat doorlopen)',
+      steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' }), tap('#potSettleGo')], goal: '#potSuggest li' }),
     J('lid-pot-owe', 'lid', 'monthly', 'phone', 'Do I still owe the band money? (De mengtafel, J53-6)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Pot → Wie krijgt wat (my channel)',
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' })], goal: '#potBal .potmix li[data-m] .pmtxt' }),
     J('lid-notify', 'lid', 'rare', 'phone', 'What reaches me where: kinds × this device and e-mail (U67)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen instellen → Wat komt waar',

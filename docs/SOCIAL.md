@@ -54,7 +54,7 @@ The song, not the person, is the social object, and many real needs are band-int
 
 Decided and built:
 - **Repertoire:** opt-in per band, titles and artists only; other bands only ever get answers ("kent 9 van de 14"), never browse a list. See §8.4 and DESIGN §10.12.
-- **Band pot and shared costs:** a ledger only, no payments or payment links. Costs can be split across bands sharing a jam or a rehearsal room; shared rooms have their own calendar (DESIGN §10.6).
+- **Band pot, shared costs and Verrekenen:** a ledger only. Akkoord never processes a payment and carries no payment links. Each person has one running balance per band (gages, costs, the band's own outings and advances); *Verrekenen* suggests the fewest transfers or lets the balance run on, the transfer itself happens outside the app, and whoever receives it marks it *Betaald*. Costs can be split across bands sharing a jam or a rehearsal room; shared rooms have their own calendar (DESIGN §10.6).
 - **Transitions:** a line-up handover (*Overdracht*, oud-lid), a learning list for newcomers, *Rustend* / *Wekken* (a band rests read-only and can be woken), and versioned band agreements (DESIGN §10.2b).
 - **Removed:** a performing-rights setlist export and per-song credits and splits were built and then removed, since the band plays covers and its own songs.
 

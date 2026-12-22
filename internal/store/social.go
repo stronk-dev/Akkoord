@@ -1151,7 +1151,7 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, CASE WHEN n.stream_id IS NOT NULL THEN coalesce(mc.name,host.name,'') ELSE n.band_name END, coalesce(n.post_id, 0),
-		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
+		coalesce(n.request_id, 0), coalesce(w.name, sw.name, ''), coalesce(w.slug, sw.slug, ''),
 		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), coalesce(n.stream_id,0), n.detail,
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
 			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account),
@@ -1159,6 +1159,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0),
         coalesce(crew_w.name,''),coalesce(crew_e.day,''),coalesce(crew_e.part,''),coalesce(crew_e.start,'')
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
+		LEFT JOIN workspaces sw ON sw.id = n.workspace_id AND n.kind = 'wbw' -- Verrekenen: the band whose Pot it is
         LEFT JOIN crew_seats crew_s ON crew_s.id=n.crew_seat
         LEFT JOIN workspaces crew_w ON crew_w.id=crew_s.workspace_id
         LEFT JOIN crew_helpers crew_h ON crew_h.id=n.crew_helper
@@ -1220,6 +1221,9 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			n.Expense, n.Count = int64(n.Count), 0
 		}
 		b := BandNotice{}
+		if n.Kind == "wbw" && n.FollowBand != 0 { // Verrekenen (settle.go): the band's Pot, not a follow
+			b.Home, b.HomeSlug, n.FollowBand = home, slug, 0
+		}
 		if n.Kind == "inval" { // invaller.go: what is "ask:bas"; a Kan goes to the asking band's planner
 			n.What, n.Instrument, _ = strings.Cut(n.What, ":")
 			if n.What == "kan" {

@@ -39,6 +39,17 @@ What bands see in the app is not listed here.
   Begin hier has two newcomer rows, `begin_add` and `begin_propose`, for a lid
   in a band with fewer than five songs; `/liedjes?voorstel=1` opens the
   proposal form.
+- Verrekenen in Band → Pot: one running balance per person per band (the
+  pot's ledger, the band's own Wie betaalde wat and transfers marked
+  Betaald), the fewest transfers, and Betaald by the receiver. Migration
+  `0211_settlements`; routes `POST /api/pot/verrekenen`,
+  `POST /api/pot/settlements/{id}/paid`, `DELETE /api/pot/settlements/{id}`;
+  `GET /api/pot` adds `money` and the `wbw`/`paid` parts of each balance;
+  `GET /api/wbw` adds `bands` and leaves the band's own costs out of the
+  pairwise balances. No payment link, no payment processing. The
+  `verrekenen` and `betaald` notices (kind wbw) store the band in
+  `scene_notices.workspace_id`, carry its `home_slug`, and have their own
+  push and mail lines (no amount) that open `/b/{slug}/band/pot`.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

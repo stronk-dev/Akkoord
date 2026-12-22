@@ -44,8 +44,9 @@ func Exact(total int64, amounts []int64) error {
 
 // Transfer is one suggested payment: From pays To Amount cents.
 type Transfer struct {
-	From, To int64
-	Amount   int64
+	From   int64 `json:"from"`
+	To     int64 `json:"to"`
+	Amount int64 `json:"amount"`
 }
 
 // Settle suggests the fewest payments that bring every balance to zero

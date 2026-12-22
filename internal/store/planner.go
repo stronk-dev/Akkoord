@@ -1149,6 +1149,12 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
 		`DELETE FROM pot_shares WHERE member_id = ?1`,
+		// Verrekenen: transfers keep their sides; one between the two hats nets out and goes.
+		`DELETE FROM settlements WHERE ((from_member = ?1 AND to_member = ?2) OR (from_member = ?2 AND to_member = ?1))`,
+		`UPDATE settlements SET from_member = ?2 WHERE from_member = ?1 AND to_member <> ?2`,
+		`UPDATE settlements SET to_member = ?2 WHERE to_member = ?1 AND from_member <> ?2`,
+		`UPDATE settlements SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE settlements SET paid_by = ?2 WHERE paid_by = ?1`,
 		// Wie betaalde wat: expenses, parts (a part of both adds up), Betalingen, the log.
 		`UPDATE wbw_expenses SET payer = ?2 WHERE payer = ?1`,
 		`UPDATE wbw_expenses SET created_by = ?2 WHERE created_by = ?1`,
