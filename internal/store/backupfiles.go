@@ -53,9 +53,9 @@ func (s *Store) SetBackupFolder(ctx context.Context, a Actor, path string) error
 	})
 }
 
-// BackupCheck is the last Hersteltest of the backups in a folder on this
-// server (kind "folder") or on the machine with the duty Backups (kind
-// "machine"), as JSON ("" when none ran).
+// BackupCheck is the last Hersteltest of one backup target: "folder", a
+// machine's id or the S3 bucket's dest (and "machine", the single machine
+// of before), as JSON ("" when none ran).
 func (s *Store) BackupCheck(ctx context.Context, kind string) string {
 	return s.Setting(ctx, backupCheckKey(kind))
 }
@@ -69,11 +69,68 @@ func (s *Store) SetBackupCheck(ctx context.Context, kind string, v any) error {
 	return s.setSetting(ctx, nil, backupCheckKey(kind), string(b))
 }
 
+// backupCheckKey: "folder" and the single machine of before (kind
+// "machine") keep their keys; every other target (a machine's id, the S3
+// bucket's dest) has its own.
 func backupCheckKey(kind string) string {
-	if kind == "machine" {
+	switch kind {
+	case "machine":
 		return "backup_machine_check"
+	case "folder":
+		return "backup_folder_check"
 	}
-	return "backup_folder_check"
+	return "backup_check:" + kind
+}
+
+const backupS3Key = "backup_s3"
+
+// BackupS3Setting: the S3 bucket the server is configured with also keeps
+// backups, under a prefix of its own (Dest names it in the manifest).
+type BackupS3Setting struct {
+	Dest  string `json:"dest"`
+	Where string `json:"where"`
+	At    int64  `json:"at"`
+}
+
+// BackupS3 reads the setting (Dest "" when off).
+func (s *Store) BackupS3(ctx context.Context) BackupS3Setting {
+	var v BackupS3Setting
+	if raw := s.Setting(ctx, backupS3Key); raw != "" {
+		json.Unmarshal([]byte(raw), &v)
+	}
+	return v
+}
+
+// SetBackupS3 turns backups to the S3 bucket on (dest, where) or off
+// (dest ""), and logs it. Off forgets what the bucket holds here; the
+// objects there stay.
+func (s *Store) SetBackupS3(ctx context.Context, a Actor, dest, where string) error {
+	old := s.BackupS3(ctx)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		val := ""
+		if dest != "" {
+			b, _ := json.Marshal(BackupS3Setting{Dest: dest, Where: where, At: s.clock()})
+			val = string(b)
+		}
+		if old.Dest != "" && old.Dest != dest {
+			for _, q := range []string{`DELETE FROM backup_files WHERE dest=?`, `DELETE FROM backup_objects WHERE dest=?`, `DELETE FROM db_backups WHERE machine_id=?`} {
+				if _, err := tx.ExecContext(ctx, q, old.Dest); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM server_settings WHERE key=?`, backupCheckKey(old.Dest)); err != nil {
+				return err
+			}
+		}
+		if err := s.setSetting(ctx, tx, backupS3Key, val); err != nil {
+			return err
+		}
+		action := "backup s3"
+		if dest == "" {
+			action = "backup s3 off"
+		}
+		return s.logTx(ctx, tx, a, action, "", where)
+	})
 }
 
 // BackupFile is one live file as last copied.

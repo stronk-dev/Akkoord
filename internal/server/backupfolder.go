@@ -68,15 +68,6 @@ func folderCode(err error) string {
 	return backupCode(err)
 }
 
-// folderUnreachable: codes that mean nothing can be written now.
-func folderUnreachable(code string) bool {
-	switch code {
-	case "folder_missing", "not_mounted", "other_key", "full":
-		return true
-	}
-	return false
-}
-
 // folderSources are the live folders whose files the backup copies.
 func (s *server) folderSources() map[string]string {
 	out := map[string]string{}
@@ -241,11 +232,22 @@ type folderProgress struct {
 	TotalBytes int64 `json:"total_bytes"`
 }
 
-type folderStatus struct {
-	Path      string          `json:"path"`
-	Since     int64           `json:"since"`
-	SameDisk  bool            `json:"same_disk"`
+// targetStatus is one chosen backup target as Beheer shows it: the folder
+// on this server, the S3 bucket or a machine with the duty Backups.
+type targetStatus struct {
+	Kind string `json:"kind"`
+	Dest string `json:"dest"`
+	// Name: the machine's name; Where: the bucket and prefix (S3).
+	Name  string `json:"name,omitempty"`
+	Where string `json:"where,omitempty"`
+	Path  string `json:"path,omitempty"`
+	Since int64  `json:"since"`
+	// SameDisk: the folder lies on the database's own disk.
+	SameDisk bool `json:"same_disk"`
+	// Ready: it can be written now (the folder is mounted and this key's,
+	// the machine is linked, the bucket answers).
 	Ready     bool            `json:"ready"`
+	Connected bool            `json:"connected"`
 	Error     string          `json:"error,omitempty"`
 	Running   bool            `json:"running"`
 	Checking  bool            `json:"checking"`
@@ -264,30 +266,59 @@ type folderStatus struct {
 }
 
 // folderState is nil when no folder is set.
-func (s *server) folderState(ctx context.Context) *folderStatus {
-	set := s.st.BackupFolder(ctx)
-	if set.Path == "" {
+func (s *server) folderState(ctx context.Context) *targetStatus {
+	if s.st.BackupFolder(ctx).Path == "" {
 		return nil
 	}
+	t := s.targetState(ctx, backupSlot{folderDest, kindFolder})
+	return &t
+}
+
+// targetState: one target's state. A target that cannot be reached is
+// stale at once, whatever the age of its last good copy.
+func (s *server) targetState(ctx context.Context, sl backupSlot) targetStatus {
 	p := s.backupPolicy(ctx)
-	out := &folderStatus{Path: set.Path, Since: set.At, Classes: s.backupClasses()}
-	data, _ := s.backupPaths()
-	if a, ok := diskDevice(set.Path); ok {
-		if d, ok := diskDevice(data); ok && a == d {
-			out.SameDisk = true
+	out := targetStatus{Kind: sl.Kind, Dest: sl.Key, Classes: s.backupClasses()}
+	switch sl.Kind {
+	case kindFolder:
+		set := s.st.BackupFolder(ctx)
+		out.Path, out.Since = set.Path, set.At
+		data, _ := s.backupPaths()
+		if a, ok := diskDevice(set.Path); ok {
+			if d, ok := diskDevice(data); ok && a == d {
+				out.SameDisk = true
+			}
+		}
+		if free, ok := diskFree(set.Path); ok {
+			out.Free = int64(free)
+		}
+		if k, err := s.backupKey(false); err != nil {
+			out.Error = "key"
+		} else if err := backupdir.Check(set.Path, k); err != nil {
+			out.Error = folderCode(err)
+		} else {
+			out.Ready = true
+		}
+	case kindS3:
+		set := s.st.BackupS3(ctx)
+		out.Where, out.Since = set.Where, set.At
+		if _, err := s.backupTargetFor(ctx, sl.Key); err != nil {
+			out.Error = backupCode(err)
+		} else {
+			out.Ready, out.Connected = true, true
+		}
+	case kindMachine:
+		out.Name = s.machineNames(ctx)[sl.Key]
+		if _, err := s.backupPoolOf(sl.Key); err != nil {
+			out.Error = backupCode(err)
+		} else {
+			out.Ready, out.Connected = true, true
+			if h := s.machines.hub(sl.Key); h != nil {
+				out.Free = h.Status().BackupFree
+			}
 		}
 	}
-	if free, ok := diskFree(set.Path); ok {
-		out.Free = int64(free)
-	}
-	if k, err := s.backupKey(false); err != nil {
-		out.Error = "key"
-	} else if err := backupdir.Check(set.Path, k); err != nil {
-		out.Error = folderCode(err)
-	} else {
-		out.Ready = true
-	}
-	if snaps, err := s.st.DBBackups(ctx, folderDest); err == nil {
+	if snaps, err := s.st.DBBackups(ctx, sl.Key); err == nil {
 		out.Count = len(snaps)
 		for _, x := range snaps {
 			out.Stored += x.Bytes
@@ -297,21 +328,21 @@ func (s *server) folderState(ctx context.Context) *folderStatus {
 			out.Good = snaps[0].At
 		}
 	}
-	if rows, err := s.st.BackupFiles(ctx, folderDest); err == nil {
+	if rows, err := s.st.BackupFiles(ctx, sl.Key); err == nil {
 		out.Files = len(rows)
 		for _, r := range rows {
 			out.FileBytes += r.Bytes
 		}
 	}
-	if objs, err := s.st.BackupObjects(ctx, folderDest); err == nil {
+	if objs, err := s.st.BackupObjects(ctx, sl.Key); err == nil {
 		for _, o := range objs {
 			out.Stored += o.Bytes
 		}
 	}
-	out.Check = s.lastCheck(ctx, kindFolder, folderDest)
+	out.Check = s.lastCheck(ctx, sl.Kind, sl.Key)
 	if b := s.backups; b != nil {
 		b.mu.Lock()
-		f := *b.run(kindFolder)
+		f := *b.run(sl.Key)
 		b.mu.Unlock()
 		out.Running, out.Checking, out.Attempt = f.running, f.checking, f.lastAttempt
 		if f.running {
@@ -320,8 +351,11 @@ func (s *server) folderState(ctx context.Context) *folderStatus {
 		if out.Error == "" {
 			out.Error = f.lastErr
 		}
+		if unreachable(f.lastErr) {
+			out.Ready = false
+		}
 	}
-	out.Stale = s.now().Unix()-out.Good > int64(backupStaleAfter(p).Seconds()) || folderUnreachable(out.Error)
+	out.Stale = s.now().Unix()-out.Good > int64(backupStaleAfter(p).Seconds()) || unreachable(out.Error)
 	return out
 }
 
