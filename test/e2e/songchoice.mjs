@@ -67,6 +67,7 @@ export async function songChoice({a, b, add, action, shots}) {
   await a.click('#sStage');
   check(await a.until("return !stage.hidden&&stage.textContent.includes('Zeewind')"), 'podium: Lars opens Zeewind on Podium');
   check(await a.ev('return stageShare.offsetWidth>0&&!stageShare.disabled'), 'podium: Deel dit nummer is in view at desk width (one tap)');
+  check(await a.ev("const x=stageX.getBoundingClientRect(),s=stageShare.getBoundingClientRect();return stageStrip.scrollWidth<=stageStrip.clientWidth+1&&x.right<=innerWidth&&s.right<=x.left+1&&s.left>=0"), 'podium: the strip still fits at 1440 with the share button', await a.ev('return [stageStrip.scrollWidth,stageStrip.clientWidth]'));
   if (shots) await a.shot(shots + '/songchoice-podium-1440.png');
   await a.click('#stageShare');
   check(await b.until("return stageQ.textContent.startsWith('2/2')&&stage.textContent.includes('Zeewind')"), 'podium: the set on the phone moves to that song', await b.ev('return [stageQ.textContent,stage.hidden]'));
