@@ -26,9 +26,8 @@ export interface Card {
 }
 
 export const cardCSS = `
-#admCard[data-state=stale] [data-card-status],#admCard[data-state=changed] [data-card-status],#admCard[data-state=new] [data-card-status]{border-left:4px solid var(--action);padding-left:10px}
-#admCard[data-state=checked] [data-card-status]{border-left:4px solid var(--accent-text);padding-left:10px}
 #admCard [data-card-status]{margin:0;line-height:1.45}
+#admCard [data-card-status] .ic{width:17px;height:17px;flex:none}
 #admCard h4{margin:6px 0 0;font-size:15px}
 .admfacts{display:grid;grid-template-columns:minmax(0,1fr);gap:6px 18px;margin:0}
 .admfacts>div{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;min-width:0}
@@ -131,7 +130,7 @@ export async function drawCard(box: HTMLElement, adm: Adm, onState: (ok: boolean
       <span class="admmeta" data-card-meta="${esc(v.key)}">${esc(meta(v))}</span></div>`;
     box.innerHTML = `<h3>${icon('key')} ${esc(t('card.title'))}</h3>
       <p class="small">${esc(t('card.lead'))}</p>
-      <p data-card-status role="status">${esc(cardStatus(c))}</p>
+      <p class="admstrip" data-card-status data-state="${c.state === 'checked' && !c.missing.length ? 'ok' : 'warn'}" role="status"><span class="admstripword">${icon(c.state === 'checked' && !c.missing.length ? 'check' : 'warn')}</span><span>${esc(cardStatus(c))}</span></p>
       <h4>${esc(t('card.factsTitle'))}</h4>
       <dl class="admfacts">${facts(c).map(([k, l, v]) => `<div><dt>${esc(l)}</dt><dd data-card-fact="${k}">${esc(v)}</dd></div>`).join('')}</dl>
       <form id="admCardForm" novalidate>
