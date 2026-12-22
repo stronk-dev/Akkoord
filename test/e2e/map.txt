@@ -1078,6 +1078,13 @@ test/e2e/rondleidingvoorbeeld.mjs SELF
 web/src/app/tourmock.ts         rondleidingvoorbeeld
 web/src/app/tourmockdata.ts     rondleidingvoorbeeld
 web/src/app/tourmocksongs.ts    rondleidingvoorbeeld
+test/e2e/rondleidingmuziek.mjs SELF
+web/src/app/tour/liedjes.ts               rondleidingmuziek rondleidingvoorbeeld
+web/src/app/tour/liedblad.ts              rondleidingmuziek rondleidingvoorbeeld
+web/src/app/tour/oefenen.ts               rondleidingmuziek rondleidingvoorbeeld
+web/src/app/tour/kiezen.ts                rondleidingmuziek rondleidingvoorbeeld
+web/src/app/tour/set.ts                   rondleidingmuziek rondleidingvoorbeeld
+web/src/app/tour/opnemen.ts               rondleidingmuziek rondleidingvoorbeeld
 testdata/tour/**                NONE
 test/e2e/journeys.mjs SELF
 web/src/app/today.ts journeys
