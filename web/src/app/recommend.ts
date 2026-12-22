@@ -12,12 +12,12 @@ const signedBy = (r: RecOwner) => r.card ? '/scene/muzikanten/' + r.card : '/sce
 export function recButton(x: Release) {
   const sent = x.recs?.some(t => t.mine);
   if (!sent && !x.recommendable && !x.rec_owners?.length) return '';
-  return `<button type="button" class="sm" data-recommend="${x.id}">${icon('star')} ${sent ? 'Aangeraden' : 'Aanraden'}</button>`;
+  return `<button type="button" class="sm" data-recommend="${x.id}">${icon('star')} ${sent ? uiText('publish.recommended') : uiText('copy.recommend')}</button>`;
 }
 
 export function recLines(x: Release, report = false) {
   return (x.recs ?? []).map(r => `<div class="small" data-recommendation="${r.id}">
-    Aangeraden door <a href="${signedBy(r)}">${esc(r.name)}</a>${r.note ? ' · ' + esc(r.note) : ''}
+    ${uiText('uiShell.aangeradenDoor')} <a href="${signedBy(r)}">${esc(r.name)}</a>${r.note ? ' · ' + esc(r.note) : ''}
     ${report && !r.mine ? reportButton('rec', r.id).replace('class="ctxi"', `class="sm" aria-label="${uiAttribute('uiShell.aanbevelingMelden')}"`) : ''}
   </div>`).join('');
 }
@@ -38,8 +38,8 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
   if (!owners.length) return toast(pubText('publish.noRecommend'));
   const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'recDlg'; d.setAttribute('aria-labelledby', 'recDlgTitle');
-  const label = (o: RecOwner) => (o.card ? 'Muzikant · ' : 'Band · ') + esc(o.name);
-  d.innerHTML = `<form id="recForm"><h2 id="recDlgTitle">${esc(fresh.j.title)} aanraden</h2>
+  const label = (o: RecOwner) => (o.card ? uiText('firstcard.musician') : uiText('rail.band')) + ' · ' + esc(o.name);
+  d.innerHTML = `<form id="recForm"><h2 id="recDlgTitle">${esc(uiText('recommend.title', { title: fresh.j.title }))}</h2>
     ${owners.length > 1 ? `<label class="dlgf"><span>${uiText('uiScene.namens')}</span><select name="as">${owners.map((o,i) => `<option value="${i}">${label(o)}</option>`).join('')}</select></label>` : `<p>${label(owners[0])}</p>`}
     <p data-rec-reach></p>
     <label class="dlgf"><span>${uiText('uiShell.waaromWilJeDitLaten')}</span>
@@ -57,7 +57,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
     d.querySelector('[data-rec-reach]')!.textContent = sent
       ? `${uiText('uiAgenda.volgersVan')} ` + o.name + ` ${uiText('uiShell.zienDezeAanbevelingInLuisteren')}`
       : pubText('publish.shareAudience', { name: o.name });
-    submit.textContent = sent ? 'Aanbeveling intrekken' : 'Aanraden';
+    submit.textContent = sent ? uiText('recommend.withdraw') : uiText('copy.recommend');
     error.textContent = '';
   };
   if (select) select.onchange = paint;
@@ -71,7 +71,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
       sent ? undefined : { band: o.band, card: o.card, note: note.value.trim() }, true);
     if (!r.ok) {
       submit.disabled = false; if (select) select.disabled = false;
-      error.textContent = r.j?.lyrics ? 'Laat de songtekst weg.' : pubText('publish.retry');
+      error.textContent = r.j?.lyrics ? uiText('recommend.noLyrics') : pubText('publish.retry');
       return;
     }
     d.close();

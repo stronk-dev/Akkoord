@@ -62,7 +62,7 @@ export interface Release {
 export interface TakeRef { reissue?:Release; song?: number; file?: File; duration?: number; preview?: string; draft?: import('./releasestart.ts').Draft; video?: boolean; newCard?: string; kind?: Release['kind']; id: number; name: string; day: string; own_work?: boolean }
 
 export function saveButton(x: Release) {
-  return `<button type="button" class="sm" data-save-release="${x.id}" aria-pressed="${!!x.saved}">${icon(x.saved ? 'check' : 'plus')} ${x.saved ? 'Bewaard' : uiText('firstcard.save')}</button>`;
+  return `<button type="button" class="sm" data-save-release="${x.id}" aria-pressed="${!!x.saved}">${icon(x.saved ? 'check' : 'plus')} ${x.saved ? uiText('sheetUI.saved') : uiText('firstcard.save')}</button>`;
 }
 
 export async function saveRelease(x: Release) {
