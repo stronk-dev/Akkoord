@@ -195,9 +195,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	if s.vault != nil && s.vault.storage != nil {
 		s.startVault()
 	}
+	// The backup loop runs on every server: a folder on this server can
+	// hold backups too (backupfolder.go).
+	s.startBackups()
 	if len(s.machineAddrs) > 0 {
 		s.startMachines()
-		s.startBackups()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	}

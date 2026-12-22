@@ -1551,6 +1551,12 @@ export const JOURNEYS = c => {
     // Uitbreidingen are optional. Machines and video stay out of sight on one box.
     J('beheer-eerste-dag', 'admin', 'once', 'desk', 'I just installed the server: what does it still need before the bands use it?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2,
       home: 'Beheer → Overzicht → Server inrichten → Basis', steps: [tap('#admBtn')], goal: '#admSetup [data-journey=basis] [data-item="Naam en contact"]' }),
+    // E19: one box, no second machine. Basis says the backup is missing; its own step leads to the
+    // Back-up card, where the operator types the folder of the USB disk or NAS share and uses it.
+    J('beheer-backup-map', 'admin', 'once', 'desk', 'Back up the database, recordings and media to the USB disk on this server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
+      home: 'Beheer → Overzicht → Basis → Back-up instellen → Map gebruiken', act: true,
+      steps: [tap('#admBtn'), tap('#admSetup [data-journey=basis] [data-item="Back-up"] [data-item-action]')],
+      alts: [[tap('#admBtn'), ...admTab('bewaken')]], goal: '#admBackup [data-folder-form] [data-folder-use]' }),
     J('adm-admission', 'admin', 'rare', 'phone', 'Suspicious invitations are spreading. Find the pause control before investigating the queue', {
       moment:'glance', hands:'one', eyes:'glance', noise:'quiet', momentBudget:3, home:'Beheer → Toelaten → Pauzes',
       steps:[tap('#admBtn'), ...admTab('toelaten'), tap('[data-jump=admPauses]')], goal:'#admPauses [data-pause=invites] [name=on]' }),
@@ -1583,7 +1589,7 @@ export const JOURNEYS = c => {
     J('adm-reports', 'admin', 'rare', 'desk', 'Handle a report (Meldingen)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Moderatie → Meldingen',
       steps: [tap('#admBtn'), tap('#admAttention [data-attn=reports]')], alts: [[tap('#admBtn'), ...admTab('moderatie')]], goal: '[data-report-card] [data-act]' }),
     J('adm-backup', 'admin', 'rare', 'desk', 'Check the backups / restore', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Bewaken → Back-up',
-      steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], alts: [[tap('#admBtn'), ...admTab('bewaken')]], goal: '#admBackup [data-backup-strip]' }),
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], alts: [[tap('#admBtn'), ...admTab('bewaken')]], goal: '#admBackup .admstrip' }),
     J('adm-health', 'admin', 'monthly', 'desk', 'Is the server healthy: backup strip and disk meters (U67)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Beheer → Bewaken',
       steps: [tap('#admBtn'), ...admTab('bewaken')], goal: '#admDisks' }),
     J('adm-policy-hosts', 'admin', 'rare', 'desk', 'Check outgoing destinations while reviewing the privacy statement', {moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Beheer → Publiek → Beleid',
@@ -1619,7 +1625,7 @@ export const JOURNEYS = c => {
       steps: [tap('#noticeBtn'), T('melding wacht', { in: '#insp' })], goal: '[data-report-card] [data-act]',
       trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports' } }),
     J('adm-call-backup', 'admin', 'weekly', 'phone', 'The backup is missing or went stale: it reaches me', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Beheer → Bewaken → Back-up (a notice)',
-      steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], goal: '#admBackup [data-backup-strip]',
+      steps: [tap('#admBtn'), tap('#admAttention [data-attn^=backup]')], goal: '#admBackup .admstrip',
       trigger: { kind: 'push (Serverpunten)', path: '/beheer?tab=bewaken&focus=admBackup' } }),
     J('adm-call-disk', 'admin', 'weekly', 'phone', 'The disk is filling up: it reaches me', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Beheer → Bewaken → Schijfruimte (a notice)',
       steps: [tap('#admBtn'), ...admTab('bewaken')], goal: '#admDisk-db',

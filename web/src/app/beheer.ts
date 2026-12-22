@@ -69,7 +69,7 @@ function privacyChecks(p:Policy) {
 }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
-  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
+  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; folder?: string; error?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = uiTable(() => ([
   ['invites', uiText('uiBeheer.nieuweUitnodigingen'), uiText('uiBeheer.niemandKanNogIemandUitnodigen')],
@@ -1680,8 +1680,8 @@ async function drawHealth(body: HTMLElement) {
   };
   // The backup as a status strip: one word for the state, then the last run.
   const strip = (state: 'ok' | 'warn' | 'none', word: string, last: string) => `<div class="admstrip" data-state="${state}" data-backup-strip><span class="admstripword">${state === 'ok' ? icon('check') : icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
-  const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">${uiText('uiBeheer.backUpsLaden')}</p></div>`
-    : !b.configured ? `${strip('none', uiText('uiBeheer.nietIngesteld'), uiText('uiBeheer.nogGeenBackUpBekend'))}<p class="small">${uiText('uiBeheer.vinkOpDeKaartVan')} <b>${uiText('uiBeheer.backUpsVanDeDatabase')}</b> ${uiText('uiBeheer.aanBij')} ${link('Machines','machines')}${uiText('uiBeheer.danMaaktAkkoordZelfElke')} <code>${uiText('uiBeheer.backupStampPadNaarLaatste')}</code> ${uiText('uiBeheer.enLaatJeEigenBack')}<code>touch</code>).</p>`
+  // The Back-up card: a folder on this server or a machine (adminbackup.ts), and with neither the form to pick a folder.
+  const backup = b.machine !== undefined || b.folder !== undefined || !b.configured ? `<div data-machine-backup><p class="small">${uiText('uiBeheer.backUpsLaden')}</p></div>`
     : b.missing ? `${strip('warn', uiText('uiBeheer.nogNooit'), uiText('uiBeheer.hetStempelbestandBestaatNogNiet'))}<p class="small">${uiText('uiBeheer.draaitDeBackUpWel')}</p>`
     : `${strip(b.stale ? 'warn' : 'ok', b.stale ? uiText('uiBeheer.teOud') : uiText('ov.accOk'), `${uiText('uiBeheer.laatste')} <b>${ago(b.age ?? 0)} geleden</b> · ${day(b.at)}`)}${b.stale ? `<p class="small">${uiText('uiBeheer.ouderDan')} ${Math.round(b.stale_after / 3600)} ${uiText('uiBeheer.uurKijkOfDeBack')}</p>` : ''}`;
   body.innerHTML = `<section><h3>${icon('device')} ${uiText('uiBeheer.server')}</h3><p class="small">${uiText('uiBeheer.eenMomentopnameHerlaadDitTabblad')} ${link('Machines','machines')}.</p></section>
