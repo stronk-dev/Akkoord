@@ -29,7 +29,7 @@ const prompts={approve:'update.askApprove', withdraw:'update.askWithdraw', retry
 type Action=keyof typeof labels;
 const steps:Record<string,string>={pulling:'update.stepPulling', backup:'update.stepBackup', switching:'update.stepSwitching', checking:'update.stepChecking', rollback:'update.stepRollback'};
 const problems:Record<string,string>={pull:'update.problemPull', older:'update.problemOlder', version:'update.problemVersion', backup:'update.problemBackup',
-  space:'update.problemSpace', health:'update.problemHealth', rollback:'update.problemRollback', docker:'update.problemDocker', running:'update.problemRunning'};
+  space:'update.problemSpace', health:'update.problemHealth', rollback:'update.problemRollback', docker:'update.problemDocker', running:'update.problemRunning', installation:'update.problemInstallation'};
 const release=/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
 /** How long ago, in words, from seconds the server counted. */
 const ago=(s:number)=>s<120?t('update.agoMinute'):s<7200?t('update.agoMinutes',{n:String(Math.round(s/60))}):t('update.agoHours',{n:String(Math.round(s/3600))});

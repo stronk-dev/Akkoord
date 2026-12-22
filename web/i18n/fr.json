@@ -149,6 +149,7 @@
   "update.problemSpace": "Pas assez d'espace disque pour une copie de la base de données. {tag} n'a pas été installée.",
   "update.problemHealth": "{tag} n'a pas démarré correctement. Akkoord tourne de nouveau en {running}, avec la base de données d'avant la mise à jour.",
   "update.problemRollback": "{tag} n'a pas démarré correctement et la version précédente n'est pas revenue d'elle-même. Voir docker compose logs de l'assistant.",
+  "update.problemInstallation": "Ce serveur reçoit déjà ses mises à jour d'un ordinateur de gestion. L'assistant ne fonctionne pas à côté : utilisez l'un des deux.",
   "update.problemDocker": "L'assistant n'atteint pas Docker ou le conteneur Akkoord.",
   "update.problemRunning": "Ce serveur ne tourne pas sur une version publiée ({running}), l'assistant ne peut donc pas savoir ce qui est plus récent.",
   "update.compose": "Votre fichier compose nomme une version fixe. Indiquez-y {image}, sinon docker compose up relancera la version précédente.",

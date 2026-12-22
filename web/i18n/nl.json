@@ -149,6 +149,7 @@
   "update.problemSpace": "Te weinig schijfruimte voor een kopie van de database. {tag} is niet geïnstalleerd.",
   "update.problemHealth": "{tag} startte niet goed. Akkoord draait weer op {running}, met de database van vlak voor het bijwerken.",
   "update.problemRollback": "{tag} startte niet goed en de vorige versie kwam niet vanzelf terug. Zie docker compose logs van de helper.",
+  "update.problemInstallation": "Deze server krijgt zijn updates al van een beheercomputer. De helper werkt daar niet naast: gebruik één van de twee.",
   "update.problemDocker": "De helper kan Docker of de Akkoord-container niet bereiken.",
   "update.problemRunning": "Deze server draait geen uitgebrachte versie ({running}), dus de helper kan niet bepalen wat nieuwer is.",
   "update.compose": "Je compose-bestand noemt een vaste versie. Zet er {image} in, anders start docker compose up de vorige versie weer.",

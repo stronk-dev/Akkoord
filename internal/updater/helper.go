@@ -246,8 +246,10 @@ func (h *Helper) offer(ctx context.Context, id string, app Container, running, t
 	offer := store.UpdateOffer{Installation: "compose", Tag: tag, Manifest: digest, Artifact: artifact, Targets: []string{"app"},
 		Expires: time.Now().Add(offerDays * 24 * time.Hour).Unix(), Newer: true, AdminNotes: notes.Since(running)}
 	if _, err := h.cli(ctx, id, "publish", offer); err != nil {
-		h.log().Warn("update helper: the app refused the offer", "err", err)
-		h.fail("version", tag)
+		// The offer is valid, so the decision belongs to another
+		// installation: a management host offers updates for this app.
+		h.log().Warn("update helper: the app refused the offer; is a management host (deploy/UPDATES.md) updating this installation?", "err", err)
+		h.fail("installation", tag)
 		return
 	}
 	h.problem, h.problemTag = "", ""
