@@ -511,7 +511,7 @@ export async function showCardEditor() {
   preview();
   showOptIn($('ivOptIn'), [...c.instruments, ...suggestions]);
   tunebook($('rpOwnBox'));
-  cardPrikbord($('mkPrikbord'));
+  cardPrikbord($('mkPrikbord'), c.on);
   document.getElementById('mkDelete')?.addEventListener('click', async () => {
     const n = own?.recordings.length ?? 0;
     const kept = n ? tx(n === 1 ? 'firstcard.keptOne' : 'firstcard.keptMore', { n }) : '';
@@ -537,7 +537,7 @@ export async function showCardEditor() {
       nav('/ik/opnames' + (publish[2] ? '#' + (publish[1] || 'upload-') + publish[2] : '#releases'));
       return;
     }
-    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
+    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord'), body.on); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
 

@@ -461,6 +461,16 @@ What bands see in the app is not listed here.
   line with the code, a state volume, an optional granted folder and the CUDA
   image for a GPU host, and the download, checkout and join-file routes under
   *Zonder Docker* (deploy/machine/README.md).
+- `GET /api/recordings/{id}/peaks` answers 200 `{rate: 0, levels: []}` for a
+  recording without server waveform levels (was 404 `no peaks`); a block
+  request (`?spp=`) still answers 404 then. `GET /api/bands/resolve` now
+  answers a former member (from the band they left), someone waiting for
+  approval and someone in no band
+  like anyone else: the band of theirs that has the object, or 404, instead
+  of 403. The app no longer asks the member list, the songs and setlists, the
+  free Wie betaalde wat cost or the card's Prikbord of a tier the server
+  refuses them to.
+
 - `GET /api/leerlijst` answers 200 with `null` when the member has no list
   (was 404 `no list`). New `GET /api/admin/badge` `{count}` for the header's
   Beheer count: admins only (404 otherwise), without the fresh sign-in the
@@ -510,6 +520,12 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
+- `GET /api/mail`, `PUT`/`DELETE /api/mail/address`, `POST /api/mail/resend`
+  and `PUT /api/mail/prefs` now answer for aanhang, a former member and
+  someone waiting (and for a lid of a read-only band), on their own account
+  only; a former member's `GET /api/convs/counts` answers with their own
+  Gesprekken instead of 403.
+
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

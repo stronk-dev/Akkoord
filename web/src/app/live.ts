@@ -57,7 +57,9 @@ export const liveConnected = () => role === 'follower' ? deviceUp : es?.readySta
 
 // Presence knows ids and names; the band list adds the avatar versions.
 async function loadMembers() {
-  if (!app.me || app.me.tier === 'geen' || app.me.tier === 'wacht') return; // in no band, or not in yet: no band list, nobody's presence
+  // The band list is for who is in the band (lid, invaller, aanhang): in no band,
+  // not in yet or left, nobody's presence (tiers.go gates /api/members).
+  if (!app.me || app.me.tier === 'geen' || app.me.tier === 'wacht' || app.me.tier === 'oud-lid') return;
   const r = await api<{ id: number; name:string; avatar?: number }[]>('GET', '/api/members');
   if (r.ok) { rememberAvatars(r.j); roster=new Map(r.j.map(m=>[m.id,m.name])); drawPresence(); for(const f of presenceSubs)f() }
 }

@@ -182,6 +182,8 @@ const JOBS = {
   sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
+  // What each tier's pages ask in the background (no ffmpeg: recordings without server waveform levels).
+  achtergrond:    { est: 240, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   // The start page per role (Kees becomes admin and Vera bemiddelaar by the CLI).
   // A backup stamp (the script touches it) so a quiet day has nothing waiting for the admin (E57).

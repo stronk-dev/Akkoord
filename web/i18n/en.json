@@ -11449,6 +11449,8 @@
   "uiBeheer.draaiOpDeServer": "Run on the server",
   "uiBeheer.dieCodeKloptNietIs": "That code doesn't add up, it's already been used or expired.",
   "uiBeheer.jeBentNuBeheerderVan": "You are now the administrator of this server.",
+  "uiBeheer.admWaiting_one": "Admin: {n} thing waiting",
+  "uiBeheer.admWaiting_other": "Admin: {n} things waiting",
   "uiBeheer.beheerVanDezeServerAanvragen": "Admin of this server: requests, reports, bands, pauses",
   "uiBeheer.nogNergens": "Nowhere yet",
   "uiBeheer.verhuistNaar": "; moving to",
