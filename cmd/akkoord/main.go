@@ -64,6 +64,7 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
+		machinesAdvertise := flag.String("machines-advertise", os.Getenv("AKKOORD_MACHINES_ADVERTISE"), "optional address machines dial when it is not the listener's own (an app in Docker behind a published port): comma-separated ip[:port], private like the listener; fixes Beheer's setting")
 		// Retired: Partijen follow each band's plan and the machines' duties.
 		// An old unit file that still passes it starts anyway.
 		flag.Func("stems-workspace", "retired and ignored (Partijen follow each band's plan)", func(string) error {
@@ -92,6 +93,7 @@ func main() {
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
 		liveMax := flag.Int("live-max", server.DefaultLiveMax, "most live streams open at once, about one per device with Akkoord open (-1: no limit)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
+		flag.Usage = func() { operatorUsage(flag.CommandLine, flag.CommandLine.Output()) }
 		flag.Parse()
 		if *protocols {
 			fmt.Printf("compute=%s\njobs=%s\nstorage=%s\n", version.ComputeProtocol, version.JobsProtocol, version.StorageProtocol)
@@ -142,6 +144,14 @@ func main() {
 				slog.Error("invalid machine listener", "err", e)
 				os.Exit(1)
 			}
+			machineAdv, e := machine.ParseAdvertise(*machinesAdvertise, 0)
+			if e != nil {
+				slog.Error("invalid machine address", "err", e)
+				os.Exit(1)
+			}
+			if len(machineAdv) > 0 && len(machineAddrs) == 0 {
+				slog.Warn("-machines-advertise without -machines-listen: the machine listener stays off")
+			}
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
 			}
@@ -186,7 +196,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, fwOpt, spotifyStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), server.WithMachineAdvertise(machineAdv), storage, mailOpt, fwOpt, spotifyStandIn)
 		}
 	}
 	if err != nil {
@@ -225,7 +235,16 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	}
 	defer conn.Close()
 
-	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath))
+	// The first start page (/herstel) restores a backup into place: stop
+	// serving, close the database, move the copy in, start again.
+	restart := make(chan func() error, 1)
+	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath),
+		server.WithFirstStart(func(apply func() error) {
+			select {
+			case restart <- apply:
+			default:
+			}
+		}))
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           server.New(conn, opts...),
@@ -241,12 +260,21 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	} else {
 		close(closed)
 	}
+	listenAddr := addr
+	if listenAddr == "" {
+		listenAddr = ":http"
+	}
+	ln, err := listen(listenAddr)
+	if err != nil {
+		return err
+	}
 	errc := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", addr, "data", dataPath)
-		errc <- srv.ListenAndServe()
+		errc <- srv.Serve(ln)
 	}()
 
+	var apply func() error
 	select {
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
@@ -254,8 +282,16 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 		}
 		return nil
 	case <-ctx.Done():
+	case apply = <-restart:
+		slog.Info("restoring into place: stopping the server")
 	}
 
+	// Restoring: keep the socket open through the restart, so a browser
+	// that reloads waits for the new run instead of seeing an error.
+	keep := -1
+	if apply != nil {
+		keep = keepListener(ln)
+	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -263,10 +299,28 @@ func serve(addr, dataPath string, opts ...server.Option) error {
 	}
 	select {
 	case <-closed:
-		return nil
 	case <-shutdownCtx.Done():
-		return shutdownCtx.Err()
+		if apply == nil {
+			return shutdownCtx.Err()
+		}
+		// Workers that did not stop in time: wait a little longer, the
+		// database must be closed before it is replaced.
+		select {
+		case <-closed:
+		case <-time.After(30 * time.Second):
+			return errors.New("restore into place: the server did not stop; nothing was moved, start it again")
+		}
 	}
+	if apply == nil {
+		return nil
+	}
+	conn.Close()
+	if err := apply(); err != nil {
+		slog.Error("restore into place failed; starting again with what is there", "err", err)
+	} else {
+		slog.Info("restored into place; starting again")
+	}
+	return reexec(keep)
 }
 
 // invite prints an invite link, creating the workspace if asked. This is how

@@ -162,7 +162,7 @@ func videoCapacity(rs []reading, limit int) VideoCapacity {
 	for _, r := range rs {
 		if r.ID == "cpu" {
 			// Darwin has no /proc. Retain the existing software path there.
-			c.CPU = r.known && r.busy < 50 && r.free >= 1024 || !r.known && runtime.GOOS == "darwin"
+			c.CPU = r.known && r.busy < cpuBusyAt && r.free >= 1024 || !r.known && runtime.GOOS == "darwin"
 		} else if r.known && r.encode < 60 && r.decode < 60 && r.free >= 512 && r.sessions < limit {
 			c.GPUs = append(c.GPUs, r.uuid)
 		}

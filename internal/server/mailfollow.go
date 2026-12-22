@@ -1,0 +1,459 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/invite"
+	"github.com/stronk-dev/akkoord/internal/mail"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Volgen per e-mail (DESIGN §10.15): someone without an account follows a
+// band from its public page or a public release by mail. Double opt-in, one
+// mail per batch of news (new public releases and new public gigs only),
+// RFC 8058 one-click unsubscribe that deletes the address. The band sees a
+// count, never an address. Absent unless the admin switched the use on
+// (Beheer → E-mail → Volgen per e-mail), the band's public page shows and
+// the band keeps "Fans kunnen ons volgen per e-mail" on (Band → Bandpagina,
+// on by default). Switched off by the band: no form, no confirm, no mail;
+// who already follows stays and hears what is new once it is on again.
+//
+//	POST /p/{slug}/volgen[?r={release}]  {address, website (honeypot)}: a confirm mail; the same answer for every address
+//	GET|POST /m/volg/{token}             confirm (GET shows a button; POST acts)
+//	GET|POST /m/volg-stop/{id36}.{mac}   unsubscribe: deletes the address (POST also from a mail client, RFC 8058)
+
+func (s *server) mailFollowRoutes(mux *http.ServeMux, lim *rateLimit) {
+	mux.HandleFunc("POST /p/{slug}/volgen", lim.wrap(s.postFollow))
+	mux.HandleFunc("GET /m/volg/{token}", lim.wrap(s.followConfirmPage))
+	mux.HandleFunc("POST /m/volg/{token}", lim.wrap(s.followConfirm))
+	mux.HandleFunc("GET /m/volg-stop/{token}", lim.wrap(s.followStopPage))
+	mux.HandleFunc("POST /m/volg-stop/{token}", lim.wrap(s.followStop))
+}
+
+// followOn: may a visitor follow bands by mail on this server?
+func (s *server) followOn(ctx context.Context) bool {
+	return !s.publicOff && s.mail != nil && s.mail.use(ctx, "fans")
+}
+
+// visitorLanguage: the language a signed-out visitor's browser asks for.
+func visitorLanguage(r *http.Request) noticeLanguage {
+	h := r.Header.Get("Accept-Language")
+	if h == "" {
+		h = "nl"
+	}
+	code := invite.Negotiate("", h)
+	for i, c := range noticeCodes {
+		if c == code {
+			return noticeLanguage(i)
+		}
+	}
+	return noticeNL
+}
+
+func languageOf(code string) noticeLanguage {
+	for i, c := range noticeCodes {
+		if c == code {
+			return noticeLanguage(i)
+		}
+	}
+	return noticeNL
+}
+
+// bandFollows: does this band let fans follow it by mail now?
+func (s *server) bandFollows(ctx context.Context, p store.BandPage) bool {
+	return p.Public.Follow && s.followOn(ctx)
+}
+
+// followBlock: the form on a public page, in the visitor's language.
+type followBlock struct {
+	Action, Lang  string
+	Sent, Invalid bool
+	L             map[string]string
+}
+
+func (s *server) mailFollowBlock(r *http.Request, p store.BandPage, band, action string) *followBlock {
+	if !s.bandFollows(r.Context(), p) {
+		return nil
+	}
+	l := visitorLanguage(r)
+	b := &followBlock{Action: action, Lang: noticeCodes[l], L: map[string]string{
+		"title": l.line("follow.title", band), "lead": l.line("follow.lead"), "address": l.line("follow.address"),
+		"button": l.line("follow.button"), "sent": l.line("follow.sent"), "invalid": l.line("follow.invalid"), "jump": l.line("follow.jump")}}
+	switch r.URL.Query().Get("volgen") {
+	case "verstuurd":
+		b.Sent = true
+	case "ongeldig":
+		b.Invalid = true
+	}
+	return b
+}
+
+// The form, shared by the band page and a release page: no script; its own
+// small styles, so it reads the same inside either page.
+const followTemplate = `{{define "follow"}}<section class="volg" id="volgen" aria-labelledby="volgH" lang="{{.Lang}}"><style>
+.volg{margin-block:32px 8px;padding:clamp(18px,3vw,28px);border-radius:16px;border:1px solid #d6d3c4;background:#fffdf6;color:#172523;max-width:720px}
+.volg h2{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}.volg p{margin:0 0 12px}.volg .volgsub{color:#4d5e59;font-size:15px}
+.volgrow{display:flex;gap:10px;flex-wrap:wrap}.volgrow input{flex:1 1 220px;min-width:0;font:inherit;min-height:44px;padding:10px 12px;border:1px solid #b9b6a6;border-radius:12px;background:#fff;color:#172523}
+.volg label{display:block;font-weight:680;margin-bottom:6px}.volgbtn{font:inherit;font-weight:680;min-height:44px;padding:10px 19px;border-radius:30px;border:0;background:#ff744e;color:#151c19;cursor:pointer}
+.volgmsg{padding:12px 16px;border-radius:12px;font-weight:650}.volgmsg.ok{background:#d9ebd9}.volgmsg.err{background:#fde2d8}
+.volghp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+</style><h2 id="volgH">{{.L.title}}</h2><p class="volgsub">{{.L.lead}}</p>
+{{if .Sent}}<p class="volgmsg ok" id="volgSent" role="status">{{.L.sent}}</p>{{else}}
+{{if .Invalid}}<p class="volgmsg err" id="volgErr" role="alert">{{.L.invalid}}</p>{{end}}
+<form id="volgForm" method="post" action="{{.Action}}"><label for="volgAddr">{{.L.address}}</label>
+<div class="volgrow"><input id="volgAddr" name="address" type="email" required maxlength="254" autocomplete="email" inputmode="email"><button class="volgbtn" type="submit">{{.L.button}}</button></div>
+<div class="volghp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div></form>{{end}}</section>{{end}}`
+
+var (
+	_ = template.Must(publicTmpl.Parse(followTemplate))
+	_ = template.Must(pubReleaseTmpl.Parse(followTemplate))
+)
+
+// postFollow: the form. Every valid address gets the same answer: a new
+// follower, one who already follows and one asked too often look alike.
+func (s *server) postFollow(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	ws, p, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	if !s.bandFollows(ctx, p) {
+		notFoundPage(w)
+		return
+	}
+	back := "/p/" + p.Public.Slug
+	if rid := r.URL.Query().Get("r"); rid != "" {
+		if id, err := strconv.ParseInt(rid, 10, 64); err == nil && id > 0 {
+			if _, ok := s.publicRelease(ctx, ws, id); ok {
+				back += "/r/" + strconv.FormatInt(id, 10)
+			}
+		}
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil || !sameOrigin(r) {
+		http.Redirect(w, r, back+"#volgen", http.StatusSeeOther)
+		return
+	}
+	done := back + "?volgen=verstuurd#volgen"
+	if r.PostForm.Get("website") != "" { // a bot filled the hidden field: looks fine, stores nothing
+		http.Redirect(w, r, done, http.StatusSeeOther)
+		return
+	}
+	address, err := mail.Address(r.PostForm.Get("address"))
+	if err != nil {
+		http.Redirect(w, r, back+"?volgen=ongeldig#volgen", http.StatusSeeOther)
+		return
+	}
+	l := visitorLanguage(r)
+	tok, send, err := s.st.BeginMailFollow(ctx, ws, address, noticeCodes[l])
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if send {
+		s.mail.followConfirmMail(ws, address, tok, l)
+	}
+	http.Redirect(w, r, done, http.StatusSeeOther)
+}
+
+// followConfirmMail: the confirm link, in the background. Nothing else is
+// ever sent to an address before its owner taps it.
+func (m *mailer) followConfirmMail(ws int64, address, tok string, l noticeLanguage) {
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		ctx := context.Background()
+		st, ok := m.ready(ctx)
+		if !ok || !st.Fans {
+			return
+		}
+		b, err := m.s.st.Band(ctx, ws)
+		if err != nil {
+			return
+		}
+		link := m.origin(st) + "/m/volg/" + tok
+		subject := l.line("follow.confirmSubject", b.Name)
+		paras := []string{l.line("follow.confirmLine", b.Name), l.line("follow.confirmOnly")}
+		note := l.line("follow.confirmNotYou")
+		p := m.page(st, subject, paras[0])
+		p.Lang, p.Paras, p.Notes = noticeCodes[l], paras, []string{note}
+		p.Action = &mail.Link{Label: l.line("follow.confirmButton"), URL: link}
+		p.Reason = l.line("follow.confirmReason")
+		body := strings.Join(paras, "\n\n") + "\n\n" + p.Action.Label + ": " + link + "\n\n" + note + "\n"
+		m.deliver(ctx, st, 0, "follow_confirm", address, mail.Message{Subject: subject, Body: body, Page: p})
+	}()
+}
+
+func (s *server) followConfirmPage(w http.ResponseWriter, r *http.Request) {
+	l := visitorLanguage(r)
+	ws := s.st.MailFollowPending(r.Context(), r.PathValue("token"))
+	b, err := s.st.Band(r.Context(), ws)
+	if ws == 0 || err != nil || !s.bandFollowsByID(r.Context(), ws) {
+		renderMailPage(w, 404, followExpired(l))
+		return
+	}
+	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.askTitle", b.Name), State: "ask",
+		Lines: []string{l.line("follow.confirmOnly")}, Buttons: []pageButton{{"ja", l.line("follow.askButton"), false}},
+		Small: l.line("follow.confirmNotYou"), Link: "/", LinkText: "Akkoord"})
+}
+
+func followExpired(l noticeLanguage) mailPageData {
+	return mailPageData{Lang: noticeCodes[l], Title: l.line("follow.expiredTitle"), State: "expired", Lines: []string{l.line("follow.expired")}, Link: "/", LinkText: "Akkoord"}
+}
+
+func (s *server) followConfirm(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := visitorLanguage(r)
+	if !sameOrigin(r) || !s.followOn(ctx) {
+		renderMailPage(w, 403, followExpired(l))
+		return
+	}
+	tok := r.PathValue("token")
+	ws := s.st.MailFollowPending(ctx, tok)
+	if ws == 0 || !s.bandFollowsByID(ctx, ws) {
+		renderMailPage(w, 404, followExpired(l))
+		return
+	}
+	s.seeFollowItems(ctx, ws) // what is public now is not news to this follower
+	if _, _, err := s.st.ConfirmMailFollow(ctx, tok); err != nil {
+		renderMailPage(w, 404, followExpired(l))
+		return
+	}
+	b, _ := s.st.Band(ctx, ws)
+	d := mailPageData{Lang: noticeCodes[l], Title: l.line("follow.doneTitle", b.Name), State: "volgt", Lines: []string{l.line("follow.done")}, Link: "/", LinkText: "Akkoord"}
+	if _, p, ok := s.visiblePublicBandByID(ctx, ws); ok {
+		d.Link, d.LinkText = "/p/"+p.Public.Slug, b.Name
+	}
+	renderMailPage(w, 200, d)
+}
+
+func (s *server) bandFollowsByID(ctx context.Context, ws int64) bool {
+	p, err := s.st.BandPageOf(ctx, ws)
+	return err == nil && s.bandFollows(ctx, p)
+}
+
+// followStopLink: /m/volg-stop/{id36}.{mac}, bound to the follower and
+// its address.
+func (m *mailer) followStopLink(ctx context.Context, st mailSettings, f store.MailFollow) string {
+	mac := m.s.st.MailMAC(ctx, fmt.Sprintf("follow|%d|%x", f.ID, f.Lookup))
+	return m.origin(st) + "/m/volg-stop/" + strconv.FormatInt(f.ID, 36) + "." + b64(mac[:16])
+}
+
+func (s *server) followStopToken(ctx context.Context, tok string) (store.MailFollow, bool) {
+	id36, mac, ok := strings.Cut(tok, ".")
+	id, err := strconv.ParseInt(id36, 36, 64)
+	if !ok || err != nil || id <= 0 {
+		return store.MailFollow{}, false
+	}
+	f, found := s.st.MailFollowOf(ctx, id)
+	if !found {
+		return f, false
+	}
+	want := s.st.MailMAC(ctx, fmt.Sprintf("follow|%d|%x", f.ID, f.Lookup))
+	return f, b64(want[:16]) == mac
+}
+
+func (s *server) followStopPage(w http.ResponseWriter, r *http.Request) {
+	l := visitorLanguage(r)
+	f, ok := s.followStopToken(r.Context(), r.PathValue("token"))
+	if !ok {
+		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.goneTitle"), State: "off", Lines: []string{l.line("follow.gone")}, Link: "/", LinkText: "Akkoord"})
+		return
+	}
+	b, _ := s.st.Band(r.Context(), f.Band)
+	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.stopTitle", b.Name), State: "ask",
+		Buttons: []pageButton{{"ja", l.line("follow.stopButton"), false}}, Small: l.line("follow.stopSmall"), Link: "/", LinkText: "Akkoord"})
+}
+
+// followStop: a form button or a mail program's one-click POST (RFC 8058).
+// The row goes, with the address: nothing is kept to "remember" a stop.
+func (s *server) followStop(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := visitorLanguage(r)
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	r.ParseForm()
+	f, ok := s.followStopToken(ctx, r.PathValue("token"))
+	if !ok { // already gone: the same answer, so a second tap or a retrying mail client is fine
+		renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.goneTitle"), State: "off", Lines: []string{l.line("follow.gone")}, Link: "/", LinkText: "Akkoord"})
+		return
+	}
+	if err := s.st.DeleteMailFollow(ctx, f.ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	b, _ := s.st.Band(ctx, f.Band)
+	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.offTitle"), State: "off", Lines: []string{l.line("follow.off", b.Name)}, Link: "/", LinkText: "Akkoord"})
+}
+
+// ---------- the news ----------
+
+// followNews: one public thing, as a follower's mail shows it.
+type followNews struct {
+	Kind             string // release, gig
+	Title, Day, Time string
+	Place, Path      string
+}
+
+func (s *server) visiblePublicBandByID(ctx context.Context, ws int64) (int64, store.BandPage, bool) {
+	p, err := s.st.BandPageOf(ctx, ws)
+	if err != nil || !p.Public.On || p.Public.Slug == "" {
+		return 0, store.BandPage{}, false
+	}
+	return s.visiblePublicBand(ctx, p.Public.Slug)
+}
+
+// followPublic: what the band shows on its public page now (only what a
+// visitor sees: releases for everyone and upcoming gigs marked public).
+func (s *server) followPublic(ctx context.Context, ws int64) (map[string]followNews, store.BandPage, bool) {
+	_, p, ok := s.visiblePublicBandByID(ctx, ws)
+	if !ok {
+		return nil, p, false
+	}
+	out := map[string]followNews{}
+	base := "/p/" + p.Public.Slug
+	for _, c := range s.publicReleases(ctx, ws) {
+		id := strconv.FormatInt(c.x.ID, 10)
+		out["release:"+id] = followNews{Kind: "release", Title: c.x.Title, Path: base + "/r/" + id}
+	}
+	if p.Public.Gigs {
+		gigs, _ := s.st.PageGigs(ctx, ws, true, true)
+		for _, g := range gigs {
+			t := g.Start
+			if t == "" {
+				t = g.Part
+			}
+			out["gig:"+strconv.FormatInt(g.Event, 10)] = followNews{Kind: "gig", Day: g.Day, Time: t, Place: g.Place, Path: base + "#gigs"}
+		}
+	}
+	return out, p, true
+}
+
+// seeFollowItems records the band's public items now (they keep their
+// first place); returns them.
+func (s *server) seeFollowItems(ctx context.Context, ws int64) (map[string]followNews, store.BandPage, bool) {
+	news, p, ok := s.followPublic(ctx, ws)
+	if !ok {
+		return nil, p, false
+	}
+	keys := make([]string, 0, len(news))
+	for k := range news {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	s.st.SeeFollowItems(ctx, ws, keys)
+	return news, p, true
+}
+
+// follows: one pass over the bands someone follows by mail. An item waits
+// as long as a notice does (the band may take a click back), then every
+// follower gets one mail with what is new and still public.
+func (m *mailer) follows(ctx context.Context, st mailSettings) {
+	bands, err := m.s.st.MailFollowBands(ctx)
+	if err != nil {
+		return
+	}
+	for _, ws := range bands {
+		if !m.s.bandFollowsByID(ctx, ws) {
+			continue // the band switched it off: nothing goes, nothing is lost
+		}
+		news, p, ok := m.s.seeFollowItems(ctx, ws)
+		if !ok {
+			continue // the page is off or hidden: nothing goes, nothing is lost
+		}
+		b, err := m.s.st.Band(ctx, ws)
+		if err != nil {
+			continue
+		}
+		followers, _ := m.s.st.MailFollowers(ctx, ws)
+		for _, f := range followers {
+			items, _ := m.s.st.FollowItemsAfter(ctx, ws, f.Mark)
+			mark := f.Mark
+			var out []followNews
+			for _, it := range items {
+				if time.Since(time.Unix(it.Seen, 0)) < m.wait {
+					break // still young
+				}
+				mark = it.ID
+				if n, ok := news[it.Item]; ok {
+					out = append(out, n)
+				}
+			}
+			if mark == f.Mark {
+				continue
+			}
+			if len(out) == 0 {
+				m.s.st.SetMailFollowMark(ctx, f.ID, mark)
+				continue
+			}
+			err := m.deliver(ctx, st, 0, "follow", f.Address, m.followMail(ctx, st, f, b.Name, "/p/"+p.Public.Slug, out))
+			switch {
+			case err == nil:
+				m.s.st.MailFollowDelivered(ctx, f.ID, false)
+			case mail.Class(err) == mail.Recipient:
+				m.s.st.MailFollowDelivered(ctx, f.ID, true)
+			case errors.Is(err, errMailLimit) || !mail.Permanent(err):
+				continue // the next round tries again
+			}
+			m.s.st.SetMailFollowMark(ctx, f.ID, mark)
+		}
+	}
+}
+
+// followMail: the news as the public page shows it, with the stop link.
+func (m *mailer) followMail(ctx context.Context, st mailSettings, f store.MailFollow, band, page string, news []followNews) mail.Message {
+	l := languageOf(f.Lang)
+	origin := m.origin(st)
+	var subject string
+	switch {
+	case len(news) > 1:
+		subject = l.line("follow.subjectMany", band)
+	case news[0].Kind == "release":
+		subject = l.line("follow.subjectRelease", band, news[0].Title)
+	default:
+		subject = l.line("follow.subjectGig", band, l.weekdayDay(news[0].Day))
+	}
+	p := m.page(st, band, subject)
+	p.Lang = noticeCodes[l]
+	var b strings.Builder
+	for _, n := range news {
+		it := mail.Item{URL: origin + n.Path}
+		if n.Kind == "release" {
+			it.Title, it.Line = l.line("follow.release"), n.Title
+		} else {
+			parts := []string{l.weekdayDay(n.Day), l.part(n.Time)}
+			if n.Place != "" {
+				parts = append(parts, n.Place)
+			}
+			it.Title, it.Line = l.line("follow.gig"), strings.Join(parts, " · ")
+		}
+		p.Items = append(p.Items, it)
+		b.WriteString(it.Title + ": " + it.Line + "\n" + it.URL + "\n\n")
+	}
+	if len(news) == 1 {
+		p.Action, p.Items[0].URL = &mail.Link{Label: l.line("follow.view"), URL: p.Items[0].URL}, ""
+	} else {
+		p.Action = &mail.Link{Label: l.line("follow.toBand", band), URL: origin + page}
+	}
+	stop := m.followStopLink(ctx, st, f)
+	p.Reason = l.line("follow.reason", band)
+	p.Links = []mail.Link{{Label: l.line("follow.stopLink", band), URL: stop}}
+	b.WriteString("-- \n" + p.Reason + "\n" + p.Links[0].Label + ": " + stop + "\n")
+	return mail.Message{Subject: subject, Body: b.String(), Unsubscribe: stop, Page: p}
+}
+
+// weekdayDay: "za 14 maart".
+func (l noticeLanguage) weekdayDay(d string) string {
+	t, err := time.Parse(time.DateOnly, d)
+	if err != nil {
+		return d
+	}
+	return noticeWeekdays[l][t.Weekday()] + " " + l.day(d)
+}

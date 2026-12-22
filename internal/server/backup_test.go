@@ -2,13 +2,17 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/backupdir"
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
 	"github.com/stronk-dev/akkoord/internal/machine"
@@ -16,11 +20,15 @@ import (
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 )
 
-// A machine that holds database backups, over the real machine link:
-// nothing is stored before the duty; with it, a sealed snapshot lands in
-// the backups/ folder of its store, retention deletes on the machine, the restore drill opens and
-// verifies a disposable copy, a damaged snapshot is refused and Beheer
-// warns when the last good backup is too old.
+// A machine that holds backups, over the real machine link (E22: one
+// backup scope for a folder and a machine): nothing is stored before the
+// duty; with it, a sealed snapshot and every recordings and media file land
+// in the backups/ folder of its store, incrementally; retention deletes on
+// the machine; Hersteltest restores a disposable copy, opens every file and
+// runs check-recordings on it, naming a missing or a wrong original with its
+// band; a copy of the machine's folder and backup.key restore every file
+// without a running server; a damaged snapshot is refused and Beheer warns
+// when the last good backup is too old.
 func TestMachineBackups(t *testing.T) {
 	ctx := t.Context()
 	check := func(err error) {
@@ -29,10 +37,27 @@ func TestMachineBackups(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r := machineSetup(t)
+	tick := backupTick
+	backupTick = time.Hour
+	t.Cleanup(func() { backupTick = tick })
+	recDir, mediaDir := filepath.Join(t.TempDir(), "rec"), filepath.Join(t.TempDir(), "media")
+	r := machineSetup(t, WithRecordings(recDir, 1<<30), WithMedia(mediaDir, 1<<30, 0, ""))
 	s := r.link.s
 	data, _ := s.backupPaths()
 	check(os.WriteFile(filepath.Join(data, "provider.key"), []byte("provider-secret-fixture\n"), 0o600))
+	recID := recordWith(t, r.ad, "Repetitie", mp3('r', 9000), true)
+	check(os.MkdirAll(mediaDir, 0o700))
+	check(os.WriteFile(filepath.Join(mediaDir, "7.o.jpg"), []byte("fixture-photo-original"), 0o600))
+	// wait for a background run or check to finish.
+	wait := func(what string) backupStatus {
+		t.Helper()
+		var st backupStatus
+		r.until(what, func() bool {
+			st = s.backupState(ctx)
+			return !st.Running && !st.Checking
+		})
+		return st
+	}
 
 	var st backupStatus
 	want(t, r.ad.do("GET", "/api/admin/backups", nil, &st), 200)
@@ -63,21 +88,49 @@ func TestMachineBackups(t *testing.T) {
 	check(vaultdisk.Init(vaultdisk.Config{Root: root, ID: "0123456789abcdef0123456789abcdef"}))
 	check(os.Remove(filepath.Join(root, ".akkoord-vault")))
 
-	// "Nu back-up maken".
-	var run struct {
-		Key    string
-		Status backupStatus
+	// "Nu back-up maken": in the background, like the folder.
+	before := wait("a run by itself").Count
+	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{}, nil), 202)
+	run := wait("Nu back-up maken")
+	if run.Count != before+1 || run.Last == nil || !strings.HasPrefix(run.Last.Key, "akb-") || run.Last.Schema != db.Latest() || run.Stale || run.KeyID == "" || run.Error != "" {
+		t.Fatalf("run: %+v\n%s", run, r.logs.String())
 	}
-	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{}, &run), 200)
-	if !strings.HasPrefix(run.Key, "akb-") || run.Status.Count != 1 || run.Status.Last == nil || run.Status.Last.Schema != db.Latest() || run.Status.Stale || run.Status.KeyID == "" {
-		t.Fatalf("run: %+v", run)
+	// The same scope as a folder: the recording, its derived files and the photo.
+	if run.Files < 2 || run.FileBytes <= 0 || len(run.Classes) != 2 {
+		t.Fatalf("scope: %d files, %d bytes, %v", run.Files, run.FileBytes, run.Classes)
 	}
-	object := filepath.Join(root, vaultdisk.BackupsDir, run.Key+".object")
-	raw, err := os.ReadFile(object)
+	pooled := func() []string {
+		got, _ := filepath.Glob(filepath.Join(root, vaultdisk.BackupsDir, "ako-*.object"))
+		return got
+	}
+	firstObjects := pooled()
+	if len(firstObjects) < 2 {
+		t.Fatalf("files on the machine: %v", firstObjects)
+	}
+	for _, p := range append(firstObjects, filepath.Join(root, vaultdisk.BackupsDir, run.Last.Key+".object")) {
+		raw, err := os.ReadFile(p)
+		check(err)
+		for _, secret := range []string{"provider-secret-fixture", "SQLite format 3", "Wolven", "fixture-photo"} {
+			if bytes.Contains(raw, []byte(secret)) {
+				t.Fatalf("%q readable on the machine in %s", secret, p)
+			}
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(root, vaultdisk.BackupsDir, run.Last.Key+".object"))
 	check(err)
-	for _, secret := range []string{"provider-secret-fixture", "SQLite format 3", "Wolven"} {
-		if bytes.Contains(raw, []byte(secret)) {
-			t.Fatalf("%q readable on the machine", secret)
+	// Incremental: a second run sends no file again.
+	stamp := map[string]time.Time{}
+	for _, p := range firstObjects {
+		fi, _ := os.Stat(p)
+		stamp[p] = fi.ModTime()
+	}
+	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{}, nil), 202)
+	if again := wait("second run"); again.Count != run.Count+1 || len(pooled()) != len(firstObjects) {
+		t.Fatalf("second run: %d snapshots, %d objects", again.Count, len(pooled()))
+	}
+	for _, p := range firstObjects {
+		if fi, _ := os.Stat(p); !fi.ModTime().Equal(stamp[p]) {
+			t.Fatal("unchanged file sent again", p)
 		}
 	}
 	if fi, err := os.Stat(filepath.Join(data, dbbackup.KeyFile)); err != nil || fi.Mode().Perm() != 0o600 {
@@ -94,25 +147,87 @@ func TestMachineBackups(t *testing.T) {
 	want(t, r.ad.do("PUT", "/api/admin/backups/policy", map[string]any{"interval_min": 1}, nil), 400)
 	want(t, r.ad.do("PUT", "/api/admin/backups/policy", pol, nil), 200)
 	for range 3 {
-		_, err := s.backupNow(ctx)
+		_, err := s.destNow(ctx, kindMachine)
 		check(err)
 	}
 	st = s.backupState(ctx)
-	objects, _ := filepath.Glob(filepath.Join(root, vaultdisk.BackupsDir, "*.object"))
+	objects, _ := filepath.Glob(filepath.Join(root, vaultdisk.BackupsDir, "akb-*.object"))
 	if st.Count != 2 || len(objects) != 2 {
 		t.Fatalf("retention: %d rows, %d objects", st.Count, len(objects))
 	}
 	newest := st.Snapshots[0].Key
 
-	// Restore drill on a disposable copy.
-	var drill struct{ Drill backupDrill }
-	want(t, r.ad.do("POST", "/api/admin/backups/drill", map[string]any{}, &drill), 200)
-	if !drill.Drill.OK || drill.Drill.Key != newest || drill.Drill.Schema != db.Latest() {
-		t.Fatalf("drill: %+v", drill.Drill)
+	// Hersteltest on a disposable copy: every file whole, and
+	// check-recordings finds the recording's original in the backup.
+	drill := func(what string) restoreCheck {
+		t.Helper()
+		want(t, r.ad.do("POST", "/api/admin/backups/drill", map[string]any{}, nil), 202)
+		st := wait(what)
+		if st.Check == nil {
+			t.Fatalf("%s: no result", what)
+		}
+		return *st.Check
+	}
+	c := drill("Hersteltest")
+	if !c.OK || c.Key != newest || c.Schema != db.Latest() || c.Files < 2 || c.Recordings == nil || c.Recordings.Originals != 1 || c.Recordings.Verified+c.Recordings.NoDigest != 1 || len(c.Recordings.Bad) != 0 {
+		t.Fatalf("Hersteltest: %+v %+v", c, c.Recordings)
 	}
 	if left, _ := os.ReadDir(filepath.Join(data, ".akkoord-backup")); len(left) != 0 {
 		t.Fatal("drill left files behind", len(left))
 	}
+
+	// Without a running server: a copy of the machine's backups/ folder and
+	// backup.key bring back the database and every file, byte for byte.
+	back := filepath.Join(t.TempDir(), "back")
+	got, err := backupdir.Restore(ctx, filepath.Join(root, vaultdisk.BackupsDir), k, "", back, db.Latest())
+	check(err)
+	if got.Files < 2 {
+		t.Fatalf("offline restore: %+v", got)
+	}
+	for dir, class := range map[string]string{recDir: "recordings", mediaDir: "media"} {
+		for name, sum := range sums(t, dir) {
+			if b, err := os.ReadFile(filepath.Join(back, class, name)); err != nil || hex.EncodeToString(sha256Of(b)) != sum {
+				t.Fatalf("offline restore lost %s/%s: %v", class, name, err)
+			}
+		}
+	}
+
+	// A wrong original: the file on this host was cut short, so it no
+	// longer matches the size the database registered. The backup copies
+	// what is there; Hersteltest names it, with its band.
+	var ext, token string
+	check(s.st.DB.QueryRowContext(ctx, `SELECT ext, local_token FROM recordings WHERE id=?`, recID).Scan(&ext, &token))
+	name := localKey(recID, ext, token)
+	orig, err := os.ReadFile(filepath.Join(recDir, name))
+	check(err)
+	check(os.WriteFile(filepath.Join(recDir, name), orig[:len(orig)/2], 0o600))
+	_, err = s.destNow(ctx, kindMachine)
+	check(err)
+	c = drill("Hersteltest, wrong original")
+	if c.OK || c.Error != "recordings_bad" || c.Recordings == nil || len(c.Recordings.Bad) != 1 || c.Recordings.Bad[0].Name != name || c.Recordings.Bad[0].Issue != "size_mismatch" || c.Recordings.Bad[0].Band != "Wolven" {
+		t.Fatalf("wrong original not named: %+v %+v", c, c.Recordings)
+	}
+	check(os.WriteFile(filepath.Join(recDir, name), orig, 0o600))
+	_, err = s.destNow(ctx, kindMachine)
+	check(err)
+
+	// A missing original: its sealed copy is gone from the machine.
+	// Hersteltest names it, and the next run sends it again.
+	var obj string
+	check(s.st.DB.QueryRowContext(ctx, `SELECT obj FROM backup_files WHERE dest=? AND class='recordings' AND name=?`, mid, name).Scan(&obj))
+	check(os.Remove(filepath.Join(root, vaultdisk.BackupsDir, backupdir.ObjectKey(obj)+".object")))
+	c = drill("Hersteltest, missing original")
+	if c.OK || c.Recordings == nil || len(c.Recordings.Bad) != 1 || c.Recordings.Bad[0].Issue != "missing" || c.Recordings.Bad[0].Name != name || !slices.Contains(c.Bad, "recordings/"+name) {
+		t.Fatalf("missing original not named: %+v %+v", c, c.Recordings)
+	}
+	wait("the run after a damaged file")
+	if _, err := os.Stat(filepath.Join(root, vaultdisk.BackupsDir, backupdir.ObjectKey(obj)+".object")); err != nil {
+		t.Fatal("the missing original was not sent again", err)
+	}
+	if c = drill("Hersteltest after the repair"); !c.OK {
+		t.Fatalf("after the repair: %+v %+v", c, c.Recordings)
+	}
+	newest = s.backupState(ctx).Snapshots[0].Key
 
 	// The CLI's fetch request, answered by the server's loop; the CLI then
 	// opens the copy with backup.key.
@@ -126,7 +241,7 @@ func TestMachineBackups(t *testing.T) {
 	}
 	m, err := restoreFile(ctx, req.Detail, k, filepath.Join(t.TempDir(), "restored"))
 	check(err)
-	if p, _ := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(req.Detail)), "provider.key")); m.Schema != db.Latest() || len(m.Files) != 1 || string(p) != "provider-secret-fixture\n" {
+	if p, _ := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(req.Detail)), "provider.key")); m.Schema != db.Latest() || len(m.Files) < 1 || len(m.Objects) < 2 || string(p) != "provider-secret-fixture\n" {
 		t.Fatalf("manifest %+v", m)
 	}
 	os.Remove(req.Detail)
@@ -137,9 +252,8 @@ func TestMachineBackups(t *testing.T) {
 	check(err)
 	raw[len(raw)-100] ^= 0xff
 	check(os.WriteFile(objects[0], raw, 0o600))
-	want(t, r.ad.do("POST", "/api/admin/backups/drill", map[string]any{"key": newest}, &drill), 409)
-	if drill.Drill.OK || drill.Drill.Error != "corrupt" {
-		t.Fatalf("damaged snapshot passed: %+v", drill.Drill)
+	if c = drill("Hersteltest, damaged snapshot"); c.OK || c.Error != "corrupt" {
+		t.Fatalf("damaged snapshot passed: %+v", c)
 	}
 	if _, err := os.Stat(filepath.Join(data, "backup-restore", newest+".akbak")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("damaged copy kept")
@@ -167,3 +281,5 @@ func TestMachineBackups(t *testing.T) {
 		t.Fatal("still configured")
 	}
 }
+
+func sha256Of(b []byte) []byte { h := sha256.Sum256(b); return h[:] }

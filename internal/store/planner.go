@@ -53,7 +53,11 @@ type Availability struct {
 	Override bool   `json:"override,omitempty"`
 	Hand     string `json:"hand,omitempty"` // the older hand answer an automatic one hides
 	Busy     []Busy `json:"busy,omitempty"`
-	setMS    int64
+	// By: the lid who recorded this answer for the member ("via {naam}",
+	// SetAvailabilityFor); 0 = the member's own. ByName is that lid's name.
+	By     int64  `json:"by,omitempty"`
+	ByName string `json:"by_name,omitempty"`
+	setMS  int64
 }
 
 // Busy: the member is booked in another band of theirs on this day part.
@@ -76,6 +80,9 @@ type Change struct {
 	What      string `json:"what"`
 	EventKind string `json:"event_kind,omitempty"`
 	At        int64  `json:"at"` // unix ms
+	// By: an answer a bandmate recorded for Member (via {naam}); its name.
+	By     int64  `json:"by,omitempty"`
+	ByName string `json:"by_name,omitempty"`
 }
 
 type Event struct {
@@ -341,9 +348,12 @@ func (s *Store) MarkPlannerSeen(ctx context.Context, member int64) error {
 
 // changes lists what other active members of m's band changed after since, newest first.
 func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) ([]Change, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.member_id, mb.display_name, c.day, c.part, c.what, coalesce(c.event_kind, ''), c.at
-		FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL
+	// A change counts as someone else's when someone else made it: an answer
+	// a bandmate gave for me shows to me too, mine for them not to me.
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.member_id, mb.display_name, c.day, c.part, c.what, coalesce(c.event_kind, ''), c.at,
+		coalesce(c.by_member, 0), coalesce(bm.display_name, '')
+		FROM planner_changes c JOIN members mb ON mb.id = c.member_id LEFT JOIN members bm ON bm.id = c.by_member
+		WHERE c.workspace_id = ? AND coalesce(c.by_member, c.member_id) != ? AND c.at > ? AND mb.removed_at IS NULL
 		ORDER BY c.at DESC, c.id DESC LIMIT ?`, m.Workspace.ID, m.ID, since, limit)
 	if err != nil {
 		return nil, err
@@ -352,7 +362,7 @@ func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) (
 	out := []Change{}
 	for rows.Next() {
 		var c Change
-		if err := rows.Scan(&c.Member, &c.Name, &c.Day, &c.Part, &c.What, &c.EventKind, &c.At); err != nil {
+		if err := rows.Scan(&c.Member, &c.Name, &c.Day, &c.Part, &c.What, &c.EventKind, &c.At, &c.By, &c.ByName); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -373,7 +383,7 @@ func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
 	}
 	var n int
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
+		WHERE c.workspace_id = ? AND coalesce(c.by_member, c.member_id) != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
 	return n, err
 }
 
@@ -459,14 +469,19 @@ type execer interface {
 
 // logChange records a change; for answers only the latest per member/day/part is kept.
 func logChange(ctx context.Context, db execer, m Member, day, part, what, eventKind string) error {
+	return logChangeBy(ctx, db, m, day, part, what, eventKind, 0)
+}
+
+// logChangeBy: by, when not 0, recorded m's answer for them (via {naam}).
+func logChangeBy(ctx context.Context, db execer, m Member, day, part, what, eventKind string, by int64) error {
 	if eventKind == "" {
 		if _, err := db.ExecContext(ctx, `DELETE FROM planner_changes WHERE member_id = ? AND day = ? AND part = ? AND event_kind IS NULL`, m.ID, day, part); err != nil {
 			return err
 		}
 	}
 	t := nowMS()
-	if _, err := db.ExecContext(ctx, `INSERT INTO planner_changes(workspace_id, member_id, day, part, what, event_kind, at) VALUES (?,?,?,?,?,?,?)`,
-		m.Workspace.ID, m.ID, day, part, what, nullable(eventKind), t); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO planner_changes(workspace_id, member_id, day, part, what, event_kind, at, by_member) VALUES (?,?,?,?,?,?,?,?)`,
+		m.Workspace.ID, m.ID, day, part, what, nullable(eventKind), t, nullable(by)); err != nil {
 		return err
 	}
 	_, err := db.ExecContext(ctx, `DELETE FROM planner_changes WHERE workspace_id = ? AND at < ?`, m.Workspace.ID, t-keepChanges.Milliseconds())
@@ -486,7 +501,8 @@ func (s *Store) ConfirmAvailability(ctx context.Context, m Member, today, month 
 			return 0, err
 		}
 	}
-	q := `UPDATE availability SET confirmed_at = ? WHERE member_id = ? AND day >= ?`
+	// Confirming makes an answer a bandmate gave for them their own (E12).
+	q := `UPDATE availability SET confirmed_at = ?, answered_by = NULL WHERE member_id = ? AND day >= ?`
 	args := []any{t, m.ID, today}
 	if month != "" {
 		q += ` AND substr(day, 1, 7) = ?`
@@ -513,7 +529,8 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 		return err
 	}
 	var old string
-	err = tx.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old)
+	var via int64
+	err = tx.QueryRowContext(ctx, `SELECT answer, coalesce(answered_by, 0) FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old, &via)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -522,9 +539,16 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 	case old == answer && answer != "":
 		// Giving the same answer again is still a hand answer: it overrides
 		// an automatic one that came after it.
-		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ?, set_ms = ? WHERE member_id = ? AND day = ? AND part = ?`, t, nowMS(), m.ID, day, part)
+		// It also makes an answer a bandmate gave for them their own (Klopt).
+		_, err = tx.ExecContext(ctx, `UPDATE availability SET confirmed_at = ?, set_ms = ?, answered_by = NULL WHERE member_id = ? AND day = ? AND part = ?`, t, nowMS(), m.ID, day, part)
 		if err != nil {
 			return err
+		}
+		if via != 0 {
+			// The trail no longer says "via": the member answered themselves.
+			if err := logChange(ctx, tx, m, day, part, answer, ""); err != nil {
+				return err
+			}
 		}
 		return tx.Commit()
 	case old == answer:
@@ -544,9 +568,9 @@ func writeAvailability(ctx context.Context, tx *sql.Tx, m Member, a Availability
 	case answer == "":
 		_, err = tx.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
 	default:
-		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms) VALUES (?,?,?,?,?,?,?,?)
-		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at, set_ms = excluded.set_ms, weekly=0`,
-			m.Workspace.ID, m.ID, day, part, answer, a.Updated, a.Confirmed, a.setMS)
+		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms, answered_by) VALUES (?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at, set_ms = excluded.set_ms, weekly=0, answered_by = excluded.answered_by`,
+			m.Workspace.ID, m.ID, day, part, answer, a.Updated, a.Confirmed, a.setMS, nullable(a.By))
 	}
 	if err != nil {
 		return err
@@ -558,7 +582,7 @@ func writeAvailability(ctx context.Context, tx *sql.Tx, m Member, a Availability
 			return err
 		}
 	}
-	return logChange(ctx, tx, m, day, part, what, "")
+	return logChangeBy(ctx, tx, m, day, part, what, "", a.By)
 }
 
 func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, roles []string) error {
@@ -995,8 +1019,8 @@ func (s *Store) RevokeFeed(ctx context.Context, ws int64) error {
 // Feed resolves a calendar token to its band.
 func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 	var w Workspace
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name)
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, '') FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
+		HashToken(token)).Scan(&w.ID, &w.Name, &w.Slug)
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, ErrNotFound
 	}
@@ -1050,9 +1074,14 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE calendar_feeds SET created_by = ?2 WHERE created_by = ?1`,
 		`INSERT OR IGNORE INTO weekly_answers(workspace_id,member_id,weekday,part,answer,updated_at)
         SELECT workspace_id,?2,weekday,part,answer,updated_at FROM weekly_answers WHERE member_id=?1`,
-		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms, weekly)
-            SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at, set_ms, weekly FROM availability WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms, weekly, answered_by)
+            SELECT workspace_id, ?2, day, part, answer, updated_at, confirmed_at, set_ms, weekly, answered_by FROM availability WHERE member_id = ?1`,
+		// An answer one of the two gave for the other is now the member's own.
+		`UPDATE availability SET answered_by = ?2 WHERE answered_by = ?1`,
+		`UPDATE availability SET answered_by = NULL WHERE member_id = ?2 AND answered_by = ?2`,
 		`UPDATE planner_changes SET member_id = ?2 WHERE member_id = ?1`,
+		`UPDATE planner_changes SET by_member = ?2 WHERE by_member = ?1`,
+		`UPDATE planner_changes SET by_member = NULL WHERE member_id = ?2 AND by_member = ?2`,
 		// Practice: drill scores and the work list move over; an open item
 		// the remaining member already has open is dropped.
 		`UPDATE practice_log SET member_id = ?2 WHERE member_id = ?1`,
@@ -1078,6 +1107,13 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE OR IGNORE ink SET layer = ?2 WHERE layer = ?1`,
 		`DELETE FROM ink WHERE layer = ?1`,
 		`UPDATE ink SET updated_by = ?2 WHERE updated_by = ?1`,
+		// Own private ink and own kanttekeningen (ownnotes.go) stay the person's.
+		`UPDATE ink_private SET strokes = (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(ink_private.strokes)
+			UNION ALL SELECT j.value FROM ink_private f, json_each(f.strokes) j WHERE f.song_id = ink_private.song_id AND f.member_id = ?1)), rev = rev + 1
+			WHERE member_id = ?2 AND song_id IN (SELECT song_id FROM ink_private WHERE member_id = ?1)`,
+		`UPDATE OR IGNORE ink_private SET member_id = ?2 WHERE member_id = ?1`,
+		`DELETE FROM ink_private WHERE member_id = ?1`,
+		`UPDATE margin_notes SET member_id = ?2 WHERE member_id = ?1`,
 		// Overleg: authorship moves; votes too, unless the remaining member voted.
 		`UPDATE messages SET author_id = ?2 WHERE author_id = ?1`,
 		`UPDATE agendas SET updated_by = ?2 WHERE updated_by = ?1`,
@@ -1120,6 +1156,12 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		`UPDATE pot_entries SET created_by = ?2 WHERE created_by = ?1`,
 		`UPDATE OR IGNORE pot_shares SET member_id = ?2 WHERE member_id = ?1`,
 		`DELETE FROM pot_shares WHERE member_id = ?1`,
+		// Verrekenen: transfers keep their sides; one between the two hats nets out and goes.
+		`DELETE FROM settlements WHERE ((from_member = ?1 AND to_member = ?2) OR (from_member = ?2 AND to_member = ?1))`,
+		`UPDATE settlements SET from_member = ?2 WHERE from_member = ?1 AND to_member <> ?2`,
+		`UPDATE settlements SET to_member = ?2 WHERE to_member = ?1 AND from_member <> ?2`,
+		`UPDATE settlements SET created_by = ?2 WHERE created_by = ?1`,
+		`UPDATE settlements SET paid_by = ?2 WHERE paid_by = ?1`,
 		// Wie betaalde wat: expenses, parts (a part of both adds up), Betalingen, the log.
 		`UPDATE wbw_expenses SET payer = ?2 WHERE payer = ?1`,
 		`UPDATE wbw_expenses SET created_by = ?2 WHERE created_by = ?1`,
@@ -1149,14 +1191,14 @@ func (s *Store) availabilityForDates(ctx context.Context, ws, viewer int64, from
         SELECT 1 FROM weekly_answers w WHERE w.member_id=a.member_id AND w.part=a.part
         AND w.weekday=CAST(strftime('%w',a.day) AS INTEGER) AND w.answer<>a.answer
         AND EXISTS(SELECT 1 FROM events e WHERE e.workspace_id=a.workspace_id AND e.day=a.day AND e.part=a.part AND e.kind='repetitie' AND e.state<>'geschrapt')
-    ) FROM availability a JOIN members m ON m.id = a.member_id
+    ), coalesce(a.answered_by, 0), coalesce(b.display_name, '') FROM availability a JOIN members m ON m.id = a.member_id LEFT JOIN members b ON b.id = a.answered_by
 		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var a Availability
-		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS, &a.Weekly, &a.Exception); err != nil {
+		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS, &a.Weekly, &a.Exception, &a.By, &a.ByName); err != nil {
 			rows.Close()
 			return nil, err
 		}

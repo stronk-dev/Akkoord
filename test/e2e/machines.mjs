@@ -8,10 +8,14 @@
 // Deze server while no machine can take the kind asks first. A pause shows
 // in the summary with what happens meanwhile; Overzicht shows the same line.
 // Sizes are decimal and say "vrij op schijf". The old role cards, "Wat
-// draait waar" and "Gekoppelde machines" are gone. 1440 and 390 px.
+// draait waar" and "Gekoppelde machines" are gone. A machine on another
+// network (E66): Machine toevoegen names each listener address by its
+// network and checks it answers; `akkoord machine -check`, run with the
+// code, reaches it without using the code, and the dialog hears it; an
+// expired code is reached and refused. 1440 and 390 px.
 // usage: node test/e2e/machines.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { fakeMachine } from './fakemachine.mjs';
 const [base, invite, bin, db] = process.argv.slice(2);
@@ -158,6 +162,43 @@ try {
   check(await p.until(`return !!document.querySelector('${card(kid)} details[open] #admLoad #admStemList')&&!!document.querySelector('${row(kid, 'job:parts')} [data-parts-state]')`, 10000),
     'devices in the Details of kelder, its Sporen state in its row', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
 
+  // ---- J3: a GPU host's readiness, in its Details ----
+  // kelder reports what the GPU journey needs (E67): the NVIDIA driver and
+  // the CUDA it supports, free NVENC sessions per GPU, the Partijen models
+  // present, and why work waits now. Before: a NAS without a GPU shows no
+  // block. Each state redraws the card on the next poll.
+  check(await p.ev(`return !document.querySelector('${card(kid)} [data-ready]')`), 'no readiness block while the machine reports none (a NAS, an older machine)');
+  const gpu = (o = {}) => ({ index: 0, name: 'NVIDIA GeForce RTX 3060', busy: 12, encode: 0, decode: 0, free: 10240, nvenc_used: 1, video: '', parts: 'memory', ...o });
+  const parts = ok => ({ script: true, python: true, models: [{ name: 'mel-roformer.fp16.onnx', ok: true }, { name: 'htdemucs_fp16weights.onnx', ok }] });
+  const openReady = () => p.until(`const d=document.querySelector('${card(kid)} details[data-details]');if(!d?.querySelector('[data-ready]'))return false;d.open=true;return true`, 15000);
+  const readyText = `return document.querySelector('${card(kid)} [data-ready]')?.textContent.replace(/\\s+/g,' ')||''`;
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'ok', driver: '570.86.15', cuda: '12.8', nvenc_limit: 3, gpus: [gpu()], parts: parts(false) } });
+  check(await openReady(), 'a GPU host gets a readiness block in its Details', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
+  let t = await p.ev(readyText);
+  check(t.includes('570.86.15') && t.includes('CUDA 12.8'), 'readiness: the NVIDIA driver and the CUDA it supports', t);
+  check(t.includes('NVIDIA GeForce RTX 3060') && t.includes('2 van 3 NVENC-sessies vrij'), 'readiness: free NVENC sessions per GPU', t);
+  check(t.includes('Nog nodig: htdemucs_fp16weights.onnx') && t.includes('1 van 2'), 'readiness: which Partijen model is missing', t);
+  check(await p.ev(`return !!document.querySelector('${card(kid)} [data-ready] [data-ready-models] code')`), 'readiness: how to put the models in place, as a line to copy');
+  check(/Sporen wachten: te weinig vrij geheugen/i.test(t) && /Video: kan nu/i.test(t), 'readiness: the yield reason per kind of work', t);
+  check(/Gemeten/.test(t), 'readiness: when it was measured', t);
+  if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await openReady(); await p.ev(`document.querySelector('${card(kid)} [data-ready]').scrollIntoView({block:'center',behavior:'instant'})`); await sleep(200); await p.shot(`${shots}/machines-ready-${w}.png`) }
+  await p.size(1440, 900);
+  // Every NVENC session in use, models complete.
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'ok', driver: '570.86.15', cuda: '12.8', nvenc_limit: 3, gpus: [gpu({ nvenc_used: 3, encode: 70, video: 'sessions', parts: 'video' })], parts: parts(true) } });
+  check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('0 van 3 NVENC-sessies vrij')`, 15000), 'readiness follows the machine: no session free', await p.ev(readyText));
+  await openReady();
+  t = await p.ev(readyText);
+  check(/Video wacht: alle NVENC-sessies in gebruik/i.test(t) && /Sporen wachten: videoverwerking bezig/i.test(t) && t.includes('Sporen-modellen aanwezig (2 van 2)'), 'readiness: video and Sporen wait, with the reason; both models present', t);
+  // No driver visible (a container started without --gpus all).
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'missing', gpus: [], parts: parts(true) } });
+  check(await p.until(`const t=(${readyText.replace('return ', '')});return t.includes('Geen NVIDIA-stuurprogramma zichtbaar')&&t.includes('--gpus all')`, 15000), 'readiness: no driver visible, and what to do', await p.ev(readyText));
+  await openReady();
+  check(await p.ev(fits), 'the readiness block fits at 1440');
+  await p.size(390, 844); await sleep(250);
+  check(await p.ev(fits), 'the readiness block fits at 390');
+  await p.size(1440, 900);
+  await machine.report({ ready: { at: Math.floor(Date.now() / 1000), nvidia: 'ok', driver: '570.86.15', cuda: '12.8', nvenc_limit: 3, gpus: [gpu()], parts: parts(true) } });
+
   // ---- fits, and screenshots at 1440 and 390 ----
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
@@ -213,5 +254,54 @@ try {
   check(await p.ev(`return !/[KMGT]iB/.test(document.getElementById('admWrap').textContent)`), 'Server status in decimal units too');
   await p.ev(`document.querySelector('#admWrap [data-tab=inrichten]').click()`);
   check(await p.until(`return !!document.querySelector('#admIndex')&&!document.querySelector('#admJobs,#admStorage')`),'Inrichten opens the catalogue without a duplicate queue');
+
+  // ---- J6 (E66): a machine on another network, tested before the code is used ----
+  // The dialog names each listener address by its network and dials it
+  // itself; the line it shows runs `akkoord machine -check` on that machine
+  // with the code, which stays unused, and the dialog hears the check.
+  await p.go('/beheer?tab=machines');
+  await p.until(`return !!document.querySelector('[data-machine-add]:enabled')`, 10000);
+  await p.click('[data-machine-add]');
+  await p.until(`return !!document.querySelector('#admMachineDlg[open] [name=name]')`);
+  await p.type('#admMachineDlg [name=name]', 'studio');
+  await p.click('#admMachineDlg [data-make]');
+  const code = await p.until(`return document.querySelector('#admMachineDlg [data-copy-text=code]')?.textContent`);
+  const port = +new URL(base).port + 3;
+  const reachRow = `#admMachineDlg [data-reach] [data-reach-addrs] li[data-addr="127.0.0.1:${port}"]`;
+  check(await p.until(`const l=document.querySelector('${reachRow}');return l?.dataset.kind==='loopback'&&l.dataset.ok==='1'&&l.textContent.includes('alleen deze server zelf')&&l.textContent.includes('antwoordt')`, 10000),
+    'the listener address: this server only, and it answers here', await p.ev(`return document.querySelector('#admMachineDlg [data-reach]')?.textContent`));
+  check(await p.ev(`return document.querySelector('#admMachineDlg [data-reach-hint]').hidden&&document.querySelector('#admMachineDlg [data-loopback]')?.textContent.includes('WireGuard')`),
+    'loopback only: the dialog says how a machine elsewhere gets in (WireGuard, Tailscale or a LAN address), no failure');
+  const checkText = await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=check]')?.textContent`);
+  check(new RegExp(`^docker run --rm --network host -e AKKOORD_MACHINE_CODE=${code} ghcr\\.io/stronk-dev/akkoord-machine:(latest|v[0-9.]+) -check$`).test(checkText || ''),
+    'the test line: the code, the machine image, -check, removed afterwards', checkText);
+  const binText = await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=checkbin]')?.textContent`);
+  check((binText || '').endsWith(`AKKOORD_MACHINE_CODE=${code} ./akkoord machine -check`), 'without Docker: the same test with the release binary', binText);
+  check(await p.ev(`return document.querySelector('#admMachineDlg [data-heard]').textContent.startsWith('Nog geen test gehoord')`), 'before the test: nothing heard yet, and what a fail means');
+  if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await sleep(200); await p.ev(`document.querySelector('#admMachineDlg [data-reach]').scrollIntoView({block:'start'})`); await p.shot(`${shots}/machines-reach-before-${w}.png`) }
+  await p.size(1440, 900);
+  // On that machine: the binary in machine mode with -check (what both lines run).
+  const run = spawnSync(bin, ['machine', '-check', '-join', '/nonexistent/join'], { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, encoding: 'utf8', timeout: 20000 });
+  check(run.status === 0 && run.stdout.includes(`ok   127.0.0.1:${port}: reached the app; the code is for "studio"`) && !run.stdout.includes(code) && !run.stderr.includes(code),
+    'the check reaches the listener with the code and never prints it', run.stdout + run.stderr);
+  check(await p.until(`const h=document.querySelector('#admMachineDlg [data-heard]');return h.dataset.heardFrom==='127.0.0.1'&&h.textContent.includes('via 127.0.0.1:${port}')&&h.textContent.includes('die machine bereikt deze server')`, 10000),
+    'the dialog hears the test: when, from where, on which address', await p.ev(`return document.querySelector('#admMachineDlg [data-heard]').textContent`));
+  check(sql(`SELECT used_at FROM machine_codes WHERE name='studio'`) === '0', 'the code is still unused after the test');
+  await p.click('#admMachineDlg [data-reach-test]');
+  check(await p.until(`return document.querySelector('${reachRow}')?.dataset.ok==='1'`, 10000), 'Opnieuw testen redraws the addresses');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h);
+    await sleep(200);
+    check(await p.ev(`const d=document.getElementById('admMachineDlg');const r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1&&
+      [...d.querySelectorAll('[data-reach] button,[data-reach] code,[data-reach] li')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=r.right+1})`), `the reach block fits at ${w}px`);
+    if (shots) { await p.ev(`document.querySelector('#admMachineDlg [data-heard]').scrollIntoView({block:'center'})`); await p.shot(`${shots}/machines-reach-heard-${w}.png`) }
+  }
+  await p.size(1440, 900);
+  await p.click('#admMachineDlg [data-close]');
+  // An expired code: the test reaches the app and says the code is no use.
+  const old = execFileSync(bin, ['admin', 'machine', 'code', '-name', 'zolder', '-ttl', '1s', '-data', db], { encoding: 'utf8' }).trim();
+  await sleep(2100);
+  const stale = spawnSync(bin, ['machine', '-check', '-join', '/nonexistent/join'], { env: { ...process.env, AKKOORD_MACHINE_CODE: old }, encoding: 'utf8', timeout: 20000 });
+  check(stale.status !== 0 && stale.stdout.includes('used, expired or unknown'), 'an expired code: reached, refused, a new code is the way', stale.stdout + stale.stderr);
   finish();
 } catch (e) { finish(e) } finally { machine?.stop() }

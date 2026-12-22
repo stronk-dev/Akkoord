@@ -20,6 +20,17 @@ notify('Please save your changes')`);
   assert.equal(areaOf('web/src/app/songmeta.ts'), 'Liedjes');
 });
 
+test('a short Dutch toast or tip passed to a helper is a candidate, an element id or English word is not', () => {
+  const found = scan(`actToast('Streep weg', [{ label: uiText('uiLiedjes.terugzetten') }], 4000);
+\`<span>\${btn('hl', 'marker', 'Markeerstift')}</span>\`
+toast('Verwijderd.')
+el('Sheet').hidden = true; el('Seek').onclick = go
+btn('ptr', 'pointer', PTR_TIP); toast('Saved.')`);
+  assert.deepEqual(found.map(hit => [hit.line, hit.kind, hit.text]), [
+    [1, 'argument', 'Streep weg'], [2, 'argument', 'Markeerstift'], [3, 'argument', 'Verwijderd.'],
+  ]);
+});
+
 test('one file cannot hide an increase elsewhere, including in a new file', () => {
   assert.deepEqual(changes({ Ik: { left: 3, changed: 1 } }, { Ik: { changed: 2, fresh: 2 } }), [
     { area: 'Ik', file: 'left', delta: -3 }, { area: 'Ik', file: 'changed', delta: 1 },

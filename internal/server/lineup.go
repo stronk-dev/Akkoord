@@ -315,8 +315,8 @@ func (s *server) afscheidTakeaway(w http.ResponseWriter, r *http.Request) {
 func (s *server) getLeerlijst(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	l, err := s.st.LearnListOf(r.Context(), m.Workspace.ID, m.ID)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "no list")
+	if errors.Is(err, store.ErrNotFound) { // no list is an answer, not an error: null
+		writeJSON(w, http.StatusOK, nil)
 		return
 	}
 	if err != nil {

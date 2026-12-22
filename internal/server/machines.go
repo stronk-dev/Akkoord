@@ -13,7 +13,7 @@ package server
 //
 // On the machine listener (never the public one; machine.Path*):
 //
-//	POST /m/v1/enroll   {secret, csr, offers}   the only route without a client certificate
+//	POST /m/v1/enroll   {secret, csr, offers}   without a client certificate, as is /m/v1/reach (machinereach.go)
 //	POST /m/v1/control  offers → duties, renew  heartbeat
 //	POST /m/v1/renew    {csr} → cert            a new certificate, no restart
 
@@ -25,10 +25,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -38,6 +40,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // WithMachines opens the machine listener on these private addresses.
@@ -49,14 +52,17 @@ type machineLink struct {
 	s       *server
 	ca      *machine.CA
 	addrs   []netip.AddrPort // as bound (port 0 resolved)
+	adv     advertised       // the address for machines (machineadvertise.go)
 	err     string           // why the listener is not open
 	servers []*http.Server
 	limits  *attempts
+	heard   reachLog // what `akkoord machine -check` announced (machinereach.go)
 
 	clientTTL, renewBefore time.Duration
 
 	mu     sync.Mutex
 	cert   *tls.Certificate
+	certIP string // the addresses cert names
 	conns  map[net.Conn]string
 	byID   map[string]map[net.Conn]bool
 	hubs   map[string]*vaultlink.Hub // objects lanes by machine id
@@ -87,7 +93,7 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 	if ttl > machine.MaxCodeTTL {
 		return "", "", 0, errors.New("a join code lasts at most 24 hours")
 	}
-	addrs := st.MachinesListen(ctx)
+	addrs := st.MachineCodeAddrs(ctx)
 	if len(addrs) == 0 {
 		return "", "", 0, errMachinesOff
 	}
@@ -104,6 +110,47 @@ func MachineCode(ctx context.Context, st *store.Store, a store.Actor, name strin
 		return "", "", 0, err
 	}
 	return j.String(), cleaned, expires, nil
+}
+
+// RepointCode is the AKP1 code for the addresses machines dial now (the
+// address for machines when one is set, else the listener's own): machines
+// enrolled with an earlier address take it after a restore onto another
+// host (`akkoord machine repoint`). It holds no secret.
+func RepointCode(ctx context.Context, st *store.Store) (string, error) {
+	addrs := st.MachineCodeAddrs(ctx)
+	if len(addrs) == 0 {
+		return "", errMachinesOff
+	}
+	ca, err := loadMachineCA(ctx, st)
+	if err != nil {
+		return "", err
+	}
+	r, err := machine.NewRepoint(addrs, machine.Fingerprint(ca.Cert))
+	if err != nil {
+		return "", err
+	}
+	return r.String(), nil
+}
+
+// repointView: after the listener moved, the machines still dialling the
+// old address and the code that brings them here (Beheer → Machines).
+func (s *server) repointView(ctx context.Context) map[string]any {
+	if s.machines == nil || len(s.machines.addrs) == 0 {
+		return nil
+	}
+	mv, ok, err := s.st.MachinesMoved(ctx)
+	if err != nil || !ok {
+		return nil
+	}
+	code, err := RepointCode(ctx, s.st)
+	if err != nil {
+		return nil
+	}
+	waiting := []map[string]any{}
+	for _, m := range mv.Waiting {
+		waiting = append(waiting, map[string]any{"id": m.ID, "name": m.Name, "seen": m.Seen})
+	}
+	return map[string]any{"code": code, "from": mv.From, "at": mv.At, "waiting": waiting}
 }
 
 var errMachinesOff = errors.New("the machine listener is off: set -machines-listen (AKKOORD_MACHINES_LISTEN) to a private address")
@@ -141,6 +188,7 @@ func (s *server) startMachines() {
 	if err := s.st.SetMachinesListen(ctx, l.addrs); err != nil {
 		slog.Error("machine listener: recording its addresses failed", "err", err)
 	}
+	l.loadAdvertise(ctx)
 	if len(lns) == 0 {
 		return
 	}
@@ -166,6 +214,7 @@ func (s *server) startMachines() {
 	cfg.ClientCAs.AddCert(ca.Cert)
 	mux := http.NewServeMux()
 	mux.HandleFunc(machine.PathEnroll, l.limits.limit(l.enroll))
+	mux.HandleFunc(machine.PathReach, l.limits.limit(l.reach))
 	mux.HandleFunc(machine.PathControl, l.authed(l.control))
 	mux.HandleFunc(machine.PathRenew, l.authed(l.renew))
 	mux.HandleFunc(machine.PathJobs, l.authed(l.jobs))
@@ -205,12 +254,14 @@ func (l *machineLink) listenerCert(*tls.ClientHelloInfo) (*tls.Certificate, erro
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.s.now()
-	if l.cert == nil || l.cert.Leaf.NotAfter.Sub(now) < 7*24*time.Hour {
-		c, err := l.ca.ListenerCert(l.addrs, now)
+	names := l.certAddrs()
+	key := fmt.Sprint(names)
+	if l.cert == nil || l.certIP != key || l.cert.Leaf.NotAfter.Sub(now) < 7*24*time.Hour {
+		c, err := l.ca.ListenerCert(names, now)
 		if err != nil {
 			return nil, err
 		}
-		l.cert = c
+		l.cert, l.certIP = c, key
 	}
 	return l.cert, nil
 }
@@ -395,7 +446,7 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
 	duties, vault, backups := l.s.controlDuties(m.ID)
-	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	writeJSON(w, http.StatusOK, machine.ControlReply{Folders: folders, ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second), Addrs: addrStrings(l.codeAddrs())})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {
@@ -461,8 +512,46 @@ func cleanOffers(o machine.Offers) []byte {
 	for _, c := range o.Processing.Checks[:min(len(o.Processing.Checks), 16)] {
 		out.Processing.Checks = append(out.Processing.Checks, machine.Check{Name: mclip(c.Name, 24), OK: c.OK, Reason: mclip(c.Reason, 24)})
 	}
+	out.Ready = cleanReady(o.Ready)
 	b, _ := json.Marshal(out)
 	return b
+}
+
+var (
+	readyNVIDIA = []string{"ok", "missing", "failed", "off"}
+	readyVideo  = []string{"", "sessions", "video", "memory", "unknown"}
+	readyParts  = []string{"", "video", "memory", "busy", "unknown"}
+	readyVer    = regexp.MustCompile(`^[0-9][0-9.]{0,23}$`)
+)
+
+// cleanReady keeps a GPU host's readiness to known words and bounded
+// numbers; anything else is dropped, not shown.
+func cleanReady(r *machine.Ready) *machine.Ready {
+	if r == nil || !slices.Contains(readyNVIDIA, r.NVIDIA) {
+		return nil
+	}
+	out := &machine.Ready{At: max(r.At, 0), NVIDIA: r.NVIDIA, NVENCLimit: min(max(r.NVENCLimit, 0), 64), GPUs: []machine.ReadyGPU{}}
+	if readyVer.MatchString(r.Driver) {
+		out.Driver = r.Driver
+	}
+	if readyVer.MatchString(r.CUDA) {
+		out.CUDA = r.CUDA
+	}
+	pct := func(n int) int { return min(max(n, 0), 100) }
+	for _, g := range r.GPUs[:min(len(r.GPUs), 32)] {
+		if g.Index < 0 || g.Index > 255 || !slices.Contains(readyVideo, g.Video) || !slices.Contains(readyParts, g.Parts) {
+			continue
+		}
+		out.GPUs = append(out.GPUs, machine.ReadyGPU{Index: g.Index, Name: mclip(g.Name, 64), Busy: pct(g.Busy), Encode: pct(g.Encode), Decode: pct(g.Decode),
+			Free: min(max(g.Free, 0), 1<<20), NVENCUsed: min(max(g.NVENCUsed, -1), 1<<16), Video: g.Video, Parts: g.Parts})
+	}
+	if p := r.Parts; p != nil {
+		out.Parts = &machine.ReadyParts{Script: p.Script, Python: p.Python, Models: []machine.ReadyModel{}}
+		for _, m := range p.Models[:min(len(p.Models), 8)] {
+			out.Parts.Models = append(out.Parts.Models, machine.ReadyModel{Name: mclip(m.Name, 64), OK: m.OK})
+		}
+	}
+	return out
 }
 
 // ---------- Beheer ----------
@@ -503,9 +592,7 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 	state := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
-		for _, a := range l.addrs {
-			listen = append(listen, a.String())
-		}
+		listen = l.listenView()
 		state = "on"
 		if l.err != "" && len(l.addrs) == 0 {
 			state = "failed"
@@ -534,8 +621,8 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 	}
 	// What this server can take: whether recordings may live on a machine.
 	storage := s.vault != nil && s.vault.storage != nil
-	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "machines": out, "storage": storage,
-		"catalogue": s.catalogueWhere(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(),
+		"machines": out, "storage": storage, "catalogue": s.catalogueWhere(r.Context())})
 }
 
 func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
@@ -562,8 +649,35 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 	default:
 		s.adminChanged()
-		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp})
+		// The default Docker bridge reaches a private IPv4 address only: a
+		// listener on loopback or IPv6 alone (a tailnet) needs the host's
+		// network in the docker run line (machinereach.go).
+		loopback, hostNet := true, true
+		for _, a := range s.machines.codeAddrs() {
+			loopback = loopback && a.Addr().IsLoopback()
+			hostNet = hostNet && (a.Addr().IsLoopback() || a.Addr().Is6())
+		}
+		img := machineInstall(version.Version)
+		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp,
+			"image": img.Image, "image_cuda": img.CUDA, "image_parts": img.Parts, "binary": img.Binary, "loopback": loopback, "host_network": hostNet, "check": codeCheck(code)})
 	}
+}
+
+// machineImage is where a machine of this release comes from, for the
+// docker run and download lines in Machine toevoegen (deploy/machine/README.md).
+// A release build names its own tag; any other build the newest release.
+const machineImage = "ghcr.io/stronk-dev/akkoord-machine"
+
+var releaseTag = regexp.MustCompile(`^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]{1,5})?$`)
+
+// Parts is the CUDA machine with the Partijen runtime (no models).
+type machineFrom struct{ Image, CUDA, Parts, Binary string }
+
+func machineInstall(v string) machineFrom {
+	if releaseTag.MatchString(v) {
+		return machineFrom{machineImage + ":" + v, machineImage + ":" + v + "-cuda", machineImage + ":" + v + "-parts", version.Source + "/releases/download/" + v + "/akkoord-linux-amd64"}
+	}
+	return machineFrom{machineImage + ":latest", machineImage + ":cuda", machineImage + ":parts", version.Source + "/releases/latest/download/akkoord-linux-amd64"}
 }
 
 func (s *server) adminRevokeMachine(w http.ResponseWriter, r *http.Request) {
