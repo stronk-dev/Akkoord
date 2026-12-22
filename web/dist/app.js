@@ -10662,7 +10662,7 @@ Repeteren
     <p class="small">${n("basis.intro")}</p>
     <div class="admsetup" data-basis>${dFe(t,!0)}</div>
     <h4 id="admExtH">${n("basis.extensions")}</h4>
-    <p class="small">${n("basis.extensionsIntro")} ${n("uiBeheer.perOnderdeelWatAanStaat")}</p>
+    <p class="small"><span>${n("basis.extensionsIntro")}</span> <span>${n("uiBeheer.perOnderdeelWatAanStaat")}</span></p>
     <div class="admsetup" data-extensions aria-labelledby="admExtH">${a.map(o=>dFe(o,!1)).join("")}</div>
     <p class="small" data-advanced-line>${n("basis.advanced")} <a href="${nFe}" target="_blank" rel="noopener noreferrer">${n("basis.advancedLink")}</a></p></details>`}async function _yt(){return new Promise(e=>{let t=new EventSource("/api/admin/basics/stream"),a=0,i=!1,r=o=>{i||(i=!0,clearTimeout(s),t.close(),e(o))},s=setTimeout(()=>r(!1),1e4);t.addEventListener("first",()=>{a=performance.now()}),t.addEventListener("second",()=>r(a>0&&performance.now()-a>=1e3)),t.onerror=()=>r(!1)})}async function Gyt(e){let t=await _yt(),a=(r,s)=>fetch("/api/admin/basics/check?"+r,{method:"POST",headers:{"X-Akkoord":"1","Content-Type":"application/octet-stream"},body:s}).catch(()=>null),i=await a("stream="+(t?1:0),new Uint8Array(e));return i?.ok?!0:!!(await a(`stream=${t?1:0}&status=${i?.status||0}`))?.ok}async function uFe(e,t,a,i,r=""){e.innerHTML=`${Pyt(t)}
     <p class="small" id="admSummary" role="status">${n("uiBeheer.serverControleren")}</p>
