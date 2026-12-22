@@ -19,7 +19,9 @@ async function click(selector, label = '') {
 async function at(path, selector) {
   const ok = await p.until(`return location.pathname.endsWith(${q(path)}) && document.querySelector(${q(selector)})?.offsetWidth>0`);
   const state = await p.ev('return location.pathname+location.search');
+  // On a miss, say what the pointer hit and how the address changed.
   check(ok, `${width}: ${path} renders ${selector}`, state);
+  if (!ok) for (const line of await p.ev('return (window.__trail||[]).slice(-30)').catch(() => [])) console.log('Error: trail ' + line);
   if (!ok) throw Error(`Expected ${path}, got ${state}`);
 }
 async function leave() {
@@ -33,6 +35,16 @@ async function open(name) {
   await sleep(220);
   await click('[role=menu] [role=menuitem]', {ik:'Mira',band:'Band',oefenen:'Oefenen'}[name]);
 }
+// A trail of pointer events and address changes, for the failure detail.
+await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const t=window.__trail=[],at=()=>Math.round(performance.now());
+  const d=e=>e instanceof Element?e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.dataset?.agseg?'[agseg='+e.dataset.agseg+']':'')+(e.isConnected?'':'(detached)'):String(e);
+  let down=null;
+  for(const k of ['mousedown','mouseup','click'])addEventListener(k,e=>{if(k==='mousedown')down=e.target;
+    t.push(at()+' '+k+' '+d(e.target)+(k==='click'&&e.defaultPrevented?' prevented':'')+(k==='mouseup'?' down:'+d(down)+(down===e.target?' same':' other'):''))},true);
+  new MutationObserver(ms=>{for(const m of ms){const r=[...m.removedNodes].filter(n=>n.nodeType===1).map(d);if(r.length)t.push(at()+' removed '+r.join(',')+' from '+d(m.target))}})
+    .observe(document,{childList:true,subtree:true});
+  for(const k of ['pushState','replaceState']){const f=history[k];history[k]=function(...a){t.push(at()+' '+k+' '+a[2]);return f.apply(this,a)}}
+  addEventListener('popstate',()=>t.push(at()+' popstate '+location.pathname));})()` });
 try {
   await p.join(invite, 'Mira');
   const account = await p.ev("return (await (await fetch('/api/me')).json()).account");
@@ -105,6 +117,35 @@ try {
     await at('/oefenen','#vPrac.active #prLijst');
     await click('#vPrac [data-tab=lijst]');
   }
+
+  // A tap that lands while the month is still loading. The planner draws its
+  // header with the tab strip at once and again when its answer arrives; a
+  // press on Geweest before that answer and the release after it must still
+  // open Geweest (under load this redraw split the tap and the tab was lost).
+  width = 390; await p.size(390, 844);
+  await p.go('/b/wolven/agenda');
+  await at('/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
+  // The gate holds every month answer in this document and in a new one,
+  // whether the tab switches in place or loads the planner page.
+  const gate = `const send=window.fetch;let open;const gate=new Promise(r=>open=r);window.__open=open;window.__held=0;
+    window.fetch=async(input,init)=>{const u=String(input?.url||input);if(/planner[?]from=/.test(u)&&!/upcoming=/.test(u)){window.__held++;await gate}return send(input,init)}`;
+  const { identifier } = await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(sessionStorage.getItem('akHold')){${gate}}` });
+  await p.ev(`sessionStorage.setItem('akHold','1');${gate}`);
+  await click('#vAgenda [data-agseg=maand]');
+  const tab = await p.until(`const el=document.querySelector('#vPlan.active #plHead [data-agseg=geweest]');
+    if(!el?.offsetWidth||!window.__held)return;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  check(!!tab, '390: the month tab strip shows while the planner answer is held', await p.ev(`return location.pathname+' held '+window.__held+' strip '+!!document.querySelector('#plHead [data-agseg=geweest]')`));
+  await p.ev("sessionStorage.removeItem('akHold')");
+  await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  if (!tab) throw Error('The month strip did not show while its answer was held');
+  await p.ev("document.querySelector('#plHead .plnav').dataset.before='1';document.querySelector('#plHead nav.agseg').__kept=1");
+  await p.send('Input.dispatchMouseEvent', { type:'mousePressed', ...tab, button:'left', clickCount:1 });
+  await p.ev('window.__open()');
+  check(await p.until("return !document.querySelector('#plHead .plnav[data-before]')"), '390: the planner redrew its header after the answer');
+  check(await p.ev("return document.querySelector('#plHead nav.agseg')?.__kept===1"), '390: the tab strip stayed the same element through the redraw');
+  await p.send('Input.dispatchMouseEvent', { type:'mouseReleased', ...tab, button:'left', clickCount:1 });
+  await at('/agenda/geweest','#vAgenda.active #gw');
+  width = 1440; await p.size(1440, 900);
 
   // A new document must retain the choice. A direct link still opens what
   // it names, and a second workspace starts with its own defaults.

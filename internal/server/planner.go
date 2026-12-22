@@ -130,6 +130,8 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 		Weekly bool                     `json:"weekly"`
 		Batch  []store.AvailabilityBase `json:"batch"`
 		Undo   string                   `json:"undo"`
+		// For: another member of the band this answer is for (E12, via {naam}).
+		For int64 `json:"for"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -137,6 +139,10 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 	ans := ""
 	if req.Answer != nil {
 		ans = *req.Answer
+	}
+	if req.For != 0 && req.For != member(r).ID {
+		s.putAvailabilityFor(w, r, req.For, req.Day, req.Part, ans, req.Weekly || req.Batch != nil || req.Undo != "")
+		return
 	}
 	if req.Batch != nil || req.Undo != "" {
 		if req.Weekly || req.Day != "" || req.Part != "" {
@@ -162,6 +168,41 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// putAvailabilityFor: a lid records the answer a bandmate gave elsewhere
+// (store.SetAvailabilityFor). One day part at a time, from yesterday on (a
+// date in another time zone), never a weekly answer or a range.
+func (s *server) putAvailabilityFor(w http.ResponseWriter, r *http.Request, target int64, day, part, ans string, mixed bool) {
+	m := member(r)
+	if mixed {
+		writeErr(w, 400, "mixed availability request")
+		return
+	}
+	if m.Tier != store.TierLid {
+		writeErr(w, 403, "forbidden")
+		return
+	}
+	if !validDay(day) || !validPart(part) || (ans != "" && ans != "kan" && ans != "misschien" && ans != "niet") {
+		writeErr(w, http.StatusBadRequest, "bad day, part or answer")
+		return
+	}
+	if day < time.Now().AddDate(0, 0, -1).Format(time.DateOnly) {
+		writeErr(w, http.StatusBadRequest, "day has passed")
+		return
+	}
+	switch err := s.st.SetAvailabilityFor(r.Context(), m, target, day, part, ans); {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, 404, "not a member of this band")
+	case errors.Is(err, store.ErrNoAppointment):
+		writeErr(w, 400, "no appointment on that day part")
+	case errors.Is(err, store.ErrOwnAnswer):
+		writeErr(w, 409, "own answer")
+	case err != nil:
+		serverErr(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 type rangeUndo struct {
@@ -491,6 +532,7 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.pingLinkedBands(r)
+		s.askDate(r, first) // a weekly series asks for its first date
 		writeJSON(w, http.StatusCreated, struct {
 			store.Event
 			Count int `json:"count"`
@@ -509,6 +551,7 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pingLinkedBands(r)
+	s.askDate(r, e)
 	if e.Kind == "optreden" && e.State == "bevestigd" {
 		s.pingCrewDates(r)
 	}

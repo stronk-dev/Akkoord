@@ -45,6 +45,7 @@ func (s *server) mailRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("POST /m/u/{token}", s.mailUnsub)
 	mux.HandleFunc("GET /m/h/{token}", s.mailRecoverPage)
 	mux.HandleFunc("POST /m/h/{token}", limits.limit(s.mailRecoverSignIn))
+	s.askRoutes(mux, limits)
 }
 
 // ---------- Beheer ----------

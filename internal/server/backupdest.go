@@ -396,6 +396,10 @@ func (s *server) destClaimed(ctx context.Context, kind string) (string, error) {
 }
 
 func (s *server) destOnceKind(ctx context.Context, kind string) (string, error) {
+	// Paused after a restore into place until an admin confirms.
+	if s.st.RestoredPaused(ctx) != nil {
+		return "", errBackupRestored
+	}
 	t, err := s.backupTargetFor(ctx, kind)
 	if err != nil {
 		return "", err

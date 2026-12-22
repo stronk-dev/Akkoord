@@ -16,6 +16,8 @@ import (
 	"github.com/stronk-dev/akkoord/web"
 )
 
+var appCardTags = regexp.MustCompile(`<meta (property="og:[a-z:_]+"|name="twitter:card"|name="description") content="[^"]*">`)
+
 func TestServesApp(t *testing.T) {
 	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
@@ -35,6 +37,9 @@ func TestServesApp(t *testing.T) {
 		}
 		got, _ := io.ReadAll(res.Body)
 		res.Body.Close()
+		// The link preview card names the kind of page (a date, a set, a take),
+		// so only the shell outside those tags must be the same everywhere.
+		got = appCardTags.ReplaceAll(got, nil)
 		if res.StatusCode != 200 || !bytes.Contains(got, []byte("<title>Akkoord</title>")) {
 			t.Fatalf("GET %s = %d", p, res.StatusCode)
 		}

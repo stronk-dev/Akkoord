@@ -55,6 +55,10 @@ var (
 	errBackupOffline   = errors.New("offline")
 	errBackupBusy      = errors.New("busy")
 	errBackupNoFile    = errors.New("no_file")
+	// errBackupRestored: after a restore into place, nothing is written
+	// until an admin confirms this is now the server (the old host may
+	// still be running against the same folder or machine).
+	errBackupRestored = errors.New("restored")
 )
 
 // backupTick: how often the loop looks whether a backup is due.
@@ -202,7 +206,12 @@ func (s *server) backupPass(ctx context.Context) {
 		}
 		s.st.FinishBackupRequest(ctx, req.ID, err == nil, detail)
 	}
-	if ctx.Err() == nil && s.st.BackupFolder(ctx).Path != "" {
+	// Paused after a restore into place: nothing is due until an admin
+	// confirms (the Back-up card says so).
+	if ctx.Err() != nil || s.st.RestoredPaused(ctx) != nil {
+		return
+	}
+	if s.st.BackupFolder(ctx).Path != "" {
 		s.destPass(ctx, kindFolder, folderDest)
 	}
 	id := s.classHolder("backups")
@@ -230,7 +239,7 @@ func (s *server) backupPass(ctx context.Context) {
 }
 
 func backupCode(err error) string {
-	for _, e := range []error{errBackupNoMachine, errBackupOffline, errBackupBusy, errBackupNoFile, errFolderFull, errFolderFiles, errRecordingsBad, errWorkFull, errOriginalsAway} {
+	for _, e := range []error{errBackupNoMachine, errBackupOffline, errBackupBusy, errBackupNoFile, errFolderFull, errFolderFiles, errRecordingsBad, errWorkFull, errOriginalsAway, errBackupRestored} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}
@@ -336,29 +345,31 @@ func restoreFile(ctx context.Context, path string, k dbbackup.Key, dir string) (
 // ---------- Beheer ----------
 
 type backupStatus struct {
-	Configured bool             `json:"configured"`
-	Machine    string           `json:"machine,omitempty"`
-	Name       string           `json:"name,omitempty"`
-	Connected  bool             `json:"connected"`
-	Running    bool             `json:"running"`
-	Checking   bool             `json:"checking"`
-	Progress   *folderProgress  `json:"progress,omitempty"`
-	Policy     dbbackup.Policy  `json:"policy"`
-	StaleAfter int64            `json:"stale_after"`
-	Last       *store.DBBackup  `json:"last"`
-	Good       int64            `json:"good"`
-	Stale      bool             `json:"stale"`
-	Count      int              `json:"count"`
-	Bytes      int64            `json:"bytes"`
-	Files      int              `json:"files"`
-	FileBytes  int64            `json:"file_bytes"`
-	Free       int64            `json:"free"`
-	Attempt    int64            `json:"attempt"`
-	Error      string           `json:"error,omitempty"`
-	KeyID      string           `json:"key_id,omitempty"`
-	Check      *restoreCheck    `json:"check,omitempty"`
-	Classes    []string         `json:"classes"`
-	Snapshots  []store.DBBackup `json:"snapshots"`
+	// Restored: backups wait for an admin after a restore into place.
+	Restored   *store.RestoredPause `json:"restored,omitempty"`
+	Configured bool                 `json:"configured"`
+	Machine    string               `json:"machine,omitempty"`
+	Name       string               `json:"name,omitempty"`
+	Connected  bool                 `json:"connected"`
+	Running    bool                 `json:"running"`
+	Checking   bool                 `json:"checking"`
+	Progress   *folderProgress      `json:"progress,omitempty"`
+	Policy     dbbackup.Policy      `json:"policy"`
+	StaleAfter int64                `json:"stale_after"`
+	Last       *store.DBBackup      `json:"last"`
+	Good       int64                `json:"good"`
+	Stale      bool                 `json:"stale"`
+	Count      int                  `json:"count"`
+	Bytes      int64                `json:"bytes"`
+	Files      int                  `json:"files"`
+	FileBytes  int64                `json:"file_bytes"`
+	Free       int64                `json:"free"`
+	Attempt    int64                `json:"attempt"`
+	Error      string               `json:"error,omitempty"`
+	KeyID      string               `json:"key_id,omitempty"`
+	Check      *restoreCheck        `json:"check,omitempty"`
+	Classes    []string             `json:"classes"`
+	Snapshots  []store.DBBackup     `json:"snapshots"`
 	// Folder: the backup to a folder on this server, when one is set.
 	Folder *folderStatus `json:"folder,omitempty"`
 	// MachinesOn: this server links machines, so one could hold backups.
@@ -384,6 +395,7 @@ func (s *server) backupState(ctx context.Context) backupStatus {
 	p := s.backupPolicy(ctx)
 	out := backupStatus{Policy: p, StaleAfter: int64(backupStaleAfter(p).Seconds()), Snapshots: []store.DBBackup{}, Classes: s.backupClasses()}
 	out.Folder = s.folderState(ctx)
+	out.Restored = s.st.RestoredPaused(ctx)
 	out.MachinesOn = len(s.machineAddrs) > 0
 	out.Recovery, out.Own = s.recoveryState(ctx), s.backupStamp != ""
 	if k, err := s.backupKey(false); err == nil {
@@ -438,6 +450,23 @@ func (s *server) adminBackups(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.backupState(ctx))
 }
 
+// adminBackupRestored: "Dit is nu de server". The old host is off, so this
+// server's backups to the folder and the machine resume.
+func (s *server) adminBackupRestored(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.ConfirmRestored(r.Context(), s.actor(r)); err != nil {
+		serverErr(w, err)
+		return
+	}
+	if s.backups != nil {
+		select {
+		case s.backups.kick <- struct{}{}:
+		default:
+		}
+	}
+	s.adminChanged()
+	writeJSON(w, http.StatusOK, s.backupState(r.Context()))
+}
+
 // machineReady answers 409 when no machine can take a backup now.
 func (s *server) machineReady(w http.ResponseWriter, r *http.Request) bool {
 	if s.backups == nil {
@@ -453,6 +482,10 @@ func (s *server) machineReady(w http.ResponseWriter, r *http.Request) bool {
 
 func (s *server) adminBackupRun(w http.ResponseWriter, r *http.Request) {
 	if !s.machineReady(w, r) {
+		return
+	}
+	if s.st.RestoredPaused(r.Context()) != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "paused after a restore", "reason": errBackupRestored.Error(), "status": s.backupState(r.Context())})
 		return
 	}
 	if !s.destKick(kindMachine) {

@@ -8,7 +8,7 @@ export function periodFor(day: string, today: string) {
   return index < 7 ? 'this' : index < 14 ? 'next' : day.slice(0, 7);
 }
 
-interface Availability { member: number; day: string; part: string; answer: Answer; confirmed_at: number; auto?: boolean; override?: boolean; exception?: boolean }
+interface Availability { member: number; day: string; part: string; answer: Answer; confirmed_at: number; auto?: boolean; override?: boolean; exception?: boolean; by?: number; by_name?: string }
 export interface UpcomingPlan {
   members: LMember[];
   availability: Availability[];

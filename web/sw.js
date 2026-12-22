@@ -16,7 +16,8 @@
 // - Browser notifications (opt-in per device, notify.ts and server/push.go):
 //   a Web Push message (decrypted by the browser) becomes a notification;
 //   tapping one focuses an open Akkoord page and hands it the path, or opens
-//   one. Nothing about it is cached.
+//   one. A date ask's Kan and Kan niet answer from the notification with this
+//   device's session (server/askanswer.go). Nothing about it is cached.
 // The server fills in VERSION and ASSETS when serving this file.
 
 const VERSION = '__VERSION__';
@@ -233,29 +234,63 @@ self.addEventListener('fetch', e => {
 });
 
 // ---------- browser notifications ----------
+// A date ask (an availability reminder) carries its own answers, Kan and
+// Kan niet, as notification actions (E13). The button answers with this
+// device's own session, the same request as Kom je? in the day sheet, and
+// the notification then says what it noted, with Toch anders to open the
+// day. Misschien and the rest stay in the day sheet. Browsers without
+// actions (Safari) show the notification without buttons: a tap opens the day.
+function noticeOptions(a) {
+  const path = typeof a.path === 'string' && a.path.startsWith('/') ? a.path : '/';
+  const o = { body: String(a.body || ''), tag: String(a.tag || ''), icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: a.lang || 'nl', data: { path } };
+  const ans = a.answer;
+  if (ans && typeof ans.api === 'string' && /^\/api\/b\/[a-z0-9-]{1,64}\/planner\/availability$/.test(ans.api) && Array.isArray(ans.actions)) {
+    o.data.answer = { api: ans.api, day: String(ans.day), part: String(ans.part), done: ans.done || {}, other: String(ans.other || '') };
+    o.actions = ans.actions.filter(x => x && (x.action === 'kan' || x.action === 'niet')).map(x => ({ action: x.action, title: String(x.title) }));
+  }
+  return o;
+}
+
 self.addEventListener('push', e => {
   let a = null;
   try { a = e.data && e.data.json() } catch { a = null }
   if (!a || typeof a.title !== 'string') return;
-  const path = typeof a.path === 'string' && a.path.startsWith('/') ? a.path : '/';
-  e.waitUntil(self.registration.showNotification(a.title, {
-    body: String(a.body || ''), tag: String(a.tag || ''), icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: a.lang || 'nl', data: { path },
-  }));
+  e.waitUntil(self.registration.showNotification(a.title, noticeOptions(a)));
 });
 
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  const path = (e.notification.data && e.notification.data.path) || '/';
-  e.waitUntil((async () => {
-    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const same = all.find(c => new URL(c.url).origin === self.location.origin);
-    if (same) {
-      await same.focus();
-      same.postMessage({ open: path }); // notify.ts openPath: within the app, or to the right band
-      return;
+async function openNoticePath(path) {
+  const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const same = all.find(c => new URL(c.url).origin === self.location.origin);
+  if (same) {
+    await same.focus().catch(() => {}); // only allowed from a tap
+    same.postMessage({ open: path }); // notify.ts openPath: within the app, or to the right band
+    return;
+  }
+  await self.clients.openWindow(path).catch(() => {});
+}
+
+/** Answer a date ask from its notification: 'answered', or 'opened' when the
+ *  answer could not be given here and the day opened instead. */
+async function answerFromNotice(n, which) {
+  const d = n.data || {}, ans = d.answer, path = d.path || '/';
+  if (!ans || (which !== 'kan' && which !== 'niet')) { await openNoticePath(path); return 'opened' }
+  try {
+    const r = await fetch(ans.api, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1' }, body: JSON.stringify({ day: ans.day, part: ans.part, answer: which }) });
+    if (r.ok) {
+      await self.registration.showNotification(n.title, { body: String(ans.done[which] || ''), tag: n.tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: n.lang || 'nl',
+        data: { path, answered: which }, actions: ans.other ? [{ action: 'open', title: ans.other }] : [] });
+      return 'answered';
     }
-    await self.clients.openWindow(path);
-  })());
+  } catch { /* offline: the day opens below */ }
+  await openNoticePath(path);
+  return 'opened';
+}
+
+self.addEventListener('notificationclick', e => {
+  const n = e.notification;
+  n.close();
+  if (e.action === 'kan' || e.action === 'niet') { e.waitUntil(answerFromNotice(n, e.action)); return }
+  e.waitUntil(openNoticePath((n.data && n.data.path) || '/')); // a tap, or Toch anders
 });
 
 // The browser renewed the subscription: tell the server (same session cookie).

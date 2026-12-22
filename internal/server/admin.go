@@ -148,6 +148,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun
 	h["POST /api/admin/backups/drill"], h["PUT /api/admin/backups/policy"] = s.adminBackupDrill, s.adminBackupPolicy
+	h["POST /api/admin/backups/restored"] = s.adminBackupRestored // resume after a restore into place (E21)
 	h["PUT /api/admin/backups/folder"], h["DELETE /api/admin/backups/folder"] = s.adminBackupFolder, s.adminBackupFolderOff
 	h["POST /api/admin/backups/folder/run"], h["POST /api/admin/backups/folder/check"] = s.adminBackupFolderRun, s.adminBackupFolderCheck
 	s.recoveryRoutes(h) // the recovery sheet (recovery.go)
