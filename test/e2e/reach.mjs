@@ -964,9 +964,10 @@ async function fixture() {
     }
     await p.ev(`localStorage.setItem('akkoord.reclaim',${JSON.stringify(JSON.stringify(wait))})`);
   };
-  // The machine link test exercises actual registration and permissions.
+  // The machine link test exercises actual registration and permissions. The offer is
+  // shaped as a real host reports it: Beheer → Machines lists it while the listener is on.
   const ownerStatus = () => sql(`INSERT OR IGNORE INTO machines(id,name,created_at,offers_json)
-    VALUES('owner-test','Kelder',unixepoch(),'{"pools":[{"ok":true,"free":5000000,"total":9000000}]}');
+    VALUES('owner-test','Kelder',unixepoch(),'{"pools":[{"id":"store","classes":["class:recordings"],"ok":true,"free":5000000,"total":9000000}]}');
     INSERT OR REPLACE INTO server_settings(key,value) VALUES('machine_status:owner-test','${jules}')`);
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
