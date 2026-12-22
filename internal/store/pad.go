@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The kladblok of an evening (migration 0201, docs/DESIGN.md §10.17): loose
+// The kladblok of an evening (migration 0215, docs/DESIGN.md §10.17): loose
 // typed lines per night. A line is the author's alone (scope "me") or the
 // band's (scope "band": lid and invaller). Visibility is decided here, in
 // padVisible, for every read and write; nothing else reads pad_lines except

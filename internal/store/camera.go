@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Camera links (migration 0203, DESIGN §13 Camera link): one night's camera
+// Camera links (migration 0221, DESIGN §13 Camera link): one night's camera
 // handed to a named helper without an account. The server checks every
 // use against the maker's own right to go live (server/camera.go); this
 // file only keeps the link, its one device and its end.

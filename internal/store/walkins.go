@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Walk-ins on a jam's night list (DESIGN §7.0.3, migration 0203): someone
+// Walk-ins on a jam's night list (DESIGN §7.0.3, migration 0224): someone
 // who walked in without signing up. The host puts them on the list with a
 // name and an instrument, the rotation counts them like a confirmed player,
 // and from the list the host may invite them for the next time: a musician
