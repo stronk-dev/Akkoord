@@ -62,10 +62,6 @@ type Alert struct {
 	Lang  string `json:"lang"` // language of the alert for screen readers
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
 	Tag   string `json:"tag"`  // one notification per notice (a tab and a push replace each other)
-	// Answer: a date ask carries Kan and Kan niet (askanswer.go); the
-	// service worker answers with this device's own session.
-	Answer *AlertAnswer `json:"answer,omitempty"`
-	notice int64        // the band notice, for the mail's answer links
 }
 
 type alertNotice struct {
@@ -128,8 +124,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line("vote")
 			a.Path = "/overleg/onderwerpen?onderwerp=" + strconv.FormatInt(n.Conv, 10)
 		} else {
-			// A date ask (Kun je?, E13): its own kind, on by default.
-			a.Kind = "datum"
 			a.Body = l.line("available", l.day(n.Day), l.part(n.What))
 			a.Path = "/planner/" + n.Day[:min(7, len(n.Day))] + "?event=" + strconv.FormatInt(n.Event, 10) + "&antwoord=" + n.What
 		}
@@ -189,21 +183,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
 	case "aanvraag":
-		if n.What == "geweigerd" {
-			return nil // refused already: the notice list says by whom
-		}
-		if n.What == "binnen" { // a personal invite let someone in (store/personal.go)
-			tier := l.line("member")
-			switch n.Tier {
-			case store.TierInvaller:
-				tier = l.line("sub")
-			case store.TierAanhang:
-				tier = l.line("entourage")
-			}
-			a.Body = l.line("personal", n.Subject, tier, n.For)
-			a.Kind, a.Path = "requests", "/band/leden#wacht"
-			break
-		}
 		// A join request that waited a day (store/invites.go): who, since when.
 		a.Body = l.line("waits", n.Subject)
 		if n.Day != "" {
@@ -242,8 +221,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line(n.What, a.Body)
 		case "changed":
 			a.Body = l.line("change", a.Body)
-		case "playing", "notplaying": // a personal brief's answer (E14)
-			a.Body = l.line(n.What, n.Subject, a.Body)
 		}
 		if n.By != "" {
 			a.Body += l.line("who", n.By)
@@ -429,9 +406,6 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		a.Tag = "akkoord-n" + strconv.FormatInt(n.ID, 10)
 	}
 	a.Body = clip(a.Body, 180)
-	if n.Kind == "reminder" && n.Conv == 0 && n.Event > 0 && n.HomeSlug != "" && n.ID > 0 {
-		a.Answer, a.notice = l.askAnswer(n), n.ID
-	}
 	return a
 }
 
@@ -740,7 +714,7 @@ func (p *pusher) reminderCurrent(sub store.PushSub, a *Alert) bool {
 		}
 		l := p.s.noticeLanguage(ctx, sub.Account)
 		for _, n := range ns {
-			if b := l.alertOf(n); n.Kind == "reminder" && !n.Read && b.Tag == a.Tag && b.Body == a.Body && b.Path == a.Path && b.Title == a.Title {
+			if n.Kind == "reminder" && !n.Read && *l.alertOf(n) == *a {
 				return true
 			}
 		}
@@ -756,7 +730,7 @@ func (p *pusher) send(sub store.PushSub, a *Alert) {
 	defer func() { <-p.sem }()
 	body, _ := json.Marshal(a)
 	for try := 0; ; try++ {
-		if (a.Kind == "reminders" || a.Kind == "datum") && !p.reminderCurrent(sub, a) {
+		if a.Kind == "reminders" && !p.reminderCurrent(sub, a) {
 			return
 		}
 		err := p.post(sub, body)
