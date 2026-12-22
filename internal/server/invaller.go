@@ -43,7 +43,6 @@ func (s *server) invallerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/invaller/verzoeken/{id}/prikbord", s.auth(s.invalPost))
 	mux.Handle("POST /api/invaller/verzoeken/{id}/close", s.auth(s.invalClose))
 	mux.Handle("POST /api/scene/events/{id}/oproep", s.auth(s.jamCall))
-	s.invalFreeRoutes(mux) // Vrij voor invalwerk (invallerfree.go)
 }
 
 // invalMay: may m ask (what "ask"), pick who said Kan (what "pick", both
@@ -107,8 +106,7 @@ func (s *server) getInvalOptIn(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"optin": o, "instruments": store.PrikInstruments, "regions": regionList(), "hats": hats,
-		"can": s.invalMay(ctx, m, "list"), "ask_max": store.InvalAskMax,
-		"free": s.st.FreeRanges(ctx, m.Account), "free_max": store.FreeRowsMax, "free_days": store.FreeRangeMaxDays})
+		"can": s.invalMay(ctx, m, "list"), "ask_max": store.InvalAskMax})
 }
 
 func (s *server) putInvalOptIn(w http.ResponseWriter, r *http.Request) {

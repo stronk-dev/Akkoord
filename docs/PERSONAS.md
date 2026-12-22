@@ -223,9 +223,7 @@ outside services, and outside contributors.
    - **With an account:** a personal invite admits her at once (DESIGN §6.1); the invaller tier gives songs with lyrics, setlists, the planner, practice, recordings and the band chat except *Alleen leden* (DESIGN §10.2, `tierrules.go`).
    - The leerlijst with her predecessor's part (DESIGN §10.2b), the invaller's gig sheet, the Vandaag tile *Leren voor {gig}*.
    - *Invaller zoeken*, the invallerlijst opt-in and the jam call (DESIGN §10.11, `invaller.go`); a trial invite from a match (`web/src/app/trialinvite.ts`).
-   - Vrij voor invalwerk: days she marks free for dep work show on her Muzikantkaart for lids of other bands, drop off by themselves when one of her bands claims the day, and make her the first asked for such a day (DESIGN §10.11, E94, `invallerfree.go`).
    - Her own pot line only (DESIGN §10.6).
-   - Ik → Invalwerk: her own jobs across bands with the band's fee, her own amount and *Betaald*, and jobs of bands off Akkoord typed by hand; private to her and kept after the membership ends (UX §4ad, E92).
    - An end date on the invite or on her row: the day after, she is aanhang or oud-lid as the lid chose, with a notice three days before (DESIGN §10.2c, `invallerend.go`). A one-gig invite ends the day after the gig.
    - Across bands: one account and one agenda (BANDS §16, §17).
 6. **Gaps.** None open for the one-gig case.
@@ -255,7 +253,6 @@ outside services, and outside contributors.
    - Another band sees only *bezet*; per band she may let it see the name (Ik → Instellingen → Privacy → *Bezet bij je andere bands*, off by default).
    - One bell for all bands, muting per band and channel (BANDS §5.1, DESIGN §10).
    - Person blocks and Gesprekken across bands (DESIGN §10.5, §10.10); copying a song between bands where she is full (BANDS §14); the Muzikantkaart shows only the bands she ticks (BANDS §20).
-   - The dep who plays for many: Ik → Invalwerk lists every job across bands, fee and paid, private to her (UX §4ad, E92).
 6. **Gaps.** None open.
 7. **Entry points.** Each band invites her separately. Signing in once opens every band (BANDS §15, §18).
 8. **Rights and limits.** Per band, never mixed. Band reclaim moves one membership, never the account (BANDS §18).
@@ -404,7 +401,6 @@ outside services, and outside contributors.
    - Day-one rights during probation: *Beschikbaar*, replying to a *Gezocht*, the invallerlijst and saved searches; contact requests and invites after probation (DESIGN §10.5).
    - `/muzikant/{slug}` with releases and posts when she switches it on; *Iets uitbrengen* without a band; home streams (DESIGN §7.0.5, docs/LIVE.md).
    - Open jams and *Nog eens samen spelen?* (DESIGN §7.0.2, `samen.go`).
-   - A band of one or two: *Band aanvragen* → *Solo of duo*, with rules and words that read right for one person and hired players as invallers (band leader's decision, 22 Dec 2026; E95). Still no open sign-up.
 6. **Gaps.**
    1. The Muzikantkaart asks her instrument once and splits its jobs by moment. Missing.
    2. Public home streams on her musician page. Designed.
@@ -702,28 +698,6 @@ outside services, and outside contributors.
 - **The operator with several machines.** App host, storage machine, GPU host, a Frameworks tenant, a management host. That is R20's and R22's journey taken far; those journeys are core and keep growing. One rule stays: R19's first day is not counted as unfinished because an extension R19 has not chosen is missing.
 - **Outside services** (was 2.22): YouTube and Spotify players, LRCLIB, MusicBrainz, Cover Art Archive, Deezer, iTunes Search, push services, an optional SMTP relay, the catalogue dataset hosts. Stakeholders under AGENTS rule 5: they receive only what it allows, through a fixed host list, only artist, title or id, players only signed in and on play, push payloads encrypted, licences on `/licenties`.
 - **Outside contributors** (was 2.21): developers, translators and testers work in the repository (CONTRIBUTING.md, AGENTS.md, the Unlicense), not in the app. Contributors are listed in Over Akkoord (`web/contributors.txt`).
-
-### 2.26 Band coach (adults)
-
-1. **Who.** Dirk, 41, guitarist, coaches eight adult bands of a popschool on two evenings a week.
-2. **Goals.** Before each slot know what the band works on and hear what it recorded; leave remarks the band can find again; stay out of the band's decisions and money.
-3. **Pain points.**
-   - Eight chat groups; recordings arrive as voice notes.
-   - He forgets which band played what last week.
-   - As an invaller he got the band's vote prompts, the pot and a player's practice nudges.
-4. **Current solutions outside Akkoord.** A chat group per band, a notebook, the school's timetable.
-5. **What Akkoord offers today.** Built (E97, band leader's decision C25, 22 Dec 2026).
-   - The *Coach* label on the invaller tier (DESIGN §10.2 *Coach*): songs with lyrics, setlists, the planner and the recordings shared with the band; comments in Overleg on songs, takes and sets. Server: `coachGate` (`internal/server/tierrules.go`).
-   - Vandaag → *Coaching*: every coached band in one tile, with what is new and its next date (UX §4af).
-   - An optional last day, as for an invaller: the end of a term.
-6. **How we can improve.** A note per band only for himself (E93's own notes) when that lands.
-7. **Entry points.** A lid's invite *als coach* in Band → Leden, personal or not, or a lid changes an invaller to *Coach*. Needs an account (16+); pupils under 16 get a *Lesbrief* (2.9).
-8. **Rights and limits.**
-   - Never votes, sees no money (the pot, gages; never a candidate in the band's costs) and changes no roles or line-up, his own included; no room booking.
-   - Otherwise an invaller: no band management.
-9. **Interactions.** Lids (invite, the end of a term), members (Overleg, take comments), pupils only through a lesbrief.
-10. **Exit.** As an invaller: the last day, a lid lowers or removes him, or the Vertrek. Account deletion ends all at once.
-11. **Open questions.** Whether a coach should only read songs and setlists rather than edit them (asked the band leader, E97).
 
 ---
 

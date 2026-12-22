@@ -29,7 +29,6 @@ const existing = {
   playerfull: 1, // expanded dock, keeps playing across collapse and navigation
   playstate: 1, // live pitch adjustment has a distinct cancel and restore path
   recchanges: 1, // recording comparison repaints the waveform and title per change
-  tour: 1, // anchored walkthrough with per-step focus and history
   uitlijnen: 1, // two synchronized tracks and a draggable time ruler
 };
 

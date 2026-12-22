@@ -100,7 +100,9 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
   const used = new Set<string>();
   const ns = [...new Set(Object.keys(nl).map(k => k.split('.')[0]))].join('|');
   const literal = new RegExp(`'((?:${ns})\\.\\w+)'`, 'g');
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+  // The tour's chapters (tour/*.ts) carry their own keys.
+  const files = [...readdirSync(dir), ...readdirSync(new URL('tour/', dir)).map(f => 'tour/' + f)];
+  for (const f of files.filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
     for (const m of src.matchAll(literal)) used.add(m[1]);
@@ -186,8 +188,7 @@ test('product names follow the glossary of each language; Akkoord and chord name
 
 test('the personal tabs, account settings and Spotify request use their glossary names', () => {
   const keys: Record<string, string[]> = {
-    // One home for money (I09): Band → Geld and Ik → Geld, and Vandaag's line.
-    Geld: ['ik.tabWbw', 'bandtab.pot', 'onehome.money'],
+    'Wie betaalde wat': ['ik.tabWbw'],
     Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
     'Mijn opnames': ['ov.own'],
     'Grepen en akkoorden': ['set.gMuziek'],
@@ -252,7 +253,7 @@ test('a practice list, setlist, key, gig and recording keep their musical meanin
 
 test('band navigation and conversation links use their glossary names in context', () => {
   const names: Record<string, string[]> = {
-    'Pot': ['landing.bs6H', 'landing.gCap'],
+    'Pot': ['bandtab.pot', 'landing.bs6H', 'landing.gCap'],
     'Gids': ['firstguide.browse'],
     'Inbox': ['talk.inbox', 'firstday.talk'],
     'Contactverzoeken': ['talk.contactRequests'],
@@ -286,7 +287,7 @@ test('band navigation and conversation links use their glossary names in context
       assert.ok(c[key].includes(c['rail.overleg'] + ' → ' + c['talk.directs']), l + ' ' + key);
     }
   }
-  assert.equal(cat('en')['bandtab.pot'], 'Money');
+  assert.equal(cat('en')['bandtab.pot'], 'Band fund');
 });
 
 test('calendar links use the same name as the rail and keep the original route', () => {

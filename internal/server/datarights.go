@@ -107,11 +107,11 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("muzikantkaart.json", x.Docs["musician_card"])
 	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "geluisterd": x.Docs["release_listened"], "vermeldingen": x.Docs["release_credits"]})
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
-	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "vrij": x.Docs["invaller_free"], "antwoorden": x.Docs["invaller_answers"]})
-	o.json("invalwerk.json", x.Docs["invalwerk"])
+	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
 	o.json("jamvergelijkingen.json", x.Docs["jam_comparisons"])
 	o.json("tips.json", map[string]any{"schakelaar": first(x.Docs["moment_switch"]), "getoond": x.Docs["moment_cards"], "niet_nu": x.Docs["moment_mutes"]})
+	o.json("rondleiding.json", map[string]any{"hoofdstukken": x.Docs["tour_progress"], "uitleg_gezien": x.Docs["help_seen"]})
 	if err := o.close(); err != nil {
 		slog.Error("my export", "account", m.Account, "err", err)
 	}
@@ -168,14 +168,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        aanvinkte, en met wie het van beide kanten kwam.
                        Nooit wie jou aanvinkte als jij dat niet deed.
   invallen.json        de invallerlijst: voor welke instrumenten je aanstaat
-                       (en last-minute), de dagen die je zelf vrij gaf voor
-                       invalwerk, en je antwoorden op invalvragen en
+                       (en last-minute), en je antwoorden op invalvragen en
                        jam-oproepen zolang die vraag loopt. Of je vrij was
-                       wordt verder nergens bewaard.
-  invalwerk.json       je klussen als invaller (Ik → Invalwerk): datum,
-                       band, partij, plek, de gage van de band en je eigen
-                       bedrag, of je ze op Betaald zette en je notitie.
-                       Alleen van jou: geen band of beheerder ziet dit.
+                       wordt nergens bewaard.
   nummers-die-ik-ken.json
                        je eigen lijst op de Muzikantkaart (titel en
                        artiest). Uitkomsten van vergelijkingen worden
@@ -186,6 +181,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   tips.json            "Tips op het juiste moment": of de schakelaar aan
                        staat, welke tips je kreeg en wat je ermee deed, en
                        welke soorten je met Niet nu stilzette.
+  rondleiding.json     de rondleiding: welke hoofdstukken je deed, waar je
+                       stopte, en bij welke plekken de uitleg al openging.
+                       De voorbeelden uit de rondleiding worden nergens
+                       bewaard.
   profiel/             je profielfoto per band.
 
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-

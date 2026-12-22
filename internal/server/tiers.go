@@ -118,8 +118,6 @@ var personalRoutes = []string{
 	// and mail choices, in every tier: the way back in and the security
 	// notices need a confirmed address (DESIGN §10.15).
 	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
-	// Ik → Invalwerk (invalwerk.go): the person's own dep ledger, kept after a membership ends.
-	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -194,7 +192,6 @@ var homeRoutes = []string{
 	"GET /api/prikbord-searches", "POST /api/prikbord-searches", "PUT /api/prikbord-searches/{id}", "DELETE /api/prikbord-searches/{id}",
 	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
 	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
-	"POST /api/me/invaller/vrij", "DELETE /api/me/invaller/vrij/{id}", "DELETE /api/me/invaller/vrij", // Vrij voor invalwerk (E94)
 	// Gesprekken (gesprekken.go): the list, and a conversation or message
 	// only of the account's own Gesprek (homeConv). The counts behind their
 	// dots, as the person: no band, so no band channel, topic or song counts.
@@ -329,14 +326,13 @@ var (
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are
 	// the account's own, whatever its tier anywhere, and in no band at all.
-	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
-	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
+	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	coachGate   = gateMux(coachOnly) // what a coach may not (tierrules.go)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
+	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
-	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, ownNotesLeftRoutesList, personalCrewRoutes)
+	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, personalCrewRoutes)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
 
@@ -414,8 +410,6 @@ var bandlessRoutes = []string{
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
 	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
-	// Ik → Invalwerk (invalwerk.go): a former invaller keeps their jobs in no band too.
-	"GET /api/me/invalwerk", "POST /api/me/invalwerk", "PUT /api/me/invalwerk/{id}", "DELETE /api/me/invalwerk/{id}",
 	// Beheerder worden with a code from `akkoord admin claim` (admin.go): an
 	// operator may run the server without playing in a band on it.
 	"POST /api/account/admin-claim",
@@ -443,12 +437,6 @@ func (s *server) homeMember(r *http.Request, m store.Member) (store.Member, bool
 func gateHas(mux *http.ServeMux, r *http.Request) bool {
 	_, pat := mux.Handler(r)
 	return pat != ""
-}
-
-// memberAllows: tierAllows for member m, and a coach (an invaller with the
-// label, DESIGN §10.2 "Coach") never calls a route of a rule a coach lacks.
-func memberAllows(m store.Member, r *http.Request) bool {
-	return tierAllows(m.Tier, r) && !(isCoach(m) && gateHas(coachGate, r))
 }
 
 // tierAllows: may a member of this tier call this route at all?

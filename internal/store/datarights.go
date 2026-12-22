@@ -137,10 +137,6 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("invaller_optin", `SELECT o.last_minute, coalesce(m.display_name || ' · ' || w.name, '') AS as_profile,
 		coalesce((SELECT group_concat(instrument, ', ') FROM invaller_instruments i WHERE i.account_id = o.account_id), '') AS instruments, o.updated_at
 		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
-	// Invalwerk (invalwerk.go): the person's own dep ledger, kept and typed jobs.
-	q("invalwerk", `SELECT day, band, part, place, CASE source WHEN 'own' THEN 'zelf' ELSE 'band' END AS bron, band_fee AS gage_band_centen,
-		fee AS eigen_bedrag_centen, paid_at AS betaald_op, note AS notitie, hidden AS weggehaald, created_at FROM dep_jobs WHERE account_id = ? ORDER BY day, id`, acct)
-	q("invaller_free", `SELECT day_from AS "from", day_to AS "to", created_at FROM invaller_free WHERE account_id = ? ORDER BY day_from`, acct)
 	// Only the member's own inventory and borrowing data, never another borrower's dates.
 	q("gear", `SELECT w.name AS band,i.name,i.band_owned,i.archived FROM gear_items i
   JOIN members m ON m.id=i.keeper JOIN workspaces w ON w.id=i.workspace_id
@@ -253,6 +249,10 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("moment_mutes", `SELECT kind, until FROM moment_mutes WHERE account_id = ?`, acct)
 	q("moment_switch", `SELECT CASE WHEN EXISTS(SELECT 1 FROM moment_off WHERE account_id = ?1) THEN 'uit' ELSE 'aan' END AS tips_op_het_juiste_moment,
 		(SELECT at FROM moment_off WHERE account_id = ?1) AS off_since`, acct)
+	// The tour (tour.go): which chapters, where paused, which places opened
+	// their explanation. Keys and dates only.
+	q("tour_progress", `SELECT chapter AS hoofdstuk, shown AS gestopt_bij_stap, done_at AS af_op, updated_at AS bijgewerkt FROM tour_progress WHERE account_id = ? ORDER BY updated_at`, acct)
+	q("help_seen", `SELECT place AS plek, seen_at AS gezien_op FROM help_seen WHERE account_id = ? ORDER BY seen_at`, acct)
 	if err != nil {
 		return x, err
 	}
@@ -400,8 +400,7 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
 		m.created_at AS joined, m.removed_at AS left_at FROM members m WHERE m.workspace_id = ? ORDER BY m.id`)
-	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band,
-		coalesce((SELECT group_concat(t.tag, ', ') FROM song_tags t WHERE t.song_id = songs.id), '') AS labels
+	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band
 		FROM songs WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY title COLLATE NOCASE, id`)
 	q("revisions", `SELECT r.id, r.song_id AS song, r.parent_id AS parent, coalesce(m.display_name, '') AS author, r.created_at
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
@@ -685,9 +684,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM prikbord_searches WHERE account_id = ?`,
 			// The invallerlijst (invaller.go): my opt-in and every ask and answer of mine.
 			`DELETE FROM invaller_optin WHERE account_id = ?`,
-			`DELETE FROM dep_jobs WHERE account_id = ?`, // Invalwerk (invalwerk.go)
 			`DELETE FROM invaller_instruments WHERE account_id = ?`,
-			`DELETE FROM invaller_free WHERE account_id = ?`,
 			`DELETE FROM invaller_asks WHERE account_id = ?`,
 			`DELETE FROM scene_notices WHERE kind = 'inval' AND (account_id = ? OR about_account = ?)`,
 			// Nummers die ik ken (repertoire.go): my list and its snapshot.
@@ -718,6 +715,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM scene_notices WHERE kind = 'samen' AND (account_id = ? OR about_account = ?)`,
 			// Moment cards (moments.go): what was shown, the mutes, the switch.
 			momentsGone[0], momentsGone[1], momentsGone[2],
+			// The tour (tour.go): progress and the places seen.
+			tourGone[0], tourGone[1],
 		} {
 			args := []any{acct}
 			if strings.Count(q, "?") == 2 {

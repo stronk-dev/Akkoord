@@ -21,11 +21,12 @@ export async function checkOverlays(a, song) {
         await sleep(120);
         const point = await a.ev(`const e=document.querySelector('${button}'), rect=e.getBoundingClientRect();
           const x=rect.x+rect.width/2, y=rect.y+rect.height/2;
+          const hit=document.elementFromPoint(x,y);
           if(rect.top<${t} || rect.left<${l} || rect.right>innerWidth-${r} || rect.bottom>innerHeight-${b} ||
-            !e.contains(document.elementFromPoint(x,y))) return null;
+            !e.contains(hit)) return {why:[[rect.left,rect.top,rect.right,rect.bottom].map(v=>Math.round(v*10)/10),innerWidth,innerHeight,hit&&hit.outerHTML.slice(0,120)]};
           return {x,y}`);
-        check(!!point, `${w}×${h} ${label} exit inside safe area after scrolling`);
-        if (!point) throw new Error('inaccessible '+label+' exit');
+        check(!point.why, `${w}×${h} ${label} exit inside safe area after scrolling`, point.why);
+        if (point.why) throw new Error('inaccessible '+label+' exit');
         await a.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
         await sleep(50);
         await a.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -42,6 +43,22 @@ export async function checkOverlays(a, song) {
       await dismiss('Uitlijnen','#alignDlg','#alignDlg .alHead [data-a=close]');
       await a.click('#sImport');
       await dismiss('import','#songImport','#imClose');
+      // The tour's card (I20 F10): inside the safe area, Later verder by touch.
+      await a.go('/ik');
+      await a.until(`return !!document.querySelector('#ikTour:not([hidden])')`);
+      // A new page: the same notch and corners again.
+      await a.ev(`for(const [k,v] of Object.entries({t:${t},r:${r},b:${b},l:${l}}))
+        document.documentElement.style.setProperty('--safe-'+k,v+'px');
+        dispatchEvent(new Event('resize'))`);
+      await a.click('#ikTour');
+      await a.until(`return !!document.querySelector('#tourBook [data-chapter=akkoord]')`);
+      await a.click('#tourBook [data-chapter=akkoord]');
+      check(await a.until(`return !!document.querySelector('#appTour[data-ready]')`, 15000), `${w}×${h} the tour's first step is drawn`);
+      check(await a.ev(`const c=document.querySelector('#appTour .tourCard').getBoundingClientRect();
+        return c.top>=${t}-1&&c.left>=${l}-1&&c.right<=innerWidth-${r}+1&&c.bottom<=innerHeight-${b}+1`), `${w}×${h} the tour card stays inside the safe area`,
+        await a.ev(`return document.querySelector('#appTour .tourCard').getBoundingClientRect()`));
+      // Wider than a phone (landscape) the strip holds Later verder.
+      await dismiss('tour','#appTour', w > 700 ? '#appTour .tourStrip [data-later]' : '#appTour .tourCard [data-later]');
     }
   } finally {
     await a.ev(`for(const k of ['t','r','b','l']) document.documentElement.style.removeProperty('--safe-'+k)`);

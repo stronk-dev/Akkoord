@@ -8,7 +8,8 @@
 // radio group, the way a keyboard user picks a category. When a bandmate's
 // save redraws the list of sets, focus stays on the set it was on. A control
 // that cannot be used now but says why (an invaller's locked switches on
-// Bandpagina) stays a Tab stop with its tip shown on focus.
+// Bandpagina) stays a Tab stop with its tip shown on focus. The tour works
+// with the keyboard alone (I20 F10).
 // usage: node test/e2e/keyboard.mjs <base> <invite (new band)> <direct invite to it> <akkoord binary> <database>
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { tabWalk } from './keywalk.mjs';
@@ -76,6 +77,40 @@ try {
   await M.go('/setlijsten/' + set);
   await M.until(`return !!document.querySelector('.view.active #lDate')`, 10000);
   await walk(M, 'Setlijst', { min: 8, inner: true });
+
+  // The tour (I20 F10) with the keyboard alone: focus starts on the step's
+  // title, Tab stays inside the tour while the page behind is inert, Enter
+  // on Volgende and Terug moves, and Esc is Later verder.
+  const press = async (p, k, code, vk, shift = false) => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0, ...(k === 'Enter' ? { text: '\r' } : {}) });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 });
+  };
+  await M.go('/ik');
+  await M.until(`return !!document.querySelector('#ikTour:not([hidden])')`, 10000);
+  await M.ev(`document.getElementById('ikTour').focus()`);
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('dialog#tourBook[open] [data-chapter=akkoord]')`, 10000), 'Rondleiding: Enter on Rondleiding starten opens the chapter list');
+  let onRow = false;
+  for (let i = 0; i < 12 && !onRow; i++) { await press(M, 'Tab', 'Tab', 9); onRow = await M.ev(`return document.activeElement?.dataset.chapter==='akkoord'`) }
+  check(onRow, 'Rondleiding: Tab reaches the chapter in the list');
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.0"][data-ready]')&&document.activeElement?.id==='tourTitle'`, 15000), 'Rondleiding: Enter starts the chapter, focus on the step title');
+  const stops = [];
+  for (let i = 0; i < 8; i++) {
+    await press(M, 'Tab', 'Tab', 9);
+    stops.push(await M.ev(`const e=document.activeElement;return e===document.body?'body':e.closest('#appTour')?(e.dataset.later!==undefined?'later':e.dataset.next!==undefined?'next':e.dataset.prev!==undefined?'prev':e.id||e.tagName):'outside:'+(e.id||e.tagName)`));
+  }
+  check(stops.every(x => !x.startsWith('outside')) && stops.includes('later') && stops.includes('next'), 'Rondleiding: Tab stays inside the tour (Later verder, Volgende) while the page is inert',
+    [stops, await M.ev(`return [document.querySelector('#appTour')?.dataset.inert,[...document.body.children].map(e=>e.tagName+(e.id?'#'+e.id:'')+':'+e.inert).join(' ')]`)]);
+  for (let i = 0; i < 8 && !await M.ev(`return document.activeElement?.matches('#appTour [data-next]')`); i++) await press(M, 'Tab', 'Tab', 9);
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.1"][data-ready]')`, 15000), 'Rondleiding: Enter on Volgende goes to the next step');
+  await M.ev(`document.querySelector('#appTour .tourCard [data-prev]').focus()`);
+  await press(M, 'Enter', 'Enter', 13);
+  check(await M.until(`return !!document.querySelector('#appTour[data-step="akkoord.0"][data-ready]')`, 15000), 'Rondleiding: Enter on Terug goes back');
+  await press(M, 'Escape', 'Escape', 27);
+  check(await M.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')`), 'Rondleiding: Esc is Later verder, back on Ik');
+  check(await M.until(`const s=await (await fetch('/api/me/tour')).json();return s.resume?.chapter==='akkoord'&&s.resume.step===0`), 'Rondleiding: the step is kept');
 
   // A bandmate saves the other set while Ilse's keyboard focus is on it in the
   // list: the list redraws, and focus stays on that set instead of falling

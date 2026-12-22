@@ -543,7 +543,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 #listen input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
 #listen span{font-size:13px;font-variant-numeric:tabular-nums}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
-.foot a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:700px){.foot a{justify-content:center;min-width:44px}}
+.foot a{display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
 `+langCSS+`</style></head>
 <body><main class="wrap">
@@ -586,7 +586,6 @@ body{background:transparent}
 .t{font-weight:800;font-size:18px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .small{font-size:13px;color:#cfdcd4;display:flex;gap:4px 12px;flex-wrap:wrap}
 .small a{color:inherit}
-@media(max-width:700px){.t{display:block;line-height:44px;margin-block:-8px}}
 </style></head>
 <body><div class="card" id="embed">
 {{if .Cover}}<img class="cov" src="{{.Cover}}" alt="" width="104" height="104">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
