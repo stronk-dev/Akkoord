@@ -105,7 +105,7 @@ try {
     await A.size(390, 844);
     const pages = [['song', `/liedjes/${demo.song}`, `return !!document.querySelector('#vSongs.active.has-song .objhead')`],
       ['set', `/setlijsten/${demo.set}`, `return !!document.querySelector('.view.active .objhead .objtitle')?.textContent.trim()`],
-      ['session', `/opnames/sessie/${demo.night}`, `return !!document.querySelector('#vRec.active .objhead')`],
+      ['session', `/opnames/sessie/${demo.night}?deel=opnames`, `return !!document.querySelector('#vRec.active .objhead')`],
       ['take', `/opnames/${take.id}`, `return /Zomerregen/.test(document.querySelector('#vRec.active .objhead .objtitle')?.textContent)`]];
     for (const [kind, path, ready] of pages) {
       await A.go(path);
@@ -147,7 +147,7 @@ try {
   for (const [w, h] of [[390, 844], [360, 740]]) {
     await A.size(w, h);
     // ---- the session: header, player first, one back, ⋯ sheet, collapse on scroll ----
-    await A.go(`/opnames/sessie/${demo.night}`);
+    await A.go(`/opnames/sessie/${demo.night}?deel=opnames`); // I09: a plain night link lands on the evening; ?deel=opnames is its recordings page
     check(await A.until(`return !!document.querySelector('#vRec.active #rnRec:not([hidden]) #rCanvas')`, 9000), `${w}: the session page opens with its recording`);
     await settle(A);
     const s = results[`session-${w}`] = await measure(A);
@@ -168,7 +168,7 @@ try {
     check(await A.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)?!!document.querySelector('#vAfspraak.active'):/\\/(opnames|agenda\\/geweest)$/.test(location.pathname)&&getComputedStyle(document.querySelector('header.top')).display!=='none'`), `${w}: session: back (opened directly) goes to the evening's page (or Geweest with the top bar again)`, await A.ev(`return [location.pathname+location.search,getComputedStyle(document.querySelector('header.top')).display]`));
 
     // ---- a take: header, player, Op mijn werklijst, back to where you came from ----
-    await A.go(`/opnames/sessie/${demo.night}`);
+    await A.go(`/opnames/sessie/${demo.night}?deel=opnames`); // I09: a plain night link lands on the evening; ?deel=opnames is its recordings page
     await A.until(`return !!document.querySelector('#vRec.active .objhead')`);
     await A.ev(`history.pushState(null,'','/opnames/${take.id}');dispatchEvent(new PopStateEvent('popstate'))`);
     check(await A.until(`return !!document.querySelector('#vRec.active #rnRec:not([hidden]) #rCanvas')&&/Zomerregen/.test(document.querySelector('.view.active .objtitle')?.textContent)`, 9000), `${w}: the take opens with its player`);
@@ -249,13 +249,14 @@ try {
     // U93: Liedjes on a phone: search and + on one row, Filter holds the two extra filters,
     // and a row's status word opens the status sheet.
     const head = await A.ev(`const f=document.getElementById('sFind').getBoundingClientRect(),a=document.getElementById('sAdd').getBoundingClientRect();
-      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter .sfmore')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
+      return {sameRow:Math.abs(f.top-a.top)<6,add:Math.round(a.width)+'x'+Math.round(a.height),right:Math.round(a.right),more:!!document.querySelector('#sFilter [data-ff]')?.checkVisibility(),rust:!!document.querySelector('#sFilter [data-f=rust]')?.checkVisibility()}`);
     check(head.sameRow && head.add === '44x44' && head.right <= w, `${w}: Liedjes: search and + share one row`, head);
-    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filter`, head);
-    await A.click('#sFilter .sfmore');
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Lang niet gespeeld/.test(m.textContent)&&/Zonder bronnen/.test(m.textContent)`), `${w}: Liedjes: Filter opens a sheet with the two filters`);
-    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    await A.until(`return !document.querySelector('.pop.sheet')`);
+    check(head.more && !head.rust, `${w}: Liedjes: Lang niet gespeeld and Zonder bronnen sit under Filters`, head);
+    // E87: Filters opens the repertoire filter panel in the list; on a phone it holds the two filters too.
+    await A.click('#sFilter [data-ff]');
+    check(await A.until(`const m=document.getElementById('sfPanel');return !!m&&!m.hidden&&/Lang niet gespeeld/.test(m.querySelector('.sfPlayed')?.innerText||'')&&/Zonder bronnen/.test(m.querySelector('.sfPlayed')?.innerText||'')`), `${w}: Liedjes: Filters opens the panel with the two filters`);
+    await A.click('#sfPanel [data-fa=close]');
+    await A.until(`return document.getElementById('sfPanel').hidden`);
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').scrollIntoView({block:'center'})`);
     // The status word's hit area reaches 44 px: a point 7 px below it still lands on it.
     const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),r=s.getBoundingClientRect();
@@ -316,7 +317,7 @@ try {
     await A.click(wb);
     check(await A.until(`return (await (await fetch('/api/practice')).json()).work.some(x=>x.song===${demo.song})`), '1440: Werklijst in the takes pane puts the song on my werklijst');
   }
-  await A.go(`/opnames/sessie/${demo.night}`);
+  await A.go(`/opnames/sessie/${demo.night}?deel=opnames`); // I09: a plain night link lands on the evening; ?deel=opnames is its recordings page
   check(await A.until(`return !!document.querySelector('#vRec.active #rnHead .rnhead')?.checkVisibility()&&!!document.querySelector('.sessBack')?.checkVisibility()`, 9000), '1440: the session keeps its own header and its back link');
   results['session-1440'] = await measure(A);
   await shot(A, 'session-1440');

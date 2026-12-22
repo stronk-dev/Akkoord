@@ -75,6 +75,8 @@ import { lessonFrom, practicePart } from '../music/workplay.ts';
 import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
+import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, closeFilters, onClear, labelHit } from './songfilterui.ts';
+import { openSongTags, openTagManager } from './songtags.ts';
 import { shareCard } from './spaceshare.ts';
 import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
@@ -100,7 +102,9 @@ import { mountVideos } from './videos.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
 interface Info extends Partial<Attribution> { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; status_from?: StatusFrom; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
-  versions?: number; band_version?: number; version_of?: number; version_name?: string }
+  versions?: number; band_version?: number; version_of?: number; version_name?: string;
+  /** E87: tempo (bpm) and length (s) of the text, 0 without; the band's labels. */
+  tempo?: number; duration?: number; tags?: string[] }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
@@ -1513,22 +1517,20 @@ function drawMeta() {
     if (m.outerHTML !== html) m.outerHTML = html;
   }
 }
-/** On a phone (U93) Lang niet gespeeld and Zonder bronnen sit under one Filter chip, so the
- *  status chips get the row; it names the one that is on. */
-function moreFilters(filter: string) {
-  const on = filter === STALE_FILTER ? uiText('uiAgenda.langNietGespeeld') : filter === BARE_FILTER ? uiText('uiLiedjes.zonderBronnen') : '';
-  return `<button class="sm sfmore${on ? ' on' : ''}" data-fmore aria-haspopup="menu" aria-label="${on ? 'Filter: ' + on : uiText('uiLiedjes.meerFiltersLangNietGespeeld')}">${icon('sliders')}${on ? ` <span>${on}</span>` : ''}</button>`;
-}
+/** Labels and filters (E87): the labels dialog and Labels beheren read and update the list's songs. */
+const tagCtx = { songs: () => band, changed: () => drawList() };
+const tagsFor = (id: number) => openSongTags(id, tagCtx);
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
 function rowMeta(id: number, st: string, played: ReturnType<typeof playedSummary>, title: string) {
-  const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
+  const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id), tags = band.find(b => b.id === id)?.tags ?? [];
   const rhythm = played ? rhythmSvg(playedRhythm(id), title) : '';
   const day = p ? shortDay(p.last) : '';
   const man = isManual(band.find(b => b.id === id)?.status_from);
   return `<span class="sl-meta"><span class="stw" data-tour="status" data-st="${esc(st)}"${man ? ' data-manual="1"' : ''} data-tip="${tr('songs.status')}${man ? ' (' + esc(tr('songStatus.manualMark')) + ')' : ''}${uiAttribute('uiLiedjes.tikOmTeWijzigen')}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}${man ? `<span class="stman" aria-label="${esc(tr('songStatus.manualMark'))}">${icon('pencil', '')}</span>` : ''}</span>${
     rhythm ? `<span class="sl-played${p?.stale ? ' stale' : ''}">${rhythm}${p ? `<span title="${esc(tn('songs.playedOn', p.n, { day }))}">${esc(p.stale ? tr('songs.playedLong') : tr('songs.lastPlayed', { day }))}</span>` : ''}</span>` : ''}${
     takes ? `<span class="sl-takes" data-takes data-tip="${uiAttribute('uiLiedjes.luisterenDeTakesVanDe')}">${icon('wave', '')}${tn('songs.takes', takes)}</span>` : ''}${
-    learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
+    learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}${
+    tags.length ? `<span class="sl-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</span>`;
 }
 function drawList() {
   const raw=$<HTMLInputElement>('sFind').value.trim(), q=raw.toLowerCase();
@@ -1542,16 +1544,18 @@ function drawList() {
     // Niet meer is a status filter like the others (K38: the old archive of Overleg), shown once a song has it.
     // Alle leaves those songs out unless you search for one ("speelden we dat vroeger niet?").
     const retired = band.filter(b => b.status === 'nietmeer').length;
-    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + moreFilters(view.filter);
-    const playing = band.filter(inPlay);
+    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.filter(([k]) => k !== 'nietmeer' || retired || view.filter === k).map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${k ? `${icon(STATUS_IC[k], '')}` : ''}${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter) + filterButton();
+    // E87: the panel's filters narrow every list below (status, Lang niet gespeeld, Zonder bronnen, search).
+    const inPlayAll = band.filter(inPlay), playing = inPlayAll.filter(passes);
     const stale = staleList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bare = bareList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
-    const matches=(s:Info)=>match(s.title+' '+s.artist)||!!cover&&s.artist?.toLowerCase()===cover.artist.toLowerCase()&&s.title.toLowerCase()===cover.title.toLowerCase();
-    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => matches(s) && (view.filter ? s.status === view.filter : q || inPlay(s)))
+    const matches=(s:Info)=>match(s.title+' '+s.artist)||labelHit(s.tags,q)||!!cover&&s.artist?.toLowerCase()===cover.artist.toLowerCase()&&s.title.toLowerCase()===cover.title.toLowerCase();
+    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => passes(s) && matches(s) && (view.filter ? s.status === view.filter : q || inPlay(s)))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', locale()));
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
-    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
+    h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, s.tempo ? `${s.tempo} bpm` : '', stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
+      (anyFilter() && band.length && !(bare && bareLoading()) ? emptyFiltered() : '') ||
       (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.addPaste')}</button>${may('beheer') ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
     // A list filter never sends a query. Only an explicit artist and title
     // and a second action authorise lookup. Don't offer duplicates hidden by a filter.
@@ -1565,6 +1569,7 @@ function drawList() {
     // Samples: one click takes them all out again (lid only, like adding).
     // An empty band: no search or status filters over nothing; the empty state names the first step.
     $('sFilter').hidden = !band.length;
+    drawFilters(inPlayAll, bs.length);
     $('sFind').hidden = !band.length && !local.length;
     if (band.some(s => s.sample) && may('beheer')) h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
   } else { $('sFilter').innerHTML = ''; $('sFind').hidden = false }
@@ -2719,13 +2724,14 @@ function pageActions(): CtxItem[] {
       case 'toband': return !id && !!app.me;
       case 'release': return !!id && may('beheer');
       case 'copyto': return !!id && !!copyTargets().length;
+      case 'tags': return !!id && full();
       case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
       default: return true;
     }
   };
   const run: Record<string, () => unknown> = {
     release: async () => (await import('./releases.ts')).startRelease($('sInfo') as HTMLButtonElement, false, id),
-    print: doPrint, setlist: () => addToSetMenu(id),
+    print: doPrint, setlist: () => addToSetMenu(id), tags: () => tagsFor(id),
     played: () => {
       const b = inspector(song.title || uiText('chart.this'));
       b.innerHTML = '<div data-played></div>';
@@ -3018,7 +3024,18 @@ let stagePage = 0, stagePages = 1, wake: any = null;
 let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
-export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
+/** join: the song runs on from the entry before it, one medley slot (E88); medley: the medley's name, on its first song. */
+export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView; join?: boolean; medley?: string } | { kind: 'break'; note: string };
+/** Where entry i sits among the set's slots on stage (E88): a medley is one slot; breaks count as before. */
+export function entrySlot(entries: SetEntry[], i: number) {
+  const runs = (k: number) => k > 0 && entries[k]?.kind === 'song' && !!(entries[k] as { join?: boolean }).join && entries[k - 1]?.kind === 'song';
+  let slot = 0, total = 0;
+  entries.forEach((_, k) => { if (!runs(k)) { total++; if (k <= i) slot++ } });
+  let start = i, end = i + 1;
+  while (start > 0 && runs(start)) start--;
+  while (end < entries.length && runs(end)) end++;
+  return { slot, total, pos: i - start + 1, size: end - start, runsOn: runs(i), lastInMedley: end - start > 1 && i === end - 1 };
+}
 let queue: SetEntry[] | null = null, qi = 0;
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
@@ -3057,7 +3074,9 @@ function stageQueueInfo() {
   const next = queue.slice(qi + 1).find(e => e.kind === 'song');
   prev.disabled = !songDistance(-1);
   skip.disabled = !next;
-  $('stageQ').textContent = `${qi + 1}/${queue.length}`;
+  // Slots, not entries: a medley counts once, and says where in it we are (E88).
+  const at = entrySlot(queue, qi);
+  $('stageQ').textContent = `${at.slot}/${at.total}` + (at.size > 1 ? ' · ' + tr('set.medleyPos', { pos: at.pos, size: at.size }) : '');
   $('stageNextTitle').textContent = next?.title || '';
   skip.dataset.tip = next ? tr('tour.next') + ' · ' + next.title : tr('chart.last');
   skip.setAttribute('aria-label', `${tr('learn.progress', {position:qi+1,total:queue.length})} · ${next ? tr('tour.next') + ': ' + next.title : tr('chart.last')}`);
@@ -3522,9 +3541,15 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
   let html = '', k = 0;
   if (settings.setIndex) {
     let n = 0;
-    const rows = entries.map(e => e.kind === 'break'
-      ? `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`
-      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+    const facts1 = (e: Extract<SetEntry, { kind: 'song' }>) => `${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${capoAt(e) ? ` <span>${esc(tr('musicMsg.capo'))} ${capoAt(e)}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}`;
+    // A medley is one numbered slot with its songs under it, each with its own facts (E88).
+    const rows = entries.map((e, i) => {
+      if (e.kind === 'break') return `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`;
+      const at = entrySlot(entries, i), title = esc(e.title || tr('songs.untitled'));
+      if (at.size < 2) return `<li><b>${++n}. ${title}</b>${facts1(e)}</li>`;
+      const head = at.pos === 1 ? `<li class="med"><b>${++n}. ${esc(tr('setlist.medley'))}${e.medley ? ' · ' + esc(e.medley) : ''}</b><ol type="a">` : '';
+      return `${head}<li><b>${title}</b>${facts1(e)}</li>${at.pos === at.size ? '</ol></li>' : ''}`;
+    }).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     const forLine = who ? `<p class="for">${esc(tr('chart.printForCover', { name: who.name }))}</p>` : '';
     html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || uiText('agenda.setlist'))}</h1><p>${esc(sub)}</p>${forLine}${coverTimes(gig, entries)}<ol>${rows}</ol></div>`;
@@ -3827,7 +3852,7 @@ function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
   const stage = $('stage').hidden ? undefined : viewSemis;
-  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.mine?.semis, transpose: e === soloEntry ? undefined : e.transpose, stage };
+  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.mine?.semis, transpose: e === soloEntry ? undefined : e.transpose, stage, segue: e !== soloEntry && runsOnHere() };
   return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), tap: !viewing && !sheetGig() && (!trying || !!trying.fill), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: trying ? 0 : mine.semis, transpose: sheetGig()?.transpose, stage };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
@@ -4012,7 +4037,9 @@ function autoToggle() {
   if (autoPlan) stageToast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
-function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn, true) }
+/** Inside a medley (E88) the next song follows at once: no wait, and its source starts without a count-in. */
+const runsOnHere = () => !!queue && entrySlot(queue, qi).runsOn;
+function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn && !runsOnHere(), true) }
 /**
  * Next or previous section (the pedal, or a turn while Bladeren runs). Running,
  * it re-anchors the clock (song/autoscroll.ts correct): pressing is a
@@ -4246,6 +4273,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     print: () => open().then(doPrint),
     merge: () => void pickMerge(id),
     versions: () => open().then(() => { if (here()) void versionsPanel() }),
+    tags: () => tagsFor(id),
   };
   const items: CtxItem[] = [];
   const row = (a: SongAct): CtxItem => {
@@ -4254,7 +4282,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     const now = a.id === 'learn' && learnOwners?.[id]?.length ? `${uiText('uiLiedjes.nu')} ` + learnOwners[id].join(', ') : '';
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
-  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : a !== 'roles' || full()) })) {
+  for (const g of songGroups('row', { lid: may('beheer'), plays: myPlays(), status: info?.status, has: a => !o.omit?.includes(a) && (a.startsWith('st:') ? !!info && full() : (a !== 'roles' && a !== 'tags') || full()) })) {
     if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
@@ -4369,6 +4397,7 @@ function bind() {
       return;
     }
     if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }
+    if ((e.target as HTMLElement).closest('.sfEmpty [data-fa=clear]')) { clearFilters(); return }
     if (dupeClick(e.target as HTMLElement)) return;
     if ((e.target as Element).closest('[data-bulk-sources]')) {
       const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
@@ -4379,17 +4408,21 @@ function bind() {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
     if (!b) return;
     const k = b.dataset.k!;
+    closeFilters(); // a song picked from the filtered list: the panel folds away
     if (k[0] === 'b') openBand(+k.slice(1)); else openLocal(k.slice(1));
   });
   $('sFilter').addEventListener('click', e => {
-    const m = (e.target as HTMLElement).closest<HTMLElement>('[data-fmore]');
-    if (m) {
-      const chips = [...$('sFilter').querySelectorAll<HTMLElement>(`[data-f="${STALE_FILTER}"],[data-f="${BARE_FILTER}"]`)];
-      menu(m, [{ label: uiText('uiBeheer.filter') }, ...chips.map(c => ({ label: c.textContent!.trim(), icon: c.dataset.f === STALE_FILTER ? 'calendar' : 'wave', hint: c.dataset.tip, on: c.classList.contains('on'), run: () => { view.filter = view.filter === c.dataset.f ? '' : c.dataset.f!; saveView(); drawList() } }))], 'Filter', 'end', { sheet: true });
-      return;
-    }
+    if ((e.target as HTMLElement).closest('[data-ff]')) { toggleOpen(); return }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
     if (b) { view.filter = b.dataset.f!; saveView(); drawList() }
+  });
+  // E87: the filter panel and the line of active filters (songfilterui.ts). On a phone the panel also
+  // holds Lang niet gespeeld and Zonder bronnen (the row hides them there), as toggles.
+  mountFilters({ redraw: drawList, played: () => staleChip(view.filter) + bareChip(view.filter), manage: () => openTagManager(tagCtx) });
+  onClear(() => { if (view.filter === STALE_FILTER || view.filter === BARE_FILTER) { view.filter = ''; saveView() } });
+  $('sfPanel').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
+    if (b) { view.filter = view.filter === b.dataset.f ? '' : b.dataset.f!; saveView(); drawList() }
   });
   $('sFind').addEventListener('input', drawList);
   // Enter opens the first song the search leaves (typing a name is enough to open it, UX §4ae).

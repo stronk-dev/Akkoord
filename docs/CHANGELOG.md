@@ -6,6 +6,24 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The venue page of a shared evening (`/optreden/{key}`, E80) follows the visitor's language (nl, en, de, fr) with the language switch at its foot; keys `pub.venue.*`.
+- The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
+  shown, done_at) and `help_seen` (account, place), provisionally 0236 (renumber at integration); `GET /api/me/tour` (progress,
+- Tour chapters 8 Plannen, 9 Het optreden, 10 Geld and 11 De band erin (I20 F13), files
+  `web/src/app/tour/{plannen,optreden,geld,band}.ts`. The example layer now starts and ends with every
+  chapter through the engine's hooks (its write guard runs in every chapter, also without examples),
+  answers Kom je? on an example date in the browser only, serves an example Repetitieplan, Wat we nodig
+  hebben, Invaller zoeken and Verrekenen, and can hold a write until the chapter's Nu echt
+  (`holdWrites`/`takeHeld`, used for the roles in 11.3). No migration or route. Browser test
+  `rondleidingband`.
+- The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
+  shown, done_at) and `help_seen` (account, place), provisionally 0236; `GET /api/me/tour` (progress,
+- The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
+  with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
+  linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
+- This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
+- The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
+  shown, done_at) and `help_seen` (account, place), provisionally numbered (allocated at integration); `GET /api/me/tour` (progress,
 - The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
   shown, done_at) and `help_seen` (account, place), provisionally 0236 (renumber after master at integration); `GET /api/me/tour` (progress,
   the paused step and the chapters for the person's role in order) and `PUT /api/me/tour`
@@ -15,6 +33,39 @@ What bands see in the app is not listed here.
 - The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
+- This integration's migrations run in order 0236 `song_tags`, 0237 `dep_jobs`, 0238 `invaller_free`, 0239 `band_kind`, 0240 `night_places` and 0241 `coach`; the previous round's list follows.
+- This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
+- Repertoire filters and band labels (E87, DESIGN §4e, UX §4 Liedjes). Migration 0236 `song_tags`: table `song_tags`, and `songs.tempo` and `songs.duration` cached from the head text, filled for existing songs by the migration (`internal/songfacts`). `GET /api/songs` adds `tempo`, `duration`, `tags`. New routes `PUT /api/songs/{id}/tags`, `POST /api/songs/tags` (bulk), `POST /api/songs/tags/rename`; lid and invaller. The band export's `songs` gains `labels`. Liedjes: one Filters button and panel (key, tempo, length, labels) replaces the phone-only filter sheet; Labels in the song menus; Labels beheren. New e2e script `repfilter`.
+- Setlists: a medley is one slot (E88). A set item may carry `join` (the song runs on from the song before it) and `medley` (the medley's name, on its first song); the server drops marks that cannot apply. Podium counts slots, a song inside a medley starts without count-in or Bladeren wait; the print, the gig brief and the personal brief show one numbered slot. No migration (set JSON). New e2e script `setlists`.
+- `POST /api/leerlijsten` takes `event`: a Leerlijst from that one event's set, in set order over every set (E91). `GET /api/leerlijst` items carry the slot (`in_set`, `set_no`, `slot_key`, `capo`, `version`, `version_name`; the version's reference first) and the list its event's `setlist`; `GET /api/leerlijsten` marks a list `changed` when its set moved on. No migration. The gig page's set block gets *Leerlijst uit deze set* for lids; browser test `invallerend` covers it, reach journey `invaller-40`.
+- Ik → Invalwerk (`/ik/invalwerk`): a dep's own ledger of jobs, fee and paid. Routes `GET`/`POST /api/me/invalwerk`,
+  `PUT`/`DELETE /api/me/invalwerk/{id}` (the account's own, every tier and no band); `deps` in `GET /api/me/overzicht`;
+  `invalwerk.json` in the personal export. Migration 0237 `dep_jobs`
+  adds `dep_jobs` and `invaller_spells`, kept by triggers on `members` from now on (current invallers are backfilled).
+- Own chart notes stay the person's after access ends (E93): an invaller's end date *daarna aanhang*, a
+  lid setting someone to aanhang and a band wipe now hand over own kanttekeningen and private ink too
+  (before, only oud-lid, removal and In memoriam did). New routes `GET /api/me/aantekeningen`,
+  `DELETE /api/me/aantekeningen/{id}` (`?kind=note|ink&i=&at=` for one item) and
+  `POST /api/me/aantekeningen/{id}/terug`; page `/ik/aantekeningen`; `notes_kept` in
+  `GET /api/me/overzicht`. Kept notes gain `nth` (which appearance of the section). No migration.
+- Vrij voor invalwerk (E94): migration 0238 `invaller_free` (one row per range of days a person on the invallerlijst
+  marked free). Routes `POST /api/me/invaller/vrij`
+  `{from, to?}`, `DELETE /api/me/invaller/vrij/{id}` and `DELETE /api/me/invaller/vrij`; `GET /api/me/invaller`
+  adds `free`. `PublicCard.free` carries the marked days still free in all the holder's bands, only for a lid
+  viewer or the holder; Invaller zoeken asks people who marked the date first. In the personal export
+  (`invallen.json` → `vrij`), deleted with the account, past ranges swept.
+- Solo of duo (E95): migration 0239 `band_kind` adds `kind` (`band` or `solo`) to `band_requests` and `workspaces`. `POST /api/band-requests` and `POST /api/bands` take `kind`; `PATCH /api/band` sets it (lids); `GET /api/band` returns `kind` and `lids`, `/api/me` `band_kind` and `band_lids`, `GET /api/rust` `lids`, and the admin's request list `kind`. The planner's ask rule (`askOpen`) no longer asks a band's only lid, and her unanswered date counts as covered (readiness, line-up, quorum).
+- The jam board on a jam's Avondlijst: the balance per instrument and a
+  place moved into a round by tap (a sign-up or walk-in on that instrument,
+  or open for the house band). Migration 0240 `night_places` (table
+  `event_places`); routes `PUT
+  /api/scene/events/{id}/places` and `DELETE /api/scene/events/{id}/places`;
+  the event page carries `places` for the night's hosts only. Places are
+  purged with the night's walk-ins.
+- A coach label on the invaller tier (E97, DESIGN §10.2 *Coach*; migration 0241 `coach`): `members.coach`, `invites.coach`, `tier_requests.coach` and the trigger `coach_clear`. The API speaks of tier `coach` in `POST /api/invites`, `PUT /api/members/{id}/tier` and `GET /api/requests`; `GET /api/me`, `GET /api/members`, `GET /api/approvals` and `GET /api/invites/{token}` carry `coach`. Three tier rules split out of `muziek` (`stemmen`, `geld`, `bezetting`); `coachGate` answers 403 `{coach: true}`. `GET /api/me/start` gains `coach` rows and the widget `coach`.
+- Tour music chapters (I20, F12): chapters 2–7 (`web/src/app/tour/{liedjes,liedblad,oefenen,kiezen,set,opnemen}.ts`, shared `music.ts`) with keys in all four languages. Route `GET /api/tour/audio/{song}` (signed in) serves only the two public-domain sample tracks the tour plays after a tap (`kortjakje`, `oh-susanna`, `audio/webm`); any other name is 404. Every chapter now runs under the example layer's write guard; a try on an example (your own key, a set's key, a reaction on the example suggestion) is answered in the page. Engine: a step's `after()` undoes what its try opened; Nu echt waits until the examples are cleared and survives the reload that clears them. Browser test `rondleidingmuziek`; reach journeys `oprichter-lijst-importeren` and `lid-eerste-set`. No migration.
+- This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
+- Tour chapters 12 *Overleg*, 13 *Naar buiten* and 14 *Jij en je account* (I20 F14): `web/src/app/tour/{overleg,buiten,account}.ts`. 13.5 (*Live instellen*) is skipped while live is off; 14 is also offered without a band (then without *Zoeken*). The engine now runs its end hooks after the chapter has left, and a *Nu echt* survives the page load that clearing the examples may cause (`sessionStorage` key `akkoord.tourReal`, the chapter id only). `main.ts` wires the example layer to the engine's begin and end hooks. `tourmock.ts` keys examples per place (`talk:threads`, `talk:channel`), so a band with real messages still sees an example proposal, and answers the live settings of the example gig. An account in no band may now call `GET` and `PUT /api/me/tour` (`bandlessRoutes`). While a chapter runs the page sends no presence (`POST /api/live` *where*): the chapter moves the page, not the person. When a chapter ends, `html[data-tour-ending]` marks the page until it is done. No migration or flag. New browser test `rondleidingbuiten`, Go `TestTourWithoutBand`, reach journey `aanhang-uitnodigen-zien` (workflow map 2.2); `rondleiding` follows (an empty band now sees example songs in chapter 1).
 - This integration's migrations run in order 0228 `backup_machines`, 0229 `release_listens`, 0230 `conv_attachments`, 0231 `song_status_derived`, 0232 `drift`, 0233 `account_iban`, 0234 `double_bills` and 0235 `pad_lines`; the previous round's list follows.
 - Tour chapters per role (I20 F15): Invallen, Het hoognodige, Aanhang, Een avond organiseren, Zonder band and Een server beheren, in each role's order. `GET /api/me/tour` and `PUT /api/me/tour` are now open to every tier and to accounts without a band; `GET /api/me/tour?place=scene` puts Een avond organiseren first for someone without a band, and the answer carries `host_event` (the account's next evening of its own, not cancelled) so that chapter shows it instead of the example. Starting Het hoognodige alone makes it the whole Voor jou list (derived from progress, no stored choice). No migration. Browser test `rondleidingrollen`; reach journeys `inv-rondleiding` and `stil-hoognodige`.
 - Tour examples (I20, F11): `web/src/app/tourmock.ts` fills empty places with *Voorbeeld* examples only while a tour chapter runs and refuses every write in the page meanwhile; no migration, route or flag. The bundler (`internal/webbuild`) now loads `.txt` song files as text, keeping only their sections. Browser test `rondleidingvoorbeeld`.
@@ -59,6 +110,7 @@ What bands see in the app is not listed here.
 - While a Spotify track plays (embed, SDK or Connect) the sheet no longer follows it by itself: no lit section, no stage page turn, no Meezingen; the dock says so (`#dkNoFollow`). Own recordings and YouTube keep following (DESIGN §7.0b).
 - Spotify's attribution (Developer Policy II.4–II.5): `GET /api/spotify/player` also returns `name` and `artists` of the playing track (shown live beside Spotify's logo, never stored; no cover art). Spotify's own logo files are served from `/brand/spotify-{logo,icon}-{black,white}.svg` (Spotify's trademarks, not under the Unlicense; see `web/brand/README.md`).
 - One evening, two bands (E80, DESIGN §10.14b): migration `0234_double_bills` (plus `shared_costs.bill_id`, `revenue`, `advanced_ws` and `shared_cost_bands.paid_at`); routes `/api/samen…`; the venue link `/optreden/{key}` and its `agenda.ics` also serve a shared evening; the stream gate pauses during a set without consent (`set_paused` in the viewer status); `PublicEvent.bands` in the public agenda.
+- One home per daily question (I09): new routes `/band/geld` and `/ik/geld`; `/band/pot`, `/ik/wiebetaaldwat` and `/band/videos` (now `/opnames?weergave=video`) redirect in the app, and the library's night page redirects a member to the appointment on Erna when the night has one. `GET /api/band/klaar?event=<id>` answers the readiness of one appointment. `/api/me/start`'s *straks* widget carries `night` (Net geweest) and `money` (Geld after a gig); Begin hier no longer has the `begin_planner` row, and `begin_take` points to the evening. No migration.
 - Faster full verify (test tooling): `make test-go GO_SHARDS=N` runs `./internal/server` as N parallel test processes beside the other packages (`test/goshard.sh`: every listed test exactly once, counts checked); the wide remote slot uses 20 and runs `go vet` alongside. `INTEGRATOR=1` lets an integrator's `make e2e-remote` selection take the wide slot when it is free, else a small slot.
 - Update from Beheer on one box: `akkoord updater`, an optional Compose
   service with the Docker socket and the data volume (commented out in
@@ -313,6 +365,15 @@ What bands see in the app is not listed here.
   answer 2xx for such ids, and `/m/avond-stop/{token}` answers the expired page
   with 404 for a token that names no address. The app treats a 404 on delete as
   already gone. The permission matrix baseline (`audit_known.tsv`) is empty.
+- Every control on a phone (up to 700 px) owns a 44 × 44 px tap: buttons,
+  fields and labelled check boxes and radios grow to 44 px, and the policy,
+  report and public musician pages give their header and footer links a 44 px
+  row; from 701 px up the controls keep their size. The audit crawler's tap
+  probe now samples the square around a small control (a transparent
+  `::before`/`::after`, padding or a wrapping label counts, a neighbour on top
+  does not), and `targets` walks Ik → Instellingen, the planner, the inbox,
+  Nieuw kanaal, Agenda → Geweest, /avond and the signed-out pages too.
+
 - Text contrast meets WCAG AA in both themes: theme tokens `--ok-fill`,
   `--sup-fill`, `--maybe` (app.html) and `--action` on the public agenda; white
   text moves from `--acc` to `--action`, accent text to `--accent-text`, and

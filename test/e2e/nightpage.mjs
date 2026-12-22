@@ -130,6 +130,7 @@ try {
   const s2 = await A.ev(post('/api/songs', { body: 'Title: Nachtlied\n\n[Intro]\nAm F\n' }));
   const set = await A.ev(post('/api/setlists', { name: 'Avondset', items: [{ song: s1.id }, { song: s2.id }] }));
   const ev = await A.ev(post('/api/planner/events', { day: DAY, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Zolder', setlist: set.id }));
+  // I09: a plain night link lands on the evening; ?deel=opnames opens its recordings side by side, this page.
   const NIGHT = `n${DAY}_avond_${ev.id}`;
   // One night, two publishers: Anna and Bas each recorded it and published both songs.
   const a = await uploadAndPublish(A, ev, 'Anna haar opname', await B.ev(`return (await fetch('/api/me').then(r=>r.json())).id`));
@@ -203,7 +204,7 @@ try {
 
   // ----- K27 (20 Dec): the evenings are in Agenda → Geweest; Opnames is per song. The night page stays as
   // "Alle opnames van de avond". -----
-  await B.go(`/opnames/sessie/${NIGHT}`);
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   check(await onNight(B), 'the night page opens directly', await why(B));
   // A take line on the night page: plays in the mini player (▶) and is highlighted.
   await B.until(`return document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"] .rl-play')`);
@@ -250,7 +251,7 @@ try {
   check(await B.until(`return ${path}==='/opnames/${aTake.id}'&&document.querySelector('#rnHead .rl-night[data-key="${NIGHT}"]')&&document.querySelector('#rnTakes .rl-t.cur[data-id="${aTake.id}"]')`), 'the song\'s Opnames: a take opens on its night page, highlighted');
 
   // ----- Bewerken switches the page in place; Klaar returns -----
-  await B.go(`/opnames/sessie/${NIGHT}`);
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   const visibleEdit = `[...document.querySelectorAll('#rnHead [data-sa=edit],#rnBody [data-a=edit]')].filter(e=>e.offsetWidth)`;
   check(await B.until(`return ${visibleEdit}.length===1 && document.querySelector('#rnHead [data-sa=arch]')?.offsetWidth>0 &&
     !document.querySelector('#rList .rl-s.cur .rl-sa')?.offsetWidth`), 'the active night has a single visible edit and archive action across both panes');
@@ -291,7 +292,7 @@ try {
   // ----- phone: the recording first, folding to one line; editing the full window -----
   await B.send('Page.bringToFront');
   await B.size(390, 844);
-  await B.go(`/opnames/sessie/${NIGHT}`);
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   // U90: the player comes first, open; its bar folds it to one line plus the chapter waveform (U56 #15), above the takes.
   check(await B.until(`const bar=document.querySelector('#rnRec .rn-tog'),body=document.getElementById('rnBody');
     return bar&&bar.getAttribute('aria-expanded')==='true'&&getComputedStyle(body).display!=='none'&&document.getElementById('rCanvas')?.getBoundingClientRect().width>300&&document.querySelector('#rnBody .rtrans').offsetHeight>0`),
@@ -317,7 +318,7 @@ try {
 
   // ----- a photo of the evening is a pin on the strip, at the moment it was taken (K27 step 2) -----
   check(await B.ev(`return (await fetch('/api/media/clock?recording=${b.id}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({start:Date.parse('${DAY}T21:00:00'),src:'start'})})).ok`), 'setup: Bas\'s recording started at 21:00 by its clock');
-  await B.go(`/opnames/sessie/${NIGHT}`);
+  await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   await B.until(`return document.querySelector('#rMain .malb[data-night="${NIGHT}"] [data-m=add]')`, 10000);
   await B.ev(`const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#c84';g.fillRect(0,0,640,480);
     const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));window.__files=[new File([bl],'zaal.jpg',{type:'image/jpeg',lastModified:Date.parse('${DAY}T21:00:30')})];
@@ -338,7 +339,7 @@ try {
   // ----- aanhang: Bekijken, never Bewerken -----
   await A.ev(post(`/api/recordings/${aTake.id}/aanhang`, { on: true }, 'PUT'));
   await invite(A, A, G, 'aanhang', 'Groupie');
-  await G.go(`/opnames/sessie/${NIGHT}`);
+  await G.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   check(await G.until(`return ${path}==='/opnames/sessie/${NIGHT}'&&document.querySelector('#rnTakes .rl-t[data-id="${aTake.id}"]')&&document.querySelectorAll('#rnTakes .rl-t').length===1`), 'aanhang: the night page with only the take marked for aanhang');
   check(await G.ev(`return !document.querySelector('#rMain [data-sa=edit],#rMain [data-a=edit]')&&document.getElementById('rnRec').hidden`), 'aanhang: no Bewerken and no whole recording on the night page');
   await G.go(`/opnames/sessie/${NIGHT}/bewerken`);

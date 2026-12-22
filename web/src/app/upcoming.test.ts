@@ -13,7 +13,7 @@ test('upcoming dates follow the day sheet for stale answers, overrides and invit
   const day = '2027-01-04', part = 'avond';
   const now = Date.parse(day);
   const plan: UpcomingPlan = {
-    now, stale_days: 42, members: [{id:1, name:'Nora', roles:['bas']}, {id:2, name:'Vera', roles:['bas'], tier:'invaller'}],
+    now, stale_days: 42, members: [{id:1, name:'Nora', roles:['bas']}, {id:2, name:'Vera', roles:['bas'], tier:'invaller'}, {id:3, name:'Sem', roles:[]}], // two lids: a band of one counts as covered (E95)
     lineup:[{role:'bas', member:1}], availability:[
       { day, part, member:1, answer:'kan', confirmed_at:now / 1000 - 43 * 86400 },
       { day, part:'middag', member:2, answer:'kan', confirmed_at:now / 1000 },

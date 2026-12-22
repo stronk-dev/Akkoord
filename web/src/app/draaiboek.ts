@@ -128,10 +128,12 @@ export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
   const { body, set, start, band, plan } = await sheetBody(ev);
   if (!host.isConnected || owner() !== who) return;
   host.innerHTML = `<h3>${icon('list')} ${uiText('firstday.run')}</h3>${body}
-    <div class="row"><button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
+    <div class="row"><button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${ev.kind === 'optreden' ? `<button class="sm" data-g="brief" aria-haspopup="dialog" data-tip="${uiAttribute('onehome.briefTip')}">${icon('link')} ${uiText('onehome.brief')}</button>` : ''}${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
   host.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
     if (a === 'print') printSheet(ev, band, body);
+    // Brief (I09): the crew's read-only link, in the same sheet the day sheet's ⋯ used to open.
+    if (a === 'brief') void openDaySheet(ev).then(() => document.getElementById('gsBrief')?.scrollIntoView({ block: 'start' }));
     if (a === 'stage' && set) stageSet(ev, set, start);
   };
   return set?.entries.map((item, i) => ({ song: item.kind === 'song' ? item.id : undefined, seconds: plan?.items[i].dur ?? 0 }));

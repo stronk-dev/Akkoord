@@ -1,9 +1,114 @@
 [
   {
-    "id": "2026-12-22-rondleiding-rollen",
+    "id": "2026-12-22-eigen-aantekeningen",
     "date": "2026-12-22",
-    "title": "Een rondleiding voor jouw rol",
+    "title": "Je eigen aantekeningen blijven van jou",
     "items": [
+      "Viel je in en is je einddatum voorbij, of ben je aanhang geworden? Je eigen kanttekeningen en je eigen pen op de bladen van die band blijven bewaard onder Ik → Eigen aantekeningen.",
+      "Per band en datum zie je per liedje het stuk en je notitie. Weggooien kan per notitie, en met één tik zet je ze terug als je weer meespeelt."
+    ]
+  },
+  {
+    "id": "2026-12-22-grote-knoppen",
+    "date": "2026-12-22",
+    "title": "Op de telefoon is alles makkelijker te raken",
+    "items": [
+      "Elke knop, elk vinkje en elk keuzeveld is op een telefoon minstens zo groot als een vingertop. Knoppen die al groter waren, zoals op de avondlijst van een jam, blijven zo groot.",
+      "De zaal van een gedeelde avond krijgt de pagina met de volgorde en de podiumplannen nu ook in het Engels, Duits of Frans."
+    ]
+  },
+  {
+    "id": "2026-12-22-een-plek",
+    "date": "2026-12-22",
+    "title": "Elke vraag heeft één plek",
+    "items": [
+      "Kom je? beantwoord je in het dagblad. Vandaag heeft er één regel voor in Straks, de afspraak één regel ‘Jij: kan · 4 van 5 komen’, en in de chat staat onder de knoppen ‘Wie komt’. ‘Meer dagen tegelijk’ zit onderaan het dagblad.",
+      "Een avond heeft één pagina: de afspraak, op Erna, met de opnames, foto’s en video’s. Vandaag zegt drie dagen lang ‘Net geweest’. Opnames toont bovenaan ‘Laatste avond’ en heeft een knop Video’s; het tabblad Video’s bij Band is weg.",
+      "Geld staat bij Band → Geld (was Pot) en Ik → Geld, met per band jouw stand. Een optreden heeft ‘Gage en kosten’, en na een optreden zegt Vandaag wat je nog krijgt of geeft.",
+      "Op de pagina van een optreden staat bovenaan ‘Klaar voor …?’, daarna Kom je, de set, het draaiboek, het podiumplan voor die avond, de crew en de spullen."
+    ]
+  },
+  {
+    "id": "2026-12-22-coach",
+    "date": "2026-12-22",
+    "title": "Een coach voor je band",
+    "items": [
+      "Nodig in Band → Leden iemand uit als coach: die leest de liedjes, setlijsten, agenda en gedeelde opnames en reageert in Overleg, maar stemt niet, ziet geen geld en staat niet in de bezetting.",
+      "Coacht iemand meerdere bands, dan staan ze op Vandaag samen in één tegel ‘Coaching’: wat er nieuw is en wanneer je ze weer ziet.",
+      "Leerlingen onder de 16 krijgen nog steeds een lesbrief, zonder account."
+    ]
+  },
+  {
+    "id": "2026-12-22-jambord",
+    "date": "2026-12-22",
+    "title": "Het jambord voor de avond",
+    "items": [
+      "Open je als host de Avondlijst van een jam, dan zie je bovenaan per instrument hoeveel mensen er zijn, aanmelders en binnenlopers samen. Een instrument zonder iemand staat er in woorden bij.",
+      "Tik op een naam bij Nu of Straks en kies wie die ronde speelt, of laat de plek open voor de huisband. De rest schuift eerlijk op: wie het minst speelde, is eerst.",
+      "Je keuzes gelden voor de avond, ook op de telefoon van een medehost. Spelers zien het bord niet."
+    ]
+  },
+  {
+    "id": "2026-12-22-solo-duo",
+    "date": "2026-12-22",
+    "title": "Solo of duo",
+    "items": [
+      "Speel je alleen of met z’n tweeën? Kies bij Band aanvragen ‘Solo of duo’. Een nieuwe uitnodiging staat dan eerst op Invaller, voor wie je inhuurt voor een optreden.",
+      "Ben je het enige lid, dan vraagt Akkoord je niet meer of je op je eigen optreden komt, en gelden je bandafspraken en rusten meteen. Met z’n tweeën beslissen jullie allebei."
+    ]
+  },
+  {
+    "id": "2026-12-22-vrij-voor-invalwerk",
+    "date": "2026-12-22",
+    "title": "Vrij voor invalwerk",
+    "items": [
+      "Sta je op de invallerlijst? Zet dan in Ik → Muzikantkaart de dagen waarop je vrij bent om in te vallen. Standaard staat dit uit, en weghalen kan meteen.",
+      "Leden van andere bands zien die dagen op je Muzikantkaart en zoeken bij Muzikanten op ‘Vrij op’ een datum. Vragen ze voor zo’n dag, dan krijg jij de vraag eerst.",
+      "Krijgt een van je bands die dag iets in de agenda, dan valt de dag vanzelf weg. Niemand ziet waarom of welke band."
+    ]
+  },
+  {
+    "id": "2026-12-22-invalwerk",
+    "date": "2026-12-22",
+    "title": "Invalwerk: je klussen als invaller op één plek",
+    "items": [
+      "Val je in bij andere bands? Ik → Invalwerk zet je klussen onder elkaar, met de gage en of die al betaald is. Klussen bij een band op Akkoord komen er vanzelf in, met de gage als de band die noteerde.",
+      "Een klus buiten Akkoord voeg je zelf toe. Betaald zet je met één tik, en aan het eind van het jaar download je de lijst.",
+      "Alleen voor jou: geen band of beheerder ziet het, en het komt nooit in de Pot van een band."
+    ]
+  },
+  {
+    "id": "2026-12-22-leerlijst-uit-de-set",
+    "date": "2026-12-22",
+    "title": "Een invaller leert precies de set van dat optreden",
+    "items": [
+      "Open het optreden en kies onder de set ‘Leerlijst maken’: de liedjes van die avond komen in setvolgorde op de werklijst van de invaller, met de toonsoort, capo en versie van de set.",
+      "In Oefenen staat bij elk liedje in welke set het zit en hoe jullie het spelen, bijvoorbeeld ‘Set 2 · A · capo 2’.",
+      "Op het optreden zie je hoe ver de invaller is, als die dat deelt. Verandert de set, dan zegt het optreden dat en werk je de lijst in één tik bij."
+    ]
+  },
+  {
+    "id": "2026-12-22-medley",
+    "date": "2026-12-22",
+    "title": "Een medley als één plek in de set",
+    "items": [
+      "Tik in de setlijst op een liedje en kies ‘Medley met vorige’: dat liedje gaat zonder stop door uit het vorige. Samen zijn ze één genummerde plek met hun totale lengte; toonsoort, capo en versie blijven per liedje.",
+      "Op het podium telt de teller de medley één keer en zegt hij waar je zit (medley 2/3). Met Bladeren begint het volgende liedje van de medley meteen, zonder aftellen.",
+      "Afdruk, briefing en de persoonlijke link tonen de medley als één nummer met de liedjes eronder."
+    ]
+  },
+  {
+    "id": "2026-12-22-filters-labels",
+    "date": "2026-12-22",
+    "title": "Filters en labels voor een groot repertoire",
+    "items": [
+      "Liedjes heeft één knop Filters: toonsoort, tempo, duur en labels, ook samen. ‘Iets snels in E dat de vloer vult’ is zo een paar tikken. Je filters blijven op dit apparaat staan en zijn alleen van jou.",
+      "Geef liedjes labels als vloervuller, rustig of jaren 80, via ⋯ → Labels of voor veel liedjes tegelijk in Labels beheren. De hele band ziet ze; het blad verandert niet.",
+      "Tempo en duur komen uit het liedje zelf. Heeft een liedje ze niet, dan zegt het filter hoeveel er buiten vallen.",
+      "Drie nieuwe hoofdstukken in Ik → Rondleiding. Overleg laat de kanalen zien, een Mededeling, een voorstel met deadline en hoe je een kanaal stil zet.",
+      "Naar buiten gaat langs de bandpagina en hoe een bezoeker die ziet, Uitbrengen bij een take, de aanhang uitnodigen en, als live aan staat, Live instellen bij een optreden.",
+      "Jij en je account wijst je tweede manier om in te loggen en je herstelcode aan, waar meldingen komen, Akkoord op dit apparaat en Weergave. Dit hoofdstuk werkt ook zonder band.",
+      "Is een plek nog leeg, dan staan er voorbeelden met het label Voorbeeld. Die blijven in je browser en verdwijnen als het hoofdstuk stopt.",
       "Val je in, hoor je bij de aanhang, organiseer je een avond, speel je (nog) zonder band of beheer je de server? De rondleiding heeft nu een hoofdstuk voor jou, en het staat bovenaan bij Voor jou.",
       "Invallen loopt langs je echte leerlijst, het optreden, hun versie en de set, zonder voorbeelden.",
       "Wil je het simpel houden: Het hoognodige laat in drie stappen met grote letters zien hoe je zegt of je komt, de set afdrukt en de afspraken in je eigen agenda zet."

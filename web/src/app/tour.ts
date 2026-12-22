@@ -112,7 +112,7 @@ interface Run {
   present: boolean[]; i: number; tried: boolean; busy: boolean;
   leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string;
   root: HTMLElement; card: HTMLElement; ring: number; timers: number[]; poll: number;
-  inerted: HTMLElement[]; described: HTMLElement | null; ended?: boolean;
+  inerted: HTMLElement[]; described: HTMLElement | null;
 }
 let run: Run | null = null;
 
@@ -181,6 +181,11 @@ function inert(on: boolean) {
 
 function clearStep() {
   if (!run) return;
+  // What the person opened on a probeer step (a menu, a sound) does not stay behind on the next.
+  if (run.root.dataset.ready) {
+    try { run.ch.steps[run.i]?.after?.() } catch { /* the step's own cleanup must not stop the tour */ }
+    document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  }
   for (const n of run.timers) clearTimeout(n);
   run.timers = [];
   clearInterval(run.poll);
@@ -232,11 +237,20 @@ function place() {
     }
     if (bottom - top >= 16) ringBox = { left: box.left, top, width: box.width, height: bottom - top };
   }
-  shade([ringBox, tryBox].filter((b): b is Box => !!b));
+  // On a probeer step, what the try opens (a menu, Podium) is shown and tappable through the shade.
+  const opened = !looking && s.kind === 'probeer' ? openedBoxes() : [];
+  // Podium covers the page: the ring stays off the control hidden under it.
+  if (opened.length && [...document.querySelectorAll<HTMLElement>('#stage:not([hidden])')].some(visible)) ringBox = null;
+  shade([ringBox, tryBox, ...opened].filter((b): b is Box => !!b));
   ringAt(ringBox);
   if (box && p.side !== 'none') card.style.setProperty('--arrow', Math.round(['left', 'right'].includes(p.side)
     ? Math.max(18, Math.min(p.height - 18, box.top + box.height / 2 - p.top))
     : Math.max(18, Math.min(p.width - 18, box.left + box.width / 2 - p.left))) + 'px');
+}
+
+/** Menus and full screens a probeer step opened from the ringed control. */
+function openedBoxes(): Box[] {
+  return [...document.querySelectorAll<HTMLElement>('.pop, #stage:not([hidden])')].filter(visible).map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height } });
 }
 
 function text(s: Step, part: 'title' | 'lead' | 'text') {
@@ -261,7 +275,7 @@ function draw() {
   card.querySelector('#tourText')!.innerHTML = `<b>${esc(text(s, 'lead'))}</b> ${esc(text(s, 'text'))}`;
   const tryLine = card.querySelector<HTMLElement>('#tourTry')!;
   tryLine.hidden = s.kind !== 'probeer';
-  tryLine.innerHTML = s.kind === 'probeer' && s.try ? (r.tried ? esc(t(s.try.done)) : `<b>${esc(t('tour.cardTry'))}</b> ${esc(t(s.try.say))}`) : '';
+  tryLine.innerHTML = s.kind === 'probeer' && s.try ? (r.tried ? esc(t(s.try.done, s.vars?.())) : `<b>${esc(t('tour.cardTry'))}</b> ${esc(t(s.try.say, s.vars?.()))}`) : '';
   const prev = card.querySelector<HTMLButtonElement>('[data-prev]')!, next = card.querySelector<HTMLButtonElement>('[data-next]')!;
   prev.disabled = nextPresent(r.present, r.i, -1) < 0;
   const fw = forward(s.kind, r.tried, last);
@@ -314,12 +328,22 @@ async function show(i: number, d: 1 | -1 = 1) {
         r.root.classList.add('trying');
         const target = s.try ? resolve(s.try.anchor)[0] : els[0];
         if (target) { target.setAttribute('aria-describedby', 'tourText'); r.described = target; target.focus({ preventScroll: true }) }
+        let opened = '';
         r.poll = window.setInterval(() => {
-          if (run !== r || r.tried || !s.try?.until()) return;
+          if (run !== r) return;
+          // A menu or Podium opened or closed, or the control moved (the page drew again): the shade follows.
+          const now = [...openedBoxes(), boxOf(resolve(s.try?.anchor ?? s.anchor)), boxOf(resolve(s.anchor))].map(b => b ? [b.left, b.top, b.width, b.height].map(Math.round).join() : '-').join('|');
+          if (now !== opened) {
+            opened = now;
+            // While the person uses a menu the try opened, the card steps aside (it would cover the menu on a phone).
+            r.root.classList.toggle('aside', !!document.querySelector('.pop') && [...document.querySelectorAll<HTMLElement>('.pop')].some(visible));
+            place();
+          }
+          if (r.tried || !s.try?.until()) return;
           r.tried = true; draw(); place();
         }, 200);
       } else {
-        r.root.classList.remove('trying');
+        r.root.classList.remove('trying', 'aside');
         inert(true);
         r.card.querySelector<HTMLElement>('#tourTitle')!.focus({ preventScroll: true });
       }
@@ -422,13 +446,9 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  // The examples go first, on the page that shows them (it is drawn anew from the server).
-  void ends(r.ch).then(() => {
-    r.ended = true;
-    if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
-    // Pop our history entry: the app routes back to where the chapter began.
-    history.back();
-  });
+  if (how === 'next') { for (const f of hooks.end) void f(r.ch); void startTour(r.next, 0, r.opener, true); return }
+  // Pop our history entry: the app routes back to where the chapter began.
+  history.back();
 }
 
 /** Later verder: the step's index and its number on the card. */
@@ -441,17 +461,21 @@ function teardown(r: Run) {
   if (run === r) run = null;
 }
 
-/** The chapter's end hooks (the examples go, F11), once the page is back where it began. */
-const ends = (c: Chapter) => Promise.all(hooks.end.map(f => f(c))).catch(() => {});
-/** Clearing examples may reload the page (tourmock.ts): the opener gets focus back after it. */
-const FOCUS = 'akkoord.tourFocus';
-
 async function after(r: Run) {
   teardown(r);
+  // The end hooks (the examples, F11) run once the chapter has left. Clearing the
+  // examples may load the page anew; Nu echt then runs after that load (initTour).
   const o = r.opener;
-  // The back button (no leave): the examples go now. Kept for a reload in the next seconds only (initTour reads and drops it).
-  try { if (o?.id && !r.ended) sessionStorage.setItem(FOCUS, o.id + ' ' + Date.now()) } catch { /* private mode */ }
-  if (!r.ended) await ends(r.ch);
+  // Written only as the page unloads: until the examples are gone their storage is a shadow (tourmock.ts).
+  document.documentElement.dataset.tourEnding = '1'; // the chapter is still ending (tests wait for it)
+  ending = { how: r.leaving, chapter: r.ch.id, n: counter(r.present, r.i).n, focus: o?.id || (o?.hasAttribute('data-tour-start') ? 'data-tour-start' : '') };
+  // A hook that answers true loads the page anew: the rest happens after that load (afterReload).
+  let reloading = false;
+  for (const f of hooks.end) reloading = (await f(r.ch)) === true || reloading;
+  if (reloading) return;
+  ending = null;
+  delete document.documentElement.dataset.tourEnding;
+  if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
     await routeFn();
     await r.ch.end.run();
@@ -464,6 +488,24 @@ async function after(r: Run) {
   back?.focus({ preventScroll: true });
 }
 
+/** After the page loaded anew while a chapter ended (see after): its pause line, Nu echt, or focus back on the opener. */
+async function afterReload(a: { how: Run['leaving']; chapter: string; n: number; focus: string }) {
+  document.documentElement.dataset.tourEnding = '1';
+  try { await finishReload(a) } finally { delete document.documentElement.dataset.tourEnding }
+}
+async function finishReload(a: { how: Run['leaving']; chapter: string; n: number; focus: string }) {
+  // The app first draws the page it loaded (main.ts sets data-ready), then the chapter's end follows.
+  for (let k = 0; k < 150 && document.body.dataset.ready !== '1'; k++) await new Promise(f => setTimeout(f, 100));
+  if (a.how === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(a.chapter), n: a.n }), 5000);
+  const end = chapter(a.chapter)?.end;
+  if (a.how === 'real' && end) { await end.run(); return }
+  for (let k = 0; k < 40 && a.focus; k++) {
+    const back = a.focus === 'data-tour-start' ? document.querySelector<HTMLElement>('[data-tour-start]') : document.getElementById(a.focus);
+    if (back && visible(back)) { back.focus({ preventScroll: true }); return }
+    await new Promise(f => setTimeout(f, 100));
+  }
+}
+
 /** An old device finished the six-step tour (akkoord.tour.<owner>): that is chapter 1 done, once. */
 function migrate() {
   let seen = false;
@@ -473,17 +515,16 @@ function migrate() {
   if (seen) void save({ chapter: 'akkoord', done: true });
 }
 
+/** How a chapter ended, kept over the page load that clearing its examples may need (see after). */
+const AFTER = 'akkoord.tourAfter';
+let ending: Parameters<typeof afterReload>[0] | null = null;
+
 export function initTour(route: Route) {
   routeFn = route;
+  let pending: Parameters<typeof afterReload>[0] | null = null;
+  try { pending = JSON.parse(sessionStorage.getItem(AFTER) || 'null'); sessionStorage.removeItem(AFTER) } catch { /* nothing kept */ }
+  if (pending) on('me', () => { const a = pending; pending = null; if (a && app.me) void afterReload(a) });
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
-  // Back from a reload that cleared the examples: focus where the chapter was opened.
-  let refocus = '';
-  try {
-    const [id, at] = (sessionStorage.getItem(FOCUS) ?? '').split(' ');
-    sessionStorage.removeItem(FOCUS);
-    if (id && Date.now() - Number(at) < 10_000) refocus = id;
-  } catch { /* private mode */ }
-  if (refocus) void (async () => { for (let i = 0; i < 40; i++) { const e = document.getElementById(refocus); if (e?.getClientRects().length) { e.focus({ preventScroll: true }); return } await wait(100) } })();
   on('me', () => {
     if (replay) replay.hidden = !eligible();
     if (app.me) migrate();
@@ -518,6 +559,7 @@ export function initTour(route: Route) {
     void after(r);
   });
   // A link or the address bar: the step is kept as Later verder.
+  addEventListener('pagehide', () => { if (ending) try { sessionStorage.setItem(AFTER, JSON.stringify(ending)) } catch { /* private mode */ } });
   addEventListener('pagehide', () => { if (run && !run.leaving) void PUT(pauseAt(run), true).catch(() => {}) });
   addEventListener('resize', () => place());
   addEventListener('scroll', () => { if (run && !run.busy) place() }, true);

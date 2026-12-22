@@ -108,19 +108,21 @@ try {
   const saved = await A.until(`const p=await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json();return p.events[0]?.details?.load_in&&p.events[0].details`);
   check(saved && saved.load_in === '17:30' && saved.phone === '06-12345678' && saved.address === 'Markt 1, Utrecht', 'draaiboek fields saved with the event', saved);
   check(await A.until(`return /Laden 17:30 · Soundcheck 18:15/.test(document.querySelector('[data-ev="${ev.id}"] .pltimes')?.textContent||'')`), 'the event card shows the times');
-  await A.click(`[data-a=sheet][data-id="${ev.id}"]`);
-  const lines = `return [...document.querySelectorAll('#gigSheet .gs-time dt')].map((d,i)=>d.textContent+' '+document.querySelectorAll('#gigSheet .gs-time dd b')[i].textContent).join('|')`;
+  // I09: the Draaiboek lives on the gig's page (inline), not behind the day sheet's ⋯.
+  await A.go(`/afspraak/${ev.id}?fase=voor`);
+  await A.until(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] .gs-time dt')`, 8000);
+  const lines = `return [...document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-time dt')].map((d,i)=>d.textContent+' '+document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-time dd b')[i].textContent).join('|')`;
   check(await A.until(`return (${lines.replace('return ', '')})==='17:30 Laden|18:15 Soundcheck|20:00 Deuren open|20:30 Set 1|20:37 Pauze|20:52 Set 2|20:57 Einde|23:00 Uiterlijk klaar'`, 8000), 'set times computed from the setlist (durations, the break)', await A.ev(lines));
-  check(await A.ev(`return [...document.querySelectorAll('#gigSheet .gs-songs li')].map(l=>l.querySelector('.t').textContent).join(' ')==='20:30 20:34 20:37 20:52'`), 'each song has its planned time');
-  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href^="/band/podiumplan?event="]')`), 'contact phone and the stage plot link on the sheet');
+  check(await A.ev(`return [...document.querySelectorAll('#vAfspraak [data-b=draaiboek] .gs-songs li')].map(l=>l.querySelector('.t').textContent).join(' ')==='20:30 20:34 20:37 20:52'`), 'each song has its planned time');
+  check(await A.ev(`return !!document.querySelector('#vAfspraak [data-b=draaiboek] a[href^="tel:"]')&&!!document.querySelector('#vAfspraak [data-b=draaiboek] a[href^="/band/podiumplan?event="]')`), 'contact phone and the stage plot link on the sheet');
   await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
-  await A.click('#gigSheet [data-g=print]');
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=print]');
   check(await A.ev(`return window.__printed===1&&/Draaiboek · Gigband/.test(document.getElementById('print').textContent)&&/20:52/.test(document.getElementById('print').textContent)`), 'Afdrukken prints the day sheet');
   if (SHOTS) await A.shot(SHOTS + '/gig-draaiboek.png');
 
   // ---------- stage: set clock, volgende, Podiumlicht ----------
-  check((await A.text('#gigSheet')).includes('107 bpm'), 'saved slot tempo reaches the day sheet');
-  await A.click('#gigSheet [data-g=stage]');
+  check((await A.text('#vAfspraak [data-b=draaiboek]')).includes('107 bpm'), 'saved slot tempo reaches the day sheet');
+  await A.click('#vAfspraak [data-b=draaiboek] [data-g=stage]');
   check(await A.until(`return !document.getElementById('stage').hidden&&!document.getElementById('stageClock').hidden`), 'the set on stage with the set clock');
   check((await A.text('#stage')).includes('107 bpm'), 'day sheet carries its saved slot tempo into Podium');
   check(await A.until(`return /nog 7 min tot pauze · op schema/.test(document.getElementById('stageClock').textContent)`), 'set clock: nog 7 min tot pauze, on schedule', await A.ev(`return document.getElementById('stageClock').textContent`));

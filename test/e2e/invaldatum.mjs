@@ -89,7 +89,7 @@ try {
   check(b1?.players?.length === 1 && b1.players[0].id === vera && b1.cue === 'Slap', 'Kadelicht that evening: Vera plays bass, the cue stays', b1);
   check(b2?.players?.[0]?.id === bram, 'Kadelicht on the next gig: Bram', b2);
   await N.go(`/afspraak/${gig.id}`);
-  check(await N.until(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent.includes('elke partij gespeeld')&&document.querySelector('#vAfspraak .plown')`), 'Noor: the gig is complete, with its own line-up', await N.ev(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent`));
+  check(await N.until(`return (document.querySelector('#vAfspraak [data-b=kom] .plslots')?.getAttribute('aria-label')||'').includes('elke partij gespeeld')&&document.querySelector('#vAfspraak .plown')`), 'Noor: the gig is complete, with its own line-up', await N.ev(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent`));
   await shot(N, 'compleet-1440');
 
   // 5. Ik neem over: on the next gig Bram cannot; Sanne plays bass and takes it.

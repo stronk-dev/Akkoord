@@ -28,7 +28,7 @@ test('one path per appointment, the phase optional', () => {
 
 test('before a rehearsal: Kom je? first, then the programme and what we need', () => {
   assert.deepEqual(blocksFor('repetitie', 'voor'), ['kom', 'agenda', 'needs', 'set', 'overleg']);
-  assert.deepEqual(blocksFor('optreden', 'voor'), ['kom', 'set', 'draaiboek', 'needs', 'overleg']);
+  assert.deepEqual(blocksFor('optreden', 'voor'), ['klaar', 'kom', 'set', 'draaiboek', 'podium', 'crew', 'needs', 'overleg']);
 });
 
 test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agenda', () => {

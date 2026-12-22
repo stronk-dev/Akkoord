@@ -266,7 +266,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/opnames", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/videos", "/band/leden", "/band/bandpagina", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/profiel", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/uitnodigen", "/ik/wiebetaaldwat", "/ik/geld", "/ik/opnames", "/ik/invalwerk", "/ik/aantekeningen", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/geld", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/afspraak/{id}", "/live/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/agenda/geweest", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/spelen/wil-spelen/nieuw", "/scene/spelen/support/nieuw", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/muzikanten/{id}/r/{rid}", "/scene/muzikanten/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.appPage)
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -447,6 +447,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/songs/samples", s.auth(s.addSamples))      // samples.go
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
 	s.alignmentRoutes(mux)
+	s.songTagRoutes(mux) // songtags.go: the band's labels on songs (E87)
 	mux.Handle("GET /api/songs/{id}", s.auth(s.getSong))
 	mux.Handle("PUT /api/songs/{id}", s.auth(s.putSong))
 	mux.Handle("PATCH /api/songs/{id}", s.auth(s.patchSong))
@@ -490,8 +491,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandPageRoutes(mux)
 	s.cardRecRoutes(mux)
 	s.ownRecRoutes(mux)
-	s.releaseRoutes(mux) // releases (releases.go)
-	s.postRoutes(mux)    // a band's channel: posts and replies (posts.go)
+	s.ownNotesLeftRoutes(mux) // Ik → Eigen aantekeningen (ownnotesleft.go, E93)
+	s.releaseRoutes(mux)      // releases (releases.go)
+	s.postRoutes(mux)         // a band's channel: posts and replies (posts.go)
 	s.publicRoutes(mux, proxy)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)
@@ -518,6 +520,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerEndRoutes(mux)
 	s.startRoutes(mux)         // the start page, Vandaag (start.go)
 	s.overzichtRoutes(mux)     // Ik → Overzicht (overzicht.go)
+	s.invalwerkRoutes(mux)     // Ik → Invalwerk (invalwerk.go)
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
@@ -744,6 +747,10 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// The account's home (tiers.go homeRoutes) stays open to anyone the
 		// server let in, as the person, whatever the open band's tier.
 		home := false
+		if isCoach(m) && gateHas(coachGate, r) { // a coach: no votes, money or line-up (tierrules.go)
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for a coach", "tier": m.Tier, "coach": true})
+			return
+		}
 		if !tierAllows(m.Tier, r) {
 			tier := m.Tier
 			if m, home = s.homeMember(r, m); !home {

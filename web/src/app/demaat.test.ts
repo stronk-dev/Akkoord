@@ -6,7 +6,7 @@ const today = '2026-12-30';
 const o = { today, past:false, me:1, canPlan:true, asking:new Set(['2027-01-08 avond']) };
 const date = { id:1, kind:'repetitie', day:today, start:'20:00', state:'bevestigd', part:'avond', place:'Hal' };
 const plan = {
-  members:[{ id:1, name:'Eva', roles:['bas'] }], lineup:[{ role:'bas', member:1 }],
+  members:[{ id:1, name:'Eva', roles:['bas'] }, { id:2, name:'Sem', roles:[] }], lineup:[{ role:'bas', member:1 }], // two lids: a band of one counts as covered (E95)
   now:Date.parse(today), stale_days:42,
   availability:[{ member:1, day:today, part:'avond', answer:'kan' as const, confirmed_at:Date.parse(today)/1000 }],
   events:[date,

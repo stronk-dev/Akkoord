@@ -15,6 +15,7 @@
 // dates are counted from today, so they never go stale or claim anything
 // about the band.
 import { app, here, on, owner } from './core.ts';
+import { hooks } from './tourbook.ts';
 import { t, locale } from './i18n.ts';
 import { buildMock, EX, EX_BASE, isExampleId, MOCK_NEEDS, type MockNeed, type MockSet } from './tourmockdata.ts';
 import { SONG_TEXTS } from './tourmocksongs.ts';
@@ -29,21 +30,37 @@ const ALLOW = [/^\/api\/me\/tour(?:\/|$|\?)/];
 export type Frame = 'suggestie';
 
 const layer = new Map<string, unknown>(); // the only place examples live
-let needs = new Set<MockNeed>();
-const served = new Set<MockNeed>(), real = new Set<MockNeed>(), frames = new Set<Frame>();
+let needs = new Set<MockNeed>(), active = false, gen = 0;
+const served = new Set<string>(), real = new Set<string>(), frames = new Set<Frame>(); // a need, or need:place
 let who = '', redraw: (() => Promise<void> | void) | null = null, blockedAt = 0, realAt = 0;
+/** Writes a chapter holds instead of refusing (holdWrites): answered here, kept for its Nu echt. */
+let holding: RegExp[] = [];
+const held: { method: string; path: string; body: unknown }[] = [];
 
 const mock = () => layer.get('set') as MockSet | undefined;
 /** A chapter with examples is running. */
-export const examplesOn = () => needs.size > 0 && !!mock();
+export const examplesOn = () => active && !!mock();
 /** An example is on screen now (the strip, presence and the write guard read this). */
 export const exampleShown = () => examplesOn() && (served.size > 0 || frames.size > 0);
+
+/** A step that lets the person change a real setting in the browser only (11.3): a write
+ *  to a path matching re is answered here with its own body, not sent, and kept until the
+ *  chapter's Nu echt sends it for real (takeHeld). Klaar or Later verder drop it. */
+export function holdWrites(re: RegExp) { if (examplesOn()) holding.push(re) }
+/** The held writes, oldest first, once: for the chapter's Nu echt. */
+export function takeHeld() { const out = held.splice(0); holding = []; return out }
+/** Drop the held writes (the chapter ended without Nu echt). */
+export function dropHeld() { held.length = 0; holding = [] }
 
 // ---------- start and end ----------
 /** Start a chapter's examples. The chapter's `mock` list (tourbook.ts) names the gaps it may fill. */
 export function startExamples(list: readonly MockNeed[]) {
-  if (!app.me || !list.length) return;
+  if (!app.me) return;
   endQuiet();
+  gen++;
+  // A chapter without gaps to fill still runs under the write guard: nothing is saved during a chapter.
+  active = true;
+  holding = []; held.length = 0;
   who = owner();
   layer.set('set', buildMock(SONG_TEXTS, new Date(), k => t(k), { id: app.me.id, name: t('tourmock.you') },
     iso => new Date(iso + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })));
@@ -54,22 +71,40 @@ export function startExamples(list: readonly MockNeed[]) {
   watch();
 }
 
-/** End the examples: empty the Map and the shadow storage, then draw the page again from the server. */
-export async function endExamples() {
+/** End the examples: empty the Map and the shadow storage, then draw the page again from the server.
+ *  True when the page loads anew to clear a screen that kept an example. */
+export async function endExamples(): Promise<boolean> {
+  // On an example's own page, let the route go back first: redrawing it would ask the server for an example.
+  if (active && EXAMPLE_ID.test(location.pathname)) {
+    const g = gen;
+    await new Promise<void>(res => {
+      const t = setTimeout(res, 1500);
+      addEventListener('popstate', () => { clearTimeout(t); setTimeout(res, 300) }, { once: true });
+    });
+    if (g !== gen) return false; // the next chapter began meanwhile: its examples stay
+  }
   const had = served.size > 0 || frames.size > 0, m = mock();
   // What only an example says (people by role, the venue, the set), in this language.
   const marks = m ? [...m.people.map(p => p.name), t('tourmock.venue'), t('tourmock.setName'), t('tourmock.bio')] : [];
   endQuiet();
-  if (!had) return;
+  if (!had) return false;
   dispatchEvent(new Event('akkoord-tour-cleared'));
   await redraw?.();
   // A screen that kept an example in its own memory, or a hidden view that still holds one:
   // load the page anew from the server, so nothing of an example stays anywhere.
-  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) location.reload();
+  if (EXAMPLE_ID.test(document.body.innerHTML) || marks.some(x => document.body.innerText.includes(x) || document.body.innerHTML.includes(x))) {
+    // The chapter handed focus back (Rondleiding, the step's control): it stays there after the reload.
+    const f = document.activeElement?.id;
+    if (f) try { sessionStorage.setItem(FOCUS, f) } catch { /* private mode */ }
+    dispatchEvent(new Event('akkoord-tour-reload'));
+    location.reload();
+    return true;
+  }
+  return false;
 }
 
 function endQuiet() {
-  layer.clear(); needs = new Set(); served.clear(); real.clear(); frames.clear(); shadow.clear(); who = '';
+  layer.clear(); needs = new Set(); active = false; served.clear(); real.clear(); frames.clear(); shadow.clear(); who = '';
   observer?.disconnect(); observer = null;
   document.getElementById('vbStrip')?.remove();
   for (const el of document.querySelectorAll('[data-vb-frame]')) el.remove();
@@ -99,18 +134,20 @@ function refuse(path: string) {
 /** A list the layer fills: true when the real answer counts as empty for this place. */
 function overlay(path: string, q: URLSearchParams, j: any): any {
   const m = mock()!;
-  const want = (n: MockNeed) => needs.has(n) && !real.has(n);
-  const take = (n: MockNeed, empty: boolean, filled: () => any) => {
-    if (!want(n)) return j;
-    if (!empty) { if (served.has(n)) becameReal(n); return j }
-    served.add(n); return filled();
+  const want = (n: MockNeed, key: string = n) => needs.has(n) && !real.has(key);
+  // One need may fill several places (talk: the channel and the topics): each place turns real on its own.
+  const take = (n: MockNeed, empty: boolean, filled: () => any, sub = '') => {
+    const key = sub ? `${n}:${sub}` : n;
+    if (!want(n, key)) return j;
+    if (!empty) { if (served.has(key)) becameReal(key); return j }
+    served.add(key); return filled();
   };
   const songsShown = () => served.has('songs');
   if (path === '/api/songs' && !q.has('archived') && Array.isArray(j)) {
     if (want('songs') && !j.length) return take('songs', true, () => m.infos);
     if (want('songs') && j.length && served.has('songs')) becameReal('songs');
     // A picker on another screen (Oefenen, a set) needs the example songs its examples point at.
-    if (!q.has('all') && (served.has('worklist') || served.has('set') || served.has('session')) && !songsShown()) return [...j, ...m.infos];
+    if (!q.has('all') && (served.has('worklist') || served.has('set') || served.has('session') || served.has('events')) && !songsShown()) return [...j, ...m.infos];
     return j;
   }
   if (path === '/api/practice' && j && Array.isArray(j.work)) return take('worklist', !j.work.length, () => ({ ...j, work: m.work }));
@@ -135,13 +172,13 @@ function overlay(path: string, q: URLSearchParams, j: any): any {
   if (path === '/api/recordings' && Array.isArray(j)) return take(needs.has('session') ? 'session' : 'fan', !j.length, () => needs.has('session') ? [m.session, ...m.takes] : [m.fanTake]);
   if (path === '/api/recordings/library' && j && Array.isArray(j.rows) && !q.get('q') && q.get('archived') !== 'only' && !+(q.get('offset') ?? 0))
     return take(needs.has('session') ? 'session' : 'fan', !j.rows.length && !j.total, () => needs.has('session') ? { ...j, ...m.library } : j);
-  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic]);
+  if (path === '/api/threads' && !q.has('song') && Array.isArray(j)) return take('talk', !j.length, () => [m.topic], 'threads');
   if (/^\/api\/convs\/\d+$/.test(path) && j?.conv?.kind === 'channel' && j.conv.scope === 'band' && Array.isArray(j.messages)) {
-    return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }));
+    return take('talk', !j.messages.length, () => ({ ...j, messages: [...m.messages, m.notice].sort((a, b) => a.created_at - b.created_at).map(x => ({ ...x, conv: j.conv.id })), more: false }), 'channel');
   }
   if (path === '/api/pot' && j && Array.isArray(j.entries)) return take('pot', !j.entries.length, () => {
     const names = { ...(j.names ?? {}), ...Object.fromEntries(m.people.map(p => [p.id, p.name])) };
-    return { ...j, names, entries: m.entries, balances: m.balances, kas: 24300, members: [...(j.members ?? []), ...m.people.map(p => ({ id: p.id, name: p.name }))],
+    return { ...j, names, entries: m.entries, balances: m.balances, kas: 24300, money: m.money, members: [...(j.members ?? []), ...m.people.map(p => ({ id: p.id, name: p.name }))],
       summary: { ...(j.summary ?? {}), income: 30000, costs: 5700, result: 24300, gigs: 1 } };
   });
   if (path === '/api/gear' && j && Array.isArray(j.items)) return take('gear', !j.items.length, () => ({ ...j, items: m.gear.items }));
@@ -171,17 +208,82 @@ function local(path: string, q: URLSearchParams): Response {
   if (/^\/api\/(recordings\/refs|convs|myviews|songroles)$/.test(path)) return json([]);
   if (path === `/api/setlists/${EX.set}`) return json(m.set);
   if ((r = /^\/api\/planner\/events\/(\d+)$/.exec(path))) { const e = [m.rehearsal, m.gig].find(x => x.id === +r![1]); if (e) return json(e) }
-  if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake].find(y => y.id === +r![1]); if (x) return json(x) }
+  // The rehearsal's Repetitieplan and Wat we nodig hebben; Invaller zoeken on the gig (8.4, 9.5).
+  if (path === `/api/agenda/${EX.rehearsal}`) return json(m.plan);
+  if ((r = /^\/api\/planner\/events\/(\d+)\/needs$/.exec(path))) { const e = [m.rehearsal, m.gig].find(x => x.id === +r![1]); if (e) return json({ ...m.needs, event: e.id, gig: e.kind === 'optreden', day: e.day }) }
+  if (path === `/api/planner/events/${EX.gig}/invaller`) return json(m.inval);
+  if ((r = /^\/api\/recordings\/(\d+)$/.exec(path))) { const x = [m.session, ...m.takes, m.fanTake, m.susannaTake].find(y => y.id === +r![1]); if (x) return json(x) }
   // The example evening's own page (chapter 18): its host's view, answered here.
   if (path === `/api/scene/events/${EX.jam}`) return json(m.jamPage);
   if (path === `/api/convs/${EX.topic}` || path === `/api/threads/${EX.topic}`) return json({ thread: m.topic, conv: m.topic, messages: [], more: false });
+  // The example gig's live controls (chapter 13.5, only while live is on at this server): set up, never started.
+  if (path === '/api/live/options' && id === EX.gig) return json({ settings: { enabled: false, audience: 'band' }, budget: { live: true, hours: 0, seconds: 0 }, audiences: {}, window: false, is_cohost: false });
+  if (new RegExp(`^/api/live/events/${EX.gig}/replays$`).test(path)) return json([]);
   // Anything else about an example: nothing to show, and nothing was asked of the server.
   return json({ error: t('tourmock.blocked'), example: true }, 404);
 }
 
-function becameReal(n: MockNeed) {
-  real.add(n); served.delete(n); realAt = Date.now();
-  dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: n } }));
+/** A probeer step on an example (I20 F12, F13): the screen's write is answered in this page, as
+ *  the server would, and kept only in the layer's Map; a write a step holds (holdWrites) is kept
+ *  for its Nu echt. Anything else is refused. */
+function localWrite(path: string, method: string, body: BodyInit | null): Response | null {
+  const m = mock()!;
+  let b: any = {};
+  try { b = typeof body === 'string' ? JSON.parse(body) : {} } catch { /* not JSON: nothing to echo */ }
+  let r: RegExpExecArray | null;
+  // Transposing for yourself (3.3): the view is the person's own and changes only on screen.
+  if (method === 'PUT' && /^\/api\/songs\/\d+\/myview$/.test(path)) return json({ semis: 0, capo: null, ...b });
+  // The account's settings follow the device's (prefs.ts): what changed during a chapter is in the shadow storage and dropped with it.
+  if (method === 'PUT' && path === '/api/me/settings') return json({ rev: b.rev ?? 0, settings: b.settings ?? {} });
+  // Where this page is (live presence): during a chapter nothing is told to the band, and nothing is refused.
+  if (method === 'POST' && path === '/api/live') return new Response(null, { status: 204, headers: { 'X-Akkoord-Example': '1' } });
+  // Opening an example set says it was seen: nothing to tell anyone.
+  if (method === 'POST' && /^\/api\/setlists\/\d+\/seen$/.test(path)) return json({});
+  // The set's own key or order (6.2).
+  if (method === 'PUT' && path === `/api/setlists/${EX.set}`) {
+    Object.assign(m.set, { name: b.name ?? m.set.name, items: Array.isArray(b.items) ? b.items : m.set.items, rev: m.set.rev + 1 });
+    return json(m.set);
+  }
+  // A reaction on the example suggestion (5.2): yours next to the two of the example members.
+  if (method === 'POST' && (r = /^\/api\/threads\/(\d+)\/vote$/.exec(path)) && +r[1] === EX.suggestion && typeof b.choice === 'string' && app.me) {
+    const me = app.me.id, th = m.suggestion as any;
+    th.votes = [...th.votes.filter((v: { member: number }) => v.member !== me), { member: me, name: t('tourmock.you'), choice: b.choice }];
+    th.waiting = (th.waiting ?? []).filter((v: { member: number }) => v.member !== me);
+    return json(th);
+  }
+  const said = () => dispatchEvent(new CustomEvent('akkoord-tour-local', { detail: { path, body: b } }));
+  // Kom je? on the example rehearsal or gig: the answer changes the example only.
+  if (method === 'PUT' && path === '/api/planner/availability' && served.has('events') && !b.weekly && !b.for &&
+      [m.rehearsal, m.gig].some(e => e.day === b.day && e.part === b.part)) {
+    const me = app.me?.id ?? 0, keep = m.availability.filter(a => !(a.member === me && a.day === b.day && a.part === b.part));
+    if (b.answer) keep.push({ member: me, day: b.day, part: b.part, answer: b.answer });
+    m.availability.splice(0, m.availability.length, ...keep);
+    said();
+    return json({ ok: true });
+  }
+  if (typeof body === 'string' && holding.some(re => re.test(path))) {
+    held.push({ method, path, body: b });
+    said();
+    return json(b);
+  }
+  return null;
+}
+
+/** A reaction on the band's own suggestion during a chapter (5.2): shown on the card, never sent. */
+async function localVote(realFetch: typeof fetch, url: URL, body: BodyInit | null): Promise<Response> {
+  let b: { choice?: string } = {};
+  try { b = typeof body === 'string' ? JSON.parse(body) : {} } catch { /* not JSON */ }
+  const r = await realFetch(url.href.replace(/\/vote$/, ''), { headers: { 'X-Akkoord-Client': '1' } }).catch(() => null);
+  if (!r?.ok || !app.me || typeof b.choice !== 'string') return refuse(url.pathname);
+  const th = await r.json(), me = app.me.id;
+  th.votes = [...(th.votes ?? []).filter((v: { member: number }) => v.member !== me), { member: me, name: app.me.name, choice: b.choice }];
+  th.waiting = (th.waiting ?? []).filter((v: { member: number }) => v.member !== me);
+  return json(th);
+}
+
+function becameReal(key: string) {
+  real.add(key); served.delete(key); realAt = Date.now();
+  dispatchEvent(new CustomEvent('akkoord-tour-real', { detail: { need: key.split(':')[0], place: key } }));
   strip();
 }
 
@@ -196,7 +298,14 @@ function install() {
     const url = new URL(req ? req.url : String(input), location.href);
     const method = (init?.method ?? req?.method ?? 'GET').toUpperCase();
     const path = apiPath(url.pathname);
-    if (method !== 'GET' && method !== 'HEAD') return ALLOW.some(re => re.test(path)) && !EXAMPLE_ID.test(url.href) ? realFetch(input, init) : refuse(path);
+    if (method !== 'GET' && method !== 'HEAD') {
+      if (ALLOW.some(re => re.test(path)) && !EXAMPLE_ID.test(url.href)) return realFetch(input, init);
+      // A try on an example answers here, as the real screen would, and nothing leaves the page.
+      // Your own view of a sheet and a set seen are answered in the page for a real song too (nothing is saved in a chapter).
+      const vote = /^\/api\/threads\/(\d+)\/vote$/.exec(path);
+      if (method === 'POST' && vote && +vote[1] !== EX.suggestion) return localVote(realFetch, url, init?.body ?? null);
+      return localWrite(path, method, init?.body ?? null) || refuse(path);
+    }
     if (url.origin !== location.origin) return realFetch(input, init);
     if (EXAMPLE_ID.test(url.pathname + url.search)) return local(path, url.searchParams);
     // Only the app's own reads (core.ts api(): X-Akkoord-Client) are filled in; the offline
@@ -254,7 +363,7 @@ function decorate() {
       }
       // A whole page about an example (its sheet, its date, its session), or a place whose
       // examples carry no id of their own (the stage plot): the chip beside the page's title.
-      const place = [...served].some(n => PLACE[n]?.test(here()));
+      const place = [...served].some(n => PLACE[n.split(':')[0] as MockNeed]?.test(here()));
       // A chip in a hidden pane of the same view (Band's Pot while Podiumplan shows) does not count.
       const seen = [...root.querySelectorAll<HTMLElement>('[data-vb-chip]')].some(c => c.getClientRects().length);
       if (root.matches('.view.active') && (EXAMPLE_ID.test(location.pathname) && !seen || place && !seen)) {
@@ -315,21 +424,40 @@ function css() {
 .vbframe h3{margin:2px 0 4px;font-size:13px;color:var(--mut);text-transform:none}
 .vbframe ul{margin:0;padding:0;list-style:none}
 #vbStrip{position:sticky;top:0;z-index:30;padding:8px 14px;background:var(--card);border-bottom:1px dashed var(--mut);color:var(--ink);font-size:14px;line-height:1.35}
+/* On a desk the shell is a grid (rail and page): the strip floats over the page's foot instead of taking a cell of the rail. */
+@media(min-width:701px){#vbStrip{position:fixed;top:auto;left:100px;bottom:12px;max-width:min(440px,calc(100vw - 120px));z-index:960;border:1px dashed var(--mut);border-radius:10px;box-shadow:0 6px 20px #0002;pointer-events:none}body:has(#stage:not([hidden])) #vbStrip{display:none}}
 `;
   document.head.append(s);
 }
 
 // ---------- wiring ----------
 /** Install the guard and the end triggers. route: draws the current page from the server (main.ts). */
+const FOCUS = 'akkoord.tour.focus';
+/** After the reload of endExamples: focus where the chapter left it, once the page has drawn it. */
+function refocus() {
+  let id: string | null = null;
+  try { id = sessionStorage.getItem(FOCUS); sessionStorage.removeItem(FOCUS) } catch { return }
+  if (!id) return;
+  const until = Date.now() + 8000;
+  const tick = () => {
+    const el = document.getElementById(id!);
+    if (el?.getClientRects().length) el.focus({ preventScroll: true });
+    else if (Date.now() < until) setTimeout(tick, 100);
+  };
+  tick();
+}
+
 export function initTourMock(route: () => Promise<void> | void) {
   redraw = route;
   install();
-  // The engine (tour.ts): a chapter's examples begin with it and end with it, however it stops.
-  hooks.begin.push(c => { if (c.mock?.length) startExamples(c.mock) });
-  hooks.end.push(c => c.mock?.length ? endExamples() : undefined);
+  refocus();
   // Signed out or another member in this tab: the examples go at once.
   on('me', () => { if (examplesOn() && (!app.me || owner() !== who)) void endExamples() });
   addEventListener('pagehide', () => endQuiet());
+  // The engine (tour.ts) starts a chapter's examples before it plans the steps (first of its hooks,
+  // so a chapter's own begin hook already reads the filled lists) and ends them whenever it stops.
+  hooks.begin.unshift(c => startExamples(c.mock ?? []));
+  hooks.end.push(() => endExamples());
   // The engine (tourbook.ts) calls the functions; the same three actions as events, for chapters and tests.
   addEventListener('akkoord-tour-mock', e => {
     const d = (e as CustomEvent).detail ?? {};

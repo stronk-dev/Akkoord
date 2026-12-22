@@ -265,7 +265,8 @@ export function settingsCss() {
   .ikset:not(.filtering):not([data-at=""]) .ikjump{display:none}
   .ikset:not(.filtering):not([data-at=""]) .sgroup:not(.sgat){display:none}
   .ikset.filtering .ikjump{display:none}
-  .ikset:not(.filtering) .sgback{display:inline-flex;align-items:center;min-height:44px;min-width:36px;color:var(--ink)}
+  .ikset:not(.filtering) .sgback{display:inline-flex;align-items:center;min-height:44px;min-width:44px;margin-inline-start:-10px;padding-inline-start:10px;color:var(--ink)}
+  .iksethead input{min-height:44px}
   .srhead{grid-template-columns:minmax(0,1fr) auto;min-height:44px}
   .srv{grid-column:1;grid-row:2;font-size:13px}
   .sra{grid-column:2;grid-row:1/span 2}
