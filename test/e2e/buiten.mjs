@@ -346,7 +346,8 @@ try {
     check(await M.ev(`const b=document.getElementById('askGo');const r=b?.getBoundingClientRect();return !!r&&r.height>=44&&r.bottom<=innerHeight&&b.textContent==='Kan'&&document.documentElement.scrollWidth<=innerWidth+1`), 'one Kan button in reach on the phone, no sideways scroll');
     await M.ev(`document.getElementById('askGo').click()`);
     check(await M.until(`return document.getElementById('askPage')?.dataset.state==='saved'&&/Genoteerd: Kan/.test(document.body.innerText)`, 8000) && asked() === 'kan', 'one tap: Genoteerd, Lars can (his own answer)', asked());
-    check((await M.ev(`return (await fetch('/api/me')).status`)) === 401, 'the answer link signed nobody in');
+    const jar = (await M.send('Network.getCookies', { urls: [BASE] })).cookies || [];
+    check(!jar.length, 'the answer link signed nobody in (no cookie on this browser)', jar.map(c => c.name));
     // Toch anders: the other answer once more, or the day in the app for Misschien.
     await M.ev(`document.querySelector('#askOther summary').click()`);
     check(await M.until(`const f=document.getElementById('askFlip');return f?.offsetWidth>0&&f.textContent==='Kan niet'&&document.getElementById('askMore')?.getAttribute('href')?.includes('event=${askEv?.id}')`), 'Toch anders offers Kan niet and the day in the app');
