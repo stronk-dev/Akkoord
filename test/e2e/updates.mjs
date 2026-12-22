@@ -272,10 +272,11 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   admin(['revoke', '-account', String(other)]);
   // The only admin designates themselves, after confirming it is them.
   check((await p.ev(`return (await fetch('/api/account/password',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({username:'robin',password:'robin haar wachtwoord'})})).status`)) === 200, 'setup: Robin has a password');
-  q(`UPDATE sessions SET auth_at=auth_at-86400 WHERE account_id=${account}`);
   await opened();
   check(await p.until(`return !!document.querySelector('${card('[data-update=claim]')}')`), 'the only admin is offered to decide about updates', await text('[data-helper]'));
   if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-claim-390.png`);
+  // The sign-in grew old while the card was open.
+  q(`UPDATE sessions SET auth_at=auth_at-86400 WHERE account_id=${account}`);
   await p.click(card('[data-update=claim]'));
   check(await p.until(`return document.getElementById('reauthDlg')?.open`), 'deciding asks the admin to confirm it is them');
   await p.type('#reauthDlg [name=pw]', 'robin haar wachtwoord');
