@@ -363,9 +363,9 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   if (hasLine) txt = txt.replace(capoLine, '$1' + show);
   const vs = parseSong(txt, names);
   const notes: string[] = [];
-  if (sounding) notes.push(`klinkend (capo ${g} ${uiText('uiLiedjes.nietNodig2')}`);
-  if (t) notes.push(`${fmtSteps(t)} getransponeerd`);
-  if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? `capo ${g}` : uiText('uiLiedjes.zonderCapo'));
+  if (sounding) notes.push(tr('chart.sheetSounding', { n: g }));
+  if (t) notes.push(tr('chart.sheetTransposed', { steps: fmtSteps(t) }));
+  if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? tr('chart.sheetCapo', { n: g }) : uiText('uiLiedjes.zonderCapo'));
   if (tabWarn.length) notes.push(uiText('uiLiedjes.tabDeelsEenOctaafVerschoven'));
   return {
     song: vs, mine, semis, note: notes.join(' · '),
