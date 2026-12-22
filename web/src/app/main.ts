@@ -40,7 +40,8 @@ import { initVideos } from './videos.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initTour } from './tour.ts';
-import { initTourMock } from './tourmock.ts';
+import { initTourMock, startExamples, endExamples } from './tourmock.ts';
+import { hooks as tourHooks } from './tourbook.ts';
 import { initIk, showIk, whoItems, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
@@ -489,6 +490,9 @@ function start() {
   initIk();
   initTour(route);
   initTourMock(route);
+  // A chapter fills the empty places it names with examples while it runs (F11), and clears them when it stops.
+  tourHooks.begin.push(c => startExamples(c.mock ?? []));
+  tourHooks.end.push(() => endExamples());
   initNotify(); // browser notifications on this device
   initPrefs();
   initTiers();
