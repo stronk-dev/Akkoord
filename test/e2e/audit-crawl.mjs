@@ -196,7 +196,9 @@ async function person(name, link) {
 // ---------------------------------------------------------------------------
 // The fixture world (fictional): band A "De Demoband" with Sanne (leider),
 // Jules (lid), Noor (lid and server admin), Finn (lid), Vera (invaller),
-// Joris (aanhang), Femke (left: oud-lid), Bo (asked to join: wacht); Daan
+// Joris (aanhang), Femke (left: oud-lid), Bo (signed out, a join request not
+// yet let in: ticket), Wout (joined with a lid invite once "Een tweede lid
+// keurt goed" is on, waiting for a second lid: wacht); Daan
 // (no band, a crew seat of band A); Puck (a musician without a band); Marit
 // (Bemiddelband, mediator); Tom (Koperkapel: another band); Lies (Leegband:
 // a new, empty band); Wim (Wegwerpband: the throwaway band for the
@@ -209,7 +211,7 @@ async function fixture() {
   for (const [n, p] of Object.entries(demo.pages)) if (p !== S) { bySession.set(p.sessionId, p); await prepare(p); await park(n, p) }
   log('demo ready');
   const ws = 1, id = n => memberId(n, ws);
-  const ids = { ...demo.ids, song: demo.ids.zomerregen, set: demo.set, month: demo.month, rehearsal: demo.rehearsal, gig: demo.gig, last: demo.last, recording: demo.recording,
+  const ids = { ...demo.ids, band: (await must(S, 'GET', '/api/me')).workspace.slug, song: demo.ids.zomerregen, set: demo.set, month: demo.month, rehearsal: demo.rehearsal, gig: demo.gig, last: demo.last, recording: demo.recording,
     night: demo.night, channel: demo.channel, jam: demo.jam, share: demo.share, n: 404 };
   // Rule 1 sentinel: a song whose lyric words exist nowhere else, its scat share link and a set with it.
   const sentinel = await must(S, 'POST', '/api/songs', { body: `Title: Walvislied\nArtist: De Demoband\n\n[Couplet]\nC        G\n${LYRIC.join(' ')} onder de brug\nAm       F\n${LYRIC.join(' ')} langs de kade\n\n[Refrein]\nF G C\nZing maar mee, ${LYRIC[0]}\n` });
@@ -251,7 +253,7 @@ async function fixture() {
     const s = (await must(S, 'GET', '/api/crew/seats')).seats.find(x => x.id === seat.id);
     await must(S, 'POST', '/api/crew/seats', { action: 'accept', id: s.id, rev: s.rev });
   });
-  // Bo asks to join through Jules's band invite and waits (wacht).
+  // Bo asks to join through Jules's band invite, signed out, and nobody lets him in yet (ticket).
   await soft('bo waits', async () => {
     const inv = await must(J, 'POST', '/api/invites', { tier: 'lid' });
     const B = await fresh(); await B.size(1440, 900);
@@ -263,6 +265,23 @@ async function fixture() {
     sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`);
     await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`);
     P.Bo = B;
+  });
+  // Wout: the band turns "Een tweede lid keurt goed" on; Jules invites him as lid and
+  // lets his request in himself, so a second lid still has to approve (wacht).
+  await soft('wout waits', async () => {
+    await must(S, 'PATCH', '/api/band', { second_lid: true });
+    const inv = await must(J, 'POST', '/api/invites', { tier: 'lid' });
+    const W = await fresh(); await W.size(1440, 900);
+    await W.go(inv.path);
+    await W.until(`return !!document.querySelector('#inbA .pri')`, 15000);
+    await W.type('#inbName', 'Wout'); await W.age16();
+    await W.ev(`document.querySelector('#inbA .pri').click()`);
+    await W.until(`return !!localStorage.getItem('akkoord.pending')`, 15000);
+    const req = (await must(J, 'GET', '/api/requests')).find(r => r.name === 'Wout');
+    await must(J, 'POST', `/api/requests/${req.id}`, { approve: true });
+    const tier = await W.until(`const r=await fetch('/api/me');return r.ok&&(await r.json()).tier`, 20000);
+    if (tier !== 'wacht') throw Error('Wout is ' + tier + ', not wacht');
+    P.Wout = W;
   });
   // Noor runs the server; a plein and a topic; Jules's calendar feed.
   admin('grant', '-account', acct('Noor'));
@@ -308,7 +327,7 @@ async function fixture() {
   // Park everyone. Leider: Sanne; empty data: Lies.
   await park('Sanne', S); await park('Jules', J); await park('Noor', N);
   for (const [n, p] of Object.entries(P)) await park(n, p);
-  const who = { admin: 'Noor', leider: 'Sanne', lid: 'Jules', invaller: 'Vera', aanhang: 'Joris', crew: 'Daan', wacht: 'Bo', oudlid: 'Femke', bandless: 'Puck',
+  const who = { admin: 'Noor', leider: 'Sanne', lid: 'Jules', invaller: 'Vera', aanhang: 'Joris', crew: 'Daan', wacht: 'Wout', ticket: 'Bo', oudlid: 'Femke', bandless: 'Puck',
     signedout: null, public: null, mediator: 'Marit', crossband: 'Tom' };
   for (const [r, n] of Object.entries(who)) if (n && !snapshots.has(n)) { log(`fixture note: no ${n} for ${r}; role skipped`); who[r] = undefined }
   return { ids, who };
@@ -340,7 +359,9 @@ function report(f) {
 }
 // Did the role land where the surface is? The view, and the requested path (a band path may gain /b/{slug}).
 const bare = p => (p || '').replace(/^\/b\/[a-z0-9-]+(?=\/|$)/, '') || '/';
-const reached = (surface, path, probe) => !!probe && new RegExp(`^(${surface.view})$`).test(probe.view) && (surface.redirect || bare(probe.path).split('?')[0].replace(/\/$/, '') === path.split('?')[0].replace(/\/$/, ''));
+// A surface with a `mark` is judged by that element (a strip over whatever page), `redirect` by its view alone.
+const judged = surface => !!(surface.view || surface.mark);
+const reached = (surface, path, probe) => !!probe && (surface.mark ? !!probe.mark : new RegExp(`^(${surface.view})$`).test(probe.view) && (surface.redirect || bare(probe.path).split('?')[0].replace(/\/$/, '') === path.split('?')[0].replace(/\/$/, '')));
 // Turn one state's probe and events into findings. Returns the worst severity.
 function judge(ctx, probe, events) {
   const { role, surface, path, config, shot } = ctx;
@@ -349,6 +370,7 @@ function judge(ctx, probe, events) {
   const add = (type, detail, extra = {}) => out.push({ ...base, type, detail, ...extra });
   const offline = config.net === 'offline';
   const once = new Map();
+  let answered = false; // a server page with an expected status (404 while its feature is off) gave it
   for (const e of events) { const k = e.kind + '|' + (e.text || e.url || '') + '|' + (e.status || ''); if (once.has(k)) once.get(k).n++; else once.set(k, { ...e, n: 1 }) }
   for (const e of once.values()) {
     if (e.kind === 'failing-injected') continue;
@@ -358,18 +380,20 @@ function judge(ctx, probe, events) {
     // A refusal of the page itself to a role it is not for, or 401 to someone signed out, is the gate working.
     if (e.kind === 'http-4xx' && e.url) {
       const u = new URL(e.url, BASE).pathname;
-      if ((u === path.split('?')[0] && surface.allow && !surface.allow.has(role)) || (e.status === 401 && ['signedout', 'public', 'wacht'].includes(role))) { add('refused', `${e.method || 'GET'} ${u} ${e.status}`); continue }
+      if (surface.status && u === path.split('?')[0] && e.status === surface.status) { answered = true; continue }
+      if ((u === path.split('?')[0] && surface.allow && !surface.allow.has(role)) || (e.status === 401 && ['signedout', 'public', 'ticket'].includes(role))) { add('refused', `${e.method || 'GET'} ${u} ${e.status}`); continue }
     }
     add(e.kind, e.text || `${e.method || ''} ${e.url ? new URL(e.url, BASE).pathname : ''} ${e.status || e.err || ''}`.trim(), e.n > 1 ? { count: e.n } : {});
   }
   if (!probe) { add('render-blank', 'no probe result (navigation or evaluation failed)'); return out }
-  if (probe.view === 'vGone' && surface.id !== 'gone' && !(surface.own && !BAND_A.has(role))) add('dead-link', `${path} opens the page-not-found view`, { from: ctx.from });
-  if (surface.view && !offline) {
+  if (surface.status && !answered && !offline) add('access-unexpected', `${path} should answer ${surface.status} for ${role}, but did not`);
+  if (probe.view === 'vGone' && !/^gone(\/|$)/.test(surface.id) && !(surface.own && !BAND_A.has(role))) add('dead-link', `${path} opens the page-not-found view`, { from: ctx.from });
+  if (judged(surface) && !offline) {
     const want = reached(surface, path, probe);
     if (want && !surface.allow.has(role) && !surface.own) add('access-unexpected', `${role} lands on ${probe.view} at ${probe.path}`);
-    if (!want && surface.allow.has(role) && probe.view !== 'vGone') add('access-missing', `${role} expected ${surface.view}, got ${probe.view || 'no view'} at ${probe.path}`);
+    if (!want && surface.allow.has(role) && probe.view !== 'vGone') add('access-missing', `${role} expected ${surface.view || surface.mark}, got ${probe.view || 'no view'} at ${probe.path}`);
   }
-  if (!probe.bodyText) add(offline ? 'offline-blank' : 'render-blank', `no visible text at ${probe.path} (view ${probe.view || '-'})`);
+  if (!probe.bodyText && !surface.status) add(offline ? 'offline-blank' : 'render-blank', `no visible text at ${probe.path} (view ${probe.view || '-'})`);
   for (const m of probe.markers) {
     if (LYRIC.includes(m) && !LYRIC_READERS.has(role)) add('lyric-leak', `rule 1: "${m}" in the page for ${role}`);
     if (PRIVATE.includes(m) && !BAND_A.has(role)) add('private-leak', `band A's chat marker "${m}" in the page for ${role}`, role === 'aanhang' ? { severity: 'high', note: 'aanhang: check whether this message kind is meant for the aanhang' } : {});
@@ -429,6 +453,7 @@ async function visit(p, role, surface, path, config, extra = {}) {
       } else if (!(await open(p, path))) note = 'navigation timed out';
       await settle(p);
       probe = await p.ev(PROBE).catch(e => { note = 'probe: ' + e.message.slice(0, 120); return null });
+      if (probe && surface.mark) probe.mark = await p.ev(`return !!document.querySelector(${JSON.stringify(surface.mark)})`).catch(() => false);
     }
   } finally {
     if (config.net === 'offline') await p.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
@@ -444,7 +469,7 @@ async function visit(p, role, surface, path, config, extra = {}) {
   let worst = 9;
   for (const f of fs) worst = Math.min(worst, RANK[report(f)]);
   if (worst > RANK.medium) sc.green++;
-  if (probe && surface.view && reached(surface, path, probe)) sc.reached.add(role);
+  if (probe && judged(surface) && reached(surface, path, probe)) sc.reached.add(role);
   counts.states++;
   appendFileSync(PROGRESS, JSON.stringify({ state, findings: fs.length, view: probe?.view, landed: probe?.path }) + '\n');
   check(true, `${role} ${surface.id} ${cfgKey(config)}: ${probe?.view || (surface.file ? 'file' : '-')} ${fs.length} finding(s)`);
@@ -523,7 +548,7 @@ const surfacesFor = role => SURFACES.filter(s => {
   // public: the token and share links only; signed out: everything else; signed-in
   // roles outside band A: the share links too (never the calendar file).
   if (role === 'public') return !!s.token;
-  if (s.token) return role !== 'signedout' && !s.file && !LYRIC_READERS.has(role);
+  if (s.token) return role !== 'signedout' && role !== 'ticket' && !s.file && !LYRIC_READERS.has(role);
   return true;
 });
 function configsFor(pairIndex, surface) {
@@ -576,7 +601,7 @@ async function runUnits(role, name, emptyName, units, phase) {
       }
       const r = await visit(page, role, u.s, u.path, u.c).catch(e => { check(false, `crawler ${role} ${u.s.id}: ${e.message.slice(0, 200)}`); log('visit error', role, u.s.id, e.stack); return null });
       if (!r?.probe) continue;
-      if (u.c.base && u.c.w === 1440 && u.s.view && !reached(u.s, u.path, r.probe)) gone.add(u.s.id);
+      if (u.c.base && u.c.w === 1440 && judged(u.s) && !reached(u.s, u.path, r.probe)) gone.add(u.s.id);
       if (u.c.base && page === p) {
         if (u.c.w === 1440) {
           for (const l of r.probe.links) {
