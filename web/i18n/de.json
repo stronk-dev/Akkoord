@@ -8114,6 +8114,8 @@
   "uiLiedjes.opslagVolDeWijzigingIs": "Speichervolumen. Die Änderung wurde nicht gespeichert.",
   "uiLiedjes.controleerDeWijzigingOpJe": "Überprüfen Sie die Änderung auf Ihrer Arbeitsliste.",
   "uiLiedjes.bewaardOpDitApparaatJe": "Auf diesem Gerät gespeichert. Ihre Arbeitsliste wird in Kürze aktualisiert.",
+  "uiLiedjes.werklijstLiedjeWeg": "Eine Änderung an deiner Übungsliste ist entfallen: Dieses Lied ist nicht mehr in der Band.",
+  "uiLiedjes.werklijstGrepenWeg": "Eine Änderung an deiner Übungsliste ist entfallen: Diese Griffe sind nicht mehr in der Band.",
   "uiLiedjes.eenOpnameIsNogIn": "Eine Aufzeichnung ist noch in Arbeit",
   "uiLiedjes.mijnWerklijstBekeken": "Meine Übungsliste angesehen",
   "uiLiedjes.mijnWerklijstBijwerken": "Aktualisieren Sie meine Worklist",
