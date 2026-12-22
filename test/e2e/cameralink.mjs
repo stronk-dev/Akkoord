@@ -102,7 +102,7 @@ try{
     await sam.click('.bc-cams li[data-state=live] [data-c=revoke]');await sleep(200);
     await sam.click('.bc-cams li[data-state=live] [data-c=revoke]');
     check(await sam.until(`return [...document.querySelectorAll('.bc-cams li[data-state=revoked]')].some(l=>l.textContent.includes('ingetrokken door Sam'))`,15000),w+' Sam\'s line: ingetrokken door Sam');
-    check(await lotte.until(`return document.querySelector('#state')?.innerText.includes('ingetrokken')&&!document.querySelector('#state').innerText.includes('Sam')`,15000),w+' Lotte: this camera link was withdrawn (never by whom)');
+    check(await lotte.until(`return document.querySelector('#state')?.innerText.includes('ingetrokken')&&!document.querySelector('#state').innerText.includes('Sam')&&!document.querySelector('[role=status]').textContent`,15000),w+' Lotte: this camera link was withdrawn (never by whom)');
     check(['stopping','ended'].includes(sql(`SELECT state FROM live_streams WHERE id=${stream}`)),w+' the stream stopped');
     await shot(lotte,'revoked',w);
     await lotte.closeTab();

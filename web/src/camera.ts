@@ -41,7 +41,7 @@ let streamed=false,finished=false,stopping=false,wake:any,battery:any,view='',po
 const stopMedia=()=>{media?.getTracks().forEach(t=>t.stop());media=undefined};
 const show=(which:'brief'|'cam'|'state')=>{brief.hidden=which!=='brief';cam.hidden=which!=='cam';state.hidden=which!=='state'};
 function stateView(icon:keyof typeof I,title:string,text:string,buttons=''){
-  show('state');view='state:'+title;
+  show('state');view='state:'+title;line.textContent='';
   state.innerHTML=`<div class="state"><div class="big">${ic(icon)}</div><h2>${esc(title)}</h2><p>${esc(text)}</p>${buttons}</div>`;
 }
 const fixed=()=>`<div class="fixed">${status?.audience?`<span class="pill">${ic('users')} ${esc(say('aud.'+status.audience))}</span>`:''}
