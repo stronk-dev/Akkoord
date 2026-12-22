@@ -136,15 +136,21 @@ func (s *server) pageLanguage(r *http.Request) noticeLanguage {
 	return noticeNL
 }
 
-func (s *server) askHead(l noticeLanguage, a store.AnswerLink) (band, title string, lines []string) {
+// askWhat: the appointment's kind and start time ("repetitie om 19:30"),
+// never its place or note.
+func (l noticeLanguage) askWhat(a store.AnswerLink) string {
 	what := l.eventKind(a.Kind)
-	if what != "" {
-		what = strings.ToUpper(what[:1]) + what[1:]
-	}
 	if a.Start != "" {
 		what = l.line("ans.at", what, a.Start)
 	}
-	return a.Member.Workspace.Name, l.line("ans.ask", l.day(a.Day), l.part(a.Part)), []string{what}
+	return what
+}
+
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // askPage: the question and one button for the link's answer. Changes nothing.
@@ -155,8 +161,8 @@ func (s *server) askPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := s.noticeLanguage(r.Context(), a.Account)
-	band, title, lines := s.askHead(l, a)
-	renderAsk(w, http.StatusOK, askPageData{Lang: noticeCodes[l], State: "ask", Band: band, Title: title, Lines: append(lines, l.line("ans.confirm")),
+	renderAsk(w, http.StatusOK, askPageData{Lang: noticeCodes[l], State: "ask", Band: a.Member.Workspace.Name, Title: l.line("ans.ask", l.day(a.Day), l.part(a.Part)),
+		Lines:  []string{capital(l.askWhat(a)), l.line("ans.confirm")},
 		Answer: a.Answer, Button: l.line("ans." + a.Answer), Small: l.line("ans.private"), Link: dayPath(a), LinkText: l.line("ans.more")})
 }
 
@@ -184,7 +190,7 @@ func (s *server) askAnswerPost(w http.ResponseWriter, r *http.Request) {
 	s.hub.publishTo(a.Member.Workspace.ID, liveEvent{Type: "changed", Topic: "planner", Path: "/api/planner/availability", By: a.Member.DisplayName, Member: a.Member.ID}, nil)
 	l := s.noticeLanguage(ctx, a.Account)
 	d := askPageData{Lang: noticeCodes[l], State: "saved", Answer: a.Answer, Band: a.Member.Workspace.Name, Title: l.line("ans.saved") + ": " + l.line("ans."+a.Answer),
-		Lines: []string{l.line("ans.done."+a.Answer, l.day(a.Day), l.part(a.Part)), l.line("ans.band")}, Link: dayPath(a), LinkText: l.line("ans.toAgenda")}
+		Lines: []string{l.day(a.Day) + " (" + l.part(a.Part) + "), " + l.askWhat(a) + ".", l.line("ans.band")}, Link: dayPath(a), LinkText: l.line("ans.toAgenda")}
 	if other, err := s.st.ChangeAnswerLink(ctx, a); err == nil {
 		flip := map[string]string{"kan": "niet", "niet": "kan"}[a.Answer]
 		d.Other, d.OtherAnswer, d.OtherLabel, d.OtherButton, d.More = other, flip, l.line("ans.other"), l.line("ans."+flip), l.line("ans.more")
