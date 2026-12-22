@@ -82,6 +82,8 @@ var personalRoutes = []string{
 	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
+	// The tour's progress (tour.go): the account's own keys, for every tier (I20 F15).
+	"GET /api/me/tour", "PUT /api/me/tour",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
 	"GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	// Ik → Uitnodigen (accountinvites.go): the account's own musician invites; the handler checks who may invite.
@@ -391,6 +393,8 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
 	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
+	// The tour (tour.go): Zonder band and Een server beheren are chapters for an account in no band.
+	"GET /api/me/tour", "PUT /api/me/tour",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",

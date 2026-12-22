@@ -39,6 +39,8 @@ const JOBS = {
   rondleiding:    { est: 40, setup: c => [c.newBand('Oever'), c.direct(1)] },
   // The tour's examples (F11): an empty band, a second member who adds songs, the database to search.
   rondleidingvoorbeeld: { est: 45, setup: c => [c.newBand('Leegband'), c.direct(1), c.db] },
+  // The tour per role (F15): a founder and five others (stand-in, lid, aanhang, one without a band, an admin without a band).
+  rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },

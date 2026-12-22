@@ -1,0 +1,38 @@
+// Chapter 16 · Het hoognodige (I20 design §3, F15): three steps for whoever
+// wants it simple (P7, the quiet member). Large letters, a thick edge, one
+// button per step (Chapter.simple). Kom je? is tried on the date itself; on
+// an example date only in the browser, and on a real one the tap stays in
+// the tour too (the guard refuses it): the card says the answer is not kept,
+// and the date's own Kan answers for real once the chapter is over.
+import { register, anchors } from '../tourbook.ts';
+import { t } from '../i18n.ts';
+import { afspraakPath } from '../afspraakpure.ts';
+import { commitmentPath } from '../destinations.ts';
+import { EX } from '../tourmockdata.ts';
+import { nextBandDate, els, onTap, wasTapped } from './facts.ts';
+
+const date = () => nextBandDate();
+anchors['ess-kom'] = () => els('#vAfspraak.active .plkom');
+anchors['ess-kom-try'] = () => els('#vAfspraak.active .plkom [data-ans]');
+anchors['ess-print'] = () => els('#vSets.active #lMain [data-a="options"]', '#vSets.active #lMain [data-a="print"]');
+anchors['ess-feed'] = () => els('#vIk.active #agFeed > summary');
+
+onTap('ess-kom', '.plkom [data-ans]');
+
+register({
+  id: 'hoognodige',
+  name: 'tour.chHoognodige',
+  roles: ['lid'],
+  mock: ['events', 'set'],
+  simple: true,
+  steps: [
+    { anchor: 'ess-kom', route: () => { const d = date(); return d ? commitmentPath(d) : afspraakPath(EX.rehearsal) }, kind: 'probeer', title: 'tour.ess1Title', lead: 'tour.ess1Lead', text: 'tour.ess1Text',
+      try: { anchor: 'ess-kom-try', until: () => wasTapped('ess-kom'), say: 'tour.ess1Say', done: 'tour.ess1Done' },
+      vars: () => ({ kan: t('agenda.can'), niet: t('agenda.cannot') }) },
+    { anchor: 'ess-print', route: () => { const d = date(); return d?.setlist ? `/b/${d.slug}/setlijsten/${d.setlist}` : '/setlijsten/' + EX.set }, kind: 'kijk', title: 'tour.ess2Title', lead: 'tour.ess2Lead', text: 'tour.ess2Text',
+      vars: () => ({ meer: t('rail.more'), print: t('songs.print') }) },
+    { anchor: 'ess-feed', route: '/ik/agenda', kind: 'kijk', title: 'tour.ess3Title', lead: 'tour.ess3Lead', text: 'tour.ess3Text',
+      vars: () => ({ feed: t('firstday.subscribe') }) },
+  ],
+  // No Nu echt and no next chapter: one button per step, to the end (Klaar).
+});

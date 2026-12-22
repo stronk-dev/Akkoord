@@ -517,7 +517,7 @@ removed is skipped, never pointed at the wrong control.
   `taal-de-unread`
 - **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
-- **8.6 Hulp** · `lid-news`, `lid-report`, `lid-rondleiding`
+- **8.6 Hulp** · `lid-news`, `lid-report`, `lid-rondleiding`, `inv-rondleiding`, `stil-hoognodige`
 
 **Flows.** Every flow's exit by account deletion (*Actief lid* 5,
 *Muzikant in meerdere bands* 3, *Vertrekkend lid* 4), *Onder de 16* (16

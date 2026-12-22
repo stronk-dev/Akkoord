@@ -1063,20 +1063,21 @@ web/src/app/practice.ts         presence
 
 # Cross-feature handoffs
 test/e2e/rondleiding.mjs SELF
+test/e2e/rondleidingrollen.mjs SELF
 web/src/app/tour.ts             rondleiding keyboard review reach
 web/src/app/tourbook.ts         rondleiding reach
 web/src/app/tourplan.ts         rondleiding review
 web/src/app/tourplan.test.ts    NONE
-web/src/app/tour/**             rondleiding reach
-internal/server/tour.go         rondleiding datarights
+web/src/app/tour/**             rondleiding rondleidingrollen reach
+internal/server/tour.go         rondleiding rondleidingrollen datarights
 internal/server/tour_test.go    NONE
 internal/store/tour.go          rondleiding datarights
 web/src/app/today.ts            rondleiding
 web/src/app/tiles.ts            rondleiding
 web/src/app/ik.ts               rondleiding
 test/e2e/rondleidingvoorbeeld.mjs SELF
-web/src/app/tourmock.ts         rondleidingvoorbeeld
-web/src/app/tourmockdata.ts     rondleidingvoorbeeld
+web/src/app/tourmock.ts         rondleidingvoorbeeld rondleidingrollen
+web/src/app/tourmockdata.ts     rondleidingvoorbeeld rondleidingrollen
 web/src/app/tourmocksongs.ts    rondleidingvoorbeeld
 testdata/tour/**                NONE
 test/e2e/journeys.mjs SELF
