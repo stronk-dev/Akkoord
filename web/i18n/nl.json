@@ -12709,5 +12709,18 @@
   "delen.forGig": "voor {when}",
   "delen.take": "Take",
   "delen.listen": "Luister even",
-  "delen.toGroup": "Naar de groepsapp"
+  "delen.toGroup": "Naar de groepsapp",
+  "avfor.via": "via {name}",
+  "avfor.fillFor": "Invullen voor {name}",
+  "avfor.head": "Wat zei {name}?",
+  "avfor.clear": "Antwoord weghalen",
+  "avfor.saved": "{name}: {answer}, ingevuld door jou",
+  "avfor.cleared": "Antwoord van {name} weggehaald",
+  "avfor.own": "{name} heeft zelf al geantwoord",
+  "avfor.failed": "Invullen lukte niet. Probeer het opnieuw.",
+  "avfor.hint": "Hoorde je iemand in de groepsapp? Tik op de naam om het in te vullen.",
+  "avfor.mine": "{name} vulde dit voor je in.",
+  "avfor.mineHint": "Klopt het niet? Tik je eigen antwoord.",
+  "avfor.confirm": "Klopt",
+  "avfor.notice": "{name} vulde voor je in: {answer}"
 }

@@ -54,8 +54,9 @@ interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
-interface Avail { exception?: boolean; weekly?: boolean; member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
-interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
+interface Avail { exception?: boolean; weekly?: boolean; member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[]; by?: number; by_name?: string }
+/** by: a bandmate recorded this answer for member (E12, via {naam}). */
+interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number; by?: number; by_name?: string }
 type PMember = QMember & { avatar?: number; all_roles?: string[]; tier?: string };
 interface Plan {
   weekly?: { weekday: number; part: Part; answer: Answer }[];
@@ -77,6 +78,7 @@ let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
 const confirmed = new Map<string, number>(); // same key -> unix seconds
 const autos = new Map<string, Avail>(); // same key -> an automatic or overriding answer (with its bands)
+const vias = new Map<string, string>(); // same key -> the bandmate who filled the answer in (E12), by name
 let lastSeen = Number.MAX_SAFE_INTEGER; // previous visit (ms); everything newer by others is "new"
 let unseen: Change[] = []; // kept until "gezien", across month changes
 let chgOpen: boolean | undefined; // the changes list unfolded by hand (undefined: by width)
@@ -133,7 +135,7 @@ const answerOf = (day: string, part: Part) => (id: number) => effective(answers.
 const changesOf = (day: string, part: Part) => plan.changes.filter(c => c.day === day && c.part === part);
 const changeLabels = (): Record<string, string> => ({ kan: tr('firstday.can'), misschien: tr('agenda.fxMaybe'), niet: tr('agenda.fxNo'), gewist: tr('firstday.answered'), gepland: tr('firstday.scheduleDone'), gewijzigd: tr('firstday.changed'), geschrapt: tr('agenda.cancelled'),
   voorgesteld: tr('firstday.proposed'), optie: tr('firstday.held'), bevestigd: tr('agenda.confirmed'), vrijgegeven: tr('firstday.freed'), teruggehaald: tr('firstday.restored') });
-const changeText = (c: Change) => c.event_kind ? `${eventName(c.event_kind)} ${changeLabels()[c.what]}` : changeLabels()[c.what] ?? c.what;
+const changeText = (c: Change) => c.event_kind ? `${eventName(c.event_kind)} ${changeLabels()[c.what]}` : `${changeLabels()[c.what] ?? c.what}${c.by ? ` (${tr('avfor.via', { name: c.by_name || tr('firstday.theBand') })})` : ''}`;
 /** The appointment a day part is about: the first that goes ahead. */
 const liveEvent = (day: string, part: Part) => plan.events.find(e => e.day === day && e.part === part && e.state !== 'geschrapt');
 /** The line-up a day part is read with: its appointment's, else the band's standing one. */
@@ -228,7 +230,15 @@ const CSS = `
 .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
 .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
-#inspB .plday.kom-middag>.plpart[data-part=middag]>.plmine,#inspB .plday.kom-avond>.plpart[data-part=avond]>.plmine{display:none}
+#inspB .plday.kom-middag>.plpart[data-part=middag]>:is(.plmine,.plviamine),#inspB .plday.kom-avond>.plpart[data-part=avond]>:is(.plmine,.plviamine){display:none}
+/* Voor een bandgenoot invullen (E12): a lid taps a name that has no answer of its own. */
+button.pname.plfor{background:none;border:0;padding:2px 4px;margin:-2px -4px;font:inherit;color:inherit;text-align:start;cursor:pointer;min-height:44px;border-radius:8px}
+button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover,#8881)}
+.plfaces button.pname.plfor{min-width:44px;margin:0;padding:2px}
+.plvia{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.plvia .ic{width:12px;height:12px}
+.plforhint{margin:4px 0 0}
+.plkvia,.plviamine{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}.plkvia .ic,.plviamine .ic{width:14px;height:14px;vertical-align:-2px}.plkvia>span,.plviamine>span{flex:1 1 200px}
+.plkvia button,.plviamine button{min-height:40px}
 /* From 701 px management stays inline on the day (the ⋯ and its Bevestigen are the phone's). */
 @media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf,#inspB .plkc [data-remind]{display:none}}
 /* On a phone, Komend and the day sheet carry Bevestigen; the month keeps its room. */
@@ -267,8 +277,8 @@ async function load(visit = false) {
   if (visit) lastSeen = plan.first_visit ? plan.now : plan.last_seen;
   const seen = new Set(unseen.map(c => `${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`));
   unseen = unseen.concat(plan.changes.filter(c => c.at > lastSeen && !seen.has(`${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`))).sort((a, b) => b.at - a.at);
-  answers.clear(); confirmed.clear(); autos.clear();
-  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a) }
+  answers.clear(); confirmed.clear(); autos.clear(); vias.clear();
+  for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a); if (a.by && !a.auto) vias.set(k, a.by_name || tr('firstday.theBand')) }
 }
 
 // ---------- bar badge: the day parts that still need my answer (tiers.ts askBadge) ----------
@@ -289,6 +299,8 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   if (current) current.saving = true;
   const beforeC = confirmed.get(k);
   const beforeAuto = autos.get(k);
+  const beforeVia = vias.get(k);
+  vias.delete(k); // my own tap makes the answer mine (E12)
   if (a) { answers.set(k, a); confirmed.set(k, Math.floor(nowMs() / 1000)); if (beforeAuto) autos.set(k, { ...beforeAuto, answer: a, auto: false, override: true }) }
   else { answers.delete(k); autos.delete(k) }
   drawGrid(); if (openDay === day) drawDay();
@@ -305,6 +317,7 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
     if (before) answers.set(k, before); else answers.delete(k);
     if (beforeC !== undefined) confirmed.set(k, beforeC);
     if (beforeAuto) autos.set(k, beforeAuto);
+    if (beforeVia) vias.set(k, beforeVia);
     drawGrid(); if (openDay === day) drawDay();
     toast(tr('firstday.online'), 5000, 'shake');
   }
@@ -507,13 +520,54 @@ function autoNote(id: number, day: string, part: Part) {
     ? ` <span class="plauto" data-tip="${esc(tr('firstday.autoHint'))}"><span class="plsrc">${icon('auto')} ${tr('firstday.auto')}</span> ${busyHtml(a.busy)}</span>`
     : ` <span class="plauto ov" data-tip="${esc(tr('firstday.manualHint'))}"><span class="plsrc">${icon('pencil')} ${tr('firstday.manual')}</span> ${tr('firstday.despite')} ${busyHtml(a.busy).replace(tr('firstday.busy'), tr('firstday.busyLow'))}</span>`;
 }
-function names(ms: QMember[], day: string, part: Part) {
+function names(ms: QMember[], day: string, part: Part, forOn = false) {
   // The name on one line; a note (Bezet bij <band> (optie), not confirmed) on one line under it (U59).
   return ms.length ? ms.map(m => {
     const exception = plan.availability.some(a => a.member === m.id && a.day === day && a.part === part && a.exception);
-    const sub = staleNote(m.id, day, part) + autoNote(m.id, day, part) + (exception ? ' ' + tr('agenda.exception') : '');
-    return `<span class="pname${autos.get(key(m.id, day, part))?.auto ? ' isauto' : ''}${sub ? ' hassub' : ''}">${avatar(m, 20)}<span class="pnm">${esc(m.name)}${m.id === me() ? ` (${tr('firstday.youName')})` : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}</span>${sub ? `<span class="plsub" title="${sub.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()}">${sub.trim()}</span>` : ''}</span>`;
+    const sub = staleNote(m.id, day, part) + autoNote(m.id, day, part) + viaNote(m.id, day, part) + (exception ? ' ' + tr('agenda.exception') : '');
+    const tag = forOn && mayAnswerFor(m.id, day, part) ? `button type="button" data-for="${m.id}" aria-label="${esc(tr('avfor.fillFor', { name: m.name }))}"` : 'span';
+    return `<${tag} class="pname${tag !== 'span' ? ' plfor' : ''}${autos.get(key(m.id, day, part))?.auto ? ' isauto' : ''}${sub ? ' hassub' : ''}">${avatar(m, 20)}<span class="pnm">${esc(m.name)}${m.id === me() ? ` (${tr('firstday.youName')})` : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}</span>${sub ? `<span class="plsub" title="${sub.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()}">${sub.trim()}</span>` : ''}</${tag === 'span' ? 'span' : 'button'}>`;
   }).join('') : `<span class="small">${tr('firstday.nobodyHere')}</span>`;
+}
+/** "via Sam": a bandmate filled this answer in (E12). */
+function viaNote(id: number, day: string, part: Part) {
+  const by = vias.get(key(id, day, part));
+  return by ? ` <span class="plvia">${icon('people')} ${esc(tr('avfor.via', { name: by }))}</span>` : '';
+}
+/** Voor een bandgenoot invullen (E12, UX §4ay): a lid fills in what another
+ *  lid or invaller said elsewhere, for an appointment that goes ahead, from
+ *  today on (where Kom je? asks), unless that member answered
+ *  themselves (their own answer always wins; store.SetAvailabilityFor). */
+function mayAnswerFor(id: number, day: string, part: Part) {
+  if (tier() !== 'lid' || id === me() || day < today() || !liveEvent(day, part) || !plan.members.some(m => m.id === id)) return false;
+  const k = key(id, day, part);
+  // A standing weekly answer is a default, not their word for this date (leader, 22 Dec 2026).
+  return !answers.has(k) || vias.has(k) || plan.availability.some(a => a.member === id && a.day === day && a.part === part && a.weekly && !a.auto);
+}
+/** The answers a lid can record for a bandmate, as a short sheet: "Wat zei Noor?" */
+function answerForMenu(at: HTMLElement, day: string, part: Part, id: number) {
+  const m = plan.members.find(x => x.id === id);
+  if (!m) return;
+  const now = answers.get(key(id, day, part));
+  const items: CtxItem[] = [{ label: tr('avfor.head', { name: m.name }) },
+    ...(['kan', 'misschien', 'niet'] as Answer[]).map((a): CtxItem => ({ label: answerLabels()[a], icon: ANSWER_IC[a], on: now === a, run: () => void answerFor(day, part, m, a) }))];
+  if (now && vias.has(key(id, day, part))) items.push({ label: tr('avfor.clear'), icon: 'x', run: () => void answerFor(day, part, m, undefined) });
+  menu(at, items, tr('avfor.fillFor', { name: m.name }), 'start', { sheet: true });
+}
+async function answerFor(day: string, part: Part, m: PMember, a: Answer | undefined) {
+  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null, for: m.id }, true);
+  if (r.status === 409) toast(tr('avfor.own', { name: m.name }), 5000, 'shake');
+  else if (!r.ok) toast(tr('avfor.failed'), 5000, 'shake');
+  else toast(a ? tr('avfor.saved', { name: m.name, answer: answerLabels()[a].toLowerCase() }) : tr('avfor.cleared', { name: m.name }), 4000, 'nod');
+  await load(); drawAll(); refreshBadge();
+  if (komHost?.isConnected) drawKom();
+  document.querySelector<HTMLElement>(`#inspB .plpart[data-part="${part}"] [data-for="${m.id}"]`)?.focus({ preventScroll: true });
+}
+/** My own answer was filled in by a bandmate: say who, and Klopt makes it mine. */
+function viaMine(day: string, part: Part, cls: string) {
+  const by = vias.get(key(me(), day, part)), mine = answers.get(key(me(), day, part));
+  if (!by || !mine) return '';
+  return `<p class="small ${cls}"><span>${icon('people')} ${esc(tr('avfor.mine', { name: by }))} ${esc(tr('avfor.mineHint'))}</span> <button type="button" class="sm" data-viaok="${part}" data-ans-of="${mine}">${icon('check')} ${tr('avfor.confirm')}</button></p>`;
 }
 /** "Leren voor dit optreden · 2 te gaan": my leerlijst's songs for this
  *  event (the list was made for it) or in its setlist, to Mijn leerlijst. */
@@ -598,9 +652,14 @@ function waitLine(open: QMember[], e: Ev, allowed: boolean) {
   return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${tr(others.length === 1 ? 'firstday.noReply' : 'firstday.noReplies')}</span>${reminderButton(e.id, false, allowed)}</div>`;
 }
 /** Who comes, per answer: faces and names (the day sheet's Wie komt er?, also on the afspraak page). */
-function whoHtml(day: string, part: Part) {
+/** forOn: the day sheet, where a lid fills in a bandmate's answer (E12); the afspraak page only shows. */
+function whoHtml(day: string, part: Part, forOn = false) {
   const c = cov(day, part);
-  return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? tr('firstday.noAnswer') : answerLabels()[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ` (${tr('firstday.youName')})` : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>`;
+  const face = (m: QMember) => forOn && mayAnswerFor(m.id, day, part)
+    ? `<button type="button" class="pname plfor" data-for="${m.id}" aria-label="${esc(tr('avfor.fillFor', { name: m.name }))}" data-tip="${esc(tr('avfor.fillFor', { name: m.name }))}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}</span></button>`
+    : `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ` (${tr('firstday.youName')})` : ''}</span></span>`;
+  const hint = forOn && c.by.geen.some(m => mayAnswerFor(m.id, day, part)) ? `<p class="small plforhint">${esc(tr('avfor.hint'))}</p>` : '';
+  return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? tr('firstday.noAnswer') : answerLabels()[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(face).join('')}</span>` : names(c.by[a], day, part, forOn)}</dd>`).join('')}</dl>${hint}`;
 }
 function weeklyHtml(day: string, part: Part) {
   if (day < today() || editing) return '';
@@ -661,12 +720,13 @@ function partHtml(day: string, part: Part) {
     <h3>${parts()[part]} <span class="small">${countLabel(c)}</span></h3>
     <div class="seg plmine" role="group" aria-label="${esc(tr('firstday.yourReply', { part:partName(part) }))}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button class="${mine === a ? 'on' : ''}${mine === a && autos.get(key(me(), day, part))?.auto ? ' auto' : ''}" data-ans="${a}" aria-pressed="${mine === a}">${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}<button data-ans="" aria-label="${esc(tr('firstday.clear'))}" class="${mine ? '' : 'on'}" aria-pressed="${!mine}" data-tip="${esc(tr('firstday.notNow'))}">${icon('open')}</button></div>
     ${mine && stale(me(), day, part) ? `<p class="plold">${icon('warn')} ${esc(tr('firstday.staleReply', { age:ageLabel(nowMs() / 1000 - confirmedAt(me(), day, part)!) }))}${mine === 'kan' ? ' ' + tr('firstday.counts') : ''}. <button class="sm" data-ans="${mine}">${tr('agenda.still')}</button></p>` : ''}
+    ${viaMine(day, part, 'plviamine')}
     ${myAutoHtml(day, part)}
     ${weeklyHtml(day, part)}
     ${status}
     ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join('')}</p>` : ''}
     <h4 class="plwhoh">${tr('firstday.whoCan')}</h4>
-    ${whoHtml(day, part)}
+    ${whoHtml(day, part, true)}
     ${evs}
     ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="${esc(tr('firstday.openTip', { part:partName(part) }))}">${icon('plus')} ${tr('firstday.plan')}</button>`}
@@ -773,6 +833,7 @@ function komHtml(e: Ev, ask: boolean) {
     <div class="plkh"><span class="plkt">${ask ? `<b>${tr('agenda.answerLink')}${round ? ' · ' + esc(app.me?.workspace.name) : ''}</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}${e.state === 'bevestigd' && e.state_by ? `<span class="small plkby">${icon('check')} ${esc(tr('agenda.confirmedBy', { name:e.state_by }))}</span>` : ''}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="${esc(tr('firstday.moreDay'))}" data-tip="${esc(tr('firstday.moreTip'))}">${icon('dots')}</button>` : ''}</div>
     ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}"${round?.saving ? ' disabled' : ''} aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : ''}
+    ${ask && mine ? viaMine(e.day, e.part, 'plkvia') : ''}
     ${round ? roundNext(round) : ask && mine ? nextHtml(e.day) : ''}
     ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="${esc(tr('firstday.go'))}">${icon('check')} ${tr('agenda.confirm')}</button>` : ''}
     ${e.state !== 'geschrapt' ? `<p class="plkc small"><span><b>${esc(decideCounts(c))}</b>${c.slots.length ? ` · ${c.green ? tr('firstday.all') : tr('firstday.missingLow') + ' ' + esc(c.missing.join(', '))}` : ''}</span>${komRemind(e) ? reminderButton(e.id, false, true) : ''}</p>` : ''}
@@ -890,7 +951,7 @@ function drawDay() {
     b.querySelector('.plday')!.prepend(slot);
     slot.prepend(selected);
     const lineup = selected.querySelector('.plslots, .plslotsf');
-    if (lineup) lineup.before(...slot.querySelectorAll(':scope > .plwhoh, :scope > .plwho'));
+    if (lineup) lineup.before(...slot.querySelectorAll(':scope > .plwhoh, :scope > .plwho, :scope > .plforhint'));
     selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(parts()[plan.events.find(e=>e.id===target)!.part])}</span>`);
   }
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', decideHtml(d));
@@ -1207,6 +1268,10 @@ function dayClick(e: MouseEvent) {
     else void setWeekly(d, part, weekly.dataset.weekly);
     return;
   }
+  const forB = t.closest<HTMLElement>('[data-for]');
+  if (forB) { answerForMenu(forB, d, forB.closest<HTMLElement>('[data-part]')!.dataset.part as Part, +forB.dataset.for!); return }
+  const viaOk = t.closest<HTMLElement>('[data-viaok]');
+  if (viaOk) { void setAnswer(d, viaOk.dataset.viaok as Part, viaOk.dataset.ansOf as Answer); return }
   const all = t.closest<HTMLElement>('[data-all]');
   if (all) { for (const p of PARTS) setAnswer(d, p, (all.dataset.all || undefined) as Answer | undefined); return }
   const kom = t.closest<HTMLElement>('.plkom [data-ans]');
@@ -1345,6 +1410,8 @@ function drawKom() {
 function komClick(ev: MouseEvent) {
   const t = ev.target as HTMLElement, e = plan.events.find(x => x.id === komId);
   if (!e || t.closest('[data-inval]')) return;
+  const viaOk = t.closest<HTMLElement>('[data-viaok]');
+  if (viaOk) { void setAnswer(e.day, e.part, viaOk.dataset.ansOf as Answer).then(drawKom); return }
   const ans = t.closest<HTMLElement>('.plkom [data-ans]');
   if (ans) {
     const a = ans.dataset.ans as Answer;
