@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
+  (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
+  crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
+  surface as each role, including a signed-out join-ticket holder and a real waiting member.
+- Batch 57 migrations are 0201 `availability_via`, 0202 `answer_links`, 0203 `date_ask_default`,
+  0204 `brief_person`, 0205 `crew_guests` and 0206 `personal_invites`.
 - Outer-ring journeys (O09, test only): reach measures `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` from the link as it arrives in a chat. A journey whose outcome is not built yet carries `gap: '<item>: …'`: measured without a retry, printed as `GAP … (open: <item>)`, listed under `gaps` in `reach.json`, and a FAIL once it passes (`REACH_STRICT=1` fails every gap). `noMediator: true` runs a journey with the mediator role off. `buiten.mjs` §7 checks the same artefacts: the crew link's preview, page and calendar entry (`crewbuiten.mjs`), `/avond` on a server without a mediator, a band-only stream link opened signed out, and the lesson link.
 - Release plays are no longer counted or returned. `GET /api/band/numbers`
   and `GET /api/me/numbers` answer `{followers}` only; `week_plays` is gone
