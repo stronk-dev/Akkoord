@@ -64,7 +64,6 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	// The band's own numbers (numbers.go).
 	s.numbersRoutes(mux)
 	s.cardPublishRoutes(mux)
-	s.musicianQuestionRoutes(mux) // Vraag deze muzikant: the musician reads and removes (musicianquestion.go)
 	s.listenRoutes(mux)
 }
 
@@ -82,6 +81,7 @@ type releaseView struct {
 	ToldCount        *int           `json:"told_count,omitempty"`
 	ToldAt           int64          `json:"told_at,omitempty"`
 	ReleasedAt       int64          `json:"released_at,omitempty"`
+	WeekPlays        int            `json:"week_plays,omitempty"`
 	IncludeFollowers bool           `json:"include_followers,omitempty"`
 	Work             string         `json:"work"`
 	SongID           int64          `json:"song_id,omitempty"`
@@ -266,6 +266,7 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 		}
 		if x.ReleaseAt == 0 && c.live() {
 			v.ReleasedAt = x.CreatedAt
+			v.WeekPlays = s.st.ReleaseWeekPlays(ctx, x.ID)
 			if x.ToldAt != 0 {
 				v.ToldCount, v.ToldAt = &x.ToldCount, x.ToldAt
 			}

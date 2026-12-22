@@ -112,10 +112,6 @@ var personalRoutes = []string{
 	"POST /api/band/leave",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
-	// E-mail (mail_http.go): the account's own address, its confirmation link
-	// and mail choices, in every tier: the way back in and the security
-	// notices need a confirmed address (DESIGN §10.15).
-	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -135,14 +131,6 @@ var homeRoutes = []string{
 	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
 	"POST /api/live/streams/{id}/ingest", "POST /api/live/streams/{id}/moments", "POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
 	"GET /api/me/videos/{id}/public", "DELETE /api/live/streams/{id}/replay",
-	// Terugkijken (livereplay.go): each handler checks the stream's audience as the person.
-	"GET /api/live/events/{id}/replays", "GET /api/live/streams/{id}/archive", "GET /api/live/streams/{id}/archive/file", "PUT /api/live/streams/{id}/archive",
-	// Camera links (camera.go): the organiser of a scene evening hands the camera to a helper.
-	"GET /api/live/events/{id}/cameras", "POST /api/live/events/{id}/cameras", "DELETE /api/live/events/{id}/cameras/{cam}",
-	"POST /api/live/events/{id}/cameras/{cam}/device", "POST /api/live/streams/{id}/hint",
-	// Kijklinks of a personal night or a home stream (E79).
-	"GET /api/live/events/{id}/kijklinks", "POST /api/live/events/{id}/kijklinks", "DELETE /api/live/events/{id}/kijklinks/{ref}",
-	"GET /api/live/streams/{id}/kijklinks", "POST /api/live/streams/{id}/kijklinks", "DELETE /api/live/streams/{id}/kijklinks/{ref}",
 	"GET /api/me/videos/{id}/clips", "POST /api/me/videos/{id}/clips",
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
@@ -162,7 +150,6 @@ var homeRoutes = []string{
 	"GET /api/me/posts",
 	"GET /api/me/numbers",
 	"PUT /api/me/muzikantkaart/public",
-	"GET /api/me/muzikantkaart/vragen", "DELETE /api/me/muzikantkaart/vragen/{id}", // Vraag deze muzikant (E59)
 	"POST /api/me/releases",
 	"PUT /api/me/releases/{id}",
 	"PUT /api/me/releases/{id}/cover",
@@ -191,9 +178,8 @@ var homeRoutes = []string{
 	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
 	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
 	// Gesprekken (gesprekken.go): the list, and a conversation or message
-	// only of the account's own Gesprek (homeConv). The counts behind their
-	// dots, as the person: no band, so no band channel, topic or song counts.
-	"GET /api/gesprekken", "GET /api/convs/counts",
+	// only of the account's own Gesprek (homeConv).
+	"GET /api/gesprekken",
 	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
 	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
 	// Releases (releases.go): a band's releases and a release page, as the
@@ -288,12 +274,6 @@ var oudLidRoutes = []string{
 	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
 }
 
-// resolveRoutes: which of my bands has this object (bands.go), for the gone
-// page's "Openen in …" and an old link without /b/: account-wide, it names
-// only a band of theirs where they may see it, else 404; never a refusal of
-// the tier (oud-lid, wacht; bandlessRoutes for no band at all).
-var resolveRoutes = []string{"GET /api/bands/resolve"}
-
 // restGate: changes a resting or read-only band still takes: waking it,
 // whether it shows in the directory meanwhile, and asking the operator for
 // another plan (plans.go).
@@ -324,10 +304,10 @@ var (
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are
 	// the account's own, whatever its tier anywhere, and in no band at all.
-	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes)
 	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
+	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
 	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, personalCrewRoutes)
@@ -410,9 +390,6 @@ var bandlessRoutes = []string{
 	// Beheerder worden with a code from `akkoord admin claim` (admin.go): an
 	// operator may run the server without playing in a band on it.
 	"POST /api/account/admin-claim",
-	// Which of my bands has this object (bands.go): account-wide; in no band
-	// the honest answer is 404, never another band's.
-	"GET /api/bands/resolve",
 	// The live channel (live.go): only what is sent to the account itself
 	// (its Gesprekken, notices, bands list); no band, no presence.
 	"GET /api/live",
@@ -457,9 +434,7 @@ func tierAllows(tier string, r *http.Request) bool {
 // liveFor: may a stream of this tier receive ev? Aanhang gets presence and
 // the pings of what they can open (each re-fetched through its filtered
 // endpoint); never relays (stage follow, ink) or song/setlist/sheet pings.
-// Someone waiting gets no presence and nothing of the band: only their own
-// membership changing (let in or refused: the account's bands, which retier
-// sends) and server-wide news (the notice bar, push switched off).
+// Someone waiting gets only their band's name and member list changing.
 func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
@@ -475,10 +450,8 @@ func liveFor(tier string, ev liveEvent) bool {
 		return false
 	}
 	switch ev.Topic {
-	case "bands", "status", "push":
+	case "band", "members", "settings", "bands", "status", "push":
 		return true
-	case "band", "members", "settings":
-		return tier != store.TierWacht
 	case "crew", "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}

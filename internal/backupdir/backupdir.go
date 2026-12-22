@@ -8,16 +8,6 @@
 //	<folder>/files/<xx>/<id>.akobj   recordings and media files, each sealed
 //	                                 on its own, named by Key.ObjectID
 //
-// A machine with the duty class:backups keeps the same sealed files in the
-// backups/ folder of its store, flat and each behind the store's own header
-// (which dbbackup skips):
-//
-//	<store>/backups/akb-….object     sealed database snapshots
-//	<store>/backups/ako-<id>.object  recordings and media files (ObjectKey)
-//
-// Snapshots and Restore read both layouts, so a copy of that folder and
-// backup.key restore everything without a running server.
-//
 // The marker is written once, when the admin picks the folder. Every later
 // run first checks it is there with this key's pool id, so a disk that is
 // not mounted (an empty mount point on the root disk) is reported and never
@@ -140,27 +130,6 @@ func ObjectPath(path, id string) string {
 	return filepath.Join(path, "files", id[:2], id+".akobj")
 }
 
-// ObjectKey names an object in a machine's backups pool.
-func ObjectKey(id string) string { return "ako-" + id }
-
-// machineStore: path is a copy of a machine's backups/ folder (no db/
-// folder of its own, the store's .object files instead).
-func machineStore(path string) bool { return !isDir(filepath.Join(path, "db")) }
-
-func snapshotFile(path, key string) string {
-	if machineStore(path) {
-		return filepath.Join(path, key+".object")
-	}
-	return SnapshotPath(path, key)
-}
-
-func objectFile(path, id string) string {
-	if machineStore(path) {
-		return filepath.Join(path, ObjectKey(id)+".object")
-	}
-	return ObjectPath(path, id)
-}
-
 // Snapshot is one sealed database snapshot in the folder.
 type Snapshot struct {
 	Key   string
@@ -170,17 +139,13 @@ type Snapshot struct {
 // Snapshots lists the folder's snapshots, newest first (keys carry their
 // time, so they sort).
 func Snapshots(path string) ([]Snapshot, error) {
-	dir, ext := filepath.Join(path, "db"), ".akbak"
-	if machineStore(path) {
-		dir, ext = path, ".object"
-	}
-	ents, err := os.ReadDir(dir)
+	ents, err := os.ReadDir(filepath.Join(path, "db"))
 	if err != nil {
 		return nil, err
 	}
 	var out []Snapshot
 	for _, e := range ents {
-		key, ok := strings.CutSuffix(e.Name(), ext)
+		key, ok := strings.CutSuffix(e.Name(), ".akbak")
 		if !ok || !validKey.MatchString(key) || !e.Type().IsRegular() {
 			continue
 		}
@@ -355,20 +320,13 @@ type Restored struct {
 	Bytes    int64
 }
 
-// Restore restores snapshot key (the newest when "") from the folder, or a
-// copy of a machine's backups/ folder, into
+// Restore restores snapshot key (the newest when "") from the folder into
 // dir, which must be empty or new: the database and the key files as in
 // dbbackup.Restore, and every recordings and media file under
 // dir/recordings and dir/media. Each file is checked against its SHA-256
 // and the database with dbbackup.Verify (latest: the newest schema this
 // program knows). backup.key itself is not in the folder.
 func Restore(ctx context.Context, path string, k dbbackup.Key, key, dir string, latest int) (Restored, error) {
-	return RestoreWith(ctx, path, k, key, dir, latest, nil)
-}
-
-// RestoreWith is Restore; progress, when set, hears each restored file
-// (done of total).
-func RestoreWith(ctx context.Context, path string, k dbbackup.Key, key, dir string, latest int, progress func(done, total int)) (Restored, error) {
 	var out Restored
 	if key == "" {
 		snaps, err := Snapshots(path)
@@ -383,7 +341,7 @@ func RestoreWith(ctx context.Context, path string, k dbbackup.Key, key, dir stri
 	if !validKey.MatchString(key) {
 		return out, fmt.Errorf("%w: no snapshot %q", os.ErrNotExist, key)
 	}
-	f, err := os.Open(snapshotFile(path, key))
+	f, err := os.Open(SnapshotPath(path, key))
 	if err != nil {
 		return out, err
 	}
@@ -409,15 +367,12 @@ func RestoreWith(ctx context.Context, path string, k dbbackup.Key, key, dir stri
 		}
 		out.Files++
 		out.Bytes += o.Bytes
-		if progress != nil {
-			progress(out.Files, len(m.Objects))
-		}
 	}
 	return out, nil
 }
 
 func restoreObject(path string, k dbbackup.Key, o dbbackup.Object, dst string) error {
-	src, err := os.Open(objectFile(path, o.ID))
+	src, err := os.Open(ObjectPath(path, o.ID))
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { basis, journeys, publicLine, MANUAL, PROXY_TEST, type Basics, type SetupFacts } from './serversetup.ts';
+import { basis, journeys, MANUAL, PROXY_TEST, type Basics, type SetupFacts } from './serversetup.ts';
 
 const GB = 1e9;
 // A fresh server: Deezer on by default, no keys, no downloads, no worker.
@@ -241,7 +241,7 @@ const behind = (b: Partial<Basics> = {}): Basics => ({public_url: origin, host: 
   real_ip: true, peer: '172.30.80.2', trusted_proxy: '172.30.80.2', trusted: true, chunk: 16 << 20,
   last: {at: 1_800_000_000, upload: true, stream: true}, ...b});
 const green = (): SetupFacts => ({...fresh(), origin, basics: behind(), about: {operator_name: 'Noor', operator_contact: 'via de band'},
-  health: {ffmpeg: true, backup: {configured: true, recovery: true}}});
+  health: {ffmpeg: true, backup: {configured: true}}});
 const basisItem = (f: SetupFacts, label: string) => basis(f).items.find(i => i.label === label)!;
 
 test('Basis: a single box behind Caddy with a contact and a backup is done', () => {
@@ -327,41 +327,10 @@ test('Basis: the backup item leads to the folder and counts it', () => {
   assert.equal(off.to, '/beheer?tab=bewaken&focus=admBackup');
   assert.equal(off.action, 'Back-up instellen');
   assert.equal(basis(none).action.to, off.to, 'the one missing item is the card action');
-  const on = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb', recovery: true}}}, 'Back-up');
+  const on = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb'}}}, 'Back-up');
   assert.equal(on.on, true);
   assert.match(on.note!, /\/mnt\/usb/);
   const away = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb', stale: true, error: 'not_mounted'}}}, 'Back-up');
   assert.equal(away.on, false);
   assert.match(away.note!, /niet bereikbaar/);
-});
-
-// E20: a running backup counts only once the recovery sheet is kept; until
-// then the item leads straight to the sheet on the Back-up card.
-test('Basis: the backup waits for the recovery sheet', () => {
-  const open = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb'}}}, 'Back-up');
-  assert.equal(open.on, false);
-  assert.match(open.note!, /herstelblad is nog niet bewaard/);
-  assert.equal(open.action, 'Herstelblad bewaren');
-  assert.equal(open.to, '/beheer?tab=bewaken&focus=admBackup&row=recovery');
-  // Stale wins: first get the backup running again.
-  const stale = basisItem({...green(), health: {ffmpeg: true, backup: {configured: true, folder: '/mnt/usb', stale: true}}}, 'Back-up');
-  assert.equal(stale.to, '/beheer?tab=bewaken&focus=admBackup');
-  assert.doesNotMatch(stale.note!, /herstelblad/);
-});
-
-// One line under Basis: what is public on this server and who moderates it,
-// derived from the switches the server serves now (E63).
-test('the Basis line names what is public and who moderates, from the switches', () => {
-  const on = publicLine({pages: true, agenda: true, discover: false, musician: true, cafe: []});
-  assert.match(on, /bandpagina's met hun releases/);
-  assert.match(on, /muzikantpagina's/);
-  assert.match(on, /de uitagenda/);
-  assert.doesNotMatch(on, /Luisteren/);
-  assert.match(on, /Het Café modereert beheer\./);
-  assert.match(on, /over een plein ook bij zijn moderatoren/);
-  const named = publicLine({pages: true, agenda: false, discover: true, musician: false, cafe: ['Ivo', 'Noor']});
-  assert.match(named, /Het Café modereert beheer en Ivo en Noor\./);
-  assert.doesNotMatch(named, /uitagenda/);
-  const off = publicLine({pages: false, agenda: false, discover: false, musician: false, cafe: []});
-  assert.match(off, /Openbaar op deze server: niets: openbare pagina's staan uit\./);
 });

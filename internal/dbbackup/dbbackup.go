@@ -3,8 +3,7 @@
 //
 // A backup is one file: a consistent snapshot of the SQLite database (taken
 // with VACUUM INTO) plus the key files that live outside the database
-// (provider.key, the recordings storage settings and keys, the media link
-// key), packed as a
+// (provider.key, the recordings storage settings and keys), packed as a
 // gzip-compressed tar with a manifest, and sealed with AES-256-GCM in 1 MiB
 // chunks under a key derived from backup.key and a random salt. The chunk
 // counter and a final-chunk flag are in each nonce, so a reordered, cut or
@@ -68,7 +67,7 @@ var (
 )
 
 // File is one key file to include, by its name inside the backup
-// (provider.key, storage/config.json, storage/keys/<id>.key, media/.urlkey).
+// (provider.key, storage/config.json, storage/keys/<id>.key).
 type File struct {
 	Name string
 	Path string
@@ -107,9 +106,7 @@ type ManifestFile struct {
 	SHA256 string `json:"sha256"`
 }
 
-// media/.urlkey is the secret of the signed media links (E20): without it a
-// restored server would refuse every media link it handed out.
-var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
+var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key)$`)
 
 // ---------- key ----------
 
@@ -579,13 +576,10 @@ func SealObject(w io.Writer, k Key, r io.Reader) (int64, string, error) {
 }
 
 // OpenObject opens a sealed object from r with k and writes its contents to
-// w; a file copied straight from a machine's store opens too. It returns the size and SHA-256 of what it wrote; a changed, cut or
+// w. It returns the size and SHA-256 of what it wrote; a changed, cut or
 // reordered object fails with ErrCorrupt before its end is reached.
 func OpenObject(r io.Reader, k Key, w io.Writer) (int64, string, error) {
 	br := bufio.NewReaderSize(r, 64<<10)
-	if err := unwrap(br); err != nil {
-		return 0, "", ErrCorrupt
-	}
 	head := make([]byte, HeaderSize)
 	if _, err := io.ReadFull(br, head); err != nil || string(head[:len(objMagic)]) != objMagic {
 		return 0, "", ErrCorrupt

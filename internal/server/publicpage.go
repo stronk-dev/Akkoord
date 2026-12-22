@@ -10,7 +10,6 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,7 +31,6 @@ import (
 //	GET /p/{slug}/agenda.ics      the public gigs
 //	GET /p/{slug}/logo            the logo, when shown
 //	GET /p/{slug}/photo           the group photo, when the logo is shown
-//	GET /p/{slug}/og.jpg          the link preview card, 1200×630 (bandcard.go)
 //	POST /p/{slug}/vraag          Vraag het de band: a visitor's question (publicquestion.go)
 //	GET /p/{slug}/take/{id}?e=&t= a take marked Openbaar: a signed URL that expires, Range requests
 //	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
@@ -55,7 +53,6 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}/agenda.ics", lim.wrap(s.publicICS))
 	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
 	mux.HandleFunc("GET /p/{slug}/photo", lim.wrap(s.publicPhoto))
-	mux.HandleFunc("GET /p/{slug}/og.jpg", lim.wrap(s.publicCard))   // the link preview card (bandcard.go)
 	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
 	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
@@ -63,8 +60,6 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
 	s.secretRoutes(mux, lim)
 	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
-	s.mailFollowRoutes(mux, lim)    // Volgen per e-mail (mailfollow.go)
-	s.publicPhotoRoutes(mux, lim)   // photos of the night (publicphotos.go)
 }
 
 // rateLimit counts every request per client address and for the server, per minute.
@@ -160,9 +155,6 @@ type publicView struct {
 	Upcoming                                            []publicRel
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
-	Door                                                publicDoor   // the place's name and the public overviews (publichouse.go)
-	Follow                                              *followBlock // Volgen per e-mail (mailfollow.go)
-	Nights, Earlier                                     []publicNightBlock // photos of the night (publicphotos.go)
 }
 
 type publicLink struct{ Kind, Label, Href string }
@@ -177,7 +169,6 @@ type publicPostLine struct{ Author, Date, Text, Href string }
 // publicMember: a member who ticked their own name (and maybe their photo).
 type publicMember struct {
 	Name, Roles, Initials, Photo string
-	Page                         string // the member's own public musician page (/muzikant/…), when it is on
 	Hue                          int
 }
 
@@ -233,15 +224,6 @@ func nlDate(day string) string {
 	return fmt.Sprintf("%s %d %s %d", nlDays[d.Weekday()], d.Day(), nlMonths[d.Month()-1], d.Year())
 }
 
-// nlShortDate: "di 22 dec", for a button that must stay on one line.
-func nlShortDate(day string) string {
-	d, err := time.Parse("2006-01-02", day)
-	if err != nil {
-		return day
-	}
-	return fmt.Sprintf("%s %d %s", nlDays[d.Weekday()], d.Day(), nlMon[d.Month()-1])
-}
-
 func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	ws, p, ok := s.publicBand(w, r)
 	if !ok {
@@ -269,10 +251,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			if row.Date != "" {
 				row.Date = nlDate(row.Date)
 			}
-			// One button per night: its watch link shows the newest replay.
-			if !slices.ContainsFunc(v.Replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
-				v.Replays = append(v.Replays, row)
-			}
+			v.Replays = append(v.Replays, row)
 		} else {
 			v.Streams = append(v.Streams, row)
 		}
@@ -322,7 +301,6 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			}
 		}
 	}
-	v.Nights, v.Earlier = s.publicPhotoBlock(ctx, ws, p)
 	v.Upcoming = s.publicUpcoming(ctx, ws, p.Public.Slug)
 	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
 		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
@@ -344,7 +322,6 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	}
 	for _, n := range names {
 		pm := publicMember{Name: n.Name, Roles: strings.Join(n.Roles, ", "), Initials: bandInitials(n.Name), Hue: int(math.Round(math.Mod(float64(n.Member)*137.508, 360)))} // the app's avatar colour (avatar.ts)
-		pm.Page = s.musicianPagePath(ctx, s.st.MemberAccount(ctx, n.Member))
 		if n.Photo > 0 {
 			pm.Photo = fmt.Sprintf("/p/%s/member/%d/photo?v=%d", p.Public.Slug, n.Member, n.Photo)
 		}
@@ -362,14 +339,16 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		base = scheme + "://" + r.Host
 	}
 	v.URL = base + "/p/" + p.Public.Slug
-	// A chat app's large card: made from the photo or logo (bandcard.go).
-	v.Image = v.URL + "/og.jpg?v=" + bandCardKey(p.Public.Logo, b.Photo, b.Logo)
+	if v.Photo != "" {
+		v.Image = base + v.Photo
+	} else if v.Logo {
+		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
+	}
 	v.Agenda = s.publicAgendaOn(r)
-	v.Door = s.publicDoor(r, "")
-	// An organiser can ask for an evening through a mediator (/avond) only
-	// while the server has one; otherwise Vraag het de band is the door (E59).
-	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
-	v.Follow = s.mailFollowBlock(r, p, b.Name, "/p/"+p.Public.Slug+"/volgen")
+	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
+	if v.Image == "" {
+		v.Image = base + "/brand/icon-512.png"
+	}
 	v.Desc = v.Bio
 	if v.Desc == "" {
 		parts := []string{v.Name}
@@ -386,14 +365,14 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
 	csp := publicCSP("'none'")
-	if ask != nil || v.Follow != nil { // the question and follow forms post to this page's own routes
+	if ask != nil { // the question form posts to this page's own /vraag
 		csp = strings.Replace(csp, "form-action 'none'", "form-action 'self'", 1)
 	}
 	h.Set("Content-Security-Policy", csp)
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
-	if ask != nil && (ask.Error != "" || ask.Sent) || r.URL.Query().Get("volgen") != "" {
+	if ask != nil && (ask.Error != "" || ask.Sent) {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	w.WriteHeader(status)
@@ -438,8 +417,7 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	w.Header().Set("Content-Disposition", `inline; filename="`+p.Public.Slug+`.ics"`)
-	page := s.baseURL(r) + "/p/" + p.Public.Slug + "#gigs" // the public page: the address stays in the band
-	w.Write([]byte(ics(b.Name, r.Host, evs, func(store.Event) string { return page })))
+	w.Write([]byte(ics(b.Name, r.Host, evs, time.Now())))
 }
 
 func (s *server) publicLogo(w http.ResponseWriter, r *http.Request) {

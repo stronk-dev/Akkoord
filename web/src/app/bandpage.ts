@@ -1,5 +1,5 @@
 import { saveProblem } from './serverproblem.ts';
-import { locale, t as uiText, tn, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 // The band page (DESIGN §6.6), edited in the page itself: Band → Bandpagina
 // shows the page as visitors see it, block by block, with a pencil per block
@@ -29,7 +29,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
-interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean; follow?: boolean; photos: boolean }
+interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { audience?: string; event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
 interface Take { studio?:boolean; master?:boolean; song?: number; live?: boolean; duration?: number; id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
@@ -37,7 +37,7 @@ interface Name { member: number; name: string; roles?: string[]; photo?: number 
 interface Doc {
   profile_rev: number; city: string;
   page: Page; gigs: Gig[]; takes: Take[]; names: Name[]; unshown: string[]; my_name: boolean; my_photo: boolean; has_avatar: boolean;
-  band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string; mail_follow?: boolean; mail_followers?: number;
+  band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string;
 }
 
 export const LINKS: [keyof Links, string, string][] = [
@@ -120,10 +120,8 @@ const CSS = `
 .bpedit .ic{width:14px;height:14px}
 .bpvis{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;min-height:32px}
 .bpvis input{margin:0}
-/* Hidden from the public page: the text stays readable (AA); the dashed edge and faded pictures say it is off. */
-.bpblk.bpoff{border-style:dashed;border-color:var(--mut)}.bphero2.bpoff{outline:2px dashed #79928a;outline-offset:-2px}
-.bpblk.bpoff>:not(.bpbh) :is(img,svg,video,canvas),.bpblk.bpoff>:is(img,svg,video,canvas){opacity:.45}
-.bpview[data-view=public] .bpitemoff{outline:1px dashed var(--mut);outline-offset:2px;border-radius:6px}.bpview[data-view=public] .bpitemoff :is(img,svg,video,canvas){opacity:.45}
+.bpblk.bpoff>:not(.bpbh){opacity:.45}
+.bpview[data-view=public] .bpitemoff{opacity:.45}
 .bpstate{font-size:12px;font-weight:700;border-radius:12px;padding:2px 9px;white-space:nowrap}
 .bpstate.pub{background:color-mix(in srgb,#2a9d6a 16%,var(--bg));color:#1d5149}.bpstate.bands{background:color-mix(in srgb,var(--mut) 14%,var(--bg))}
 .bphero2{grid-column:1/-1;background:#152c29;color:#fff8e9;border:0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px 18px}
@@ -148,7 +146,7 @@ const CSS = `
 .bpgig time{display:grid;justify-items:center;width:50px;flex:none;padding:4px 0;border-radius:10px;background:var(--ink);color:var(--bg);line-height:1.1}
 .bpgig time b{font-size:19px}.bpgig time small{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 #bpGigs,#bpTakes{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-#bpGigs li:first-child time{background:var(--action);color:#fff}
+#bpGigs li:first-child time{background:var(--acc);color:#fff}
 .bpseg button{min-height:32px;font-size:12px;padding:0 9px;white-space:nowrap}.bpseg .ic{width:13px;height:13px}
 .bptake{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-width:0}
 .bptake .grow{flex:1 1 150px;min-width:0}
@@ -230,7 +228,7 @@ async function copyLink(el: HTMLElement) {
   else {
     const node = el.querySelector('#bpUrl .small, b');
     if (node) window.getSelection()?.selectAllChildren(node);
-    toast(uiText('uiBand.kopieerDeGeselecteerdeLink'));
+    toast('Kopieer de geselecteerde link.');
   }
 }
 
@@ -353,25 +351,6 @@ function askBlock(d: Doc) {
     <p class="bpnote">${uiText('uiBand.eenFormulierOpDeOpenbare')} <a href="/overleg">${uiText('uiBand.algemeen')}</a>${uiText('uiBand.erStaatGeenEMailadres')}</p></section>`;
 }
 
-/** Volgen per e-mail: the band's own switch ("Fans kunnen ons volgen per
- * e-mail", on by default) and how many follow, never who (the server sends
- * only a count). Off: no form, no mail; who follows stays. */
-function followBlock(d: Doc) {
-  if (!d.public_allowed || !d.page.public.on || !d.mail_follow) return '';
-  const n = d.mail_followers ?? 0, on = d.page.public.follow !== false;
-  return `<section class="bpblk wide${offFor('follow') ? ' bpoff' : ''}" id="bpFollowBlk" aria-labelledby="bpFollowH">
-    <div class="bpbh"><h4 id="bpFollowH">${icon('bell')} ${uiText('uiBand.volgenPerEMail')}</h4>${vis('follow', uiText('uiBand.fansKunnenOnsVolgen'))}</div>
-    <p class="bpnote"><b data-follow-count="${n}">${esc(tn('uiBand.volgersPerEMail', n, { n }))}</b> ${uiText('uiBand.volgenPerEMailUitleg')}</p>
-    ${on ? '' : `<p class="bpnote" data-follow-off>${uiText('uiBand.volgenPerEMailUit')}</p>`}</section>`;
-}
-/** Photos of the night (mediapublic.ts): picked per night in its album; this only shows or hides the block. */
-function photosBlock(d: Doc) {
-  if (!d.public_allowed || !d.page.public.on) return '';
-  return `<section class="bpblk wide${offFor('photos') ? ' bpoff' : ''}" id="bpPhotosBlk" aria-labelledby="bpPhotosH">
-    <div class="bpbh"><h4 id="bpPhotosH">${icon('image')} ${uiText('pubphotos.blockTitle')}</h4>${vis('photos')}</div>
-    <p class="bpnote">${uiText('pubphotos.blockNote')} <a href="/opnames">${uiText('pubphotos.blockAlbums')}</a></p></section>`;
-}
-
 function publicPane(d: Doc) {
   const p = d.page;
   if (!d.public_allowed) return `<div class="bpPublic"><p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? uiText('uiBand.julliePlanHeeftGeenOpenbare') : uiText('uiBand.openbareBandpaginaSStaanOp')}</p></div>`;
@@ -398,7 +377,7 @@ function draw(el: HTMLElement) {
       <button type="button" class="sm" data-profile-jump="bkForm" hidden>${uiText('bandset.available')}</button>
     </nav>` : ''}
     ${publicPane(d)}
-    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${photosBlock(d)}${askBlock(d)}${followBlock(d)}</article></div>`;
+    <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}</article></div>`;
   if(view==='bands'&&app.me?.workspace.id){
     const live=document.createElement('section');
     live.hidden=true;live.id='bpLive';
