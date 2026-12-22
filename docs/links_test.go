@@ -3,6 +3,7 @@
 package docs
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -80,6 +81,19 @@ func TestGuideScreenPaths(t *testing.T) {
 		return string(b)
 	}
 	main, admin, ik, band := app("main"), app("adminroute"), app("ik"), app("band")
+	// Labels asked from the catalogue (t('key')) read as their Dutch text.
+	if b, err := os.ReadFile("../web/i18n/nl.json"); err == nil {
+		var nl map[string]string
+		if json.Unmarshal(b, &nl) == nil {
+			admin = regexp.MustCompile(`t\('([\w.]+)'\)`).ReplaceAllStringFunc(admin, func(m string) string {
+				k := m[3 : len(m)-2]
+				if v, ok := nl[k]; ok && !strings.ContainsAny(v, "'") {
+					return "'" + v + "'"
+				}
+				return m
+			})
+		}
+	}
 	scene, talk := app("sceneview"), app("talkview")
 	paths := map[string]string{}
 	for _, name := range []string{"Beheer", "Vandaag"} {

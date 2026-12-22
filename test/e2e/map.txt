@@ -598,7 +598,7 @@ web/src/app/mediapure.ts        photos nightpage videozuinig
 web/src/app/mediapublic.ts      publicphotos
 internal/server/publicphotos.go publicphotos
 internal/store/publicphotos.go  publicphotos
-internal/db/migrations/0201_public_photos.sql publicphotos photos
+internal/db/migrations/0218_public_photos.sql publicphotos photos
 internal/server/publicphotos_test.go NONE
 web/src/app/talkview.ts         publicphotos
 web/src/app/destinations.ts     publicphotos
@@ -798,7 +798,7 @@ web/src/app/samen.ts            samenspelen jam profile invaller repertoire
 internal/server/walkins.go      jam samenspelen trust signin buiten
 internal/server/walkins_test.go NONE
 internal/store/walkins.go       jam samenspelen trust
-internal/db/migrations/0203_night_walkins.sql jam samenspelen trust
+internal/db/migrations/0224_night_walkins.sql jam samenspelen trust
 test/e2e/samenspelen.mjs        SELF
 # ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
 web/src/app/invaller.ts         invaller repertoire
@@ -873,7 +873,7 @@ web/brand/akkoord-logo-mail.png mail mailrecover
 # Volgen per e-mail (E64): fans follow a band's public page by mail.
 internal/server/mailfollow.go   mail publicrelease signedout buiten profile
 internal/store/mailfollow.go    mail publicrelease buiten
-internal/db/migrations/0201_mail_follows.sql mail publicrelease buiten
+internal/db/migrations/0213_mail_follows.sql mail publicrelease buiten
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin
@@ -969,7 +969,7 @@ internal/server/livearchive_test.go NONE
 internal/server/livereplay.go livearchive live afspraak buiten
 internal/server/livereplay_test.go NONE
 internal/store/livereplay.go livearchive buiten
-internal/db/migrations/0203_live_members_replay.sql livearchive
+internal/db/migrations/0223_live_members_replay.sql livearchive
 web/src/app/broadcastviewer.ts livearchive
 web/src/app/broadcast.ts livearchive afspraak
 internal/server/archiveclips.go livearchive
@@ -1354,8 +1354,8 @@ test/e2e/organiser-set.mjs      brief bemiddeling
 # ---- the mediated evening: /avond, Bemiddeling, Boekbaar, the agreement card --
 web/src/app/avond.ts            bemiddeling agenda mail reach
 web/src/app/avondplan.ts        bemiddeling agenda
-internal/server/organiser.go    bemiddeling mail reach
-internal/store/organiser.go     bemiddeling mail reach
+internal/server/organiser.go    bemiddeling mail reach buiten
+internal/store/organiser.go     bemiddeling mail reach buiten
 internal/db/migrations/0169_organiser.sql bemiddeling mail reach
 web/src/app/bemiddeling.ts      bemiddeling
 web/src/app/boekbaar.ts         bemiddeling
@@ -2147,7 +2147,7 @@ test/e2e/avondpagina.mjs SELF
 internal/server/publicnight.go avondpagina agenda signedout
 internal/server/publicnight_test.go NONE
 internal/store/publicnight.go avondpagina agenda
-internal/db/migrations/0202_night_requests.sql avondpagina admin
+internal/db/migrations/0219_night_requests.sql avondpagina admin
 web/src/app/nightlabel.ts avondpagina admin
 internal/server/publicagenda.go avondpagina
 internal/store/bandrequests.go avondpagina
@@ -2219,7 +2219,7 @@ internal/server/startwidgets.go  live
 web/src/app/today.ts             live
 web/src/app/notify.ts            live
 # E24: one watch link per night and per card (Komend, Nu live, Afgelopen, Terugkijken, Link delen)
-internal/db/migrations/0202_watch_links.sql livepublic live livescene buiten
+internal/db/migrations/0220_watch_links.sql livepublic live livescene buiten
 internal/store/watchlinks.go      livepublic live livescene buiten
 internal/server/watchlink.go      livepublic live livescene buiten
 internal/server/watchlink_test.go NONE
@@ -2235,7 +2235,7 @@ test/e2e/avondpagina.mjs SELF
 internal/server/publicnight.go avondpagina agenda signedout
 internal/server/publicnight_test.go NONE
 internal/store/publicnight.go avondpagina agenda
-internal/db/migrations/0202_night_requests.sql avondpagina admin
+internal/db/migrations/0219_night_requests.sql avondpagina admin
 web/src/app/nightlabel.ts avondpagina admin
 internal/server/publicagenda.go avondpagina
 internal/store/bandrequests.go avondpagina
@@ -2255,7 +2255,7 @@ internal/server/camera.go           cameralink
 internal/server/camerapage.go       cameralink
 internal/server/camera_test.go      NONE
 internal/store/camera.go            cameralink
-internal/db/migrations/0203_live_cameras.sql cameralink live
+internal/db/migrations/0221_live_cameras.sql cameralink live
 web/src/camera.ts                   cameralink
 web/src/app/broadcastcamera.ts      cameralink live livechat
 web/src/app/broadcast*.ts           cameralink
@@ -2270,7 +2270,7 @@ test/e2e/camerabuiten.mjs           cameralink
 test/e2e/live-rtc.mjs               cameralink
 # E79: kijklinks for family, an unlisted audience for one night (I12)
 test/e2e/kijklink.mjs kijklink
-internal/db/migrations/0204_kijklinks.sql kijklink livepublic livearchive
+internal/db/migrations/0225_kijklinks.sql kijklink livepublic livearchive
 internal/store/kijklinks.go        kijklink livepublic livearchive
 internal/server/kijklink.go        kijklink livepublic
 internal/server/kijklink_test.go   NONE
@@ -2297,7 +2297,7 @@ web/src/app/padnight.test.ts             NONE
 internal/server/pad.go                   kladblok
 internal/store/pad.go                    kladblok sessies
 internal/server/pad_test.go              NONE
-internal/db/migrations/0201_pad_lines.sql kladblok sessies datarights
+internal/db/migrations/0215_pad_lines.sql kladblok sessies datarights
 web/src/app/afspraak.ts                  kladblok
 web/src/app/sessionpage.ts               kladblok
 web/src/app/sessies.ts                   kladblok
