@@ -92,6 +92,7 @@ func main() {
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
 		liveMax := flag.Int("live-max", server.DefaultLiveMax, "most live streams open at once, about one per device with Akkoord open (-1: no limit)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
+		flag.Usage = func() { operatorUsage(flag.CommandLine, flag.CommandLine.Output()) }
 		flag.Parse()
 		if *protocols {
 			fmt.Printf("compute=%s\njobs=%s\nstorage=%s\n", version.ComputeProtocol, version.JobsProtocol, version.StorageProtocol)

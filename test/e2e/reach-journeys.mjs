@@ -1581,6 +1581,11 @@ export const JOURNEYS = c => {
     // report card, the backup strip, the machine cards, the plan picker, the mediator switch.
     J('adm-attention', 'admin', 'weekly', 'desk', 'Does the server need me?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Overzicht, first (a line on Vandaag)',
       steps: [tap('#admBtn')], goal: '#admAttention h3' }),
+    // E18: the first evening at the desk after `docker compose up`. One tap from the lock: what this server
+    // still needs (Basis: address, HTTPS, proxy, contact, backup), each item with its own step; the
+    // Uitbreidingen are optional. Machines and video stay out of sight on one box.
+    J('beheer-eerste-dag', 'admin', 'once', 'desk', 'I just installed the server: what does it still need before the bands use it?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2,
+      home: 'Beheer → Overzicht → Server inrichten → Basis', steps: [tap('#admBtn')], goal: '#admSetup [data-journey=basis] [data-item="Naam en contact"]' }),
     J('adm-admission', 'admin', 'rare', 'phone', 'Suspicious invitations are spreading. Find the pause control before investigating the queue', {
       moment:'glance', hands:'one', eyes:'glance', noise:'quiet', momentBudget:3, home:'Beheer → Toelaten → Pauzes',
       steps:[tap('#admBtn'), ...admTab('toelaten'), tap('[data-jump=admPauses]')], goal:'#admPauses [data-pause=invites] [name=on]' }),

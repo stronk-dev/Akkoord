@@ -6,12 +6,21 @@ To open a screen, append its path to your Akkoord server address. For example, `
 
 Background: [docs/DESIGN.md](docs/DESIGN.md) (§6 sign-in and admin, §9 recordings, §9b photos and videos).
 
+This guide has two parts, the same two the app shows on Beheer → Overzicht (`/beheer?tab=overzicht`) under *Server inrichten*:
+
+- **[Eenvoudig](#eenvoudig)**: one server, the way most bands run it. Docker (or the binary), a domain with HTTPS in front, a contact and a backup. When the *Basis* card in Beheer reads *Aan*, your server is ready and the card folds away.
+- **[Uitgebreid](#uitgebreid)**: everything optional. The modules Beheer lists under *Uitbreidingen* (e-mail, push, song lookup keys, Spotify, the catalogue, the public agenda) and the infrastructure beyond one box (S3, linked machines, video and live via Frameworks, Litestream, verified upgrades). Beheer keeps the Machines tab and the Video card out of sight until you set one of those up.
+
+# Eenvoudig
+
+What one server needs, in order. Beheer checks the five Basis items from your own browser: the public address, HTTPS, the reverse proxy, your name and contact, and a backup.
+
 ## Requirements
 
 - **To run:** Linux, macOS or Windows; amd64 or arm64. No other software is needed. Memory and CPU use are small; disk space is mostly recordings (a 2-hour WAV is about 1.2 GB) and photos and videos.
 - **To build:** Go (the version in [go.mod](go.mod)). The web bundle (`web/dist`) is committed, so Node isn't needed to build. Node is only used for the tests.
 - **For other people to use it:** a domain name and a reverse proxy with HTTPS (below). Passkeys only work over HTTPS on a real hostname, or on `localhost`.
-- **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups.
+- **Optional:** `ffmpeg` and `ffprobe` (below), [Litestream](https://litestream.io) for database backups (see [Uitgebreid](#backups-with-litestream)).
 - **Or:** Docker, with the published images ([below](#with-docker)).
 
 The core works without any external service. Akkoord sends no telemetry and checks for no updates. What a browser may load from elsewhere is listed in [AGENTS.md](AGENTS.md) (rule 5): for signed-in members only, the LRCLIB lookup in the song importer and the YouTube and Spotify players. Fonts ship with the binary.
@@ -49,55 +58,18 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-data` | `akkoord.db` | The SQLite database. |
 | `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
 | `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
-| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
 | `-recording-reserve-mib` | `$AKKOORD_RECORDING_RESERVE_MIB` or 256 | Keep this many MiB free on the local recordings volume. Use a positive whole number. An explicit flag takes precedence. |
 | `-media` | `media/` next to the database | Session photos and videos. |
 | `-media-max-file` | 4096 | Largest photo or video upload in MB (0: no limit). |
 | `-media-band-quota` | 500 | Photos and videos per band in GB (0: no limit). |
-| `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
 | `-ffmpeg`, `-ffprobe` | on `PATH` | Paths, or `none` to switch off. |
-| `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-check-migrations` | | Rehearse an upgrade on a private temporary copy of the database and exit. |
+| `-backup-stamp` | off | A file your backup job touches after each successful run; Beheer shows its age and warns after 36 hours ([Backups](#backups)). |
 
 Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`; the old name `AKKOORD_URL` still works and logs a warning to rename it), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
 
-`akkoord -h` and `akkoord admin help` print the full list.
-
-### Optional FrameWorks connection
-
-Beheer → Inrichten → Video en live (`/beheer?tab=inrichten&view=video`) accepts the full HTTPS GraphQL endpoint
-and an API token for a dedicated tenant. The connector starts off. Use an
-account with verification, billing tier, retention, key, stream and artifact
-access. Connecting sets the VOD and recording defaults to the longest period
-the tier permits. Review the limits and the privacy page before enabling it.
-Keep `provider.key` with the encrypted database backup. To supply the token
-outside the database, set `-frameworks-token-file` and pin its destination
-using `-frameworks-api`. The file is read by the server, never the browser.
-The connector still requires an administrator to select *Verbinden*.
-
-`akkoord admin set frameworks off` pauses the connection. Use `on` to resume
-a verified connection. *Controleren* checks the tenant and signing key and
-counts unlinked objects. *Ontkoppelen en opruimen* permanently deletes only
-this installation's objects. It refuses to delete a sole original. The
-connection itself does not move videos, start broadcasts or enable public
-playback. Never use `-fake-frameworks` outside an isolated test instance.
-
-### Local recording space
-
-On Linux and macOS, Akkoord checks free space before accepting a new recording, even when the final copy goes to S3. It sets aside the remaining bytes of every unfinished recording upload across bands, including after a restart. New uploads that would use the reserve receive HTTP 507. Accepted uploads can still finish.
-
-Derived audio jobs and the Partijen worker wait when their estimated writes would leave less than one extra upload chunk (32 MiB) above that floor. They retry automatically without spending the failure budget. To keep 30 GiB free, set `AKKOORD_RECORDING_RESERVE_MIB=30720` and restart Akkoord. Allow separately for worker scratch files, concurrent writes and anything else sharing the volume. This is an admission check, not filesystem preallocation. If the OS cannot report free space, the check is skipped.
-
-The server default is 256 MiB. For systemd, set a custom value in a service drop-in under `[Service]` using `Environment=AKKOORD_RECORDING_RESERVE_MIB=30720`, reload the unit and restart the app. A service drop-in survives redeployment. The setting belongs to the running app.
-
-See [Partijen selection](deploy/stems/README.md#choose-the-work-before-enabling) to limit future work. *Beheer → Machines (`/beheer?tab=machines`)* shows capacity, pending transfers and errors. During an outage, both dual policies keep newly generated parts locally playable while the copy waits. A remote-only file needs the remote service for playback. Keep independent backups. Changing automatic selection frees no existing space.
-
-### Optional recordings on a machine
-
-An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
-
-The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The machine has no visibility into playback permissions. Giving the duty leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
+`akkoord -h` and `akkoord admin help` print the full list. The flags for linked machines, S3, video, e-mail and the live stream are in [Uitgebreid](#flags-for-the-extensions). Flags that exist only for isolated test instances (`-fake-…`) are left out of `-h`.
 
 ### As a systemd service
 
@@ -186,30 +158,6 @@ Traefik sends `X-Forwarded-Proto` but not `X-Real-IP` by default: add a headers 
 
 HAProxy, a Cloudflare tunnel or anything else works the same way: TLS, the two headers, no buffering for `/api/live`, uploads of 32 MiB.
 
-#### Backups with Litestream
-
-[Litestream](https://litestream.io) is a small program that watches the SQLite database and copies every change, a few seconds after it happens, to S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO) or a folder. If the server dies you lose seconds, not a day, and you can restore the database as of any moment in the retention window. It runs beside Akkoord, not in it. In compose.yaml, uncomment the `litestream` service, configure [deploy/docker/litestream.yml](deploy/docker/litestream.yml), and put the credentials in `.env`:
-
-```sh
-LITESTREAM_BUCKET=my-band-backups
-LITESTREAM_ENDPOINT=https://<account>.r2.cloudflarestorage.com   # leave out for AWS S3
-LITESTREAM_ACCESS_KEY_ID=…
-LITESTREAM_SECRET_ACCESS_KEY=…
-```
-
-To restore onto an empty `/data` volume (a new machine, or after moving the broken database aside):
-
-```sh
-docker compose stop akkoord litestream
-docker compose run --rm litestream restore /data/akkoord.db
-```
-
-Stop if the replica is missing or the restore fails. Verify the restored database, matching keys and independent recordings and media inventory before starting a writer. Check playback on an isolated copy with external delivery disabled. Keep the old writer fenced and preserve unknown files. Only then resume the intended project with `docker compose up -d`.
-
-`litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
-
-Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
-
 #### Upgrading the container
 
 ```sh
@@ -218,6 +166,10 @@ docker compose up -d
 ```
 
 Migrations run at startup and only forward: there is no way back to an older image once a newer one has opened the database (an older binary refuses to start on it). **Back up first**: with Litestream, check it is current (`docker compose logs litestream`); without, stop the container and copy the `/data` volume. To rehearse an upgrade on a private copy of the database, after the pull and before `up`: `docker compose run --rm akkoord -check-migrations`. Pinning a tag instead of `latest` means you choose when to upgrade.
+
+## The public address
+
+Set the address people use once, as `AKKOORD_PUBLIC_URL` (in `.env` with Docker) or `-public-url`, for example `https://akkoord.example`. Passkeys belong to exactly that address, links in notifications and mail use it, and the push services see it as your contact. Open Beheer at that address: *Basis* compares it with the address your browser used and says so when they differ (an IP address or a second name).
 
 ## Reverse proxy and HTTPS
 
@@ -241,59 +193,7 @@ akkoord.example {
 }
 ```
 
-### The live stream
-
-Every device with Akkoord open keeps one server-sent event stream, `GET /api/live`, for changes by bandmates, presence and stage follow. The tabs of one browser share it (one tab holds it and passes events on to the others), so count devices, not tabs. Without it pages still work: they poll and refresh more slowly. What the proxy needs:
-
-- **No buffering, no compression.** Akkoord answers `Content-Type: text/event-stream`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. Nginx honours the last one; with `proxy_buffering off;` on the location it is certain. Caddy flushes event streams by itself (`flush_interval -1` does no harm). HAProxy and Traefik need no change, as long as no compression is configured for this path. A proxy that buffers or gzips the stream delivers events late or in bursts.
-- **Timeouts longer than the heartbeat.** Akkoord writes a line every 25 seconds and ends each stream itself after 12 to 15 minutes (the page reconnects at once). Read and idle timeouts on the stream must be above 25 seconds: 60 seconds is enough, 1 hour is fine (Nginx `proxy_read_timeout`, HAProxy `timeout server` and `timeout client`, or `timeout tunnel`). Cloudflare's 100-second idle limit is covered by the heartbeat.
-- **Connections.** Each stream holds one connection from the browser to the proxy and one from the proxy to Akkoord. Allow at least twice the number of devices you expect, plus normal traffic: Nginx `worker_connections` (per worker) and the open file limit of both services (`LimitNOFILE` in systemd, `ulimit -n` in a container). `-live-max` (default 5000) caps the streams on Akkoord's side; past it a new stream gets `503` with `Retry-After` and that page keeps polling.
-- **HTTP/2 to the browser.** Browsers open at most six HTTP/1.1 connections per site; over HTTP/2 the stream and all other requests share one. Caddy, Traefik and Nginx (`listen 443 ssl; http2 on;`) do this by default or with one line.
-- **Restarts.** When Akkoord restarts, every stream drops at once. Each stream asks its browser to wait a different time before reconnecting (2 to 10 seconds, spread wider when many streams are open so that about 250 come back each second), and a page whose stream fails outright (for example a `502` from the proxy while Akkoord is down) tries again after a random delay that doubles up to a minute. A proxy needs no retry or queueing of its own for `/api/live`.
-
-The load test in `test/load` measures what one server holds (`make load-remote` on the disposable test runner, or `go run ./test/load` on a spare machine; never against a server people use). [docs/SCALE.md §1.4](docs/SCALE.md#14-live-stream-and-api-load) lists the numbers.
-
-### Anubis (optional)
-
-The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
-
-## Outgoing connections
-
-Beheer → Publiek → Beleid (`/beheer?tab=publiek&view=beleid`) lists the destinations and their settings, using the same fixed hosts as
-Verbinding testen. Only an explicit test probes the fixed HTTPS hosts. Wildcards are delivery
-addresses supplied by browsers and are never probed. A linked catalogue machine may perform
-the dataset downloads. A blocked service affects only the workflows that use it.
-
-| Purpose | Possible HTTPS destinations (port 443) |
-| --- | --- |
-| catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
-| lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
-| push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
-
-An operator can also configure a private storage service, machine listeners, a mail relay and
-the video API. Those addresses belong to the installation. Browser requests such as LRCLIB
-import and the optional embedded players use the member’s connection. The default privacy
-template follows module settings. Beleid compares a saved statement with the current template
-and leaves the operator’s own text in place.
-
-## Browser notifications (Web Push)
-
-People can switch on browser notifications per device (Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
-
-- **Outgoing HTTPS.** Use the push row above. A firewall that blocks those destinations stops delivery to closed tabs.
-- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_PUBLIC_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
-- **Switching it off.** `akkoord admin set push off` (or Beheer → Inrichten → Meldingen (`/beheer?tab=inrichten&view=meldingen`)) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you use custom privacy text, check Beheer → Publiek → Beleid (`/beheer?tab=publiek&view=beleid`) after a change.
-
-### The server calls you
-
-You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a disk is more than 80% full, and when a machine with a duty has been offline for six hours. One notice per condition until it is resolved. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device (Web Push, above) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
-
-## The public agenda
-
-Bands can mark a confirmed scene event *Openbaar*; gigs marked *Openbaar* on a public band page count too. They are listed for anyone, without an account, at `/uitagenda` (with `?regio=utrecht` and the other region ids as a filter) and in two feeds people can subscribe to: `/uitagenda.ics` (iCalendar; moves and cancellations update) and `/uitagenda.rss` (RSS 2.0), both with the same `?regio=`. They show the kind, band, day and time, region and the band's text; never an address or who comes (DESIGN §7.0.3).
-
-- **Switching it off.** `akkoord admin set public_agenda off` (or Beheer → Publiek → Agenda (`/beheer?tab=publiek&view=agenda`)): the page and feeds answer 404 and bands no longer see the tick. `set public_agenda on` allows it again. `-public-pages=false` switches it off together with the public band pages, and a plan without *Openbare bandpagina* keeps that band's events off it.
-- **Caching.** The page is `no-cache` like every page; the feeds are `public, max-age=300`, so a proxy may serve them up to five minutes old.
+**Check it from Beheer.** Beheer → Overzicht (`/beheer?tab=overzicht`) → *Server inrichten* → *Basis* reads what your browser's own request carried: whether it arrived over HTTPS (`X-Forwarded-Proto`), whether `X-Real-IP` came along and whether the proxy's address matches `AKKOORD_TRUSTED_PROXY` (it shows the address Akkoord sees, so you can copy it). *Proxy testen* then sends one 16 MiB upload chunk and opens a short event stream through the proxy: a refused chunk names the proxy's status (413: raise the body size), a stream that arrives in one burst means buffering is on for `/api/live`. The result is kept with its date; test again after you change the proxy.
 
 ## ffmpeg (optional)
 
@@ -301,11 +201,13 @@ With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoom
 
 ## Backups
 
-Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) uses a linked machine with the duty Backups when there is one, otherwise the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one of the two is there, and *Back-up te oud* when it stops running; the hand-over check reads the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up (see [The server calls you](#the-server-calls-you)).
+Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) uses a linked machine with the duty Backups when there is one ([Uitgebreid](#database-backups-on-a-linked-machine)), otherwise the file you pass with `-backup-stamp` (your own job `touch`es it after each successful run). Overzicht lists *Geen back-up ingesteld* until one of the two is there, and *Back-up te oud* when it stops running; *Basis* in Server inrichten and the hand-over check read the same answer. Admins also get a notice when the backup is stale, and after the first day when none is set up (see [The server calls you](#the-server-calls-you)).
+
+On one server, a nightly job is enough: copy the three things below to a second disk, a USB drive or a NAS share, then touch the stamp file.
 
 Three things to back up, separately:
 
-1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Let a linked machine keep sealed backups ([below](#database-backups-on-a-linked-machine)), or use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
+1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Use `sqlite3 akkoord.db ".backup backup.db"` in the nightly job, or let [Litestream](#backups-with-litestream) or a [linked machine](#database-backups-on-a-linked-machine) keep it (Uitgebreid). Don't copy the file while the server runs (it uses WAL mode).
 2. **Recordings** (`recordings/`): Litestream doesn't cover them. Store the local originals and Partijen bundles on a filesystem that supports hard links and directory sync. Keep versioned backups so they can be matched with a database snapshot. Use a fresh destination for each generation. Set `GENERATION` to a new unique directory name, verify that both destinations are empty, and keep the previous generation until you have checked a restore.
    ```sh
    rsync -a --exclude '*.part' /var/lib/akkoord/recordings/ "backup:akkoord-recordings/${GENERATION:?choose a new generation}/"
@@ -319,7 +221,143 @@ Three things to back up, separately:
 
 `provider.key` next to the database seals the Spotify client secret and members' Spotify links. Litestream does not copy it, on purpose: a database backup alone yields no usable secret. Keep it with your other secrets if links should survive a restore; without it, enter the Spotify keys again in Beheer → Inrichten → Spotify (`/beheer?tab=inrichten&view=spotify`) and members link again.
 
-### Database backups on a linked machine
+A nightly job on one box, for example (adapt the paths; `/mnt/backup` is the second disk):
+
+```sh
+set -e
+D=/mnt/backup/akkoord/$(date +%F)
+mkdir -p "$D"
+sqlite3 /var/lib/akkoord/akkoord.db ".backup '$D/akkoord.db'"
+rsync -a --exclude '*.part' /var/lib/akkoord/recordings/ "$D/recordings/"
+rsync -a --exclude '*.part' /var/lib/akkoord/media/ "$D/media/"
+cp /var/lib/akkoord/provider.key "$D/" 2>/dev/null || true
+touch /var/lib/akkoord/backup.stamp     # start Akkoord with -backup-stamp /var/lib/akkoord/backup.stamp
+```
+
+### Practise a restore
+
+Restore all three into an isolated directory. Before starting the app, check the restored local files against the restored database.
+
+```sh
+akkoord admin check-recordings -data restore/akkoord.db -recordings restore/recordings
+```
+
+This opens SQLite read-only and never starts workers or runs migrations. It supports backups with the recording storage schema from migration 0077 onward. It reads each local original, condensed recording or Partijen bundle with a registered SHA-256 digest sequentially. `no_digest` counts files checked by size alone. Missing files (including excluded proxies and peaks), wrong sizes, mismatched digests, unreadable files or unknown entries require investigation and return a nonzero exit status. Preserve unknown files and compare the backup dates before deciding what to recover. The inventory in Beheer → Machines (`/beheer?tab=machines`) stays metadata-only.
+
+To investigate a discrepancy, repeat the command with `-details`. Keep this report private. It links matching filenames to workspace and recording numbers, the audio revision, current related jobs, scratch attempts and pending cleanup where the backup has that evidence. Jobs can be retried or replaced. A related job does not establish who wrote a file. Compare `name_sha256` with the SHA-256 of the exact basename, without a newline. An unrecognized name stays unattributed even if it starts with a known recording number.
+
+The report hashes registered target IDs and object keys the same way. `copy_registered` reflects the database at backup time. To count possible local cache chunks for worker objects, add `-keys restore/keys` with the protected `integrity.key` and place the restored cache next to `recordings` as `recordings.cache`. This reads cache names only. A matching name cannot prove integrity or replace a missing original. The command never contacts a worker, prunes the cache or removes files.
+
+Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
+
+## The server calls you
+
+You don't need to watch Beheer (`/beheer`). Every admin gets a notice in the bell when a band request or a report waits, when no backup is set up (after the first day) or the backup is stale, when a disk is more than 80% full, and when a machine with a duty has been offline for six hours. One notice per condition until it is resolved. To get these with Akkoord closed, tick **Serverpunten (beheer)** under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Wat komt waar*: on this device ([Web Push](#browser-notifications-web-push)) and, with e-mail configured (Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`)) and a confirmed address, by mail. The notices name the disk or the machine and link into Beheer (`/beheer`); they never carry addresses, a requester's details or secrets.
+
+## Local recording space
+
+On Linux and macOS, Akkoord checks free space before accepting a new recording, even when the final copy goes to S3. It sets aside the remaining bytes of every unfinished recording upload across bands, including after a restart. New uploads that would use the reserve receive HTTP 507. Accepted uploads can still finish.
+
+Derived audio jobs and the Partijen worker wait when their estimated writes would leave less than one extra upload chunk (32 MiB) above that floor. They retry automatically without spending the failure budget. To keep 30 GiB free, set `AKKOORD_RECORDING_RESERVE_MIB=30720` and restart Akkoord. Allow separately for worker scratch files, concurrent writes and anything else sharing the volume. This is an admission check, not filesystem preallocation. If the OS cannot report free space, the check is skipped.
+
+The server default is 256 MiB. For systemd, set a custom value in a service drop-in under `[Service]` using `Environment=AKKOORD_RECORDING_RESERVE_MIB=30720`, reload the unit and restart the app. A service drop-in survives redeployment. The setting belongs to the running app.
+
+See [Partijen selection](deploy/stems/README.md#choose-the-work-before-enabling) to limit future work. Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`) shows the disks; with machines, Beheer → Machines (`/beheer?tab=machines`) shows their capacity, pending transfers and errors. During an outage, both dual policies keep newly generated parts locally playable while the copy waits. A remote-only file needs the remote service for playback. Keep independent backups. Changing automatic selection frees no existing space.
+
+## Handing the server over
+
+When someone else takes over the server, or you stop running it, go through Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`). Every step has a CLI equivalent (`akkoord admin help`).
+
+1. **Name a second admin early.** Overzicht nudges you while you are the only one. The new operator needs an account on this server first: invite them to a band, then Beheer → Mensen → Accounts (`/beheer?tab=mensen&view=accounts`) → *Beheerder maken* (`akkoord admin grant -account N`).
+2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (a machine with the duty Backups, or `-backup-stamp`: the same answer as Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) and `-public-url`. `akkoord admin handover-check` shows the first three.
+3. **Hand over the settings.** *Instellingen downloaden* (`akkoord admin export-settings > settings.json`) gives the switches, numbers, plans, Over Akkoord, policy texts and admins as readable JSON, for the new operator to review or to set up a fresh server. It never contains secrets; `not_exported` names the settings it left out (keys, tokens and internal state). When the database moves along (step 4) every setting moves with it. Flags, environment and files outside the database do not: the `-smtp` relay and its password file, `-public-url`, `-backup-stamp` and the reverse proxy are set again on the new host.
+4. **Move the server, if it moves.** Stop the service, take a final Litestream snapshot or `sqlite3 akkoord.db ".backup handover.db"`, and copy `recordings/`, `media/`, `provider.key` and, with machines, the storage directory (`AKKOORD_STORAGE_DIR`) next to the database (see [Backups](#backups)). On the new host run `akkoord -check-migrations` on the copy, then start it. Keep the same public address if you can: passkeys belong to that address and stop working on another one (members can still sign in with a password, a recovery phrase or a device code, then add a new passkey). Update DNS and the reverse proxy.
+5. **Transfer admin.** In Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) pick the new admin and choose *Overdragen en mijn beheer intrekken* (`akkoord admin handover -account NEW -from OLD`). The new admin is granted first, so the server is never without one. The new operator then updates Over Akkoord with their own name and contact.
+
+## Stopping the server
+
+Stop in steps, so every band can take its work along. In Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) → *Server stoppen* (or `akkoord admin shutdown -readonly YYYY-MM-DD -final YYYY-MM-DD -message TEXT`):
+
+1. **Announce.** Every page shows a bar with your message and both dates, and every member gets a notice to download their things (in the app, by push on devices that allow it, and by e-mail to every confirmed address when e-mail is on; the same for the later reminders and a cancel) (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); lids also Band → Instellingen → Gegevens (`/band/instellingen#exporteren`)). Nobody can start a band or ask for one from now on. The default *Als het stopt* text promises at least three months' notice; Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) warns when you give less.
+2. **Read-only** from the first date: every band can still read, play and download, but nothing changes. A reminder goes out a week before the last day.
+3. **Closed** after the last day: sign-ins and the API are refused and every page shows a closing page with your message and contact. `/healthz` keeps answering. Take your own final backup, then stop the service.
+
+Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdown -cancel`); every band is as it was before, and whoever got a notice hears that the server stays. After it, only `akkoord admin shutdown -cancel -force` reopens the server.
+
+## Upgrades and migrations
+
+For operator-managed installations see [verified upgrades](deploy/UPDATES.md) ([Uitgebreid](#verified-upgrades)). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
+
+```sh
+git pull
+make build
+bin/akkoord -check-migrations -data /var/lib/akkoord/akkoord.db   # rehearses on a private copy
+# then stop the service, swap the binary, start it
+```
+
+- Migrations are numbered SQL files in [internal/db/migrations](internal/db/migrations), applied in order at startup, each in its own transaction. They are **forward only**: there is no downgrade. **Back up before upgrading.**
+- A binary refuses to start on a database newer than itself, so an accidental downgrade fails safely instead of damaging data.
+- `deploy/deploy.sh` runs `-check-migrations` before it swaps the binary and keeps the old one if the check fails.
+- Releases are tagged `vYYYY.MM.DD` (calendar versions); each tag publishes the Docker images. Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+## Security
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Each server answers `/.well-known/security.txt` with the project's contact. Keep the server and Go up to date, and keep the listen address on localhost.
+
+# Uitgebreid
+
+Everything below is optional. Akkoord works fully without it. In Beheer the modules are listed under *Uitbreidingen*, each with what it adds; the Machines tab and the Video card stay out of sight until you set up a machine listener, S3, a catalogue machine or a Frameworks endpoint.
+
+## Flags for the extensions
+
+| Flag | Default | What it does |
+|---|---|---|
+| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines (`/beheer?tab=machines`). |
+| `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
+| `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
+| `-s3-endpoint`, `-s3-bucket`, `-s3-region` | `$AKKOORD_S3_ENDPOINT`, `$AKKOORD_S3_BUCKET`, `$AKKOORD_S3_REGION`, off | A private S3-compatible bucket for recording originals ([S3](#s3-compatible-storage)). |
+| `-smtp`, `-smtp-password-file`, `-smtp-ca` | `$AKKOORD_SMTP`, `$AKKOORD_SMTP_PASSWORD_FILE`, `$AKKOORD_SMTP_CA`, off | An e-mail relay set on the server instead of in Beheer ([E-mail](#e-mail-smtp)). |
+| `-frameworks-api`, `-frameworks-token-file` | off | The video connector's pinned endpoint and token file ([Frameworks](#optional-frameworks-connection)). |
+| `-public-pages` | true | `false` answers 404 on every public band page and the public agenda. |
+| `-presence-grace`, `-presence-away` | 10m, 1h | How long a member whose page dropped shows as *net nog hier*, and how long a hidden page counts as here. |
+
+## E-mail (SMTP)
+
+Akkoord sends mail only through one relay you choose; it never looks up or delivers to mail servers itself (DESIGN §10.15). Off until you set it up.
+
+1. **Set the relay.** In Beheer → Inrichten → E-mail (`/beheer?tab=inrichten&view=email`): host, port, user, password and the sender address. Or on the server, which keeps the password out of the database and its backups: `AKKOORD_SMTP=smtps://user@mail.example:465?from=akkoord@example.org&name=Akkoord` (or `smtp+starttls://…:587`; plain `smtp://localhost:25` only for a relay on the same machine) and the password in a file named by `AKKOORD_SMTP_PASSWORD_FILE`. A private relay with its own CA: `AKKOORD_SMTP_CA=/path/ca.pem`. TLS is required and the certificate is checked.
+2. **Test.** *Testmail sturen* sends one mail to your own confirmed address. *Domein controleren* looks up the sender domain's SPF and DMARC records, and DKIM for a selector you type, only when you tap it.
+3. **Choose the uses.** Notices by mail, the Monday overview and recovery by mail are separate switches; each person still opts in under Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`).
+4. **Switch it off.** `akkoord admin set mail off`, or the switch in the same screen. Addresses, tokens and the password never appear in logs.
+
+## Song lookup keys, Spotify and the catalogue
+
+Songs are found without any key (MusicBrainz, iTunes, Deezer). Beheer → Inrichten → Liedjes (`/beheer?tab=inrichten&view=liedjes`) adds the rest:
+
+- **Spotify and YouTube search keys.** A Spotify Client ID and Secret (from developer.spotify.com, app type Web API) and a YouTube Data API key. Pasted YouTube links work without a key. The keys stay on the server and are never sent to a browser.
+- **Spotify account links.** Beheer → Inrichten → Spotify (`/beheer?tab=inrichten&view=spotify`): members link their own Spotify account for playlists and whole songs. Spotify's dashboard asks for the redirect URI `https://akkoord.example/api/oauth/spotify/callback`; in development mode each member who links must be added under *User Management* there. `provider.key` next to the database seals these secrets: keep it with your backups.
+- **The catalogue.** Optional downloads that make search work offline and add chord charts (MusicBrainz, Chordonomicon, ChoCo). Each says how much disk it needs before you switch it on; nothing downloads by itself. The MusicBrainz index needs about 25 GB free. See [docs/CATALOGUE.md](docs/CATALOGUE.md#operator-controls).
+
+The hosts each of these may contact are listed under [Outgoing connections](#outgoing-connections); *Verbinding testen* on Beheer → Overzicht (`/beheer?tab=overzicht`) tries them once.
+
+## S3-compatible storage
+
+Recording originals, Partijen and media originals can go to one private S3-compatible bucket (AWS S3, Backblaze B2, Cloudflare R2, MinIO), next to or instead of local disk. Use a dedicated bucket for this server.
+
+1. Set `AKKOORD_S3_ENDPOINT` (an HTTPS origin), `AKKOORD_S3_BUCKET` and `AKKOORD_S3_REGION`, or the `-s3-…` flags, and the keys `AKKOORD_S3_ACCESS_KEY` and `AKKOORD_S3_SECRET_KEY` only in the service environment. They are never stored in the database or in exports.
+2. Allow GET, HEAD, PUT and DELETE on objects under `akkoord/originals/` and listing that prefix.
+3. Restart. Beheer → Machines (`/beheer?tab=machines`) then shows the storage choice: keep everything here, keep a copy in the bucket, or keep originals only there. Each copy is read back and checked before a local original is removed.
+4. Tell your bands: the provider holds the original audio, private uploads included.
+
+S3 and a [machine with the duty Opnames bewaren](#optional-recordings-on-a-machine) are alternatives; choose one. A database backup alone cannot restore objects in a bucket: keep the bucket's own versioning or a second copy.
+
+## Optional recordings on a machine
+
+An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
+
+The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The machine has no visibility into playback permissions. Giving the duty leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
+
+## Database backups on a linked machine
 
 Instead of (or next to) Litestream, a linked machine (`akkoord machine -store …`, see [deploy/machine/README.md](deploy/machine/README.md)) can keep the database backups. In Beheer → Machines (`/beheer?tab=machines`) tick **Back-ups van de database bewaren** on the machine; a machine with only that duty is a backup-only machine. The app then, every 15 minutes:
 
@@ -349,56 +387,99 @@ akkoord admin backup restore -from akb-20261218T120000Z-ab12cd34.object -key bac
 
 The folder then holds `akkoord.db`, `provider.key` and `storage/` (config and keys). For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), and enrol the machine that holds recordings again. Recording originals, Partijen and media originals that have a copy on that machine come back through it (their own copy class, read with the restored keys); listening copies, waveforms and thumbnails are made again. Originals that lived only on the old server come from your rsync of `recordings/` and `media/`, as below. Check them with `check-recordings` before starting the app.
 
-**Practise a restore.** Restore all three into an isolated directory. Before starting the app, check the restored local files against the restored database.
+## Backups with Litestream
+
+[Litestream](https://litestream.io) is a small program that watches the SQLite database and copies every change, a few seconds after it happens, to S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO) or a folder. If the server dies you lose seconds, not a day, and you can restore the database as of any moment in the retention window. It runs beside Akkoord, not in it. In compose.yaml, uncomment the `litestream` service, configure [deploy/docker/litestream.yml](deploy/docker/litestream.yml), and put the credentials in `.env`:
 
 ```sh
-akkoord admin check-recordings -data restore/akkoord.db -recordings restore/recordings
+LITESTREAM_BUCKET=my-band-backups
+LITESTREAM_ENDPOINT=https://<account>.r2.cloudflarestorage.com   # leave out for AWS S3
+LITESTREAM_ACCESS_KEY_ID=…
+LITESTREAM_SECRET_ACCESS_KEY=…
 ```
 
-This opens SQLite read-only and never starts workers or runs migrations. It supports backups with the recording storage schema from migration 0077 onward. It reads each local original, condensed recording or Partijen bundle with a registered SHA-256 digest sequentially. `no_digest` counts files checked by size alone. Missing files (including excluded proxies and peaks), wrong sizes, mismatched digests, unreadable files or unknown entries require investigation and return a nonzero exit status. Preserve unknown files and compare the backup dates before deciding what to recover. The inventory in Beheer → Machines (`/beheer?tab=machines`) stays metadata-only.
-
-To investigate a discrepancy, repeat the command with `-details`. Keep this report private. It links matching filenames to workspace and recording numbers, the audio revision, current related jobs, scratch attempts and pending cleanup where the backup has that evidence. Jobs can be retried or replaced. A related job does not establish who wrote a file. Compare `name_sha256` with the SHA-256 of the exact basename, without a newline. An unrecognized name stays unattributed even if it starts with a known recording number.
-
-The report hashes registered target IDs and object keys the same way. `copy_registered` reflects the database at backup time. To count possible local cache chunks for worker objects, add `-keys restore/keys` with the protected `integrity.key` and place the restored cache next to `recordings` as `recordings.cache`. This reads cache names only. A matching name cannot prove integrity or replace a missing original. The command never contacts a worker, prunes the cache or removes files.
-
-Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
-
-## Handing the server over
-
-When someone else takes over the server, or you stop running it, go through Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`). Every step has a CLI equivalent (`akkoord admin help`).
-
-1. **Name a second admin early.** Overzicht nudges you while you are the only one. The new operator needs an account on this server first: invite them to a band, then Beheer → Mensen → Accounts (`/beheer?tab=mensen&view=accounts`) → *Beheerder maken* (`akkoord admin grant -account N`).
-2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (a machine with the duty Backups, or `-backup-stamp`: the same answer as Beheer → Bewaken → Status en back-ups (`/beheer?tab=bewaken&view=status`)) and `-public-url`. `akkoord admin handover-check` shows the first three.
-3. **Hand over the settings.** *Instellingen downloaden* (`akkoord admin export-settings > settings.json`) gives the switches, numbers, plans, Over Akkoord, policy texts and admins as readable JSON, for the new operator to review or to set up a fresh server. It never contains secrets; `not_exported` names the settings it left out (keys, tokens and internal state). When the database moves along (step 4) every setting moves with it. Flags, environment and files outside the database do not: the `-smtp` relay and its password file, `-public-url`, `-backup-stamp` and the reverse proxy are set again on the new host.
-4. **Move the server, if it moves.** Stop the service, take a final Litestream snapshot or `sqlite3 akkoord.db ".backup handover.db"`, and copy `recordings/`, `media/`, `provider.key` and, with machines, the storage directory (`AKKOORD_STORAGE_DIR`) next to the database (see [Backups](#backups)). On the new host run `akkoord -check-migrations` on the copy, then start it. Keep the same public address if you can: passkeys belong to that address and stop working on another one (members can still sign in with a password, a recovery phrase or a device code, then add a new passkey). Update DNS and the reverse proxy.
-5. **Transfer admin.** In Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) pick the new admin and choose *Overdragen en mijn beheer intrekken* (`akkoord admin handover -account NEW -from OLD`). The new admin is granted first, so the server is never without one. The new operator then updates Over Akkoord with their own name and contact.
-
-## Stopping the server
-
-Stop in steps, so every band can take its work along. In Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) → *Server stoppen* (or `akkoord admin shutdown -readonly YYYY-MM-DD -final YYYY-MM-DD -message TEXT`):
-
-1. **Announce.** Every page shows a bar with your message and both dates, and every member gets a notice to download their things (in the app, by push on devices that allow it, and by e-mail to every confirmed address when e-mail is on; the same for the later reminders and a cancel) (Ik → Instellingen → Je gegevens en hulp (`/ik/instellingen#gegevens`); lids also Band → Instellingen → Gegevens (`/band/instellingen#exporteren`)). Nobody can start a band or ask for one from now on. The default *Als het stopt* text promises at least three months' notice; Beheer → Inrichten → Server overdragen of stoppen (`/beheer?tab=inrichten&view=overdragen`) warns when you give less.
-2. **Read-only** from the first date: every band can still read, play and download, but nothing changes. A reminder goes out a week before the last day.
-3. **Closed** after the last day: sign-ins and the API are refused and every page shows a closing page with your message and contact. `/healthz` keeps answering. Take your own final backup, then stop the service.
-
-Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdown -cancel`); every band is as it was before, and whoever got a notice hears that the server stays. After it, only `akkoord admin shutdown -cancel -force` reopens the server.
-
-## Upgrades and migrations
-
-For operator-managed installations see [verified upgrades](deploy/UPDATES.md). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
+To restore onto an empty `/data` volume (a new machine, or after moving the broken database aside):
 
 ```sh
-git pull
-make build
-bin/akkoord -check-migrations -data /var/lib/akkoord/akkoord.db   # rehearses on a private copy
-# then stop the service, swap the binary, start it
+docker compose stop akkoord litestream
+docker compose run --rm litestream restore /data/akkoord.db
 ```
 
-- Migrations are numbered SQL files in [internal/db/migrations](internal/db/migrations), applied in order at startup, each in its own transaction. They are **forward only**: there is no downgrade. **Back up before upgrading.**
-- A binary refuses to start on a database newer than itself, so an accidental downgrade fails safely instead of damaging data.
-- `deploy/deploy.sh` runs `-check-migrations` before it swaps the binary and keeps the old one if the check fails.
-- Releases are tagged `vYYYY.MM.DD` (calendar versions); each tag publishes the Docker images. Developer-facing changes are noted in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+Stop if the replica is missing or the restore fails. Verify the restored database, matching keys and independent recordings and media inventory before starting a writer. Check playback on an isolated copy with external delivery disabled. Keep the old writer fenced and preserve unknown files. Only then resume the intended project with `docker compose up -d`.
 
-## Security
+`litestream restore -o /data/check.db /data/akkoord.db` restores to another file, to check a backup without touching anything.
 
-Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Each server answers `/.well-known/security.txt` with the project's contact. Keep the server and Go up to date, and keep the listen address on localhost.
+Litestream doesn't cover recordings or photos and videos. Back up the `recordings` and `media` volumes with rsync or [restic](https://restic.net), as described under [Backups](#backups); on the Docker host they are under `docker volume inspect <project>_akkoord-recordings` (the `Mountpoint`).
+
+## Optional Frameworks connection
+
+Beheer → Inrichten → Video en live (`/beheer?tab=inrichten&view=video`) accepts the full HTTPS GraphQL endpoint
+and an API token for a dedicated tenant. The connector starts off. Use an
+account with verification, billing tier, retention, key, stream and artifact
+access. Connecting sets the VOD and recording defaults to the longest period
+the tier permits. Review the limits and the privacy page before enabling it.
+Keep `provider.key` with the encrypted database backup. To supply the token
+outside the database, set `-frameworks-token-file` and pin its destination
+using `-frameworks-api`. The file is read by the server, never the browser.
+The connector still requires an administrator to select *Verbinden*.
+
+`akkoord admin set frameworks off` pauses the connection. Use `on` to resume
+a verified connection. *Controleren* checks the tenant and signing key and
+counts unlinked objects. *Ontkoppelen en opruimen* permanently deletes only
+this installation's objects. It refuses to delete a sole original. The
+connection itself does not move videos, start broadcasts or enable public
+playback. Never use `-fake-frameworks` outside an isolated test instance.
+
+## Browser notifications (Web Push)
+
+People can switch on browser notifications per device (Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Meldingen op dit apparaat*; off by default). While Akkoord is open in a tab they need nothing from outside. When it is closed, the server sends an encrypted message through the browser maker's push service, which sees that a message arrives but not what it says (DESIGN §10.8):
+
+- **Outgoing HTTPS.** Use the push row above. A firewall that blocks those destinations stops delivery to closed tabs.
+- **VAPID keys.** The server makes its key pair on first start and keeps it in the database (`server_settings`, key `vapid_key`); browsers subscribe with its public half. Back it up with the database. A restored database without it (or a new one) gets a new key, and devices subscribe again on their next visit. Set `-public-url` (`AKKOORD_PUBLIC_URL`): it is the contact the push services see (`sub`); without it the project's URL is used.
+- **Switching it off.** `akkoord admin set push off` (or Beheer → Inrichten → Meldingen (`/beheer?tab=inrichten&view=meldingen`)) turns Web Push off for the whole server and drops every subscription; notifications then only come while Akkoord is open. `set push on` allows it again. If you use custom privacy text, check Beheer → Publiek → Beleid (`/beheer?tab=publiek&view=beleid`) after a change.
+
+## The public agenda
+
+Bands can mark a confirmed scene event *Openbaar*; gigs marked *Openbaar* on a public band page count too. They are listed for anyone, without an account, at `/uitagenda` (with `?regio=utrecht` and the other region ids as a filter) and in two feeds people can subscribe to: `/uitagenda.ics` (iCalendar; moves and cancellations update) and `/uitagenda.rss` (RSS 2.0), both with the same `?regio=`. They show the kind, band, day and time, region and the band's text; never an address or who comes (DESIGN §7.0.3).
+
+- **Switching it off.** `akkoord admin set public_agenda off` (or Beheer → Publiek → Agenda (`/beheer?tab=publiek&view=agenda`)): the page and feeds answer 404 and bands no longer see the tick. `set public_agenda on` allows it again. `-public-pages=false` switches it off together with the public band pages, and a plan without *Openbare bandpagina* keeps that band's events off it.
+- **Caching.** The page is `no-cache` like every page; the feeds are `public, max-age=300`, so a proxy may serve them up to five minutes old.
+
+## Outgoing connections
+
+Beheer → Publiek → Beleid (`/beheer?tab=publiek&view=beleid`) lists the destinations and their settings, using the same fixed hosts as
+Verbinding testen. Only an explicit test probes the fixed HTTPS hosts. Wildcards are delivery
+addresses supplied by browsers and are never probed. A linked catalogue machine may perform
+the dataset downloads. A blocked service affects only the workflows that use it.
+
+| Purpose | Possible HTTPS destinations (port 443) |
+| --- | --- |
+| catalogue | `ftp.musicbrainz.org` `huggingface.co` `cas-bridge.xethub.hf.co` `us.aws.cdn.hf.co` `zenodo.org` |
+| lookup | `musicbrainz.org` `coverartarchive.org` `api.deezer.com` `itunes.apple.com` `accounts.spotify.com` `api.spotify.com` `www.googleapis.com` `www.youtube.com` |
+| push | `fcm.googleapis.com` `updates.push.services.mozilla.com` `web.push.apple.com` `push.services.mozilla.com` `*.push.services.mozilla.com` `*.push.apple.com` `*.notify.windows.com` |
+
+An operator can also configure a private storage service, machine listeners, a mail relay and
+the video API. Those addresses belong to the installation. Browser requests such as LRCLIB
+import and the optional embedded players use the member’s connection. The default privacy
+template follows module settings. Beleid compares a saved statement with the current template
+and leaves the operator’s own text in place.
+
+## The live stream
+
+Every device with Akkoord open keeps one server-sent event stream, `GET /api/live`, for changes by bandmates, presence and stage follow. The tabs of one browser share it (one tab holds it and passes events on to the others), so count devices, not tabs. Without it pages still work: they poll and refresh more slowly. What the proxy needs:
+
+- **No buffering, no compression.** Akkoord answers `Content-Type: text/event-stream`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. Nginx honours the last one; with `proxy_buffering off;` on the location it is certain. Caddy flushes event streams by itself (`flush_interval -1` does no harm). HAProxy and Traefik need no change, as long as no compression is configured for this path. A proxy that buffers or gzips the stream delivers events late or in bursts.
+- **Timeouts longer than the heartbeat.** Akkoord writes a line every 25 seconds and ends each stream itself after 12 to 15 minutes (the page reconnects at once). Read and idle timeouts on the stream must be above 25 seconds: 60 seconds is enough, 1 hour is fine (Nginx `proxy_read_timeout`, HAProxy `timeout server` and `timeout client`, or `timeout tunnel`). Cloudflare's 100-second idle limit is covered by the heartbeat.
+- **Connections.** Each stream holds one connection from the browser to the proxy and one from the proxy to Akkoord. Allow at least twice the number of devices you expect, plus normal traffic: Nginx `worker_connections` (per worker) and the open file limit of both services (`LimitNOFILE` in systemd, `ulimit -n` in a container). `-live-max` (default 5000) caps the streams on Akkoord's side; past it a new stream gets `503` with `Retry-After` and that page keeps polling.
+- **HTTP/2 to the browser.** Browsers open at most six HTTP/1.1 connections per site; over HTTP/2 the stream and all other requests share one. Caddy, Traefik and Nginx (`listen 443 ssl; http2 on;`) do this by default or with one line.
+- **Restarts.** When Akkoord restarts, every stream drops at once. Each stream asks its browser to wait a different time before reconnecting (2 to 10 seconds, spread wider when many streams are open so that about 250 come back each second), and a page whose stream fails outright (for example a `502` from the proxy while Akkoord is down) tries again after a random delay that doubles up to a minute. A proxy needs no retry or queueing of its own for `/api/live`.
+
+The load test in `test/load` measures what one server holds (`make load-remote` on the disposable test runner, or `go run ./test/load` on a spare machine; never against a server people use). [docs/SCALE.md §1.4](docs/SCALE.md#14-live-stream-and-api-load) lists the numbers.
+
+## Anubis (optional)
+
+The *Band aanvragen* form already carries its own proof of work, so [Anubis](https://github.com/TecharoHQ/anubis) isn't needed. If you put it in front anyway, let these paths through unchallenged, or the app, calendars and links break: `/api/*`, `/assets/*`, `/brand/*`, `/cal/*`, `/uitagenda.ics` and `/uitagenda.rss` (calendar apps and feed readers run no JavaScript), share links `/s/*`, invites `/i/*`, device codes `/d/*`, pairing `/koppel/*`, `/sw.js`, `/manifest.webmanifest`, `/favicon.ico`, `/healthz`, `/.well-known/*`, and a separate media origin if you use one. An example policy is in [DESIGN §6.4](docs/DESIGN.md#64-admin-tooling-no-open-sign-up-band-aanvragen-dec-2026).
+
+## Verified upgrades
+
+An operator who runs a management host can stage pinned releases and let a designated admin approve them in Beheer, with probes before and after: see [deploy/UPDATES.md](deploy/UPDATES.md). Without it, upgrade as under [Upgrades and migrations](#upgrades-and-migrations).
