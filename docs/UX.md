@@ -175,7 +175,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 - **2.2 Erbij halen** · `leider-invite`, `leider-requests`, `leider-links`, `wacht-status`,
   `wacht-remind`, `leider-remind-waiting`, `nieuw-lid-persoonlijk`
 - **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
-  `leider-leerlijst`, `inv-until`, `leider-until`
+  `leider-leerlijst`, `invaller-40`, `inv-until`, `leider-until`
 - **2.4 Plannen** · `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`,
   `lid-next`, `lid-answer`, `passief-antwoord-push`, `stil-antwoord-mail`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
