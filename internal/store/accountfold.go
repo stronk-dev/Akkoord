@@ -141,6 +141,9 @@ func foldAccountTx(ctx context.Context, tx *sql.Tx, into, from int64) error {
 	if err := exec(`DELETE FROM spotify_slots WHERE account_id = ?`, from); err != nil {
 		return err
 	}
+	if err := exec(`DELETE FROM server_settings WHERE key = 'spotify_refused:' || ?`, from); err != nil {
+		return err
+	}
 	// Spotify: into's link stays and from's tokens go; otherwise from's moves.
 	var intoSpotify bool
 	tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM provider_links WHERE account_id = ?)`, into).Scan(&intoSpotify)

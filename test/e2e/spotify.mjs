@@ -13,7 +13,9 @@
 // for sdk.scdn.co that follows the fake's player) plays the whole track in
 // this browser; Op mijn Spotify-app without an open Spotify says so with
 // Spotify openen, then plays on the woken device; no Premium falls back to the
-// embed with one line why.
+// embed with one line why. Beheer then names whom Spotify refused and when
+// the owner's Premium lapsed; Business (E39) lifts the seat cap, hides Plek
+// vragen and rewrites the texts, and says so when Spotify disagrees.
 // usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db> <direct invite>   (see runner.mjs)
 import { sources } from './song-actions.mjs';
 import { execFileSync } from 'node:child_process';
@@ -189,6 +191,20 @@ try {
     }
   }
   await fake(B, '?cmd=refuse&as=');
+
+  // ---- Beheer names whom Spotify refused, and the owner's lapsed Premium ----
+  // Bert's last refusal named nothing; the owner refusal stops the whole app.
+  await A.send('Page.bringToFront');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/beheer?tab=inrichten&view=spotify');
+    check(await A.until(`const l=document.querySelector('#admSpotify [data-spa-refused] [data-reason=refused]');return l?.offsetWidth>0&&l.textContent.includes('Bert')&&l.textContent.includes('geweigerd zonder reden')&&/sinds \d/.test(l.textContent)`, 10000),
+      `${w}: Beheer lists Bert as refused by Spotify, why and since when`, await text(A, '#admSpotify'));
+    check(await A.ev(`const o=document.querySelector('#admSpotify [data-spa-owner]');return o?.offsetWidth>0&&o.textContent.includes('geen Premium meer')&&!/\d{4}-\d{2}-\d{2}/.test(o.textContent)`),
+      `${w}: Beheer says when Spotify reported the owner's Premium gone, as a date in words`, await text(A, '#admSpotify [data-spa-owner]'));
+    check(await fits(A, '#admSpotify'), `${w}: the Spotify card with refusals fits`);
+    if (shots) { await into(A, '#admSpotify [data-spa-refused]'); await sleep(150); await A.shot(`${shots}/spotify-beheer-refused-${w}.png`) }
+  }
 
   await A.send('Page.bringToFront');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -412,6 +428,76 @@ try {
   check(await A.until(`const n=document.getElementById('dkNote');return !!document.querySelector('#dkMedia iframe.sp-stub')&&!n.hidden&&n.textContent.includes('Premium')`, 10000), 'no Premium: the embed plays, the dock says why', await text(A, '#dkNote'));
   await A.click('#recNow.np-along [data-a=close]');
   await fake(A, '?cmd=reset');
+
+  // ---- Spotify Business: the administrator lifts the seat cap (E39) ----
+  // One seat, Anna holds it: Bert finds it full and asks for a place.
+  let adm = (await call(A, 'GET', '/api/admin/spotify')).j;
+  check((await call(A, 'PUT', '/api/admin/spotify', { rev: adm.rev, seats: 1 })).status === 200, 'Persoonlijk with one seat');
+  await B.send('Page.bringToFront');
+  await B.size(390, 844);
+  await B.go('/ik/instellingen#diensten');
+  check(await B.until(`const l=document.querySelector('#sre-spotify [data-sp=link]');return !!l&&l.disabled&&!!document.querySelector('#sre-spotify [data-sp=ask]')`, 8000),
+    'Persoonlijk, full: Spotify koppelen is off and Plek vragen offered', await text(B, '#ikSettings [data-field=spotify]'));
+  check((await call(B, 'POST', '/api/spotify/slot', { email: 'bert-biz@example.test' })).status === 201, 'Bert asks for a place');
+  await A.send('Page.bringToFront');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/beheer?tab=inrichten&view=spotify');
+    check(await A.until(`const f=document.querySelector('#admSpotify [data-spa-tiers]');return f?.offsetWidth>0&&f.querySelector('[value=personal]').checked&&!!document.querySelector('#admSpotify [data-spa-seats]')&&document.querySelector('#admSpotify [data-spa-features]').textContent.includes('niet-commercieel')`, 10000),
+      `${w}: Beheer offers Toegang bij Spotify, Persoonlijk chosen, with seats`, await text(A, '#admSpotify'));
+    check(await fits(A, '#admSpotify'), `${w}: the tier choice fits`);
+    if (shots) { await into(A, '#admSpotify [data-spa-tiers]'); await sleep(150); await A.shot(`${shots}/spotify-tier-personal-${w}.png`) }
+  }
+  await A.click('#admSpotify [data-spa-tier][value=business]');
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return !!d&&d.textContent.includes('Spotify Business instellen?')&&d.textContent.includes('Openstaande aanvragen')`), 'Business asks first and says open requests are completed');
+  await A.click('dialog.dlg[open] button[value=ok]');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await sleep(200);
+    check(await A.until(`const c=document.querySelector('#admSpotify');return !!c&&c.querySelector('[data-spa-tier][value=business]')?.checked&&!c.querySelector('[data-spa-seats]')&&!c.querySelector('[data-spa-request]')
+      &&c.querySelector('[data-spa-limit]').textContent.includes('zonder gebruikerslijst en zonder maximum')&&!c.querySelector('[data-spa-features]').textContent.includes('niet-commercieel')&&c.querySelector('[data-spa-used]').textContent.trim()==='Gekoppeld: 1'`, 8000),
+      `${w}: Business: no seat field, no requests, texts rewritten, Gekoppeld: 1`, await text(A, '#admSpotify'));
+    check(await fits(A, '#admSpotify'), `${w}: the Business card fits`);
+    if (shots) { await into(A, '#admSpotify [data-spa-tiers]'); await sleep(150); await A.shot(`${shots}/spotify-tier-business-${w}.png`) }
+  }
+  check((await call(A, 'GET', '/api/admin/spotify/slots')).j?.length === 0, 'Business completed the open request, its address erased');
+  // Bert is told he can link, and links past the old cap without a place.
+  await B.send('Page.bringToFront');
+  await B.go('/liedjes');
+  await bell(B, 'Je kunt je Spotify-account nu koppelen');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await B.size(w, h);
+    await B.go('/ik/instellingen#diensten');
+    check(!!await reachable('link') && await B.ev(`const c=document.getElementById('sre-spotify');return !c.querySelector('[data-sp=ask]')&&!c.querySelector('[data-sp-pending]')&&!c.textContent.includes('Plekken')`),
+      `${w}: Business: Spotify koppelen open, no Plek vragen, no seat count`, await text(B, '#ikSettings [data-field=spotify]'));
+    check(await fits(B, '#ikSettings [data-field=spotify]'), `${w}: the member card fits under Business`);
+    if (shots) { await into(B, '#ikSettings [data-field=spotify]'); await sleep(150); await B.shot(`${shots}/spotify-tier-member-${w}.png`) }
+  }
+  // Spotify still says "not on the user list": ask the administrator, no place.
+  await fake(B, '?cmd=refuse&as=plain');
+  await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
+  check(await B.until(`const n=document.querySelector('[data-sp-why=weigert]');return n?.offsetWidth>0&&n.textContent.includes('Vraag de beheerder')&&!document.querySelector('#sre-spotify [data-sp=ask]')`, 12000),
+    'Business, refused for the user list: the card says ask the administrator, no Plek vragen', await text(B, '#ikSettings [data-field=spotify]'));
+  await fake(B, '?cmd=refuse&as=');
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=inrichten&view=spotify');
+  check(await A.until(`const s=document.querySelector('#admSpotify [data-spa-stale]');return s?.offsetWidth>0&&s.textContent.includes('Business')&&s.textContent.includes('Persoonlijk')&&!!document.querySelector('#admSpotify [data-spa-refused] [data-reason=plek]')`, 10000),
+    'Beheer: Business is not shown as fact while Spotify refuses for the user list', await text(A, '#admSpotify'));
+  if (shots) { await into(A, '#admSpotify [data-spa-stale]'); await sleep(150); await A.shot(`${shots}/spotify-tier-stale-1440.png`) }
+  await B.send('Page.bringToFront');
+  await B.go('/ik/instellingen#diensten');
+  await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
+  check(await B.until(`return !!document.querySelector('[data-sp-state=linked]')`, 12000), 'Business: Bert links beyond the one seat');
+  check((await call(B, 'GET', '/api/spotify')).j?.tier === 'business' && (await call(A, 'GET', '/api/admin/spotify')).j?.used === 2, 'two links on one seat under Business');
+  // Back to Persoonlijk: no confirm, the seat field returns and says it is over.
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=inrichten&view=spotify');
+  await A.until(`return !!document.querySelector('#admSpotify [data-spa-tier][value=personal]')`, 8000);
+  await A.click('#admSpotify [data-spa-tier][value=personal]');
+  check(await A.until(`const c=document.querySelector('#admSpotify');return !!c.querySelector('[data-spa-seats]')&&c.querySelector('[data-spa-used]').textContent.includes('2 van 1')&&c.querySelector('[data-spa-over]')?.offsetWidth>0&&!c.querySelector('[data-spa-stale]')`, 8000),
+    'Persoonlijk again: seats back, 2 of 1 and why that is over', await text(A, '#admSpotify'));
+  check((await call(B, 'DELETE', '/api/spotify/link')).status === 204, 'Bert unlinks');
+  adm = (await call(A, 'GET', '/api/admin/spotify')).j;
+  check((await call(A, 'PUT', '/api/admin/spotify', { rev: adm.rev, seats: 5 })).status === 200, 'five seats again');
 
   // Unlinked: no token any more.
   check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');

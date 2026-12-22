@@ -18,7 +18,8 @@ import { playlistPlan, playlistDiff, diffText, type PlaylistSong } from '../song
 interface Status {
   enabled: boolean; ready?: boolean; state?: 'none' | 'linked' | 'expired';
   linked_at?: number; expires_at?: number; ended_at?: number; features?: string[];
-  seats?: { used: number; total: number };
+  // Business (the admin's tier): anyone may link, no seats and no Plek vragen.
+  seats?: { used: number; total: number }; tier?: 'business';
   slot?: number;
 }
 
@@ -151,10 +152,10 @@ export function spotifyHtml(): string {
         : `<p data-sp-state="none"><b>${uiText('uiLiedjes.nietGekoppeld')}</b></p>`}
       <p class="small">${uiText('uiOpnames.koppelJeEigenSpotifyOm')}</p>
       ${share}
-      <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? uiText('uiOpnames.opnieuwKoppelen') : uiText('uiOpnames.spotifyKoppelen')}</button><span class="small">${!s.ready ? uiText('uiOpnames.spotifyIsOpDezeServer') : full ? '' : 'Plekken: ' + seats}</span></div>
+      <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? uiText('uiOpnames.opnieuwKoppelen') : uiText('uiOpnames.spotifyKoppelen')}</button><span class="small">${!s.ready ? uiText('uiOpnames.spotifyIsOpDezeServer') : full || !seats ? '' : 'Plekken: ' + seats}</span></div>
       ${s.slot ? `<div class="row"><span role="status" data-sp-pending>${esc(t('slot.sent'))}</span>
           <button class="sm" data-sp="withdraw" data-slot="${s.slot}">${esc(t('slot.withdraw'))}</button></div>`
-        : s.ready ? `<div class="row"><span class="small">${esc(t(full ? 'slot.full' : 'slot.hint'))}</span>
+        : s.ready && s.tier !== 'business' ? `<div class="row"><span class="small">${esc(t(full ? 'slot.full' : 'slot.hint'))}</span>
           <button data-sp="ask">${esc(t('slot.ask'))}</button></div>` : ''}`;
   }
   const value = s.state === 'linked' ? 'Gekoppeld' : s.state === 'expired' ? 'Verlopen' : uiText('uiLiedjes.nietGekoppeld');
