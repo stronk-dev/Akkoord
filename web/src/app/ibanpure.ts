@@ -65,8 +65,8 @@ export const PAY_CSS = `
 .paybox{display:grid;gap:8px;margin:6px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;min-width:0;flex:1 1 100%}
 .paybox .payrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-width:0}
 .paybox .payk{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.3}
-.paybox .payiban{user-select:all;-webkit-user-select:all;font-size:15px;overflow-wrap:anywhere;min-width:0}
-.paybox .paycopy{grid-column:2}
+.paybox .payiban{user-select:all;-webkit-user-select:all;font:inherit;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap;min-width:0;padding:0;background:none}
+.paybox .payrow>.paycopy{grid-column:2;grid-row:2}
 .paynone{display:block;color:var(--muted)}
 .payask{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 `;
