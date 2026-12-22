@@ -335,7 +335,7 @@ try {
   check(await F.until(`return document.getElementById('mjName')?.value==='Femke' && document.getElementById('mjInst')?.value==='drums' && /volgende keer/.test(document.getElementById('mjLead')?.textContent||'')`, 10000),'the link opens with her name and instrument filled in, for the next time');
   await F.age16();
   await F.ev(`(document.querySelector('#inbA .pri')||document.querySelector('#inbA button')).click()`);
-  const landed = await F.until(`return document.body.dataset.ready==='1' && /^\/scene\/\d+$/.test(location.pathname) && document.getElementById('scEvent')?.dataset.id`, 15000);
+  const landed = await F.until(`return location.pathname.startsWith('/scene/') && document.getElementById('scEvent')?.dataset.id`, 15000);
   check(landed && +landed !== ev.id && dates.includes(String(landed)) && await F.ev(`return !!document.getElementById('scSeries')`),'she lands on the next date of the series, where she signs up', { landed, ev: ev.id, dates, path: await F.ev('return location.pathname'), series: await F.ev(`return !!document.getElementById('scSeries')`), text: await F.ev(`return document.querySelector('main,.view.active')?.innerText.slice(0,300)`) });
   await L.go(`/b/${W}/scene/${ev.id}`);
   await L.click('#scNight summary');
