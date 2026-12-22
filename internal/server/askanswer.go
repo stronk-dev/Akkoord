@@ -197,3 +197,19 @@ func (s *server) askAnswerPost(w http.ResponseWriter, r *http.Request) {
 	}
 	renderAsk(w, http.StatusOK, d)
 }
+
+// askDate: a new appointment asks the members it waits for, once, Kun je?
+// (band leader's decision, 22 Dec 2026: "Datumvragen standaard aan"). The
+// same notice as a Herinner (store.Remind): never the creator, never who
+// already answered, muted reminders or an invaller nobody asked; it counts
+// as today's ask, so a Herinner the same day sends nothing twice. It goes
+// by push and mail under the person's "datum" kind, with Kan and Kan niet.
+func (s *server) askDate(r *http.Request, e store.Event) {
+	if e.ID == 0 {
+		return
+	}
+	ids, _, err := s.st.Remind(r.Context(), member(r), store.Reminder{Event: e.ID, Day: e.Day, Part: e.Part})
+	if err == nil {
+		s.pingNotices(r, ids)
+	}
+}

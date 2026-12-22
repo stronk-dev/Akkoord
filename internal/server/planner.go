@@ -532,6 +532,7 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.pingLinkedBands(r)
+		s.askDate(r, first) // a weekly series asks for its first date
 		writeJSON(w, http.StatusCreated, struct {
 			store.Event
 			Count int `json:"count"`
@@ -550,6 +551,7 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pingLinkedBands(r)
+	s.askDate(r, e)
 	if e.Kind == "optreden" && e.State == "bevestigd" {
 		s.pingCrewDates(r)
 	}

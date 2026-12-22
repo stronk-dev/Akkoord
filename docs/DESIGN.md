@@ -2716,12 +2716,19 @@ tap only. The device offers the following kinds.
   leerlijst changes and jam signups.
 - *events* covers changes to upcoming dates.
 - *wbw* covers expenses and payment confirmations.
-- *reminders* covers unanswered votes and availability questions.
+- *datum* (Kun je op een datum?, E13) covers a date ask: a new
+  appointment asking the members it waits for, and a bandmate's Herinner
+  for it. On by default (band leader's decision, 22 Dec 2026: "Datumvragen
+  standaard aan"), with Kan and Kan niet in the notice (below).
+- *reminders* covers unanswered votes.
 - *volgen* covers releases, premières and live streams by bands and
   musicians you follow. Each broadcast gets its own notice on first signal.
 - *beheer* is visible only to admins and covers the conditions in §6.4.
 
-A new device starts with *reminders* and *volgen* off. The remaining
+A new device starts with *reminders* and *volgen* off. Devices and mail
+addresses still at the old default got *datum* once (migration
+`0203_date_ask_default.sql` for the server's copies, `notify.ts` for the
+device's own); a choice made by hand stays as it was. The remaining
 available kinds start on when the user enables notifications.
 Never moment cards, the weekly digests, shares, takes or anything
 promotional: those notice kinds have no alert.
@@ -2756,7 +2763,13 @@ the date moved) the day opens instead. A tap on the notification itself
 opens the day sheet as before; Misschien and everything else stay there.
 Browsers without notification actions (Safari) show no buttons: a tap opens
 the day. The open tab's local notification carries the same actions. A vote
-reminder has none. When nobody maintains it: the answer is derived from the
+reminder has none. **A new date asks by itself**: creating an appointment
+(a weekly series: its first date) sends the same notice as a Herinner to
+the lids and invallers it waits for (`askDate`, `store.Remind`): never the
+creator, never who already answered, an invaller nobody asked, a band whose
+reminders the person muted, or across a block; it counts as that day's
+ask, so a Herinner the same day sends nothing twice. Quiet hours and the
+mail's batching apply as to any notice. When nobody maintains it: the answer is derived from the
 ask itself; a moved or cancelled date makes the request fail and opens the
 day, so a stale button never writes a stale answer.
 
@@ -3516,7 +3529,7 @@ The account export lists the address, its choices and a count of mails per
 kind in the last 30 days; deleting the account deletes it all.
 
 **Notice mails.** Ik → Instellingen → Meldingen (`/ik/instellingen#meldingen`) → *Meldingen per e-mail*: the push kinds
-(events and requests on once confirmed; *Serverpunten* for admins only when
+(events, requests and *datum* on once confirmed; *Serverpunten* for admins only when
 ticked) and the *Weekoverzicht*. A notice
 goes by mail only if it is still unread 15 minutes after it was made (the
 open tab and push come first), at most one mail per person per 15 minutes

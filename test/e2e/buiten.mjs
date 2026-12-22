@@ -284,6 +284,7 @@ try {
   const confirmURL = confirm && mailLinks(confirm, BASE).find(u => u.includes('/m/v/'));
   check(confirmURL && (await fetch(confirmURL, { method: 'POST', headers: { Origin: new URL(BASE).origin } })).ok && (await call(L, 'GET', '/api/mail')).j?.verified, 'Lars confirms his address from the mail');
   check((await call(L, 'GET', '/api/mail')).j?.kinds?.includes('events'), 'Lars gets mail about rehearsals and gigs');
+  check((await call(L, 'GET', '/api/mail')).j?.kinds?.includes('datum'), 'and the date asks, Kun je?, by default (E13)');
   // Anna moves the rehearsal: the mail Lars gets.
   const r0 = (await call(A, 'GET', `/api/planner/events/${reh.id}`)).j;
   check((await call(A, 'PUT', `/api/planner/events/${reh.id}`, { ...r0, day: MOVED, rev: r0?.rev })).status === 200, 'Anna moves the rehearsal a day');
@@ -311,7 +312,7 @@ try {
     const unsub = moved.hdr('List-Unsubscribe').slice(1, -1);
     const one = await fetch(unsub, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
     check(one.ok && !(await call(L, 'GET', '/api/mail')).j?.kinds?.length, 'one-click unsubscribe from the mail client stops the mail', one.status);
-    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'reminders'], digest: false });
+    await call(L, 'PUT', '/api/mail/prefs', { kinds: ['events', 'datum'], digest: false });
   }
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
   const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
@@ -321,8 +322,8 @@ try {
   const askShare = await A.until(`const b=[...document.querySelectorAll('#vAfspraak.active [data-share]')].find(b=>b.offsetWidth);if(!b)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 8000);
   const askLine = askShare ? shareLine(askShare) : '';
   check(/Kun je\?/.test(askLine) && !shareLineProblems(askLine, { locale: 'nl', day: ASK, time: '19:30', place: 'Oefenhok Noord', base: BASE, path: `/afspraak/${askEv?.id}` }).length, 'a date ask shares Kun je? with the day, time, place and link', askLine);
-  // E13: Anna asks who has not answered yet (Herinner); the quiet member answers from the mail.
-  check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).status === 200, 'Anna asks the band for the date (Herinner)');
+  // E13: the new date asks the band itself (Datumvragen standaard aan); the quiet member answers from the mail.
+  check((await call(A, 'POST', '/api/reminders', { event: askEv?.id, day: ASK, part: 'avond' })).j?.already === true, 'the new date already asked the band: a Herinner the same day sends nothing twice');
   const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && /\/m\/a\//.test(m.text), 15000);
   const answerLinks = ask ? mailLinks(ask, BASE).filter(u => /\/m\/a\//.test(u)) : [];
   check(answerLinks.length === 2 && /Kan: http\S+\/m\/a\//.test(ask.text) && /Kan niet: http\S+\/m\/a\//.test(ask.text), 'a date ask reaches the member by mail with the ask and two answer links, Kan and Kan niet', ask?.text);

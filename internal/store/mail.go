@@ -115,7 +115,7 @@ func (s *Store) SetMailAddress(ctx context.Context, acct int64, address string) 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM mail_tokens WHERE account_id = ?`, acct); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at) VALUES (?,?,?,NULL,?)
+		_, err := tx.ExecContext(ctx, `INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at, kinds) VALUES (?,?,?,NULL,?,'requests,events,datum')
 			ON CONFLICT(account_id) DO UPDATE SET address = excluded.address, lookup = excluded.lookup, verified_at = NULL, added_at = excluded.added_at, failures = 0`,
 			acct, address, lookup, now())
 		return err

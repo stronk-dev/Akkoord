@@ -324,7 +324,7 @@ func (l noticeLanguage) mailKindLabel(kind string) string {
 	switch kind {
 	case "wbw":
 		return l.line("wbw")
-	case "events", "requests", "reminders", "talk", "mededeling", "volgen", "beheer", "digest":
+	case "events", "requests", "reminders", "datum", "talk", "mededeling", "volgen", "beheer", "digest":
 		return l.line("topic." + kind)
 	}
 	return ""
@@ -475,6 +475,7 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		p.Action, p.Items[0].URL = &mail.Link{Label: l.line("view"), URL: p.Items[0].URL}, ""
 	} else {
 		p.Action = &mail.Link{Label: l.line("open"), URL: m.origin(st) + "/vandaag"}
+		b.WriteString(p.Action.Label + ": " + p.Action.URL + "\n") // the text says what the button does
 	}
 	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds, p, l), Unsubscribe: m.unsubLink(ctx, st, a, "alles"), Page: p}
 }

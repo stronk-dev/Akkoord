@@ -17,7 +17,9 @@ import (
 // digests or anything promotional: no notice kind maps to those.
 // "beheer" is the operator's notices (opsnotices.go): only admins get any.
 // "mededeling" is a Mededeling for the band (announce.go).
-var PushKinds = []string{"talk", "mededeling", "requests", "events", "wbw", "reminders", "volgen", "beheer"}
+// "datum" is a date ask, Kun je? (E13): on by default, the rest of the
+// reminders (votes) stay off.
+var PushKinds = []string{"talk", "mededeling", "requests", "events", "datum", "wbw", "reminders", "volgen", "beheer"}
 
 const keyPush, keyVAPID = "push", "vapid_key"
 

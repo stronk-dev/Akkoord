@@ -128,6 +128,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line("vote")
 			a.Path = "/overleg/onderwerpen?onderwerp=" + strconv.FormatInt(n.Conv, 10)
 		} else {
+			// A date ask (Kun je?, E13): its own kind, on by default.
+			a.Kind = "datum"
 			a.Body = l.line("available", l.day(n.Day), l.part(n.What))
 			a.Path = "/planner/" + n.Day[:min(7, len(n.Day))] + "?event=" + strconv.FormatInt(n.Event, 10) + "&antwoord=" + n.What
 		}
@@ -737,7 +739,7 @@ func (p *pusher) send(sub store.PushSub, a *Alert) {
 	defer func() { <-p.sem }()
 	body, _ := json.Marshal(a)
 	for try := 0; ; try++ {
-		if a.Kind == "reminders" && !p.reminderCurrent(sub, a) {
+		if (a.Kind == "reminders" || a.Kind == "datum") && !p.reminderCurrent(sub, a) {
 			return
 		}
 		err := p.post(sub, body)

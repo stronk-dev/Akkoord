@@ -49,7 +49,7 @@ try {
   // Wat komt waar: one grid, kinds down, channels across, "Zoals standaard" on top, unfolded.
   check(await L.ev(`const g=document.getElementById('ntGrid');const r=g?.closest('[data-row]');return r?.dataset.row==='soorten'&&!r.querySelector('.sred').hidden&&r.closest('[data-group]')?.dataset.group==='meldingen'
     &&g.querySelector('thead').textContent.includes('Dit apparaat')&&g.querySelector('tbody tr').classList.contains('ntdef')&&g.querySelector('.ntdef').textContent.includes('Zoals standaard')
-    &&g.querySelectorAll('tbody [data-ntrow]').length===7&&!!g.querySelector('.ntdef .ntstd')&&!!g.querySelector('thead [data-ntgo]')`), 'Wat komt waar: a grid in Meldingen, unfolded, Zoals standaard on top, seven kinds (Mededelingen, K51), this device off with Aanzetten');
+    &&g.querySelectorAll('tbody [data-ntrow]').length===8&&!!g.querySelector('.ntdef .ntstd')&&!!g.querySelector('thead [data-ntgo]')`), 'Wat komt waar: a grid in Meldingen, unfolded, Zoals standaard on top, eight kinds (Mededelingen, K51; Kun je op een datum?, E13), this device off with Aanzetten');
   const note = await L.until(`const t=document.getElementById('ntNote')?.textContent??'';return t.includes('pushdienst')&&t`);
   check(!!note && note.includes('Google, Mozilla of Apple') && note.includes('niet wat'), 'one sentence on the push service: encrypted, sees that, not what', note);
   check((await call(L, 'GET', '/api/push')).j?.subscribed === false, 'nothing subscribed before the switch');
@@ -95,13 +95,13 @@ try {
   await L.go('/ik/instellingen');
   await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
   await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===4`), 'talk off: the subscription follows');
+  check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===5`), 'talk off: the subscription follows');
   check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 4/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 4');
   await mention('@Lars hallo?');
   await sleep(2500);
   check((await notes(L)).length === 0, 'talk off: no notification for a mention');
   await L.click('#ntGrid [data-ntstd=device]');
-  check(await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')&&j.kinds.length===5&&!!document.querySelector('#ntGrid .ntdef .ntstd')`), 'Herstel: back to the default, talk on again, the subscription follows');
+  check(await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')&&j.kinds.includes('datum')&&j.kinds.length===6&&!!document.querySelector('#ntGrid .ntdef .ntstd')`), 'Herstel: back to the default, talk on again, the subscription follows');
 
   // Phone width: the section fits.
   await L.size(390, 844);
@@ -203,7 +203,7 @@ try {
   const [slot] = await reminders();
   check(slot?.event === event.id && slot?.day === day && slot.what === 'avond', 'only a slot reminder');
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
-  check(!(await notes(L)).some(n => n.path?.includes('?event=' + event.id)), 'bell only until Lars enables reminders on this device');
+  check(await L.until(`return window.__notes.some(n=>n.path?.includes('?event=${event.id}')&&n.actions?.length===2)`, 8000), 'the new date asked Lars at once on this device, Datumvragen on by default, with Kan and Kan niet', await notes(L));
   await follow(slot);
   // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je?.
   check(await L.until(`return !!document.querySelector('#vAfspraak .plkom[data-ev="${event.id}"] [data-ans=misschien]')`), 'slot reminder opens the right event');
@@ -218,14 +218,17 @@ try {
   // E13: a date ask answers from the notification itself, Kan or Kan niet,
   // with this device's own session; Misschien and the rest stay in the day sheet.
   const day2 = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
-  const ev2 = (await call(J, 'POST', '/api/planner/events', { day: day2, part: 'avond', kind: 'repetitie', start: '20:00' })).j;
   await L.go('/liedjes');
   await L.ev(`window.__notes.length=0`);
-  check((await call(J, 'POST', '/api/reminders', { day: day2, part: 'avond', event: ev2.id })).status === 200, 'Joris asks the band for the next date');
+  // Datumvragen standaard aan (leader 22 Dec): the new date itself asks; a Herinner the same day adds nothing.
+  const ev2 = (await call(J, 'POST', '/api/planner/events', { day: day2, part: 'avond', kind: 'repetitie', start: '20:00' })).j;
   const local = await L.until(`return window.__notes.find(n=>n.path?.includes('event=${ev2.id}'))`, 8000);
-  check(local?.actions?.map(a => a.title).join('|') === 'Kan|Kan niet' && /\/api\/b\/[a-z0-9-]+\/planner\/availability$/.test(local?.answer?.api || ''), 'the open tab\'s notification carries Kan and Kan niet', local);
+  check(local?.actions?.map(a => a.title).join('|') === 'Kan|Kan niet' && /\/api\/b\/[a-z0-9-]+\/planner\/availability$/.test(local?.answer?.api || ''), 'a new date asks at once: the open tab\'s notification carries Kan and Kan niet', local);
+  check((await call(J, 'POST', '/api/reminders', { day: day2, part: 'avond', event: ev2.id })).j?.already === true, 'Herinner the same day sends nothing twice');
+  await sleep(600);
+  check((await notes(L)).filter(n => n.path?.includes('event=' + ev2.id)).length === 1, 'one notification for the new date', await notes(L));
   const ask2 = (await reminders()).find(n => n.event === ev2.id);
-  check(ask2?.alert?.answer?.actions?.map(a => a.action).join('|') === 'kan|niet' && ask2.alert.answer.day === day2, 'the push alert carries the two answers for that date', ask2?.alert);
+  check(ask2?.alert?.kind === 'datum' && ask2?.alert?.answer?.actions?.map(a => a.action).join('|') === 'kan|niet' && ask2.alert.answer.day === day2, 'the push alert carries the two answers for that date', ask2?.alert);
   // The pushed message, delivered to the service worker as the push service would.
   const regs = [];
   const onReg = m => { if (m.method === 'ServiceWorker.workerRegistrationUpdated' && m.sessionId === L.sessionId) regs.push(...m.params.registrations) };

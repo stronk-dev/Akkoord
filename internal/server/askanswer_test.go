@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"io/fs"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -21,7 +23,7 @@ func TestAnswerFromPush(t *testing.T) {
 	ws, _ := st.CreateWorkspace(ctx, "Wolven")
 	jo, pim := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
 	setNoticeLanguage(t, pim, "en")
-	want(t, fp.subscribe(pim, "/pim", "reminders"), 200)
+	want(t, fp.subscribe(pim, "/pim", "datum", "reminders"), 200)
 	var slug string
 	st.DB.QueryRow(`SELECT slug FROM workspaces WHERE id = ?`, ws).Scan(&slug)
 	e := mkEvent(t, jo, dayAhead(3), "avond", "repetitie")
@@ -70,7 +72,6 @@ var askLinkRe = regexp.MustCompile(`https://akkoord\.example(/m/a/[A-Za-z0-9_-]+
 func TestAnswerFromMail(t *testing.T) {
 	e, anna, bas, _ := noticeEnv(t)
 	ctx := context.Background()
-	want(t, bas.do("PUT", "/api/mail/prefs", map[string]any{"kinds": []string{"events", "requests", "reminders"}}, nil), 200)
 	basID := meID(bas)
 	ask := func(offset int) (store.Event, []string) {
 		t.Helper()
@@ -192,5 +193,98 @@ func TestAnswerFromMail(t *testing.T) {
 	e.st.DB.QueryRow(`SELECT count(*) FROM answer_links WHERE length(hash) <> 32`).Scan(&raw)
 	if raw != 0 {
 		t.Fatal("tokens stored in the clear")
+	}
+}
+
+// forgetAsks drops the asks new dates sent, for tests about Herinner itself.
+// Datumvragen standaard aan (band leader, 22 Dec 2026): a new date asks the
+// members it waits for at once, by push and mail on the default kinds, with
+// Kan and Kan niet; never the creator; a Herinner the same day adds nothing.
+func TestDateAskOnCreate(t *testing.T) {
+	ts, st, _ := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	jo, pim := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
+	// The device default (notify.ts DEVICE_DEFAULT) now has datum; reminders (votes) stays off.
+	want(t, fp.subscribe(pim, "/pim", "talk", "mededeling", "requests", "events", "datum", "wbw"), 200)
+	want(t, fp.subscribe(jo, "/jo", "talk", "mededeling", "requests", "events", "datum", "wbw"), 200)
+	e := mkEvent(t, jo, dayAhead(4), "avond", "repetitie")
+	a := fp.waitFor(t, "/pim", 1)[0]
+	if a.Kind != "datum" || a.Answer == nil || !strings.Contains(a.Path, "event="+itoa(e.ID)) {
+		t.Fatalf("the new date's ask: %+v", a)
+	}
+	var out struct{ Already bool }
+	want(t, jo.do("POST", "/api/reminders", store.Reminder{Event: e.ID, Day: e.Day, Part: e.Part}, &out), 200)
+	if !out.Already {
+		t.Fatal("a Herinner the same day sent the ask again")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := len(fp.messages("/pim")); n != 1 {
+		t.Fatalf("pim got %d pushes", n)
+	}
+	if n := len(fp.messages("/jo")); n != 0 {
+		t.Fatal("the creator was asked")
+	}
+	var asks int
+	st.DB.QueryRow(`SELECT count(*) FROM notices WHERE kind = 'reminder' AND event_id = ?`, e.ID).Scan(&asks)
+	if asks != 1 {
+		t.Fatalf("%d notices", asks)
+	}
+	// A weekly series asks for its first date only.
+	var series store.Event
+	want(t, jo.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(5), "part": "avond", "kind": "repetitie", "repeat_until": dayAhead(40)}, &series), 201)
+	fp.waitFor(t, "/pim", 2)
+	time.Sleep(300 * time.Millisecond)
+	if ms := fp.messages("/pim"); len(ms) != 2 || ms[1].Answer == nil || ms[1].Answer.Day != dayAhead(5) {
+		t.Fatalf("series: %+v", ms)
+	}
+	// Answered before it was asked: nothing.
+	day := dayAhead(9)
+	want(t, pim.do("PUT", "/api/planner/availability", map[string]string{"day": day, "part": "avond", "answer": "kan"}, nil), 204)
+	mkEvent(t, jo, day, "avond", "repetitie")
+	time.Sleep(300 * time.Millisecond)
+	if n := len(fp.messages("/pim")); n != 2 {
+		t.Fatalf("asked after answering: %d", n)
+	}
+}
+
+// Who never changed their mail kinds gets date asks; an explicit choice stays.
+func TestDateAskDefaultMigration(t *testing.T) {
+	_, st := setup(t)
+	ctx := context.Background()
+	b, err := fs.ReadFile(os.DirFS("../db/migrations"), "0203_date_ask_default.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	_ = ws
+	var accts []int64
+	for i, kinds := range []string{"events,requests", "requests,events", "requests", "talk,requests,events"} {
+		var id int64
+		if err := st.DB.QueryRow(`INSERT INTO accounts(created_at) VALUES (1) RETURNING id`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB.Exec(`INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at, kinds) VALUES (?,?,?,1,1,?)`, id, itoa(int64(i))+"@x.nl", []byte{byte(i)}, kinds); err != nil {
+			t.Fatal(err)
+		}
+		accts = append(accts, id)
+	}
+	if _, err := st.DB.Exec(string(b)); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"requests,events,datum", "requests,events,datum", "requests", "talk,requests,events"} {
+		var got string
+		st.DB.QueryRow(`SELECT kinds FROM mail_addresses WHERE account_id = ?`, accts[i]).Scan(&got)
+		if got != want {
+			t.Errorf("%d: %q", i, got)
+		}
+	}
+}
+
+func forgetAsks(t *testing.T, st *store.Store) {
+	t.Helper()
+	if _, err := st.DB.Exec(`DELETE FROM notices WHERE kind = 'reminder'; DELETE FROM reminder_days`); err != nil {
+		t.Fatal(err)
 	}
 }
