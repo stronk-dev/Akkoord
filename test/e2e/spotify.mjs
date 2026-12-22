@@ -166,6 +166,30 @@ try {
       `${w}: the requester arrives at the link control`);
     if (shots) await B.shot(`${shots}/spotify-ready-${w}.png`);
   }
+  // ---- a link Spotify refuses: never "gekoppeld", the reason in the card ----
+  // Spotify's bodies as it sends them (fakeRefusals): its user-list refusal
+  // is plain text, which Akkoord used to link anyway.
+  await B.send('Page.bringToFront');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await B.size(w, h);
+    for (const [as, why, words, scope] of [['plain', 'plek', 'gebruikerslijst'], ['bare', 'weigert', 'Vraag de beheerder'],
+      ['owner', 'eigenaar', 'geen Spotify Premium meer'], ['', 'scope', 'niet alle toestemming', 'drop']]) {
+      await fake(B, `?cmd=refuse&as=${as}${scope ? '&scope=' + scope : ''}`);
+      await B.go('/ik/instellingen#diensten');
+      check(!!await reachable('link'), `${w} ${why}: Spotify koppelen is reachable`);
+      await B.ev(`document.querySelector('#sre-spotify [data-sp=link]').click()`);
+      check(await B.until(`const n=document.querySelector('[data-sp-why=${why}]');return location.pathname.endsWith('/ik/instellingen')&&!location.search.includes('spotify=')&&n?.offsetWidth>0&&!!document.querySelector('[data-sp-state=none]')&&n.textContent.includes(${JSON.stringify(words)})`, 12000),
+        `${w} ${why}: back in Instellingen, not linked, the card says why`, await text(B, '#ikSettings [data-field=spotify]'));
+      check(!(await text(B, '#toast')).includes('Spotify gekoppeld') && (await text(B, '#toast')).includes('Spotify weigerde de koppeling'), `${w} ${why}: no "gekoppeld", the toast says refused`, await text(B, '#toast'));
+      const st = await call(B, 'GET', '/api/spotify');
+      check(st.j?.state === 'none' && st.j?.seats?.used === 0, `${w} ${why}: nothing stored, no seat taken`, st.j);
+      if (why === 'plek') check(!!await reachable('ask'), `${w} plek: Plek vragen sits right under the reason`);
+      check(await fits(B, '#ikSettings [data-field=spotify]'), `${w} ${why}: the card fits`);
+      if (shots) { await into(B, '[data-sp-why]'); await sleep(150); await B.shot(`${shots}/spotify-refused-${why}-${w}.png`) }
+    }
+  }
+  await fake(B, '?cmd=refuse&as=');
+
   await A.send('Page.bringToFront');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
@@ -231,6 +255,18 @@ try {
     await sheet();
     const updated = await save('bijgewerkt', 'updated');
     check(updated === made, `${w}: the same playlist was updated`);
+
+    // Spotify refuses a later call without a reason: the sheet says to ask
+    // the administrator, not that Spotify does not answer; the link stays.
+    await sheet();
+    await fake(A, '?cmd=refuse&as=bare');
+    await A.click('dialog.spdlg [data-sp-save]');
+    check(await A.until(`const t=document.querySelector('dialog.spdlg [data-sp-result]')?.textContent||'';return t.includes('Vraag de beheerder')&&!t.includes('Geen verbinding')`, 10000), `${w}: a refused save says ask the administrator`, await text(A, 'dialog.spdlg [data-sp-result]'));
+    if (shots) await A.shot(`${shots}/spotify-refused-save-${w}.png`);
+    await fake(A, '?cmd=refuse&as=');
+    await A.click('dialog.spdlg [data-sp-close]');
+    await A.until(`return !document.querySelector('dialog.spdlg')`);
+    check((await call(A, 'GET', '/api/spotify')).j?.state === 'linked', `${w}: a bare refusal keeps the link`);
 
     // ---- unlink with a confirm: the link and playlist ids go at once ----
     await A.go('/ik/instellingen');

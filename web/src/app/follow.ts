@@ -29,7 +29,7 @@ import { tempoKey } from '../song/tempo.ts';
 import { accentGroups, parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, outputDelay, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
-import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
+import { plan, next, fallbackNote, stopsWhole, previewOffer, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
 import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
 import { aliases, runTake, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
@@ -1159,10 +1159,10 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
     const stop = (r: Reason) => {
       if (g !== gen || !dock) return;
       if(sessionRole==='lead'){
-        unavailable(uiText(r==='premium'||r==='consent'||r==='plek'||r==='relink' ? 'roomPlay.whole' : 'roomPlay.lost'),false);
+        unavailable(uiText(stopsWhole(r) ? 'roomPlay.whole' : 'roomPlay.lost'),false);
         return;
       }
-      if (r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek') spotifyOff = r;
+      if (stopsWhole(r)) spotifyOff = r;
       spotifyLeft.set(m.url, { ways: next(ways, way, r), why: r });
       const at = now(), was = playing();
       stopAll(); wantPlay = was;
@@ -1179,7 +1179,7 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
     } catch (e) {
       why = typeof e === 'string' ? e as Reason : 'sdk';
       if(sessionRole==='lead')throw e;
-      if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') spotifyOff = why;
+      if (stopsWhole(why)) spotifyOff = why;
       ways = next(ways, way, why);
     }
   }

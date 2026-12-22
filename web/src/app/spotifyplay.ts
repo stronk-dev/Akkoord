@@ -11,7 +11,16 @@ import { t as uiText } from './i18n.ts';
 export type Way = 'sdk' | 'connect' | 'embed';
 export type DevicePref = 'auto' | 'browser' | 'app';
 /** Why a way stopped: the server's error keys, the SDK's error events, or a load failure. */
-export type Reason = 'premium' | 'consent' | 'relink' | 'plek' | 'device' | 'quota' | 'down' | 'sdk' | 'unknown';
+export type Reason = 'premium' | 'consent' | 'relink' | 'plek' | 'refused' | 'owner' | 'device' | 'quota' | 'down' | 'sdk' | 'unknown';
+
+/**
+ * Reasons that stop every whole-song way at once: no Premium, no consent, no
+ * link, or Spotify refusing this account (off the app's user list, a bare
+ * refusal, the app owner without Premium). Only the administrator or the
+ * member can change those; trying the next way would fail the same.
+ */
+export const stopsWhole = (r: Reason | null | undefined): boolean =>
+  r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek' || r === 'refused' || r === 'owner';
 
 export interface PlayCtx {
   /** The member's Spotify is linked (app.me.spotify === 'linked'). */
@@ -43,7 +52,7 @@ export function plan(c: PlayCtx): Way[] {
 export function next(ways: Way[], way: Way, reason: Reason): Way[] {
   if (reason === 'device' && way === 'connect') return ways;
   const rest = ways.slice(ways.indexOf(way) + 1);
-  if (reason === 'premium' || reason === 'consent' || reason === 'relink' || reason === 'plek') return rest.filter(w => w === 'embed');
+  if (stopsWhole(reason)) return rest.filter(w => w === 'embed');
   return rest.length ? rest : ['embed'];
 }
 
@@ -54,6 +63,8 @@ export function fallbackNote(reason: Reason): string {
     case 'consent': return uiText('uiOpnames.akkoordMagJeSpotifySpeler');
     case 'relink': return uiText('uiOpnames.jeSpotifyKoppelingIsVerlopen2');
     case 'plek': return uiText('uiOpnames.jeSpotifyAccountStaatNog');
+    case 'refused': return uiText('spotifyWhy.refusedNow') + ' ' + uiText('spotifyWhy.fragment');
+    case 'owner': return uiText('spotifyWhy.ownerNow') + ' ' + uiText('spotifyWhy.fragment');
     case 'quota': return uiText('uiOpnames.spotifyRemtDezeServerEven2');
     default: return uiText('uiOpnames.spotifySpeeltHierNuGeen');
   }
@@ -69,7 +80,7 @@ export function viaLine(way: Way, device = ''): string {
 /** A server answer's error key, as a Reason. */
 export function reasonOf(j: unknown, status: number): Reason {
   const o = (j ?? {}) as Record<string, unknown>;
-  for (const k of ['premium', 'consent', 'relink', 'plek', 'device', 'quota'] as const) if (o[k]) return k;
+  for (const k of ['premium', 'consent', 'relink', 'plek', 'refused', 'owner', 'device', 'quota'] as const) if (o[k]) return k;
   return status === 0 ? 'down' : 'unknown';
 }
 

@@ -14,7 +14,7 @@ import { previewNote, thisBrowser } from './embedhint.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 import { api, bp, esc } from './core.ts';
-import { Interp, lostOutput, reasonOf, sdkReason, viaLine, type Reason } from './spotifyplay.ts';
+import { Interp, lostOutput, reasonOf, stopsWhole, sdkReason, viaLine, type Reason } from './spotifyplay.ts';
 
 export interface Source {
   kind: 'audio' | 'manual' | 'youtube' | 'spotify';
@@ -446,7 +446,7 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
     const r = await playerCall(cmd, { ...body, device_id: device });
     if (!r.ok && alive) {
       const why = reasonOf(r.j, r.status);
-      if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') stop(why);
+      if (stopsWhole(why)) stop(why);
       else problem({ fatal: false, msg: uiText('uiOpnames.spotifyReageertNuNietProbeer') });
       clock.set(clock.time(), false, 0);
     }
@@ -523,7 +523,7 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     const why = reasonOf(r.j, r.status);
     clock.set(clock.time(), false, 0);
     if (why === 'device') problem({ fatal: false, msg: uiText('uiOpnames.erStaatGeenSpotifyOpen'), open: 'https://open.spotify.com/track/' + track });
-    else if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') stop(why);
+    else if (stopsWhole(why)) stop(why);
     else problem({ fatal: false, msg: why === 'quota' ? uiText('uiOpnames.spotifyRemtDezeServerEven') : uiText('uiOpnames.spotifyReageertNuNietProbeer') });
     return true;
   };
