@@ -177,7 +177,7 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
     use?.addEventListener('submit', e => {
       e.preventDefault();
       const v = (n: string) => +(use.elements.namedItem(n) as HTMLInputElement).value;
-      put({ hourly: v('hourly'), daily: v('daily') }, 'Limieten opgeslagen.');
+      put({ hourly: v('hourly'), daily: v('daily') }, uiText('uiBeheer.limietenOpgeslagen'));
     });
   };
   draw();

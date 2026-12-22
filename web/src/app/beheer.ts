@@ -743,7 +743,7 @@ function planRow(p:Plan) {
       ${num('media_mb','Media (MB)',p.media_mb)}${num('max_file_mb','Per bestand (MB)',p.max_file_mb)}
     </div>
     <div class="admplanopts">
-      ${toggle('may_invite',uiText('ik.tabInvite'),p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
+      ${toggle('may_invite',uiText('ik.tabInvite'),p.may_invite)}${toggle('may_public',uiText('uiBand.openbareBandpagina'),p.may_public!==false)}
       ${(['video','alignment'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
       ${ov!.ceilings.live?toggle('live',features.live,p.live):`<input type="checkbox" name="live" hidden${p.live?' checked':''}>`}
       ${toggle('offered',uiText('uiBeheer.bandsKunnenDitPlanAanvragen'),p.offered!==false)}
@@ -819,7 +819,7 @@ async function drawBands(body:HTMLElement,access=false) {
   const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:uiText('uiBeheer.toegangslijstPerBand'),placeholder:uiText('uiBeheer.naamOfCode'),
     categories:{'':uiText('songs.all'),allowed:'Toegestaan',blocked:uiText('uiBeheer.nietOpLijst')},sorts:{name:uiText('set.name'),newest:uiText('uiOpnames.nieuwsteEerst')}}:{title:uiText('firstguide.bands'),placeholder:uiText('uiBeheer.naamOfCode'),plans:ov!.plans,
     categories:{'':uiText('songs.all'),active:'Actief',grace:uiText('uiBeheer.planLooptAf'),readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:uiText('uiBeheer.nietOpLijst'),usage:uiText('uiBeheer.vanaf80'),parts:uiText('uiBeheer.sporen'),video:uiText('uiLiedjes.video')},
-    sorts:{name:uiText('set.name'),activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
+    sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),size:'Meeste opslag',newest:uiText('uiOpnames.nieuwsteEerst')}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
   if (!r.ok){body.textContent=uiText('uiBeheer.bandsLadenLukteNiet');return}
@@ -970,7 +970,7 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
   d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>${uiText('uiBeheer.statusVan')} ${esc(b.name)}</span></h2>
     ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">${uiText('uiBeheer.deLedenHeffenDezeBand')}${s.closes ? ` (gewist op ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })})` : ''}${uiText('uiBeheer.eenAndereStatusDraaitDat')}</p>` : ''}
     ${opt('active', 'Actief', uiText('uiBeheer.allesWerkt'))}
-    ${opt('grace', 'Plan loopt af', uiText('uiBeheer.allesWerktNogDeLeden'))}
+    ${opt('grace', uiText('uiBeheer.planLooptAf'), uiText('uiBeheer.allesWerktNogDeLeden'))}
     ${opt('readonly', 'Alleen-lezen', uiText('uiBeheer.deHeleBandNietsWijzigen'))}
     <div class="field"><label for="admStateWhy">${uiText('uiScene.reden')}</label><select id="admStateWhy" name="reason"><option value="admin"${s.reason !== 'plan' ? ' selected' : ''}>${uiText('uiBeheer.gepauzeerdDoorDeBeheerder')}</option><option value="plan"${s.reason === 'plan' ? ' selected' : ''}>${uiText('uiBeheer.planVerlopen')}</option></select></div>
     <div class="field"><label for="admStateNote">${uiText('uiBeheer.berichtVoorDeLedenNiet')}</label><input id="admStateNote" name="note" maxlength="300" value="${esc(s.note ?? '')}"></div>
@@ -1218,7 +1218,7 @@ function recoverDialog(a: Acct, done: () => void) {
     note.disabled = true; go.hidden = true; surface.clean();
     d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">${uiText('uiBeheer.geefDezeCodeZelfAan')} ${esc(a.name)} ${uiText('uiBeheer.nietViaEenKanaalWaar')} ${rcvWhen(r.j.code_until)}.</p>
       <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">${uiText('gigsub.copy')}</button>`;
-    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
+    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? uiText('adminMsg.copied') : 'Kopieer de code hierboven.');
   };
   const surface = show();
   note.focus();
@@ -1267,7 +1267,7 @@ function trustLine(a: Acct) {
 }
 
 // ---------- reports (Melden), held invites, the moderation log ----------
-const CAT: Record<string, string> = uiTable(() => ({ spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: uiText('uiAgenda.anders'), jonger16: 'Jonger dan 16', auteursrecht: 'Auteursrecht' }));
+const CAT: Record<string, string> = uiTable(() => ({ spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: uiText('uiShell.onwettigDSA'), anders: uiText('uiAgenda.anders'), jonger16: 'Jonger dan 16', auteursrecht: 'Auteursrecht' }));
 const MOD: Record<string, string> = uiTable(() => ({ hide: 'verborgen', freeze: 'bevroren', readonly: uiText('uiBeheer.bandAlleenLezen'), dismiss: 'afgewezen', unfreeze: 'bevriezing opgeheven', lift_probation: 'proeftijd opgeheven',
   invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd', remove: 'account verwijderd',
   invites_paused: 'uitnodigingen stilgezet', invites_resumed: 'uitnodigingen hervat', invite_quota: uiText('uiBeheer.uitnodigingslimietGewijzigd') }));
@@ -1512,7 +1512,7 @@ interface DerivedBand { id:number; band:string; proxy:number; peaks:number; shor
 // What one band's derived files take, by kind: no titles, no per-recording list.
 function derivedLine(d:DerivedBand|undefined) {
   if(!d)return '';
-  const parts:[string,number][]=[['Luisterkopieën',d.proxy],['Golfvormen',d.peaks],['Ingekorte versies',d.short],['Hoofdstuk-downloads',d.chapter],['Videokopieën',d.video],['Weergaven, miniaturen en posters',d.images]];
+  const parts:[string,number][]=[['Luisterkopieën',d.proxy],['Golfvormen',d.peaks],[uiText('uiBeheer.ingekorteVersies'),d.short],['Hoofdstuk-downloads',d.chapter],['Videokopieën',d.video],['Weergaven, miniaturen en posters',d.images]];
   const total=parts.reduce((n,[,b])=>n+b,0);
   return `<b>${uiText('uiBeheer.afgeleideBestandenVanDezeBand')} ${storageSize(total)}</b>
     <span>${parts.map(([l,b])=>`${l} ${storageSize(b)}`).join(' · ')}</span>
@@ -1543,7 +1543,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     <div><b>${label} · ${storageSize(bytes)}</b>
     <progress aria-label="${label} gecontroleerd" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
     <span class="small">${verified} ${uiText('uiBeheer.van')} ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
-  const on=worker?.name?'op '+worker.name:'op de opslagmachine';
+  const on=worker?.name?'op '+worker.name:uiText('journeyAdmin.storage');
   const labels:Record<string,string>=worker?
     {local:uiText('uiLiedjes.alleenLokaal'),'local+s3':`${uiText('uiBeheer.lokaalKopie')} `+on,s3:`${uiText('uiBeheer.alleen')} `+on}:
     {local:uiText('uiLiedjes.alleenLokaal'),'local+s3':uiText('uiBeheer.lokaalKopieInS3'),s3:uiText('uiBeheer.alleenS3'),'s3+local':uiText('uiBeheer.s3LokaleKopie')};
@@ -1567,17 +1567,17 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
     <p class="small" data-space>${space.known?size(space.free)+' vrij':uiText('ov.noFree')} · ${size(space.reserve)} reserve · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
     ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
-    ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4>
+    ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||uiText('adminMsg.storage')):uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies(uiText('uiBeheer.sporen'),totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
-    ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
+    ${totals('Media')?copies(uiText('adminMsg.media'),totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
     </div><p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
     ${worker?`<p class="small">${uiText('uiBeheer.bijEenDubbeleKopieSpeelt')}</p>`:''}
 
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">${uiText('uiBeheer.kopieen')} ${t.running} ${uiText('uiLiedjes.bezig')} ${t.queued} in de wachtrij · ${t.waiting} ${uiText('uiBeheer.wachtenOpEenNieuwePoging')}</p>`:''}
     ${problems.length?`<p class="small" role="alert">${uiText('uiBeheer.kopierenMislukt2')} ${problems.join(' · ')}${uiText('uiBeheer.controleerDeOpslagEnProbeer')}</p>`:''}
-    <p class="small">${onCard?`${uiText('uiBeheer.waarDeOriginelenStaanKies')} ${esc(worker!.name||'de opslagmachine')}. ${cardLink(uiText('uiBeheer.naarOpnames'))}`:data.s3?uiText('uiBeheer.deKeuzeGeldtVoorOriginelen'):`${uiText('uiBeheer.allesStaatOpDezeServer')} ${link(uiText('uiBeheer.machineToevoegen'),'machines')}.`}</p>
+    <p class="small">${onCard?`${uiText('uiBeheer.waarDeOriginelenStaanKies')} ${esc(worker!.name||uiText('adminMsg.storage'))}. ${cardLink(uiText('uiBeheer.naarOpnames'))}`:data.s3?uiText('uiBeheer.deKeuzeGeldtVoorOriginelen'):`${uiText('uiBeheer.allesStaatOpDezeServer')} ${link(uiText('uiBeheer.machineToevoegen'),'machines')}.`}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} ${uiText('uiBeheer.bestandenHorenBijEenAndere')}</p>`:''}
     ${data.pending_delete?`<p class="small">${uiText('uiBeheer.nogOpTeRuimen')} ${data.pending_delete}</p>`:''}
     ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>${uiText('uiBeheer.lokaleBestandenControleren')}</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
@@ -1621,7 +1621,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     if(!b)return;
     const slot=one.querySelector('div');
     if(slot&&data.s3&&!onCard){slot.innerHTML=pick(b.override,true);bind(one,b.id,b.override)}
-    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op '+(worker.name||'de opslagmachine'):data.s3?'in S3':'elders'}`+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
+    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op '+(worker.name||uiText('adminMsg.storage')):data.s3?'in S3':'elders'}`+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
     const extra=box.querySelector<HTMLElement>('[data-derived]');
     if(extra&&derived?.ok){
       extra.innerHTML=derivedLine(derived.j.bands.find(d=>d.id===b.id));
@@ -1648,7 +1648,7 @@ function updateQueue(panel: HTMLElement) {
   const reason=!c.parts?uiText('uiBeheer.sporenStaanUitOpDe'):!c.parts_online?`${uiText('uiBeheer.sporenWachten')} `+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
     note.hidden=!reason;
-    note.textContent=reason ? reason+'. Taken blijven in de wachtrij staan.' : '';
+    note.textContent=reason ? reason+uiText('uiOpnames.takenBlijvenInDeWachtrij') : '';
   }
   for (const badge of panel.querySelectorAll<HTMLElement>('[data-parts-wait]')) {
     badge.textContent=!c.parts?uiText('uiBeheer.wachtUitOpDeServer'):!c.parts_online?`${uiText('uiBeheer.wacht3')} `+detail:uiText('uiBeheer.wacht2');
@@ -1684,7 +1684,7 @@ async function drawHealth(body: HTMLElement) {
         <div class="admmeters">
         ${meter('db', 'Database', h.db, uiText('uiBeheer.metHetWALBestand'))}
         ${meter('recordings', uiText('rail.opnames'), h.recordings, 'Originelen, afgeleide bestanden en takes.')}
-        ${meter('media', "Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
+        ${meter('media', uiText('uiOpnames.fotoSEnVideoS'), h.media, 'Originelen en afgeleide bestanden.')}
         </div>
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
       <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p><div id="admUpdates" hidden></div></div>
@@ -1830,7 +1830,7 @@ async function drawPleinen(body: HTMLElement) {
   const mods = (p: Plein) => p.moderators.map(label).join(', ') || uiText('uiAgenda.nogNiemand');
   const ui=list({title:uiText('talk.pleinen'),placeholder:uiText('uiBeheer.naamSoortOfModerator'),
     categories:{'':uiText('songs.all'),voorgesteld:uiText('uiBeheer.voorstellen'),open:uiText('uiBeheer.open'),gesloten:'Gesloten'},
-    sorts:{newest:'Nieuwste eerst',oldest:'Oudste eerst',name:uiText('set.name')}});
+    sorts:{newest:uiText('uiOpnames.nieuwsteEerst'),oldest:'Oudste eerst',name:uiText('set.name')}});
   const rows=ui.local(r.j.pleinen.filter(p=>['voorgesteld','open','gesloten'].includes(p.state)),p=>({
     at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,mods(p)]}));
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');

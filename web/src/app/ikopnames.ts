@@ -351,7 +351,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     const types = o.media.length && o.recordings.length ? `<div class="otypes">
       <button class="sm ${!media ? 'pri' : ''}" data-kind="audio" aria-pressed="${!media}" ${recCount ? '' : 'disabled'}>${uiText('uiIk.audio')}${recCount})</button>
       <button class="sm ${media ? 'pri' : ''}" data-kind="media" aria-pressed="${media}" ${itemCount ? '' : 'disabled'}>${uiText('uiIk.fotoSEnVideoS')}${itemCount})</button>
-    </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : uiText('rail.opnames')} (${total})</span>`;
+    </div>` : `<span class="onote">${media ? uiText('adminMsg.media') : uiText('rail.opnames')} (${total})</span>`;
     if (!total) {
       results.innerHTML = place.query.trim() ? `<p class="onote" role="status">${uiText('uiIk.geenResultatenVoor')}${esc(place.query)}’.</p><button id="ownClear" class="sm">${uiText('uiIk.zoekopdrachtWissen')}</button>`
         : `<p class="onote" id="ownNone">${uiText('uiIk.nogGeenGeluidsopnames')}</p>`;

@@ -189,7 +189,7 @@ function drawSent(root: HTMLElement, code: string) {
     <div class="aqcode" id="aqCode">${esc(code)}</div>
     <div class="aqrow"><button data-q="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><button class="pri" data-q="status">${uiText('uiLanding.verder')}</button></div>
     <p class="small">${uiText('uiAgenda.ditApparaatOnthoudtDeCode')} <b>${esc(location.host)}/aanvragen</b> ${uiText('uiLanding.omTeKijken')}</p></section>`;
-  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.'));
+  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? uiText('adminMsg.copied') : 'Kopieer de code hierboven.'));
   root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
 }
 

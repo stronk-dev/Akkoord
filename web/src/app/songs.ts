@@ -2681,7 +2681,7 @@ async function historyPanel() {
   };
   const sv = shownVersion();
   if (cur !== c) return;
-  const b = inspector('Versies en geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
+  const b = inspector(uiText('musicMsg.versions'), () => { if (!viewing?.trying) leaveViewing() });
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
   const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''} · ${esc(revWhat(v))}</option>`;
   b.innerHTML = (sv ? `<p class="small">${uiText('uiLiedjes.deGeschiedenisVanDeVersie')} ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}${uiText('uiLiedjes.elkeVersieHeeftZijnEigen')}</p>` : '') +
@@ -4255,7 +4255,7 @@ function bind() {
       ...(drill ? [{...practice, top:practice===drill?tr('learn.sequence'):tr('lesson.repeat')}] : []),
       ...(work ? [{...work, top:uiText('uiOpnames.werklijst'), ...practiceTile(s,openParts ?? [])}] : []),
       ...(note ? [{...note, top:'Kanttekening'}] : []),
-      ...(edHost.editable() ? [{...tabItem(hr),top:'Tab hieronder'}] : []),
+      ...(edHost.editable() ? [{...tabItem(hr),top:uiText('copy.tab')}] : []),
     ]}] };
   };
   const editModel = (hr:number, s:string, extra:CtxItem[]): SecModel => {

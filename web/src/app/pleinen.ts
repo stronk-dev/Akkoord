@@ -491,7 +491,7 @@ async function showReaderLog(p: Plein) {
   if (!r.ok) { list.innerHTML = `<li>${uiText('firstday.load')}</li>`; return }
   list.innerHTML = r.j.map(e => {
     const subject = e.topic ? `<a href="/scene/onderwerp/${e.topic}">${uiText('uiOverleg.onderwerp')}${e.topic}</a> ` : '';
-    const action = e.action === 'slow' ? 'Langzame modus' : e.action === 'verborgen' ? 'Bericht verborgen' : e.action === 'teruggezet' ? 'Bericht teruggezet' : e.action;
+    const action = e.action === 'slow' ? uiText('uiOverleg.langzameModus') : e.action === 'verborgen' ? 'Bericht verborgen' : e.action === 'teruggezet' ? 'Bericht teruggezet' : e.action;
     const reason = e.action === 'slow' ? slowLabel(Number(e.reason)) : e.reason;
     return `<li><div>${subject}${esc(action)}${reason ? ` · ${esc(reason)}` : ''}
       <div class="small">${esc(e.actor || uiText('firstday.admin'))} · ${esc(new Date(e.at).toLocaleString(locale()))}</div></div></li>`;

@@ -1572,7 +1572,7 @@ function roundHtml(r: Rec) {
   if (r.visibility !== 'private') return '';
   const others = r.helpers.filter(h => h !== app.me?.id).map(memberName);
   if (isMine(r)) return `<p class="rnote small">${icon('eye')} Eigen ronde: ${others.length ? `${uiText('uiOpnames.jijEn')} ${esc(others.join(', '))} ${uiText('uiOpnames.zienDezeOpname')}` : uiText('uiOpnames.alleenJijZietDezeOpname')}${uiText('uiOpnames.publiceerLosseNummersVoorDe')}</p>`;
-  return `<p class="rnote small">${icon('eye')} ${uiText('uiOpnames.eigenRondeVan')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}${uiText('uiOpnames.jijKijktMee2')}${others.length ? ` (met ${esc(others.join(', '))})` : ''}${uiText('uiOpnames.alleen2')} ${esc(r.uploaded_by || 'de uploader')} ${uiText('uiOpnames.kanHemMetDeBand')}</p>`;
+  return `<p class="rnote small">${icon('eye')} ${uiText('uiOpnames.eigenRondeVan')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}${uiText('uiOpnames.jijKijktMee2')}${others.length ? ` (met ${esc(others.join(', '))})` : ''}${uiText('uiOpnames.alleen2')} ${esc(r.uploaded_by || uiText('musicMsg.uploader'))} ${uiText('uiOpnames.kanHemMetDeBand')}</p>`;
 }
 function helpersHtml(r: Rec) {
   const others = members.filter(m => m.id !== r.uploader);

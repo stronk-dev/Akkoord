@@ -313,7 +313,7 @@ function bindSlot(el: HTMLElement, id: number) {
       } break;
       case 'edit': if (x) { s.form = newForm(s.page, x); drawSlot(el, id); el.querySelector('.wbwform')?.scrollIntoView({ block: 'nearest' }) } break;
       case 'log': if (x) { s.open = s.open === x.id ? undefined : x.id; drawSlot(el, id) } break;
-      case 'del': if (x) arm(b, 'Echt weghalen?', async () => {
+      case 'del': if (x) arm(b, uiText('uiBand.echtWeghalen'), async () => {
         const r = await api('DELETE', `/api/wbw/expenses/${x.id}`);
         if (r.ok) { toast(uiText('uiBand.weggehaaldHetTeltNietMeer'), 3000); await loadSlot(el, id); el.dispatchEvent(new Event('expensechange',{bubbles:true})) } else toast(uiText('uiBand.weghalenLukteNiet'), 4000, 'shake');
       }); break;
@@ -461,7 +461,7 @@ function bindIk(el: HTMLElement) {
         if (r.ok) { toast(b.dataset.w === 'klopt' ? uiText('agenda.confirmDone') : uiText('uiBand.genoteerdHetTeltNietMee'), 4000); await showWbw(el) } else toast(uiText('firstsub.failed'), 4000, 'shake');
         break;
       }
-      case 'unpay': arm(b, 'Echt weghalen?', async () => { const r = await api('DELETE', `/api/wbw/payments/${pay}`); if (r.ok) await showWbw(el) }); break;
+      case 'unpay': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/wbw/payments/${pay}`); if (r.ok) await showWbw(el) }); break;
     }
   });
   el.addEventListener('change', e => {

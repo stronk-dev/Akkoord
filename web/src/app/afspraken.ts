@@ -51,7 +51,7 @@ const TERMS: Record<string, string> = uiTable(() => ({ standaard: uiText('uiAgen
 
 export function cardState(c: EveningCard): string {
   if (c.cancelled_at) return 'Afgezegd';
-  if (c.replace_needed) return 'Vervanging nodig';
+  if (c.replace_needed) return uiText('uiScene.vervangingNodig');
   if (c.state === 'rond') return 'Rond';
   if (c.answer !== 'goed') return c.answer === 'anders' ? uiText('uiAgenda.organisatorWilIetsAnders') : uiText('uiAgenda.voorstelWachtOpDeOrganisator');
   const open = c.lines.filter(l => !l.cancelled_at).length;

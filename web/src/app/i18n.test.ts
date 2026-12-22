@@ -505,3 +505,26 @@ test('evening kinds and what an organiser has: the app labels the server keys in
   assert.match(source('./boekbaar.ts'), /labelled\(kinds, KIND\)/);
   assert.doesNotMatch(source('./avond.ts') + source('./boekbaar.ts'), /\b(form\.present|form\.kinds|\bkinds)\.map\(/);
 });
+
+test('no app module spells out a Dutch catalogue message instead of asking the catalogue for it', () => {
+  // A literal equal to a Dutch message stays Dutch in every language; t() with
+  // that message's key follows the reader. Music modules keep their Dutch
+  // hints by design (practicecopy.ts translates them), so only the app counts.
+  const plainMessage = (s: string) => !/[{}<]/.test(s) && s.trim().split(/\s+/).length >= 2 && s.trim().length >= 10;
+  const messages = new Map<string, string>();
+  for (const [k, v] of Object.entries(nl)) if (plainMessage(v) && !messages.has(v.trim())) messages.set(v.trim(), k);
+  const found: string[] = [];
+  for (const f of readdirSync(new URL('.', import.meta.url))) {
+    if (!f.endsWith('.ts') || f.endsWith('.test.ts')) continue;
+    const code = source('./' + f).replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+    code.split('\n').forEach((line, i) => {
+      if (/^\s*\/\//.test(line)) return;
+      line = line.replace(/\s\/\/\s.*$/, '');
+      for (const m of line.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`([^`$]*)`/g)) {
+        const s = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+        if (messages.has(s)) found.push(`${f}:${i + 1} '${s}' (${messages.get(s)})`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
+});

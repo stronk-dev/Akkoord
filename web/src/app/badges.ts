@@ -37,7 +37,7 @@ const PAUSE: Record<string, string> = uiTable(() => ({
   invites: uiText('uiBand.nieuweUitnodigingenMakenStaatOp'),
   join: uiText('uiIk.aansluitenBijEenBandMet'),
   bands: uiText('uiIk.nieuweBandsBeginnenStaatOp'),
-  requests: 'Aanmelden is even gesloten.',
+  requests: uiText('uiLanding.aanmeldenIsEvenGesloten'),
 }));
 
 /** A band's state (grace or read-only) and why, in words. */

@@ -230,7 +230,7 @@ export function initAccess(onMembers: () => void) {
           : q?.mine ? uiText('request.withdrawn') : q?.joining ? `${q.name} ${uiText('uiShell.isNietToegelaten')}` : 'Afgewezen.', 5000, r.ok && tapprove ? 'nod' : undefined);
         refreshAccess(); refreshMembers();
       };
-      if (treject && q?.joining && !q.mine) arm(b, 'Echt afwijzen?', go); else go();
+      if (treject && q?.joining && !q.mine) arm(b, uiText('uiBand.echtAfwijzen'), go); else go();
       return;
     }
     if (allow || deny) {

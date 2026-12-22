@@ -696,7 +696,7 @@ const takeDay = (t: PracticeTake) => takeDate.format(new Date(t.day + 'T12:00'))
 const takeLabel = (id: string, t: PracticeTake) => aliases[id as keyof typeof aliases] || 'Take · ' + takeDay(t);
 function takeDescription(t: PracticeTake) {
   const kind = t.kind === 'take' ? uiText('socialMsg.published') : t.kind === 'home' ? uiText('socialMsg.home') : uiText('socialMsg.chapter');
-  return [t.helping ? uiText('premfilm.join') : t.private ? 'Eigen ronde' : kind, takeDay(t), t.title || t.name,
+  return [t.helping ? uiText('premfilm.join') : t.private ? uiText('uiOpnames.eigenRonde') : kind, takeDay(t), t.title || t.name,
     fmtClock(t.start) + '–' + fmtClock(t.end)].filter(Boolean).join(' · ');
 }
 function takePicker() {
