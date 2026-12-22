@@ -561,6 +561,9 @@ class View implements ConvView {
     const li = t.closest<HTMLElement>('li[data-c]'), m = li ? this.list.find(x => x.id === +li.dataset.c!) : undefined;
     const rb = t.closest<HTMLElement>('[data-react]');
     if (rb && m) { await this.react(m, rb.dataset.react!); return }
+    // Wie komt › (I09): the day sheet over the chat, the one home of Kom je?.
+    const who = t.closest<HTMLElement>('[data-wiekomt]');
+    if (who && !e.metaKey && !e.ctrlKey) { e.preventDefault(); const id = +who.dataset.wiekomt!, day = who.dataset.day!; void import('./planner.ts').then(p => p.openKomSheet(id, day)); return }
     const rsvp = t.closest<HTMLElement>('[data-rsvp]');
     if (rsvp && m?.card) { await this.rsvp(m.card, rsvp.dataset.rsvp!); return }
     const b = t.closest<HTMLElement>('[data-a]');

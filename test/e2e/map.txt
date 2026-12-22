@@ -2515,3 +2515,15 @@ internal/server/tierrules.go       tiers lesbrief invaller reach
 internal/server/coach_test.go      NONE
 internal/db/migrations/0228_coach.sql  tiers invaller reach
 internal/server/start.go           reach
+
+# ---- E76: one home per daily question (I09) --------------------------------
+internal/server/startonehome.go          vandaag pot
+internal/server/onehome_test.go          NONE
+web/src/app/ikgeld.ts                    pot wbw ik
+web/src/app/today.ts                     vandaag pot
+web/src/app/afspraak.ts                  afspraak pot gig crew
+internal/server/bandoverzicht.go         band afspraak
+internal/store/readiness.go              band
+web/src/app/bandoverzicht.ts             band afspraak
+web/src/app/reclib.ts                    premiere videostandalone release publicrelease
+web/src/app/convcards.ts                 social

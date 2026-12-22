@@ -29,7 +29,6 @@ import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { t as titleText } from './i18n.ts';
-import { mountVideos } from './videos.ts';
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
@@ -58,8 +57,9 @@ import { closePane } from './bandclose.ts';
 import { messageBandmate } from './gesprek.ts';
 import { spoor } from './spoor.ts';
 import { motion } from './staff.ts';
-import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
+import { overviewTiles, readyPointer, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
+import { afspraakPath } from './afspraakpure.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean }
 /** The member's tier as Leden shows it: Coach for an invaller with the coach label. */
@@ -68,9 +68,9 @@ const labelOf = (m: Member): TierLabel => tierLabel(m.tier, m.coach);
 let memoriamMark: string;
 localizeLabel(() => { memoriamMark = `<span class="small mmem" data-memoriam data-tip="${uiAttribute('uiBand.tweeLedenZettenDezeNaam')}">in memoriam</span>` });
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean; /** E95: band or solo (Solo of duo), and the active lids now */ kind?: 'band' | 'solo'; lids?: number }
-export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen' | 'videos';
+export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen';
 const TAB_TITLE: Record<BandTab, string> = {
-  overzicht: 'rail.band', videos: 'bandtab.videos', leden: 'bandtab.leden', bandpagina: 'bandtab.bandpagina',
+  overzicht: 'rail.band', leden: 'bandtab.leden', bandpagina: 'bandtab.bandpagina',
   instellingen: 'bandtab.instellingen', pot: 'bandtab.pot', podium: 'bandtab.podium', spullen: 'bandtab.spullen',
 };
 const tabTitle = (tab: BandTab) => titleText(TAB_TITLE[tab]);
@@ -88,7 +88,7 @@ const SECTION_TAB: Record<string, BandTab> = {
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
 };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podium)\/?$/;
-const tabPath = (t: BandTab) => t === 'overzicht' ? '/band' : t === 'podium' ? '/band/podiumplan' : '/band/' + t;
+const tabPath = (t: BandTab) => t === 'overzicht' ? '/band' : t === 'podium' ? '/band/podiumplan' : t === 'pot' ? '/band/geld' : '/band/' + t;
 /** The current URL with the Band tab swapped (keeps the /b/{slug} prefix). */
 const withTab = (t: BandTab) => location.pathname.replace(/\/band(\/[a-z]+)?\/?$/, tabPath(t));
 
@@ -123,7 +123,6 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   tab = tt;
   document.title = tabTitle(tt) + ' · Akkoord';
   draw();
-  if (tt === 'videos' && full()) mountVideos($('bVideos'), 'band');
   if (tt === 'spullen' && document.getElementById('bGear')) { void showNeedsProfile($('bNeeds')); showGear($('bGear')) }
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
@@ -348,8 +347,7 @@ async function setTier(id: number, t: TierLabel) {
 function bandRows(): SecRow[] {
   const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: tabTitle('leden'), sum: ledenLine() }];
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: tabTitle('bandpagina'), sum: paginaSum(ov?.releases) },
-    { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: uiText('uiReview.videos') },
-    ...(may('geld') ? [{ tab: 'pot' as BandTab, href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') }] : []), // a coach sees no money
+    ...(may('geld') ? [{ tab: 'pot' as BandTab, href: '/band/geld', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') }] : []), // a coach sees no money
     { tab: 'podium', href: tabPath('podium'), icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? uiText('uiBand.opstellingEnInputlijstVoorDe') });
   if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: tabTitle('spullen'), sum: sums.spullen ?? uiText('uiBand.gearEnWieWatLeent') });
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: tabTitle('instellingen'), sum: instSum(ov?.plan) });
@@ -404,15 +402,20 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band" data-tab="overzicht">${icon('mic')} ${esc(titleText('ik.tabOverzicht'))}</a>
       <a href="/band/leden" data-tab="leden" data-tip="${esc(titleText('bandtab.membersHint'))}">${icon('people')} ${esc(tabTitle('leden'))}<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="${esc(titleText('bandtab.pageHint'))}">${icon('globe')} ${esc(tabTitle('bandpagina'))}</a>
-      <a href="/band/videos" data-tab="videos">${icon('video')} ${esc(tabTitle('videos'))}</a>
-      ${may('geld') ? `<a href="/band/pot" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>` : ''}
+      ${may('geld') ? `<a href="/band/geld" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>` : ''}
       <a href="${tabPath('podium')}" data-tab="podium" data-tip="${esc(titleText('bandtab.stageHint'))}">${icon('layout')} ${esc(tabTitle('podium'))}</a>` : ''}
       ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} ${esc(tabTitle('spullen'))}</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="${esc(tabTitle('instellingen'))}">${icon('sliders')} ${esc(titleText('menu.settings'))}</a>
     </nav>
     ${secBackHtml('bBack', '/band', tabTitle('overzicht'), tabTitle(tab), land)}
-    ${land && full() && ov ? (tileStyle(), `<div class="tgrid" id="bReadyTop">${tile(readyTile(ov.ready))}</div>`) : ''}
+    ${land && full() && ov ? readyLine(ov) : ''}
     ${secListHtml('bSecs', titleText('bandtab.sections'), bandRows(), !land)}`;
+}
+
+/** One line to the next gig, whose page holds *Klaar voor {dag}?* (I09). */
+function readyLine(ov: BandOverzicht) {
+  const p = readyPointer(ov.ready, id => afspraakPath(id));
+  return p ? `<p class="bready" id="bReady"><a href="${esc(p.href)}">${icon('calendar')} <span>${esc(p.text)}</span> ${icon('right')}</a></p>` : '';
 }
 
 /** Open the band's posts in place, keeping a draft while reading. */
@@ -627,7 +630,7 @@ function draw() {
       <div id="bLeden" class="bpane"></div>
       <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} ${titleText('bandset.rules')}</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} ${uiText('bandset.learn')}</h3><div id="bLearn" class="bpane"></div></section>
-      <div id="bConf" class="bpane">${confPane()}</div><div id="bVideos" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
+      <div id="bConf" class="bpane">${confPane()}</div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
     initOwnReleases($('uitgaven'));
   }
@@ -645,7 +648,7 @@ function draw() {
   redrawOtherSeats();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow() + (band ? kindRow() : ''));
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
-  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['videos', 'bVideos'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || !may('beheer'); // the band's releases (releases.ts)
   if (tab === 'pot' && !may('geld')) put($('bPot'), `<p class="small" id="bPotCoach">${uiText('coach.noMoney')}</p>`); // a coach opened an old /band/pot link
   else if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
@@ -720,7 +723,7 @@ function bandCss() {
   styled = true;
   document.head.append(Object.assign(document.createElement('style'), { textContent: `
 #bBand .lnjump{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
-#bReadyTop{margin:4px 0 10px}#bReadyTop .tile.wide{grid-column:1/-1}
+#bReady{margin:4px 0 10px}#bReady a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;text-decoration:none;overflow-wrap:anywhere}#bReady a span{flex:1;min-width:0}
 #bProf .tgrid{margin:4px 0 6px}
 #bProf .bfaces{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:4px}
 #bProf .bfaces .mcard{padding:8px 4px 6px;border-radius:10px;gap:2px;font-size:13.5px}

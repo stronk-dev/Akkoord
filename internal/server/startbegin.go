@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -93,23 +92,8 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 	switch {
 	case !f.Founder && now.Sub(f.Joined) < newcomerDays*24*time.Hour && store.Full(f.Tier):
 		begin = &startBegin{Kind: "newcomer", Slug: b.Slug, Band: b.Name, Rows: []startTodo{}}
-		if a := f.Ask; a != nil {
-			// Kom je? is answered on the day sheet only (UX §4ad): the row
-			// points there, where the newcomer sees what it is and who comes.
-			what := "Repetitie"
-			if a.Kind == "optreden" {
-				what = "Optreden"
-			}
-			hint := []string{"Kom je?"}
-			if a.State == "voorstel" || a.State == "optie" {
-				hint = append(hint, a.State)
-			}
-			if a.Start != "" {
-				hint = append(hint, a.Start)
-			}
-			add(startTodo{Kind: "begin_planner", Details: &startDetails{Kind: a.Kind, Day: a.Day, State: a.State, Start: a.Start}, Icon: "calendar", Title: what + " " + dayNL(a.Day, now), Hint: strings.Join(hint, " · "),
-				Href: fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event)})
-		}
+		// Kom je? has one pointer on Vandaag, the question line in Straks
+		// (I09): Begin hier no longer asks it a second time.
 		if g := f.Gig; g != nil && !g.Seen {
 			hint := g.Name
 			if g.Songs > 0 {
@@ -118,7 +102,12 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 			add(startTodo{Kind: "begin_set", Details: &startDetails{Name: g.Name, Day: g.Day, N: g.Songs}, Icon: "list", Title: "De set voor " + dayNL(g.Day, now), Hint: hint, Href: fmt.Sprintf("/setlijsten/%d", g.Setlist)})
 		}
 		if t := f.Take; t != nil && t.Unread {
-			add(startTodo{Kind: "begin_take", Details: &startDetails{Kind: t.Kind, Day: t.Day}, Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: fmt.Sprintf("/opnames/%d", t.ID)})
+			// The evening is the home of its recording (I09): the row opens that evening's page.
+			href := fmt.Sprintf("/opnames/%d", t.ID)
+			if t.Event != 0 {
+				href = fmt.Sprintf("/afspraak/%d?fase=erna", t.Event)
+			}
+			add(startTodo{Kind: "begin_take", Details: &startDetails{Kind: t.Kind, Day: t.Day}, Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: href, rec: t.ID})
 		}
 		// A band that is still nearly empty (E57): a lid who did not start it
 		// adds a song or proposes one (Kiezen, the first step of the loop),

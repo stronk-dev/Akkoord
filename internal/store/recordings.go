@@ -414,13 +414,14 @@ type UnreadRecording struct {
 	Name  string `json:"name"`
 	Day   string `json:"day"`
 	Event int64  `json:"event,omitempty"` // the appointment of its evening, if any (the tile opens its page)
+	Part  string `json:"part,omitempty"`
 }
 
 // LatestUnreadRecordings: the newest recordings the viewer may hear and has
 // not opened yet, most recently shared first (the start page's Nieuw om te
 // horen tile opens the first).
 func (s *Store) LatestUnreadRecordings(ctx context.Context, ws, viewer int64, limit int) ([]UnreadRecording, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.name, ''), coalesce(r.day, ''), coalesce(r.event_id, 0) FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND `+
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.name, ''), coalesce(r.day, ''), coalesce(r.event_id, 0), coalesce(r.part, '') FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND `+
 		visibleSQL("?2")+` AND `+unreadSQL+` ORDER BY coalesce(r.shared_at, r.created_at) DESC, r.id DESC LIMIT ?3`, ws, viewer, limit)
 	if err != nil {
 		return nil, err
@@ -429,7 +430,7 @@ func (s *Store) LatestUnreadRecordings(ctx context.Context, ws, viewer int64, li
 	out := []UnreadRecording{}
 	for rows.Next() {
 		var u UnreadRecording
-		if err := rows.Scan(&u.ID, &u.Name, &u.Day, &u.Event); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Day, &u.Event, &u.Part); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

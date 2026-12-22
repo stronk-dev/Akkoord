@@ -131,7 +131,7 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
   const lines = eveningSummary({ ...r, agenda_open: agenda?.count ?? r.agenda_open }, { carried: agenda?.carried, nextDay: agenda?.nextDay });
   const carry = agenda?.count && agenda.next ? `<button class="sm" data-check-carry>${esc(agenda.next)}</button>`
     : agenda?.count && agenda.plan ? `<a class="btn sm" href="${esc(agenda.plan)}">${uiText('uiAgenda.planDeVolgendeRepetitie')}</a>` : '';
-  const fee = may('beheer') ? `<a class="btn sm" data-fee href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${uiText(r.fee ? 'wrap.feeView' : 'wrap.fee')}</a>` : '';
+  const fee = may('beheer') ? `<a class="btn sm" data-fee href="/band/geld?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${uiText(r.fee ? 'wrap.feeView' : 'wrap.fee')}</a>` : '';
   const act: Partial<Record<WrapTask,string>> = {
     takes: !gig && (r.judge ?? 0) > (r.rated ?? 0) ? `<button class="sm" data-judge-night="${esc(night)}">${uiText('uiAgenda.beoordelen')}</button>` : '',
     opnames: `<a class="btn sm" href="${sessionHref(key,'opnames')}">${uiText('set.open')}</a>`,

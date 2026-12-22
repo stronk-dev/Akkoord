@@ -39,7 +39,7 @@ test('lost access and non-navigation data do not reopen from the rail', () => {
   assert.equal(tabPath(lid,'opnames','whole',true), '/opnames?scope=whole');
   assert.equal(tabPath(lid,'oefenen','wissels',false), '/oefenen?tab=wissels');
   assert.equal(tabPath(invaller,'band','spullen',false), undefined);
-  assert.equal(tabPath(invaller,'band','pot',false), '/band/pot');
+  assert.equal(tabPath(invaller,'band','pot',false), '/band/geld');
   assert.equal(tabPath({...lid,tier:'geen'},'ik','muzikantkaart',true), undefined);
   assert.equal(tabPath(lid,'beheer','inrichten.video',false), undefined);
   const admin={...lid,admin:true};

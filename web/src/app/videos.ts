@@ -6,7 +6,7 @@ import { t as tx } from './i18n.ts';
 import { api, app, esc, full, modal, onCtx, owner, settings, toast } from './core.ts';
 import { videoPlayback } from './videoplay.ts';
 import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, videoExpiry, type MItem } from './media.ts';
-import { preferLowVideo, type VideoConnection } from './mediapure.ts';
+import { preferLowVideo, nightHref, type VideoConnection } from './mediapure.ts';
 import { claimPlayback } from './playback.ts';
 import { choose } from './choose.ts';
 import { icon } from './icons.ts';
@@ -85,7 +85,7 @@ function tile(it:MItem,lib:Library) {
   return `<article class="vitem" data-video-id="${it.id}">
     ${it.src.s ? player(it) : ''}<b>${esc(videoName(it))}</b><span class="small">${state} · ${bytes(it.size)}</span>${videoExpiry(it)}
     ${it.song ? `<a class="small" href="/liedjes/${it.song}">${uiText('uiOpnames.naarHetLiedje3')}</a>` : ''}
-    ${it.night.day ? `<a class="small" href="/opnames/sessie/${nightKey(it.night.day,it.night.part,it.night.event)}">${esc(nightLabel(nightKey(it.night.day,it.night.part,it.night.event)))}</a>` : ''}
+    ${it.night.day ? `<a class="small" href="${nightHref(nightKey(it.night.day,it.night.part,it.night.event))}">${esc(nightLabel(nightKey(it.night.day,it.night.part,it.night.event)))}</a>` : ''}
     <div class="vactions">${actions.join('')}</div></article>`;
 }
 

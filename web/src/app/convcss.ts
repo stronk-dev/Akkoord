@@ -141,6 +141,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .cvtakes{padding-left:0;list-style:none}.cvtakes li{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.cvtakes a,.cvcm-n{color:var(--sup)}.cvtakes .lnk{line-height:0;padding:2px}.cvtakes .ic{width:14px;height:14px}.cvcm-n{display:inline-flex;gap:4px;align-items:center}.cvcm-n .ic{width:13px;height:13px}
 .cvwave{width:100%;max-width:280px;height:26px;fill:var(--acc);opacity:.75}
 .cvcm .small .ic{width:13px;height:13px;vertical-align:-2px}
+.cvwho{display:inline-flex;align-items:center;gap:2px;min-height:32px;color:var(--accent-text);text-decoration:none;font-weight:600}.cvwho svg{width:14px;height:14px}
 .cvrsvp{gap:4px}.cvrsvp .on{border-color:#2f9e44;background:color-mix(in srgb,#2f9e44 18%,var(--bg))}
 .cvrsvp .cnt{font-weight:700;margin-left:3px}
 /* popovers: emoji picker and Delen… */

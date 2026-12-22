@@ -16,7 +16,7 @@ import { costNotice, warnCost } from './costnotice.ts';
 import { euro, parseEuro, balanceText, eventCosts, type EventCosts, type EventCost } from './potmoney.ts';
 import { drawRooms } from './potrooms.ts';
 import { balanceBars, moneyByMonth, monthName } from './minibars.ts';
-import { nightKey } from './mediapure.ts';
+import { nightKey, nightHref } from './mediapure.ts';
 import { mixLayout, faderSvg, vuSvg } from './potmix.ts';
 import { installStaffCss, motion } from './staff.ts';
 import { settleHtml, SETTLE_CSS, type Money } from './potsettle.ts';
@@ -116,10 +116,10 @@ function draw() {
         <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} ${uiText('uiLiedjes.kosten')}</button>
         <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} ${uiText('uiBand.rijden')}</button>
         <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} ${uiText('uiBand.verrekend')}</button>
-        <a class="btn sm" href="/band/pot#potRooms">${uiText('uiBand.oefenruimtes')}</a>
+        <a class="btn sm" href="/band/geld#potRooms">${uiText('uiBand.oefenruimtes')}</a>
         <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="${uiAttribute('uiBand.alleRegelsVan')} ${year} ${uiAttribute('uiBand.voorEenSpreadsheet')}">${icon('download')} CSV ${year}</a></span>` : ''}
     </div>
-    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/wiebetaaldwat">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>verrekend</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
+    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/geld">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>verrekend</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
     ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>${uiText('uiBand.voorstellenVanGedeeldeKosten')}</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
@@ -201,7 +201,7 @@ function monthsHtml(p: Pot) {
 /** An entry's gig or rehearsal as a link to its evening (lids load the year's planner). */
 function eventLink(e: Entry) {
   const ev = e.event ? events.find(x => x.id === e.event) : undefined;
-  return ev ? `<a href="/opnames/sessie/${nightKey(ev.day, ev.part, ev.id)}" data-pot-event="${ev.id}">${icon(ev.kind === 'optreden' ? 'mic' : 'calendar')} ${esc(e.event_name ?? evName(ev))}</a>` : esc(e.event_name ?? '');
+  return ev ? `<a href="${nightHref(nightKey(ev.day, ev.part, ev.id))}" data-pot-event="${ev.id}">${icon(ev.kind === 'optreden' ? 'mic' : 'calendar')} ${esc(e.event_name ?? evName(ev))}</a>` : esc(e.event_name ?? '');
 }
 
 /**
