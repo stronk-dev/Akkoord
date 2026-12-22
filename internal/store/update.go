@@ -115,6 +115,14 @@ type UpdateStatus struct {
 	AdminNotes []version.AdminNote `json:"admin_notes,omitempty"`
 	Request    string              `json:"request,omitempty"`
 	Helper     *HelperState        `json:"helper,omitempty"`
+	// Claim, for an admin who is not designated while the helper is
+	// connected and nobody is: "self" when they are the only admin (they
+	// may designate themselves, action claim), "cli" when there are more
+	// (only `admin update designate` on the server chooses).
+	Claim string `json:"claim,omitempty"`
+	// Backup is the server's backup state for the card's hint: ok, stale
+	// or none (set by the web handler; the store does not know it).
+	Backup string `json:"backup,omitempty"`
 	Expires    int64               `json:"expires,omitempty"`
 	Newer      bool                `json:"newer"`
 	Approved   bool                `json:"approved"`
@@ -324,6 +332,11 @@ func validAdmin(ctx context.Context, q queryer, id int64) (bool, error) {
 	return ok, err
 }
 
+func adminCount(ctx context.Context, q queryer) (n int, err error) {
+	err = q.QueryRowContext(ctx, "SELECT count(*) FROM accounts WHERE admin_at IS NOT NULL AND deleted_at IS NULL").Scan(&n)
+	return n, err
+}
+
 func (u *updateState) status(ctx context.Context, q queryer, a Actor, now int64) (UpdateStatus, error) {
 	admin, err := validAdmin(ctx, q, u.Operator)
 	if err != nil {
@@ -336,6 +349,17 @@ func (u *updateState) status(ctx context.Context, q queryer, a Actor, now int64)
 		return UpdateStatus{}, err
 	} else if h.Seen != 0 {
 		v.Helper = &HelperState{HelperReport: h.HelperReport, Ago: max(0, now-h.Seen), Connected: h.Seen <= now+5 && now-h.Seen <= helperFresh}
+	}
+	if a.Account != 0 && !admin && v.Helper != nil && v.Helper.Connected {
+		n, err := adminCount(ctx, q)
+		if err != nil {
+			return UpdateStatus{}, err
+		}
+		if n == 1 {
+			v.Claim = "self"
+		} else if n > 1 {
+			v.Claim = "cli"
+		}
 	}
 	if u.Plan == "" {
 		return v, nil
@@ -398,7 +422,21 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		if !admin {
 			return nil, ErrNotFound
 		}
-		if c.Action != "status" {
+		if c.Action == "claim" {
+			// The only admin designates themselves while the helper is
+			// connected and nobody is designated (the handler asked for a
+			// fresh session). With more admins only the CLI chooses.
+			v, err := u.status(ctx, tx, a, now)
+			if err != nil {
+				return nil, err
+			}
+			if v.Claim != "self" {
+				return nil, ErrNotFound
+			}
+			if c.Rev != u.Rev {
+				return nil, ErrStale
+			}
+		} else if c.Action != "status" {
 			if a.Account != u.Operator || !slices.Contains([]string{"approve", "withdraw", "policy", "retry", "request"}, c.Action) {
 				return nil, ErrNotFound
 			}
@@ -486,6 +524,13 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		return nil, ErrUpdateBusy
 	}
 	switch c.Action {
+	case "claim":
+		if !web {
+			return nil, ErrUpdateRequest
+		}
+		u.Operator = a.Account
+		u.Policy.Auto = false
+		u.Approval = ""
 	case "designate":
 		if c.Account != 0 {
 			ok, err := validAdmin(ctx, tx, c.Account)

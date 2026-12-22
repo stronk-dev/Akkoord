@@ -1706,7 +1706,20 @@ async function drawHealth(body: HTMLElement) {
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');
   if (mb) void drawBackup(mb, adm, { size, day, ago });
-  drawUpdate(body.querySelector<HTMLElement>('#admUpdates')!,adm,day);
+  updateCard = drawUpdate(body.querySelector<HTMLElement>('#admUpdates')!,adm,day);
+}
+
+// The update card, while Status en back-ups shows.
+let updateCard: { refresh(): void } | null = null;
+/** Beheer keeps a panel that is being edited; the update card and the
+ * backup card still follow the server while nobody types in them (a backup
+ * made while an offer is open, a helper's report). */
+function refreshHeld(panel: HTMLElement) {
+  updateCard?.refresh();
+  const mb = panel.querySelector<HTMLElement>('[data-machine-backup]');
+  if (mb && !mb.querySelector('details[open],input:focus,select:focus,textarea:focus') &&
+    ![...mb.querySelectorAll<HTMLInputElement>('input')].some(i => i.type === 'checkbox' || i.type === 'radio' ? i.checked !== i.defaultChecked : i.value !== i.defaultValue))
+    void drawBackup(mb, adm, { size, day, ago });
 }
 
 // ---------- browser notifications (push.go) ----------
@@ -2019,7 +2032,7 @@ async function drawAdmBtn(refresh = false) {
   if (r.ok && panel?.isConnected && ov && $('vAdmin').classList.contains('active')) {
     ov = r.j;
     updateNavigation();
-    if (!editingPanel(panel)) drawTab();
+    if (!editingPanel(panel)) drawTab(); else refreshHeld(panel);
   }
   const n = r.ok ? attentionCount(r.j) : 0;
   b.querySelector('.nb')?.remove();

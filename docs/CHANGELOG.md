@@ -22,7 +22,14 @@ What bands see in the app is not listed here.
   `admin_notes`, `request` and `helper`. Offers may omit `commit`. The
   verified bundle is format 2 with `admin.json` (format 1 still verifies);
   `deploy/update.mjs` offers its notes since the installed release. No
-  migration.
+  migration. While the helper is connected and nobody is designated, the
+  only admin may designate themselves in Beheer: `POST /api/admin/update`
+  action `claim` (fresh session, else 403 `reauth`; audit `update_claim`);
+  with more admins `GET` answers `claim: "cli"` and only `admin update
+  designate` chooses. `GET /api/admin/update` adds `backup` (`ok`, `stale`,
+  `none`, the server's backup state), which the card's backup hint follows
+  instead of the Back-up card's attributes; Beheer refreshes the update and
+  backup cards on an admin change while an offer is open.
 
 - Admin notes: one short note per release for operators, in
   `internal/version/adminnotes.md` (Dutch required; English, German, French

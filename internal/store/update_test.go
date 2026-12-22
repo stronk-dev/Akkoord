@@ -358,3 +358,73 @@ func TestUpdateRequestHelperAndAdminNotes(t *testing.T) {
 		t.Fatalf("asking for the offered version records nothing: %+v", st)
 	}
 }
+
+func TestUpdateClaimOnlyAdmin(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := jobFixture(t)
+	now := time.Date(2031, 1, 1, 23, 10, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	run := func(a Actor, c UpdateCommand) (UpdateStatus, error) {
+		v, err := s.Update(ctx, a, c)
+		st, _ := v.(UpdateStatus)
+		return st, err
+	}
+	newAdmin := func() int64 {
+		var id int64
+		if err := s.DB.QueryRow(`INSERT INTO accounts(admin_at) VALUES (1) RETURNING id`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	one := newAdmin()
+	web := Actor{Account: one, Name: "Robin"}
+	claim := func(a Actor, rev int64) (UpdateStatus, error) {
+		return run(a, UpdateCommand{UpdateRequest: UpdateRequest{Action: "claim", Rev: rev}})
+	}
+	// Without a helper nothing is offered and nothing can be claimed.
+	st, _ := run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}})
+	if st.Claim != "" {
+		t.Fatalf("no helper, no claim: %+v", st)
+	}
+	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no claim without a helper: %v", err)
+	}
+	run(CLI, UpdateCommand{UpdateRequest: UpdateRequest{Action: "helper"}, Helper: &HelperReport{Step: "idle", Running: "v2031.01.01"}})
+	// Two admins: only the server command chooses.
+	two := newAdmin()
+	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "cli" {
+		t.Fatalf("two admins: the command: %+v", st)
+	}
+	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("two admins cannot claim in Beheer: %v", err)
+	}
+	s.DB.Exec(`UPDATE accounts SET admin_at=NULL WHERE id=?`, two)
+	// The only admin may, on the current revision, once; audited.
+	if st, _ = run(web, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "self" || st.Designated {
+		t.Fatalf("the only admin is offered it: %+v", st)
+	}
+	if _, err := claim(web, st.Rev+1); !errors.Is(err, ErrStale) {
+		t.Fatalf("a stale revision: %v", err)
+	}
+	st, err := claim(web, st.Rev)
+	if err != nil || !st.Designated || st.Claim != "" || st.Auto {
+		t.Fatalf("designated: %+v %v", st, err)
+	}
+	var n int
+	s.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action='update_claim' AND actor=?`, one).Scan(&n)
+	if n != 1 {
+		t.Fatalf("audit lines: %d", n)
+	}
+	if _, err := claim(web, st.Rev); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("claiming again changes nothing: %v", err)
+	}
+	if _, err := claim(CLI, st.Rev); err == nil {
+		t.Fatal("the CLI designates, it does not claim")
+	}
+	// A designated admin stays designated when a second admin arrives;
+	// the second one is not offered to claim.
+	other := newAdmin()
+	if st, _ = run(Actor{Account: other}, UpdateCommand{UpdateRequest: UpdateRequest{Action: "status"}}); st.Claim != "" || st.Designated {
+		t.Fatalf("someone is designated: nothing to claim: %+v", st)
+	}
+}
