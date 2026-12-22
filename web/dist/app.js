@@ -12432,6 +12432,25 @@ dialog.bc-edit[open]{--ov-width:580px}
   #vLive [data-moments]{justify-content:flex-end}
 }
 .bc-stage .bc-keys{display:flex;gap:8px}
+/* The Kijklinks sheet (E79): who, until when, revoke; terms as large choices. */
+.bc-kijk{display:grid;gap:10px;min-width:0}
+.bc-kijk p{margin:0}
+.bc-kijk-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bc-kijk-list:empty{display:none}
+.bc-kijk-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.bc-kijk-list li>span{display:grid;min-width:0;overflow-wrap:anywhere}
+.bc-kijk-list button{min-height:44px;flex:none}
+.bc-kijk form,.bc-kijk [data-kijk-made]{display:grid;gap:10px;min-width:0}
+.bc-kijk form[hidden],.bc-kijk [data-kijk-made][hidden]{display:none}
+.bc-kijk label:has(>input[name=label]){display:grid;gap:4px;font-weight:600}
+.bc-kijk input[name=label],.bc-kijk input[data-kijk-url]{width:100%;min-width:0;box-sizing:border-box;min-height:44px}
+.bc-kijk-term{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.bc-kijk-term legend{padding:0;margin-bottom:6px;font-weight:600}
+.bc-kijk-term label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.bc-kijk-term label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.bc-kijk-term input{width:auto;height:auto;min-height:0;margin:0;flex:none}
+.bc-kijk .row{display:flex;flex-wrap:wrap;gap:8px}
+.bc-kijk .row button{min-height:44px}
 /* Link delen and Kijklinks (E79) share one cell of the controls. */
 .bc-stage .bc-keys [data-share-slot]{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 dialog.bc-air .bc-stage .bc-keys [data-share-slot] button{flex:1 1 7em}
