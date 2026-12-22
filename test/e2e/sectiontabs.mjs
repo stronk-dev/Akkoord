@@ -1,7 +1,7 @@
 // Real pointer paths back to the chosen section. The tab strip, mobile
 // section list, avatar and folded rail go through the production handlers.
 import { execFileSync } from 'node:child_process';
-import { page, check, finish, sleep, listeners } from './cdp.mjs';
+import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite, second, bin, db] = process.argv.slice(2);
 const p = await page(base);
 const q = JSON.stringify;
@@ -119,26 +119,20 @@ try {
   // press on Geweest before that answer and the release after it must still
   // open Geweest (under load this redraw split the tap and the tab was lost).
   width = 390; await p.size(390, 844);
-  const held = []; let pass = false;
-  const hold = m => {
-    if (m.method !== 'Fetch.requestPaused' || m.sessionId !== p.sessionId) return;
-    if (pass) p.send('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {});
-    else held.push(m.params.requestId);
-  };
-  listeners.add(hold);
-  await p.send('Fetch.enable', { patterns: [{ urlPattern: '*planner?from=*' }] });
-  await p.go('/b/wolven/planner');
+  await p.go('/b/wolven/agenda');
+  await at('/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
+  await p.ev(`const send=window.fetch;let open;const gate=new Promise(r=>open=r);window.__open=open;window.__held=0;
+    window.fetch=async(input,init)=>{const u=String(input.url||input);if(/planner\?from=/.test(u)){window.__held++;await gate}return send(input,init)}`);
+  await click('#vAgenda [data-agseg=maand]');
   const tab = await p.until(`const el=document.querySelector('#vPlan.active #plHead [data-agseg=geweest]');
-    if(!el?.offsetWidth)return;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
-  check(tab && held.length > 0, '390: the month tab strip shows while the planner answer is held', held.length);
+    if(!el?.offsetWidth||!window.__held)return;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  check(!!tab, '390: the month tab strip shows while the planner answer is held');
   await p.ev("document.querySelector('#plHead .plnav').dataset.before='1'");
   await p.send('Input.dispatchMouseEvent', { type:'mousePressed', ...tab, button:'left', clickCount:1 });
-  pass = true;
-  for (const requestId of held.splice(0)) await p.send('Fetch.continueRequest', { requestId }).catch(() => {});
+  await p.ev('window.__open()');
   check(await p.until("return !document.querySelector('#plHead .plnav[data-before]')"), '390: the planner redrew its header after the answer');
   await p.send('Input.dispatchMouseEvent', { type:'mouseReleased', ...tab, button:'left', clickCount:1 });
   await at('/agenda/geweest','#vAgenda.active #gw');
-  await p.send('Fetch.disable'); listeners.delete(hold);
   width = 1440; await p.size(1440, 900);
 
   // A new document must retain the choice. A direct link still opens what
