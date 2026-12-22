@@ -26,6 +26,7 @@ type MyBand struct {
 	Instrument string `json:"instrument,omitempty"` // this band's instrument ('' = the account's)
 	Unread     int    `json:"unread"`               // unread notices in this band
 	Tier       string `json:"tier"`                 // my tier there (lid | invaller | aanhang | wacht)
+	Coach      bool   `json:"coach,omitempty"`      // the coach label on the invaller tier (coach.go)
 }
 
 // Bands lists the account's bands, oldest membership first.
@@ -36,7 +37,7 @@ func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 func (s localCells) bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), coalesce(l.updated_at, 0), m.id, m.instrument,
 		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL AND n.kind NOT IN ('crew','reminder','plan','takes')), m.tier,
-        EXISTS(SELECT 1 FROM notices n WHERE n.member_id=m.id AND n.read_at IS NULL AND n.kind IN ('crew','reminder','plan'))
+        EXISTS(SELECT 1 FROM notices n WHERE n.member_id=m.id AND n.read_at IS NULL AND n.kind IN ('crew','reminder','plan')), m.coach
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN workspace_logos l ON l.workspace_id = w.id
 		WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
 	if err != nil {
@@ -48,7 +49,7 @@ func (s localCells) bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	for rows.Next() {
 		var actions bool
 		var b MyBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread, &b.Tier, &actions); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread, &b.Tier, &actions, &b.Coach); err != nil {
 			return nil, err
 		}
 		if actions {

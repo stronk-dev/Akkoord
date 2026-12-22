@@ -159,6 +159,10 @@ type Member struct {
 	InvallerAfter string `json:"invaller_after,omitempty"`
 	// Memoriam: two lids marked this member in memoriam (memoriam.go). Filled by Members.
 	Memoriam bool `json:"memoriam,omitempty"`
+	// Coach: the coach label on the invaller tier (coach.go, migration
+	// coach): reads and comments, never votes, no money, no line-up. Filled
+	// by session lookups and Members; true only with tier invaller (or wacht).
+	Coach bool `json:"coach,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -194,11 +198,11 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	if err != nil {
 		return m, false, err
 	}
-	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier FROM members m JOIN workspaces w ON w.id = m.workspace_id
+	const cols = `SELECT m.id, m.display_name, w.id, w.name, coalesce(w.slug, ''), m.tier, m.coach FROM members m JOIN workspaces w ON w.id = m.workspace_id
 		JOIN band_cells bc ON bc.workspace_id = w.id AND bc.cell_id = 'local'
 		WHERE m.account_id = ? AND m.removed_at IS NULL`
 	if slug != "" {
-		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
+		err = s.DB.QueryRowContext(ctx, cols+` AND w.slug = ?`, m.Account, slug).Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &m.Coach)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Still say whether the session itself is alive.
 			var any bool
@@ -210,7 +214,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 		}
 	} else {
 		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
-			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
+			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier, &m.Coach)
 		if errors.Is(err, sql.ErrNoRows) {
 			return s.bandless(ctx, m)
 		}
@@ -224,7 +228,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 		if _, _, err := s.expireInvaller(ctx, m.ID); err != nil {
 			return m, false, err
 		}
-		if err := s.DB.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ?`, m.ID).Scan(&m.Tier); err != nil {
+		if err := s.DB.QueryRowContext(ctx, `SELECT tier, coach FROM members WHERE id = ?`, m.ID).Scan(&m.Tier, &m.Coach); err != nil {
 			return m, false, err
 		}
 	}
@@ -254,7 +258,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier,
 		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after,
-		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL), m.coach FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -263,7 +267,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var m Member
 		m.MemberRoles = emptyRoles()
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam, &m.Coach); err != nil {
 			rows.Close()
 			return nil, err
 		}

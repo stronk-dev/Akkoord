@@ -2204,6 +2204,7 @@ Not everyone around a band plays in it. A band member has one tier
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
 | invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along and books the shared rehearsal room; no band name, no band calendar feed, no band management: the table *Lid and invaller* below; optionally until a date (§10.2c) |
+| (coach) | Coach | as invaller | an invaller with the coach label: reads and comments; no votes, money, roles or line-up (*Coach* below) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
@@ -2220,11 +2221,28 @@ and walks the invaller through the room booking and the refusals.
 
 | rule (`may`) | lid | invaller | covers |
 |---|---|---|---|
-| `muziek` | yes | yes | full musical access: everything not under a lid-only rule. Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), their own roles, availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
+| `muziek` | yes | yes | full musical access: everything not under a lid-only rule or one of `stemmen`, `geld` and `bezetting` (*Coach* below: an invaller has those too). Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
 | `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (*Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
 | `bandnaam` | yes | no | the band's name and logo (`PATCH /api/band`, the logo); an invaller reads the name |
 | `bandagenda` | yes | no | the band's calendar feed (band ics): making, sharing and revoking it. The invaller's own feed is Ik → Agenda (`/ik/agenda`) |
 | `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief and lesbrief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
+
+**Coach** (band leader's decision C25, 22 Dec 2026; migration `coach`). A coach across bands, adults only: a popschool or course coach who hears the band, reads along and comments, but is not one of its players. Not a tier of its own but a label on the invaller tier (`members.coach`, kept only while the tier is invaller or wacht; a trigger clears it for any other tier). A coach has everything an invaller has (songs with lyrics, versions, setlists, the planner, practice, the recordings shared with the band, Overleg except *Alleen leden*, an optional last day and the Vertrek), except three rules split out of the invaller's access, and `oefenruimte`:
+
+| rule (`may`) | lid | invaller | coach | covers |
+|---|---|---|---|---|
+| `stemmen` | yes | yes | no | voting on proposals and decisions (`POST /api/threads/{id}/vote`, `POST /api/convs/{id}/vote`); only lids' votes count, as before |
+| `geld` | yes | yes | no | the band's pot (an invaller's own lines and *Betaald*) and the gage proposals; a coach is never a candidate in the pot's forms or on the band's side of Wie betaalde wat. Wie betaalde wat at an evening the person went to stays theirs, as for aanhang |
+| `bezetting` | yes | yes | no | usual roles, a song's Bezetting, a date's line-up and *Ik neem over*; a coach is never asked to pick roles |
+| `oefenruimte` | yes | yes | no | (unchanged) booking the shared rehearsal room |
+
+`coachGate` (`internal/server/tierrules.go`) refuses those routes to a coach with 403 `{coach: true}`; `/api/me` sends `coach: true` and a `may` list of `muziek` only, so every control that asks `may()` hides itself. Vandaag never shows a coach a vote or *Kies je rollen*; instead one tile, **Coaching**, lists every band the person coaches with what is new since they last looked (that band's Gemist, the newest new take) and its next date, nearest first; Gemist leaves those bands out.
+
+*Who decides.* A lid invites *als coach* (Band → Leden (`/band/leden`), *Uitnodigen als* → Coach; personal or not, with an optional last day) or changes a member's *Soort lid* to Coach. Becoming a coach from invaller or lid lowers rights and is immediate; becoming one from aanhang, or an invaller or lid from a coach, raises and follows **Nieuwe leden en invallers** like any raise (`tier_requests.coach` holds the label the request gives). A coach invite under four eyes waits as `wacht` and comes in as coach once approved.
+
+*Under 16.* Accounts stay 16 and over (§10.5a); a teacher's pupils under 16 get the *Lesbrief* (§13), never a coach or any other account.
+
+*When nobody maintains it.* The label is a fact a lid set, not a state that ages: without a last day the coach stays until a lid changes or removes them, as an invaller; with one, the sweep makes them aanhang or oud-lid and the label goes. The Coaching tile derives everything from the planner and Gemist.
 
 **Who decides.** Only a lid invites (choosing the tier on the link),
 approves joins, changes tiers, removes members or changes band settings.

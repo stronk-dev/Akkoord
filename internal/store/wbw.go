@@ -190,7 +190,7 @@ func (s *Store) WbwAttendee(ctx context.Context, e SceneEvent, acct int64) (int6
 		err := s.DB.QueryRowContext(ctx, `SELECT -id FROM scene_people WHERE account_id=?`, acct).Scan(&id)
 		return id, err == nil
 	}
-	err := s.DB.QueryRowContext(ctx, `SELECT id FROM members WHERE account_id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller')
+	err := s.DB.QueryRowContext(ctx, `SELECT id FROM members WHERE account_id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0
 		ORDER BY id LIMIT 1`, acct, e.Band).Scan(&id)
 	if err == nil {
 		return id, true
@@ -205,7 +205,7 @@ func (s *Store) WbwAttendee(ctx context.Context, e SceneEvent, acct int64) (int6
 // band's first), without anyone with a block either way with acct. In
 // member id order.
 func (s *Store) WbwCandidates(ctx context.Context, e SceneEvent, acct int64) ([]WbwPerson, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, 0 FROM members WHERE workspace_id = ?1 AND removed_at IS NULL AND tier IN ('lid', 'invaller')
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, 0 FROM members WHERE workspace_id = ?1 AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0
 		UNION ALL SELECT -id,0 FROM scene_people WHERE account_id=?3 AND ?1=0
 		UNION ALL SELECT coalesce(r.member_id,-sp.id), 1 FROM event_rsvps r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN scene_people sp ON sp.account_id=r.account_id
 		WHERE r.event_id = ?2 AND r.status = 'going' AND m.removed_at IS NULL AND (m.tier != 'wacht' OR r.member_id IS NULL)
@@ -1204,7 +1204,7 @@ func (s *Store) bandHats(ctx context.Context, ids []int64) (map[int64]int64, err
 // invaller now, non-zero only, by band name.
 func (s *Store) myBandStands(ctx context.Context, acct int64) ([]WbwBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, w.id, w.name, coalesce(w.slug, '') FROM members m JOIN workspaces w ON w.id = m.workspace_id
-		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') ORDER BY w.name, w.id`, acct)
+		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') AND m.coach = 0 ORDER BY w.name, w.id`, acct)
 	if err != nil {
 		return nil, err
 	}

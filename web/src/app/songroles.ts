@@ -279,7 +279,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   const revisit=action&&'revisit' in action?action.revisit:undefined;
   const ticket=++opening;
   const me=app.me.id, identity=owner();
-  const canEdit=may('beheer'), volunteer=canEdit||!!(target.event||target.set);
+  const canEdit=may('beheer'), volunteer=may('bezetting')&&(canEdit||!!(target.event||target.set)); // a coach plays no part (DESIGN §10.2 "Coach")
   const url=songRolesPath(target);
   const draft='akkoord.role.draft.'+app.me.workspace.slug+'.'+identity+'.'+url;
   const same=()=>owner()===identity&&full()&&ticket===opening;

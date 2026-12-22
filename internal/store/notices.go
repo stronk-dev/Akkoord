@@ -429,7 +429,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			if err != nil || tier != TierLid || q.AskedBy == m.ID || q.Member == m.ID {
 				continue // decided, withdrawn, or no longer mine to decide
 			}
-			n.Subject, n.Tier, n.Joining, n.OneLid = q.Name, q.Tier, q.Joining, q.Kind == "one_lid"
+			n.Subject, n.Tier, n.Joining, n.OneLid = q.Name, JoinTier(q.Tier, q.Coach), q.Joining, q.Kind == "one_lid"
 		}
 		if n.Conv != 0 {
 			c, err := s.Conv(ctx, m, n.Conv)

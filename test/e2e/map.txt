@@ -2358,3 +2358,9 @@ web/src/app/spoor.ts               contrast
 web/src/app/practice.ts            contrast
 web/src/app/judge.ts               contrast
 internal/server/publicagenda.go    contrast
+
+# E97: a coach across bands (DESIGN §10.2 "Coach").
+internal/server/tierrules.go       tiers lesbrief invaller reach
+internal/server/coach_test.go      NONE
+internal/db/migrations/0228_coach.sql  tiers invaller reach
+internal/server/start.go           reach

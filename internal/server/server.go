@@ -734,6 +734,10 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		// The account's home (tiers.go homeRoutes) stays open to anyone the
 		// server let in, as the person, whatever the open band's tier.
 		home := false
+		if isCoach(m) && gateHas(coachGate, r) { // a coach: no votes, money or line-up (tierrules.go)
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for a coach", "tier": m.Tier, "coach": true})
+			return
+		}
 		if !tierAllows(m.Tier, r) {
 			tier := m.Tier
 			if m, home = s.homeMember(r, m); !home {

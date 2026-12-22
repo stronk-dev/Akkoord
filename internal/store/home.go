@@ -196,7 +196,7 @@ func (s *Store) RequestAanhang(ctx context.Context, ws int64, name, note string,
 	if err := copyAvatar(ctx, tx, acct, member); err != nil {
 		return "", 0, err
 	}
-	req, err := askTier(ctx, tx, ws, member, TierAanhang, 0, true)
+	req, err := askTier(ctx, tx, ws, member, TierAanhang, false, 0, true)
 	if err != nil {
 		return "", 0, err
 	}

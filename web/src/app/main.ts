@@ -366,7 +366,8 @@ async function links(): Promise<boolean> {
     // A musician invite (uitnodigen.ts): no band; the account lands on Vandaag.
     if (r.ok && r.j?.musician) { await musicianJoin(tok, r.j, banner, leave, welcomeMusician); return true }
     const until = r.j?.until ? new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-    const as = r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
+    const as = r.j?.tier === 'invaller' && r.j?.coach ? (until ? t('invite.asCoachUntil', { date: esc(until) }) : t('invite.asCoach'))
+      : r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
     // A personal invite (DESIGN §6.1): made for one person, in at once.
     const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> ` : '';

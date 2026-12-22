@@ -14036,5 +14036,20 @@
   "card.checkOk": "The admin card is checked and complete.",
   "card.checkMissing": "The admin card is not checked lately or not complete.",
   "card.jump": "To the card",
-  "card.loading": "Loading the card…"
+  "card.loading": "Loading the card…",
+  "tier.coachName": "Coach",
+  "tier.coach": "Coaches the band: reads lyrics, setlists, the calendar and shared recordings, and comments in Talk. Does not vote, sees no money and is not in the line-up.",
+  "tier.coachChoice": "Coaches the band: reads along and comments, no votes, money or line-up. Accounts are 16 and over; pupils get a lesson sheet.",
+  "invite.asCoach": " as a <b>coach</b>",
+  "invite.asCoachUntil": " as a <b>coach</b> until {date}",
+  "coach.title": "Coaching",
+  "coach.news": "{n} new",
+  "coach.quiet": "Nothing new",
+  "coach.noDate": "No date planned",
+  "coach.bands": "{n} bands",
+  "coach.noVote": "As a coach you comment; the band votes.",
+  "coach.noMoney": "As a coach you don’t see the band’s money.",
+  "coach.noRoles": "As a coach you are not in the line-up.",
+  "socialMsg.theCoach": "the coach",
+  "ov.tierCoach": "coach"
 }

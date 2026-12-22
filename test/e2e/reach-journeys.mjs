@@ -1662,6 +1662,11 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Koperkapel|De Demoband', in: '#jdRibbonNext,#jdRibbon', sel: 'p,a,small' } }),
     J('two-clash', 'tweebands', 'weekly', 'phone', 'Do my bands clash in the coming weeks?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Agenda (by week, clashes marked)',
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
+    // A coach of eight bands (E97, C25): ten minutes before band five's slot, what did they do since last week?
+    // Vandaag's Coaching tile lists every coached band with its news and next date; the row opens it.
+    J('coach-acht', 'coach', 'weekly', 'phone', 'A coach of eight bands: what is new in band five before its slot? (E97)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, who: '2.26',
+      home: 'Vandaag → Coaching → the band (its newest take, else what is new)', act: true,
+      steps: [nav('vandaag')], goal: `#tCoach [data-coach="${c.coachBand || 'none'}"]` }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     // The player chooses the combined agenda, then a named band and day. An answer must not silently apply to both bands. From the agenda it is two taps.

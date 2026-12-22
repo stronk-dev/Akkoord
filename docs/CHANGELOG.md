@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A coach label on the invaller tier (E97, DESIGN §10.2 *Coach*; migration `coach`, provisional number 0228, renumbered at integration): `members.coach`, `invites.coach`, `tier_requests.coach` and the trigger `coach_clear`. The API speaks of tier `coach` in `POST /api/invites`, `PUT /api/members/{id}/tier` and `GET /api/requests`; `GET /api/me`, `GET /api/members`, `GET /api/approvals` and `GET /api/invites/{token}` carry `coach`. Three tier rules split out of `muziek` (`stemmen`, `geld`, `bezetting`); `coachGate` answers 403 `{coach: true}`. `GET /api/me/start` gains `coach` rows and the widget `coach`.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

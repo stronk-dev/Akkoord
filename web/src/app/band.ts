@@ -34,7 +34,7 @@ import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
 import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, tierLabel, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type TierLabel, type CtxItem, may } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid, redrawJoined } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
 import { icon } from './icons.ts';
@@ -59,7 +59,9 @@ import { messageBandmate } from './gesprek.ts';
 import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean }
+/** The member's tier as Leden shows it: Coach for an invaller with the coach label. */
+const labelOf = (m: Member): TierLabel => tierLabel(m.tier, m.coach);
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
 let memoriamMark: string;
 localizeLabel(() => { memoriamMark = `<span class="small mmem" data-memoriam data-tip="${uiAttribute('uiBand.tweeLedenZettenDezeNaam')}">in memoriam</span>` });
@@ -234,7 +236,7 @@ function gallery(id: number) {
   return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}${m.roles?.length ? ', ' + esc(m.roles.join(', ')) : ''}">
     <span class="mav">${avatar(m, 44)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? uiText('uiBand.jij') : esc(m.name)} ${uiAttribute('uiBand.heeftAkkoordNuOpen')}"></i>` : ''}</span>
     <b>${esc(m.name)}${m.id === id ? ` <span class="small">${uiText('firstcard.me')}</span>` : ''}</b>
-    ${m.memoriam ? memoriamMark : tierPill(m.tier)}
+    ${m.memoriam ? memoriamMark : tierPill(labelOf(m))}
     ${isNew(m) ? `<span class="badge">${uiText('plays.new')}</span>` : ''}
   </li>`).join('');
 }
@@ -260,10 +262,10 @@ function presenceRows() {
 /** The tier as a word on the row: the pill (Lid too), an invaller's end date, a raise that waits. */
 function tierWord(m: Member) {
   if (m.memoriam) return memoriamMark;
-  const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
-  const wait = asked && !asked.joining ? ` <span class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
+  const t = m.tier ?? 'lid', l = labelOf(m), asked = openApprovals().find(a => a.member === m.id);
+  const wait = asked && !asked.joining ? ` <span class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">→ ${esc(TIER_NAME[tierLabel(asked.tier, asked.coach)].toLowerCase())}?</span>` : '';
   const text = (t === 'invaller' || t === 'wacht') ? untilText(m) : '';
-  return `<span data-tier-of="${m.id}" data-value="${t}">${tierPill(t, true)}</span>${text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : ''}${wait}`;
+  return `<span data-tier-of="${m.id}" data-value="${l}">${tierPill(l, true)}</span>${text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : ''}${wait}`;
 }
 
 // ---------- an invaller until a date (store/invallerend.go) ----------
@@ -309,28 +311,29 @@ async function saveUntil(id: number, until: string, after: string) {
 
 /** In the card: for a lid a segmented chip to change the tier; otherwise nothing (the pill is in the head). */
 function tierControl(m: Member) {
-  const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
+  const t = labelOf(m), asked = openApprovals().find(a => a.member === m.id);
   if (m.memoriam || !may('beheer') || t === 'wacht' || t === 'oud-lid') return '';
-  const wait = asked && !asked.joining ? `<p class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">${uiText('uiBand.wordt')} ${esc(TIER_NAME[asked.tier].toLowerCase())} ${uiText('uiBand.zodraEenAnderLidHet')}</p>` : '';
-  return `<h3 id="mTierH">${uiText('uiBand.soortLid')}</h3><span class="seg tierseg" role="radiogroup" aria-labelledby="mTierH" data-tier-seg="${m.id}" data-value="${t}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
+  const wait = asked && !asked.joining ? `<p class="small" data-tip="${uiAttribute('uiBand.wachtOpEenTweedeLid')}">${uiText('uiBand.wordt')} ${esc(TIER_NAME[tierLabel(asked.tier, asked.coach)].toLowerCase())} ${uiText('uiBand.zodraEenAnderLidHet')}</p>` : '';
+  return `<h3 id="mTierH">${uiText('uiBand.soortLid')}</h3><span class="seg tierseg" role="radiogroup" aria-labelledby="mTierH" data-tier-seg="${m.id}" data-value="${t}">${(['lid', 'invaller', 'coach', 'aanhang'] as TierLabel[]).map(x =>
     `<button type="button" role="radio" class="${x === t ? 'on' : ''}" aria-checked="${x === t}" data-tier="${x}" data-tip="${esc(TIER_HINT[x])}">${TIER_NAME[x]}</button>`).join('')}</span>${wait}`;
 }
 
-const TIER_CHOICES: [Tier, string][] = uiTable(() => ([
+const TIER_CHOICES: [TierLabel, string][] = uiTable(() => ([
   ['lid', uiText('uiBand.speeltVastMeeEnBeslist')],
   ['invaller', uiText('uiBand.valtInOfSpeeltTijdelijk')],
+  ['coach', uiText('tier.coachChoice')],
   ['aanhang', uiText('uiBand.partnersCrewFansHetKanaal')],
 ]));
 
-async function setTier(id: number, t: Tier) {
+async function setTier(id: number, t: TierLabel) {
   const m = members.find(x => x.id === id);
-  if (!m || (m.tier ?? 'lid') === t) return;
+  if (!m || labelOf(m) === t) return;
   const seg = document.querySelector<HTMLElement>(`#inspB [data-tier-seg="${id}"]`);
   seg?.setAttribute('aria-busy', 'true');
   const r = await api('PUT', `/api/members/${id}/tier`, { tier: t });
   seg?.removeAttribute('aria-busy');
   if (r.status === 202) toast(`${m.name} wordt ${TIER_NAME[t].toLowerCase()} ${uiText('uiBand.zodraEenAnderLidHet')}`, 6000, 'nod');
-  else if (r.ok) { m.tier = t; toast(`${m.name} ${uiText('uiBand.isNu')} ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
+  else if (r.ok) { m.tier = t === 'coach' ? 'invaller' : t; m.coach = t === 'coach'; toast(`${m.name} ${uiText('uiBand.isNu')} ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
   else toast(r.j?.last_lid ? uiText('uiAgenda.deBandHoudtMinstensEen2') : r.j?.pending ? uiText('uiBand.beslisEerstOverDeOpenstaande') : uiText('uiBand.wijzigenLukteNiet'), 5000, 'shake');
   refreshAccess();
   await refreshMembers(true);
@@ -341,7 +344,7 @@ function bandRows(): SecRow[] {
   const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: tabTitle('leden'), sum: ledenLine() }];
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: tabTitle('bandpagina'), sum: paginaSum(ov?.releases) },
     { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: uiText('uiReview.videos') },
-    { tab: 'pot', href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') },
+    ...(may('geld') ? [{ tab: 'pot' as BandTab, href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? uiText('uiBand.gagesKostenEnWieWat') }] : []), // a coach sees no money
     { tab: 'podium', href: tabPath('podium'), icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? uiText('uiBand.opstellingEnInputlijstVoorDe') });
   if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: tabTitle('spullen'), sum: sums.spullen ?? uiText('uiBand.gearEnWieWatLeent') });
   rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: tabTitle('instellingen'), sum: instSum(ov?.plan) });
@@ -371,7 +374,7 @@ async function loadSums() {
   sumsFor = key; sumsAt = Date.now();
   const year = new Date().getFullYear();
   const [p, s, g] = await Promise.all([
-    full() ? api<{ kas: number; limited?: boolean; balances: { member: number; balance: number }[] }>('GET', `/api/pot?year=${year}`, undefined, true) : null,
+    may('geld') ? api<{ kas: number; limited?: boolean; balances: { member: number; balance: number }[] }>('GET', `/api/pot?year=${year}`, undefined, true) : null,
     full() ? api<{ body: { items?: unknown[]; inputs?: unknown[] } | null }>('GET', '/api/stageplot', undefined, true) : null,
     may('beheer') ? api<{ items: { retired: boolean; loans: { state: string }[] | null }[] }>('GET', '/api/gear', undefined, true) : null,
   ]);
@@ -397,7 +400,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band/leden" data-tab="leden" data-tip="${esc(titleText('bandtab.membersHint'))}">${icon('people')} ${esc(tabTitle('leden'))}<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="${esc(titleText('bandtab.pageHint'))}">${icon('globe')} ${esc(tabTitle('bandpagina'))}</a>
       <a href="/band/videos" data-tab="videos">${icon('video')} ${esc(tabTitle('videos'))}</a>
-      <a href="/band/pot" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>
+      ${may('geld') ? `<a href="/band/pot" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>` : ''}
       <a href="${tabPath('podium')}" data-tab="podium" data-tip="${esc(titleText('bandtab.stageHint'))}">${icon('layout')} ${esc(tabTitle('podium'))}</a>` : ''}
       ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} ${esc(tabTitle('spullen'))}</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="${esc(tabTitle('instellingen'))}">${icon('sliders')} ${esc(titleText('menu.settings'))}</a>
@@ -613,7 +616,8 @@ function draw() {
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
   for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['videos', 'bVideos'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || !may('beheer'); // the band's releases (releases.ts)
-  if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
+  if (tab === 'pot' && !may('geld')) put($('bPot'), `<p class="small" id="bPotCoach">${uiText('coach.noMoney')}</p>`); // a coach opened an old /band/pot link
+  else if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   fitTabs($('bTabs'));
   if (open()) {
@@ -786,8 +790,8 @@ function memberPanel(m: Member, focus?: string) {
   const on = online().has(m.id), acts = memberActions(m);
   const btn = (it: CtxItem, i: number) => it === '-' ? '' : `<button type="button" class="btn" data-ci="${i}"${it.hint ? ` data-tip="${esc(it.hint)}"` : ''}>${it.icon ? icon(it.icon) : ''} ${esc(it.label)}</button>`;
   b.innerHTML = `<div class="prof mcardp" data-card="${m.id}"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
-    <span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${m.memoriam ? memoriamMark : tierPill(m.tier, true)}</div>
-    <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
+    <span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${m.memoriam ? memoriamMark : tierPill(labelOf(m), true)}</div>
+    <p class="small">${esc(TIER_HINT[labelOf(m)])}</p>
     <h3>${uiText('set.roles')}</h3><p>${roleText(m)}</p>
     ${tierControl(m)}
     ${m.invaller_until && !untilControl(m) ? `<p class="small" data-until-panel>${uiText('uiBand.invallerTotEnMet')} ${esc(longDay(m.invaller_until))}; daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.</p>` : ''}
@@ -800,7 +804,7 @@ function memberPanel(m: Member, focus?: string) {
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }
     const ts = t.closest<HTMLElement>('[data-tier-seg] [data-tier]');
-    if (ts) { setTier(m.id, ts.dataset.tier as Tier); return }
+    if (ts) { setTier(m.id, ts.dataset.tier as TierLabel); return }
     const uo = t.closest<HTMLElement>('[data-until-of]');
     if (uo) { untilOpen = untilOpen === m.id ? 0 : m.id; memberPanel(m, untilOpen ? '#untilDate' : '[data-until-of]'); return }
     if (t.closest('[data-until-cancel]')) { untilOpen = 0; memberPanel(m, '[data-until-of]'); return }
@@ -919,7 +923,7 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.name === 'invTier') {
-      $('invUntil').hidden = t.value !== 'invaller';
+      $('invUntil').hidden = t.value !== 'invaller' && t.value !== 'coach'; // a coach's term may end too
       $('invHint').textContent = TIER_CHOICES.find(([x]) => x === t.value)?.[1] ?? '';
       for (const l of document.querySelectorAll('#invTier label')) l.classList.toggle('on', !!l.querySelector('input:checked'));
       return;

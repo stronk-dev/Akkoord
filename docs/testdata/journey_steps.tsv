@@ -30,7 +30,7 @@
 5.2	Gevonden worden	nob-card nob-card-delete nob-prikbord nob-invallerlijst lid-musician lid-card-instrument
 5.3	Gevraagd worden	nob-contact nob-koffie nob-replies nob-asked leider-ask-card
 5.4	Eigen werk	nob-channel nob-own-recordings nob-live-uitgave lid-own-recording
-5.5	Meerdere bands	two-week two-clash two-answer two-switch two-roles two-busy-name lid-agenda lid-ics
+5.5	Meerdere bands	two-week two-clash two-answer two-switch two-roles two-busy-name lid-agenda lid-ics coach-acht
 5.6	Na een band	nob-takeaway nob-farewell-recordings oud-first
 6.1	Aanvragen	org-request org-status org-next org-transfer org-delete org-geen-bemiddelaar
 6.2	Bemiddelen	med-queue med-request med-needs leider-bandprofiel leider-boekbaar leider-avond-verlopen leider-card-ownfee adm-mediator

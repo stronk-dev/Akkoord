@@ -15,11 +15,25 @@ type Issued struct{ Token, Ref string }
 
 // CreateInvite makes a band invite that grants tier (lid, invaller or
 // aanhang; tiers.go decides when a second lid must agree).
+//
+// tier may be TierCoach: an invaller invite "als coach" (DESIGN §10.2 "Coach").
 func (s *Store) CreateInvite(ctx context.Context, ws, creator int64, ttl time.Duration, tier string) (Issued, error) {
+	tier, coach := SplitTier(tier)
 	if !ValidTier(tier) {
 		return Issued{}, ErrTier
 	}
-	return s.issue(ctx, ws, creator, ttl, false, false, tier, "")
+	return s.coachInvite(ctx, ws, coach)(s.issue(ctx, ws, creator, ttl, false, false, tier, ""))
+}
+
+// coachInvite marks a just-issued invaller invite as a coach invite.
+func (s *Store) coachInvite(ctx context.Context, ws int64, coach bool) func(Issued, error) (Issued, error) {
+	return func(link Issued, err error) (Issued, error) {
+		if err != nil || !coach {
+			return link, err
+		}
+		_, err = s.DB.ExecContext(ctx, `UPDATE invites SET coach = 1 WHERE workspace_id = ? AND ref = ? AND tier = 'invaller'`, ws, link.Ref)
+		return link, err
+	}
 }
 
 // PersonalNameMax: the name a lid types for a personal invite.
@@ -33,13 +47,14 @@ var ErrPersonalName = errors.New("a personal invite needs a name")
 // band's four-eyes setting still holds for invaller and lid, and the lids
 // get a notice with Toch weigeren for PersonalRefuseWindow.
 func (s *Store) CreatePersonalInvite(ctx context.Context, ws, creator int64, ttl time.Duration, tier, name string) (Issued, error) {
+	tier, coach := SplitTier(tier)
 	if !ValidTier(tier) {
 		return Issued{}, ErrTier
 	}
 	if name == "" || creator == 0 {
 		return Issued{}, ErrPersonalName
 	}
-	return s.issue(ctx, ws, creator, ttl, false, false, tier, name)
+	return s.coachInvite(ctx, ws, coach)(s.issue(ctx, ws, creator, ttl, false, false, tier, name))
 }
 
 // CreateSetup is reserved for the admin CLI. Long, single-use codes allow
@@ -109,6 +124,8 @@ type InviteInfo struct {
 	After string `json:"after,omitempty"`
 	// A personal invite (single use, admits on use): the name it was made for.
 	For string `json:"for,omitempty"`
+	// An invaller invite as coach (DESIGN §10.2 "Coach"): reads and comments, no votes, money or line-up.
+	Coach bool `json:"coach,omitempty"`
 }
 
 // inviteAlive: not expired, not used up, its device owner still in the band.
@@ -141,9 +158,9 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
 	var in InviteInfo
 	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier,
- CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after,i.personal_for
+ CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after,i.personal_for,i.coach
  FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id
- WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For)
+ WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After, &in.For, &in.Coach)
 	if in.Until == "" {
 		in.After = ""
 	}
@@ -156,6 +173,7 @@ func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 		in.Workspace = Workspace{}
 		in.Tier = ""
 		in.For = ""
+		in.Coach = false
 	}
 	return in, err
 }
@@ -305,8 +323,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	}
 	var date dateInvite // an invaller invited for one date (eventlineup.go)
 	var personal string // a personal invite: the name it was made for
+	var coach bool      // an invaller invite as coach (DESIGN §10.2 "Coach")
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role,personal_for`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role, &personal)
+ WHERE token_hash=? AND approval=? AND `+alive+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after,coalesce(event_id,0),event_role,personal_for,coach`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after, &date.event, &date.role, &personal, &coach)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -342,7 +361,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := copyAvatar(ctx, tx, acct, id); err != nil {
 			return "", 0, err
 		}
-		if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil || personal != ""); err != nil {
+		if err := placeTier(ctx, tx, ws, id, tier, coach, creator.Int64, approver.Int64, ticket != nil || personal != ""); err != nil {
 			return "", 0, err
 		}
 		if err := admitPersonal(ctx, tx, ws, id, creator.Int64, personal); err != nil {
@@ -372,7 +391,7 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		return "", 0, err
 	}
 	id, _ = res.LastInsertId()
-	if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil || personal != ""); err != nil {
+	if err := placeTier(ctx, tx, ws, id, tier, coach, creator.Int64, approver.Int64, ticket != nil || personal != ""); err != nil {
 		return "", 0, err
 	}
 	if err := admitPersonal(ctx, tx, ws, id, creator.Int64, personal); err != nil {
@@ -414,16 +433,16 @@ type Request struct {
 	Name    string `json:"name"`
 	Device  bool   `json:"device"`
 	Check   string `json:"check"`
-	Expires int64  `json:"expires"` // 0: until someone decides
-	Asked   int64  `json:"asked"`   // unix s
-	Tier    string `json:"tier,omitempty"` // a band invite: the tier it grants
+	Expires int64  `json:"expires"`        // 0: until someone decides
+	Asked   int64  `json:"asked"`          // unix s
+	Tier    string `json:"tier,omitempty"` // a band invite: the tier it grants (coach: an invaller as coach, TierCoach)
 }
 
 const canApprove = `i.workspace_id=? AND (i.member_id IS NULL OR i.member_id=?)
  AND i.approval=1 AND ` + requestInvite
 
 func (s *Store) Requests(ctx context.Context, m Member) ([]Request, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id,r.display_name,i.member_id IS NOT NULL,r.check_code,r.expires_at,r.asked_at,CASE WHEN i.member_id IS NULL THEN i.tier ELSE '' END
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id,r.display_name,i.member_id IS NOT NULL,r.check_code,r.expires_at,r.asked_at,CASE WHEN i.member_id IS NOT NULL THEN '' WHEN i.coach = 1 THEN 'coach' ELSE i.tier END
  FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
  WHERE r.approved_by IS NULL AND `+requestAlive+` AND `+canApprove+` ORDER BY r.id`, m.Workspace.ID, m.ID)
 	if err != nil {
@@ -525,7 +544,7 @@ func (s *Store) currentJoinNotice(ctx context.Context, m Member, tier string, n 
 		return false
 	}
 	var asked int64
-	err = s.DB.QueryRowContext(ctx, `SELECT r.display_name, r.asked_at, CASE WHEN i.member_id IS NULL THEN i.tier ELSE '' END
+	err = s.DB.QueryRowContext(ctx, `SELECT r.display_name, r.asked_at, CASE WHEN i.member_id IS NOT NULL THEN '' WHEN i.coach = 1 THEN 'coach' ELSE i.tier END
  FROM join_requests r JOIN invites i ON i.token_hash=r.invite_hash
  WHERE r.id=? AND r.approved_by IS NULL AND `+requestAlive+` AND `+canApprove, id, m.Workspace.ID, m.ID).Scan(&n.Subject, &asked, &n.Tier)
 	if err != nil {

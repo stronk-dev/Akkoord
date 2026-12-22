@@ -15,11 +15,17 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 
 /** Membership tier in a band (docs/DESIGN.md §10 Tiers): wacht = joined, waiting for a second lid's OK; oud-lid = left (§10.2b). */
 export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'; // geen: signed in, in no band (Ik only)
-export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
+export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier; /** the coach label on the invaller tier (DESIGN §10.2 "Coach") */ coach?: boolean }
+/** A tier as Band → Leden shows and gives it: a tier, or an invaller with the coach label (DESIGN §10.2 "Coach"). */
+export type TierLabel = Tier | 'coach';
+/** The label a member carries: 'coach' for an invaller (or someone waiting to come in as one) with the coach label. */
+export const tierLabel = (t: Tier | undefined, coach?: boolean): TierLabel => coach && (t === 'invaller' || t === 'wacht') ? 'coach' : t ?? 'lid';
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; band_start?: 'direct' | 'request' | 'waiting'; instrument?: string; tier?: Tier;
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
+  /** A coach in this band (DESIGN §10.2 "Coach"): an invaller who reads and comments; no votes, money or line-up. */
+  coach?: boolean;
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
   home?: boolean;
   /** Not lid or invaller in this band, but a musician account-wide (lid or invaller in another band, or the Muzikantkaart on): the Scene's Pleinen, Prikbord and Muzikanten are theirs (server: store.Musician). */
@@ -408,9 +414,10 @@ export function noteBar3(kind: 'scene' | 'oefenen') {
   if (next) setSetting('bar3Days', next);
 }
 /** The rules of the one tier table (internal/server/tierrules.go; tiers.ts
- *  explains them): muziek and oefenruimte are an invaller's too; bandnaam,
- *  bandagenda and beheer are a lid's. */
-export type TierRule = 'muziek' | 'oefenruimte' | 'bandnaam' | 'bandagenda' | 'beheer';
+ *  explains them): muziek, stemmen, geld, bezetting and oefenruimte are an
+ *  invaller's too (a coach keeps only muziek); bandnaam, bandagenda and
+ *  beheer are a lid's. */
+export type TierRule = 'muziek' | 'stemmen' | 'geld' | 'bezetting' | 'oefenruimte' | 'bandnaam' | 'bandagenda' | 'beheer';
 /** May I do this in this tab's band? From /api/me "may", the server's own
  *  table, so a control shows exactly when its endpoint would say yes. Signed
  *  out: yes (nothing to hide then, as tier()); an older cached me without the
@@ -426,17 +433,18 @@ export const full = () => tier() === 'lid' || tier() === 'invaller';
 export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!app.me?.home);
 /** A musician (the Scene's forum is for them only), account-wide: lid or invaller in any band, or the Muzikantkaart on. */
 export const musician = () => full() || !!app.me?.musician;
-export const TIER_NAME: Record<Tier, string> = uiTable(() => ({ lid: translate('landing.whoLid'), invaller: uiText('firstday.sub'), aanhang: uiText('gigsub.fan'), wacht: uiText('wait.title'), 'oud-lid': translate('gigsub.former'), geen: uiText('uiShell.geenBand') }));
-export const TIER_HINT: Record<Tier, string> = uiTable(() => ({
+export const TIER_NAME: Record<TierLabel, string> = uiTable(() => ({ lid: translate('landing.whoLid'), invaller: uiText('firstday.sub'), coach: uiText('tier.coachName'), aanhang: uiText('gigsub.fan'), wacht: uiText('wait.title'), 'oud-lid': translate('gigsub.former'), geen: uiText('uiShell.geenBand') }));
+export const TIER_HINT: Record<TierLabel, string> = uiTable(() => ({
   lid: translate('tier.lid'),
   invaller: uiText('tier.invaller'),
+  coach: uiText('tier.coach'),
   aanhang: uiText('tier.aanhang'),
   wacht: uiText('uiShell.nogNietBinnenEenTweede'),
   geen: uiText('uiShell.inGeenBandAlleenIk'),
   'oud-lid': uiText('uiShell.heeftAfscheidGenomenZietNiets'),
 }));
 /** A small pill with the tier (lid only when asked: it is the normal case). */
-export const tierPill = (t: Tier | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :
+export const tierPill = (t: TierLabel | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :
   `<span class="tierpill t-${t}" data-tip="${esc(TIER_HINT[t])}">${esc(TIER_NAME[t])}</span>`;
 export function removeStored(key: string) { try { localStorage.removeItem(key) } catch { /* storage disabled */ } }
 type Ev = 'setcue' | 'destination' | 'me' | 'settings' | 'route' | 'profile' | 'band';

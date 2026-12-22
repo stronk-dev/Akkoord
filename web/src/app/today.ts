@@ -53,6 +53,8 @@ export interface Start {
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
+  /** Coaching (DESIGN §10.2 "Coach"): each band the person coaches, what is new there and its next date. */
+  coach?: Coach[];
   kop?: { welcome?: string; steps?: number; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
   /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
   band_state?: { slug: string; band: string; lines: { details?: Details; icon: string; text: string; href: string }[] };
@@ -64,6 +66,8 @@ export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 
 /** One widget as the composer sends it (startwidgets.go). */
 export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: boolean; r?: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
 interface LiveNow { id: number; band: string; started: number; path: string }
+/** One coached band (start.go startCoach): new since the last look (its Gemist), the newest new take, the next date. */
+export interface Coach { slug: string; band: string; new: number; take?: number; day?: string; start?: string; kind?: string; event?: number }
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
@@ -296,6 +300,21 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         lines: (t.titles ?? []).slice(0, 2),
         href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
         more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: tr('firstday.allTakes') } : undefined });
+    }
+    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first; a row opens what is new.
+    case 'coach': {
+      const rows = (d.rows ?? []) as Coach[];
+      if (!rows.length) return '';
+      const news = rows.reduce((n, c) => n + c.new, 0);
+      return T({
+        id: 'tCoach', title: tr('coach.title'), value: rows.length > 1 ? tr('coach.bands', { n: rows.length }) : rows[0].band,
+        lines: [news ? tr('coach.news', { n: news }) : tr('coach.quiet')],
+        extra: `<div class="trows">${rows.map(c => row({
+          icon: c.new ? 'listen' : 'people', title: c.band,
+          hint: [c.new ? tr('coach.news', { n: c.new }) : tr('coach.quiet'), c.day ? dayText(c.day) + (c.start ? ' ' + c.start : '') : tr('coach.noDate')].join(' · '),
+          href: c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
+        })).join('')}</div>`,
+      });
     }
     case 'missed': {
       const others = (d.others ?? []) as Start['missed'], here = +(d.here ?? 0);

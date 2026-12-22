@@ -327,6 +327,7 @@ var (
 	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, resolveRoutes)
 	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
+	coachGate   = gateMux(coachOnly) // what a coach may not (tierrules.go)
 	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes, resolveRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
@@ -434,6 +435,12 @@ func (s *server) homeMember(r *http.Request, m store.Member) (store.Member, bool
 func gateHas(mux *http.ServeMux, r *http.Request) bool {
 	_, pat := mux.Handler(r)
 	return pat != ""
+}
+
+// memberAllows: tierAllows for member m, and a coach (an invaller with the
+// label, DESIGN §10.2 "Coach") never calls a route of a rule a coach lacks.
+func memberAllows(m store.Member, r *http.Request) bool {
+	return tierAllows(m.Tier, r) && !(isCoach(m) && gateHas(coachGate, r))
 }
 
 // tierAllows: may a member of this tier call this route at all?
