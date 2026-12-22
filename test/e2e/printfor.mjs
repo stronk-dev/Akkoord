@@ -65,7 +65,8 @@ try {
     await L.until("return !!document.getElementById('pLay')", 8000);
     if (await L.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await L.click('#pLay');
     await L.click('#pLayBar [data-lt=paper]');
-    return L.until("return !!document.querySelector('#pLpPaper [data-ps=punch]')?.offsetWidth&&!!document.querySelector('#pages .ak-page')", 6000);
+    // The paper preview, not the screen sheet still on its way out (pt-sized pages).
+    return L.until("return !!document.querySelector('#pLpPaper [data-ps=punch]')?.offsetWidth&&/pt$/.test(document.querySelector('#pages .ak-page')?.style.width||'')", 6000);
   };
   check(await openPaper(), 'Papier opens with the paper preview');
   await sleep(600);
