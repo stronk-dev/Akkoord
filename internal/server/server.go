@@ -344,6 +344,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("POST /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))
+	mux.Handle("GET /api/me/rekening", s.auth(s.getMyIBAN))
+	mux.Handle("PUT /api/me/rekening", s.auth(s.putMyIBAN))
 	mux.Handle("GET /api/me/settings", s.auth(s.getSettings))
 	mux.Handle("PUT /api/me/settings", s.auth(s.putSettings))
 	mux.Handle("GET /api/band", s.auth(s.getBand))

@@ -676,6 +676,10 @@ export const JOURNEYS = c => {
       noPath: 'e-mail is off on this server (no relay configured), so the group is absent' }),
     J('lid-roles', 'lid', 'rare', 'desk', 'Change my roles (instruments)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band}',
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
+    // E53: someone owed money (an invaller's fee, an advance) adds their own account number once; whoever owes them
+    // then sees it under that transfer. The Pot's "Zet je rekeningnummer erbij" links straight to the row.
+    J('lid-rekeningnummer', 'lid', 'rare', 'desk', 'Add my account number so whoever owes me can transfer it (E53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band} → Rekeningnummer (or the Pot\'s ask under an open transfer)',
+      steps: [...ik, tap('.ovpic')], goal: '#prIbanNr' }),
     J('lid-photo', 'lid', 'rare', 'phone', 'Change my photo', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band}', act: true,
       steps: [...ik, tap('.ovpic')], goal: '[data-p=pick]' }),
     J('lid-account-veilig', 'lid', 'monthly', 'desk', 'See what is missing from my account and open its setting', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Overzicht → Je account', act: true,

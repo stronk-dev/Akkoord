@@ -78,6 +78,8 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 var personalRoutes = []string{
 	"DELETE /api/me/live-blocks/{id}",
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The own account number (iban.go): the person's own, shown only to whoever owes them.
+	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
@@ -395,6 +397,7 @@ var bandlessRoutes = []string{
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",
 	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
+	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The recovery code (Herstelcode maken), linking accounts and approving a
 	// device: all on the account.
 	"POST /api/account/preview", "POST /api/account/activate",

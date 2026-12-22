@@ -2737,7 +2737,8 @@ The latest revision for the item guards every operation. Each changed item or lo
 ### 10.6 The band pot and shared costs (built Dec 2026)
 
 A ledger only, as decided in SCALE §7 and docs/SOCIAL.md: Akkoord
-holds no payments, payment links or bank numbers. Money that changes hands
+holds no payments and no payment links, and no bank numbers but the one a
+person chooses to add for themselves (*Own account number* below). Money that changes hands
 in cash or by bank is recorded as *verrekend*. Amounts are euro cents
 (integers). The tables are in migration 0038 (`pot_entries`, `pot_shares`,
 `shared_costs`, `shared_cost_bands`, `rooms`, `room_bands`, `room_codes`,
@@ -2871,8 +2872,36 @@ day part in the planner, and a lid adjusts that.
 - **Privacy.** A lid sees every balance and transfer. An invaller sees only
   her own balance and the transfers she pays or receives, with the other
   side's name (she needs it to pay or to know who pays), no suggestion.
-  Aanhang get 403. No payment link, no payment processing, no bank details
-  (E53 adds an optional own account number, shown only to whoever owes).
+  Aanhang get 403. No payment link and no payment processing.
+- **Own account number** (E53; migration `0233_account_iban`).
+  Optional, per account (it holds in every band and in Wie betaalde wat):
+  *Jij in {band}* → *Rekeningnummer* (`/ik/profiel#prIban`, in the tab *Ik als muzikant*), an
+  IBAN checked on form, the country's length and mod 97 (`pot.NormIBAN`,
+  `ibanpure.ts`), and an optional *Ten name van* for the bank's name check.
+  `GET`/`PUT /api/me/rekening`; an empty IBAN removes it. Only the read
+  handlers add it (`store.PotPayTo`, `WbwPayTo`), never the views other code
+  uses: on an open transfer, `pay_to` (or `no_iban`) for its payer only, and
+  for every lid when the pot pays; in Wie betaalde wat for a person the
+  viewer owes. The receiver, other members, invallers who do not pay,
+  another band, `/api/members`, `/api/me`, notices, public pages, the band
+  export and another person's export never get it. The payer sees *Maak het
+  over aan {naam} in je eigen bankapp*: the number, the holder, the amount
+  and a description (*Verrekening {band}* or *Wie betaalde wat*), each with
+  *Kopieer*; no link to a payment service. A receiver who is owed an open
+  transfer and has no number sees *Zet je rekeningnummer erbij* (`ask_iban`);
+  a payer whose receiver has none sees *{naam} heeft geen rekeningnummer
+  ingevuld. Vraag het even.* When the receiver adds, changes or removes
+  it, an open Pot follows without a reload: a `pot` *changed* event (no
+  number in it) goes only to the receiver's own pages and to whoever would
+  see the number, the payer of each open transfer to them and every lid when
+  the pot pays them (`store.IBANAudience`); each page reads its Pot again.
+  Wie betaalde wat has no live refresh and shows it on the next open. The
+  person's own export has it
+  (`bank_account`); deleting the account clears it; linking accounts keeps
+  the one into which is linked, or takes the other's. When nobody keeps it
+  up: it is the person's own statement, shown as typed with their name, and
+  only next to a debt that exists; a closed account is corrected by the
+  owner (or the payer's bank warns on the name check).
 - **Member merge** moves the sides; a transfer between the two merged hats
   nets out and is deleted.
 
@@ -2967,7 +2996,8 @@ byte, no names). e2e: `needs.mjs`, with additions in `pot.mjs` and
 Who paid what at an event, for the people who were there, from any band:
 "Pizza na de jam, € 48, betaald door Sanne". A ledger only, like the pot:
 Akkoord moves no money, links no payment service (no Tikkie, no payment
-links) and stores no bank numbers. Store: `internal/store/wbw.go`; server:
+links) and stores no bank numbers beyond a person's own optional one (§10.6,
+shown to whom they owe). Store: `internal/store/wbw.go`; server:
 `internal/server/wbw.go`; sums: `internal/pot/wbw.go`. Migration
 `0048_wbw.sql`.
 

@@ -201,7 +201,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
   `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
-  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`
+  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`, `lid-rekeningnummer`
 - **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
@@ -2273,7 +2273,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   - Sent: each transfer stays listed until its receiver taps **Betaald** ("wacht tot Eva Betaald zet"); a lid taps it for *De pot*. The payer cannot mark it. A lid can *Intrekken* an open one. Only a Betaald transfer moves the balance. When something was added since, "Er is sindsdien iets bijgekomen" with *Opnieuw verrekenen*, which replaces the open ones.
   - An invaller sees only her own transfers ("Noor maakt € 60,00 aan je over", *Betaald*), no suggestion and no Intrekken.
   - Square, nothing open: the card shows only *Eerder betaald* (who, to whom, when, marked by whom), or nothing.
-  - No payment link and no bank details: the transfer itself happens outside the app (E53 adds an optional own account number).
+  - No payment link: the transfer itself happens outside the app. Under each open transfer the payer (every lid when *De pot* pays) sees the receiver's own account number when they added one: "Maak het over aan Vera in je eigen bankapp:" with *Rekeningnummer*, *Ten name van*, *Bedrag* and *Omschrijving* ("Verrekening {band}"), each with *Kopieer*. Without one: "Vera heeft geen rekeningnummer ingevuld. Vraag het even." The receiver never sees a number; when owed and without one: "Iemand moet jou nog geld overmaken. Zet je rekeningnummer erbij…" with *Rekeningnummer invullen* (`/ik/profiel#prIban`).
   - The bell: "{band} verrekent: er staat een overboeking met jou klaar: € 52,80" for both sides, and "{band} zette je overboeking op Betaald" for the payer; a tap opens that band's Pot. Push and mail (when on for *Wie betaalde wat*) say the same under the title *Verrekenen*, in the person's language and without the amount, and open the same Pot.
 - **Regels {jaar}.** Newest first. Each line shows the date, kind, gig, who paid or received, the split, and the share per person. A year picker sits in the header.
 - **Jaaroverzicht.** Income, costs per category, result, km driven, and each person's share of the result. It has *Afdrukken* (only the summary prints) and the line "Geen belastingadvies" with a link to the Belastingdienst page *Bron van inkomen*.
@@ -4629,6 +4629,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | How is the band's money split? | **Band → Pot** | — |
 | anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen instellen** | a link at the foot of the bell |
 | anyone | Is my account safe? Can I get in on a new phone? | **Ik → Instellingen → Account** | Ik's account line; Vandaag row while something is missing |
+| someone owed money (invaller with a fee, who advanced costs) | Where do they transfer it? | **Ik → Instellingen → Jij in {band} → Rekeningnummer**, shown to the payer under that transfer (Band → Pot → Verrekenen, Ik → Wie betaalde wat) | the receiver's *Zet je rekeningnummer erbij* under an open transfer |
 | anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band); Vandaag → Te doen *Kies je rollen in {band}* while a lid or invaller of under 30 days has none |
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
 | invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there, and to the next event's setlist (*Setlijst · {name}*) |
@@ -5378,7 +5379,10 @@ each of those is one tap from the menu and one on the setting.
     slot; Taal; Pen), *Meldingen instellen*, *Luisteren en diensten*, *App
     en offline* (install, offline, the pedal test, panel widths);
   - *Ik als muzikant*: *Jij in {band}* (`/ik/profiel`, which `/ik#prRoles`
-    redirects to), *Grepen en akkoorden* (Grepen with *Hand* open, Blad,
+    redirects to; its last row *Rekeningnummer*, `/ik/profiel#prIban`, E53, is
+    the account's own optional IBAN for all bands: "Alleen wie jou geld schuldig
+    is ziet het…", a live *Klopt* / "Dit rekeningnummer klopt niet" as it is
+    typed, *Ten name van (optioneel)*, *Opslaan* and *Weghalen*), *Grepen en akkoorden* (Grepen with *Hand* open, Blad,
     Akkoorden);
   - *Account en veiligheid*: *Account* (`/ik/account`), *Apparaten*,
     *Privacy* (`/ik/privacy`), *Je gegevens en hulp*;
