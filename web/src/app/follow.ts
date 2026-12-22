@@ -587,7 +587,11 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 // When another member changes the chart, the sound desk stays with the
 // local musician. The remote sheet cannot start, seek or replace a source.
 let sessionRole='watch';
-export function sessionPlayback(role:string){sessionRole=role}
+export function sessionPlayback(role:string){
+  const was=sessionRole; sessionRole=role;
+  // Leading with Spotify already loaded: say where the music plays, unless a note already stands.
+  if(role==='lead' && was!=='lead' && dock && media?.kind==='spotify' && $('dkNote').hidden)leadOutputNote($('dkMedia'));
+}
 
 // Joining never sends a remote player command. Only the local listener
 // can confirm a pause, and only for the source offered in the dialog.
