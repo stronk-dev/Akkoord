@@ -33,8 +33,23 @@ test: test-go test-web
 # The server suite includes migrations and real media processing. Its
 # per-package runtime can exceed Go's default ten minutes.
 GO_TEST_TIMEOUT ?= 20m
+# GO_SHARDS=N (the wide test slot sets it) runs ./internal/server, by far the
+# longest package, as N parallel test processes (test/goshard.sh) next to
+# the other packages; same tests, every one exactly once.
+GO_SHARDS ?= 0
+SHARDED_PKG := github.com/stronk-dev/akkoord/internal/server
 test-go:
+ifeq ($(GO_SHARDS),0)
 	CGO_ENABLED=0 go test -timeout=$(GO_TEST_TIMEOUT) ./...
+else
+	@set -u; export CGO_ENABLED=0; \
+	pkgs=$$(go list ./... | grep -vxF '$(SHARDED_PKG)') || exit 1; \
+	echo "go test ./... except internal/server, with internal/server in $(GO_SHARDS) processes"; \
+	go test -timeout=$(GO_TEST_TIMEOUT) $$pkgs & rest=$$!; \
+	bash test/goshard.sh ./internal/server $(GO_SHARDS) $(GO_TEST_TIMEOUT); shard=$$?; \
+	wait $$rest; others=$$?; \
+	test $$shard = 0 && test $$others = 0
+endif
 
 # Pure TS modules, run by Node's built-in type stripping + test runner (no npm deps).
 test-web:
