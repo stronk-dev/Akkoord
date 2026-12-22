@@ -42,9 +42,12 @@ try {
   }
   await L.send('Page.bringToFront');
   await L.go('/scene/spelen');
-  check(await L.until(`const f=document.getElementById('scFirst');return !!f&&/Zet een vaste avond op/.test(f.textContent)&&f.querySelector('a')?.getAttribute('href').startsWith('/planner?dag=')&&!/Nog niets gedeeld/.test(document.getElementById('scList').textContent)`), 'first day: Spelen offers a band lid Zet een vaste avond op', await L.ev(`return document.getElementById('scList')?.innerText`));
+  check(await L.until(`const f=document.getElementById('scFirst');return !!f&&/Zet een vaste avond op/.test(f.textContent)&&f.querySelector('a')?.getAttribute('href')==='/scene/spelen?vaste-avond=1'&&!/Nog niets gedeeld/.test(document.getElementById('scList').textContent)`), 'first day: Spelen offers a band lid Zet een vaste avond op', await L.ev(`return document.getElementById('scList')?.innerText`));
   await sceneAction(L, 'first-series', '#scFirst a');
-  check(await L.until(`return location.pathname.endsWith('/planner')&&!!document.querySelector('#inspB .plpart[data-part=avond] form')`, 8000), 'Zet een vaste avond op: the Agenda opens tonight\'s planning form');
+  // The one Vaste avond form (E60 review): who hosts, when, who sees it and Herhalen in one sheet.
+  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&!!f.querySelector('[name=host][value=band]:checked')&&!!f.querySelector('[name=host][value=self]')&&!!f.querySelector('[name=vis][value=hub]')&&+f.elements.monthly_count.value>=2&&!f.querySelector('[name=monthly_count] option[value="0"]')&&f.elements.kind.value==='jam'`, 8000), 'Zet een vaste avond op: one sheet with the host, who sees it, the date and Herhalen', await L.ev(`return document.getElementById('scMain')?.innerText.slice(0,600)`));
+  await L.ev(`const f=document.querySelector('#scSeriesNew #scHost');f.elements.host.value='self';f.querySelector('[name=host][value=self]').dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.until(`const f=document.querySelector('#scSeriesNew #scHost');return !!f&&!!f.querySelector('[name=venue]')&&!f.querySelector('[name=vis]')&&!!f.elements.monthly_count`), 'Ikzelf: venue and town instead of the band\'s audience, Herhalen stays');
   const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'Oefenhok Noord', note: 'Geheime notitie' })).j;
 
   // ---------- the host: Openbaar under Scene ----------

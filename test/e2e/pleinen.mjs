@@ -54,9 +54,21 @@ try {
   check(await S.until(`return !!document.querySelector('#mkFirst a[href="/ik/muzikantkaart"]')&&!!document.querySelector('#mkFirst a[href="/ik/uitnodigen"]')`), 'first day: the Gids without cards offers Zet je kaart aan and an invitation', await S.ev(`return document.getElementById('tMuz')?.innerText`));
   await sceneAction(S, 'first-card', '#mkFirst a[href="/ik/muzikantkaart"]');
   check(await S.until(`return location.pathname.endsWith('/ik/muzikantkaart')`), 'first day: Zet je kaart aan opens the Muzikantkaart');
-  const dirNone = ((await call(S, 'GET', '/api/directory')).j ?? []).length === 0;
+  // The band gids on a server where no other band is listed: the block shows (E60 review).
+  // Set the fixture aside for the check (listings and the beheer badge), then put it back.
+  const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+  sql(`CREATE TABLE e60_profiles AS SELECT * FROM band_profiles; UPDATE band_profiles SET listed=0;
+    CREATE TABLE e60_badges AS SELECT * FROM band_badges WHERE key='beheer'; DELETE FROM band_badges WHERE key='beheer';`);
+  check(((await call(S, 'GET', '/api/directory')).j ?? []).length === 0, 'setup: no other band listed');
   await S.go('/scene/bands');
-  check(await S.until(`return !!document.getElementById('tDir')`) && await S.ev(`return ${dirNone} ? !!document.querySelector('#dirFirst a[href="/ik/uitnodigen"]') : !document.getElementById('dirFirst')`), `first day: the band gids ${dirNone ? 'without bands invites' : 'with bands shows them'}`, await S.ev(`return document.getElementById('tDir')?.innerText`));
+  check(await S.until(`const f=document.getElementById('dirFirst');return !!f&&/Nog geen andere bands/.test(f.textContent)&&!!f.querySelector('a[href="/ik/uitnodigen"]')`), 'first day: the band gids without bands shows the block with Nodig een muzikant uit', await S.ev(`return document.getElementById('tDir')?.innerText`));
+  await sceneAction(S, 'first-bands', '#dirFirst a[href="/ik/uitnodigen"]');
+  check(await S.until(`return location.pathname.endsWith('/ik/uitnodigen')`), 'first day: Nodig een muzikant uit opens the invitation');
+  // Another band listed: the gids shows it and the block goes away by itself.
+  sql(`INSERT INTO band_profiles(workspace_id,listed,updated_at) SELECT id,1,unixepoch() FROM workspaces WHERE slug='koperkapel' ON CONFLICT(workspace_id) DO UPDATE SET listed=1;`);
+  await S.go('/scene/bands');
+  check(await S.until(`return [...document.querySelectorAll('#tDir [data-band]')].some(li=>li.textContent.includes('Koperkapel'))&&!document.getElementById('dirFirst')`), 'the band gids with a band shows it, without the first-day block', await S.ev(`return document.getElementById('tDir')?.innerText`));
+  sql(`DELETE FROM band_profiles; INSERT INTO band_profiles SELECT * FROM e60_profiles; INSERT OR IGNORE INTO band_badges SELECT * FROM e60_badges; DROP TABLE e60_profiles; DROP TABLE e60_badges;`);
   await A.send('Page.bringToFront');
   await A.go('/scene/pleinen');
   check(await A.until(`return !!document.querySelector('#plFirst a[href="/beheer?tab=moderatie&view=pleinen"]')`), 'first day: the admin is pointed to the starter set');
