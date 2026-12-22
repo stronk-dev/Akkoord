@@ -224,12 +224,12 @@ try {
     await A.ev(`window.__shared.length=0;Object.defineProperty(navigator,'share',{configurable:true,value:undefined})`);
     await A.click('#lMain #lOptions [data-a=delen]');
     const copied = await A.until(`const c=window.__shared[0];return c?.copied&&/Gekopieerd\. Plak het in de groepsapp\./.test(document.body.innerText)?c.copied:null`, 6000);
-    check(copied === setLineTxt, 'without a share sheet the line and link are copied and a toast says so', copied);
+    check(copied === wideSet?.share?.text, 'without a share sheet the line and link are copied and a toast says so', copied);
     // The clipboard refused too: the line is shown to copy by hand, and Klaar closes it.
     await A.ev(`window.__shared.length=0;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new DOMException('denied','NotAllowedError')}})`);
     await A.click('#lMain #lOptions [data-a=delen]');
     const manual = await A.until(`const d=[...document.querySelectorAll('dialog[open]')].find(d=>d.querySelector('.selectall'));return d?d.querySelector('.selectall').textContent:null`, 6000);
-    check(manual === setLineTxt, 'without a clipboard the line is shown to copy by hand', manual);
+    check(manual === wideSet?.share?.text, 'without a clipboard the line is shown to copy by hand', manual);
     await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Klaar')?.click()`);
     check(await A.until(`return ![...document.querySelectorAll('dialog[open]')].some(d=>d.querySelector('.selectall'))`, 4000), 'Klaar closes the copy dialog');
     await A.size(390, 844);
