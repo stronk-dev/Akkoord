@@ -73,7 +73,7 @@ try {
       check(await G.ev(`const s=document.getElementById('avLangSel').getBoundingClientRect(),f=document.querySelector('#avWrap>section,#avWrap>form,#avWrap>*:not(:empty)')?.getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&s.height>=44&&s.right<=innerWidth&&!!f&&s.bottom<=f.top+1&&s.right<=f.right+17`), `/avond: the language choice fits at ${w}, above the request and aligned with it`);
       if (process.env.E2E_SHOTS) await G.shot(`${process.env.E2E_SHOTS}/avond-lang-${w}.png`);
     }
-    check(await G.until(`const t=document.getElementById('avWrap')?.innerText||'';return t.includes(${JSON.stringify(JSON.parse(readFileSync(new URL('../../web/i18n/de.json', import.meta.url), 'utf8'))['avond.kindFeest'])})&&!/Iemand voor het geluid|Bruiloft of bedrijfsfeest/.test(t)`), '/avond in German: the kinds of evening and what is there are German too');
+    check(await G.until(`const t=document.getElementById('avWrap')?.innerText||'';return t.includes(${JSON.stringify(JSON.parse(readFileSync(new URL('../../web/i18n/de.json', import.meta.url), 'utf8'))['avond.kindFeest'])})&&!/Iemand voor het geluid|Bruiloft of bedrijfsfeest/.test(t)`), '/avond in German: the kinds of evening and what is there are German too', await G.ev(`const t=document.getElementById('avWrap')?.innerText||'';return [document.documentElement.lang,(t.match(/.{0,40}(Iemand voor het geluid|Bruiloft of bedrijfsfeest).{0,40}/)||[''])[0],t.slice(0,160)]`));
     await G.ev(`const s=document.getElementById('avLangSel');s.value='fr';s.dispatchEvent(new Event('change'))`);
     check(await G.until(`return document.documentElement.lang==='fr'&&/(?:^|; )ak_lang=fr/.test(document.cookie)`, 8000), '/avond: Français reloads the page in French and keeps it for the public pages');
     await G.send('Page.navigate', { url: BASE + '/uitagenda' }); await sleep(700);
@@ -81,7 +81,7 @@ try {
     await G.ev(`[...document.querySelectorAll('#pubLangs a')].find(a=>a.lang==='en').click()`);
     await G.until(`return document.documentElement.lang==='en'`);
     await G.go('/avond');
-    check(await G.until(`return document.documentElement.lang==='en'&&document.title.startsWith(${JSON.stringify(JSON.parse(readFileSync(new URL('../../web/i18n/en.json', import.meta.url), 'utf8'))['landing.d4Btn'])})`), "the app follows the choice made on a public page's switch");
+    check(await G.until(`return document.documentElement.lang==='en'&&document.title.startsWith(${JSON.stringify(JSON.parse(readFileSync(new URL('../../web/i18n/en.json', import.meta.url), 'utf8'))['landing.d4Btn'])})`), "the app follows the choice made on a public page's switch", await G.ev(`return [document.documentElement.lang,document.title,document.cookie]`));
   }
 
   // ---------- signed out on /liedjes: skeleton + modal ----------
