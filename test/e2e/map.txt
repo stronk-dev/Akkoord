@@ -2094,6 +2094,7 @@ internal/store/availabilityfor.go     availability compleet afspraak reach
 
 # Kan of Kan niet in de melding (E13): a date ask answers from the push notification and from the mail.
 internal/server/askanswer.go         buiten notify mail availability
+internal/server/askbundle.go          buiten notify mail
 internal/server/askanswer_test.go    NONE
 internal/store/answerlinks.go        buiten notify mail
 internal/store/answerlinks_test.go   NONE

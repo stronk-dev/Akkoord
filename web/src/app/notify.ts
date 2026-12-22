@@ -205,8 +205,10 @@ async function check() {
     if (wait && primed) resume = window.setTimeout(check, wait + 100);
     for (const n of r.j) {
       const a = n.alert;
-      if (!a || shown.has(a.tag) || (primed && wait)) continue;
-      shown.add(a.tag);
+      // Once per notice: a run of new dates (askbundle.go) shares one tag, so each new date replaces the notification as the run grows.
+      const key = 'n' + n.id;
+      if (!a || shown.has(key) || (primed && wait)) continue;
+      shown.add(key);
       if (!primed || n.read || !kinds.includes(a.kind) || lookingAt(a.path)) continue;
       show(a);
     }

@@ -2786,7 +2786,15 @@ the lids and invallers it waits for (`askDate`, `store.Remind`): never the
 creator, never who already answered, an invaller nobody asked, a band whose
 reminders the person muted, or across a block; it counts as that day's
 ask, so a Herinner the same day sends nothing twice. Quiet hours and the
-mail's batching apply as to any notice. When nobody maintains it: the answer is derived from the
+mail's batching apply as to any notice. **A run of dates is one notice**
+(`askbundle.go`): pending date asks from one sender in one band, each made
+within 10 minutes of the next, share one alert, "N nieuwe datums: kun
+je?", without buttons. It carries the oldest ask's tag, so it silently
+replaces that notification as the run grows, and opens the earliest date's
+Kom je? on its day sheet, whose Volgende › walks the rest. The mail waits
+until the run's newest ask is past the mail wait and sends one mail that
+lists every date with its own Kan and Kan niet links. The bell keeps each
+date as its own row. A single date keeps its own Kan and Kan niet. When nobody maintains it: the answer is derived from the
 ask itself; a moved or cancelled date makes the request fail and opens the
 day, so a stale button never writes a stale answer.
 

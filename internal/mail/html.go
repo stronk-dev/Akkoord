@@ -34,6 +34,13 @@ type Page struct {
 type Item struct {
 	Title, Line, URL string
 	Answers          []Link
+	Asks             []Ask // a run of date asks: each date with its own answers
+}
+
+// Ask is one date in a run of date asks.
+type Ask struct {
+	Line    string
+	Answers []Link
 }
 
 // Section is a titled group of lines.
@@ -118,7 +125,7 @@ a{color:#9e2d21}
 <h1 class="ak-h" style="margin:0 0 16px;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;line-height:28px;font-weight:800;color:#141210">{{.Heading}}</h1>
 {{range .Paras}}<p style="margin:0 0 14px">{{.}}</p>
 {{end}}{{range .Items}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td style="border-left:4px solid #e2662c;padding:4px 0 4px 14px">
-<div style="font-weight:700">{{.Title}}</div><div>{{.Line}}</div>{{if .Answers}}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 4px"><tr>{{range .Answers}}<td bgcolor="#c84d28" style="background:#c84d28;border-radius:8px"><a href="{{.URL}}" style="display:inline-block;padding:11px 20px;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px">{{.Label}}</a></td><td width="10" style="width:10px">&nbsp;</td>{{end}}</tr></table>{{end}}{{if .URL}}<div style="font-size:14px;line-height:20px"><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;text-decoration:underline">{{$.Copy.View}}</a></div>{{end}}
+<div style="font-weight:700">{{.Title}}</div><div>{{.Line}}</div>{{if .Answers}}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 4px"><tr>{{range .Answers}}<td bgcolor="#c84d28" style="background:#c84d28;border-radius:8px"><a href="{{.URL}}" style="display:inline-block;padding:11px 20px;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px">{{.Label}}</a></td><td width="10" style="width:10px">&nbsp;</td>{{end}}</tr></table>{{end}}{{range .Asks}}<div style="margin:10px 0 0;font-weight:600">{{.Line}}</div><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px"><tr>{{range .Answers}}<td bgcolor="#c84d28" style="background:#c84d28;border-radius:8px"><a href="{{.URL}}" style="display:inline-block;padding:11px 20px;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px">{{.Label}}</a></td><td width="10" style="width:10px">&nbsp;</td>{{end}}</tr></table>{{end}}{{if .URL}}<div style="font-size:14px;line-height:20px"><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;text-decoration:underline">{{$.Copy.View}}</a></div>{{end}}
 </td></tr></table>
 {{end}}{{range .Sections}}<p style="margin:14px 0 4px;font-weight:700">{{.Title}}</p>
 {{range .Lines}}<p style="margin:0 0 2px">{{.}}</p>
