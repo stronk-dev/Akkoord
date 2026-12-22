@@ -36,7 +36,12 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const nextThu = (() => { const d = new Date(); d.setDate(d.getDate() + (((4 - d.getDay() + 7) % 7) || 7)); return d })();
 
 const start = (p, needs) => p.ev(`dispatchEvent(new CustomEvent('akkoord-tour-mock',{detail:{start:${JSON.stringify(needs)}}}))`);
-const end = p => p.ev(`dispatchEvent(new CustomEvent('akkoord-tour-mock',{detail:{end:true}}));await new Promise(r=>setTimeout(r,600))`);
+// The end may load the page anew (a hidden view kept an example), so the call may lose its page.
+const end = async p => {
+  await p.ev(`setTimeout(()=>dispatchEvent(new CustomEvent('akkoord-tour-mock',{detail:{end:true}})),0)`);
+  await new Promise(r => setTimeout(r, 1500));
+  await p.until(`return document.readyState==='complete' && document.body.dataset.ready==='1' && !!document.querySelector('.view.active')`, 15000);
+};
 // In-app navigation (a link in the page): a reload ends the chapter, as Later verder does.
 const inApp = (p, path) => p.ev(`const a=document.createElement('a');a.href=${JSON.stringify(path)};document.body.append(a);a.click();a.remove()`);
 const viewText = p => p.ev(`return (document.querySelector('.view.active')?.innerText||'').replace(/\\s+/g,' ').slice(0,300)`);
