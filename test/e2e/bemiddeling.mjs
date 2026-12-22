@@ -71,6 +71,33 @@ try {
   await both(K, 'boekbaar', '[data-slot=boekbaar-settings]', 'Boekbaar');
   check((await call(B, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'utrecht', for_fun: true, min_fee: 0 })).status === 200, 'Bluesbus: Boekbaar (API)');
 
+  // ---------- Olga before anyone mediates: the door leads to the bands (E59) ----------
+  await O.go('/avond');
+  check(await O.until(`return !!document.getElementById('avDoor')`, 8000) && !(await O.ev(`return !!document.getElementById('avForm')`)), '/avond without a Bemiddelaar: no request form, the door to the bands', await O.ev(`return document.getElementById('avWrap')?.textContent.slice(0,200)`));
+  check(await O.ev(`return !!document.getElementById('avDoorEmpty')&&!!document.querySelector('#avDoor a[href="/uitagenda"]')&&!!document.querySelector('[data-q=other]')`), 'nobody with a public page to ask yet: says so, links the uitagenda, a code still opens');
+  const refused = await call(O, 'POST', '/api/avond', { kind: 'feest', day: DAY, start: '20:00', end: '01:00', town: 'Houten', region: 'utrecht', name: 'Olga', phone: '06 1234 5678', adult: true, bands: 1 });
+  check(refused.status === 409 && refused.j?.code === 'no_mediator' && sql(`SELECT count(*) FROM evening_requests`) === '0', 'the API takes no request nobody would read', refused);
+  await both(O, 'door-empty', '#avDoor', 'De deur zonder bemiddelaar');
+  const kp0 = (await call(K, 'GET', '/api/band/page')).j.page;
+  check((await call(K, 'PUT', '/api/band/page', { ...kp0, public: { ...kp0.public, on: true, ask: true } })).status === 200, 'De Kraaien: a public page with Vraag het de band (API)');
+  await O.go('/avond');
+  check(await O.until(`const a=document.querySelector('#avDoor [data-ask-band]'),li=a?.closest('li');return !!a&&/^\\/p\\/[a-z0-9-]+#vraag$/.test(a.getAttribute('href'))&&li.textContent.includes('De Kraaien')&&li.textContent.includes('Speelt op avonden')`, 8000), 'the door lists De Kraaien, marked as playing evenings, with Vraag het de band', await O.ev(`return document.getElementById('avDoor')?.innerHTML.slice(0,400)`));
+  await both(O, 'door', '#avDoor', 'De deur met een band');
+  await O.ev(`document.querySelector('#avDoor [data-ask-band]').click()`);
+  check(await O.until(`return location.pathname.startsWith('/p/')&&!!document.querySelector('#vraag textarea')&&!document.querySelector('a#avond')`, 8000), 'one tap: the band page at Vraag het de band, no mediated door on it');
+
+  // ---------- Marit: Bemiddeling (S2) ----------
+  check((await call(M, 'GET', '/api/bemiddeling')).status === 404, 'before the role: Bemiddeling does not exist');
+  // Bo is the server's admin: Beheer → Mensen → Accounts, the Bemiddelaar switch.
+  cli('grant', '-account', acct('Bo'));
+  await B.go('/beheer?tab=mensen&view=accounts&q=Marit');
+  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&!!c.querySelector('[data-mediator]')&&!c.querySelector('[data-mediator]').checked`, 8000), 'Beheer → Mensen: a Bemiddelaar switch per account, off', await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,300)`));
+  await B.ev(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit')).querySelector('[data-mediator]');c.checked=true;c.dispatchEvent(new Event('change'))`);
+  check(await toast(B, /Bemiddelaar gemaakt/), 'switched on: "Bemiddelaar gemaakt"');
+  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&c.querySelector('[data-mediator]').checked&&!!c.querySelector('[data-mediator-pill]')`), 'the account shows Bemiddelaar');
+  await both(B, 'beheer', '#admAccts', 'Beheer → Mensen');
+  check(sql(`SELECT count(*) FROM accounts WHERE mediator_at IS NOT NULL`) === '1', 'one mediator; Bo, the admin, is not one');
+
   // ---------- Olga: Avond aanvragen (S1) ----------
   await O.go('/avond');
   check(await O.until(`return !!document.getElementById('avForm')`, 8000), '/avond: the form, signed out');
@@ -88,17 +115,6 @@ try {
   check(await O.until(`return document.getElementById('avState')?.dataset.state==='nieuw'`), 'status: Ontvangen');
   check(sql(`SELECT count(*) FROM evening_requests`) === '1', 'one request stored');
 
-  // ---------- Marit: Bemiddeling (S2) ----------
-  check((await call(M, 'GET', '/api/bemiddeling')).status === 404, 'before the role: Bemiddeling does not exist');
-  // Bo is the server's admin: Beheer → Mensen → Accounts, the Bemiddelaar switch.
-  cli('grant', '-account', acct('Bo'));
-  await B.go('/beheer?tab=mensen&view=accounts&q=Marit');
-  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&!!c.querySelector('[data-mediator]')&&!c.querySelector('[data-mediator]').checked`, 8000), 'Beheer → Mensen: a Bemiddelaar switch per account, off', await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,300)`));
-  await B.ev(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit')).querySelector('[data-mediator]');c.checked=true;c.dispatchEvent(new Event('change'))`);
-  check(await toast(B, /Bemiddelaar gemaakt/), 'switched on: "Bemiddelaar gemaakt"');
-  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&c.querySelector('[data-mediator]').checked&&!!c.querySelector('[data-mediator-pill]')`), 'the account shows Bemiddelaar');
-  await both(B, 'beheer', '#admAccts', 'Beheer → Mensen');
-  check(sql(`SELECT count(*) FROM accounts WHERE mediator_at IS NOT NULL`) === '1', 'one mediator; Bo, the admin, is not one');
   await M.go('/bemiddeling');
   check(await M.until(`return !document.getElementById('railMed').hidden&&!!document.querySelector('.medq [data-req]')`, 8000), 'the role: Bemiddeling in the rail, the queue');
   await M.until(`return !!document.getElementById('medBands')`);
