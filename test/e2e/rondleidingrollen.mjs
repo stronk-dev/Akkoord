@@ -43,7 +43,8 @@ async function start(p, id) {
 async function step(p, id, i, ms = 12000) {
   const ok = await p.until(`const d=document.querySelector('#appTour[data-step="${id}.${i}"][data-ready]');if(!d)return false;
     const ring=d.querySelector('.tourRing');return !ring.hidden&&{count:d.querySelector('#tourCount').textContent,text:d.querySelector('#tourText').textContent,path:location.pathname}`, ms);
-  return ok || { fail: await p.ev(`const d=document.querySelector('#appTour');return [location.pathname,d?.dataset.step,d?.dataset.ready,d?.querySelector('#tourCount')?.textContent]`) };
+  // Not there: what is on screen instead (so the checks below report it and the run goes on).
+  return ok || await p.ev(`const d=document.querySelector('#appTour');return {fail:true,step:d?.dataset.step,ready:d?.dataset.ready,count:d?.querySelector('#tourCount')?.textContent??'',text:d?.querySelector('#tourText')?.textContent??'',path:location.pathname}`);
 }
 const next = p => p.click('#appTour [data-next]');
 const count = (ch, n, total) => nl['tour.cardCount'].replace('{chapter}', nl[ch]).replace('{n}', n).replace('{total}', total);
