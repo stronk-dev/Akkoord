@@ -142,7 +142,8 @@ async function chapter(p, id, w, band) {
     // Close what it opened.
     await p.ev(`for(const d of document.querySelectorAll('dialog[open]'))d.close();document.querySelector('.pop')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   } else {
-    check(band === 'leeg' && id === 'liedblad', `${tag}: the end offers Nu echt`);
+    // Without songs there is no sheet to open and nothing to put on the worklist.
+    check(band === 'leeg' && ['liedblad', 'oefenen'].includes(id), `${tag}: the end offers Nu echt`);
     await p.ev(`document.querySelector('#appTour [data-next]')?.click()`);
     await p.until(`return !document.querySelector('#appTour')`, 8000);
   }
