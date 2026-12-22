@@ -247,7 +247,8 @@ try {
     await Q.go(qlink);
     await Q.until(`return document.getElementById('inbName')?.value==='Quinn'`);
     await Q.age16(); await Q.click('#inbA .pri');
-    check(await Q.until(`return !document.querySelector('#inbT .plate')&&!!document.getElementById('who')`, 9000) && await tierOf(Q) === 'wacht', 'four eyes: Quinn gets no check number but waits for a second lid (wacht)');
+    check(await Q.until(`const r=await fetch('/api/me');return r.status===200&&!document.querySelector('#inbT .plate')`, 9000) && await tierOf(Q) === 'wacht', 'four eyes: Quinn gets no check number but waits for a second lid (wacht)',
+      await Q.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.getElementById('inbT')?.textContent?.slice(0,160), document.getElementById('inbMsg')?.textContent]`));
     await Q.go('/liedjes');
     check(await Q.until(`return document.getElementById('vWait').classList.contains('active')&&document.getElementById('waitTitle')?.textContent==='Wacht op goedkeuring'`), 'four eyes: Quinn sees "Wacht op goedkeuring"');
     await B.send('Page.bringToFront');
