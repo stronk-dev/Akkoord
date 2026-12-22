@@ -10,7 +10,7 @@ TLS 1.3. The app never connects to a machine and there is no public
 receiver. Everything works without machines; they add room and speed.
 
 A machine **offers** what it can: the folders its host gave it (`-store`
-for recordings and database backups, in its `backups/` subfolder;
+for recordings and backups (database, keys, recordings and media), in its `backups/` subfolder;
 `-catalogue` for the catalogue index) and the processing
 kinds its self-check passed (ffmpeg and ffprobe for the waveform, listening
 copy and renders; the Python runtime and verified models for Partijen).
@@ -22,7 +22,7 @@ duties in Beheer → Machines → Gekoppelde machines (or
 |---|---|---|
 | Opnames bewaren | `class:recordings` | one machine |
 | Catalogus | `class:catalogue` | one machine |
-| Back-ups van de database bewaren | `class:backups` | one machine (only this duty: a backup-only machine) |
+| Back-ups (database, keys, recordings and media) | `class:backups` | one machine (only this duty: a backup-only machine) |
 | Partijen maken, Golfvorm maken, … | `job:parts`, `job:peaks`, `job:proxy`, `job:short`, `job:chapter`, `job:publish` | any number of machines |
 
 A job duty makes that kind automatic: a machine with the duty takes it,
@@ -170,6 +170,33 @@ until you remove them.
   become unreachable until another machine with the same store takes over
   (a new enrollment), and a catalogue it served switches off until an
   admin chooses again.
+
+## After the app moved (a restore onto another host)
+
+The app's machine CA and every machine's certificate are in its database, so
+a restored app still knows its machines; only its listener address changed.
+Beheer → Machines lists the machines that have not reached it yet with one
+command (also `akkoord admin machine repoint-code -data …` on the app host).
+On each machine:
+
+```sh
+sudo -u akkoord-machine /opt/akkoord-machine/akkoord machine repoint -state /var/lib/akkoord-machine -code AKP1-…
+```
+
+In Docker, set `AKKOORD_MACHINE_CODE=AKP1-…` in the machine's environment
+(compose file or `docker run -e`) and restart the container: an AKP1 code
+there applies at every start, also to a machine that is already linked, and
+changes nothing once the machine points at that address. (`docker exec
+<container> akkoord machine repoint -state <state folder> -code AKP1-…` works
+too.)
+
+An AKP1 code holds the new listener addresses and the CA fingerprint, no
+secret. The machine takes it only when the fingerprint is the one it pinned
+at enrollment, keeps its id, key, certificate and duties, checks that the app
+answers and knows it, and a running machine reconnects within a heartbeat.
+Writing the code into the join file (`/etc/akkoord-machine/join`) does the
+same. A machine linked after the backup was taken is unknown to the restored
+app: enroll it again with a join code.
 
 ## What a machine sees
 

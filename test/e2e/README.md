@@ -98,6 +98,7 @@ A pass on retry is labelled `FLAKY`.
 - **Context.** Include `hands`, `eyes`, `noise` and `momentBudget` even for gaps (UX `4ae). The catalogue rejects missing context or a nonzero hand budget while playing. `overMoment` compares hand actions with that budget separately from the whole route.
 - **The moment.** Every journey has `moment`: `hands-free` (while playing or singing), `one-hand` (standing, holding an instrument), `glance` (on stage or on the bus) or `desk` (at home with both hands). The catalogue refuses a journey without one. A `hands-free` journey that needs any tap or key press in the moment is a FAIL, whatever its budget. Steps marked `pre: true` happen before the moment (opening Podium before the first song) and do not count for it.
 - **Gaps stay visible.** A persona of `docs/PERSONAS.md` or a workflow-map step with no path on master has a journey with `noPath: '<one-line reason>'` (and `who`: the persona number when the fixture has no person for it). Reach prints each exclusion and its reason, plus the total in the combined report. The JSON also includes `none` as a compatibility alias. A measured journey must produce both widths for its start and any trigger. A missing fixture fails the measurement.
+- **Known gaps are measured (O09).** A journey whose route exists but whose outcome is not built yet carries `gap: '<item>: what is missing'` next to its real steps and goal. Reach measures it without a retry, prints `GAP <id> … (open: <item>)` while it breaks, lists it in `reach.json` (`gaps`) and keeps the run green; once it passes it FAILs, so the build that closes it drops the field. `REACH_STRICT=1` makes every gap a FAIL. A journey with `noMediator: true` runs after the others with the mediator role switched off on that fixture (a server without a Bemiddelaar) and restored afterwards. The outer-ring journeys `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` start at the link as it arrives in a chat; `buiten.mjs` checks the same artefacts (§7).
 - A journey that now fails because its goal became the real answer is the measurement working. Never loosen a goal back to a heading to make it pass.
 
 ## Outside the app: buiten.mjs
@@ -107,6 +108,8 @@ A pass on retry is labelled `FLAKY`.
 A known gap is a `gap(check, ok, msg, owner)`: it prints `GAP … (open: <item>)` and keeps the run green while it fails, and FAILs once it passes, so the build that closes it turns it into `check()`. `BUITEN_STRICT=1` makes every open gap a FAIL. A build that names something a person receives outside the app adds its case to `buiten.mjs`.
 
 ## Other passes
+
+The audit crawler (`auditcrawl`, `audit-crawl.mjs`) runs only when named in `ONLY`. `make e2e-remote` forwards its `AUDIT_*` settings (listed at the top of `audit-crawl.mjs`) to the job, so a remote crawl can be narrowed, for example `make e2e-remote ONLY=auditcrawl AUDIT_SURFACES='^(afscheid|overleg/.*)$'`; an empty value keeps the crawler's default.
 
 `run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.
 

@@ -223,7 +223,10 @@ func TestLiveChatPublicWatchAccess(t *testing.T) {
 	if len(got) != 3 || len(row) != 2 || row["name"] != "Lars" || row["body"] != "Mooi gespeeld" || got["closed"] != false {
 		t.Fatalf("public reply %+v", got)
 	}
-	want(t, f.guest.do("POST", path, map[string]string{"action": "post", "body": "Gast"}, nil), 405)
+	// Writing on the watch page is for a kijklink only (E79); a public
+	// watch link stays read-only, signed in or not.
+	want(t, f.guest.do("POST", path, map[string]string{"action": "post", "body": "Gast"}, nil), 401)
+	want(t, f.visitor.do("POST", path, map[string]string{"body": "Gast"}, nil), 404)
 	for _, action := range []string{"post", "remove", "block", "assign"} {
 		chatChange(t, f.guest, p, action, id, "Gast", 401)
 	}

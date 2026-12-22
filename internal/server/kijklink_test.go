@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 type kijkMade struct {
@@ -275,6 +277,11 @@ func TestKijklinkHome(t *testing.T) {
 	f := broadcastSetup(t)
 	home := "/api/live/home/kijklinks"
 	want(t, f.guest.do("POST", home, map[string]any{"label": "Oma", "term": "7d"}, nil), 401)
+	// Only whoever may go live at home: a visible musician card.
+	want(t, f.host.do("POST", home, map[string]any{"label": "Oma", "term": "7d"}, nil), 404)
+	if _, err := f.st.SaveCard(t.Context(), account(f.host), store.MusicianCard{Name: "Licht", On: true}); err != nil {
+		t.Fatal(err)
+	}
 	want(t, f.host.do("POST", home, map[string]any{"label": "", "term": "7d"}, nil), 400)
 	var k kijkMade
 	want(t, f.host.do("POST", home, map[string]any{"label": "Oma", "term": "7d"}, &k), 201)
@@ -289,6 +296,11 @@ func TestKijklinkHome(t *testing.T) {
 	want(t, f.host.do("GET", home, nil, &list), 200)
 	if len(list.Links) != 1 || list.Links[0].Label != "Oma" {
 		t.Fatalf("the streamer's waiting links: %+v", list.Links)
+	}
+	// Another person with a card of their own sees only their own (none).
+	want(t, f.member.do("GET", home, nil, nil), 404)
+	if _, err := f.st.SaveCard(t.Context(), account(f.member), store.MusicianCard{Name: "Zon", On: true}); err != nil {
+		t.Fatal(err)
 	}
 	want(t, f.member.do("GET", home, nil, &list), 200)
 	if len(list.Links) != 0 {

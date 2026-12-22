@@ -3,7 +3,8 @@
 //
 // A backup is one file: a consistent snapshot of the SQLite database (taken
 // with VACUUM INTO) plus the key files that live outside the database
-// (provider.key, the recordings storage settings and keys), packed as a
+// (provider.key, the recordings storage settings and keys, the media link
+// key), packed as a
 // gzip-compressed tar with a manifest, and sealed with AES-256-GCM in 1 MiB
 // chunks under a key derived from backup.key and a random salt. The chunk
 // counter and a final-chunk flag are in each nonce, so a reordered, cut or
@@ -67,7 +68,7 @@ var (
 )
 
 // File is one key file to include, by its name inside the backup
-// (provider.key, storage/config.json, storage/keys/<id>.key).
+// (provider.key, storage/config.json, storage/keys/<id>.key, media/.urlkey).
 type File struct {
 	Name string
 	Path string
@@ -82,6 +83,21 @@ type Manifest struct {
 	DBBytes  int64          `json:"db_bytes"`
 	DBSHA256 string         `json:"db_sha256"`
 	Files    []ManifestFile `json:"files"`
+	// Objects: the recordings and media files of a folder backup, each
+	// sealed on its own next to the snapshot (SealObject). Empty for a
+	// backup on a machine.
+	Objects []Object `json:"objects,omitempty"`
+}
+
+// Object is one recordings or media file a backup refers to: where it goes
+// back (Class and the slash-separated Name inside that folder), its size
+// and SHA-256, and the sealed object that holds it (ObjectID).
+type Object struct {
+	Class  string `json:"class"`
+	Name   string `json:"name"`
+	Bytes  int64  `json:"bytes"`
+	SHA256 string `json:"sha256"`
+	ID     string `json:"id"`
 }
 
 // ManifestFile is one packed file with its checksum.
@@ -91,7 +107,9 @@ type ManifestFile struct {
 	SHA256 string `json:"sha256"`
 }
 
-var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key)$`)
+// media/.urlkey is the secret of the signed media links (E20): without it a
+// restored server would refuse every media link it handed out.
+var validName = regexp.MustCompile(`^(provider\.key|storage/config\.json|storage/keys/[a-zA-Z0-9_-]{1,48}\.key|media/\.urlkey)$`)
 
 // ---------- key ----------
 
@@ -238,7 +256,13 @@ func (s *sealer) flush(final bool) error {
 // Seal writes a backup of the snapshot at dbPath (schema is its user
 // version) and the given key files to w.
 func Seal(w io.Writer, k Key, dbPath string, schema int, version string, created int64, files []File) (Manifest, error) {
-	m := Manifest{Format: 1, Created: created, Version: version, Schema: schema, Files: []ManifestFile{}}
+	return SealWith(w, k, dbPath, schema, version, created, files, nil)
+}
+
+// SealWith is Seal with the list of sealed recordings and media objects the
+// backup refers to (a folder backup).
+func SealWith(w io.Writer, k Key, dbPath string, schema int, version string, created int64, files []File, objects []Object) (Manifest, error) {
+	m := Manifest{Format: 1, Created: created, Version: version, Schema: schema, Files: []ManifestFile{}, Objects: objects}
 	var err error
 	if m.DBBytes, m.DBSHA256, err = FileSum(dbPath); err != nil {
 		return m, err
@@ -513,3 +537,71 @@ func Verify(ctx context.Context, dir string, m Manifest, latest int) error {
 }
 
 func unix(t int64) time.Time { return time.Unix(t, 0) }
+
+// ---------- objects ----------
+
+// objMagic starts one sealed recordings or media file of a folder backup.
+const objMagic = "AKOBJ001"
+
+// ObjectID names the sealed object for a file with this SHA-256: an HMAC
+// under the key, so the name says nothing about the contents to someone
+// without backup.key, and the same contents are stored once.
+func (k Key) ObjectID(sum string) string {
+	m := hmac.New(sha256.New, k)
+	m.Write([]byte("akkoord-backup-object\x00"))
+	m.Write([]byte(sum))
+	return hex.EncodeToString(m.Sum(nil)[:16])
+}
+
+// SealObject seals the contents of r to w on its own (no compression:
+// audio, photos and video do not shrink) and returns the plain size and
+// SHA-256 it read.
+func SealObject(w io.Writer, k Key, r io.Reader) (int64, string, error) {
+	salt := make([]byte, saltSize)
+	rand.Read(salt)
+	aead, err := k.aead(salt)
+	if err != nil {
+		return 0, "", err
+	}
+	head := append(append([]byte(objMagic), make([]byte, idSize)...), salt...)
+	id, _ := hex.DecodeString(k.ID())
+	copy(head[len(objMagic):], id)
+	if _, err := w.Write(head); err != nil {
+		return 0, "", err
+	}
+	s := &sealer{w: w, aead: aead, ad: head, buf: make([]byte, 0, chunkSize)}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(s, h), r)
+	if err != nil {
+		return n, "", err
+	}
+	return n, hex.EncodeToString(h.Sum(nil)), s.flush(true)
+}
+
+// OpenObject opens a sealed object from r with k and writes its contents to
+// w; a file copied straight from a machine's store opens too. It returns the size and SHA-256 of what it wrote; a changed, cut or
+// reordered object fails with ErrCorrupt before its end is reached.
+func OpenObject(r io.Reader, k Key, w io.Writer) (int64, string, error) {
+	br := bufio.NewReaderSize(r, 64<<10)
+	if err := unwrap(br); err != nil {
+		return 0, "", ErrCorrupt
+	}
+	head := make([]byte, HeaderSize)
+	if _, err := io.ReadFull(br, head); err != nil || string(head[:len(objMagic)]) != objMagic {
+		return 0, "", ErrCorrupt
+	}
+	if hex.EncodeToString(head[len(objMagic):len(objMagic)+idSize]) != k.ID() {
+		return 0, "", ErrKey
+	}
+	aead, err := k.aead(head[len(objMagic)+idSize:])
+	if err != nil {
+		return 0, "", err
+	}
+	o := &opener{r: br, aead: aead, ad: head, limit: chunkSize + aead.Overhead()}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(w, h), o)
+	if err != nil {
+		return n, "", err
+	}
+	return n, hex.EncodeToString(h.Sum(nil)), nil
+}

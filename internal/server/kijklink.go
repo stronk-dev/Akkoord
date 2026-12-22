@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -23,7 +24,9 @@ import (
 //	GET    /api/live/events/{id}/kijklinks          → {links:[{id,label,by,term,until}]}
 //	POST   /api/live/events/{id}/kijklinks          {label, term: night|7d|30d} → 201 {…, path}
 //	DELETE /api/live/events/{id}/kijklinks/{ref}    → 204
-//	… and the same under /api/live/streams/{id}/kijklinks for a home stream.
+//	… and the same under /api/live/streams/{id}/kijklinks for a home stream,
+//	and under /api/live/home/kijklinks for the streamer's next home stream
+//	(made in its start panel; the link waits until the stream starts).
 const (
 	kijkGone = "gone" // revoked or expired: "Deze link werkt niet meer"
 	kijkOff  = "off"  // the night was cancelled or Live switched off
@@ -36,6 +39,10 @@ func (s *server) kijkRoutes(mux *http.ServeMux) {
 		mux.Handle("POST /api/live/"+scope+"/{id}/kijklinks", s.auth(s.kijkMake(scope)))
 		mux.Handle("DELETE /api/live/"+scope+"/{id}/kijklinks/{ref}", s.auth(s.kijkRevoke(scope)))
 	}
+	mux.Handle("GET /api/live/home/kijklinks", s.auth(s.kijkList("home")))
+	mux.Handle("POST /api/live/home/kijklinks", s.auth(s.kijkMake("home")))
+	mux.Handle("DELETE /api/live/home/kijklinks/{ref}", s.auth(s.kijkRevoke("home")))
+	mux.Handle("POST /api/kijken/{key}/chat", s.auth(s.kijkChatPost))
 }
 
 type kijkJSON struct {
@@ -48,36 +55,45 @@ type kijkJSON struct {
 }
 
 // kijkScope: the night or home stream this signed-in person may make links
-// for (event, stream), or false. A night: whoever may stream it (a lid of
-// the band, the host or co-host of a personal night) while Live is on and
-// not Openbaar (that already has its link). A home stream: its streamer,
-// not a trial and not Openbaar.
-func (s *server) kijkScope(r *http.Request, scope string) (int64, int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, 0, false
-	}
+// for, or false. A night: whoever may stream it (a lid of the band, the host
+// or co-host of a personal night) while Live is on and not Openbaar (that
+// already has its link). A home stream: its streamer, not a trial and not
+// Openbaar. Home: the person's own next home stream, from its start panel,
+// while they may go live.
+func (s *server) kijkScope(r *http.Request, scope string) (store.KijkOf, bool) {
+	var none store.KijkOf
 	ctx, acct := r.Context(), member(r).Account
 	c, err := s.st.Frameworks(ctx)
-	if err != nil || !c.Ready() {
-		return 0, 0, false
+	if err != nil || !c.Ready() || acct == 0 {
+		return none, false
+	}
+	if scope == "home" {
+		o, err := s.broadcastOptions(ctx, c, acct, 0)
+		if err != nil || !o.Budget.Live {
+			return none, false
+		}
+		return store.KijkOf{Home: acct}, true
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return none, false
 	}
 	if scope == "events" {
 		e, ok := s.streamHost(ctx, acct, id)
 		if !ok || e.State == "geschrapt" {
-			return 0, 0, false
+			return none, false
 		}
 		ls, err := s.st.LiveSettings(ctx, id)
 		if err != nil || !ls.Enabled || ls.Audience == "public" {
-			return 0, 0, false
+			return none, false
 		}
-		return id, 0, true
+		return store.KijkOf{Event: id}, true
 	}
 	b, err := s.st.LiveStream(ctx, id)
 	if err != nil || b.Streamer != acct || b.Event != 0 || b.Trial || b.Audience == "public" {
-		return 0, 0, false
+		return none, false
 	}
-	return 0, id, true
+	return store.KijkOf{Stream: id}, true
 }
 
 func kijkOut(k store.Kijklink) kijkJSON {
@@ -86,12 +102,12 @@ func kijkOut(k store.Kijklink) kijkJSON {
 
 func (s *server) kijkList(scope string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		event, stream, ok := s.kijkScope(r, scope)
+		of, ok := s.kijkScope(r, scope)
 		if !ok {
 			writeErr(w, 404, "not found")
 			return
 		}
-		list, err := s.st.Kijklinks(r.Context(), event, stream)
+		list, err := s.st.Kijklinks(r.Context(), of)
 		if err != nil {
 			serverErr(w, err)
 			return
@@ -122,7 +138,7 @@ func (s *server) kijkMake(scope string) http.HandlerFunc {
 		if !readJSON(w, r, &in) {
 			return
 		}
-		event, stream, ok := s.kijkScope(r, scope)
+		of, ok := s.kijkScope(r, scope)
 		if !ok {
 			writeErr(w, 404, "not found")
 			return
@@ -135,7 +151,7 @@ func (s *server) kijkMake(scope string) http.HandlerFunc {
 			storeErr(w, store.ErrBadChoice)
 			return
 		}
-		k, token, err := s.st.MakeKijklink(r.Context(), store.Kijklink{Event: event, Stream: stream, MadeBy: member(r).Account, Label: label, Term: in.Term})
+		k, token, err := s.st.MakeKijklink(r.Context(), store.Kijklink{Event: of.Event, Stream: of.Stream, Home: of.Home, MadeBy: member(r).Account, Label: label, Term: in.Term})
 		if err != nil {
 			storeErr(w, err)
 			return
@@ -148,13 +164,13 @@ func (s *server) kijkMake(scope string) http.HandlerFunc {
 
 func (s *server) kijkRevoke(scope string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		event, stream, ok := s.kijkScope(r, scope)
+		of, ok := s.kijkScope(r, scope)
 		ref, err := strconv.ParseInt(r.PathValue("ref"), 10, 64)
 		if !ok || err != nil {
 			writeErr(w, 404, "not found")
 			return
 		}
-		if err = s.st.RevokeKijklink(r.Context(), event, stream, ref); err != nil {
+		if err = s.st.RevokeKijklink(r.Context(), of, ref); err != nil {
 			storeErr(w, err)
 			return
 		}
@@ -163,12 +179,13 @@ func (s *server) kijkRevoke(scope string) http.HandlerFunc {
 	}
 }
 
-// kijkStreams: the night's or home stream's started streams, newest first.
+// kijkStreams: the night's or home stream's started streams, newest first;
+// none while a home link waits for its stream.
 func (s *server) kijkStreams(ctx context.Context, k store.Kijklink) []store.LiveStream {
 	var ids []int64
 	if k.Event != 0 {
 		ids, _ = s.st.WatchStreams(ctx, store.WatchLink{Event: k.Event})
-	} else {
+	} else if k.Stream != 0 {
 		ids = []int64{k.Stream}
 	}
 	var out []store.LiveStream
@@ -192,12 +209,15 @@ func (s *server) kijkName(ctx context.Context, k store.Kijklink) (title, day, st
 		}
 		return
 	}
+	host = k.Home
 	if b, err := s.st.LiveStream(ctx, k.Stream); err == nil {
 		host = b.Streamer
-		if card, err := s.st.Card(ctx, b.Streamer); err == nil && card.Name != "" {
+	}
+	if host != 0 {
+		if card, err := s.st.Card(ctx, host); err == nil && card.Name != "" {
 			title = card.Name
 		} else {
-			title = s.st.PersonName(ctx, b.Streamer)
+			title = s.st.PersonName(ctx, host)
 		}
 	}
 	return title, k.Day, "", "", 0, host
@@ -328,8 +348,8 @@ func (s *server) resolveKijk(r *http.Request, token string) (watchResolved, bool
 		v.State = kijkNone
 		return v, true
 	}
-	// A home stream: the link was made on the stream, which has not begun
-	// (or is reconnecting); the poster waits for it.
+	// A home stream: the link was made on the stream or in its start panel,
+	// and the stream has not begun (or is reconnecting); the poster waits.
 	v.State = watchUpcoming
 	v.Row = publicLiveRow{Upcoming: true, Key: token, Host: host, Title: title, Date: day, ServerNow: now.UnixMilli()}
 	return v, true
@@ -421,4 +441,89 @@ func (s *server) kijkICS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="kijklink.ics"`)
 	w.Write([]byte(b.String()))
+}
+
+// kijkChatRoom: the chat a signed-in viewer writes in through a kijklink
+// (leader 22 Dec): writing is signed-in only, and whoever came in through
+// the link and is signed in may write, also outside the stream's audience.
+// Only while the link plays the live stream; the band moderates them as
+// any other writer.
+func (s *server) kijkChatRoom(ctx context.Context, key string, acct int64) (store.LiveChatRoom, bool) {
+	var room store.LiveChatRoom
+	if acct == 0 {
+		return room, false
+	}
+	source, _, ok, kijk := s.kijkSource(ctx, key, acct)
+	if !kijk || !ok || source.Replay || source.Stream <= 0 {
+		return room, false
+	}
+	b, err := s.st.LiveStream(ctx, source.Stream)
+	if err != nil || b.Trial || b.State != "live" {
+		return room, false
+	}
+	room = store.LiveChatRoom{Kind: "stream", ID: b.ID, Host: b.Streamer, Disabled: !b.Chat, Public: b.Audience == "public", Kijk: true}
+	if b.Event > 0 {
+		if e, err := s.st.SceneEvent(ctx, b.Event); err == nil {
+			room.Organiser, room.Event, room.Band = e.HostAccount, b.Event, e.Band
+		}
+	}
+	return room, true
+}
+
+// kijkSeat: what the page's chat form shows a signed-in kijklink viewer.
+type kijkSeat struct {
+	Write bool  `json:"write"`
+	Muted bool  `json:"muted,omitempty"`
+	Wait  int64 `json:"wait,omitempty"`
+}
+
+func (s *server) kijkSeatOf(ctx context.Context, room store.LiveChatRoom, acct int64) kijkSeat {
+	v, err := s.st.LiveChat(ctx, room, acct)
+	if err != nil || s.st.FrozenUntil(ctx, acct) != 0 {
+		return kijkSeat{}
+	}
+	return kijkSeat{Write: v.Enabled && !v.Closed && !v.Blocked, Muted: v.Muted, Wait: v.Wait}
+}
+
+// kijkChatPost: POST /api/kijken/{key}/chat {body}: a signed-in kijklink
+// viewer writes in the stream's chat; the reply is the page's chat.
+func (s *server) kijkChatPost(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	var in struct {
+		Body string `json:"body"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	m, ctx := member(r), r.Context()
+	room, ok := s.kijkChatRoom(ctx, r.PathValue("key"), m.Account)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	body, ok := cleanText(in.Body, 500)
+	if !ok || body == "" {
+		storeErr(w, store.ErrBadChoice)
+		return
+	}
+	if s.st.FrozenUntil(ctx, m.Account) != 0 {
+		storeErr(w, store.ErrForbidden)
+		return
+	}
+	if !s.allowPost(w, m) {
+		return
+	}
+	name := m.DisplayName
+	if name == "" {
+		name = s.st.PersonName(ctx, m.Account)
+	}
+	if err := s.st.ChangeLiveChat(ctx, room, m.Account, name, store.LiveChatAction{Action: "post", Body: body}); err != nil {
+		if errors.Is(err, store.ErrChatWait) {
+			writeErr(w, 429, "Langzaam staat aan. Wacht even.")
+			return
+		}
+		storeErr(w, err)
+		return
+	}
+	s.publicChat(w, r)
 }
