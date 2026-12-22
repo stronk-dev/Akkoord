@@ -103,6 +103,11 @@ let pendingStart: (() => void) | undefined;
 let loop: Loop | null = null, rate = 1;
 
 const stageOpen = () => !$('stage').hidden;
+// E88 (leader 22 Dec 2026): while a Spotify track plays (embed, SDK or
+// Connect) the sheet does not follow it by itself: no lit section, no stage
+// turn, no Meezingen and so no LRCLIB line times on its clock. Taps still
+// seek. The band's own recordings and YouTube keep following.
+const spotifyPlays = () => mode === 'media' && media?.kind === 'spotify';
 /** Embedded YouTube/Spotify players: only for signed-in members, unless switched off in Instellingen. */
 export const embedsAllowed = () => !!app.me && settings.embeds !== false;
 // Store a selector only, never titles, permissions, votes or URLs to
@@ -636,7 +641,7 @@ function tick() {
     shown.transpose !== pitchKey?.transpose || shown.occurrence !== pitchKey?.occurrence || shown.song !== pitchKey?.song)) practicePitch(shown);
   if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel(uiText('uiLiedjes.pauze')); P.tickFollow(); return }
   const waiting=transferPending();
-  const t = now(), i = waiting ? -1 : mode === 'none' ? -1 : spanAt(tl, t);
+  const t = now(), i = waiting || mode === 'none' || spotifyPlays() ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
   if(!waiting)review?.tick(t);
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
@@ -768,6 +773,8 @@ function draw() {
   $('dkCount').setAttribute('aria-pressed', String(countOn));
   drawTempo();
   $('dkHint').hidden = !(mode === 'media' && media && !media.synced);
+  $('dkNoFollow').hidden = !spotifyPlays();
+  if (spotifyPlays() && singOpen()) closeSing();
   const emb = mode === 'media' && (media?.kind === 'youtube' || media?.kind === 'spotify');
   dock.classList.toggle('dk-emb', emb);
   updateTransport();
@@ -862,8 +869,8 @@ function drawMix() {
     sp.dataset.gain = String(g[i]); sp.classList.toggle('off', g[i] === 0);
   }
 }
-/** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), and only with lines to sing. */
-const canSing = () => !!app.me && full() && sungLines(song) > 0;
+/** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), only with lines to sing, never over Spotify (E88). */
+const canSing = () => !!app.me && full() && sungLines(song) > 0 && !spotifyPlays();
 
 // ---------- Meetikken (AANVULLEN.md A7) ----------
 

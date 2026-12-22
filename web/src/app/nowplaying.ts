@@ -247,7 +247,8 @@ export function mountAlong(folded:boolean) {
       </div>
       <div id="dkMedia" class="dk-media"></div>
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
-      <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>`,
+      <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>
+      <div id="dkNoFollow" class="small" hidden>${uiText('uiOpnames.spotifyLooptNietMee')}</div>`,
     time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="${uiAttribute('uiOpnames.eenStapLangzamerDeToonhoogte2')}" hidden>${uiText('learn.slower')} <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="${uiAttribute('uiOpnames.meerAfspeelopties')}" aria-controls="dkOpts dkTools" aria-expanded="false">${uiText('firstday.more')}</button>`,
     options:`<div id="dkPrac" class="dk-row" hidden>
         ${audioOptions()}
@@ -793,7 +794,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along:not(.np-more) #dkSources{min-height:44px}
   body>#recNow.np-along:not(.np-more) #dkMore{grid-area:1/4}
   body>#recNow.np-along:not(.np-more) [data-n=close]{grid-area:1/5}
-  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNote){grid-column:1/-1}
+  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNoFollow,#dkNote){grid-column:1/-1}
   body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
   body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
   /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it.
