@@ -5,6 +5,15 @@
 #   :latest, :vX          the default Dockerfile stage, with ffmpeg
 #   :slim,   :vX-slim     --target slim, distroless without ffmpeg
 #
+# and the machine images (deploy/machine/README.md "With Docker"), GHCR only:
+#
+#   akkoord-machine:latest, :vX     --target machine, with ffmpeg
+#   akkoord-machine:cuda,   :vX-cuda --target machine-cuda, NVIDIA's CUDA base (amd64)
+#
+# A tag also attaches static Linux binaries (akkoord-linux-amd64,
+# akkoord-linux-arm64, SHA256SUMS) to the tag's GitHub release, for a machine
+# or server without Docker; a run by hand keeps them as a workflow artifact.
+#
 # A run by hand on a branch pushes only the deploy/version.sh version
 # (and -slim), never latest.
 #
@@ -19,6 +28,7 @@ on:
   workflow_dispatch:
 env:
   GHCR_IMAGE: ghcr.io/stronk-dev/akkoord
+  GHCR_MACHINE: ghcr.io/stronk-dev/akkoord-machine
   DOCKERHUB_IMAGE: docker.io/cpnchad/akkoord
   DOCKERHUB_REPO: cpnchad/akkoord # the same, without docker.io/ (for the description step)
 permissions:
@@ -59,20 +69,27 @@ jobs:
             echo "::notice::No DOCKERHUB_USERNAME/DOCKERHUB_TOKEN secrets: pushing to GHCR only"
           fi
           if [ "$GITHUB_REF_TYPE" = tag ]; then names="$GITHUB_REF_NAME latest"; else names="$version"; fi
-          full=; slim=
+          full=; slim=; machine=; cuda=
           for i in $images; do
             for n in $names; do
               full="$full,$i:$n"
               if [ "$n" = latest ]; then slim="$slim,$i:slim"; else slim="$slim,$i:$n-slim"; fi
             done
           done
+          for n in $names; do
+            machine="$machine,$GHCR_MACHINE:$n"
+            if [ "$n" = latest ]; then cuda="$cuda,$GHCR_MACHINE:cuda"; else cuda="$cuda,$GHCR_MACHINE:$n-cuda"; fi
+          done
           {
             echo "version=$version"
             echo "full=${full#,}"
             echo "slim=${slim#,}"
+            echo "machine=${machine#,}"
+            echo "cuda=${cuda#,}"
             echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
           echo "version $version"; echo "full ${full#,}"; echo "slim ${slim#,}"
+          echo "machine ${machine#,}"; echo "cuda ${cuda#,}"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
@@ -130,6 +147,44 @@ jobs:
             org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/master/SELFHOST.md
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Build and push (machine)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: machine
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.machine }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+            org.opencontainers.image.licenses=Unlicense
+            org.opencontainers.image.title=Akkoord machine
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/master/deploy/machine/README.md
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build and push (machine, CUDA)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: machine-cuda
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.cuda }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+            org.opencontainers.image.licenses=Unlicense
+            org.opencontainers.image.title=Akkoord machine (CUDA)
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/master/deploy/machine/README.md
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
       # The Docker Hub page: a short description plus deploy/docker/DOCKERHUB.md,
       # which links to the README and SELFHOST.md on GitHub. Needs a token that
       # may edit the repository's description; a failure here never fails the
@@ -144,3 +199,47 @@ jobs:
           repository: ${{ env.DOCKERHUB_REPO }}
           short-description: Private collaboration tool for bands. Self-hosted, one Go binary, SQLite.
           readme-filepath: deploy/docker/DOCKERHUB.md
+
+  # Static Linux binaries (CGO_ENABLED=0), the same build as the images.
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git fetch -q --tags origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        run: |
+          version=$(deploy/version.sh)
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/version.Version=$version" \
+              -o dist/akkoord-linux-$arch ./cmd/akkoord
+          done
+          (cd dist && sha256sum akkoord-linux-* > SHA256SUMS && cat SHA256SUMS)
+      - name: Keep as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: akkoord-linux
+          path: dist/
+      - name: Attach to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes "See CHANGELOG.md."
+          gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber

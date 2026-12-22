@@ -29,6 +29,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // WithMachines opens the machine listener on these private addresses.
@@ -562,8 +564,30 @@ func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 	default:
 		s.adminChanged()
-		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp})
+		loopback := true
+		for _, a := range s.machines.addrs {
+			loopback = loopback && a.Addr().IsLoopback()
+		}
+		img := machineInstall(version.Version)
+		writeJSON(w, http.StatusOK, map[string]any{"code": code, "name": name, "expires": exp,
+			"image": img.Image, "image_cuda": img.CUDA, "binary": img.Binary, "loopback": loopback})
 	}
+}
+
+// machineImage is where a machine of this release comes from, for the
+// docker run and download lines in Machine toevoegen (deploy/machine/README.md).
+// A release build names its own tag; any other build the newest release.
+const machineImage = "ghcr.io/stronk-dev/akkoord-machine"
+
+var releaseTag = regexp.MustCompile(`^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]{1,5})?$`)
+
+type machineFrom struct{ Image, CUDA, Binary string }
+
+func machineInstall(v string) machineFrom {
+	if releaseTag.MatchString(v) {
+		return machineFrom{machineImage + ":" + v, machineImage + ":" + v + "-cuda", version.Source + "/releases/download/" + v + "/akkoord-linux-amd64"}
+	}
+	return machineFrom{machineImage + ":latest", machineImage + ":cuda", version.Source + "/releases/latest/download/akkoord-linux-amd64"}
 }
 
 func (s *server) adminRevokeMachine(w http.ResponseWriter, r *http.Request) {
