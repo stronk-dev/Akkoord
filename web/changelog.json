@@ -118,6 +118,15 @@
     ]
   },
   {
+    "id": "2026-12-22-set-spotify",
+    "date": "2026-12-22",
+    "title": "De hele set horen, ook via Spotify",
+    "items": [
+      "Heb je je Spotify gekoppeld met hele nummers? Kies bij Luisteren op een setlijst ‘Band-takes, de rest via Spotify’. Liedjes zonder take van de band spelen dan als heel nummer via je eigen Spotify, en de set speelt door tot het eind.",
+      "Op het podium kies je Spotify één keer: elk volgend liedje staat klaar en start met één tik."
+    ]
+  },
+  {
     "id": "2026-12-22-status-vanzelf",
     "date": "2026-12-22",
     "title": "De status van een liedje gaat vanzelf",
