@@ -127,6 +127,8 @@ const JOBS = {
   luisterenoffline: { est: 27, setup: c => [c.newBand('Nachtbus'), c.direct(1)] },
   luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders'), c.bin, c.db] },
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
+  // Own work or cover after the upgrade: a band's releases written at schema 0194 (workupgrade.sql), upgraded by this binary.
+  workupgrade:    { est: 30, setup: c => { c.legacy(194, 'workupgrade'); return [c.direct(1)] } },
   publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db, c.newBand('Zandlicht')] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
@@ -286,6 +288,12 @@ async function runOne(name, lane, slot, tag = '') {
     bin: BIN, db, base, addr, serverPid: 0,
     newBand: name => cli('-new-workspace', name),
     direct: w => cli('-direct', '-workspace-id', String(w)),
+    // Data written before a migration: test/e2e/<name>.sql on a database at
+    // schema version upto; the first CLI call or start then upgrades it.
+    legacy: (upto, name) => {
+      execFileSync('go', ['run', './test/e2e/olddb', '-data', db, '-upto', String(upto)], { input: readFileSync(`test/e2e/${name}.sql`), stdio: 'pipe' });
+      return db;
+    },
   };
   const res = { name: id, lane, ok: 0, fail: 0, status: 'fail', secs: 0, note: '' };
   let server, script;
