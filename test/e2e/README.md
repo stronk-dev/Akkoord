@@ -109,6 +109,8 @@ A known gap is a `gap(check, ok, msg, owner)`: it prints `GAP … (open: <item>)
 
 ## Other passes
 
+The audit crawler (`auditcrawl`, `audit-crawl.mjs`) runs only when named in `ONLY`. `make e2e-remote` forwards its `AUDIT_*` settings (listed at the top of `audit-crawl.mjs`) to the job, so a remote crawl can be narrowed, for example `make e2e-remote ONLY=auditcrawl AUDIT_SURFACES='^(afscheid|overleg/.*)$'`; an empty value keeps the crawler's default.
+
 `run-mobile.sh` (`mobile.mjs`, `mobile-gallery.mjs`) is an optional screenshot audit and is not part of `make e2e`. `menus.mjs` (used by `bands`) and `mobile-overlays.mjs` (used by `review`) are helpers.
 
 ## The README gallery
