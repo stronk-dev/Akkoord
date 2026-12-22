@@ -142,6 +142,14 @@ try {
     await A.shot(join(SHOT, 'e11-date-390.png'));
     await A.size(1440, 900); await sleep(400); await A.shot(join(SHOT, 'e11-date-1440.png')); await A.size(390, 844);
   }
+  {
+    // On the desk Delen sits in the page's own header row.
+    await A.size(1440, 900);
+    await A.ev(`window.__shared.length=0`);
+    const wide = await A.until(`const b=document.querySelector('#vAfspraak.active .afacts [data-share]');if(!b?.offsetWidth)return null;b.click();await new Promise(r=>setTimeout(r,400));return window.__shared[0]||null`, 6000);
+    check(wide && shareLine(wide) === dateLine, '1440: Delen in the date\'s header shares the same line', wide);
+    await A.size(390, 844);
+  }
   // E11: what the group chat does with that line, end to end.
   const dateURL = (dateLine.match(/https?:\/\/\S+/) || [])[0] || BASE + '/afspraak/0';
   const datePath = new URL(dateURL).pathname + new URL(dateURL).search;
