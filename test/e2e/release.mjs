@@ -348,9 +348,10 @@ try {
       &&document.documentElement.scrollWidth<=innerWidth+1`;
   for (const w of [390,1440]) {
     await X.size(w,w===390?844:1000); await X.go(page);
-    check(await X.until(row([1,1,1,1,0])),'a listener of another band: Afspelen, Bewaren, Aanraden and Delen at '+w);
+    const shown=`return [...document.querySelectorAll('#relPage [data-release-actions] > *')].map(e=>e.tagName+(e.dataset&&Object.keys(e.dataset).join('/'))+':'+e.offsetWidth)`;
+    check(await X.until(row([1,1,1,1,0])),'a listener of another band: Afspelen, Bewaren, Aanraden and Delen at '+w,await X.ev(shown));
     await A.size(w,w===390?844:1000); await A.go(page);
-    check(await A.until(row([1,1,0,1,1])),'the band: Afspelen, Bewaren, Delen and Bewerken at '+w);
+    check(await A.until(row([1,1,0,1,1])),'the band: Afspelen, Bewaren, Delen and Bewerken at '+w,await A.ev(shown));
   }
   await X.size(1280,900);
   // T63: Releases, the release page and its share sheet in English, German
@@ -619,7 +620,7 @@ try {
     const pageKind=await A.ev(`return document.querySelector('${masterHead} .rkind')?.innerText.trim()`);
     await A.go('/opnames');
     check(await A.until(`const r=document.querySelector('.rl-row[data-id="${master.recording}"]');return r&&r.querySelector('.rkind')?.innerText.trim()===${JSON.stringify(pageKind)}&&/Master/.test(r.innerText)`),
-      'the Opnames list names the same origin and Master as the page',pageKind);
+      'the Opnames list names the same origin and Master as the page',[pageKind,await A.ev(`const r=document.querySelector('.rl-row[data-id="${master.recording}"]');return r?r.innerText:[...document.querySelectorAll('[data-id]')].map(e=>e.dataset.id).join()`)]);
     // T40 V3: the released file is the song's Master in its Opnames panel.
     for(const w of [390,1440]){
       await A.size(w,w===390?844:1000);
@@ -636,8 +637,9 @@ try {
     for(const P of [G,X]){
       await P.send('Page.bringToFront');
       await P.go('/opnames/'+master.recording);
-      check(await P.until(`return !!document.querySelector('#vGone.active')&&!document.querySelector('audio[src*="/recordings/${master.recording}"]')`),
-        (P===G?'the aanhang':'a member of another band')+' gets the not-found page for the released file',await P.ev('return location.pathname+" "+document.querySelector(".view.active")?.id'));
+      check(await P.until(`return !!document.querySelector('.view.active')&&!/Lichtjaar/.test(document.querySelector('#rMain')?.innerText??'')&&!document.querySelector('audio[src*="/recordings/${master.recording}"]')`)&&
+        !(await P.ev(`return (await fetch('/api/recordings/${master.recording}')).ok||(await fetch('/api/recordings/${master.recording}/audio')).ok`)),
+        (P===G?'the aanhang':'a member of another band')+' cannot open the released file in Opnames',await P.ev('return location.pathname+" "+document.querySelector(".view.active")?.id'));
     }
     await A.send('Page.bringToFront');
   }
@@ -647,7 +649,7 @@ try {
     await B.send('Page.bringToFront'); await B.size(1440,900);
     check(!(await B.ev(`return (await fetch('/api/recordings/${firstMaster.recording}')).ok`)),'an invaller cannot fetch the released file');
     await B.go('/opnames/'+firstMaster.recording);
-    check(await B.until(`return !!document.querySelector('#vGone.active')`),'an invaller gets the not-found page for it');
+    check(await B.until(`return !!document.querySelector('.view.active')&&!/Lichtjaar/.test(document.querySelector('#rMain')?.innerText??'')&&!document.querySelector('audio[src*="/recordings/${firstMaster.recording}"]')`),'an invaller cannot open it in Opnames');
     await B.go('/liedjes/'+studio.j.id);
     const opened=await B.until(`return !!document.querySelector('#sInfo')?.offsetWidth`)&&await sources(B).then(()=>true,()=>false);
     check(!opened||await B.until(`return document.querySelector('#inspB #sRecs')?.textContent.length>0&&!document.querySelector('#inspB #sRecs a[href^="/opnames/${firstMaster.recording}"],#inspB #sRecs [data-master]')`),

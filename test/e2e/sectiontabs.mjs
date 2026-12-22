@@ -121,12 +121,19 @@ try {
   width = 390; await p.size(390, 844);
   await p.go('/b/wolven/agenda');
   await at('/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
-  await p.ev(`const send=window.fetch;let open;const gate=new Promise(r=>open=r);window.__open=open;window.__held=0;
-    window.fetch=async(input,init)=>{const u=String(input.url||input);if(/planner\?from=/.test(u)){window.__held++;await gate}return send(input,init)}`);
+  // The gate holds every month answer in this document and in a new one,
+  // whether the tab switches in place or loads the planner page.
+  const gate = `const send=window.fetch;let open;const gate=new Promise(r=>open=r);window.__open=open;window.__held=0;
+    window.fetch=async(input,init)=>{const u=String(input?.url||input);if(/planner[?]from=/.test(u)&&!/upcoming=/.test(u)){window.__held++;await gate}return send(input,init)}`;
+  const { identifier } = await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(sessionStorage.getItem('akHold')){${gate}}` });
+  await p.ev(`sessionStorage.setItem('akHold','1');${gate}`);
   await click('#vAgenda [data-agseg=maand]');
   const tab = await p.until(`const el=document.querySelector('#vPlan.active #plHead [data-agseg=geweest]');
     if(!el?.offsetWidth||!window.__held)return;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
-  check(!!tab, '390: the month tab strip shows while the planner answer is held');
+  check(!!tab, '390: the month tab strip shows while the planner answer is held', await p.ev(`return location.pathname+' held '+window.__held+' strip '+!!document.querySelector('#plHead [data-agseg=geweest]')`));
+  await p.ev("sessionStorage.removeItem('akHold')");
+  await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  if (!tab) throw Error('The month strip did not show while its answer was held');
   await p.ev("document.querySelector('#plHead .plnav').dataset.before='1'");
   await p.send('Input.dispatchMouseEvent', { type:'mousePressed', ...tab, button:'left', clickCount:1 });
   await p.ev('window.__open()');
