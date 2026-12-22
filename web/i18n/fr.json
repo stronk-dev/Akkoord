@@ -14148,12 +14148,12 @@
   "small.kindLabel": "Type",
   "small.kindRowHint": "Avec Solo ou duo, une nouvelle invitation commence sur Remplaçant, pour quelqu’un que vous engagez. Les votes et les règles suivent toujours le nombre de membres.",
   "small.inviteSolo": "Vous engagez quelqu’un pour un concert ? Invitez-le comme remplaçant, avec une date de fin. Invitez un partenaire de duo comme membre.",
-  "small.restAlone": "Vous êtes le seul membre : vous décidez seul. La pause commence aussitôt. Tout reste lisible, jouable et téléchargeable, et vous pourrez réveiller le projet vous-même plus tard.",
-  "small.restBoth": "Vous êtes deux : la pause a lieu si vous la voulez tous les deux. Tout reste lisible, jouable et téléchargeable, et vous pourrez réveiller le projet ensemble plus tard.",
+  "small.restAlone": "Vous êtes le seul membre : vous décidez seul. La pause commence aussitôt. Tout reste lisible, jouable et téléchargeable, et vous pourrez réveiller le groupe vous-même plus tard.",
+  "small.restBoth": "Vous êtes deux : la pause a lieu si vous la voulez tous les deux. Tout reste lisible, jouable et téléchargeable, et vous pourrez réveiller le groupe ensemble plus tard.",
   "small.restAloneBtn": "Mettre en pause",
   "small.agreeAlone": "Accords sur le nom, les enregistrements, l’argent et qui vous engagez. Vous êtes le seul membre : votre version s’applique aussitôt. Quand un membre arrive, il vote sur la version suivante.",
   "small.agreeBoth": "Accords sur le nom, les enregistrements, l’argent et les départs. Une version s’applique quand vous dites oui tous les deux. Qui s’en va peut les relire.",
   "small.secondAlone": "Vous êtes pour l’instant le seul membre et décidez seul. « Un second membre approuve » compte dès qu’il y a un second membre.",
-  "small.leaveAlone": "Vous êtes le seul membre. Vous voulez arrêter ? Mettez alors le projet en pause (Groupe → Réglages → Changements importants).",
+  "small.leaveAlone": "Vous êtes le seul membre. Vous voulez arrêter ? Mettez alors le groupe en pause (Groupe → Réglages → Changements importants).",
   "small.decideAlone": "Vous êtes le seul membre : votre modification s’applique aussitôt."
 }

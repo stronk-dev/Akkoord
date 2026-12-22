@@ -14053,6 +14053,6 @@
   "small.agreeAlone": "Agreements on the name, recordings, money and who you hire. You are the only member: your version holds at once. When a member joins, they vote on the next version.",
   "small.agreeBoth": "Agreements on the name, recordings, money and leaving. A version holds when you both say yes. Whoever leaves can read them again.",
   "small.secondAlone": "You are the only member now and decide alone. ‘A second member approves’ counts once there is a second member.",
-  "small.leaveAlone": "You are the only member. Want to stop? Then let the act rest (Band → Settings → Major changes).",
+  "small.leaveAlone": "You are the only member. Want to stop? Then let the band rest (Band → Settings → Major changes).",
   "small.decideAlone": "You are the only member: your change holds at once."
 }
