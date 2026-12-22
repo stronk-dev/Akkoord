@@ -14,6 +14,8 @@ import (
 	"github.com/stronk-dev/akkoord/internal/backupdir"
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/dbbackup"
+	fw "github.com/stronk-dev/akkoord/internal/frameworks"
+	"github.com/stronk-dev/akkoord/internal/frameworks/fwfake"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -221,4 +223,108 @@ func openFolderObject(t *testing.T, s *server, folder, id string, w io.Writer) e
 	defer f.Close()
 	_, _, err = dbbackup.OpenObject(f, k, w)
 	return err
+}
+
+// A video whose only copy is at Frameworks is downloaded into the backup;
+// a photo original without a placed copy gets its digest recorded by the
+// first backup, so Hersteltest checks it too and names one whose content
+// changed.
+func TestBackupFrameworksAndRecordedDigests(t *testing.T) {
+	ctx := t.Context()
+	tick := backupTick
+	backupTick = time.Hour
+	t.Cleanup(func() { backupTick = tick })
+	f := fwfake.New()
+	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	mdir := filepath.Join(t.TempDir(), "media")
+	h := New(conn, WithRecordings(t.TempDir(), 1<<20), WithMedia(mdir, 0, 0, ""), func(s *server) { s.fw.transport = f }).(Handler)
+	defer h.Close()
+	s := h.jobs.s
+	c := store.FWConfig{Endpoint: fwfake.Endpoint, Prefix: "ak-" + fw.RandomID() + "-"}
+	if err := s.fwCheck(ctx, c, "abc", "connect", store.CLI); err != nil {
+		t.Fatal(err)
+	}
+	nightExec(t, s.st, `UPDATE plans SET video=1`)
+	ws, _ := s.st.CreateWorkspace(ctx, "Wolven")
+	other, _ := s.st.CreateWorkspace(ctx, "Kraaien")
+	if err := os.MkdirAll(mdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := bytes.Repeat([]byte("original"), 600000)
+	vid := addTestVideo(t, s, ws, raw)
+	setVideoTarget(t, s, ws, "frameworks", true)
+	for end := time.Now().Add(10 * time.Second); ; {
+		s.fwTick(ctx)
+		if p, err := s.st.MediaPlacement(ctx, vid); err == nil && p.Remote && !p.Local && p.Target == store.FWTarget {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("video not only at Frameworks", f.Calls)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	photoBytes := bytes.Repeat([]byte("photo-original"), 100)
+	photo := nightExec(t, s.st, `INSERT INTO media(workspace_id,day,part,kind,name,size,state,ext,created_at,updated_at)
+ VALUES(?,'2026-12-01','avond','photo','Solo',?,'ready','jpg',1,1)`, other, len(photoBytes))
+	photoFile := s.media.Path(mOrig(photo, "jpg"))
+	if err := os.WriteFile(photoFile, photoBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	usb := t.TempDir()
+	k, err := s.backupKey(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := backupdir.Init(usb, k, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.st.SetBackupFolder(ctx, store.CLI, usb); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second snapshot carries the digests the first recorded
+		if _, err := s.destNow(ctx, kindFolder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, _ := s.st.BackupFiles(ctx, folderDest)
+	files := map[string]store.BackupFile{}
+	for _, r := range rows {
+		files[r.Class+"/"+r.Name] = r
+	}
+	got, ok := files["media/"+mOrig(vid, "mp4")]
+	if !ok {
+		t.Fatalf("the Frameworks-only video is not in the backup: %v", keysOf(files))
+	}
+	var plain bytes.Buffer
+	if err := openFolderObject(t, s, usb, got.Obj, &plain); err != nil || !bytes.Equal(plain.Bytes(), raw) {
+		t.Fatalf("the video in the backup differs: %v", err)
+	}
+	res := s.destCheckNow(ctx, kindFolder)
+	if !res.OK || res.Recordings == nil || res.Recordings.Originals < 2 || res.Recordings.Verified < 2 {
+		t.Fatalf("Hersteltest does not check the video and the photo: %+v %+v", res, res.Recordings)
+	}
+	// The photo's content changes on this server (same size): the backup
+	// copies it, and Hersteltest names it against the recorded digest.
+	changed := bytes.Repeat([]byte("PHOTO-original"), 100)
+	if err := os.WriteFile(photoFile, changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+	os.Chtimes(photoFile, later, later)
+	if _, err := s.destNow(ctx, kindFolder); err != nil {
+		t.Fatal(err)
+	}
+	res = s.destCheckNow(ctx, kindFolder)
+	idle(t, s)
+	named := false
+	for _, b := range res.Recordings.Bad {
+		named = named || b.Name == "media/"+mOrig(photo, "jpg") && b.Issue == "digest_mismatch" && b.Band == "Kraaien"
+	}
+	if res.OK || !named {
+		t.Fatalf("a changed photo original not named: %+v %+v", res, res.Recordings)
+	}
 }

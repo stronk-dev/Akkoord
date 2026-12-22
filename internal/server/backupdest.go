@@ -27,6 +27,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -575,6 +576,14 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 		if err := s.st.PutBackupFile(ctx, dest, store.BackupFile{Class: f.class, Name: f.name, Bytes: n, Mtime: f.mtime, SHA256: sum, Obj: id}); err != nil {
 			return away, err
 		}
+		if f.class == "media" {
+			if m := mediaOriginalName.FindStringSubmatch(f.name); m != nil {
+				mid, _ := strconv.ParseInt(m[1], 10, 64)
+				if err := s.st.RecordMediaDigest(ctx, mid, f.name, n, sum, now); err != nil {
+					return away, err
+				}
+			}
+		}
 		b.mu.Lock()
 		b.run(t.kind()).done++
 		b.run(t.kind()).bytes += f.bytes
@@ -742,6 +751,9 @@ func checkRecordings(ctx context.Context, dir string, all map[string]auditFile) 
 	return out, nil
 }
 
+// mediaOriginalName: a photo or video original in the media folder.
+var mediaOriginalName = regexp.MustCompile(`^([0-9]+)\.o\.[a-z0-9]+$`)
+
 // checkPlacedCopies: the photo and video originals and a musician's own
 // recordings that have a placed copy (and so a recorded SHA-256), against
 // the files of the backup.
@@ -752,6 +764,16 @@ func checkPlacedCopies(ctx context.Context, conn *sql.DB, all map[string]auditFi
 	}
 	query := `SELECT 'media/'||m.id||'.o.'||c.ext,c.size,c.digest,coalesce(w.name,'')
  FROM media m JOIN media_copies c ON c.media_id=m.id LEFT JOIN workspaces w ON w.id=m.workspace_id`
+	var hasDigests bool
+	if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='media_digests')").Scan(&hasDigests); err != nil {
+		return err
+	}
+	if hasDigests {
+		// Without a placed copy: the digest the first backup recorded.
+		query += ` UNION ALL SELECT 'media/'||d.name,d.size,d.digest,coalesce(w.name,'')
+ FROM media_digests d JOIN media m ON m.id=d.media_id LEFT JOIN workspaces w ON w.id=m.workspace_id
+ WHERE NOT EXISTS(SELECT 1 FROM media_copies c WHERE c.media_id=m.id)`
+	}
 	if hasCard {
 		query += ` UNION ALL SELECT 'recordings/card/'||id||'.'||ext,size,digest,'' FROM card_recordings
  WHERE state='ready' AND object_key!='' AND (local_ok=1 OR remote_ok=1)`
