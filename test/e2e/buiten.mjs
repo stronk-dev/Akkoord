@@ -18,7 +18,7 @@
 //   6. a public stream opened in an in-app browser plays or says what to do.
 // A known gap prints GAP with the item that closes it (buiten-lib.mjs gap());
 // later builds that name something outside the app add their case here
-// (E26: a night's own page).
+// (E26: a night's own page; E61: the place's name on the public agenda's card).
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -116,6 +116,12 @@ try {
   await previews("a night's own page", `/uitagenda/${jam.id}`);
   const nightTags = metaTags((await fetchAs(BASE, `/uitagenda/${jam.id}`, CRAWLERS.whatsapp)).text);
   check(nightTags['og:title']?.includes('Open jam') && nightTags['og:description']?.includes('Bas') && !/Zijdeur|Geheimpje/.test(JSON.stringify(nightTags)), "the night's card names the kind and the instruments, never the place", nightTags);
+  // The place's name (P0-45, E61): the agenda's card in a chat says whose agenda it is.
+  check((await call(A, 'PUT', '/api/admin/public-house', { name: 'Poppodium De Kelder', intro: 'Elke donderdag een open jam.' })).status === 204, 'the admin names the place');
+  await previews('the public agenda with the place\'s name', '/uitagenda', 'O10');
+  const houseTags = metaTags((await fetchAs(BASE, '/uitagenda', CRAWLERS.whatsapp)).text);
+  check(houseTags['og:site_name'] === 'Poppodium De Kelder' && houseTags['og:title'] === 'Uitagenda van Poppodium De Kelder', "the agenda's card carries the place's name", houseTags);
+  check((await call(A, 'PUT', '/api/admin/public-house', { name: '', intro: '' })).status === 204 && metaTags((await fetchAs(BASE, '/uitagenda', CRAWLERS.whatsapp)).text)['og:site_name'] === 'Akkoord', 'no name: the card says Akkoord again');
   // A band-only page: the crawler has no session, so the card may name the
   // app and the kind of page, never what is on it (E11).
   await previews('a rehearsal link (band-only)', `/afspraak/${reh.id}`);
