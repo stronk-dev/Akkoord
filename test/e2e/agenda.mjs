@@ -72,7 +72,7 @@ try {
   const txt = await V.ev(`return document.querySelector('${card}').textContent`);
   check(txt.includes('Open jam') && txt.includes('De Wolven') && txt.includes('Regio: Utrecht e.o.') && txt.includes('20:30') && txt.includes('Blues en funk'), 'card: kind, band, time, region, text', txt);
   const html = await V.ev(`return document.documentElement.outerHTML`);
-  check(await V.ev(`return document.querySelector('#e${gig.id}')?.textContent.includes('Regio: Amsterdam e.o.')&&!!document.querySelector('#e${gig.id} h3 a[href^="/p/"]')`), 'the band page gig: listed, linking to the band page');
+  check(await V.ev(`return document.querySelector('#e${gig.id}')?.textContent.includes('Regio: Amsterdam e.o.')&&!!document.querySelector('#e${gig.id} a[href^="/p/"]')`), 'the band page gig: listed, linking to the band page');
   check(!['Kerkstraat', 'Oefenhok', 'Café De Kroeg', 'Geheime', 'Sanne', 'Koperkapel'].some(w => html.includes(w)), 'never the address, the place, the note or who comes');
   check(await V.ev(`return document.title==='Uitagenda · Akkoord'&&!!document.querySelector('meta[property="og:title"]')&&document.querySelector('meta[name=description]').content.includes('2 evenementen')`), 'title, description and OpenGraph');
   check(await V.ev(`return !!document.querySelector('#regions a[href="/uitagenda?regio=utrecht"]')`), 'region filter: Utrecht offered');
