@@ -74,7 +74,8 @@ func TestReleaseRecommendations(t *testing.T) {
 		want(t, c.do("GET", path, nil, &v), 200)
 		return v
 	}
-	if xs := feed(fan); len(xs) != 1 || len(xs[0].Recs) != 1 || xs[0].Recs[0].Note != send["note"] || xs[0].Recs[0].Mine || xs[0].Followed == nil || *xs[0].Followed {
+	// The aanhang follows the artist's band automatically.
+	if xs := feed(fan); len(xs) != 1 || len(xs[0].Recs) != 1 || xs[0].Recs[0].Note != send["note"] || xs[0].Recs[0].Mine || xs[0].Followed == nil || !*xs[0].Followed {
 		t.Fatalf("feed %+v", xs)
 	}
 	if len(feed(f.banned)) != 0 || len(notices(f.banned)) != 0 {
