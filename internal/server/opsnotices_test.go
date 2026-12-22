@@ -249,8 +249,8 @@ func TestOpsNoBackup(t *testing.T) {
 	}
 }
 
-// One backup truth: a fresh stamp passes the hand-over check and Overzicht
-// alike; a stale one fails both.
+// One backup truth: a fresh stamp with a confirmed recovery sheet passes
+// the hand-over check and Overzicht alike; a stale one fails both.
 func TestBackupTruthShared(t *testing.T) {
 	stamp := filepath.Join(t.TempDir(), "stamp")
 	var srv *server
@@ -268,6 +268,17 @@ func TestBackupTruthShared(t *testing.T) {
 		t.Fatal("a stamp that does not exist yet:", ok, need)
 	}
 	if err := os.WriteFile(stamp, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Fresh, but the recovery sheet is not confirmed: not yet (E20).
+	if ok, need := check(); ok || need != "sheet" {
+		t.Fatal("a fresh stamp without the recovery sheet:", ok, need)
+	}
+	k, err := srv.backupKey(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.st.RecoveryConfirm(ctx, store.CLI, k.ID()); err != nil {
 		t.Fatal(err)
 	}
 	if ok, need := check(); !ok || need != "" {

@@ -141,6 +141,13 @@ try {
   await G.size(1440, 900);
   await G.go('/beheer');
   await G.until(`return document.querySelector('#admSetup [data-journey=basis]')`, 10000);
+  // The stamp is the backup, but it counts once the recovery sheet is kept
+  // (E20; the sheet's own journey is in backups.mjs): confirmed here by its API.
+  check(await G.until(`${itemOn('Back-up')}==='false'&&/herstelblad/.test(${itemText('Back-up').replace('return ', '')})`, 10000), 'a fresh stamp waits for the recovery sheet', await G.ev(itemText('Back-up')));
+  check(await G.ev(`const h={'X-Akkoord':'1','Content-Type':'application/json'};const s=await (await fetch('/api/admin/backups/recovery',{headers:h})).json();
+    return (await fetch('/api/admin/backups/recovery',{method:'POST',headers:h,body:JSON.stringify({check:s.check})})).status`) === 200, 'the recovery sheet confirmed');
+  await G.go('/beheer');
+  await G.until(`return document.querySelector('#admSetup [data-journey=basis]')`, 10000);
   check(await G.ev(`return ['Adres','HTTPS','Naam en contact','Back-up'].every(x=>document.querySelector('#admSetup [data-item="'+x+'"]')?.dataset.on==='true')`),
     'at the server address: Adres, HTTPS, contact and backup read on', await G.ev(`return document.querySelector('#admSetup [data-journey=basis]').textContent.replace(/\\s+/g,' ')`));
   check(await G.ev(itemText('Proxy')).then(t => /fout 413/.test(t)), 'the stored test result stays until the next test');

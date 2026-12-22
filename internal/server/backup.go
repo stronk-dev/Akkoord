@@ -5,7 +5,7 @@ package server
 // database in the backups/ folder of its store. Every interval (default 15
 // minutes) the app takes a consistent snapshot with VACUUM INTO and seals
 // it together with the key files outside the database (provider.key, the recordings
-// storage settings and keys) under backup.key and ships it as one object
+// storage settings and keys, the media link key) under backup.key and ships it as one object
 // over the machine link. backup.key stays on this host. Retention keeps the
 // newest few, one per day and one per week within a budget.
 //
@@ -134,6 +134,12 @@ func (s *server) backupFiles() []dbbackup.File {
 		for _, k := range keys {
 			out = append(out, dbbackup.File{Name: "storage/keys/" + filepath.Base(k), Path: k})
 		}
+	}
+	// The secret of the signed media links, made now if it is not yet, so a
+	// restored server still accepts the links it handed out.
+	if lm, ok := s.media.(localMedia); ok && lm.dir != "" {
+		s.mediaKey()
+		out = append(out, dbbackup.File{Name: "media/.urlkey", Path: lm.Path(mediaURLKeyFile)})
 	}
 	return out
 }
@@ -522,6 +528,10 @@ type backupStatus struct {
 	Folder *folderStatus `json:"folder,omitempty"`
 	// MachinesOn: this server links machines, so one could hold backups.
 	MachinesOn bool `json:"machines_on"`
+	// Recovery: the recovery sheet of the current backup.key (recovery.go).
+	Recovery recoveryStatus `json:"recovery"`
+	// Own: the operator's own backup job (-backup-stamp) is set.
+	Own bool `json:"own,omitempty"`
 }
 
 func (s *server) backupState(ctx context.Context) backupStatus {
@@ -529,6 +539,7 @@ func (s *server) backupState(ctx context.Context) backupStatus {
 	out := backupStatus{Policy: p, StaleAfter: int64(backupStaleAfter(p).Seconds()), Snapshots: []store.DBBackup{}}
 	out.Folder = s.folderState(ctx)
 	out.MachinesOn = len(s.machineAddrs) > 0
+	out.Recovery, out.Own = s.recoveryState(ctx), s.backupStamp != ""
 	if k, err := s.backupKey(false); err == nil {
 		out.KeyID = k.ID()
 	}
