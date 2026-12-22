@@ -22,5 +22,6 @@ register({
     { anchor: 'tune', route: '/oefenen', kind: 'kijk', title: 'tour.oefenen4Title', lead: 'tour.oefenen4Lead', text: 'tour.oefenen4Text' },
   ],
   // Nu echt: the worklist's own search field, to put a song on it.
-  end: { label: 'tour.oefenenReal', run: () => settle('/oefenen', 'prAddQ') },
+  // Without songs there is nothing to put on the list yet: no Nu echt.
+  end: { label: 'tour.oefenenReal', skipIf: () => !pick.songs, run: () => settle('/oefenen', 'prAddQ') },
 });
