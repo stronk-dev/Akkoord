@@ -818,9 +818,21 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
   everyone on that instrument played once. On a confirmed jam the acting host, a band or the
-  person whose night it is, can open *Avondlijst* on the event page to see the current and next players per instrument. With
-  no songs it rotates confirmed players in sign-up order. Advancing stores only the pool
-  id or round number in this tab, never names, and changes no sign-ups or votes.
+  person whose night it is, can open *Avondlijst* on the event page: the **jam board** (leader 22 Dec 2026, C23). On top,
+  the balance per instrument: confirmed players plus walk-ins, against the places offered ("gitaar 3/2"), and an
+  instrument with nobody in words ("drums: niemand"). Below, the current and next players per instrument. With songs it
+  follows the suggested line-up; with no songs whoever played least goes next, then who waited longest, then sign-up
+  order (walk-ins after), which without hand placements is the plain rotation in sign-up order (`jamboard.ts`).
+  Advancing stores only the pool id or round number in this tab, never names, and changes no sign-ups or votes.
+  The host moves people into a round by tap: a name under *Nu* or *Straks* opens that instrument's players with their
+  turns so far, *Open laten (huisband)* and, for a place set by hand, *Automatisch*. A place set by hand is the night's
+  (migration `night_places`, `event_places`, `store/nightplaces.go`, `server/nightplaces.go`:
+  `PUT /api/scene/events/{id}/places {step, instrument, player}`, `DELETE …/places?step=&instrument=`; step `r<N>` or
+  `s<pool id>`, player an RSVP id, minus a walk-in id, or 0 for open, at most 400 a night) and shows on every host's
+  phone; only the hosts read or set places. Nobody maintains them: a placed player who signs off or is taken off, or a
+  walk-in off the list, is no longer read as placed and the rotation fills the place; places go with the night and
+  with its walk-ins (`PurgeWalkIns`). Walk-ins stay names on the board, never accounts. No jam songbook (leader 22 Dec
+  2026): the host prints his own songs with their words from his band.
   **Walk-ins** (migration `event_walkins`, `store/walkins.go`, `server/walkins.go`; leader
   22 Dec 2026): under the list the host puts someone who walked in without signing up on it
   with a name and an instrument (both needed, at most 60 a night). They play in the rotation
