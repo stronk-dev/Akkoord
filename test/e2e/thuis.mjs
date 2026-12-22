@@ -1,5 +1,5 @@
 // Browser test of a home without a band and the ways in and out of one
-// (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
+// (docs/PERSONAS.md R8, R10, M2; tiers.go homeRoutes, fanrequests.go):
 //   - aanhang stops following their only band from the band menu (Niet meer
 //     volgen): out of the band, still signed in with the no-band start page (Ik, own
 //     Gesprekken under Overleg, the bell and how to get back into a band) and,

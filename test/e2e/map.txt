@@ -1450,7 +1450,7 @@ internal/store/admin_pages.go   memoriam
 internal/store/credentials.go   memoriam
 test/e2e/memoriam.mjs           SELF
 
-# ---- a home without a band, Niet meer volgen, Aanhang worden (PERSONAS §2.4–2.6) ----
+# ---- a home without a band, Niet meer volgen, Aanhang worden (PERSONAS R8, R10, M2) ----
 internal/store/home.go           thuis tiers prikbord invaller gesprek profile
 internal/server/fanrequests.go   thuis profile
 internal/server/home_test.go     NONE

@@ -9,7 +9,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Aanhang worden (DESIGN §10.2, docs/PERSONAS.md §2.4): the public band
+// Aanhang worden (DESIGN §10.2, docs/PERSONAS.md R8): the public band
 // page (/p/{slug}) links to the app's /aanhang/{slug}, where a visitor asks
 // to join that band as aanhang. They become a member waiting for approval
 // (tier wacht, store.RequestAanhang) and every lid gets the approval notice;

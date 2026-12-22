@@ -73,14 +73,15 @@ in that moment fails, whatever its tap budget, so "one press per section"
 is a failure while the leader plays. A persona of [PERSONAS.md](PERSONAS.md)
 §2 or a step below with no path on master has a journey marked `noPath` with
 a one-line reason. Reach prints each exclusion and its reason on every run, so a gap stays visible
-until a feature turns it into a measured journey. One §4 flow
-has no domain: the *Outside contributor* works in the repository
+until a feature turns it into a measured journey. Outside contributors
+are not a persona and have no domain: they work in the repository
 (CONTRIBUTING.md), not in the app.
 
 ### 1. Muziek maken: the song loop
 
-**Who.** Lid (2.2), invaller (2.3), the founder (2.1), the multi-band
-musician (2.7); low-tech members (2.23) through print and offline.
+**Who.** Actief and passief lid (R2, R3), invaller (R5), the regelaar
+(R1), the multi-band musician (R6); the stille lid (R4) through print,
+offline and a personal briefing.
 
 | Step | Song status | What the band does | Where |
 |---|---|---|---|
@@ -132,8 +133,9 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`, `lid-upload`,
   `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`
 
-**Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
-the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
+**Flows.** *Actief lid* 2 (songs, recordings), *Invaller* 2–3 (the
+briefing, the leerlijst, the gig), *De regelaar* 2 (the first songs);
+*Lid publishes a release*
 starts from a take here (step 6) and goes on in domain 4.
 
 **Rules.**
@@ -153,9 +155,9 @@ starts from a take here (step 6) and goes on in domain 4.
 
 ### 2. De band runnen
 
-**Who.** The founder and band leader (2.1, 2.2 as lid), invaller (2.3),
-waiting member (2.5), ex-member and the resting band (2.8), crew helper
-(2.10), sound engineer (2.11), a band after a death (2.25).
+**Who.** The regelaar (R1), the passief and the stille lid (R3, R4),
+invaller (R5), waiting (M2), vertrekkend lid and the resting band (R7),
+helper (R11), the room's technician (R12), a band after a death (M4).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -194,9 +196,9 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
   `leider-handover`, `leider-end`, `leider-wake`, `nabestaand-first`
 
-**Flows.** *Band founder* 1–4, *Lid* 1, 2 (planner, pot), 4–5, *Invaller*
-1, 3–4, *Waiting member*, *Ex-member* 1 and 3, *Crew helper*, *Sound
-engineer*, *After a death* 1.
+**Flows.** *De regelaar* 1–6, *Actief lid* 1, 2 (planner, pot), 4–5,
+*Passief lid* 1–2, *Het stille lid* 1–2, *Invaller* 1, 3–4, *Wachtend*,
+*Vertrekkend lid* 1 and 3, *Helper*, *De zaal*, *Na een overlijden* 1.
 
 **Rules.**
 - **Actions on people live in Band → Leden**; Vandaag only lists them
@@ -211,8 +213,8 @@ engineer*, *After a death* 1.
 
 ### 3. Samen praten
 
-**Who.** Everyone in a band (2.2–2.4), other bands (2.16), plein
-moderators (2.17), musicians across bands (2.6, 2.7).
+**Who.** Everyone in a band (R2, R3, R5, R8), other bands (R15),
+moderators (R17), musicians across bands (R10, R6).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -237,8 +239,8 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 - **3.6 Ingrijpen** · `mod-plein`, `mod-topic`, `mod-slow`, `mod-rust`, `lid-report-message`, `mod-report`
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandregels, Melden),
-*Aanhang* 2 (the Aanhang channel), *Other bands* 1–2 (spaces, pleinen),
-*A reply is reported* 1–3.
+*Aanhang* 2 (the Aanhang channel), *Andere bands* 2 (spaces, pleinen),
+*Moderator* 2, *A reply is reported* 1–3.
 
 **Rules.**
 - **A vote informs, a person acts**: an accepted proposal is applied by a
@@ -250,8 +252,8 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 
 ### 4. Naar buiten
 
-**Who.** Band leader (2.2), aanhang (2.4), other bands (2.16), public
-visitor and audience (2.18).
+**Who.** The regelaar (R1), aanhang (R8), other bands (R15), publiek
+zonder account (R9), the host of a jam or scene evening (R14).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -280,9 +282,9 @@ visitor and audience (2.18).
   `leider-support`, `fan-van-link`, `fan-van-link-start`, `fan-van-link-scene`, `muzikant-avond-meespelen`, `host-avond-openbaar`
 - **4.6 Melden** · `vis-report`
 
-**Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
+**Flows.** *Aanhang* 1–5, *Publiek zonder account*, *Host*, *Lid publishes a release*,
 *Fan follows and gets told*, *Outsider reports a public release for
-copyright* 1–3, *Other bands* 1–2 (directory, a co-hosted jam).
+copyright* 1–3, *Andere bands* 2 (directory, a co-hosted jam).
 
 **Rules.**
 - **Lyrics never leave the band** (AGENTS rule 1): outsiders get scat, a
@@ -296,8 +298,8 @@ copyright* 1–3, *Other bands* 1–2 (directory, a co-hosted jam).
 
 ### 5. Als muzikant zelf
 
-**Who.** Musician without a band (2.6), multi-band musician (2.7),
-ex-member (2.8), invaller looking for work (2.3).
+**Who.** Muzikant zonder band (R10), multi-band musician (R6),
+vertrekkend lid (R7), invaller looking for work (R5).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -324,9 +326,9 @@ Accounts koppelen* for both shared and separate bands.
   `two-busy-name`, `lid-agenda`, `lid-ics`
 - **5.6 Na een band** · `nob-takeaway`, `nob-farewell-recordings`, `oud-first`
 
-**Flows.** *Musician without a band*, *Musician without a band publishes
-publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
-through the invallerlijst).
+**Flows.** *Muzikant zonder band*, *Musician without a band publishes
+publicly*, *Muzikant in meerdere bands* 1–2, *Vertrekkend lid* 2,
+*Invaller* 1 (found through the invallerlijst).
 
 **Rules.**
 - **Bands speak, people sign**: a post reads "Name · Band"; a person's
@@ -336,8 +338,8 @@ through the invallerlijst).
 
 ### 6. Avonden en ruimtes
 
-**Who.** Organiser without an account (2.12), mediator (2.13), venue and
-room staff (2.14), bands sharing a rehearsal room (2.15).
+**Who.** Organisator zonder account (R13), bemiddelaar (R18), de zaal
+(R12), bands sharing a rehearsal room (R15).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -356,7 +358,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 - **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
 - **6.5 De ruimte vragen** · `zaal-first`
 
-**Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.
+**Flows.** *Organisator*, *Bemiddelaar*, *De zaal*, *Andere bands* 1.
 
 **Rules.**
 - **Nobody is asked before a person spoke to a person** (the *Gebeld*
@@ -366,8 +368,9 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 
 ### 7. De server draaien
 
-**Who.** Server operator and admin (2.19), machine operator (2.20),
-plein moderator for escalation (2.17), providers (2.22).
+**Who.** The beheerder (R19), the huis- or scene-beheerder (R20), the
+tweede beheerder (R21), the machine-eigenaar (R22), moderators for
+escalation (R17); outside services (not a persona, PERSONAS §2).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -391,9 +394,10 @@ plein moderator for escalation (2.17), providers (2.22).
 - **7.5 Iedereen iets zeggen** · `adm-agenda`, `adm-policy-hosts`, `adm-broadcast`
 - **7.6 Stoppen** · `adm-stop`, `tweede-beheerder`
 
-**Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
-invite from the operator), *A reply is reported* 4–5, *Outsider reports a
-public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
+**Flows.** *Beheerder*, *Tweede beheerder*, *Machine-eigenaar*, *Na een
+overlijden* 3 (a lid invite from the admin), *A reply is reported* 4–5,
+*Outsider reports a public release for copyright* 4–6, *Onder de 16* (the
+*Jonger dan 16* report).
 
 **Rules.**
 - **Admin is invisible to bands** and reads only Melden snapshots, never
@@ -445,8 +449,8 @@ public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
 
 ### 8. Mijn account en gegevens
 
-**Who.** Everyone with an account; the newcomer (`nieuw`), the low-tech
-member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
+**Who.** Everyone with an account; the newcomer (`nieuw`), the stille
+lid (R4), anyone in English, German or French (M1), next of kin (M4).
 
 | Step | What happens | Where |
 |---|---|---|
@@ -485,8 +489,9 @@ page, retires the offer on this device for that band member and keeps
 - **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
 - **8.6 Hulp** · `lid-news`, `lid-report`
 
-**Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
-musician* 3, *Ex-member* 4), *Minor* (16 or older at sign-up), *Fan
+**Flows.** Every flow's exit by account deletion (*Actief lid* 5,
+*Muzikant in meerdere bands* 3, *Vertrekkend lid* 4), *Onder de 16* (16
+or older at sign-up), *Fan
 follows and gets told* 4–5 (push, e-mail).
 
 **Rules.**
@@ -2097,7 +2102,7 @@ of §4ad stayed empty because their routes answered 403); Ik had Overzicht and
 Instellingen (plus Mijn opnames, U36); Overleg showed the Privé
 without reactions and without live updates; Scene was not reachable.
 
-**Journey 1 · someone who left their band (2.6, 2.8).** Sanne, drummer.
+**Journey 1 · someone who left their band (R10, R7).** Sanne, drummer.
 De Wolven closed for good last month (or she was aanhang and tapped *Niet meer
 volgen*): she is in no band at all. Monday evening, opening Akkoord.
 1. `/` opens **Vandaag**: "Je zit nu in geen band", then *Bij een band komen*, her
@@ -2113,7 +2118,7 @@ volgen*): she is in no band at all. Monday evening, opening Akkoord.
 5. Her own recordings: Ik → Overzicht → *Mijn opnames* (§4q2): 2 taps
    at 1440, 3 at 390 (avatar, Ik, row).
 
-**Journey 2 · an invaller between gigs (2.3).** Vera, bass. She stood in
+**Journey 2 · an invaller between gigs (R5).** Vera, bass. She stood in
 for Koperkapel; after the gig a lid took her out of the band (*Uit de band
 halen*), so she is signed out and signs in again with her passkey: no band.
 Her card is on and she is on the invallerlijst.
@@ -2130,7 +2135,7 @@ Her card is on and she is on the invallerlijst.
    Muzikantkaart → *Invallerlijst*: 2 taps at 1440 (Ik, tab), 3 at 390
    (avatar, Ik, row).
 
-**Journey 3 · a musician invited once who never joined (2.5).** Lotte
+**Journey 3 · a musician invited once who never joined (M2).** Lotte
 opened an invite link (or asked *Aanhang worden* on a band page), waited
 for a second lid, and withdrew (or was not approved). She was never let in.
 1. `/` opens **Vandaag** with *Bij een band komen* (a code, *Band aanvragen*) and
@@ -3745,7 +3750,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   Until he confirms the row reads *Briefing: Ruben, nog niet bevestigd*; the
   same sheet withdraws the link (the part is open again), and a new one
   replaces it. Journeys `inv-one-gig`, `leider-player-brief`, `inv-confirm-gig`.
-- **Lesbrief** (built 18 Dec 2026; DESIGN §13, PERSONAS §2.9). Akkoord
+- **Lesbrief** (built 18 Dec 2026; DESIGN §13, PERSONAS R16). Akkoord
   stays 16+; pupils of a lesson band never get an account.
   *Journey.* Joost, a teacher with a normal account, runs the band
   *Bandklas di 15u* for pupils of 12 to 15. He has put this term's songs on a
@@ -4882,7 +4887,7 @@ The browser draws it with the shared parts.
   6. *Gemist*.
 
 **Is "band leader" a role?** No. In the code every lid is equal (DESIGN
-§10.2; `lidOnly` in `server/tiers.go`), and PERSONAS §2.2 keeps "a band
+§10.2; `lidOnly` in `server/tiers.go`), and PERSONAS R1 keeps "a
 contact person" as an open question. A band leader therefore gets the lid
 page. The rows that only lids can act on (requests, approvals, the plan,
 Bemiddeling asks, links that end soon) sort first in that band's group,
@@ -4899,7 +4904,7 @@ under the subheading *Beslissen*, at the top for every lid. No separate role is 
 | **Waiting** (tier *wacht*) | Am I in yet? | The waiting page as today. For a person who also has another band, it is one row, "Wacht op goedkeuring van Koperkapel", in *Voor jou* | the waiting band's content |
 | **Two bands, mixed tiers** (lid in De Wolven, aanhang of Koperkapel) | What is on in both? | One page. *Straks* merges both: Koperkapel's gigs as aanhang events, De Wolven's as commitments. *Te doen* groups per band, each with that band's tier rules. *Oefenen* and *Gemist* only for De Wolven. *Nieuw om te horen* for Koperkapel | anything of Koperkapel that an aanhang may not see |
 | **Bemiddelaar** (account role) | Which requests wait for me? Which bands answered? | A *Bemiddeling* tile above the Kop: open requests, answers in, the next evening. It opens `/bemiddeling`. Then their own band page as above | the requests' details (they live on `/bemiddeling`) |
-| **Organiser** | — | No start page: an organiser has no account. Their status page is the request's status code (PERSONAS §2.12) | — |
+| **Organiser** | — | No start page: an organiser has no account. Their status page is the request's status code (PERSONAS R13) | — |
 | **Server admin** | Does the server need me? | One line above everything when Beheer has attention items: "Beheer · 2 bandaanvragen · 1 melding ›". It opens Beheer → Overzicht. On a quiet day the tile stays, calm, below what waits: "Niets wacht op je · naar Beheer ›" (E57: the lock alone says nothing). Then their own page | any detail of the items |
 
 **The rail item stays "Vandaag" for everyone.** The page answers one
@@ -7292,7 +7297,7 @@ Podium run-through.
 ## 4al. A tab staff at one spot, and the hand-offs into Aanvullen (P42, 19 Dec 2026)
 
 Domain 1, step 2 (Uitzoeken). Who: a lid who plays guitar or bass (PERSONAS
-§2.2), working out a song from the band's take. Full rules in AANVULLEN.md
+R2), working out a song from the band's take. Full rules in AANVULLEN.md
 §7.4 and §7.5.
 
 **A staff for a riff (`lid-aanvullen-tab`, rare).** The editor’s *+ Tab*
