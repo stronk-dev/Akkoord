@@ -6,6 +6,10 @@
 // in the book.
 // usage: node test/e2e/rondleidingmuziek.mjs <base> <invite (empty band)> <invite (full band)>
 import { page, check, finish, sleep } from './cdp.mjs';
+import { mkdirSync, appendFileSync } from 'node:fs';
+const shots = process.env.E2E_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+const log = line => { console.log(line); if (shots) appendFileSync(shots + '/probe.txt', line + '\n') };
 
 const [base, empty, full] = process.argv.slice(2);
 const B = 9007199254740000, EX = { zomerregen: B + 1, kortjakje: B + 2, susanna: B + 3, nachtbus: B + 4, lantaarn: B + 6, set: B + 101, session: B + 301, take1: B + 302 };
@@ -23,7 +27,7 @@ const DUMP = `const vis=e=>e.getClientRects().length&&getComputedStyle(e).visibi
   return location.pathname+' :: '+out.slice(0,140).join(' | ')`;
 async function dump(p, label) {
   await sleep(1500);
-  console.log(`PROBE ${label} :: ` + await p.ev(DUMP).catch(e => 'ERR ' + e.message));
+  log(`PROBE ${label} :: ` + await p.ev(DUMP).catch(e => 'ERR ' + e.message));
 }
 const post = (p, path, body, method = 'POST') => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body ?? {}))}});return [r.status, await r.text().then(t=>t.slice(0,300))]`);
 
@@ -47,18 +51,18 @@ try {
     await a.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await a.ev(`document.querySelector('#sLinks [data-play]')?.click()`); await dump(a, `${w} ex kortjakje after Meespelen`);
     await a.ev(`document.getElementById('sUp')?.click()`); await sleep(500);
-    console.log(`PROBE ${w} sUp :: ` + JSON.stringify(await a.ev(`return [document.getElementById('sKeyT')?.textContent, document.getElementById('sMine')?.hidden, document.getElementById('vbStrip')?.textContent]`)));
+    log(`PROBE ${w} sUp :: ` + JSON.stringify(await a.ev(`return [document.getElementById('sKeyT')?.textContent, document.getElementById('sMine')?.hidden, document.getElementById('vbStrip')?.textContent]`)));
   }
   // ---- a full band: the sample songs, a set ----
   const b = await page(base);
   await b.size(390, 844);
   await b.join(full, 'Joris');
-  console.log('PROBE samples ' + JSON.stringify(await post(b, '/api/songs/samples')));
+  log('PROBE samples ' + JSON.stringify(await post(b, '/api/songs/samples')));
   const songs = await b.ev(`return (await fetch('/api/songs')).json()`);
-  console.log('PROBE songs ' + JSON.stringify(songs.map(s => [s.id, s.title, s.status])));
-  console.log('PROBE set ' + JSON.stringify(await post(b, '/api/setlists', { name: 'Kroeg', items: songs.slice(0, 3).map(s => ({ song: s.id })) })));
-  console.log('PROBE practice ' + JSON.stringify(await b.ev(`return (await fetch('/api/practice')).json().then(j=>JSON.stringify(j).slice(0,600))`)));
-  console.log('PROBE recs ' + JSON.stringify(await b.ev(`return (await fetch('/api/recordings')).json().then(j=>JSON.stringify(j).slice(0,800))`)));
+  log('PROBE songs ' + JSON.stringify(songs.map(s => [s.id, s.title, s.status])));
+  log('PROBE set ' + JSON.stringify(await post(b, '/api/setlists', { name: 'Kroeg', items: songs.slice(0, 3).map(s => ({ song: s.id })) })));
+  log('PROBE practice ' + JSON.stringify(await b.ev(`return (await fetch('/api/practice')).json().then(j=>JSON.stringify(j).slice(0,600))`)));
+  log('PROBE recs ' + JSON.stringify(await b.ev(`return (await fetch('/api/recordings')).json().then(j=>JSON.stringify(j).slice(0,800))`)));
   const sets = await b.ev(`return (await fetch('/api/setlists')).json()`);
   for (const w of [390, 1440]) {
     await b.size(w, w < 700 ? 844 : 900);

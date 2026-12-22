@@ -172,3 +172,28 @@ func TestTourOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestTourAudio (I20 F12, leader's answer to design §10 question 2): Meespelen
+// and the take in the tour may sound after the person's tap, with the
+// generated backing of the two public-domain songs the examples use
+// (Kortjakje, Oh Susanna), served by this server only, to a signed-in
+// account. No other file, no other song, nothing for an anonymous visitor.
+func TestTourAudio(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "De Voorbeeldband")
+	a := joined(t, ts, st, ws, "Noor")
+	for _, name := range []string{"kortjakje", "oh-susanna"} {
+		code, body, h := a.raw("GET", "/api/tour/audio/"+name, nil, nil)
+		if code != 200 || len(body) < 10000 || h.Get("Content-Type") != "audio/webm" || string(body[:4]) != "\x1a\x45\xdf\xa3" {
+			t.Fatalf("%s: %d %q %d bytes", name, code, h.Get("Content-Type"), len(body))
+		}
+	}
+	for _, name := range []string{"amazing-grace", "sessie", "..%2fmanifest.json", "2-kortjakje"} {
+		if code, _, _ := a.raw("GET", "/api/tour/audio/"+name, nil, nil); code != 404 {
+			t.Fatalf("%s = %d, want 404", name, code)
+		}
+	}
+	if code, _, _ := newClient(t, ts.URL).raw("GET", "/api/tour/audio/kortjakje", nil, nil); code != 401 {
+		t.Fatalf("anon = %d", code)
+	}
+}
