@@ -14,7 +14,8 @@ import { previewNote, thisBrowser } from './embedhint.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 import { api, bp, esc } from './core.ts';
-import { Interp, lostOutput, reasonOf, stopsWhole, sdkReason, viaLine, type Reason } from './spotifyplay.ts';
+import { Interp, lostOutput, reasonOf, stopsWhole, sdkReason, viaLine, deviceKind, orderDevices, keepPick, type Reason, type SpDevice, type DeviceKind } from './spotifyplay.ts';
+import { icon } from './icons.ts';
 
 export interface Source {
   kind: 'audio' | 'manual' | 'youtube' | 'spotify';
@@ -481,17 +482,94 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
 }
 
 /**
+ * The member's pick of a Spotify device, for this page only: never stored
+ * (rule 5). The next song in Meespelen or a set run plays there too, until
+ * Spotify plays somewhere else or the device is gone.
+ */
+let picked: { id: string; name: string } | null = null;
+const kindLabel = (k: DeviceKind) => ({ computer: uiText('spDevices.computer'), smartphone: uiText('spDevices.smartphone'), tablet: uiText('spDevices.tablet'),
+  speaker: uiText('spDevices.speaker'), tv: uiText('spDevices.tv'), other: uiText('spDevices.other') })[k];
+
+/**
  * Spotify Connect remote control: the member's own Spotify app (phone,
  * computer, speaker) plays; the server starts, pauses and seeks it. While it
  * plays, the position is asked about once a second and the clock runs on in
- * between. No active device: the member is told and can open Spotify, then
- * press play again. Nothing is asked before the first play.
+ * between. Apparaat kiezen lists the member's open Spotify apps live
+ * (GET /api/spotify/player/devices) and plays on, or moves playback to, the
+ * one picked. No active device at play: the list opens by itself; with no
+ * Spotify open at all the member is told and can open Spotify, then press
+ * play again. Nothing is asked before the member acts.
  */
 export function spotifyConnectSource(track: string, label: string, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, stop: SpotifyStop, leading:()=>boolean): Source {
   const clock = new Interp(() => performance.now());
-  let started = false, alive = true, timer = 0, dur: number | null = null, device = '';
-  const show = () => { box.innerHTML = `<span class="small sp-via" data-sp-via="connect">${esc(viaLine('connect', device))}</span>` };
-  show();
+  let started = false, alive = true, timer = 0, dur: number | null = null, device = picked?.name ?? '';
+  let pickerOpen = false, playAfterPick = false, listed = 0, settling = 0;
+  const show = () => {
+    box.innerHTML = `<div class="sp-line"><span class="small sp-via" data-sp-via="connect">${esc(viaLine('connect', device))}</span>`
+      + ` <button type="button" class="sm" data-a="sp-devs" aria-expanded="${pickerOpen}" aria-controls="spDevs">${icon('device')} ${uiText('spDevices.pick')}</button></div>`
+      + `<div id="spDevs" class="sp-devs" role="group" aria-label="${esc(uiText('spDevices.title'))}"${pickerOpen ? '' : ' hidden'}></div>`;
+    box.querySelector<HTMLButtonElement>('[data-a=sp-devs]')!.onclick = () => { if (pickerOpen) closePicker(); else void openPicker(false) };
+  };
+  /** Rename the device in the line without touching an open list. */
+  const relabel = () => { const v = box.querySelector<HTMLElement>('[data-sp-via]'); if (v) v.textContent = viaLine('connect', device); else show() };
+  const pane = () => box.querySelector<HTMLElement>('#spDevs');
+  const closePicker = () => { pickerOpen = false; playAfterPick = false; show() };
+  /** List the member's open Spotify apps, live. `auto`: play failed for want of a device. */
+  const openPicker = async (auto: boolean) => {
+    const ask = ++listed;
+    pickerOpen = true; playAfterPick = auto; show();
+    const el = pane()!;
+    el.innerHTML = `<p class="small" data-sp-devs-state="loading">${uiText('spDevices.loading')}</p>`;
+    const r = await api<{ devices?: SpDevice[] }>('GET', bp('/api/spotify/player/devices'), undefined, true);
+    if (!alive || ask !== listed || !pickerOpen) return;
+    const box2 = pane(); if (!box2) return;
+    if (!r.ok) {
+      const why = reasonOf(r.j, r.status);
+      if (stopsWhole(why)) { closePicker(); stop(why); return }
+      box2.innerHTML = `<p class="small" data-sp-devs-state="failed">${why === 'quota' ? uiText('uiOpnames.spotifyRemtDezeServerEven') : uiText('spDevices.failed')}</p>`
+        + `<div class="sp-devs-acts"><button type="button" class="sm" data-a="sp-devs-refresh">${uiText('uiBeheer.opnieuw')}</button> <button type="button" class="sm" data-a="sp-devs-close">${uiText('spDevices.close')}</button></div>`;
+      wire(box2);
+      return;
+    }
+    const list = orderDevices(r.j.devices ?? []);
+    if (!list.length && auto) {
+      // Nothing open anywhere: open Spotify first, then Opnieuw.
+      closePicker();
+      problem({ fatal: false, msg: uiText('uiOpnames.erStaatGeenSpotifyOpen'), open: 'https://open.spotify.com/track/' + track });
+      return;
+    }
+    const head = auto ? `<p class="small" data-sp-devs-state="choose">${uiText('spDevices.choose')}</p>` : '';
+    box2.innerHTML = !list.length
+      ? `<p class="small" data-sp-devs-state="empty">${uiText('spDevices.none')}</p>`
+        + `<div class="sp-devs-acts"><a href="${esc('https://open.spotify.com/track/' + track)}" target="_blank" rel="noopener noreferrer" data-a="sp-open">${icon('open')} ${uiText('uiShell.spotifyOpenen')}</a> <button type="button" class="sm" data-a="sp-devs-refresh">${uiText('spDevices.refresh')}</button> <button type="button" class="sm" data-a="sp-devs-close">${uiText('spDevices.close')}</button></div>`
+      : head + `<ul class="sp-devlist" data-sp-devs-state="list">${list.map(d => {
+          const on = d.active || picked?.id === d.id;
+          const sub = [kindLabel(deviceKind(d.type)), d.active ? uiText('spDevices.playing') : '', d.restricted ? uiText('spDevices.restricted') : ''].filter(Boolean).join(' · ');
+          return `<li><button type="button" class="sm sp-dev" data-sp-dev="${esc(d.id)}" data-name="${esc(d.name)}" aria-pressed="${on}"${d.restricted ? ' disabled' : ''}>${icon(on ? 'check' : 'device')} <span class="sp-devname">${esc(d.name)}</span> <span class="small sp-devsub">${esc(sub)}</span></button></li>`;
+        }).join('')}</ul>`
+        + `<div class="sp-devs-acts"><button type="button" class="sm" data-a="sp-devs-refresh">${uiText('spDevices.refresh')}</button> <button type="button" class="sm" data-a="sp-devs-close">${uiText('spDevices.close')}</button></div>`;
+    wire(box2);
+    (box2.querySelector<HTMLButtonElement>('[data-sp-dev]:not([disabled])') ?? box2.querySelector<HTMLButtonElement>('[data-a=sp-devs-refresh]'))?.focus({ preventScroll: true });
+  };
+  const wire = (el: HTMLElement) => {
+    el.querySelector<HTMLElement>('[data-a=sp-devs-refresh]')?.addEventListener('click', () => void openPicker(playAfterPick));
+    el.querySelector<HTMLElement>('[data-a=sp-devs-close]')?.addEventListener('click', () => { closePicker(); box.querySelector<HTMLElement>('[data-a=sp-devs]')?.focus() });
+    el.querySelectorAll<HTMLButtonElement>('[data-sp-dev]').forEach(b => b.addEventListener('click', () => void choose({ id: b.dataset.spDev!, name: b.dataset.name! })));
+  };
+  /** Play on, or move playback to, the picked device. */
+  const choose = async (d: { id: string; name: string }) => {
+    const then = playAfterPick;
+    picked = d; device = d.name; ++generation; clearTimeout(timer);
+    pickerOpen = false; playAfterPick = false; show();
+    box.querySelector<HTMLElement>('[data-a=sp-devs]')?.focus({ preventScroll: true });
+    if (!started || then) { if (then) await start(true); return }
+    // Spotify reports the new device a moment after the move: until then a
+    // poll naming the old one is not a lost output.
+    settling = performance.now() + 4000;
+    const r = await playerCall('transfer', { device_id: d.id, play: clock.playing });
+    if (!alive || failed(r, true)) return;
+    void poll();
+  };
   let generation=0;
   const poll = async () => {
     clearTimeout(timer);
@@ -500,6 +578,7 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     const sent = performance.now();
     const r = await api<{ active: boolean; playing?: boolean; position_ms?: number; duration_ms?: number; track?: string; device?: string }>('GET', bp('/api/spotify/player'), undefined, true);
     if (!alive || request!==generation) return;
+    if (r.ok && performance.now() < settling && (r.j.device ?? '') !== device) { timer = window.setTimeout(poll, 500); return }
     // The device can change outside this page. Never send a compensating
     // pause or a resume to an unexpected output on behalf of the band.
     if(leading() && (!r.ok || lostOutput(track,device,r.j))){
@@ -514,33 +593,42 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
         if (j.duration_ms) dur = j.duration_ms / 1000;
         clock.poll((j.position_ms ?? 0) / 1000, !!j.playing, sent);
       }
-      if ((j.device ?? '') !== device) { device = j.device ?? ''; show() }
+      if (picked && !keepPick(picked, j)) picked = null; // moved in the Spotify app: follow it
+      if ((j.device ?? '') !== device) { device = j.device ?? ''; relabel() }
     }
     if (clock.playing) timer = window.setTimeout(poll, 1000);
   };
-  const failed = (r: { ok: boolean; status: number; j: unknown }) => {
+  /** A command failed; `playing`: it was meant to make the song play (play, resume, a move). */
+  const failed = (r: { ok: boolean; status: number; j: unknown }, playing = false) => {
     if (r.ok) return false;
     const why = reasonOf(r.j, r.status);
     clock.set(clock.time(), false, 0);
-    if (why === 'device') problem({ fatal: false, msg: uiText('uiOpnames.erStaatGeenSpotifyOpen'), open: 'https://open.spotify.com/track/' + track });
+    if (why === 'device') { // none active, or the picked one gone: choose where it plays
+      picked = null; device = '';
+      if (playing) void openPicker(true); else relabel();
+    }
     else if (stopsWhole(why)) stop(why);
     else problem({ fatal: false, msg: why === 'quota' ? uiText('uiOpnames.spotifyRemtDezeServerEven') : uiText('uiOpnames.spotifyReageertNuNietProbeer') });
     return true;
   };
+  const target = () => picked ? { device_id: picked.id } : {};
+  /** Play from the clock's spot; `fresh`: start the track again (on a newly picked device) rather than resume. */
+  const start = async (fresh = false) => {
+    const at = clock.time();
+    clock.set(at, true);
+    const r = started && !fresh ? await playerCall('resume', target()) : await playerCall('play', { track, position_ms: Math.round(at * 1000), ...target() });
+    if (!alive || failed(r, true)) return;
+    started = true;
+    timer = window.setTimeout(poll, 600);
+  };
+  show();
   return {
     kind: 'spotify', label, synced: true, volume: 'none',
     via: () => viaLine('connect', device),
     time: () => clock.time(),
     duration: () => dur,
     playing: () => clock.playing,
-    async play() {
-      const at = clock.time();
-      clock.set(at, true);
-      const r = started ? await playerCall('resume', {}) : await playerCall('play', { track, position_ms: Math.round(at * 1000) });
-      if (!alive || failed(r)) return;
-      started = true;
-      timer = window.setTimeout(poll, 600);
-    },
+    async play() { await start() },
     async pauseForJoin(){
       ++generation;
       clearTimeout(timer);

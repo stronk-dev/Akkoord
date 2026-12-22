@@ -587,7 +587,11 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 // When another member changes the chart, the sound desk stays with the
 // local musician. The remote sheet cannot start, seek or replace a source.
 let sessionRole='watch';
-export function sessionPlayback(role:string){sessionRole=role}
+export function sessionPlayback(role:string){
+  const was=sessionRole; sessionRole=role;
+  // Leading with Spotify already loaded: say where the music plays, unless a note already stands.
+  if(role==='lead' && was!=='lead' && dock && media?.kind==='spotify' && $('dkNote').hidden)leadOutputNote($('dkMedia'));
+}
 
 // Joining never sends a remote player command. Only the local listener
 // can confirm a pause, and only for the source offered in the dialog.
@@ -1113,7 +1117,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
-    if(sessionRole==='lead' && src.kind==='spotify')note(esc(uiText('roomPlay.output')));
+    if(sessionRole==='lead' && src.kind==='spotify')leadOutputNote(box);
     src.videoRates?.listen(() => {
       if (!dock || media!==src) return;
       // A video can refuse a rate request. Persist only its confirmation.
@@ -1183,6 +1187,21 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
       ways = next(ways, way, why);
     }
   }
+}
+/**
+ * The leader's note on where the band hears the music. Via Spotify Connect it
+ * names Apparaat kiezen and its button opens that list in the dock; via the
+ * Web Playback SDK the music plays in this browser, so there is no list.
+ */
+function leadOutputNote(box: HTMLElement) {
+  const devs = () => box.querySelector<HTMLButtonElement>('[data-a=sp-devs]');
+  if (!devs()) { note(esc(uiText('roomPlay.outputHere'))); return }
+  note(`${esc(uiText('roomPlay.output'))} <button type="button" class="sm" data-a="sp-pick" aria-controls="spDevs">${icon('device')} ${uiText('spDevices.pick')}</button>`);
+  $('dkNote').querySelector('[data-a=sp-pick]')?.addEventListener('click', () => {
+    const b = devs(); // the dock redraws its line: find the button at the tap
+    if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+    expand(); draw();
+  });
 }
 /** A note in the dock with its own buttons (Spotify openen, Opnieuw, Zet Hele nummers aan). */
 function spotifyNote(html: string) {
