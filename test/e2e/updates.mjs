@@ -38,6 +38,45 @@ try {
   await p.go(route);
   await wait(`const box=document.getElementById('admUpdates');return box?.dataset.state==='empty' && box.hidden && !!document.getElementById('admVersion')?.textContent`,
     'an unconfigured installation shows only the existing version');
+
+  // Every server shows the running version and its note for the admins,
+  // embedded in the binary (internal/version/adminnotes.md), with markers.
+  const health = await p.ev(`return (await fetch('/api/admin/health')).json()`);
+  const release = /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(health.version);
+  const own = health.notes?.own, earlier = health.notes?.earlier || [];
+  const want = own ? (own.version ? 'own' : 'unreleased') : (release ? 'none' : 'build');
+  const shown = await p.until(`const n=document.getElementById('admVersionNote');return n&&{state:n.dataset.state,text:n.querySelector(':scope>.admnotetext')?.textContent||'',
+    hint:n.querySelector(':scope>p.small')?.textContent||'',version:document.getElementById('admVersion')?.textContent,
+    markers:[...n.querySelectorAll(':scope>.admnotehead [data-marker]')].map(x=>x.dataset.marker).join(' '),
+    earlier:[...n.querySelectorAll('#admNotesEarlier li')].map(x=>x.dataset.version)}`);
+  check(shown && shown.version===health.version && shown.state===want, 'the running version and its note state', {shown, want, version:health.version});
+  check(own ? shown.text===(own.text.nl) && shown.markers===[own.action&&'action',own.security&&'security'].filter(Boolean).join(' ')
+    : /geen notitie/.test(shown.hint), 'the Dutch note and its markers, or why there is none', shown);
+  check(JSON.stringify(shown.earlier)===JSON.stringify(earlier.map(n=>n.version)), 'the earlier notes, newest first', shown.earlier);
+  for (const w of [390,1440]) {
+    await p.size(w, w===390?844:920);
+    const fits = await p.until(`const n=document.getElementById('admVersionNote');if(!n||innerWidth!==${w})return;
+      n.scrollIntoView({block:'start',behavior:'instant'});const r=n.getBoundingClientRect();
+      const s=n.querySelector('#admNotesEarlier summary');
+      return {fits:r.left>=0&&r.right<=innerWidth+1&&n.scrollWidth<=n.clientWidth+1, summary:!s||s.getBoundingClientRect().height>=44}`);
+    check(fits?.fits && fits.summary, w+': the note fits and the earlier list opens with a full-size target', fits);
+    if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/version-note-${w}.png`);
+  }
+  // In English the labels follow the account's language and the note falls back to English, then Dutch.
+  await p.go('/ik/instellingen');
+  await p.until(`return !!document.querySelector('[data-lang="en"]')`);
+  await p.click('[data-lang="en"]');
+  await p.until(`return document.documentElement.lang==='en'`);
+  await p.go(route);
+  const english = await p.until(`const n=document.getElementById('admVersionNote');const b=n?.querySelector(':scope>.admnotehead b');
+    return b&&{head:b.textContent,text:n.querySelector(':scope>.admnotetext')?.textContent||'',lang:n.querySelector(':scope>.admnotetext')?.lang||''}`);
+  check(english?.head.startsWith('Note for admins') && (!own || (english.text===(own.text.en||own.text.nl) && english.lang===(own.text.en?'en':'nl'))),
+    'in English: the labels and the note in English, else Dutch', english);
+  await p.go('/ik/instellingen');
+  await p.until(`return !!document.querySelector('[data-lang=""]')`);
+  await p.click('[data-lang=""]');
+  await p.until(`return document.documentElement.lang==='nl'`);
+  await p.size(390,844);
   cli('designate',{account});
   const first = publish('v2031.01.01');
   await open(first.tag);

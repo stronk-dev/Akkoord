@@ -5,13 +5,14 @@ import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 import { netCheck, netCheckStyle } from './netcheckview.ts';
 import { summaryText, type Overview as MachinesOverview } from './machinesview.ts';
+import { type VersionNotes } from './adminversion.ts';
 
 export interface Attention {
   open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
   attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[] };
 }
 interface Check {
-  ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
+  ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; notes?:VersionNotes; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
 }
 interface About { notice?:{message:string}; about: { operator_name:string; operator_contact:string } }
 interface Placement { default:string; s3:boolean; worker?:{healthy:boolean;revoked:boolean} }
@@ -163,7 +164,10 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   const h=health.j;
   // The same line as the top of Beheer → Machines.
   const m=machines.ok?summaryText(machines.j):null;
-  summary.innerHTML=`${esc(uiText('journeyAdmin.summary',{version:h.version,time:ago(h.uptime),state:h.ffmpeg?uiText('common.on'):uiText('firstday.off')}))}${o.advanced&&!o.advanced.machines&&!o.advanced.video?'':`<br>
+  // The running version's note marked Actie nodig or Beveiliging: one link to it.
+  const own=h.notes?.own;
+  const marked=own&&(own.action||own.security)?` <span data-version-marked>${icon('warn')} ${link(uiText('adminNote.overview'),'bewaken',{view:'status',focus:'admVersionNote'})}</span>`:'';
+  summary.innerHTML=`${esc(uiText('journeyAdmin.summary',{version:h.version,time:ago(h.uptime),state:h.ffmpeg?uiText('common.on'):uiText('firstday.off')}))}${marked}${o.advanced&&!o.advanced.machines&&!o.advanced.video?'':`<br>
     <span data-machines-line data-level="${m?.level||'warn'}">${link(uiText('uiBeheer.machines'),'machines',{focus:'admMachSummary'})} · ${esc(m?m.text:uiText('uiBeheer.machinesLadenLukteNiet'))}</span>`}`;
 }
 export const dashboardStyle=netCheckStyle+`
