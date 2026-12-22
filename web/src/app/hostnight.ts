@@ -49,14 +49,14 @@ const CSS = `
 .nightbal li b{font-size:17px}
 .nightbal li.none{border:2px solid var(--warn);font-weight:700}
 .nightbal .ic{width:16px;height:16px}
-.nightcell button{display:block;width:100%;min-height:48px;padding:6px 10px;text-align:left;font-size:18px;line-height:1.25;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.nightcell button{display:block;width:100%;white-space:normal;min-height:48px;padding:6px 10px;text-align:left;font-size:18px;line-height:1.25;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
 .nightcell button[aria-expanded=true]{border:2px solid var(--ink)}
 .nightcell button.set{border:2px dashed var(--ink)}
 .nightcell button .ic{width:16px;height:16px;margin-right:6px;vertical-align:-2px}
 .nightpair>.nightcell:first-child button{font-weight:700}
 .nightpick{margin:6px 0 4px;padding:8px;border:2px solid var(--ink);border-radius:12px;display:grid;gap:6px}
 .nightpick p{margin:0 0 2px;font-size:15px}
-.nightpick button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;font-size:17px;text-align:left}
+.nightpick button{display:flex;white-space:normal;justify-content:space-between;align-items:center;gap:10px;min-height:48px;font-size:17px;text-align:left}
 .nightpick button>span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .nightpick button>span.small{flex:none}
 .nightpick button .ic{width:16px;height:16px;margin-right:6px;vertical-align:-2px}
