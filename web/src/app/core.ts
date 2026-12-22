@@ -18,6 +18,8 @@ export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; band_start?: 'direct' | 'request' | 'waiting'; instrument?: string; tier?: Tier;
+  /** A band of one or a duo (E95): the kind picked in Band aanvragen (band or solo, a manual choice) and the active lids now, which the count rules and their words follow. */
+  band_kind?: 'band' | 'solo'; band_lids?: number;
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */

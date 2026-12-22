@@ -576,6 +576,18 @@ map replaces).
   Vandaag all lead there. *Klaar voor …?* in Band → Overzicht brings the
   next gig's open questions together. The date itself opens the crew board
   and Draaiboek. A crew assignment also appears under Vandaag → Te doen.
+- **A band of one, and a duo (E95).** *Band aanvragen* asks *Wat begin
+  je?*: *Band* or *Solo of duo* (also a second button on the direct route,
+  and *Soort* in Band → Instellingen → Band). Solo of duo only presets the
+  invite in Band → Leden on *Invaller* with one line about hiring someone
+  for a gig; a duo partner is invited as lid. Every count rule and its words
+  follow the active lids, never the kind: a band's only lid is not asked
+  *Kom je?* (no badge, no *Nog jouw antwoord*, no Begin hier ask) and her
+  date counts as covered until she answers otherwise; Bandafspraken and
+  Rusten say *je beslist alleen* at one lid and *jullie allebei* at two; the
+  part editor offers no *Voorstellen* at one lid; *Een tweede lid keurt
+  goed* says it counts once there is a second lid. When nobody keeps *Soort*
+  up to date nothing breaks: only the invite's preset stays, one tap from Lid.
 - **Recordings (1.6).** Start with *Opnemen* on Vandaag or add a recording
   in Opnames. Use Agenda → Geweest for past nights and Opnames to find
   sessions and takes. `/sessies` redirects to `/agenda/geweest`.

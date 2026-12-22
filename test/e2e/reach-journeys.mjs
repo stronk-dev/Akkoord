@@ -1594,6 +1594,10 @@ export const JOURNEYS = c => {
     J('fan-van-link', 'bezoeker', 'once', 'phone', 'From a band page shared in WhatsApp, see what else is on here (no account)', { moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
       home: '/p/{slug} → Uitagenda (the public pages link to each other)', start: `/p/${c.slug}`, steps: [tap('#doorAgenda')], goal: `.ev a[href="/uitagenda/${c.regularJam}"]`,
       trigger: { kind: 'a link shared in WhatsApp', path: `/p/${c.slug}`, steps: [tap('#doorAgenda')] } }),
+    // E95: a singer-songwriter who plays alone asks for a place on the server as a solo act.
+    J('solo-start', 'bezoeker', 'once', 'phone', 'Ask for a place on this server as a solo act or a duo (no account)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, who: '2.6',
+      home: '/ → Band aanvragen → Wat begin je? Solo of duo', start: '/', steps: [tap('#lndAanvraag')], goal: '#aqKind input[value=solo]',
+      trigger: { kind: 'the server\'s address from a poster or a friend', path: '/', steps: [tap('#lndAanvraag')] } }),
     J('fan-van-link-start', 'bezoeker', 'once', 'phone', 'On the home page as a fan: find the gigs without an account', { moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
       home: '/ → Erbij komen → Je bent fan → Uitagenda', start: '/', steps: [tap('#lndFanAgenda')], goal: `.ev a[href="/uitagenda/${c.regularJam}"]`,
       trigger: { kind: 'the server\'s address from a poster', path: '/', steps: [tap('#lndFanAgenda')] } }),

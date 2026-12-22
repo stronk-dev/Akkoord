@@ -2358,3 +2358,28 @@ web/src/app/spoor.ts               contrast
 web/src/app/practice.ts            contrast
 web/src/app/judge.ts               contrast
 internal/server/publicagenda.go    contrast
+
+# E95: a band of one and a duo (Band aanvragen → Solo of duo; one lid
+# decides alone and is not asked Kom je?, two lids need both).
+web/src/app/aanvraag.ts            aanvraag
+internal/server/bandrequests.go    aanvraag
+internal/store/bandrequests.go     aanvraag
+internal/server/bandprofile.go     aanvraag
+internal/store/bandprofile.go      aanvraag
+internal/server/bands.go           aanvraag
+internal/server/members.go         aanvraag
+internal/store/planner.go          aanvraag vandaag
+internal/store/begin.go            aanvraag
+internal/store/accounts.go         aanvraag
+internal/store/readiness.go        aanvraag
+internal/store/eventlineup.go      aanvraag
+internal/store/transitions.go      aanvraag
+web/src/app/quorum.ts              aanvraag vandaag invaller
+web/src/app/lineuppure.ts          aanvraag
+web/src/app/planner.ts             aanvraag
+web/src/app/band.ts                aanvraag invaller
+web/src/app/lineup.ts              aanvraag
+web/src/app/bands.ts               aanvraag
+web/src/app/beheer.ts              aanvraag
+web/src/app/songroles.ts           aanvraag
+internal/db/migrations/0228_band_kind.sql aanvraag admin bands band

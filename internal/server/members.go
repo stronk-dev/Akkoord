@@ -252,6 +252,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands, "band_start": bandStartRoute(bands),
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
 		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
+	// A band of one or a duo (E95): the words follow the lids now; the kind
+	// (Solo of duo) presets the invite on Invaller.
+	out["band_kind"], out["band_lids"] = s.st.BandShape(r.Context(), m.Workspace.ID)
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true

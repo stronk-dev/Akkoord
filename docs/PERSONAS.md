@@ -242,7 +242,7 @@ journeys per persona (§4), each ending with its exit.
    - Other musicians: Muzikantkaart, Gesprekken, jams.
    - Jam hosts: RSVP meespelen.
 10. **Exit.** Deleting the account. The Muzikantkaart disappears with it.
-11. **Open questions.** Should the server welcome musicians without a band at all, or stay band-first? See the private notes for the question to the band leader.
+11. **Open questions.** Should the server welcome musicians without a band at all, or stay band-first? Settled for solo artists and duos (band leader's decision, 22 Dec 2026): a band of one or two through *Band aanvragen* → *Solo of duo*, hiring players as invallers; still no open sign-up. See the private notes for the rest of the question.
 
 ### 2.7 Multi-band musician
 

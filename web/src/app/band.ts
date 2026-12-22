@@ -63,7 +63,7 @@ export interface Member { id: number; name: string; avatar?: number; roles?: str
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
 let memoriamMark: string;
 localizeLabel(() => { memoriamMark = `<span class="small mmem" data-memoriam data-tip="${uiAttribute('uiBand.tweeLedenZettenDezeNaam')}">in memoriam</span>` });
-interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
+interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean; /** E95: band or solo (Solo of duo), and the active lids now */ kind?: 'band' | 'solo'; lids?: number }
 export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen' | 'videos';
 const TAB_TITLE: Record<BandTab, string> = {
   overzicht: 'rail.band', videos: 'bandtab.videos', leden: 'bandtab.leden', bandpagina: 'bandtab.bandpagina',
@@ -73,7 +73,7 @@ const tabTitle = (tab: BandTab) => titleText(TAB_TITLE[tab]);
 /** Instellingen: the groups, and the anchors that open one (with the row to unfold). */
 type SetGroup = 'band' | 'toegang' | 'plan' | 'gegevens' | 'ingrijpend';
 const SET_AT: Record<string, [SetGroup, string?]> = {
-  band: ['band'], bandnaam: ['band', 'bandnaam'], toegang: ['toegang'], nieuweLeden: ['toegang', 'nieuweleden'],
+  band: ['band'], bandnaam: ['band', 'bandnaam'], soort: ['band', 'soort'], toegang: ['toegang'], nieuweLeden: ['toegang', 'nieuweleden'],
   plan: ['plan', 'plan'], gegevens: ['gegevens'], exporteren: ['gegevens'], ingrijpend: ['ingrijpend'], rusten: ['ingrijpend'], opheffen: ['ingrijpend'],
 };
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
@@ -448,6 +448,8 @@ function overviewPane(me: NonNullable<typeof app.me>) {
 /** Leden: what waits, the members, inviting and finding, then Afspraken and Leerlijst (own sections). */
 function ledenPane(me: NonNullable<typeof app.me>) {
   const lid = may('beheer');
+  // Solo of duo (E95): the invite opens on Invaller, for someone hired for a gig.
+  const preset: Tier = band?.kind === 'solo' ? 'invaller' : 'lid';
   return `<nav class="jlinks lnjump" aria-label="${uiAttribute('uiBand.naarEenDeelVanLeden')}">
       <a class="btn sm" href="/band/leden#wacht">${uiText('bandset.waiting')}</a>
       <a class="btn sm" href="/band/leden#ledenlijst">${uiText('bandtab.leden')}</a>
@@ -470,13 +472,14 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
       <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">${uiText('uiBand.uitnodigenAls')}</b>
         <span class="seg lninvseg" role="radiogroup" aria-labelledby="invLabel" id="invTier">${TIER_CHOICES.map(([t]) =>
-          `<label class="${t === 'lid' ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span></div>
+          `<label class="${t === preset ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === preset ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span></div>
       <div class="lninvrow lninvfor"><label for="invFor">${uiText('personal.forLabel')}</label>
         <input id="invFor" maxlength="40" autocomplete="off" enterkeyhint="go" placeholder="${uiAttribute('personal.forPlaceholder')}">
         <button class="pri sm" data-b="inv">${icon('link')} ${uiText('gigsub.link')}</button></div>
       <p class="small" id="invForHint">${uiText('personal.forHint')}</p>
-      <p class="small" id="invHint">${esc(TIER_CHOICES[0][1])}</p>
-      <div id="invUntil" class="invuntil" hidden>
+      <p class="small" id="invHint">${esc(TIER_CHOICES.find(([x]) => x === preset)?.[1] ?? '')}</p>
+      ${band?.kind === 'solo' ? `<p class="small" id="invSolo">${uiText('small.inviteSolo')}</p>` : ''}
+      <div id="invUntil" class="invuntil"${preset === 'invaller' ? '' : ' hidden'}>
         <label class="small" for="invUntilDate">${uiText('uiBand.speeltMeeTotEnMet')}</label>
         <input type="date" id="invUntilDate" min="${localDay()}">
         <fieldset class="tiersel" id="invAfter"><legend class="small">${uiText('gigsub.after')}</legend>
@@ -503,14 +506,35 @@ function ledenPane(me: NonNullable<typeof app.me>) {
 
 /** Instellingen → Toegang: who decides (store/tiers.go). */
 function secondLidRow() {
-  const on = !!band?.second_lid;
+  const on = !!band?.second_lid, alone = band?.lids === 1;
   const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
   return row({ id: 'nieuweleden', label: titleText('bandset.new'), labelId: 'nieuweLeden', value: on ? titleText('bandset.second') : titleText('bandset.one'),
     words: uiText('uiBand.goedkeuringTweedeLidToelatenKeuren'),
     editor: `<fieldset class="tiersel" id="secondLid"><legend class="small">${esc(titleText('bandset.who'))}</legend>
     ${opt(false, titleText('bandset.one'), titleText('bandset.oneHint'))}
     ${opt(true, titleText('bandset.second'), titleText('bandset.secondHint'))}</fieldset>
+    ${alone ? `<p class="small" id="secondAlone">${uiText('small.secondAlone')}</p>` : ''}
     <p class="small">${esc(titleText('bandset.limits'))}</p>` });
+}
+
+/** Soort (E95): Band, or Solo of duo. A manual choice that only presets the
+ *  invite on Invaller (someone hired); every count rule and its words follow
+ *  the number of lids. Lids change it; others read it. */
+function kindRow() {
+  const solo = band?.kind === 'solo', name = uiText(solo ? 'small.kindSolo' : 'small.kindBand');
+  if (!may('beheer')) return row({ id: 'soort', label: uiText('small.kindLabel'), value: esc(name), words: 'solo duo band soort', hint: uiText('small.kindRowHint') });
+  const opt = (v: 'band' | 'solo') => `<label><input type="radio" name="bandKind" value="${v}"${(v === 'solo') === solo ? ' checked' : ''}><b>${uiText(v === 'solo' ? 'small.kindSolo' : 'small.kindBand')}</b><span class="small">${uiText(v === 'solo' ? 'small.kindSoloHint' : 'small.kindBandHint')}</span></label>`;
+  return row({ id: 'soort', label: uiText('small.kindLabel'), value: esc(name), words: 'solo duo band soort',
+    editor: `<fieldset class="tiersel" id="bandKind"><legend class="small">${uiText('small.kindLegend')}</legend>${opt('band')}${opt('solo')}</fieldset>
+    <p class="small">${uiText('small.kindRowHint')}</p>` });
+}
+
+async function saveKind(kind: 'band' | 'solo') {
+  const r = await api<Band>('PATCH', '/api/band', { kind });
+  if (!r.ok) { toast(uiText('firstday.failedSave'), 5000, 'shake'); draw(); return }
+  band = r.j;
+  if (app.me) app.me.band_kind = band.kind;
+  draw();
 }
 
 function nameRow() {
@@ -609,7 +633,7 @@ function draw() {
   redrawReclaims();
   redrawJoined(); // Net binnen from its cached list, so a redraw keeps it (links.ts)
   redrawOtherSeats();
-  if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
+  if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow() + (band ? kindRow() : ''));
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
   for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['videos', 'bVideos'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || !may('beheer'); // the band's releases (releases.ts)
@@ -925,6 +949,7 @@ export function initBand() {
       return;
     }
     if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
+    if (t.name === 'bandKind') { saveKind(t.value === 'solo' ? 'solo' : 'band'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
   });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });

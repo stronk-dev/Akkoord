@@ -64,6 +64,10 @@ const CSS = `
 #aqMsg{color:var(--accent-text)}#aqMsg:empty{display:none}
 .aqrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .aqnight{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--bg)}
+.aqkind{border:0;padding:0;margin:0 0 4px;display:grid;gap:8px;min-width:0}.aqkind legend{padding:0;margin-bottom:6px}
+.aqkind label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;min-height:44px;cursor:pointer;background:var(--bg)}
+.aqkind input{grid-row:span 2;width:20px;height:20px;min-height:0;margin:0}.aqkind label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+@media(min-width:701px){.aqkind{grid-template-columns:1fr 1fr}.aqkind legend{grid-column:1/-1}}
 .aqnight select{margin-top:2px}.aqnight a{color:var(--accent-text)}.aqrules{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
 @media(max-width:700px){.aqwrap{padding:8px}.aqcode{font-size:20px}}
 `;
@@ -130,9 +134,10 @@ async function drawForm(root: HTMLElement) {
   const route = app.me?.band_start;
   if (!musician && (route === 'direct' || route === 'waiting')) {
     root.innerHTML = `<section><h2 id="aqH">${icon('users')} ${title()}</h2>
-      ${route === 'direct' ? `<p>${t('bandStart.direct')}</p><button class="pri" data-q="direct">${title()}</button>` : `<p>${t('bandStart.waiting')}</p>`}
+      ${route === 'direct' ? `<p>${t('bandStart.direct')}</p><div class="aqrow"><button class="pri" data-q="direct">${title()}</button><button data-q="solo" id="aqDirectSolo">${uiText('small.startSolo')}</button></div>` : `<p>${t('bandStart.waiting')}</p>`}
       <p class="small">${uiText('uiLanding.hebJeAlEenCode')} <button type="button" class="sm" data-q="other">${uiText('firstday.code')}</button></p></section>`;
-    root.querySelector('[data-q=direct]')?.addEventListener('click', newBand);
+    root.querySelector('[data-q=direct]')?.addEventListener('click', () => newBand());
+    root.querySelector('[data-q=solo]')?.addEventListener('click', () => newBand('solo')); // a band of one or a duo (E95)
     root.querySelector('[data-q=other]')!.addEventListener('click', () => otherCode(root));
     return;
   }
@@ -164,7 +169,7 @@ async function drawForm(root: HTMLElement) {
       ${musician ? `${profile()}
       <label for="aqNote">${uiText('uiLanding.vertelKortWieJeBent')}</label><textarea id="aqNote" name="note" minlength="40" maxlength="600" required></textarea>
       <label for="aqKnown">${uiText('uiLanding.kenJeAlIemandOp')}</label><input id="aqKnown" name="known" maxlength="120">
-      <p class="small">${uiText('uiLanding.alleenDeBeheerderZietDit')}</p>` : `<label for="aqBand">${uiText('bandStart.name')}</label><input id="aqBand" name="band" maxlength="60" required>
+      <p class="small">${uiText('uiLanding.alleenDeBeheerderZietDit')}</p>` : `${kindChoice()}<label for="aqBand" id="aqBandLabel">${uiText('bandStart.name')}</label><input id="aqBand" name="band" maxlength="60" required>
       <label for="aqNote">${uiText('uiLanding.wieBenJeEnWat')}</label><textarea id="aqNote" name="note" maxlength="600" required placeholder="${uiAttribute('uiLanding.eenPaarZinnenWieJe')}"></textarea>`}
       <label for="aqContact">${uiText('uiLanding.contactNietVerplicht')}</label><input id="aqContact" name="contact" maxlength="120" placeholder="${uiAttribute('uiLanding.bijvoorbeeldInstagram')}">
       <div class="hp" aria-hidden="true"><label for="aqSite">${uiText('uiAgenda.website')}</label><input id="aqSite" name="website" tabindex="-1" autocomplete="off"></div>
@@ -176,6 +181,7 @@ async function drawForm(root: HTMLElement) {
     <p class="small">${uiText('uiLanding.hebJeAlEenCode')} <button type="button" class="sm" data-q="other">${uiText('firstday.code')}</button></p></section>`;
   root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
   if (musician) wireProfile(root);
+  else wireKind();
   // The night's region is the likely one: preselect it when the person has not chosen.
   const region = document.getElementById('aqRegion') as HTMLSelectElement | null;
   if (night?.region_id && region && !region.value && [...region.options].some(o => o.value === night!.region_id)) region.value = night.region_id;
@@ -185,7 +191,7 @@ async function drawForm(root: HTMLElement) {
 async function send(root: HTMLElement, retry = true) {
   const f = $<HTMLFormElement>('aqForm'), btn = $<HTMLButtonElement>('aqSend'), msg = $('aqMsg');
   const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
-  const details = musician ? readProfile() : { band: v('band') };
+  const details = musician ? readProfile() : { band: v('band'), kind: v('kind') || 'band' };
   if (!details) return;
   if (musician && [...v('note').trim()].length < 40) { msg.textContent = uiText('uiLanding.vertelWatMeerOverJezelf'); return }
   const nightInst = document.getElementById('aqNightInst') as HTMLSelectElement | null, nightRules = document.getElementById('aqNightRules') as HTMLInputElement | null;
@@ -215,6 +221,23 @@ async function send(root: HTMLElement, retry = true) {
       : r.j?.too_long ? uiText('uiLanding.eenVanDeVeldenIs') : !r.status || r.status >= 500 ? uiText('common.offline') : musician ? uiText('uiLanding.controleerJeNaamInstrumentRegio') : uiText('uiLanding.versturenLukteNietVulJe'));
     mascot('shake');
   } finally { if (btn.isConnected) btn.disabled = false }
+}
+
+/** Band aanvragen: a band, or a solo act or duo (E95). The choice goes to
+ *  the admin with the request and starts the band with that kind (the
+ *  invite then opens on Invaller, for someone hired); every count rule
+ *  follows the number of lids, whatever is picked here. */
+function kindChoice() {
+  const opt = (v: 'band' | 'solo', on: boolean) => `<label><input type="radio" name="kind" value="${v}"${on ? ' checked' : ''}><b>${uiText(v === 'band' ? 'small.kindBand' : 'small.kindSolo')}</b><span class="small">${uiText(v === 'band' ? 'small.kindBandHint' : 'small.kindSoloHint')}</span></label>`;
+  return `<fieldset class="aqkind" id="aqKind"><legend>${uiText('small.kindLegend')}</legend>${opt('band', true)}${opt('solo', false)}</fieldset>`;
+}
+function wireKind() {
+  const box = document.getElementById('aqKind');
+  if (!box) return;
+  box.onchange = () => {
+    const solo = box.querySelector<HTMLInputElement>('input[value=solo]')!.checked;
+    $('aqBandLabel').textContent = solo ? uiText('small.nameSolo') : uiText('bandStart.name');
+  };
 }
 
 function statusLink(code: string) {
