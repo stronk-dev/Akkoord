@@ -361,7 +361,7 @@ export function initTourMock(route: () => Promise<void> | void) {
   // The engine (tour.ts) starts a chapter's examples before it plans the steps (first of its hooks,
   // so a chapter's own begin hook already reads the filled lists) and ends them whenever it stops.
   hooks.begin.unshift(c => startExamples(c.mock ?? []));
-  hooks.end.push(() => { void endExamples() });
+  hooks.end.push(() => endExamples());
   // The engine (tourbook.ts) calls the functions; the same three actions as events, for chapters and tests.
   addEventListener('akkoord-tour-mock', e => {
     const d = (e as CustomEvent).detail ?? {};

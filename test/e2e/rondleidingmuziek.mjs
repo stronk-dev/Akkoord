@@ -1,76 +1,179 @@
 // The tour's music chapters (I20 design §3 chapters 2–7, row F12): Liedjes
 // erin, Het liedblad, Thuis oefenen, Samen kiezen, De set en het podium,
-// Opnemen en terugluisteren. PROBE: until the chapters exist this script
-// dumps what each screen shows (empty band with examples, full band) so the
-// chapters can anchor on the real controls; it fails because no chapter is
-// in the book.
+// Opnemen en terugluisteren. Each chapter runs from start to end in an empty
+// band (on the examples) and in a full band (the sample songs and a set, no
+// example), at 390 and 1440: every step is drawn with its own title and a
+// ring, every probeer step answers the real tap with its done text, and Nu
+// echt opens the real action with no example left. The network log (CDP)
+// shows no writing request but the tour's own progress, no example id, no
+// other host; the only sound is this server's /api/tour/audio after a tap
+// (Kortjakje on the sheet, Oh Susanna on the take); no microphone, no player
+// from outside.
 // usage: node test/e2e/rondleidingmuziek.mjs <base> <invite (empty band)> <invite (full band)>
-import { page, check, finish, sleep } from './cdp.mjs';
-import { mkdirSync, appendFileSync } from 'node:fs';
-const shots = process.env.E2E_SHOTS;
-if (shots) mkdirSync(shots, { recursive: true });
-const log = line => { console.log(line); if (shots) appendFileSync(shots + '/probe.txt', line + '\n') };
+import { page, check, finish, sleep, listeners } from './cdp.mjs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const [base, empty, full] = process.argv.slice(2);
-const B = 9007199254740000, EX = { zomerregen: B + 1, kortjakje: B + 2, susanna: B + 3, nachtbus: B + 4, lantaarn: B + 6, set: B + 101, session: B + 301, take1: B + 302 };
-const inApp = (p, path) => p.ev(`const a=document.createElement('a');a.href=${JSON.stringify(path)};document.body.append(a);a.click();a.remove()`);
-const start = (p, needs) => p.ev(`dispatchEvent(new CustomEvent('akkoord-tour-mock',{detail:{start:${JSON.stringify(needs)}}}))`);
-const DUMP = `const vis=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
-  const name=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\\s+/).slice(0,3).join('.'):'')
-    +[...e.attributes].filter(a=>a.name.startsWith('data-')&&a.name!=='data-tip'&&a.name!=='data-i18n-tip').map(a=>'['+a.name+(a.value&&a.value.length<30?'='+a.value:'')+']').join('');
-  const roots=[...document.querySelectorAll('.view.active, dialog[open], .pop, #dock, header.top, #insp:not([hidden])')];
-  const out=[];
-  for(const r of roots)for(const e of r.querySelectorAll('button, a.btn, [role=tab], [data-tour], select, input, .stw, h1, h2, h3, li[data-id], [data-k]')){
-    if(!vis(e))continue;const b=e.getBoundingClientRect();
-    out.push(name(e)+' "'+(e.textContent||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,40)+'" @'+[b.left,b.top,b.width,b.height].map(Math.round).join(','));
-  }
-  return location.pathname+' :: '+out.slice(0,140).join(' | ')`;
-async function dump(p, label) {
-  await sleep(1500);
-  log(`PROBE ${label} :: ` + await p.ev(DUMP).catch(e => 'ERR ' + e.message));
+const shots = process.env.E2E_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+const nl = JSON.parse(readFileSync(new URL('../../web/i18n/nl.json', import.meta.url)));
+const origin = new URL(base).origin;
+
+// What each probeer step taps, by chapter and step index (the real controls, rule 5).
+const TRY = {
+  liedjes: { 1: ['#vSongs.active #sAdd'] },
+  liedblad: { 1: ['#vSongs.active #sLinks [data-play]'], 2: ['#vSongs.active #sUp', '#vSongs.active #sUp'] },
+  oefenen: { 1: ['MORE', '.pop [data-a=practice]'], 2: ['#vPrac.active [data-tab=wissels]'] },
+  kiezen: { 1: ['#vSongs.active [data-kz-vote]'] },
+  set: { 1: ['#vSets.active .slotKey[data-a=keyopen]'], 2: ['#vSets.active [data-a=playall]'] },
+  opnemen: { 3: ['#vRec.active #rPlay'] },
+};
+// Nu echt: what must be open afterwards.
+const REAL = {
+  liedjes: `!!document.querySelector('#bulkImport[open]')`,
+  liedblad: `location.pathname.endsWith('/liedjes')&&!!document.querySelector('#vSongs.active #sList')`,
+  oefenen: `document.activeElement?.id==='prAddQ'`,
+  kiezen: `!!document.querySelector('dialog[open]')`,
+  set: `/\\/setlijsten\\/\\d+$/.test(location.pathname)&&document.activeElement?.id==='lName'`,
+  opnemen: `!!document.querySelector('dialog[open], .pop')&&location.pathname.endsWith('/opnames')`,
+};
+const ORDER = ['liedjes', 'liedblad', 'oefenen', 'kiezen', 'set', 'opnemen'];
+
+// ---------- the network and the devices ----------
+const reqs = [];
+let watching = null;
+async function watch(p) {
+  await p.send('Network.enable');
+  watching = p.sessionId;
+  listeners.add(m => {
+    if (m.sessionId !== watching || m.method !== 'Network.requestWillBeSent') return;
+    const r = m.params.request;
+    reqs.push({ method: r.method, url: r.url, type: m.params.type });
+  });
+  // The microphone: count every ask.
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{window.__mic=0;const md=navigator.mediaDevices;if(md&&md.getUserMedia){const g=md.getUserMedia.bind(md);md.getUserMedia=c=>{window.__mic++;return g(c)}}})()` });
+  await p.ev(`location.reload()`).catch(() => {});
+  await p.until(`return document.body?.dataset.ready==='1'`, 15000);
 }
-const post = (p, path, body, method = 'POST') => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body ?? {}))}});return [r.status, await r.text().then(t=>t.slice(0,300))]`);
+const wrong = from => reqs.slice(from).filter(r => {
+  const u = new URL(r.url);
+  if (u.protocol === 'data:' || u.protocol === 'blob:') return false;
+  if (u.origin !== origin) return true;
+  if (/9007199254740\d{3}/.test(r.url)) return true;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method)) return !/^\/api\/(b\/[\w-]+\/)?me\/tour$/.test(u.pathname);
+  return r.type === 'Media' && !u.pathname.startsWith('/api/tour/audio/');
+}).map(r => r.method + ' ' + r.url.replace(origin, ''));
+const sounds = from => reqs.slice(from).filter(r => new URL(r.url).pathname.startsWith('/api/tour/audio/')).map(r => new URL(r.url).pathname.split('/').pop());
+
+const openBook = p => p.ev(`const b=document.createElement('button');b.type='button';b.setAttribute('data-tour-start','');document.body.append(b);b.click();b.remove()`);
+const rect = sel => `(()=>{const r=document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)})()`;
+async function tap(p, sel) {
+  if (sel === 'MORE') sel = await p.ev(`return document.querySelector('#vSongs.active .objhead .objmore')?.offsetWidth?'#vSongs.active .objhead .objmore':'#vSongs.active #sInfo'`);
+  const ok = await p.until(`return !![...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length)`, 8000);
+  if (!ok) return false;
+  // The tap lands where a finger would: the point must reach the control through the tour's shade.
+  return p.ev(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length);
+    const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,hit=document.elementFromPoint(x,y);
+    const through=!!hit&&(e.contains(hit)||hit.contains(e)||!hit.closest('#appTour'));
+    e.click();return through`);
+}
+
+async function chapter(p, id, w, band) {
+  const tag = `${band} ${w} ${id}`;
+  const from = reqs.length;
+  await p.go('/vandaag');
+  await openBook(p);
+  if (!await p.until(`return !!document.querySelector('#tourBook [data-chapter=${id}]')`, 10000)) { check(false, `${tag}: the chapter is in the book`); return }
+  await p.ev(`document.querySelector('#tourBook [data-chapter=${id}]').click()`);
+  let real = false, last = -1;
+  for (let guard = 0; guard < 14; guard++) {
+    const st = await p.until(`const d=document.querySelector('#appTour');if(!d)return 'gone';
+      if(d.dataset.step==='wayfinder'||d.dataset.looking||d.dataset.ready===undefined)return false;
+      return d.dataset.step.startsWith(${JSON.stringify(id + '.')})&&+d.dataset.step.split('.')[1]>${last}?d.dataset.step:false`, 25000);
+    if (!st || st === 'gone') { check(false, `${tag}: step after ${last} is drawn`, [st, await p.ev(`return [location.pathname,document.querySelector('#appTour')?.dataset.step,document.querySelector('#tourTitle')?.textContent]`)]); return }
+    const i = +st.split('.')[1];
+    last = i;
+    const title = nl[`tour.${id}${i + 1}Title`];
+    const drawn = await p.until(`const d=document.querySelector('#appTour');const r=d?.querySelector('.tourRing');
+      return d?.querySelector('#tourTitle')?.textContent===${JSON.stringify(title)}&&!!r&&!r.hidden&&r.getBoundingClientRect().width>0`, 6000);
+    check(!!drawn, `${tag} step ${i + 1}: "${title}" with the ring on its control`, drawn ? undefined : await p.ev(`return [location.pathname,document.querySelector('#tourTitle')?.textContent,${rect('#appTour .tourRing')}]`));
+    const taps = TRY[id]?.[i];
+    if (taps) {
+      const s = reqs.length;
+      let through = true;
+      for (const sel of taps) { through = (await tap(p, sel)) && through; await sleep(300) }
+      const done = nl[`tour.${id}${i + 1}Done`];
+      const ok = await p.until(`return (document.querySelector('#appTour #tourTry')?.textContent||'').includes(${JSON.stringify(done)})`, 8000);
+      check(!!ok, `${tag} step ${i + 1}: the try answers "${done.slice(0, 40)}…"`, ok ? undefined : await p.ev(`return [location.pathname,document.querySelector('#tourTry')?.textContent]`));
+      check(through, `${tag} step ${i + 1}: the control to try is reachable through the shade`, taps);
+      if (shots) await p.shot(`${shots}/muziek-${band}-${w}-${id}-${i + 1}-done.png`);
+      await sleep(400);
+      const heard = sounds(s);
+      if (band === 'leeg' && id === 'liedblad' && i === 1) check(heard.includes('kortjakje'), `${tag}: Luisteren on the example Kortjakje sounds Kortjakje from this server`, heard);
+      else if (band === 'leeg' && id === 'opnemen' && i === 3) check(heard.includes('oh-susanna'), `${tag}: Afspelen on the example take sounds Oh Susanna from this server`, heard);
+      else check(!heard.length, `${tag} step ${i + 1}: no tour sound here`, heard);
+    } else if (shots) await p.shot(`${shots}/muziek-${band}-${w}-${id}-${i + 1}.png`);
+    const end = await p.ev(`const e=document.querySelector('#appTour .tcEnd');return !!e&&!e.hidden`);
+    if (end) {
+      real = await p.ev(`const b=document.querySelector('#appTour [data-real]');return !!b&&!b.hidden`);
+      break;
+    }
+    await p.ev(`document.querySelector('#appTour [data-next]').click()`);
+  }
+  // In a band with examples the chapter is on them; in a full band, never.
+  const vb = await p.ev(`return document.querySelectorAll('.vbchip').length`);
+  if (band === 'vol') check(vb === 0, `${tag}: a full band sees no example`, vb);
+  if (real) {
+    const label = nl['tour.cardReal'].replace('{action}', nl[`tour.${id}Real`]);
+    check(await p.ev(`return document.querySelector('#appTour [data-real]').textContent`) === label, `${tag}: the end offers "${label}"`);
+    await p.ev(`document.querySelector('#appTour [data-real]').click()`);
+    await sleep(1500);
+    const ok = await p.until(`return document.readyState==='complete'&&!document.querySelector('#appTour')&&!document.querySelector('.vbchip,#vbStrip,[data-vb-frame]')&&document.body.dataset.ready==='1'&&(${REAL[id]})`, 15000);
+    check(!!ok, `${tag}: Nu echt opens the real action, no example left`, ok ? undefined : await p.ev(`return [location.pathname,document.activeElement?.id,!!document.querySelector('#appTour'),document.querySelectorAll('.vbchip,#vbStrip').length,[...document.querySelectorAll('dialog[open]')].map(d=>d.id)]`));
+    if (shots) await p.shot(`${shots}/muziek-${band}-${w}-${id}-echt.png`);
+    // Close what it opened; a new set stays (that action is real).
+    await p.ev(`for(const d of document.querySelectorAll('dialog[open]'))d.close();document.querySelector('.pop')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  } else {
+    check(band === 'leeg' && id === 'liedblad', `${tag}: the end offers Nu echt`);
+    await p.ev(`document.querySelector('#appTour [data-next]')?.click()`);
+    await p.until(`return !document.querySelector('#appTour')`, 8000);
+  }
+  await sleep(500);
+  // Nu echt for a set really makes one (after the chapter): that write is the person's own.
+  const bad = wrong(from).filter(x => !(id === 'set' && real && /^POST \/api\/(b\/[\w-]+\/)?setlists$/.test(x)));
+  check(!bad.length, `${tag}: the network stays silent (no write but the tour's own, no example id, no other host, no media but the tour's sound)`, bad.slice(0, 8));
+  check(await p.ev(`return window.__mic===0&&![...document.querySelectorAll('iframe')].some(f=>f.src&&!f.src.startsWith(location.origin))`), `${tag}: no microphone and no player from outside`);
+}
 
 try {
+  // ---------- an empty band: the examples ----------
   const a = await page(base);
   await a.size(390, 844);
   await a.join(empty, 'Merel');
+  await watch(a);
+  check(await a.ev(`return (await (await fetch('/api/songs')).json()).length===0`), 'the empty band starts without songs');
   for (const w of [390, 1440]) {
     await a.size(w, w < 700 ? 844 : 900);
-    await a.go('/');
-    await inApp(a, '/liedjes'); await dump(a, `${w} empty liedjes`);
-    await a.ev(`document.getElementById('sAdd')?.click()`); await dump(a, `${w} empty + Liedje menu`);
-    await a.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    await start(a, ['songs', 'sheet', 'worklist', 'set', 'session']);
-    for (const [label, path] of [['ex liedjes', '/liedjes'], ['ex nachtbus', '/liedjes/' + EX.nachtbus], ['ex kortjakje', '/liedjes/' + EX.kortjakje], ['ex lantaarn', '/liedjes/' + EX.lantaarn],
-      ['ex oefenen', '/oefenen'], ['ex setlijsten', '/setlijsten'], ['ex set', '/setlijsten/' + EX.set], ['ex opnames', '/opnames'], ['ex take', '/opnames/' + EX.take1]]) {
-      await inApp(a, path); await dump(a, `${w} ${label}`);
-    }
-    await inApp(a, '/liedjes/' + EX.kortjakje); await sleep(1200);
-    await a.ev(`document.querySelector('#sInfo')?.offsetWidth?document.querySelector('#sInfo').click():document.querySelector('.view.active .objhead .objmore')?.click()`); await dump(a, `${w} ex kortjakje more menu`);
-    await a.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    await a.ev(`document.querySelector('#sLinks [data-play]')?.click()`); await dump(a, `${w} ex kortjakje after Meespelen`);
-    await a.ev(`document.getElementById('sUp')?.click()`); await sleep(500);
-    log(`PROBE ${w} sUp :: ` + JSON.stringify(await a.ev(`return [document.getElementById('sKeyT')?.textContent, document.getElementById('sMine')?.hidden, document.getElementById('vbStrip')?.textContent]`)));
+    for (const id of ORDER) await chapter(a, id, w, 'leeg');
   }
-  // ---- a full band: the sample songs, a set ----
+  // Nothing of a chapter reached the band.
+  const left = await a.ev(`const s=await (await fetch('/api/songs')).json(),r=await (await fetch('/api/recordings')).json();return [s.length,r.length]`);
+  check(left[0] === 0 && left[1] === 0, 'after every chapter the empty band still has no song and no recording', left);
+
+  // ---------- a full band: the sample songs and a set ----------
   const b = await page(base);
   await b.size(390, 844);
   await b.join(full, 'Joris');
-  log('PROBE samples ' + JSON.stringify(await post(b, '/api/songs/samples')));
+  const post = (path, body) => b.ev(`const r=await fetch(${JSON.stringify(path)},{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${JSON.stringify(JSON.stringify(body ?? {}))}});return r.status`);
+  check([200, 201].includes(await post('/api/songs/samples')), 'the full band takes the sample songs');
   const songs = await b.ev(`return (await fetch('/api/songs')).json()`);
-  log('PROBE songs ' + JSON.stringify(songs.map(s => [s.id, s.title, s.status])));
-  log('PROBE set ' + JSON.stringify(await post(b, '/api/setlists', { name: 'Kroeg', items: songs.slice(0, 3).map(s => ({ song: s.id })) })));
-  log('PROBE practice ' + JSON.stringify(await b.ev(`return (await fetch('/api/practice')).json().then(j=>JSON.stringify(j).slice(0,600))`)));
-  log('PROBE recs ' + JSON.stringify(await b.ev(`return (await fetch('/api/recordings')).json().then(j=>JSON.stringify(j).slice(0,800))`)));
-  const sets = await b.ev(`return (await fetch('/api/setlists')).json()`);
+  check([200, 201].includes(await post('/api/setlists', { name: 'Kroeg', items: songs.slice(0, 3).map(s => ({ song: s.id })) })), 'and a set');
+  await watch(b);
   for (const w of [390, 1440]) {
     await b.size(w, w < 700 ? 844 : 900);
-    await b.go('/');
-    for (const [label, path] of [['full liedjes', '/liedjes'], ['full song', '/liedjes/' + songs[0]?.id], ['full oefenen', '/oefenen'], ['full setlijsten', '/setlijsten'], ['full set', '/setlijsten/' + sets[0]?.id], ['full opnames', '/opnames']]) {
-      await inApp(b, path); await dump(b, `${w} ${label}`);
-    }
+    for (const id of ORDER) await chapter(b, id, w, 'vol');
   }
-  check(false, 'the music chapters are in the book (red until F12)');
+  const after = await b.ev(`return (await fetch('/api/songs')).json()`);
+  check(JSON.stringify(after.map(s => [s.id, s.status, s.rev])) === JSON.stringify(songs.map(s => [s.id, s.status, s.rev])), 'the full band\'s songs are as they were', [songs.length, after.length]);
 } catch (e) { finish(e) }
 finish();
