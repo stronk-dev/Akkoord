@@ -22,9 +22,6 @@ import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyLink, type Readiness } from './bandoverzicht.ts';
-import { eventPath } from './destinations.ts';
-import { euro } from './potmoney.ts';
-import { spoor, type Loop } from './spoor.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -51,12 +48,10 @@ export interface Start {
   practice: { title: string; hint?: string; href: string }[];
   learn?: Learn;
   gigs: Gig[];
-  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number; night?: string };
+  new_takes?: { slug: string; band: string; count: number; titles: string[]; latest?: number };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
-  /** Coaching (DESIGN §10.2 "Coach"): each band the person coaches, what is new there and its next date. */
-  coach?: Coach[];
   kop?: { welcome?: string; steps?: number; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
   /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
   band_state?: { slug: string; band: string; lines: { details?: Details; icon: string; text: string; href: string }[] };
@@ -68,8 +63,6 @@ export interface Day extends Commitment { mark: 'gig' | 'reh' | 'ask' | 'jam' | 
 /** One widget as the composer sends it (startwidgets.go). */
 export interface Widget { id: string; u: Urgency; b: number; d: number; mine?: boolean; r?: number; fill?: Fill; sizes: string[]; hideable?: boolean; hidden?: boolean; pinned?: boolean; data?: any }
 interface LiveNow { id: number; band: string; started: number; path: string }
-/** One coached band (start.go startCoach): new since the last look (its Gemist), the newest new take, the next date. */
-export interface Coach { slug: string; band: string; new: number; take?: number; day?: string; start?: string; kind?: string; event?: number }
 interface Chat { slug: string; band: string; title: string; by?: string; line?: string; unread: number; href: string; aanhang?: boolean }
 
 /** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
@@ -119,29 +112,6 @@ function straks(next: Commitment[], ribbon = false): Tile {
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [waitsText(e), e.band, e.place ?? ''] })), ribbon),
     more: { href: '/ik/agenda', label: tr('firstday.diary') },
   };
-}
-
-/** Net geweest (startonehome.go): the tab band's last evening, for three days. */
-interface Night { slug: string; band: string; event: number; day: string; kind: string; recordings: number; takes: number; photos: number; videos: number }
-/** Geld (startonehome.go): the viewer's open balance in the band after a gig. */
-interface Money { slug: string; band: string; balance: number; day: string; event: number }
-/** Vandaag only counts and points (I09): one line per question, each to its one home. Kom je? opens
- *  the day sheet over Vandaag; Net geweest the evening's page; Geld the band's Geld. */
-const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-export function straksPointers(next: Commitment[], night?: Night, money?: Money): string {
-  const lines: string[] = [];
-  const ask = next.find(e => e.waits && !e.source && e.tier !== 'aanhang');
-  if (ask) lines.push(`<button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
-    <b>${tr('agenda.answerLink')}</b> <span>${esc([dayText(ask.day), capital(commitmentLabel(ask)) + (ask.start ? ' ' + ask.start : '')].join(' · '))}</span>${icon('right')}</button>`);
-  if (night) {
-    const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',
-      night.photos ? tn('onehome.photos', night.photos) : '', night.videos ? tn('onehome.videosN', night.videos) : ''].filter(Boolean).join(' · ');
-    lines.push(`<a class="tline tnight" id="tNight" href="/b/${esc(night.slug)}${afspraakPath(night.event, 'erna')}" data-band-link>
-      <b>${tr('onehome.justBeen')}</b> <span>${esc([(eventName(night.kind) || tr('firstday.event')).toLowerCase() + ' ' + dayText(night.day), what].filter(Boolean).join(' · '))}</span>${icon('right')}</a>`);
-  }
-  if (money) lines.push(`<a class="tline tmoney" id="tMoney" href="/b/${esc(money.slug)}/band/geld" data-band-link>
-    <b>${tr('onehome.money')}</b> <span>${esc(tr(money.balance > 0 ? 'onehome.youGet' : 'onehome.youGive', { amount: euro(Math.abs(money.balance)) }))}</span>${icon('right')}</a>`);
-  return lines.length ? `<div class="tlines">${lines.join('')}</div>` : '';
 }
 
 /** Leren voor {gig}: first for whoever has songs to learn (an invaller, a
@@ -267,13 +237,11 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      const pointers = straksPointers(next, d.night as Night | undefined, d.money as Money | undefined);
-      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], extra: pointers || undefined, more: { href: '/planner', label: tr('firstday.planner') } });
+      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], more: { href: '/planner', label: tr('firstday.planner') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
-      // The band's readiness for this gig: one line that points to its home, the top of the gig's own page (I09).
+      // The band's readiness for this gig: one line that points to its home, the tile on Band → Overzicht (U99b).
       const rl = readyLink(ready);
-      if (rl && ready) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}${afspraakPath(ready.event.id)}" data-band-link>${esc(rl)} ${icon('right')}</a>`;
-      if (pointers) t.extra = (t.extra ?? '') + pointers;
+      if (rl) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}/band#bReady" data-band-link>${esc(rl)} ${icon('right')}</a>`;
       return T({ ...t, accent: false, back: second ? { q: tr('firstday.later'), v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
     case 'gigs': {
@@ -320,27 +288,11 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
-      // Only a band followed as aanhang uses this listening tile. It points to the evening (I09), not the library.
-      const night = t.night ? `/b/${t.slug}/opnames/sessie/${t.night}` : '';
+      // Only a band followed as aanhang uses this listening tile.
       return T({ id: 'tTakes', title: tr('firstday.listen'), value: tn('firstday.takes', t.count),
         lines: (t.titles ?? []).slice(0, 2),
-        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : night || `/b/${t.slug}/opnames`, band: true,
-        more: t.count > 1 ? { href: night || `/b/${t.slug}/opnames`, label: night ? tr('onehome.theNight') : tr('firstday.allTakes') } : undefined });
-    }
-    // Coaching (DESIGN §10.2 "Coach"): every coached band in one tile, nearest date first; a row opens what is new.
-    case 'coach': {
-      const rows = (d.rows ?? []) as Coach[];
-      if (!rows.length) return '';
-      const news = rows.reduce((n, c) => n + c.new, 0);
-      return T({
-        id: 'tCoach', title: tr('coach.title'), value: rows.length > 1 ? tr('coach.bands', { n: rows.length }) : rows[0].band,
-        lines: [news ? tr('coach.news', { n: news }) : tr('coach.quiet')],
-        extra: `<div class="trows">${rows.map(c => row({
-          icon: c.new ? 'listen' : 'people', title: c.band,
-          hint: [c.new ? tr('coach.news', { n: c.new }) : tr('coach.quiet'), c.day ? dayText(c.day) + (c.start ? ' ' + c.start : '') : tr('coach.noDate')].join(' · '),
-          href: c.take ? `/b/${c.slug}/opnames/${c.take}` : c.new ? `/b/${c.slug}/vandaag#jdCatchup` : `/b/${c.slug}/vandaag`, data: { coach: c.slug },
-        })).join('')}</div>`,
-      });
+        href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
+        more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: tr('firstday.allTakes') } : undefined });
     }
     case 'missed': {
       const others = (d.others ?? []) as Start['missed'], here = +(d.here ?? 0);
@@ -587,12 +539,6 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
-  // Kom je? (I09): the day sheet over Vandaag, in this band; another band's question opens there.
-  root.querySelector<HTMLButtonElement>('#tKom')?.addEventListener('click', e => {
-    const b = e.currentTarget as HTMLButtonElement, id = +b.dataset.kom!, day = b.dataset.day!, slug = b.dataset.slug!;
-    if (slug === band()) void import('./planner.ts').then(m => m.openKomSheet(id, day));
-    else switchTo(slug, eventPath(day, id));
-  });
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {
     b.disabled = true;

@@ -4,10 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"os"
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -172,78 +169,6 @@ func TestTourOrder(t *testing.T) {
 	} {
 		if got := tourOrder(c.f); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
-		}
-	}
-}
-
-// TestTourAudio (I20 F12, leader's answer to design §10 question 2): Meespelen
-// and the take in the tour may sound after the person's tap, with the
-// generated backing of the two public-domain songs the examples use
-// (Kortjakje, Oh Susanna), served by this server only, to a signed-in
-// account. No other file, no other song, nothing for an anonymous visitor.
-func TestTourAudio(t *testing.T) {
-	ts, st := setup(t)
-	ws, _ := st.CreateWorkspace(context.Background(), "De Voorbeeldband")
-	a := joined(t, ts, st, ws, "Noor")
-	for _, name := range []string{"kortjakje", "oh-susanna"} {
-		code, body, h := a.raw("GET", "/api/tour/audio/"+name, nil, nil)
-		if code != 200 || len(body) < 10000 || h.Get("Content-Type") != "audio/webm" || string(body[:4]) != "\x1a\x45\xdf\xa3" {
-			t.Fatalf("%s: %d %q %d bytes", name, code, h.Get("Content-Type"), len(body))
-		}
-	}
-	for _, name := range []string{"amazing-grace", "sessie", "..%2fmanifest.json", "2-kortjakje"} {
-		if code, _, _ := a.raw("GET", "/api/tour/audio/"+name, nil, nil); code != 404 {
-			t.Fatalf("%s = %d, want 404", name, code)
-		}
-	}
-	if code, _, _ := newClient(t, ts.URL).raw("GET", "/api/tour/audio/kortjakje", nil, nil); code != 401 {
-		t.Fatalf("anon = %d", code)
-	}
-}
-
-// Every chapter Voor jou names is one the book knows (tourbook.ts CATALOGUE),
-// and the band chapters (8 Plannen, 9 Het optreden, 10 Geld, 11 De band
-// erin) that the orders put first for a lid have a file that registers them
-// for a lid, loaded by the book (I20 design §3, §4.11; F13).
-func TestTourBandChaptersExist(t *testing.T) {
-	read := func(p string) string {
-		b, err := os.ReadFile("../../web/src/app/" + p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	known := map[string]bool{}
-	for _, m := range regexp.MustCompile(`\{ id: '([a-z-]+)', n: \d+`).FindAllStringSubmatch(read("tourbook.ts"), -1) {
-		known[m[1]] = true
-	}
-	if len(known) != 21 {
-		t.Fatalf("the book has %d chapters, want 21", len(known))
-	}
-	for _, f := range []tourFacts{{Tier: "lid", Founder: true}, {Tier: "lid", Founder: true, Songs: 9}, {Tier: "lid"}, {Tier: "lid", Songs: 9},
-		{Tier: "invaller"}, {Tier: "aanhang"}, {Tier: "coach"}, {Tier: "geen"}, {Tier: "geen", Admin: true}, {Tier: "lid", Essentials: true}} {
-		for _, id := range tourOrder(f) {
-			if !known[id] {
-				t.Errorf("%+v: Voor jou names %q, which the book lacks", f, id)
-			}
-		}
-	}
-	index := read("tour/index.ts")
-	for _, id := range []string{"plannen", "optreden", "geld", "band"} {
-		if !strings.Contains(index, "import './"+id+".ts'") {
-			t.Errorf("tour/index.ts does not load chapter %s", id)
-			continue
-		}
-		src := read("tour/" + id + ".ts")
-		if !strings.Contains(src, "id: '"+id+"'") || !strings.Contains(src, "roles: ['lid']") {
-			t.Errorf("tour/%s.ts does not register chapter %s for a lid", id, id)
-		}
-		// Every step's texts exist in Dutch (the card shows nl when a key is missing elsewhere).
-		nl := read("../../i18n/nl.json")
-		for _, m := range regexp.MustCompile(`'(tour\.[A-Za-z0-9]+)'`).FindAllStringSubmatch(src, -1) {
-			if !strings.Contains(nl, `"`+m[1]+`":`) {
-				t.Errorf("tour/%s.ts uses %s, which nl.json lacks", id, m[1])
-			}
 		}
 	}
 }

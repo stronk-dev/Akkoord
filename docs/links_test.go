@@ -127,7 +127,7 @@ func TestGuideScreenPaths(t *testing.T) {
 		}
 	}
 	for root, labels := range map[string][]string{
-		"Ik":   {"Agenda", "Eigen aantekeningen", "Instellingen", "Invalwerk", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
+		"Ik":   {"Agenda", "Instellingen", "Mijn opnames", "Muzikantkaart", "Uitnodigen", "Wie betaalde wat"},
 		"Band": {"Bandpagina", "Instellingen", "Leden", "Pot"},
 	} {
 		base := "/" + strings.ToLower(root)
@@ -139,11 +139,8 @@ func TestGuideScreenPaths(t *testing.T) {
 		paths[root+" → Overzicht"] = base
 		for _, label := range labels {
 			id := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(label, "Mijn "), " ", ""))
-			switch label {
-			case "Wie betaalde wat":
+			if label == "Wie betaalde wat" {
 				id = "wiebetaaldwat"
-			case "Eigen aantekeningen":
-				id = "aantekeningen"
 			}
 			if strings.Contains("|"+sub+"|", "|"+id+"|") {
 				paths[root+" → "+label] = base + "/" + id

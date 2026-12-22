@@ -178,15 +178,6 @@ A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). 
 - Recordings are stored like finished uploads (the file next to the others, `recordings.sample`), with their duration and overview peaks precomputed, so nothing needs the server's ffmpeg; with ffmpeg the usual proxies and fine peaks are derived. Without a recordings directory only the songs are added.
 - Adding is idempotent (keys the band has are skipped; a song re-added after its deletion gets a fresh track). *Voorbeelden verwijderen* (`DELETE /api/songs/samples`, lid only, confirm) soft-deletes every sample song, as song deletion does, and deletes every sample recording with its files. Invaller and aanhang are refused (`lidOnly`).
 
-### 4c-bis. Tour examples (I20, band leader 22 Dec 2026)
-While a tour chapter runs, an empty place in the band shows **examples marked *Voorbeeld***, so the chapter can point at a filled screen. This is not a demo band and not the sample songs of §4c: nothing is stored or sent.
-- **Where they live.** A fixed set in the web bundle (`web/src/app/tourmockdata.ts`; the song texts come from `testdata/songs/zomerregen.txt`, `testdata/scat/nachtbus.txt`, `testdata/align/{fietsen,lantaarn}.txt`, original, and `internal/samples/songs/{2-kortjakje,3-oh-susanna}.txt`, public domain; the bundler keeps only their sections, never a test file's metadata). The layer (`tourmock.ts`) builds them in one in-memory `Map` when a chapter starts and clears it at the end. No table, no API, no demo band.
-- **Real first.** The layer reads the real answer first and fills only an empty list, whole. When a step needs what a non-empty list lacks (a *Suggestie* in a band without one), the example sits in a frame of its own above the real list; an example row never stands between real rows. A list that becomes real during the step (a member adds a song) drops its example and the strip says why.
-- **Marked.** Every example has `example: true`, a `vb-` key and a numeric id from a range the server never hands out (`EX_BASE`, just under `Number.MAX_SAFE_INTEGER`, because the screens route by number). Each row carries a *Voorbeeld* chip (dotted border, grey letters) and a 4 % hatch; a strip on top says "Rondleiding · Wat met Voorbeeld gemarkeerd is, is niet echt en verdwijnt als je stopt." People are named by role, "Drummer (voorbeeld)"; the only real name is *Jij*. Dates count from today.
-- **Never saved or sent.** During a chapter every POST, PUT, PATCH and DELETE is refused in the page before the network (the card and the strip say *Niet in de rondleiding*); the only exception is the tour's own progress (`/api/me/tour`). A read about an example id is answered in the page. Storage writes go to a shadow dropped at the end; IndexedDB and the Cache API refuse writes; the service worker only ever sees real responses. Presence says nothing while examples are on. Exports, notices, public pages and the database never contain an example because the server never sees one (browser test `rondleidingvoorbeeld`).
-- **Rules 1–5.** Example text is original or public domain and belongs to no band; it is shown only inside the signed-in app while a chapter runs; the tour makes no scat. The sheet comes from the ordinary parser (a golden test, `testdata/tour/voorbeeld.golden.json`). Editing an example is a look-only step: no revision. No outside request, player, microphone or notification.
-- **When nobody maintains it** (builder rule 7). The examples are fixed and say nothing about the band; their dates are recomputed from today, so they never go stale. A chapter whose anchor is gone skips the step; it never rings nothing.
-
 ### 4d. Own margin notes and the private pen (P61, band leader 22 Dec 2026)
 
 Three writers on one sheet: the band's agreement (a `>>` kanttekening or a
@@ -235,22 +226,6 @@ readers.
   deletion leaves nothing (own rows, `own_notes_left` and the takeaway's
   copy). The invaller sweep hands over any left by another path
   (`SweepOwnNotes`).
-- **After access ends (E93, leader 22 Dec 2026, C21).** Every way out of
-  reading a band's charts hands the notes over: also an invaller's end date
-  *daarna aanhang*, a lid setting someone to aanhang (`SetTier`; the sweep
-  covers any tier but lid and invaller) and a band wipe (`WipeBand`, every
-  member first). The person reads them under
-  Ik → Eigen aantekeningen (`/ik/aantekeningen`, `GET /api/me/aantekeningen`, the account's own, in
-  every tier and in no band): by band and date, per song title the section,
-  which time it comes (`nth`) and the note; private ink as a stroke count
-  (the export keeps the strokes). Never a line of the song. They delete one
-  item (`DELETE …/{id}?kind=note|ink&i=&at=`, 409 when it changed) or a whole
-  band, save one band as plain text (made in the browser), and, while a
-  membership of theirs in that band reads charts again, put them back as
-  their own private notes (`POST …/{id}/terug`; strokes are added to private
-  strokes already there; what belongs to a song that is gone stays kept).
-  Nothing is sent or announced to the band. A member merge carries them; a
-  wiped band's entries keep the band's name and lose the way back.
 - **Revisions (rule 4).** A band save never touches a note. The author's page
   places it on the new text when that is certain (`song/ownmargin.ts`: the
   bounds found unchanged by a line match in which a chord line counts by its
@@ -276,15 +251,6 @@ A band need not keep Akkoord up to date to play. A song's status in the loop wor
 A member's choice on the status chip (`PATCH /api/songs/{id} {status}` through `ChangeSongStatus`) overrides that and is stored as manual: `songs.status_manual` (unix ms) and `status_manual_by`. Every other status write (a decided proposal, Niet meer and back through a change decision) clears it. **What the band sees when nobody maintains it:** a manual status shows as manual (a small pen on the row and the chip, and *Met de hand gezet door {naam}, {dag}* in the status menu, never as a fact), and it ends by itself when the facts agree with it or when the band plays the song at a gig after the choice (that gig is newer than the hand). *Weer vanzelf laten gaan* in the status menu (`{status: "auto"}`) hands it back at once; the menu says what it would become and why. A derived status says its fact in the menu (*Vanzelf: gespeeld op za 10 okt*, *op de set van wo 30 dec*).
 
 There is no background job: `SyncSongStatus` runs on read (`GET /api/songs`, `GET /api/songs/{id}`, a status change, Band → Overzicht (`/band`) and `GET /api/band/klaar`), like the Gespeeld log, and writes only songs whose status changed; the date is the server's. Song lists carry `status_from` (`kind` gig, set, none or manual; `day`, `event`; for manual `by`, `at`, `auto`, `from`, `from_day`). It reads without the writer and takes it only to apply a change, guarded on the status it read. A derived change writes no revision, notifies no one and leaves `status_epoch` (migration 0162) alone, so a pending change decision about the song stays valid; the song text's `Status:` line is moved by the editor only when that line itself was edited, so an older line never sets the status back by hand. The migration keeps what bands chose before: songs on Oefenen or Klaar start as manual (the date of the migration) and follow the rule above; Uitzoeken (the default) is derived at once.
-
-### 4e. Labels and filters (E87, 22 Dec 2026)
-
-A coverband keeps 80 to 300 songs, so the list needs filters on what a song already knows and on the band's own words.
-
-- **Labels** are the band's words for a song ("vloervuller", "rustig", "jaren 80"). They are band data beside the song, like its status, never in the song text (rule 3): setting one makes no revision (rule 4 untouched) and never conflicts with an edit. Table `song_tags(song_id, fold, tag, created_at)` (migration `song_tags`): `fold` is lower case with single spaces and unique per song, `tag` keeps the band's spelling; a label typed in another case joins the band's spelling. At most 30 characters, 12 per song. Lid and invaller set them (rule *muziek*); aanhang reaches no song route. Labels follow a merge (*Samenvoegen*: the old song's labels join the song it now belongs to), stay out of a copy to another band, scat, share codes, public pages, repertoire answers and paper, and are in the band's export (`songs.labels`). A label exists only on songs: when nobody uses it any more it is gone, there is no list to keep up.
-- **Derived facts.** `songs.tempo` (whole bpm) and `songs.duration` (seconds) are cached from the head text like `key` and `capo` (`internal/songfacts`, mirroring `parseTempo` and `parseClock`), 0 when the text has none; the migration fills them for existing songs. `GET /api/songs` returns `tempo`, `duration` and `tags`.
-- **Filters** (`web/src/app/songfilter.ts`, pure; UI `songfilterui.ts`): key (normalised, E and Em apart), tempo (slow < 90, medium 90–119, fast ≥ 120, or a bpm range), length (short < 3:00, medium, long ≥ 5:00) and labels; OR inside a group, AND between groups and with the status chip, *Lang niet gespeeld* and *Zonder bronnen*. A song without a fact never matches a filter on it, and the panel says how many fall outside (rule 7). The filters are the person's, kept on the device per band (`akkoord.songs.filters.<band>`).
-- **Routes.** `PUT /api/songs/{id}/tags {tags}` → `{tags}`; `POST /api/songs/tags {tag, add, remove}` (many songs at once) → 204; `POST /api/songs/tags/rename {from, to}` (`to` empty: off every song) → `{songs}`. All publish the `songs` live topic.
 
 ## 5. Features by surface
 - **Grips** — current app, ported. Voicing sheets replace sets.
@@ -438,8 +404,6 @@ Before this, a lockout without the phrase or a signed-in device was final. The b
 **Erbij vragen** (`/aanvragen?muzikant=1`). From sign-in or the public agenda a musician can request admission without a band. The request uses the band form's proof, age declaration, limits, pause and 30-day lifetime. The musician gives a name, instruments, region and 40–600 characters of context. An optional acquaintance is visible only to admins and is never contacted. The private status link carries its code in the fragment, removed before the status lookup. Only the decision note and editable card fields return to the requester. Approval allows one new account with the deciding admin as inviter, on probation with its card off and no membership. The two kinds of start code cannot be interchanged. Signing in to an existing account never merges it. There is no email to unverified contacts.
 
 **Band aanvragen** (`/aanvragen`, linked from the Inloggen card). Name, band name, a note, optional contact. The browser gets a challenge (`GET /api/band-requests/form`: `v1.<unix>.<bits>.<random>.<hmac>`, HMAC-SHA256 under a per-server secret in `server_settings`) and searches a nonce so that SHA-256(`challenge:nonce`) starts with *bits* zero bits (`web/src/app/pow.ts`, a pure-TS SHA-256 in a worker; the server checks with `crypto/sha256`). The idea is [Anubis](https://github.com/TecharoHQ/anubis)'s (a proof-of-work gate in front of a site), here only in front of one form. A challenge is valid 4 s to 2 h after it was issued and is used once. Further guards: a hidden honeypot field, length caps, 3 per client address a day, 30 per hour and 200 open across the server, the *Band aanvragen* pause. The requester gets a private status code (16 symbols, shown once, kept in that browser) and can check it on `/aanvragen` from anywhere: *Wacht op de beheerder*, *Afgewezen* (with the admin's note) or *Goedgekeurd* with a start code. The start code (16 symbols; a new one each time the status is viewed, the previous one void) makes the band (allowed), the requester its first lid, and signs in (a new account when signed out; the signed-in account otherwise). Requests expire after 30 days. No email is sent anywhere.
-
-**Solo of duo** (E95, band leader's decision, 22 Dec 2026). The form asks *Band* or *Solo of duo* (`kind`: `band` or `solo`, on `band_requests` and `workspaces`); the admin sees it on the request, and *Nieuwe band beginnen* takes it too (`POST /api/bands {name, kind}`). The kind is a manual choice, changeable by a lid in Band → Instellingen (`/band/instellingen`) → *Soort* (`PATCH /api/band {kind}`), and sets only the invite's preset tier (Invaller) and the first words. Every count rule follows the active lids: one lid decides alone (rest, wake, Bandafspraken, consent, four eyes), two lids need both; the planner's ask rule skips a band's only lid and her unanswered date counts as covered (`askOpen`, `SoleLid`, `quorum.ts withSoleLid`). Hired players join as invallers with an end date (§10.2c). No open sign-up.
 
 **Admin.** `accounts.admin_at`. `/beheer` (and `/api/admin/*`) answer a plain 404 to anyone else, before anything else is checked; `/api/me` carries `admin` only for admins. Every admin route needs a fresh sign-in with a credential (`FreshStrict`, 10 min), except `GET /api/admin/badge` `{count}`: the number on the header lock on every page (the sum of Overzicht's *Vraagt aandacht* rows, which the admin's own notices already tell), so a sign-in older than 10 minutes never meets a 403 outside Beheer. Admin rights come only from that flag, never from a band or a role in one: an admin in no band at all (an operator who plays in no band on the server, or whose last band ended) reaches `/beheer` and every `/api/admin/*` route as the account (no member, no band; `adminOnly` skips the band gate for them), with the same fresh sign-in, while every band route keeps refusing the account (403). The no-band Vandaag shows the header lock and the Beheer row; `POST /api/account/admin-claim` works in no band too. Creating a plein then needs its owner band named (400 `owner required` otherwise). Tabs:
 - **Pauzes** (Beheer → Toelaten (`/beheer?tab=toelaten`)): new invites, joining with an approval invite, starting bands, Band aanvragen; each with a message shown where it bites (423 `{paused, message}`). Never paused: device codes, setup links, passkeys, passwords, recovery phrases, reclaim.
@@ -827,21 +791,9 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
   everyone on that instrument played once. On a confirmed jam the acting host, a band or the
-  person whose night it is, can open *Avondlijst* on the event page: the **jam board** (leader 22 Dec 2026, C23). On top,
-  the balance per instrument: confirmed players plus walk-ins, against the places offered ("gitaar 3/2"), and an
-  instrument with nobody in words ("drums: niemand"). Below, the current and next players per instrument. With songs it
-  follows the suggested line-up; with no songs whoever played least goes next, then who waited longest, then sign-up
-  order (walk-ins after), which without hand placements is the plain rotation in sign-up order (`jamboard.ts`).
-  Advancing stores only the pool id or round number in this tab, never names, and changes no sign-ups or votes.
-  The host moves people into a round by tap: a name under *Nu* or *Straks* opens that instrument's players with their
-  turns so far, *Open laten (huisband)* and, for a place set by hand, *Automatisch*. A place set by hand is the night's
-  (migration `night_places`, `event_places`, `store/nightplaces.go`, `server/nightplaces.go`:
-  `PUT /api/scene/events/{id}/places {step, instrument, player}`, `DELETE …/places?step=&instrument=`; step `r<N>` or
-  `s<pool id>`, player an RSVP id, minus a walk-in id, or 0 for open, at most 400 a night) and shows on every host's
-  phone; only the hosts read or set places. Nobody maintains them: a placed player who signs off or is taken off, or a
-  walk-in off the list, is no longer read as placed and the rotation fills the place; places go with the night and
-  with its walk-ins (`PurgeWalkIns`). Walk-ins stay names on the board, never accounts. No jam songbook (leader 22 Dec
-  2026): the host prints his own songs with their words from his band.
+  person whose night it is, can open *Avondlijst* on the event page to see the current and next players per instrument. With
+  no songs it rotates confirmed players in sign-up order. Advancing stores only the pool
+  id or round number in this tab, never names, and changes no sign-ups or votes.
   **Walk-ins** (migration `event_walkins`, `store/walkins.go`, `server/walkins.go`; leader
   22 Dec 2026): under the list the host puts someone who walked in without signing up on it
   with a name and an instrument (both needed, at most 60 a night). They play in the rotation
@@ -2312,7 +2264,6 @@ Not everyone around a band plays in it. A band member has one tier
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
 | invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along and books the shared rehearsal room; no band name, no band calendar feed, no band management: the table *Lid and invaller* below; optionally until a date (§10.2c) |
-| (coach) | Coach | as invaller | an invaller with the coach label: reads and comments; no votes, money, roles or line-up (*Coach* below) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
@@ -2329,28 +2280,11 @@ and walks the invaller through the room booking and the refusals.
 
 | rule (`may`) | lid | invaller | covers |
 |---|---|---|---|
-| `muziek` | yes | yes | full musical access: everything not under a lid-only rule or one of `stemmen`, `geld` and `bezetting` (*Coach* below: an invaller has those too). Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
+| `muziek` | yes | yes | full musical access: everything not under a lid-only rule. Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), their own roles, availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
 | `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (*Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
 | `bandnaam` | yes | no | the band's name and logo (`PATCH /api/band`, the logo); an invaller reads the name |
 | `bandagenda` | yes | no | the band's calendar feed (band ics): making, sharing and revoking it. The invaller's own feed is Ik → Agenda (`/ik/agenda`) |
 | `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief and lesbrief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
-
-**Coach** (band leader's decision C25, 22 Dec 2026; migration `coach`). A coach across bands, adults only: a popschool or course coach who hears the band, reads along and comments, but is not one of its players. Not a tier of its own but a label on the invaller tier (`members.coach`, kept only while the tier is invaller or wacht; a trigger clears it for any other tier). A coach has everything an invaller has (songs with lyrics, versions, setlists, the planner, practice, the recordings shared with the band, Overleg except *Alleen leden*, an optional last day and the Vertrek), except three rules split out of the invaller's access, and `oefenruimte`:
-
-| rule (`may`) | lid | invaller | coach | covers |
-|---|---|---|---|---|
-| `stemmen` | yes | yes | no | voting on proposals and decisions (`POST /api/threads/{id}/vote`, `POST /api/convs/{id}/vote`); only lids' votes count, as before |
-| `geld` | yes | yes | no | the band's pot (an invaller's own lines and *Betaald*) and the gage proposals; a coach is never a candidate in the pot's forms or on the band's side of Wie betaalde wat. Wie betaalde wat at an evening the person went to stays theirs, as for aanhang |
-| `bezetting` | yes | yes | no | usual roles, a song's Bezetting, a date's line-up and *Ik neem over*; a coach is never asked to pick roles |
-| `oefenruimte` | yes | yes | no | (unchanged) booking the shared rehearsal room |
-
-`coachGate` (`internal/server/tierrules.go`) refuses those routes to a coach with 403 `{coach: true}`; `/api/me` sends `coach: true` and a `may` list of `muziek` only, so every control that asks `may()` hides itself. Vandaag never shows a coach a vote or *Kies je rollen*; instead one tile, **Coaching**, lists every band the person coaches with what is new since they last looked (that band's Gemist, the newest new take) and its next date, nearest first; Gemist leaves those bands out.
-
-*Who decides.* A lid invites *als coach* (Band → Leden (`/band/leden`), *Uitnodigen als* → Coach; personal or not, with an optional last day) or changes a member's *Soort lid* to Coach. Becoming a coach from invaller or lid lowers rights and is immediate; becoming one from aanhang, or an invaller or lid from a coach, raises and follows **Nieuwe leden en invallers** like any raise (`tier_requests.coach` holds the label the request gives). A coach invite under four eyes waits as `wacht` and comes in as coach once approved.
-
-*Under 16.* Accounts stay 16 and over (§10.5a); a teacher's pupils under 16 get the *Lesbrief* (§13), never a coach or any other account.
-
-*When nobody maintains it.* The label is a fact a lid set, not a state that ages: without a last day the coach stays until a lid changes or removes them, as an invaller; with one, the sweep makes them aanhang or oud-lid and the label goes. The Coaching tile derives everything from the planner and Gemist.
 
 **Who decides.** Only a lid invites (choosing the tier on the link),
 approves joins, changes tiers, removes members or changes band settings.
@@ -3603,28 +3537,6 @@ last-minute (binnen 48 uur)*, and with more than one band "Je reageert als"
 accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
-**Vrij voor invalwerk** (E94; band leader's decision C21, 22 Dec 2026). Under
-the switches the person marks days or ranges free for dep work (*Van*, *Tot en
-met*, *Toevoegen*; × removes a row at once, *Alles weghalen* all). Off by
-default (`invaller_free`, one row per range, touching ranges merged; at most
-24 rows of at most 62 days, no further than a year ahead). A lid of any band
-(the tier that may ask) sees on the Muzikantkaart, in the musician list
-(`/scene/muzikanten`) and on the musician's page, "Vrij voor invalwerk: za 9 jan · vr 15 jan – zo 17
-jan" and can filter Muzikanten by *Vrij op* a date (never remembered); the
-person sees it on their own card. Shown are only the marked days from today
-to 120 days ahead that are free in **both** day parts across all their bands
-(`FreeOn`), while they are on the list (an instrument on), not frozen, not in
-memoriam, with no person or band block either way. A day a band claims drops
-off by itself and nothing says why: no *bezet*, no band. The person sees per
-row how many of its days dropped off ("1 dag bezet: die zien bands niet").
-Switching the list off hides the days and keeps them; rows whose last day
-passed are swept. *Vragen om in te vallen* pre-selects the band's gig on such
-a day and marks it; Invaller zoeken asks the people who marked the date first
-(after a card's person, random among themselves; nobody learns the order).
-In the personal export (`invallen.json`, `vrij`); deleted with the account.
-No requests board, ratings or fees (SOCIAL rules). Code: `store/invallerfree.go`,
-`server/invallerfree.go`, `web/src/app/freedays.ts`.
-
 **Asking (planner).** On a *bevestigd* optreden or repetitie, today or later,
 a lid of a band at least 14 days old (and off probation) taps
 *Invaller zoeken* under the event card (an invaller does not ask or pick on
@@ -4321,22 +4233,6 @@ its sharing and the ticks of songs that stay; removing it drops the open
 songs and detaches the ticked ones (they stay under *Klaar*). `GET /api/leerlijst`
 answers 200 with `null` for a member without a list: no list is an answer
 (the phone badge, Liedjes and the planner ask it on every page), not a 404.
-
-**Leerlijst from one gig (E91).** `POST /api/leerlijsten {member, event}`
-makes the list from that one event's set only (any kind with a set, not
-*geschrapt*; 409 `no_set` without songs, 404 for an unknown event): every
-set of the night in set order, each song once. Leden's form (no `event`)
-keeps the union of the coming gigs. Each item of `GET /api/leerlijst` then
-carries its slot, read from the current setlist at every read
-(`store/learngig.go`, nothing stored): `in_set`, `set_no` (only when the
-night has more than one set), `slot_key` (the slot's or its version's key,
-transposed by the slot), `capo`, `version` and `version_name`; `reference`
-prefers the version's take, and the list names its event's `setlist`. A
-song looks first in the list's own event, then in the coming gigs; on none
-it reads `in_set: false`. `GET /api/leerlijsten` marks a list `changed` when
-a song of its event's set is missing from it or an open song is on no set
-any more; a remake (*Bijwerken*) follows the set and keeps the ticks. The
-band still sees only the count, and only when the owner shares it.
 
 **Rustend and Wekken.** Any lid votes to rest (`POST /api/rust/vote`). With
 a majority of lids (one when the band has one), the band gets `status =
