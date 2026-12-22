@@ -131,9 +131,25 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
   const rehearsal = { ...ex, vb: 'vb-event-repetitie', id: EX.rehearsal, day: d.rehearsal, part: 'avond', kind: 'repetitie', start: '20:00', place: '', note: w('tourmock.rehearsalNote'),
     created_by: w('tourmock.guitarist'), creator: EX.guitarist, rev: 1, updated_at: at, state: 'voorstel', state_at: ms, state_by: w('tourmock.guitarist'), lineup };
   const gig = { ...ex, vb: 'vb-event-optreden', id: EX.gig, day: d.gig, part: 'avond', kind: 'optreden', start: '21:00', place: w('tourmock.venue'), note: w('tourmock.runsheet'),
-    created_by: w('tourmock.bassist'), creator: EX.bassist, rev: 1, updated_at: at, state: 'bevestigd', state_at: ms, state_by: w('tourmock.bassist'), setlist: EX.set, setlist_name: set.name, fee: 300, lineup };
+    created_by: w('tourmock.bassist'), creator: EX.bassist, rev: 1, updated_at: at, state: 'bevestigd', state_at: ms, state_by: w('tourmock.bassist'), setlist: EX.set, setlist_name: set.name, fee: 300, lineup,
+    // The Draaiboek's times (§6.2: 18:30 binnen, 19:00 soundcheck, 21:00 set 1).
+    details: { load_in: '18:30', soundcheck: '19:00', set_start: '21:00', address: w('tourmock.venue') } };
   // Kom je? on the rehearsal: Gitarist can, Drummer cannot, Bassist not yet (§6.2).
-  const availability = [{ member: EX.guitarist, day: d.rehearsal, part: 'avond', answer: 'kan' }, { member: EX.drummer, day: d.rehearsal, part: 'avond', answer: 'niet' }];
+  // On the gig the drummer cannot either, so Invaller zoeken has a gap to fill (§3, 9.5).
+  const availability = [{ member: EX.guitarist, day: d.rehearsal, part: 'avond', answer: 'kan' }, { member: EX.drummer, day: d.rehearsal, part: 'avond', answer: 'niet' },
+    { member: EX.drummer, day: d.gig, part: 'avond', answer: 'niet' }];
+  // The rehearsal's Repetitieplan (repetitie.ts Agenda): Nachtbus and Fietsen (§6.2).
+  const plan = { ...ex, vb: 'vb-plan-repetitie', rev: 1, current: '', started: 0, notes: [], updated_by: w('tourmock.guitarist'), prev: null, next: null,
+    event: { id: EX.rehearsal, state: 'voorstel', day: d.rehearsal, part: 'avond', kind: 'repetitie', start: '20:00', place: '', note: '' },
+    items: [{ id: 'vb-item-1', song: EX.nachtbus, minutes: 20 }, { id: 'vb-item-2', song: EX.fietsen, minutes: 20 }] };
+  // Wat we nodig hebben (needs.ts NeedsView): the bass amplifier, brought by Bassist (voorbeeld).
+  const bringer = { id: EX.bassist, name: w('tourmock.bassist') };
+  const needs = { ...ex, event: EX.rehearsal, gig: false, day: d.rehearsal, part: 'avond', start: '20:00', source: 'vast', removed: [], unmapped: [], attendees: [], members: [],
+    kan: 1, maybe: 0, open: 0, changes: {}, rev: 1, profile: true, can_edit: false,
+    lines: [{ key: 'basversterker', k: 'basversterker', one: w('tourmock.amp').toLowerCase(), many: w('tourmock.amp').toLowerCase(), n: 1, for: [bringer], brought: [bringer], brought_n: 1, ask: 0, open: 0 }] };
+  // Invaller zoeken on the gig (invaller.ts BandRes): nothing asked yet, so the button shows.
+  const inval = { event_kind: 'optreden', requests: [], limits: { dates: [], dates_max: 3, last_minute: false }, can: { ok: true }, last_minute: false,
+    instruments: ['zang', 'gitaar', 'basgitaar', 'drums'], regions: [], region: '', ask_max: 20, lid: true };
 
   const peaks = examplePeaks();
   const chapter = (id: number, song: number, title: string, start: number, end: number) => ({ id: `vb-take-${id}`, title, song, start, end });
@@ -167,11 +183,14 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
   const notice = { ...msg(5, EX.bassist, w('tourmock.notice'), 30), announce: true }; // the one mededeling (§6.2)
 
   // De pot: € 243 = + 300 gage − 45 zaalhuur − 12 snaren (§6.2). Amounts in cents.
-  const entry = (id: number, kind: string, category: string, description: string, amount: number, holder: number, day: string) => ({ ...ex, vb: `vb-pot-${category}`, id, kind, category, day,
-    description, amount, holder, to: 0, split: 'equal', created_by: nameOf(holder) || w('tourmock.you'), rev: 1, shares: [], mine: 0 });
-  const entries = [entry(EX.gage, 'inkomst', 'gage', w('tourmock.potGage'), 30000, 0, d.session), entry(EX.hire, 'kosten', 'zaalhuur', w('tourmock.potHire'), 4500, 0, d.session),
+  // A line belongs to its evening (10.2): the gage to the gig, the hire to the rehearsal.
+  const entry = (id: number, kind: string, category: string, description: string, amount: number, holder: number, day: string, event = 0) => ({ ...ex, vb: `vb-pot-${category}`, id, kind, category, day,
+    description, amount, holder, to: 0, split: 'equal', created_by: nameOf(holder) || w('tourmock.you'), rev: 1, shares: [], mine: 0, ...(event ? { event } : {}) });
+  const entries = [entry(EX.gage, 'inkomst', 'gage', w('tourmock.potGage'), 30000, 0, d.session, EX.gig), entry(EX.hire, 'kosten', 'zaalhuur', w('tourmock.potHire'), 4500, 0, d.session, EX.rehearsal),
     entry(EX.strings, 'kosten', 'materiaal', w('tourmock.potStrings'), 1200, EX.drummer, d.session)];
   const balances = [{ member: EX.drummer, name: w('tourmock.drummer'), balance: 1200 }];
+  // Verrekenen (potsettle.ts Money): the drummer gets his € 12 back (10.3).
+  const money = { suggestion: [{ from: EX.guitarist, to: EX.drummer, amount: 1200 }], open: [], paid: [] };
 
   const gear = { today: d.today, items: [{ ...ex, vb: 'vb-gear-basversterker', id: EX.amp, name: w('tourmock.amp'), keeper: EX.bassist, owner: w('tourmock.bassist'), band: false, base: 1,
     retired: false, loans: [], actions: [] }] };
@@ -195,7 +214,7 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
     rules: '', share_lyrics: false, votes_locked: false, level: '', followed: false, faces: jam.people.slice(0, 3).map(p => ({ name: p.name })) };
   const card = { ...ex, vb: 'vb-card', instruments: [w('tourmock.partGuitar'), w('tourmock.partVocals')], city: w('tourmock.city'), seeking: w('tourmock.seekingBand') };
 
-  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, session, takes, fanTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
+  return { dates: d, people, infos, docs, roles, set, rehearsal, gig, availability, plan, needs, inval, money, session, takes, fanTake, library, messages, topic, suggestion, notice, entries, balances, gear, plot, bandpage, jam, jamItem, card,
     work: [{ ...ex, vb: 'vb-work-nachtbus', id: EX.work + 1, song: EX.nachtbus, section: w('tourmock.chorus'), note: '', pos: 1, created: at },
       { ...ex, vb: 'vb-work-fietsen', id: EX.work + 2, song: EX.fietsen, section: w('tourmock.bridge'), note: w('tourmock.slower'), pos: 2, created: at },
       { ...ex, vb: 'vb-work-zomerregen', id: EX.work + 3, song: EX.zomerregen, section: '', note: '', pos: 3, created: at }] };

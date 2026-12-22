@@ -112,8 +112,8 @@ function draw() {
     <div class="row pothead"><h3>${esc(titleText('bandtab.pot'))}</h3>
       <label class="small">${uiText('uiBand.jaar')} <select id="potYear">${p.years.map(y => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       ${lid() ? `<span class="potadd">
-        <button class="sm" data-p="new" data-kind="inkomst">${icon('plus')} ${uiText('uiBand.gageOfInkomst')}</button>
-        <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} ${uiText('uiLiedjes.kosten')}</button>
+        <button class="sm" data-p="new" data-kind="inkomst" data-tour="pot-nieuw">${icon('plus')} ${uiText('uiBand.gageOfInkomst')}</button>
+        <button class="sm" data-p="new" data-kind="kosten" data-tour="pot-nieuw">${icon('plus')} ${uiText('uiLiedjes.kosten')}</button>
         <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} ${uiText('uiBand.rijden')}</button>
         <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} ${uiText('uiBand.verrekend')}</button>
         <a class="btn sm" href="/band/pot#potRooms">${uiText('uiBand.oefenruimtes')}</a>

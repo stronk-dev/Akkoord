@@ -133,7 +133,7 @@ function draw() {
     ${event ? `<p>${uiText('uiOpnames.deelDitPlanViaDe')} <a href="/afspraak/${encodeURIComponent(event)}">${uiText('uiOpnames.briefingVanDitOptreden')}</a>.</p>` : `<h3>${uiText('uiOpnames.delenMetDeGeluidsman')}</h3><p class="small">${uiText('uiOpnames.opDeLinkStaanVoornamen')}</p>
     <ul class="pplinks">${links.map(l => `<li><span>${icon('link')} ${uiText('uiAgenda.linkVan')} ${esc(l.by || 'onbekend')}, ${new Date(l.created_at * 1000).toLocaleDateString(locale())}</span><button class="sm" data-p="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>
     ${fresh ? `<p class="row"><input id="ppUrl" readonly value="${esc(fresh)}" aria-label="${uiAttribute('uiAgenda.nieuweLink')}"><button class="sm" data-p="copy">${icon('copy')} ${uiText('gigsub.copy')}</button></p><p class="small">${uiText('uiAgenda.dezeLinkZieJeMaar')}</p>` : ''}
-    <button data-p="link">${icon('link')} ${uiText('uiOpnames.nieuweLinkVoorDeTechniek')}</button>`}`;
+    <button data-p="link" data-tour="techniek-link">${icon('link')} ${uiText('uiOpnames.nieuweLinkVoorDeTechniek')}</button>`}`;
 }
 
 function queueSave() {

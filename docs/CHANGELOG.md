@@ -6,8 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Tour chapters 8 Plannen, 9 Het optreden, 10 Geld and 11 De band erin (I20 F13), files
+  `web/src/app/tour/{plannen,optreden,geld,band}.ts`. The example layer now starts and ends with every
+  chapter through the engine's hooks (its write guard runs in every chapter, also without examples),
+  answers Kom je? on an example date in the browser only, serves an example Repetitieplan, Wat we nodig
+  hebben, Invaller zoeken and Verrekenen, and can hold a write until the chapter's Nu echt
+  (`holdWrites`/`takeHeld`, used for the roles in 11.3). No migration or route. Browser test
+  `rondleidingband`.
 - The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
-  shown, done_at) and `help_seen` (account, place), provisionally 0241; `GET /api/me/tour` (progress,
+  shown, done_at) and `help_seen` (account, place), provisionally 0236; `GET /api/me/tour` (progress,
   the paused step and the chapters for the person's role in order) and `PUT /api/me/tour`
   (`{chapter, step, shown}` to pause, `{chapter, done}`, `{help}`). Both tables are in
   *Mijn gegevens downloaden* as `rondleiding.json` and go with the account. The per-device
