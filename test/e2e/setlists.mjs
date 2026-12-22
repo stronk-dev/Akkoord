@@ -18,7 +18,7 @@ const shot = async (p, name) => { if (SHOTS) { await sleep(250); await p.shot(`$
 const song = (title, key, tempo, dur) => `Title: ${title}\nArtist: Voorbeeld\nKey: ${key}\nTempo: ${tempo}\nDuur: ${dur}\n\n[Couplet]\n${key} ${key}\nla la la\n`;
 // The running order as read: per row [number, title, medley line?]. A medley line reads "M<n>:<text>".
 const ORDER = `return [...document.querySelectorAll('#lItems>li')].filter(li=>li.matches('[data-i],.lmed')).map(li=>li.classList.contains('lmed')?'M'+li.querySelector('.n').textContent+':'+li.querySelector('.mt b').textContent+' '+li.querySelector('.mt .mcount').textContent+' '+li.querySelector('.dur').textContent:(li.querySelector('.n').textContent||'-')+' '+(li.classList.contains('brk')?'Pauze':li.querySelector('.t b').textContent))`;
-const saved = (p, id) => p.ev(`const s=await (await fetch('/api/setlists/${id}')).json();return s.items.map(x=>(x.break?'P':x.song)+(x.join?'+':'')+(x.medley?'='+x.medley:''))`);
+const saved = (p, id) => p.ev(`const s=await (await fetch('/api/setlists/${id}')).json();return s.items.map(x=>(x.break?'P':String(x.song))+(x.join?'+':'')+(x.medley?'='+x.medley:''))`);
 const settle = p => p.until(`return document.getElementById('lState')?.textContent==='Opgeslagen voor de band.'||/^Opgeslagen/.test(document.getElementById('lState')?.textContent||'')`, 8000);
 const openRow = async (p, i) => {
   await p.ev(`const li=document.querySelector('#lItems li[data-i="${i}"]');if(!li.classList.contains('open'))li.querySelector('.lsub,.n').click()`);
@@ -48,7 +48,7 @@ try {
   await settle(A);
   let order = await A.ev(ORDER);
   check(JSON.stringify(order) === JSON.stringify(['1 Kade', 'M2:Medley 3 liedjes 10:00', '- Zomerregen', '- Lantaarn', '- Nachtbus', '- Pauze', '3 Slotlied']), '1440: one numbered medley line with the count and the summed length; its songs carry no number of their own', order);
-  check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([ids.Kade, ids.Zomerregen, ids.Lantaarn + '+', ids.Nachtbus + '+', 'P', ids.Slotlied]), '1440: saved for the band as run-on marks', await saved(A, set.id));
+  check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([String(ids.Kade), String(ids.Zomerregen), ids.Lantaarn + '+', ids.Nachtbus + '+', 'P', String(ids.Slotlied)]), '1440: saved for the band as run-on marks', await saved(A, set.id));
   check(await A.ev(`const k=i=>document.querySelector('#lItems li[data-i="'+i+'"] .key').textContent.replace(/\\s+/g,' ').trim();return k(1)==='A → B'&&k(2)==='D capo 3'&&k(3)==='E'`), '1440: each song in the medley keeps its own key and capo', await A.ev(`return [...document.querySelectorAll('#lItems li[data-i] .key')].map(x=>x.textContent)`));
   check(await A.ev(`return document.querySelector('#lItems li[data-i="3"] [data-a=join]').getAttribute('aria-pressed')==='true'`), '1440: the toggle says it is on');
   check(/^5 liedjes · ongeveer 16 min/.test(await A.text('#lMain .lhead>p')), '1440: the set still counts songs and minutes', await A.text('#lMain .lhead>p'));
@@ -76,7 +76,7 @@ try {
   order = await A.ev(ORDER);
   check(JSON.stringify(order.slice(1, 5)) === JSON.stringify(['M2:Medley · Hollandse medley 3 liedjes 10:00', '- Zomerregen', '- Nachtbus', '- Lantaarn']), '1440: inside the medley a song moves within it', order);
   check(await A.ev(`return document.querySelector('#lItems li[data-i="3"] .led [data-a=mvdn]').disabled&&document.querySelector('#lItems li[data-i="1"] .led [data-a=mvup]')?.disabled!==false`), '1440: a song cannot leave the medley by its arrows');
-  check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([ids.Kade, ids.Zomerregen + '=Hollandse medley', ids.Nachtbus + '+', ids.Lantaarn + '+', 'P', ids.Slotlied]), '1440: the medley keeps its shape and name when its songs move', await saved(A, set.id));
+  check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([String(ids.Kade), ids.Zomerregen + '=Hollandse medley', ids.Nachtbus + '+', ids.Lantaarn + '+', 'P', String(ids.Slotlied)]), '1440: the medley keeps its shape and name when its songs move', await saved(A, set.id));
   await A.click('#lItems li[data-i="3"] .led [data-a=mvup]');
   await settle(A);
 
@@ -87,7 +87,7 @@ try {
   await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
   await A.click('dialog.dlg[open] .pri');
   check(await A.until(`return window.__printed===1`, 10000), 'print: the set prints');
-  const cover = await A.ev(`const c=document.querySelector('#print .ak-cover>ol');return c?[...c.children].map(li=>li.classList.contains('med')?li.querySelector('b').textContent+' ['+[...li.querySelectorAll('ol>li>b')].map(b=>b.textContent).join(', ')+']':li.querySelector('b')?.textContent??'Pauze'):null`);
+  const cover = await A.ev(`const c=document.querySelector('#print .ak-cover>ol');return c?[...c.children].map(li=>li.classList.contains('med')?li.querySelector('b').textContent+' ['+[...li.querySelectorAll(':scope>ol>li>b')].map(b=>b.textContent).join(', ')+']':li.querySelector('b')?.textContent??'Pauze'):null`);
   check(JSON.stringify(cover) === JSON.stringify(['1. Kade', '2. Medley · Hollandse medley [Zomerregen, Lantaarn, Nachtbus]', 'Pauze', '3. Slotlied']), 'print: the running order shows the medley as one numbered slot', cover);
 
   // ---------- Podium: slots on the counter; Bladeren runs on inside the medley ----------
