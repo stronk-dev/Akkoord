@@ -32,7 +32,7 @@ type BriefLink struct {
 	Answer string `json:"answer,omitempty"`
 }
 
-// BriefPerson: the one person a personal gig brief is for (migration 0201).
+// BriefPerson: the one person a personal gig brief is for (migration 0204).
 // Member is 0 for someone outside the band, named by Name. Role is the part
 // as tapped in the line-up; Fee the offer in cents typed on the link.
 type BriefPerson struct {
