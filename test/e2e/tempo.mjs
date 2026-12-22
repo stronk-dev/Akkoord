@@ -218,25 +218,25 @@ try {
     // Watch the run from inside the page: song changes, count-in and play, and every input the test would make.
     await p.ev(`window.__door=[];window.__inputs=0;
       for(const t of ['pointerdown','keydown'])addEventListener(t,()=>window.__inputs++,true);
-      let last='';window.__doorT=setInterval(()=>{const a=document.querySelector('#plAudio'),d=document.getElementById('dkPlay');
-        const s=[stageQ.textContent.split(' ')[0],a?a.currentSrc.match(/recordings\\/(\\d+)/)?.[1]:'',a?(a.paused?'paused':'playing'):'none',d?.dataset.on,!stageBar.hidden,(document.getElementById('toast')?.textContent||'').slice(0,60)].join('|');
-        if(s!==last){last=s;window.__door.push([Math.round(performance.now()),s])}},50)`);
+      let last='';const t0=performance.now();window.__doorT=setInterval(()=>{const a=document.querySelector('#plAudio'),d=document.getElementById('dkPlay');
+        const s=[stageQ.textContent.split(' ')[0],a?a.currentSrc.match(/recordings\\/(\\d+)/)?.[1]:'',a?(a.paused?'paused':'playing'):'none',d?.dataset.on,!stageBar.hidden,(t=>!t?'-':t.includes('telt af')?'A':t.includes('nog niet')?'L':t.includes('Geen opname')?'M':t.slice(0,8))(document.getElementById('toast')?.hidden?'':document.getElementById('toast')?.textContent)].join('|');
+        if(s!==last){last=s;window.__door.push(Math.round(performance.now()-t0)+':'+s)}},50)`);
     const next=await p.until("return stageQ.textContent.startsWith('2/4')&&toast.textContent",9000);
     check(!!next&&next.includes('de muziek telt af'),'when the recording ends the next song comes up and says its music counts in at '+w,next);
     const counted=await p.until(`const a=document.querySelector('#plAudio');return a&&a.currentSrc.includes('/recordings/${recs[1]}')&&a.paused&&dkPlay.dataset.on==='true'`,12000);
-    check(!!counted,'after the wait the next recording counts in at '+w,await p.ev('return window.__door.slice(-6)'));
+    check(!!counted,'after the wait the next recording counts in at '+w,await p.ev('return window.__door.slice().reverse().join(" ")'));
     check(await p.until(`return stageQ.textContent.startsWith('2/4')&&!plAudio.paused&&plAudio.currentTime>.1&&plAudio.currentSrc.includes('/recordings/${recs[1]}')`,4000),
       'and then plays, without a tap at '+w);
     check(await p.until("return stage.querySelector('.ak-now')?.dataset.seq==='0'"),'the sheet marks the song\'s first section with the music at '+w);
     // The third song's recording is still loading when its turn comes (held at the network).
     await p.send('Fetch.enable',{patterns:[{urlPattern:`*/api/recordings/${recs[2]}/*`}]});
     const late=await p.until("return stageQ.textContent.startsWith('3/4')&&!stageBar.hidden&&!!stage.querySelector('.ak-now')&&toast.textContent.includes('nog niet klaar')&&toast.textContent",22000);
-    check(!!late,'a recording that is not ready says so and the sheet runs on its own clock at '+w,await p.ev('return window.__door.slice(-8)'));
+    check(!!late,'a recording that is not ready says so and the sheet runs on its own clock at '+w,await p.ev('return window.__door.slice().reverse().join(" ")'));
     check(await p.ev("const a=document.querySelector('#plAudio');return !a||a.paused"),'the late recording does not start in the middle of the song at '+w);
     await p.send('Fetch.disable');
     // The fourth song has no recording or link: it says so and goes on.
     const none=await p.until("return stageQ.textContent.startsWith('4/4')&&!stageBar.hidden&&!!stage.querySelector('.ak-now')&&toast.textContent.includes('Geen opname of link')&&toast.textContent",22000);
-    check(!!none,'a song without music says so and the sheet goes on at '+w,await p.ev('return window.__door.slice(-8)'));
+    check(!!none,'a song without music says so and the sheet goes on at '+w,await p.ev('return window.__door.slice().reverse().join(" ")'));
     const run=await p.ev('clearInterval(window.__doorT);return {inputs:window.__inputs,steps:window.__door}');
     check(run.inputs===0,'zero taps between songs at '+w,run);
     console.log('set door '+w,JSON.stringify(run.steps));
