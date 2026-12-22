@@ -5,12 +5,13 @@
 // tabIndex of 0 or more, a radio group as one stop, and treats the parts of
 // a date or time field as stops inside that field. A control Tab never
 // reaches is named in the FAIL line. On /melden the arrow keys move inside a
-// radio group, the way a keyboard user picks a category.
-// usage: node test/e2e/keyboard.mjs <base> <invite (new band)>
+// radio group, the way a keyboard user picks a category. When a bandmate's
+// save redraws the list of sets, focus stays on the set it was on.
+// usage: node test/e2e/keyboard.mjs <base> <invite (new band)> <direct invite to it>
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { tabWalk } from './keywalk.mjs';
 
-const [BASE, INV] = process.argv.slice(2);
+const [BASE, INV, MATE] = process.argv.slice(2);
 
 async function plain(p, path) {
   await p.send('Page.bringToFront');
@@ -61,10 +62,36 @@ try {
   await walk(M, '/avond signed in', { min: 20, inner: true });
   const songs = [];
   for (const t of ['Toets een', 'Toets twee']) songs.push((await M.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(`Title: ${t}\n\n[Couplet]\nC G\nla la la\n`)}})});return (await r.json()).id`)));
-  const set = await M.ev(`const r=await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Toetsset',date:'2027-02-06',place:'De Kade',items:${JSON.stringify(songs.map(song => ({ song })))}})});return (await r.json()).id`);
+  const mkSet = (name, date) => M.ev(`const r=await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:${JSON.stringify(name)},date:${JSON.stringify(date)},place:'De Kade',items:${JSON.stringify(songs.map(song => ({ song })))}})});return (await r.json()).id`);
+  const set = await mkSet('Toetsset', '2027-02-06');
+  const other = await mkSet('Tweede set', '2027-03-13');
   await M.go('/setlijsten/' + set);
   await M.until(`return !!document.querySelector('.view.active #lDate')`, 10000);
   await walk(M, 'Setlijst', { min: 8, inner: true });
+
+  // A bandmate saves the other set while Ilse's keyboard focus is on it in the
+  // list: the list redraws, and focus stays on that set instead of falling
+  // back to the top of the page.
+  const B = await newPage(BASE);
+  await B.size(1440, 900);
+  await B.join(MATE, 'Bram');
+  await M.go('/setlijsten/' + set);
+  await M.until(`return !!document.querySelector('#lList [data-id="${other}"]')`, 10000);
+  await M.ev(`document.activeElement?.blur();window.scrollTo(0,0)`);
+  let onIt = false;
+  for (let i = 0; i < 120 && !onIt; i++) {
+    await M.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    onIt = await M.ev(`return document.activeElement?.matches('#lList [data-id="${other}"]')`);
+  }
+  check(onIt, 'Setlijst: Tab reaches the other set in the list');
+  const saved = await B.ev(`const g=await (await fetch('/api/setlists/${other}')).json();
+    const r=await fetch('/api/setlists/${other}',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({...g,name:'Tweede set, nieuw'})});return r.status`);
+  check(saved === 200, 'Setlijst: the bandmate renames the other set', saved);
+  const redrawn = await M.until(`return /Tweede set, nieuw/.test(document.getElementById('lList').textContent)`, 10000);
+  check(redrawn, 'Setlijst: the list shows the new name without a reload');
+  const kept = await M.ev(`const e=document.activeElement;return e&&e!==document.body?(e.closest('#lList')?'list:'+e.dataset.id:(e.id||e.tagName)):'body'`);
+  check(kept === 'list:' + other, 'Setlijst: keyboard focus stays on that set after the list redraws', kept);
   finish();
 } catch (e) {
   finish(e);
