@@ -33,7 +33,8 @@ type At = () => [Element, Node | null] | null;
 interface Slot {
   /** Where the card goes: [parent, the node it goes before (null: at the end)]. */
   at: At;
-  /** The place shows its empty state (drawn by the page; never guessed while loading). */
+  /** The place shows its empty state (drawn by the page; never guessed while loading). Test that
+   *  the empty line is there, not that it shows: the card hides it (CSS below). */
   empty?: () => boolean;
   /** The real first action on an empty place. */
   first?: () => Action | null;
@@ -63,10 +64,10 @@ const SLOTS: Record<string, Slot> = {
   liedjes: { at: before('.slist .song-create'), empty: () => shown(q('#sList .emptyl')),
     first: () => ({ label: '+ ' + t('songs.add'), run: click('#sAdd'), icon: 'plus' }) },
   liedje: { at: after('.song .sbar'), quiet: () => document.body.classList.contains('np-open') || shown(document.getElementById('stage')) },
-  oefenen: { at: after('.prwrap .prhead'), empty: () => shown(q('#prLijst .empty')),
+  oefenen: { at: after('.prwrap .prhead'), empty: () => shown(q('#prLijst')) && !!q('#prLijst .empty'),
     first: () => ({ label: t('help.firstSong'), run: () => nav('/liedjes'), icon: 'note' }) },
   grepen: { at: after('.gwrap .ghead') },
-  setlijsten: { at: after('.slist #lNew'), related: ['podium', 'samen'], empty: () => shown(q('#lList > p.pad')) && !q('#lList li'),
+  setlijsten: { at: after('.slist #lNew'), related: ['podium', 'samen'], empty: () => !!q('#lList > p.pad') && !q('#lList li'), // present, not shown: the card itself hides the line
     first: () => ({ label: t('tour.newSet'), run: click('#lNew'), icon: 'plus' }) },
   agenda: { at: either(after('#agWrap > .agseg'), top('#agWrap'), after('.plwrap > #plHead')) },
   afspraak: { at: either(after('.afwrap[data-kind] > .objhead'), top('.afwrap[data-kind]')) },
@@ -295,7 +296,7 @@ const CSS = `.helpbox{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-
 /* An empty place: the card replaces the thin empty state (I20 §7.1). */
 .slist:has(.helpbox[data-mode]:not([data-mode=closed])) #sList .emptyl>:is(akkoord-mascot,span:first-of-type),
 .slist:has(.helpbox[data-mode]:not([data-mode=closed])) #lList>p.pad,
-.prwrap:has(.helpbox[data-mode]:not([data-mode=closed])) #prLijst>.empty{display:none}
+.prwrap:has(.helpbox[data-mode]:not([data-mode=closed])) #prLijst .empty{display:none}
 /* One explanation per screen (I20 §7.2): the tip waits while the person reads this. */
 main .view:has(.helpbox[data-user]:not([data-mode=closed])) .momc{display:none}
 @media (max-width:700px){.helpcard .row>*{min-height:44px}}`;
