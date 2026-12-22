@@ -15,6 +15,10 @@ import (
 
 const inviteTTL = 14 * 24 * time.Hour
 
+// personalInviteTTL: a personal invite (DESIGN §6.1) works once, for 7 days
+// (band leader's decision, 22 Dec 2026).
+const personalInviteTTL = 7 * 24 * time.Hour
+
 func cleanName(s string, max int) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
@@ -441,8 +445,12 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var link store.Issued
+	ttl := inviteTTL
 	if req.For != "" {
-		link, err = s.st.CreatePersonalInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL, req.Tier, req.For)
+		ttl = personalInviteTTL
+	}
+	if req.For != "" {
+		link, err = s.st.CreatePersonalInvite(r.Context(), m.Workspace.ID, m.ID, personalInviteTTL, req.Tier, req.For)
 	} else {
 		link, err = s.st.CreateInvite(r.Context(), m.Workspace.ID, m.ID, inviteTTL, req.Tier)
 	}
@@ -469,7 +477,7 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		s.adminChanged()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(inviteTTL.Hours() / 24), "tier": req.Tier, "held": held,
+	writeJSON(w, http.StatusOK, map[string]any{"token": link.Token, "ref": link.Ref, "path": "/i/" + link.Token, "expires_in_days": int(ttl.Hours() / 24), "expires": time.Now().Add(ttl).Unix(), "tier": req.Tier, "held": held,
 		"until": end.Until, "after": map[bool]string{true: end.After}[end.Until != ""], "for": req.For})
 }
 

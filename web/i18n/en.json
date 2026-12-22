@@ -12697,11 +12697,11 @@
   "personal.forLabel": "For whom?",
   "personal.forPlaceholder": "The person’s name",
   "personal.forHint": "With a name the link is personal: it works once, and that person is in at once. Without a name it works for several people and a member compares the number.",
-  "personal.howPersonal": "A personal link (with a name) works once, for 14 days. Whoever uses it is in at once; the members get a notice and can still refuse for 24 hours. With A second member approves on, a stand-in or member still waits for a second member.",
+  "personal.howPersonal": "A personal link (with a name) works once, for 7 days. Whoever uses it is in at once; the members get a notice and can still refuse for 24 hours. With A second member approves on, a stand-in or member still waits for a second member.",
   "personal.linkKind": "Personal invite",
   "personal.madeFor": "For {name}:",
-  "personal.madeHint": ". Works once, valid for 14 days. {name} is in at once; you get a notice and can still refuse for 24 hours.",
-  "personal.madeHintFourEyes": ". Works once, valid for 14 days. Then a second member approves {name} (in a band with one member, that is you).",
+  "personal.madeHint": ". Works once, valid until {until}. {name} is in at once; you get a notice and can still refuse for 24 hours.",
+  "personal.madeHintFourEyes": ". Works once, valid until {until}. Then a second member approves {name} (in a band with one member, that is you).",
   "personal.joinedTitle": "Just joined",
   "personal.joinedHint": "Came in with a personal link. If something is wrong, any member can still refuse within 24 hours.",
   "personal.joinedAs": "{name} joined as {tier}",
@@ -12716,5 +12716,5 @@
   "personal.refusedBy": "{name} refused.",
   "personal.joinPage": "A personal invite for {name}: you are in at once.",
   "personal.trialSees": "With this link the stand-in is in at once and also sees your lyrics, setlists, calendar and band recordings. You can still refuse for 24 hours; the access stays until you change it under Band → Members.",
-  "personal.trialCare": "The link is only for {name}: it works once, for 14 days. Share it privately."
+  "personal.trialCare": "The link is only for {name}: it works once, for 7 days. Share it privately."
 }

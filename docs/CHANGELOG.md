@@ -7,8 +7,8 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - Personal band invites (DESIGN §6.1): `POST /api/invites` accepts `for`
-  (the one person's name, at most 40 characters) and makes a single-use link
-  that admits on use, without the number check; four eyes, invite review,
+  (the one person's name, at most 40 characters) and makes a single-use link,
+  valid for 7 days, that admits on use, without the number check; four eyes, invite review,
   the join pause and band growth limits still apply. The band's lids get an
   `aanvraag` notice (push and mail kind `requests`) and may refuse for 24
   hours: `GET /api/personal-joins`, `POST /api/personal-joins/{id}/refuse`

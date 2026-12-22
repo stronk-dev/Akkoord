@@ -4,19 +4,23 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 type personalLink struct {
 	Token, Ref, Path, Tier, For string
+	Expires                     int64
+	Days                        int `json:"expires_in_days"`
 }
 
 func personalInvite(t *testing.T, c *client, tier, name string) personalLink {
 	t.Helper()
 	var l personalLink
 	want(t, c.do("POST", "/api/invites", map[string]string{"tier": tier, "for": name}, &l), 200)
-	if l.For != name || l.Tier != tier || l.Token == "" {
+	// A personal link works for 7 days (band leader, 22 Dec 2026).
+	if l.For != name || l.Tier != tier || l.Token == "" || l.Days != 7 || l.Expires < time.Now().Add(7*24*time.Hour-time.Minute).Unix() || l.Expires > time.Now().Add(7*24*time.Hour+time.Minute).Unix() {
 		t.Fatalf("personal invite = %+v", l)
 	}
 	return l
@@ -122,6 +126,16 @@ func TestPersonalInviteAdmitsAtOnce(t *testing.T) {
 	if err := st.DB.QueryRow(`SELECT refused_by, removed_at FROM members WHERE id = ?`, vid).Scan(&by, &removed); err != nil || by != memberID(t, bas) || removed == 0 {
 		t.Fatalf("trail: refused_by %d removed_at %d (%v)", by, removed, err)
 	}
+
+	// Its own end: 7 days, then the link no longer opens; an ordinary invite keeps 14 days.
+	var days int64
+	st.DB.QueryRow(`SELECT (expires_at - unixepoch() + 60) / 86400 FROM invites WHERE ref = ?`, personalInvite(t, anna, "aanhang", "Eva").Ref).Scan(&days)
+	if days != 7 {
+		t.Fatalf("personal invite lives %d days, want 7", days)
+	}
+	late := personalInvite(t, anna, "aanhang", "Laat")
+	st.DB.Exec(`UPDATE invites SET expires_at = unixepoch() - 1 WHERE ref = ?`, late.Ref)
+	want(t, newClient(t, ts.URL).do("POST", "/api/join", map[string]any{"token": late.Token, "name": "Laat", "age16": true}, nil), 404)
 
 	// After 24 hours Toch weigeren is closed; the member stays.
 	l2 := personalInvite(t, anna, "lid", "Wim")

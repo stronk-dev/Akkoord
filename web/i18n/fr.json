@@ -12767,11 +12767,11 @@
   "personal.forLabel": "Pour qui ?",
   "personal.forPlaceholder": "Nom de la personne",
   "personal.forHint": "Avec un nom, le lien est personnel : il ne sert qu’une fois et cette personne entre tout de suite. Sans nom, il sert à plusieurs personnes et un membre compare le numéro.",
-  "personal.howPersonal": "Un lien personnel (avec un nom) fonctionne une fois, pendant 14 jours. Qui l’utilise entre tout de suite ; les membres reçoivent une notification et peuvent encore refuser pendant 24 heures. Si Un deuxième membre approuve est activé, un remplaçant ou un membre attend encore un deuxième membre.",
+  "personal.howPersonal": "Un lien personnel (avec un nom) fonctionne une fois, pendant 7 jours. Qui l’utilise entre tout de suite ; les membres reçoivent une notification et peuvent encore refuser pendant 24 heures. Si Un deuxième membre approuve est activé, un remplaçant ou un membre attend encore un deuxième membre.",
   "personal.linkKind": "Invitation personnelle",
   "personal.madeFor": "Pour {name} :",
-  "personal.madeHint": ". Utilisable une fois, valable 14 jours. {name} entre tout de suite ; vous recevez une notification et pouvez encore refuser pendant 24 heures.",
-  "personal.madeHintFourEyes": ". Utilisable une fois, valable 14 jours. Ensuite, un deuxième membre approuve {name} (dans un groupe d’un seul membre, c’est toi).",
+  "personal.madeHint": ". Utilisable une fois, valable jusqu’au {until}. {name} entre tout de suite ; vous recevez une notification et pouvez encore refuser pendant 24 heures.",
+  "personal.madeHintFourEyes": ". Utilisable une fois, valable jusqu’au {until}. Ensuite, un deuxième membre approuve {name} (dans un groupe d’un seul membre, c’est toi).",
   "personal.joinedTitle": "Tout juste arrivés",
   "personal.joinedHint": "Arrivés avec un lien personnel. Si quelque chose ne va pas, chaque membre peut encore refuser dans les 24 heures.",
   "personal.joinedAs": "{name} a rejoint le groupe comme {tier}",
@@ -12786,5 +12786,5 @@
   "personal.refusedBy": "{name} a refusé.",
   "personal.joinPage": "Invitation personnelle pour {name} : tu entres tout de suite.",
   "personal.trialSees": "Avec ce lien, le remplaçant entre tout de suite et voit aussi vos paroles, setlists, agenda et enregistrements du groupe. Vous pouvez encore refuser pendant 24 heures ; cet accès reste jusqu’à ce que vous le changiez dans Groupe → Membres.",
-  "personal.trialCare": "Le lien est seulement pour {name} : il fonctionne une fois, pendant 14 jours. Partage-le en privé."
+  "personal.trialCare": "Le lien est seulement pour {name} : il fonctionne une fois, pendant 7 jours. Partage-le en privé."
 }

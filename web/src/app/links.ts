@@ -199,7 +199,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">${uiText('uiShell.typDezeCodeOpJe')} <b>${uiText('invite.signIn')}</b> ${uiText('uiShell.staatOpElkePaginaZolang')}</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
     <span class="small">${r.j.for ? `${esc(uiText('personal.madeFor', { name: r.j.for }))} ` : ''}${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${r.j.for
-      ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for }))
+      ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for, until: time(r.j.expires) }))
       : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : uiText('context.copyLink')}</button>

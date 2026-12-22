@@ -12697,11 +12697,11 @@
   "personal.forLabel": "Für wen?",
   "personal.forPlaceholder": "Name der Person",
   "personal.forHint": "Mit einem Namen ist der Link persönlich: einmal nutzbar, und diese Person ist sofort dabei. Ohne Namen gilt er für mehrere Leute, und ein Mitglied vergleicht die Nummer.",
-  "personal.howPersonal": "Ein persönlicher Link (mit Namen) funktioniert einmal, 14 Tage lang. Wer ihn nutzt, ist sofort dabei; die Mitglieder bekommen eine Meldung und können 24 Stunden lang noch ablehnen. Ist Ein zweites Mitglied bestätigt an, wartet eine Aushilfe oder ein Mitglied noch auf ein zweites Mitglied.",
+  "personal.howPersonal": "Ein persönlicher Link (mit Namen) funktioniert einmal, 7 Tage lang. Wer ihn nutzt, ist sofort dabei; die Mitglieder bekommen eine Meldung und können 24 Stunden lang noch ablehnen. Ist Ein zweites Mitglied bestätigt an, wartet eine Aushilfe oder ein Mitglied noch auf ein zweites Mitglied.",
   "personal.linkKind": "Persönliche Einladung",
   "personal.madeFor": "Für {name}:",
-  "personal.madeHint": ". Einmal nutzbar, 14 Tage gültig. {name} ist sofort dabei; ihr bekommt eine Meldung und könnt 24 Stunden lang noch ablehnen.",
-  "personal.madeHintFourEyes": ". Einmal nutzbar, 14 Tage gültig. Danach stimmt ein zweites Mitglied für {name} zu (in einer Band mit einem Mitglied bist du das).",
+  "personal.madeHint": ". Einmal nutzbar, gültig bis {until}. {name} ist sofort dabei; ihr bekommt eine Meldung und könnt 24 Stunden lang noch ablehnen.",
+  "personal.madeHintFourEyes": ". Einmal nutzbar, gültig bis {until}. Danach stimmt ein zweites Mitglied für {name} zu (in einer Band mit einem Mitglied bist du das).",
   "personal.joinedTitle": "Gerade dazugekommen",
   "personal.joinedHint": "Mit einem persönlichen Link dazugekommen. Stimmt etwas nicht, kann jedes Mitglied innerhalb von 24 Stunden noch ablehnen.",
   "personal.joinedAs": "{name} ist dabei als {tier}",
@@ -12716,5 +12716,5 @@
   "personal.refusedBy": "{name} hat abgelehnt.",
   "personal.joinPage": "Persönliche Einladung für {name}: Du bist sofort dabei.",
   "personal.trialSees": "Mit diesem Link ist die Aushilfe sofort dabei und sieht auch eure Songtexte, Setlisten, Termine und Bandaufnahmen. Ihr könnt 24 Stunden lang noch ablehnen; der Zugang bleibt, bis ihr ihn unter Band → Mitglieder ändert.",
-  "personal.trialCare": "Der Link ist nur für {name}: Er funktioniert einmal, 14 Tage lang. Teile ihn privat."
+  "personal.trialCare": "Der Link ist nur für {name}: Er funktioniert einmal, 7 Tage lang. Teile ihn privat."
 }
