@@ -335,7 +335,7 @@ func TestMediatedEvening(t *testing.T) {
 	}
 	feed := ics("De Kraaien", "example.org", []store.Event{ev}, nil)
 	next, _ := time.Parse(time.DateOnly, w.day)
-	if !strings.Contains(feed, "DTEND:"+next.AddDate(0, 0, 1).Format("20060102")+"T001500") {
+	if !strings.Contains(feed, "DTEND;TZID=Europe/Amsterdam:"+next.AddDate(0, 0, 1).Format("20060102")+"T001500") {
 		t.Fatalf("wrong end time: %s", feed)
 	}
 	want(t, w.kees.do("POST", "/api/band/bemiddeling/"+itoa(w.request)+"/confirm", map[string]any{"line": band.ID, "rev": v.EveningCard.Rev}, &bc), 200)
