@@ -6,7 +6,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -175,7 +174,6 @@ type uitView struct {
 	Months                                    []uitMonth
 	Chips                                     []uitChip
 	Fonts                                     template.CSS // the self-hosted fonts, content-hashed (as the app)
-	Mediator                                  bool         // a Bemiddelaar takes requests; otherwise /avond leads to the bands (E59)
 	Site                                      string       // og:site_name: the place's name, else Akkoord
 	Door                                      publicDoor   // the place's name, intro and the other public pages (publichouse.go)
 }
@@ -194,7 +192,7 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 	// The chips: "Overal", then the regions that have something on (by name),
 	// and the chosen one even when it has nothing.
 	seen := map[string]bool{}
-	v := uitView{RegionID: k, Region: regionName(k), Fonts: s.fontFaces(), Mediator: s.st.HasMediator(r.Context())}
+	v := uitView{RegionID: k, Region: regionName(k), Fonts: s.fontFaces()}
 	v.Chips = append(v.Chips, uitChip{Name: "Overal", On: k == ""})
 	var chips []uitChip
 	for _, e := range all {
@@ -211,10 +209,7 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 
 	streams := make(map[int64][]publicLiveRow)
 	for _, row := range append(s.publicLiveRows(r.Context(), 0, 0), s.watchPlans(r.Context(), store.SceneLiveScope{}, 0)...) {
-		// One button per night: its watch link shows live before a replay.
-		if !slices.ContainsFunc(streams[row.Event], func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
-			streams[row.Event] = append(streams[row.Event], row)
-		}
+		streams[row.Event] = append(streams[row.Event], row)
 	}
 	n := 0
 	for _, e := range all {
@@ -591,7 +586,7 @@ footer .house{font-weight:700;color:var(--ink)}
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">Muzikant? Log in</a>
-<p>{{if .Door.Intro}}<span id="houseIntro">{{.Door.Intro}}</span>{{else}}Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen.{{end}} <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? {{if .Mediator}}Vraag een avond aan{{else}}Vraag een band of muzikant{{end}}</a></p></div></header>
+<p>{{if .Door.Intro}}<span id="houseIntro">{{.Door.Intro}}</span>{{else}}Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen.{{end}} <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
 <main class="wrap">
 {{if gt (len .Chips) 1}}<nav class="chips" id="regions" aria-label="Regio"><span class="lbl">Regio</span>{{range .Chips}}<a href="/uitagenda{{if .ID}}?regio={{.ID}}{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{range .Months}}<section class="month"><h2>{{.Label}}</h2>
@@ -601,13 +596,11 @@ footer .house{font-weight:700;color:var(--ink)}
 <h3><a href="/uitagenda/{{.ID}}">{{.Band}}</a></h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · Regio: {{.Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
-{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="{{.Href}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if and .Scene (ne .KindKey "gig")}}<a class="btn" href="/uitagenda/{{.ID}}#meespelen">Ik wil meespelen</a>{{else if .Scene}}<a class="btn" href="/scene/{{.ID}}">Aanmelden</a>{{end}}<a class="btn ghost" href="/uitagenda/{{.ID}}">Over deze avond</a>{{if .Slug}}<a class="ics" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
+{{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if and .Scene (ne .KindKey "gig")}}<a class="btn" href="/uitagenda/{{.ID}}#meespelen">Ik wil meespelen</a>{{else if .Scene}}<a class="btn" href="/scene/{{.ID}}">Aanmelden</a>{{end}}<a class="btn ghost" href="/uitagenda/{{.ID}}">Over deze avond</a>{{if .Slug}}<a class="ics" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}
 </div></article>
 {{end}}</section>
 {{else}}<section class="empty" id="empty"><img src="/brand/akkoord-logo.svg" alt=""><div><b>Er staat {{if .Region}}in {{.Region}} {{end}}nog niets op de uitagenda.</b>
-<p class="small">Bands zetten hier hun optredens, open jams en open repetities. Kijk later nog eens, of abonneer je hieronder: dan komt het vanzelf in je agenda.</p>
-<p class="small" id="host"><b>Organiseer je zelf een avond?</b> Een band zet een optreden, jam of open repetitie in de agenda, kiest bij Zichtbaarheid Scene en vinkt Openbaar aan. Als muzikant organiseer je een jam of open podium in Scene → Uitagenda.</p>
-<div class="acts"><a class="btn" href="/scene/spelen?organiseren=1" id="hostNight">Een avond organiseren</a></div></div></section>
+<p class="small">Bands zetten hier hun optredens, open jams en open repetities. Kijk later nog eens, of abonneer je hieronder: dan komt het vanzelf in je agenda.</p></div></section>
 {{end}}
 <section class="sub" id="subscribe"><h2>Abonneer in je agenda-app</h2>
 <p class="small">Voeg deze link toe als agenda-abonnement{{if .Region}} (alleen {{.Region}}){{end}}. Nieuwe, verschoven en afgelaste evenementen komen dan vanzelf binnen. Google Agenda: <i>Andere agenda's → Via URL</i>. Apple Agenda: <i>Archief → Nieuw agenda-abonnement</i>.</p>

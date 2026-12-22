@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -22,7 +22,6 @@ import { initTravel, resumeTravel } from './travel.ts';
 import { initOffline, noteNet } from './offline.ts';
 import { initLive } from './live.ts';
 import { initInk } from './ink.ts';
-import { initOwnMargin } from './ownmargin.ts';
 import { initGrepen, showGrepen, addCollection } from './grepen.ts';
 import { initBand, showBand } from './band.ts';
 import { initSets, showSets } from './setlists.ts';
@@ -59,7 +58,6 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
-import { initKladblok } from './kladblok.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -177,8 +175,6 @@ async function route(following?:()=>boolean) {
   for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
   // Grepen is a tool of Oefenen (no tab of its own): Oefenen is lit on it.
   const selected = v === 'grepen' ? 'oefenen' : v === 'afspraak' ? 'planner' : v;
-  // The bar's third slot follows what this person opens (E51): the day counts for Automatisch.
-  if (!skel && (selected === 'scene' || selected === 'oefenen')) noteBar3(selected);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -363,8 +359,6 @@ async function links(): Promise<boolean> {
     const until = r.j?.until ? new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     const as = r.j?.tier === 'invaller' ? (until ? t('invite.asInvallerUntil', { date: esc(until) }) : t('invite.asInvaller')) : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
     const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
-    // A personal invite (DESIGN §6.1): made for one person, in at once.
-    const personal = r.j?.for ? `<span id="inbPersonal">${esc(t('personal.joinPage', { name: r.j.for }))}</span> ` : '';
     // Keep the account the person saw, even if a different tab signs out or switches accounts.
     const expected = app.me?.account ?? 0;
     let sending = false;
@@ -400,7 +394,7 @@ async function links(): Promise<boolean> {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       const mine = (app.me.bands ?? [app.me.workspace]).map(b => b.name).filter(Boolean);
-      banner(personal + t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }),
+      banner(t(mine.length ? 'invite.joinSignedIn' : 'invite.firstBand', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(new Intl.ListFormat(locale()).format(mine)) }),
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else { // a new account: name and the 16+ tick
@@ -411,10 +405,9 @@ async function links(): Promise<boolean> {
         join(n);
       };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${personal}${t('invite.join', { band: esc(r.j.workspace.name), as })}`,
+      banner(`<span id="inbExisting"><b>${esc(t('invite.existing'))}</b><button type="button" id="inbLogin">${esc(t('invite.login'))}</button></span>${t('invite.join', { band: esc(r.j.workspace.name), as })}`,
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
       $('inbLogin').onclick = openLogin;
-      if (r.j.for) $<HTMLInputElement>('inbName').value = r.j.for; // the name the lid typed; theirs to change
     }
     return true;
   }
@@ -449,7 +442,6 @@ initOffline();
 initTravel();
 initLive();
 initInk();
-initOwnMargin();
 for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
 dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
 fillIcons();
@@ -486,7 +478,6 @@ initBeheer();
 initAbout();
 initReport();
 initVolgen(); // Volgen buttons anywhere (volgen.ts)
-initKladblok(); // the evening's kladblok (kladblok.ts): after Samen and the stage exist
 // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
 initNowPlaying();
 initSamen(route);

@@ -413,12 +413,8 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	view := map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
-		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}
-	if rp := s.repointView(ctx); rp != nil {
-		view["repoint"] = rp
-	}
-	return view, nil
+	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
+		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
 }
 
 // samePlacement: every kind in rows has the same cell on every machine.

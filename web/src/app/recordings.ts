@@ -5,8 +5,6 @@ import { showGone, goneLine, isGone } from './gone.ts';
 import { processSource, appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { afspraakPath } from './afspraakpure.ts';
-import { delen, shareButton } from './delen.ts';
-import { takeLine as takeShareLine } from './delenpure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { audioClickSlot } from './audioClick.ts';
@@ -1261,7 +1259,7 @@ function playerHtml(r: Rec) {
   if (song && full() && may('beheer')) more.push(`<button class="sm" data-a="assignTake">${uiText('context.assign')}</button>`);
   const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="${uiAttribute('uiOpnames.eenIngekorteVersieZonderDe')}">${icon('download')} ${uiText('account.download')}</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
-    : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}${r.visibility === 'band' && r.state === 'published' ? shareButton('data-a="delen"', '') : ''}
+    : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? uiText('uiOpnames.deReferentieVanDeBand2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.maakDitDeReferentieVan')}">${icon('flag')} ${uiText('learn.reference')}</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? uiText('uiOpnames.bewaard2') + verb('clickLow') + ' om weg te halen)' : uiText('uiOpnames.bewarenDezeTakeGaatNooit')}">${icon('heart')} ${uiText('uiOpnames.bewaard')}</button>
         ${song ? `<button data-a="ab" data-tip="${uiAttribute('uiOpnames.alleTakesVanDitLiedje')}">${icon('listen')} A/B vergelijken</button>` : ''}
@@ -1523,12 +1521,8 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   if(!current())return;
   const hasAlbum=!found && !ev && (await loadNights(true)).some(n=>n.key===key);
   if(!current())return;
-  // A loose evening with only kladblok lines (a jam outside the agenda, kladblok.ts) is a night too.
-  const hasPad=!found && !ev && !hasAlbum && !!info && !info.event && full() &&
-    !!(await api<{lines:unknown[]}>('GET','/api/pad/night/'+key,undefined,true)).j?.lines?.length;
-  if(!current())return;
   let n=found;
-  if(!n&&info&&(ev||hasAlbum||hasPad)){
+  if(!n&&info&&(ev||hasAlbum)){
     if(ev&&!hasAlbum)key=nightKey(ev.day,ev.part,ev.id);
     n={key,rows:[],g:{...info,key,day:ev?.day??info.day,part:ev?.part??info.part,event_kind:ev?.kind,count:0,takes:0,duration:0}};
   }
@@ -2303,8 +2297,6 @@ async function action(b: HTMLElement, a: string, i: number) {
       drawList(); drawMain(); break;
     }
     case 'practiceTake': if (takeSong(c)) void practiceLater(takeSong(c)); break;
-    // Naar de groepsapp (E11): the take's song title and day, and a link to it for the band.
-    case 'delen': { const n = nameOf(c); void delen(takeShareLine({ title: n.title, day: c.day }), '/opnames/' + c.id, `${n.title} · Akkoord`); break }
     case 'assignTake': if (may('beheer') && takeSong(c)) void assignSong(takeSong(c), songTitle(takeSong(c)) || uiText('uiLiedjes.liedje')); break;
     case 'xshare': await shareToSpace(b, c); break;
     case 'lshare': {

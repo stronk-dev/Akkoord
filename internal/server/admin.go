@@ -38,8 +38,6 @@ import (
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
 //	PUT    /api/admin/pleinen/{id}/owner {band}      another band runs it (a plein without a moderator)
-//	POST   /api/admin/pleinen/starter {moderator, pleinen} the first day's set of instrument and topic pleinen
-//	PUT    /api/admin/pleinen/{id}/moderators {members}  the roster; the Café's only here, zero to five (pleinreports.go)
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
@@ -80,8 +78,6 @@ var adminRoutes = []string{
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner",
-	"POST /api/admin/pleinen/starter", // pleinstarter.go
-	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner", "PUT /api/admin/pleinen/{id}/moderators",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
@@ -97,11 +93,8 @@ var adminRoutes = []string{
 	"GET /api/admin/video-placement", "PUT /api/admin/video-placement", "PUT /api/admin/machines/{id}/status-account", "PUT /api/admin/machines/{id}/folders", "PUT /api/admin/machines/{id}/duties", "PUT /api/admin/machines/{id}/recordings", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
-	"PUT /api/admin/backups/folder", "DELETE /api/admin/backups/folder", "POST /api/admin/backups/folder/run", "POST /api/admin/backups/folder/check",
-	"GET /api/admin/backups/recovery", "POST /api/admin/backups/recovery", // recovery.go
 
 	"GET /api/admin/frameworks", "POST /api/admin/frameworks",
-	"GET /api/admin/basics", "GET /api/admin/basics/stream", "POST /api/admin/basics/check", // basics.go
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
@@ -138,8 +131,6 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
 		"POST /api/admin/pleinen/{id}/archive": s.archiveRegion, "PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
-		"POST /api/admin/pleinen/starter": s.adminStarterPleinen, // the first day's set (pleinstarter.go)
-		"PUT /api/admin/pleinen/{id}/moderators": s.adminPleinModerators,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
@@ -157,13 +148,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun
 	h["POST /api/admin/backups/drill"], h["PUT /api/admin/backups/policy"] = s.adminBackupDrill, s.adminBackupPolicy
-	h["POST /api/admin/backups/restored"] = s.adminBackupRestored // resume after a restore into place (E21)
-	h["PUT /api/admin/backups/folder"], h["DELETE /api/admin/backups/folder"] = s.adminBackupFolder, s.adminBackupFolderOff
-	h["POST /api/admin/backups/folder/run"], h["POST /api/admin/backups/folder/check"] = s.adminBackupFolderRun, s.adminBackupFolderCheck
-	s.recoveryRoutes(h) // the recovery sheet (recovery.go)
 	h["GET /api/admin/frameworks"], h["POST /api/admin/frameworks"] = s.adminFrameworks, s.adminFrameworks
-	// Basis in Server inrichten: address, HTTPS and the proxy (basics.go).
-	h["GET /api/admin/basics"], h["GET /api/admin/basics/stream"], h["POST /api/admin/basics/check"] = s.adminBasics, s.adminBasicsStream, s.adminBasicsCheck
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
 	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
@@ -298,46 +283,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "open_plan_requests": s.st.OpenPlanRequests(r.Context()), "attention": s.attention(r.Context(), counts.Failed),
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
-		"shutdown": s.st.ShutdownPlan(r.Context()), // the nudge and a planned stop on Overzicht (shutdown.go)
-		"advanced": s.advanced(r), "public": s.publicFacts(r)})
-}
-
-// publicFacts: what anyone can see on this server and who moderates, for
-// the one line under Basis (admindashboard.ts). Each surface as the server
-// serves it now (the same switches as the privacy page's modules); the
-// Café's moderators by name (none: beheer).
-func (s *server) publicFacts(r *http.Request) map[string]any {
-	ctx := r.Context()
-	cafe := []string{}
-	if p, err := s.st.Cafe(ctx); err == nil {
-		for _, m := range p.Moderators {
-			cafe = append(cafe, m.Name)
-		}
-	}
-	return map[string]any{
-		"pages":    !s.publicOff,
-		"agenda":   !s.publicOff && !s.st.PublicAgendaOff(ctx),
-		"discover": !s.publicOff && s.st.PublicDiscoverOn(ctx),
-		"musician": !s.publicOff && s.st.MusicianPagesOn(ctx),
-		"cafe":     cafe,
-	}
-}
-
-// advanced says which infrastructure beyond one box the operator set up:
-// machines (the listener, a linked machine, S3 or a catalogue worker) and
-// video (a Frameworks endpoint on the server or a saved connection). Beheer
-// keeps the Machines tab and the Video setup card out of sight until then.
-func (s *server) advanced(r *http.Request) map[string]bool {
-	ms, _ := s.st.Machines(r.Context())
-	linked := false
-	for _, m := range ms {
-		linked = linked || m.ID != "app" // "Deze server" is always in the registry
-	}
-	fc, _ := s.st.Frameworks(r.Context())
-	return map[string]bool{
-		"machines": len(s.machineAddrs) > 0 || linked || s.remote != nil || s.catRemote != nil,
-		"video":    s.fw.endpoint != "" || fc.Endpoint != "",
-	}
+		"shutdown": s.st.ShutdownPlan(r.Context())}) // the nudge and a planned stop on Overzicht (shutdown.go)
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {
