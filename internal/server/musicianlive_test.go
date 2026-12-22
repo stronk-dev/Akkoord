@@ -1,8 +1,10 @@
 package server
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The musician's public page shows their own public streams (P0-35): Nu
@@ -92,6 +94,25 @@ func TestMusicianPageLive(t *testing.T) {
 	if got := title(); strings.Contains(got, "Noor") {
 		t.Fatalf("named without a public page: %q", got)
 	}
+	// Streaming Openbaar names the card in the preview even without a public
+	// page: the musician chose Openbaar for that stream. The name only.
+	p = f.create(map[string]any{"audience": "public", "rights": true})
+	f.fake.Signal(true, 3)
+	f.poll(p.ID, "live")
+	if got := title(); got != "Noor Avond · Nu live" {
+		t.Fatalf("Openbaar stream without a public page: %q", got)
+	}
+	_, body, _ = pubGet(t, f.ts.URL+o.Watch, map[string]string{"User-Agent": "WhatsApp/2.23"})
+	for _, leak := range []string{"utrecht", "/muzikant/"} {
+		if strings.Contains(body, leak) {
+			t.Fatalf("more than the name from the card: %q", leak)
+		}
+	}
+	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
+	f.s.fwTick(ctx)
+	if got := title(); strings.Contains(got, "Noor") {
+		t.Fatalf("named after the stream without a public page: %q", got)
+	}
 }
 
 // Komend: a public night the musician hosts, with Live on for Openbaar,
@@ -107,6 +128,13 @@ func TestMusicianPageUpcoming(t *testing.T) {
 	_, body, _ := pubGet(t, f.ts.URL+"/muzikant/"+slug, nil)
 	if o.Watch == "" || !strings.Contains(body, `href="`+o.Watch+`"`) || !strings.Contains(body, "Komende stream") {
 		t.Fatalf("no Komend for the host's night: %s %s", o.Watch, body)
+	}
+	// The phone reads a short day so the button stays on one line
+	// ("di 22 dec · 20:00"); a wide screen the full date on its own line.
+	d, _ := time.Parse(time.DateOnly, ev.Day)
+	short := fmt.Sprintf("%s %d %s · 20:00", nlDays[d.Weekday()], d.Day(), nlMon[d.Month()-1])
+	if !strings.Contains(body, `<span class="ds"> · `+short+`</span>`) || !strings.Contains(body, `<span class="dl">`+nlDate(ev.Day)+` · 20:00</span>`) {
+		t.Fatalf("Komend without the short and the full date: %s", body)
 	}
 	// Another musician's page does not list it.
 	want(t, f.member.do("PUT", "/api/me/muzikantkaart/public", map[string]any{"on": true}, nil), 200)

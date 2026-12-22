@@ -325,6 +325,19 @@ try {
     check((await call(A, 'POST', `/api/live/streams/${home?.id}/stop`, {})).status === 200, 'the musician stops');
     check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link turns back to Nu niet live');
     check(await cardTitle() === 'Merel Avond · Nu niet live', 'after the stream the preview still names the musician', await cardTitle());
+    // Without a public page, an Openbaar stream still names the musician in
+    // the preview while it runs (her choice for that stream), the name only.
+    check((await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: false })).status === 200, 'the public musician page off');
+    check(!(await cardTitle()).includes('Merel'), 'without a public page the idle preview names nobody', await cardTitle());
+    const open = (await call(A, 'POST', '/api/live/streams', { audience: 'public', rights: true, chat: true, record: false })).j;
+    check(await A.until(`return (await (await fetch('/api/live/streams/${open?.id}')).json()).state==='live'`, 25000), 'Openbaar again, without a public page');
+    await previews('the card watch link live without a public page', cardLink);
+    check(await cardTitle() === 'Merel Avond · Nu live', 'an Openbaar stream names the musician without a public page', await cardTitle());
+    const page = (await fetchAs(BASE, cardLink, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text;
+    check(!page.includes('/muzikant/') && !/utrecht/i.test(page), 'the preview carries the name only, nothing else from the card');
+    check((await call(A, 'POST', `/api/live/streams/${open?.id}/stop`, {})).status === 200, 'the musician stops again');
+    check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link is idle again');
+    check(!(await cardTitle()).includes('Merel'), 'after the stream, without a public page, the preview names nobody', await cardTitle());
   }
   const gaps = openGaps();
   console.log(`buiten: ${gaps.length} known gaps open`);

@@ -301,7 +301,7 @@ func (s *server) musicianLive(ctx context.Context, owner int64) (now, replays []
 		for _, row := range s.watchPlans(ctx, store.SceneLiveScope{Hosted: owner}, 0) {
 			if row.Band == 0 && row.Host == owner && row.Link != "" {
 				if row.Date != "" {
-					row.Date = nlDate(row.Date)
+					row.Short, row.Date = nlShortDate(row.Date), nlDate(row.Date)
 				}
 				now = append(now, row)
 			}
@@ -357,14 +357,14 @@ h1 a{text-decoration:none}header img{border-radius:50%;width:116px;height:116px;
 article{border-top:1px solid var(--line);padding:16px 0}article p,header p{white-space:pre-wrap}
 .track{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center}
 .track div{margin:0}.track audio{grid-column:1/-1}
-.live{display:flex;flex-wrap:wrap;gap:10px}.live .btn{max-width:100%}
+.live{display:flex;flex-wrap:wrap;gap:10px}.live .btn{max-width:100%}.live .ds{display:none}.live .dl{display:block}
 footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);padding-top:16px;grid-column:1/-1}
-@media(max-width:680px){main{grid-template-columns:1fr}}
+@media(max-width:680px){main{grid-template-columns:1fr}.live .ds{display:inline}.live .dl{display:none}}
 </style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
 {{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}
-{{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}Komende stream{{if .Date}} · {{.Date}}{{if .Start}} · {{.Start}}{{end}}{{end}}{{else}}Nu live kijken{{end}}</a>{{end}}</nav>{{end}}</header>
+{{if .Streams}}<nav class="live" aria-label="Live">{{range .Streams}}<a class="btn pri" href="{{.Href}}">{{if .Upcoming}}<span>Komende stream{{if .Date}}<span class="ds"> · {{.Short}}{{if .Start}} · {{.Start}}{{end}}</span><span class="dl">{{.Date}}{{if .Start}} · {{.Start}}{{end}}</span>{{end}}</span>{{else}}Nu live kijken{{end}}</a>{{end}}</nav>{{end}}</header>
 <div>{{if .Replays}}<section id="eerderlive"><h2>Eerder live</h2><p class="live">{{range .Replays}}<a class="btn" href="{{.Href}}">Terugkijken{{if .Date}} · {{.Date}}{{end}}</a>{{end}}</p></section>{{end}}{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}

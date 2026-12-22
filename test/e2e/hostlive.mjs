@@ -107,6 +107,16 @@ try{
     await visitor.size(w,h);
     await plain(visitor,mpage);
     check(await visitor.ev(`return document.querySelector(${JSON.stringify(liveBtn)})?.textContent.startsWith('Komende stream')`)&&await btnFits(liveBtn),w+' visitor: Komend on the host’s musician page, one tap target',await visitor.ev(`return document.querySelector('nav.live')?.outerHTML||''`));
+    // The phone reads a short day on one line ("di 22 dec · 20:00"); a wide
+    // screen the full date, never split inside the date.
+    const when=await visitor.ev(`const a=document.querySelector(${JSON.stringify(liveBtn)});if(!a)return null;
+      const rows=el=>{const r=document.createRange();r.selectNodeContents(el);const tops=[...r.getClientRects()].filter(x=>x.width>0).map(x=>x.top).sort((p,q)=>p-q);
+        return tops.reduce((n,t,i)=>n+(i&&t-tops[i-1]>8?1:0),tops.length?1:0)};
+      const dl=a.querySelector('.dl');return {text:a.innerText.replace(/\\s+/g,' ').trim(),lines:rows(a),date:dl&&dl.offsetWidth?rows(dl):0}`);
+    const short=/^Komende stream · (ma|di|wo|do|vr|za|zo) \d{1,2} (jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec)( · \d\d:\d\d)?$/;
+    const full=/^Komende stream (maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|ma|di|wo|do|vr|za|zo) \d{1,2} (januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december) \d{4}( · \d\d:\d\d)?$/;
+    check(w===390?short.test(when?.text||'')&&when.lines===1:full.test(when?.text||'')&&when.date===1,
+      w+(w===390?' visitor: Komend with a short day on one line':' visitor: Komend with the full date, the date on one line'),when);
     check(await visitor.ev(`const t=document.documentElement.outerHTML;return !t.includes('Kade 12')&&!t.includes('Café De Hoek')`),w+' visitor: the musician page names no venue or address');
     await shot(visitor,'muzikant-komend',w);
   }

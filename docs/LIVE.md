@@ -419,8 +419,11 @@ without a band, under the night's watch link, and *Eerder live* with one
 *Terugkijken* per public replay under its own key. A home stream is still
 never mixed into the agenda or a band page, and a band's night never shows
 on a member's page. While the card has a public page, its watch link and
-preview carry the card's name before, during and after a stream; without
-one, a signed-out visitor and a crawler see no name.
+preview carry the card's name before, during and after a stream. Without
+one, an Openbaar stream and its public replay still carry the card's name
+(the musician chose Openbaar for that stream; the name only, nothing else
+from the card); the idle link shows a signed-out visitor and a crawler no
+name.
 
 A night that is not public asks a signed-out visitor to sign in, without
 the band's name; signed in, only its audience sees it. A public night

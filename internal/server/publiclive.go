@@ -20,6 +20,7 @@ type publicLiveRow struct {
 	Host          int64  `json:"-"`
 	Scheduled     int64  `json:"-"`
 	Start         string `json:"-"`
+	Short         string `json:"-"` // a short day for a phone button ("di 22 dec")
 	Part          string `json:"-"`
 	Stopped       int64  `json:"stopped,omitempty"`
 	Started       int64  `json:"started,omitempty"`
@@ -121,15 +122,16 @@ func (r publicLiveRow) Href() string {
 	return "/kijken/" + r.Key
 }
 
-// nameHomeStream: a home stream carries the musician's name while their
-// card has a public page, the same name that page shows (P0-35); without
-// one it stays "Live" and names nobody.
+// nameHomeStream: a public home stream carries the musician's card name.
+// A stream that is in these rows is Openbaar by the musician's own choice,
+// so it (and its public replay) carries the card's name even without a
+// public page; nothing else from the card (P0-35).
 func (s *server) nameHomeStream(ctx context.Context, v *store.PublicLive) {
-	if v.Event != 0 || v.Workspace != 0 || v.Media != 0 || v.Owner == 0 {
+	if v.Event != 0 || v.Workspace != 0 || v.Media != 0 || v.Owner == 0 || !s.st.CardChannelVisible(ctx, 0, v.Owner) {
 		return
 	}
-	if name := s.publicCardName(ctx, v.Owner); name != "" {
-		v.Title = name
+	if c, err := s.st.Card(ctx, v.Owner); err == nil && c.On && c.Name != "" {
+		v.Title = c.Name
 	}
 }
 
