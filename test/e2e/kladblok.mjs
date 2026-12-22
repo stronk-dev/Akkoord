@@ -128,8 +128,11 @@ try {
   await A.until(`const l=${lineWith('setlijst printen')};return !!l&&l.textContent.includes('nog niet verstuurd')`);
   await A.ev(`document.querySelector('#pad .padX').click()`);
   await A.click('[data-b=out]');
-  check(await A.until(`const d=document.querySelector('dialog[open]');return !!d&&d.textContent.includes('Regels nog niet verstuurd')&&d.textContent.includes('1 kladblokregel')`, 8000), 'sign-out: warns that a line is only on this device');
-  await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Annuleren').click()`);
+  const warned = await A.until(`const d=document.querySelector('dialog[open]');return !!d&&d.textContent.includes('Regels nog niet verstuurd')&&d.textContent.includes('1 kladblokregel')`, 8000);
+  check(warned, 'sign-out: warns that a line is only on this device', warned || await A.ev(`return {path:location.pathname,outs:document.querySelectorAll('[data-b=out]').length,
+    dialogs:[...document.querySelectorAll('dialog')].map(d=>d.open+':'+d.textContent.trim().slice(0,90)),queue:Object.keys(localStorage).filter(k=>k.startsWith('akkoord.pad.queue')).map(k=>k+'='+localStorage.getItem(k).length),
+    toasts:[...document.querySelectorAll('.toast,#toast,[role=status]')].map(t=>t.textContent.trim().slice(0,80)).filter(Boolean),me:!!document.getElementById('who')?.textContent}`));
+  await A.ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Annuleren')?.click()`);
   check(await A.until(`return !document.querySelector('dialog[open]')&&!!document.querySelector('[data-b=out]')`) && (await A.until(`return !!(await fetch('/api/me')).ok`, 3000) || true), 'Annuleren: still signed in');
   await network(A, false);
   check(await A.until(`return (await (await fetch('/api/pad/night/${night}')).json()).lines.some(l=>l.body.includes('setlijst printen'))`, 10000), 'back online: the line is sent after all');
