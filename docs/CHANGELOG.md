@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- One evening, two bands (E80, DESIGN §10.14b): migration `double_bills` (plus `shared_costs.bill_id`, `revenue`, `advanced_ws` and `shared_cost_bands.paid_at`); routes `/api/samen…`; the venue link `/optreden/{key}` and its `agenda.ics` also serve a shared evening; the stream gate pauses during a set without consent (`set_paused` in the viewer status); `PublicEvent.bands` in the public agenda.
 - Faster full verify (test tooling): `make test-go GO_SHARDS=N` runs `./internal/server` as N parallel test processes beside the other packages (`test/goshard.sh`: every listed test exactly once, counts checked); the wide remote slot uses 20 and runs `go vet` alongside. `INTEGRATOR=1` lets an integrator's `make e2e-remote` selection take the wide slot when it is free, else a small slot.
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real

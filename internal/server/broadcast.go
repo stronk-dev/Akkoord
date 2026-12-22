@@ -57,12 +57,17 @@ type broadcastOptions struct {
 	Settings  store.LiveSettings      `json:"settings"`
 	Budget    store.LiveBudget        `json:"budget"`
 	Choices   map[string]string       `json:"audiences"` // empty reason means selectable
-	Probation int64                   `json:"probation_until,omitempty"`
-	Always    bool                    `json:"always"`
-	Notice    bool                    `json:"notice_required"`
-	Window    bool                    `json:"window"`
-	Bands     []int64                 `json:"bands,omitempty"`
-	Event     store.SceneEvent        `json:"-"`
+	// RecordOff: a shared evening where a band said no to its set: the
+	// recording would hold that set, so it stays off (doublebill.go).
+	RecordOff string `json:"record_off,omitempty"`
+	// Bill: the per-set consent of a shared evening, for the start screen.
+	Bill      *store.BillLive  `json:"bill,omitempty"`
+	Probation int64            `json:"probation_until,omitempty"`
+	Always    bool             `json:"always"`
+	Notice    bool             `json:"notice_required"`
+	Window    bool             `json:"window"`
+	Bands     []int64          `json:"bands,omitempty"`
+	Event     store.SceneEvent `json:"-"`
 }
 
 func liveRank(a string) int { return map[string]int{"band": 1, "aanhang": 2, "hub": 3, "public": 4}[a] }
@@ -83,7 +88,8 @@ func (s *server) streamHost(ctx context.Context, acct, event int64) (store.Scene
 		return e, e.HostAccount == acct && s.st.PersonName(ctx, acct) != "" && s.st.ProbationUntil(ctx, acct) == 0
 	}
 	tiers, err := s.st.AccountTiers(ctx, acct)
-	return e, err == nil && tiers[e.Band] == store.TierLid
+	// A shared evening (doublebill.go): a lid of either band may stream it.
+	return e, err == nil && (tiers[e.Band] == store.TierLid || s.st.BillGuestLid(ctx, acct, event))
 }
 
 func (s *server) broadcastOptions(ctx context.Context, c store.FWConfig, acct, event int64) (o broadcastOptions, err error) {
@@ -146,6 +152,14 @@ func (s *server) broadcastOptions(ctx context.Context, c store.FWConfig, acct, e
 		if o.Settings.Audience == "" {
 			o.Settings.Audience = cap
 		}
+		if l, ok := s.billLiveGate(ctx, event); ok {
+			o.Bill = &l
+			for _, set := range l.Sets {
+				if set.Live == "nee" {
+					o.RecordOff = "Een band zei nee tegen uitzenden van haar set: opnemen staat uit."
+				}
+			}
+		}
 	}
 	if !public {
 		o.Choices["public"] = "Openbaar uitzenden staat uit."
@@ -157,7 +171,7 @@ func (s *server) broadcastOptions(ctx context.Context, c store.FWConfig, acct, e
 }
 func (o broadcastOptions) permitted(v store.LiveSettings) bool {
 	reason, allowed := o.Choices[v.Audience]
-	if !allowed || reason != "" || !o.Budget.Live || v.Record && !o.Budget.Video {
+	if !allowed || reason != "" || !o.Budget.Live || v.Record && (!o.Budget.Video || o.RecordOff != "") {
 		return false
 	}
 	if v.Session && (!v.Record || o.Event.Band == 0) {
@@ -320,11 +334,54 @@ func (s *server) inBroadcastAudience(ctx context.Context, c store.FWConfig, b st
 
 // Live chat and replays enforce the same audience and blocks as the player.
 func (s *server) broadcastAudience(ctx context.Context, b store.LiveStream, viewer int64) bool {
+	ok, _ := s.broadcastAudienceSet(ctx, b, viewer)
+	return ok
+}
+
+// broadcastAudienceSet also says when a viewer of the stream's own
+// audience is held back only by the set playing now on a shared evening
+// (doublebill.go: per set, the band that plays decides; never wider than
+// its consent): paused is that band's name.
+func (s *server) broadcastAudienceSet(ctx context.Context, b store.LiveStream, viewer int64) (bool, string) {
 	if viewer == b.Streamer {
-		return true
+		return true, ""
+	}
+	if b.Event != 0 {
+		if l, ok := s.billLiveGate(ctx, b.Event); ok {
+			bands := []int64{b.Workspace, l.Guest}
+			if !s.broadcastAudienceOf(ctx, b, viewer, b.Audience, bands) {
+				return false, ""
+			}
+			now := b.Audience
+			if l.Allowed == "" {
+				now = ""
+			} else if liveRank(l.Allowed) < liveRank(now) {
+				now = l.Allowed
+			}
+			if now != "" && s.broadcastAudienceOf(ctx, b, viewer, now, bands) {
+				return true, ""
+			}
+			name := l.Name
+			if name == "" {
+				name = "-"
+			}
+			return false, name
+		}
+	}
+	return s.broadcastAudienceOf(ctx, b, viewer, b.Audience, []int64{b.Workspace}), ""
+}
+
+func (s *server) broadcastAudienceOf(ctx context.Context, b store.LiveStream, viewer int64, audience string, bands []int64) bool {
+	full := func(tiers map[int64]string, aanhang bool) bool {
+		for _, ws := range bands {
+			if store.Full(tiers[ws]) || aanhang && tiers[ws] == store.TierAanhang {
+				return true
+			}
+		}
+		return false
 	}
 	if viewer == 0 {
-		return b.Audience == "public"
+		return audience == "public"
 	}
 	if s.st.BlockedBy(ctx, b.Streamer, viewer) || s.st.BlockedBy(ctx, viewer, b.Streamer) {
 		return false
@@ -344,14 +401,14 @@ func (s *server) broadcastAudience(ctx context.Context, b store.LiveStream, view
 			return false
 		}
 	}
-	switch b.Audience {
+	switch audience {
 	case "band":
 		if b.Event != 0 {
-			return store.Full(tiers[b.Workspace])
+			return full(tiers, false)
 		}
 		return store.Full(tiers[b.Band])
 	case "aanhang":
-		return store.Full(tiers[b.Workspace]) || tiers[b.Workspace] == store.TierAanhang
+		return full(tiers, true)
 	case "hub", "public":
 		return true
 	case "followers":
@@ -779,6 +836,18 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	ctx, acct := r.Context(), member(r).Account
 	b, err := s.st.LiveStream(ctx, id)
 	finished := b.Started > 0 && (b.State == "stopping" || b.State == "ended")
+	if err == nil && acct != b.Streamer && !finished && b.Event > 0 && !b.Trial {
+		// A shared evening: the set playing now has no consent for this
+		// viewer. Say so, with no grant; the player resumes at the next set.
+		if ok, band := s.broadcastAudienceSet(ctx, b, acct); !ok && band != "" {
+			v := map[string]any{"id": b.ID, "state": b.State, "set_paused": band, "now": time.Now().UnixMilli(), "event": b.Event, "audience": b.Audience, "started": b.Started}
+			if e, err := s.st.SceneEvent(ctx, b.Event); err == nil {
+				v["title"] = e.BandName
+			}
+			writeJSON(w, 200, v)
+			return
+		}
+	}
 	if err != nil || acct != b.Streamer && !s.mayWatch(ctx, c, b, acct) && !(finished && s.inBroadcastAudience(ctx, c, b, acct)) {
 		writeErr(w, 404, "not found")
 		return

@@ -246,6 +246,11 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			a.Body = l.line("change", a.Body)
 		case "playing", "notplaying": // a personal brief's answer (E14)
 			a.Body = l.line(n.What, n.Subject, a.Body)
+		default:
+			if strings.HasPrefix(n.What, "samen") && n.Event != 0 { // one evening, two bands (doublebill.go)
+				a.Body = l.line(n.What, a.Body)
+				a.Path = "/afspraak/" + strconv.FormatInt(n.Event, 10) + "?afspraken=1"
+			}
 		}
 		if n.By != "" {
 			a.Body += l.line("who", n.By)

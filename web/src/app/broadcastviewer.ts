@@ -12,6 +12,7 @@ import {BROADCAST_CSS} from './broadcaststyle.ts';
 type ViewerStatus=Status&{
   follow?:{kind:'card'|'band',id:number,following:boolean};
   watch?:string; stopped?:number; until?:number;
+  set_paused?:string; // a shared evening: this band's set is not streamed to you
 };
 type Grant=Status&{parts?:Part[];url:string;token:string;expires:number};
 let viewing:ReturnType<typeof viewer>|undefined;
@@ -69,7 +70,7 @@ function viewer(id:number){
       emergency.hidden=true;stopMedia();message('live.ended');
     }finally{emergency.disabled=false}
   };
-  const message=(key:string)=>{get('[data-cover]').textContent=key?txt(key):''};
+  const message=(key:string,params?:Record<string,string|number>)=>{get('[data-cover]').textContent=key?txt(key,params):''};
   let hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
   let status:Status|undefined,grant:Grant|undefined,chat:(()=>void)|undefined;
   let offset=0,anchor=0,startTime=0,part=0,pausedAt=0,retryAt=0,timer=0,current=new AbortController();
@@ -262,7 +263,8 @@ function viewer(id:number){
       ended=true;
       return;
     }
-    if(s.state!=='live'){stopMedia();message(s.state==='interrupted'?'live.interrupted':'live.upcoming')}
+    if(s.set_paused){stopMedia();grant=undefined;get('[data-controls]').hidden=true;message('live.setPaused',{band:s.set_paused==='-'?txt('live.otherBand'):s.set_paused})}
+    else if(s.state!=='live'){stopMedia();message(s.state==='interrupted'?'live.interrupted':'live.upcoming')}
     else if(!connecting&&Date.now()>=retryAt&&(!grant||grant.expires<=edge()+25)){
       if(following()!==control){beginFollow(control);updateFollow(title(),0,[])}
       void tune(grant&&s.record?position():undefined);

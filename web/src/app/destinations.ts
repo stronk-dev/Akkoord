@@ -68,6 +68,8 @@ export function noticePath(n: Destination): string {
     return state === 'host' && n.event ? eventPath(n.day, n.event) + '&crew=' + id : '/ik?crew=' + id;
   }
   // A notice about a rehearsal or gig opens its page (K47); a deleted one (no id) its day.
+  // A shared evening's notice opens its card (E80).
+  if (n.kind === 'event' && n.event && n.what?.startsWith('samen')) return afspraakPath(n.event) + '?afspraken=1';
   if (n.kind === 'event' && n.event) return afspraakPath(n.event);
   if (n.kind === 'scene-event' && n.what === 'series' && n.event) return '/scene/' + n.event + '#meespelen';
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;

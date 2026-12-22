@@ -175,7 +175,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{if .Gigs}}<section id="gigs" class="live"><h2>Optredens</h2><ol class="timeline">{{range .Gigs}}<li class="show">
 <time class="when" aria-hidden="true"><small>{{.Weekday}}</small><b>{{.Day}}</b><small>{{.Month}}</small></time>
 <div><b>{{if .Place}}{{.Place}}{{else}}Optreden{{end}}</b>
-<span>{{.Date}} · {{.Time}}</span></div></li>{{end}}</ol>
+<span>{{.Date}} · {{.Time}}{{if .With}} · samen met {{.With}}{{end}}</span></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>In je agenda zetten (.ics)</a></section>{{end}}
 </div>{{end}}
 {{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}

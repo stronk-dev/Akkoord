@@ -1040,6 +1040,17 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
+	// One evening, two bands (doublebill.go): the band's line waits for a lid.
+	if b.Tier == store.TierLid {
+		for _, w := range s.st.BillWaiting(r.Context(), b.ID) {
+			hint := "Samen met " + w.With + " · bevestig jullie regel"
+			if w.Moved {
+				hint = "Samen met " + w.With + " · de datum is gewijzigd, bevestig opnieuw"
+			}
+			add(startTodo{Kind: "samen", Details: &startDetails{Day: w.Day, Name: w.With, Place: w.Place, State: map[bool]string{true: "moved"}[w.Moved]}, Icon: "calendar",
+				Title: "Eén avond · " + dayNL(w.Day, now), Hint: hint, Href: fmt.Sprintf("/afspraak/%d?afspraken=1", w.Event)})
+		}
+	}
 	var needs []struct {
 		Event int64  `json:"event"`
 		Day   string `json:"day"`

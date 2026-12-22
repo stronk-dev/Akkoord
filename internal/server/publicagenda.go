@@ -149,6 +149,7 @@ func agendaWhen(e store.PublicEvent) string {
 
 type uitItem struct {
 	Streams                              []publicLiveRow
+	Bands                                []store.PublicBand // a shared evening: each band with its page
 	ID                                   int64
 	Kind, KindKey, Band, Slug, When      string
 	Weekday, DayNum, Month, Region, Text string
@@ -214,7 +215,7 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 		}
 		n++
 		d, _ := time.Parse("2006-01-02", e.Day)
-		it := uitItem{ID: e.ID, Streams: streams[e.ID], Kind: kindNL[e.Kind], KindKey: e.Kind, Band: e.BandName, Slug: e.Slug, When: agendaWhen(e),
+		it := uitItem{ID: e.ID, Streams: streams[e.ID], Kind: kindNL[e.Kind], KindKey: e.Kind, Band: e.BandName, Slug: e.Slug, Bands: e.Bands, When: agendaWhen(e),
 			Weekday: nlDays[d.Weekday()], DayNum: strconv.Itoa(d.Day()), Month: monthsShort[d.Month()-1],
 			Text: e.Blurb, Cancelled: e.Cancelled, Scene: e.Scene, Date: nlDate(e.Day), Time: agendaTime(e)}
 		_, it.Region = shownRegion(e.Region)
@@ -579,7 +580,7 @@ footer a{font-weight:600}
 {{range .Items}}<article class="ev{{if .Cancelled}} cancelled{{end}}" id="e{{.ID}}" data-kind="{{.KindKey}}">
 <div class="date" aria-hidden="true"><span>{{.Weekday}}</span><b>{{.DayNum}}</b><span>{{.Month}}</span></div>
 <div class="body"><div class="tags"><span class="kind {{.KindKey}}">{{.Kind}}</span>{{if .Cancelled}}<span class="off">Afgelast</span>{{end}}</div>
-<h3>{{if .Slug}}<a href="/p/{{.Slug}}">{{.Band}}</a>{{else}}{{.Band}}{{end}}</h3>
+<h3>{{if .Bands}}{{range $i, $b := .Bands}}{{if $i}} + {{end}}{{if $b.Slug}}<a href="/p/{{$b.Slug}}">{{$b.Name}}</a>{{else}}{{$b.Name}}{{end}}{{end}}{{else if .Slug}}<a href="/p/{{.Slug}}">{{.Band}}</a>{{else}}{{.Band}}{{end}}</h3>
 <p class="meta"><span class="sr">{{.Date}}, </span>{{.Time}}{{if .Region}} · Regio: {{.Region}}{{end}}</p>
 {{if .Text}}<p class="text">{{.Text}}</p>{{end}}
 {{if not .Cancelled}}<div class="acts">{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">{{if .Upcoming}}Komende stream{{else if .Replay}}Terugkijken{{else}}Nu live{{end}}</a>{{end}}{{if .Scene}}<a class="btn" href="/scene/{{.ID}}">{{if eq .KindKey "gig"}}Aanmelden{{else}}Aanmelden of meespelen{{end}}</a>{{else if .Slug}}<a class="btn ghost" href="/p/{{.Slug}}">Bandpagina</a>{{end}}<a class="ics" href="/uitagenda.ics?id={{.ID}}">In je agenda zetten (.ics)</a></div>{{end}}

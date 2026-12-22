@@ -7833,6 +7833,55 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 | R4 answers the mailed ask (`stil-antwoord-mail`) | the mail → Kan → the page's Kan | 2 (the second tap keeps mail scanners from answering) |
 | Either wants Misschien | the notification (or the mail's day link) → the day sheet → Misschien | 2 |
 
+## 4ba. Eén avond, twee bands (E80, 22 Dec 2026, DESIGN §10.14b)
+
+A host band asked for support on the prikbord and accepted a band's
+"Wij willen wel". On the accepted reaction, or on its own upcoming gig, a
+lid taps **Eén avond van maken** / **Samen één avond maken**. The sheet says
+what the other band gets; the card opens on the gig's page.
+
+**The card** (Afspraken van de avond · day · place, with a state chip:
+Wacht op *band*, Wacht op beide bands, Rond, Afgezegd, Afgelast):
+
+- **Volgorde**: laden, soundcheck, deur, the first set, ombouw, the second
+  set, einde. The first set follows the gig's start; each set follows its
+  band's length. When a member plays in both bands the card says how many
+  (never who) and reminds to keep the changeover; that member reads
+  "Jij speelt ook bij *band*, 21:30. Dat telt hier niet als bezet."
+  **Tijden wijzigen** asks both bands to confirm again.
+- **Per band**: one line each (set, Neemt mee chips, aanspreekpunt,
+  livestream of our set: Nee, Leden en aanhang or Openbaar). A band changes
+  and confirms only its own line (**Bevestigen voor *band***); the other
+  line reads "Alleen een lid van *band* bevestigt deze regel." What changed
+  since a band confirmed is listed on its line. The other band's Kom je? is
+  one word (compleet or loopt nog), never who.
+- **Kosten en opbrengst**: a cost or income, its split (gelijk per band or
+  per speler) and who paid or received it. Each share is a proposal in that
+  band's Pot ("Voorstel van *day* · samen met *band*"); neither band sees
+  the other's Pot. Income opens on the evening itself. A cost before the
+  evening asks both bands again; a settled transfer is marked Betaald.
+- **Uitzenden**: one stream for the evening; during a set without consent
+  it pauses by itself for every viewer, who reads that the band is playing
+  and is not streamed. A no from either band keeps recording off. On the
+  day, **Nu speelt** overrides the clock.
+- **Openbare vermelding**: "De Wolven + gast" until the guest confirmed and
+  allows public gigs itself, then both names.
+- **Voor de zaal**: one link (share sheet or clipboard) with the running
+  order and both bands' stage plots, and the evening as one calendar entry.
+  **Nieuwe link** replaces it; **Link intrekken** ends it.
+
+**The guest band** gets a notice and a Vandaag task, and the gig in its own
+agenda: voorstel, then optie on its confirmation, bevestigd when both
+confirmed, labelled "Samen met *host*" with the other set. Each band's
+draaiboek shows the other band's set in its timeline.
+
+**Calling off**: the guest taps **Afzeggen** with an optional reason; its
+gig is struck and the host keeps the evening and chooses: **Nieuwe oproep
+plaatsen** (the call opens again), **Alleen spelen** (the card lapses, the
+gig stays) or **Hele avond afzeggen**. The host's **Hele avond afzeggen**
+lapses the night for both bands; the guest is told. A week before an
+unsettled evening both bands get one reminder.
+
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
 - **Ik → Instellingen → Dit apparaat.** (A group of its own after U40a, §4ad.) One *Wat er komt offline* switch (default Aan) covers every band where the person is lid or invaller, even bands without a setlist. Off clears all offline band copies. *Nu bijwerken* refreshes them on demand. *Offline kopieën wissen* clears copies while leaving drafts and the device preference in place.

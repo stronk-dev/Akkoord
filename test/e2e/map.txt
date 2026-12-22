@@ -2125,3 +2125,19 @@ web/src/app/beheer.ts             basis
 internal/server/basics.go         basis admin
 internal/store/basics.go          basis
 internal/server/admin.go          basis machines frameworksadmin
+
+# ---- one evening, two bands (E80) -------------------------------------------
+web/src/app/doublebill.ts       avondsamen
+web/src/app/doublebillpure.ts   avondsamen
+internal/server/doublebill.go   avondsamen buiten
+internal/store/doublebill.go    avondsamen buiten
+test/e2e/avondsamen.mjs         SELF
+web/src/app/afspraak.ts         avondsamen
+web/src/app/planner.ts          avondsamen
+web/src/app/pot.ts              avondsamen
+web/src/app/prikbord.ts         avondsamen
+web/src/app/draaiboek.ts        avondsamen
+internal/store/sharedcost.go    avondsamen
+internal/store/planner.go       avondsamen
+internal/store/publicagenda.go  avondsamen
+internal/server/crewlink.go     avondsamen buiten
