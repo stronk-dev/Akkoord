@@ -17,7 +17,9 @@ export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:numbe
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
 export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
-  attention:{code:string;subject:string;n:number}[] }
+  attention:{code:string;subject:string;n:number}[];
+  /** After the listener moved (a restore onto another host): the code and the machines still dialling the old address. */
+  repoint?:{code:string;from:string[];at:number;waiting:{id:string;name:string;seen:number}[]} }
 
 /** Overview rows (merged kinds), as titles. */
 export const subjectTitles:Record<string,string> = uiTable(() => ({
@@ -145,8 +147,12 @@ function merged(cs:OvConsequence[]) {
 
 /** The page's one sentence: the most urgent problem first, else who does
  *  what and that Deze server does the rest. */
-export function summaryText(o:Pick<Overview,'summary'>, now=Date.now()/1000): {level:'ok'|'warn'; text:string} {
+export function summaryText(o:Pick<Overview,'summary'>&Partial<Pick<Overview,'repoint'>>, now=Date.now()/1000): {level:'ok'|'warn'; text:string} {
   const s = o.summary;
+  // After a restore elsewhere, machines that have not reached the new
+  // listener do nothing yet: that comes first.
+  const moved = o.repoint?.waiting.map(w => w.name) || [];
+  if (moved.length) return {level:'warn', text:uiText('repoint.summary').replace('{names}', list(moved))};
   if (s.only_app) return {level:'ok', text:uiText('uiBeheer.allesDraaitOpDezeServer')};
   const problems = s.problems.map(p => {
     const state = p.code==='paused' ? uiText('journeyAdmin.workerPaused') : p.code==='expired' ? uiText('uiBeheer.heeftEenVerlopenCertificaat') : uiText('uiBeheer.isNietBereikbaar');

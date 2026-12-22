@@ -84,7 +84,7 @@ function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean) {
     <p class="small">${uiText('basis.intro')}</p>
     <div class="admsetup" data-basis>${card(base,true)}</div>
     <h4 id="admExtH">${uiText('basis.extensions')}</h4>
-    <p class="small">${uiText('basis.extensionsIntro')} ${uiText('uiBeheer.perOnderdeelWatAanStaat')}</p>
+    <p class="small"><span>${uiText('basis.extensionsIntro')}</span> <span>${uiText('uiBeheer.perOnderdeelWatAanStaat')}</span></p>
     <div class="admsetup" data-extensions aria-labelledby="admExtH">${all.map(j=>card(j,false)).join('')}</div>
     <p class="small" data-advanced-line>${uiText('basis.advanced')} <a href="${MANUAL_ADVANCED}" target="_blank" rel="noopener noreferrer">${uiText('basis.advancedLink')}</a></p></details>`;
 }
