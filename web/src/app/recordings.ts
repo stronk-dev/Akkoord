@@ -324,13 +324,14 @@ function toggle() { if (ensure()) P.toggle() }
 async function refresh() {
   if (!app.me) { list = []; return }
   // The library pages itself (reclib.ts); the whole list is only loaded for the planner and the song panel (listCached).
-  const [s, l, k, c, m, x] = await Promise.all([api<SongInfo[]>('GET', '/api/songs'), api<SetInfo[]>('GET', '/api/setlists'),
+  // Songs and setlists are the players' (rule 1): aanhang get take names from the takes themselves.
+  const [s, l, k, c, m, x] = await Promise.all([full() ? api<SongInfo[]>('GET', '/api/songs') : null, full() ? api<SetInfo[]>('GET', '/api/setlists') : null,
     api<TakeVote[]>('GET', '/api/recordings/takes'), api<typeof caps>('GET', '/api/recordings/caps'), api<Member[]>('GET', '/api/members'),
     api<SongRef[]>('GET', '/api/recordings/refs'), loadRecorder(), loadJudge()]);
   if (x.ok) refs = x.j;
   void refreshRecBadge();
-  if (s.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
-  if (l.ok) sets = l.j;
+  if (s?.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
+  if (l?.ok) sets = l.j;
   if (k.ok) takes = k.j;
   if (c.ok) caps = c.j;
   if (m.ok) members = m.j;
@@ -379,7 +380,7 @@ function undoRedo(redo: boolean) {
 async function listCached(): Promise<Rec[]> {
   if (Date.now() - listAt > 20000 && app.me) {
     // The band's songs and references come along: takes are named by their song and carry pills (takename.ts, takepills.ts).
-    const [r, s, x] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), songs.length ? null : api<SongInfo[]>('GET', '/api/songs', undefined, true), api<SongRef[]>('GET', '/api/recordings/refs', undefined, true)]);
+    const [r, s, x] = await Promise.all([api<Rec[]>('GET', '/api/recordings'), songs.length || !full() ? null : api<SongInfo[]>('GET', '/api/songs', undefined, true), api<SongRef[]>('GET', '/api/recordings/refs', undefined, true)]);
     if (r.ok) { list = r.j; listAt = Date.now() }
     if (s?.ok) songs = [...s.j].sort((a, b) => a.title.localeCompare(b.title, 'nl'));
     if (x.ok) refs = x.j;
@@ -2627,10 +2628,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   listAt = 0;
   const practice = ctx && full();
   const [l, k, x, tr, timing] = await Promise.all([listCached(), api<TakeVote[]>('GET', `/api/recordings/takes?song=${songId}`), api<SongRef[]>('GET', `/api/recordings/refs?song=${songId}`),
-    api<Tracks | { tracks: Tracks; takes: PracticeTake[] }>('GET', `/api/songs/${songId}/tracks${practice ? '?practice=1' : ''}`, undefined, true),
+    full() ? api<Tracks | { tracks: Tracks; takes: PracticeTake[] }>('GET', `/api/songs/${songId}/tracks${practice ? '?practice=1' : ''}`, undefined, true) : null,
     full() ? api<SourceTiming>('GET', `/api/songs/${ctx?.version || songId}/alignments`, undefined, true) : null, loadJudge()]);
-  const tracks: Tracks = tr.ok ? ('tracks' in tr.j ? tr.j.tracks : tr.j) : {};
-  const allowed = tr.ok && 'takes' in tr.j ? tr.j.takes ?? [] : [];
+  const tracks: Tracks = tr?.ok ? ('tracks' in tr.j ? tr.j.tracks : tr.j) : {};
+  const allowed = tr?.ok && 'takes' in tr.j ? tr.j.takes ?? [] : [];
   let votes: TakeVote[] = k.ok ? k.j : [];
   let ref: SongRef | undefined = x.ok ? x.j[0] : undefined;
   const found = l.flatMap(r => r.state === 'uploading' ? [] : r.chapters.filter(c => c.song === songId).map(c => ({ r, c, recording: r.id, chapter: c.id, day: r.day })));
