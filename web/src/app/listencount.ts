@@ -31,7 +31,8 @@ function onTime(e: Event) {
   listenStep(c, el.currentTime, !el.paused && !el.seeking && !el.ended, el.playbackRate);
   if (!c.sent && c.heard >= listenNeed(el.duration)) {
     c.sent = true;
-    void api('POST', bp(`/api/releases/${id}/listen`), undefined, true).then(r => { if (!r.ok && r.status === 0) c.sent = false });
+    // Offline (an offline copy): try again a minute later while it plays.
+    void api('POST', bp(`/api/releases/${id}/listen`), undefined, true).then(r => { if (!r.ok && r.status === 0) setTimeout(() => { c.sent = false }, 60_000) });
   }
 }
 
