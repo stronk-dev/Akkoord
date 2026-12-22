@@ -1669,6 +1669,13 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })] } }),
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Scene → Pleinen',
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
+    // E63: a report about my plein reaches me, its moderator. The bell opens Meldingen at once,
+    // with the short guide on top; from the Scene it is the plein's Meldingen button.
+    J('mod-report', 'moderator', 'monthly', 'phone', 'Someone reported a message in my plein: look at it and decide', {
+      moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 4,
+      home: 'the bell → the plein → Meldingen (also Scene → Pleinen → the plein → Meldingen)',
+      steps: [...pleinen, utrechtPlein, tap('#plReportsBtn')], goal: '#plReports [data-plrep] [data-rep-act=hide]',
+      trigger: { kind: 'the bell (a report waits)', path: `/scene/plein/${c.plein}#meldingen` } }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
     ...[
       ['leider-support', 'Ask for an opening band when announcing the gig', 'support'],

@@ -38,6 +38,7 @@ import (
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
 //	PUT    /api/admin/pleinen/{id}/owner {band}      another band runs it (a plein without a moderator)
+//	PUT    /api/admin/pleinen/{id}/moderators {members}  the roster; the Café's only here, zero to five (pleinreports.go)
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
@@ -76,7 +77,7 @@ var adminRoutes = []string{
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
-	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner",
+	"POST /api/admin/pleinen/{id}/archive", "PUT /api/admin/pleinen/{id}/owner", "PUT /api/admin/pleinen/{id}/moderators",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
@@ -130,6 +131,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
 		"POST /api/admin/pleinen/{id}/archive": s.archiveRegion, "PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
+		"PUT /api/admin/pleinen/{id}/moderators": s.adminPleinModerators,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
@@ -284,7 +286,28 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
 		"shutdown": s.st.ShutdownPlan(r.Context()), // the nudge and a planned stop on Overzicht (shutdown.go)
-		"advanced": s.advanced(r)})
+		"advanced": s.advanced(r), "public": s.publicFacts(r)})
+}
+
+// publicFacts: what anyone can see on this server and who moderates, for
+// the one line under Basis (admindashboard.ts). Each surface as the server
+// serves it now (the same switches as the privacy page's modules); the
+// Café's moderators by name (none: beheer).
+func (s *server) publicFacts(r *http.Request) map[string]any {
+	ctx := r.Context()
+	cafe := []string{}
+	if p, err := s.st.Cafe(ctx); err == nil {
+		for _, m := range p.Moderators {
+			cafe = append(cafe, m.Name)
+		}
+	}
+	return map[string]any{
+		"pages":    !s.publicOff,
+		"agenda":   !s.publicOff && !s.st.PublicAgendaOff(ctx),
+		"discover": !s.publicOff && s.st.PublicDiscoverOn(ctx),
+		"musician": !s.publicOff && s.st.MusicianPagesOn(ctx),
+		"cafe":     cafe,
+	}
 }
 
 // advanced says which infrastructure beyond one box the operator set up:

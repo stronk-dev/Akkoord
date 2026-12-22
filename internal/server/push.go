@@ -284,7 +284,8 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		a.Kind, a.Body, a.Path = "requests", l.line("dissolve"), "/band/instellingen#opheffen"
 	case "plein":
 		// A plein without a moderator, or offered to you (store/pleinhandover.go):
-		// only a name, the plein's name and the path. "assigned" stays in the bell.
+		// only a name, the plein's name and the path. "assigned" and "report"
+		// (a report for its moderators, store/pleinreports.go) stay in the bell.
 		title, plein := clip(n.PleinTitle, 60), store.PleinPage(n.Plein)
 		switch n.What {
 		case "orphan":

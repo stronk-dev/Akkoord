@@ -1143,6 +1143,8 @@ const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
         OR (EXISTS (SELECT 1 FROM forum_people f WHERE f.person=n.account_id) AND (
           (n.what='offer' AND p.offered_to=n.account_id)
           OR (n.what='assigned' AND EXISTS (SELECT 1 FROM forum_moderators m WHERE m.plein_id=p.id AND m.person=n.account_id))
+          OR (n.what='report' AND EXISTS (SELECT 1 FROM forum_moderators m WHERE m.plein_id=p.id AND m.person=n.account_id)
+            AND EXISTS (SELECT 1 FROM reports r WHERE r.plein_id=p.id AND r.state='open' AND coalesce(r.target_account, 0)!=n.account_id))
         ))
       )))
     AND (n.kind <> 'server' OR EXISTS (SELECT 1 FROM accounts adm WHERE adm.id = n.account_id AND adm.admin_at IS NOT NULL))`

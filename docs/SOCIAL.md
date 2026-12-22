@@ -26,7 +26,7 @@ The social layer reuses existing parts: spaces between bands (with their request
 - **Counts:** none in public and none between bands. The owner of a channel (a band's lids, or the musician) sees its own follower total and plays per release per week, never who. Earlier "a band does not get a follower number" is replaced by this (band leader's decision, 18 Dec 2026).
 - **Posts and replies:** the band (or the musician) posts; any signed-in account replies at once, without a probation wait (links still wait). The owner switches replies off in one tap, hides a reply and blocks a person; *Melden* applies to every post, reply and release.
 - **Aanhang:** the pleinen are for musicians only (band leader's decision, 20 Dec 2026); aanhang with their Muzikantkaart on count as musicians. Aanhang sign up for events in their own category.
-- **Moderation:** reports go to `/beheer` → Meldingen with a moderator view, a statement of reasons per action (DSA notice-and-action) and a moderation log (DESIGN §10.5).
+- **Moderation:** reports go to `/beheer` → Meldingen with a moderator view, a statement of reasons per action (DSA notice-and-action) and a moderation log (DESIGN §10.5). A report about a plein reaches that plein's moderators too, who hide or take no action on the plein with a short guide pinned on top; unlawful content and under-16 stay with beheer. The admin chooses the Café's moderators (band leader's decision, 22 Dec 2026).
 - **Open jams vs probation:** accounts on probation may sign up for a jam, but the host approves them.
 
 ## 6. Decisions

@@ -36,6 +36,7 @@ import { mountConv, type Msg } from './conv.ts';
 import { PLEIN_KINDS, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
 import type { Region } from './regions.ts';
 import { reportItem } from './report.ts';
+import { showReports } from './pleinreports.ts';
 import { verb } from './touch.ts';
 
 export interface Plein {
@@ -44,6 +45,7 @@ export interface Plein {
   muted?: boolean; joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
   last_at?: number; last_by?: string; last_body?: string; // activity: never a count; the preview only once joined
   orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string; offer_mine?: boolean;
+  reports?: number; // open reports for this moderator (moderators only)
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
 interface ForumItem { id: number; plein: number; title: string; at: number; by: string; reply: boolean }
@@ -91,7 +93,10 @@ export function markPleinTab() {
 }
 
 const muteButton = (p: Plein) => `<button class="sm" data-pa="join" data-id="${p.id}" data-on="${p.muted ? 1 : 0}">${p.muted ? uiText('context.unmute') : uiText('context.mute')}</button>`;
-const mods = (p: Plein) => p.kind==='cafe' ? 'beheer' : p.moderators.map(m => hat(m.name, m.band)).join(', ');
+// The Café: beheer, with the moderators an admin chose (pleinreports.go).
+const mods = (p: Plein) => p.kind==='cafe'
+  ? (p.moderators.length ? t('modr.cafeWith', {names: p.moderators.map(m => hat(m.name, m.band)).join(', ')}) : t('modr.cafeAdmin'))
+  : p.moderators.map(m => hat(m.name, m.band)).join(', ');
 const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.orphan ? `<b>${uiText('uiOverleg.geenModerator')}</b>` : `moderatie: ${esc(mods(p))}`}${p.slow ? ` · langzame modus: ${esc(slowLabel(p.slow))}` : ''}${p.state === 'gesloten' ? ` ${uiText('uiOverleg.geslotenAlleenLezen')}` : ''}`;
 /** The plein's state above the conversation: no moderator (for everyone), a
  *  hand-over offered to you, or one you offered. */
@@ -324,7 +329,8 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
         ${p.kind==='cafe' ? muteButton(p) : `<button class="sm${p.joined ? ' on' : ''}" data-pa="join" data-on="${p.joined ? 0 : 1}" aria-pressed="${!!p.joined}">${icon(p.joined ? 'check' : 'plus')}<span class="lbl"> ${p.joined ? 'Meegedaan' : uiText('invite.go')}</span></button>`}
         ${p.moderator ? `<label class="sm plslow" data-tip="${uiAttribute('uiOverleg.langzameModusZoLangWacht')}">${icon('repeat')}<span class="lbl"> ${uiText('livechat.slow')}</span>
           <select data-pa="slow" aria-label="${uiAttribute('uiOverleg.langzameModus')}">${SLOW.map(([s, l]) => `<option value="${s}"${s === p.slow ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-          <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> ${uiText('uiOverleg.beheerlogboek')}</span></button>` : ''}
+          <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> ${uiText('uiOverleg.beheerlogboek')}</span></button>
+          <button class="sm${p.reports ? ' on' : ''}" data-pa="reports" id="plReportsBtn" aria-label="${esc(t('modr.button'))}${p.reports ? ' ' + p.reports : ''}">${icon('flag')}<span class="lbl"> ${t('modr.button')}</span>${p.reports ? ` <b class="plcount">${p.reports}</b>` : ''}</button>` : ''}
         ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="${uiAttribute('uiOverleg.naamEnOmschrijvingVanDit')}">${icon('pencil')}<span class="lbl"> ${uiText('firstchannel.edit')}</span></button>` : ''}
         ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> ${uiText('livechat.moderators')}</span></button>` : ''}
         ${p.kind!=='cafe' && (p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="${esc(t('terms.plein'))}" aria-label="${esc(t('terms.plein'))}">${icon('share')}<span class="lbl"> ${t('terms.plein')}</span></button>` : ''}
@@ -353,6 +359,8 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
     void updateList();
     setupActions(p, main, onSide);
     $('plPublicLog').onclick = () => showReaderLog(p);
+    // From the bell (destinations.ts): the reports waiting for this moderator.
+    if (p.moderator && location.hash === '#meldingen') void showReports(p, refreshReports);
   }
   mountDiscussion(p, topic);
 }
@@ -366,6 +374,7 @@ function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
     if (!b || b.tagName === 'SELECT') return;
     if (b.dataset.pa === 'join') await join(p.id, b.dataset.on === '1', again);
     if (b.dataset.pa === 'log') showLog(p);
+    if (b.dataset.pa === 'reports') void showReports(p, refreshReports);
     if (b.dataset.pa === 'mods') showMods(p, again);
     if (b.dataset.pa === 'edit') showEdit(p, again);
     if (b.dataset.pa === 'handover') showHandover(p, again);
@@ -441,7 +450,7 @@ function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
     items.push('-');
   }
   items.push({ label: uiText('uiOverleg.logboekVanHetPlein'), icon: 'list', run: () => showReaderLog(p) });
-  if (t.question) items.push(reportItem('message', t.question, { label: `${uiText('uiOverleg.eersteBerichtVan')} ` + t.title }));
+  if (t.question) items.push(reportItem('message', t.question, { label: `${uiText('uiOverleg.eersteBerichtVan')} ` + t.title, plein: true }));
   menu(btn, items, uiText('daypanel.topic'), 'end');
 }
 
@@ -646,10 +655,21 @@ function refreshOpen() {
   if (!p || !h || !info) return;
   h.textContent = p.title;
   info.innerHTML = infoLine(p);
+  reportCount();
   void updateList?.();
   const st = document.getElementById('plState');
   if (st) { const html = stateHtml(p); st.innerHTML = html; st.hidden = !html }
   document.title = `${p.title} · Pleinen · Akkoord`;
+}
+/** After a moderator answered a report: the open count on the Meldingen button follows. */
+async function refreshReports() { if (await loadPleinen()) reportCount() }
+function reportCount() {
+  const p = data?.pleinen.find(x => x.id === openPlein), btn = document.getElementById('plReportsBtn');
+  if (!p || !btn) return;
+  btn.classList.toggle('on', !!p.reports);
+  btn.setAttribute('aria-label', t('modr.button') + (p.reports ? ' ' + p.reports : ''));
+  btn.querySelector('.plcount')?.remove();
+  if (p.reports) btn.insertAdjacentHTML('beforeend', ` <b class="plcount">${p.reports}</b>`);
 }
 /** Keep the dots and the list current: a plein changed, or a message came in a joined plein. */
 export function initPleinen(onChange: () => void) {

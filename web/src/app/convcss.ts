@@ -229,6 +229,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .pltopics a .small,#plSimilar a{display:block;margin-top:4px}
 .plregion{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:1em;font-size:12px;padding:2px 8px}
 .plinfo{margin:0}.plcard p{margin:2px 0}
+#plReportsBtn .plcount{min-width:18px;padding:0 5px;border-radius:999px;background:var(--action);color:#fff;font-size:12px;font-variant-numeric:tabular-nums;text-align:center}
 .plstate{border:1px solid var(--acc);border-radius:12px;background:var(--card);padding:8px 12px;margin:6px 0;display:grid;gap:6px}.plstate p{margin:0}.plstate .ic{width:16px;height:16px;vertical-align:-3px}.plstate .row{gap:6px;flex-wrap:wrap}
 .tkacts .on{border-color:var(--acc)}
 .plslow{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:0 6px}.plslow select{min-height:30px}

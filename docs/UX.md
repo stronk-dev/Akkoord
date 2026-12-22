@@ -216,7 +216,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen instellen → *Bandgesprekken stil* |
 | 4. Eén op één | A conversation with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox → Privé; Vandaag → *Wie schreef me* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
-| 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken* |
+| 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. A plein's moderator answers reports about their plein under *Meldingen*, with the short guide pinned on top (E63). | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken*; the plein → *Meldingen*; the bell |
 
 **Measured by.**
 
@@ -229,7 +229,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 - **3.5 Tussen bands** · `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-plein`,
   `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `nob-firstpost`, `lid-space`, `buur-first`,
   `buur-often`, `leider-plein-promo`, `leider-plein-openbaar`
-- **3.6 Ingrijpen** · `mod-plein`, `mod-topic`, `mod-slow`, `mod-rust`, `lid-report-message`
+- **3.6 Ingrijpen** · `mod-plein`, `mod-topic`, `mod-slow`, `mod-rust`, `lid-report-message`, `mod-report`
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandregels, Melden),
 *Aanhang* 2 (the Aanhang channel), *Other bands* 1–2 (spaces, pleinen),
@@ -369,7 +369,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 1. Opzetten | Install, the setup link, become admin; then *Server inrichten* on Overzicht: **Basis** (address, HTTPS, proxy, contact, backup) closes the card when green, the **Uitbreidingen** are optional, and the Machines tab and the Video card stay out of sight until set up (E18). | Setup link; `akkoord admin claim`; Beheer → Overzicht |
 | 2. Toelaten | Review admission and handle requests, plans, accounts and mediators. | Beheer → Toelaten, Bands, Plannen, Mensen |
 | 3. Bewaken | Health, disk, backups, machines and their duties, mail and push. Inrichten → Video en live shows the optional Frameworks connection, verification and usage. The server calls the admins (a notice) when something waits. | Beheer → Overzicht, Bewaken, Inrichten, Machines; the bell, push, e-mail (*Serverpunten*) |
-| 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. | Beheer → Moderatie |
+| 4. Modereren | Meldingen with statements of reasons, freezes, the log, pleinen. Reports about a plein go to its moderators too (Beheer keeps seeing them, its count leaves them out); the admin chooses the Café's moderators. One line under Basis names what is public and who moderates (E63). | Beheer → Moderatie (Meldingen, Pleinen → Café); Beheer → Overzicht → *Server inrichten* |
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 

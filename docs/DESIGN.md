@@ -2236,6 +2236,9 @@ live sync, cards) is Overleg's, with the rules below on top.
   (report.ts, as in every conversation; also for a post made as the band).
   A plein moderator's hide (`hidden_at`) differs from beheer's after a
   report (`mod_hidden`, §10.5: nobody sees the text, JSON `moderated`).
+  A report about a message in a plein reaches its moderators too, who
+  answer it on the plein (*Meldingen*, §10.5 "Moderation a place can
+  delegate").
 - **Attention:** no counts anywhere in the plein API (no member, message or
   unread numbers). Joining is explicit (`plein_joins`, per account); a joined
   plein shows a dot when someone else wrote after you last read it, an
@@ -2327,6 +2330,37 @@ Migration 0032.
   snapshot (`snapshot_json`) at report time, checked against what the
   reporter could see; admins read only the snapshot, never the
   conversation, space or band. The reporter is never named to the person.
+- **Moderation a place can delegate** (E63; migration `plein_reports`,
+  `store/pleinreports.go`, `server/pleinreports.go`, `web/src/app/pleinreports.ts`).
+  A report about a message in a plein (the Café included) records that
+  plein (`reports.plein_id`). Its moderators, except the reported person,
+  get a bell notice (`scene_notices` kind `plein`, what `report`; bell only,
+  no push or mail, as Beheer's own queue) and a *Meldingen* button with the
+  open count on the plein (`GET /api/pleinen/{id}/reports`). The panel pins a
+  short moderator guide (never say who reported; hide with a reason the
+  writer sees; leave doubt, unlawful content and under-16 to beheer; every
+  choice is logged) above the open reports: what the reporter sent along,
+  never who. *Verbergen* is the plein's own hide (`hidden_at`, reason to the
+  author, *Bezwaar maken* unchanged); *Geen actie* closes it; both go into
+  `plein_log` (`POST /api/pleinen/{id}/reports/{report}`). Categories
+  *onwettig* and *jonger16* stay with beheer: a moderator may hide the
+  message, the report stays open. Beheer → Moderatie → Meldingen (`/beheer?tab=moderatie&view=meldingen`) still lists
+  every report, labelled with its plein; its count (and the Overzicht badge)
+  leaves out the ones a plein's moderators answer. With no moderator but the
+  reported person, a plein's report is beheer's. **The Café's moderators**
+  (`forum_moderators`, zero to five) are chosen by an admin only, in Beheer
+  → Moderatie → Pleinen (`/beheer?tab=moderatie&view=pleinen`; `PUT /api/admin/pleinen/{id}/moderators`); they
+  hide, set slow mode and answer reports, they never rename or hand over the
+  Café. With none, beheer moderates it. Nothing changes when nobody keeps
+  this up: a plein without a current moderator sends its reports to beheer,
+  and the Basis line (below) names the Café's moderators as they are now.
+- **What is public, in Basis** (E63). One line under the Basis card of
+  *Server inrichten* names what anyone can see on this server now (band
+  pages and releases, musician pages, Luisteren, the Uitagenda: the same
+  switches as the privacy page's modules) and who moderates (the
+  administrators; a plein's own moderators; the Café's by name, or beheer),
+  derived from `public` in `GET /api/admin`, with a link to
+  Beheer → Publiek (`/beheer?tab=publiek`). The defaults are unchanged.
 - **Moderation** (Beheer → Moderatie → Meldingen (`/beheer?tab=moderatie&view=meldingen`), `akkoord admin reports|report`):
   *Verbergen* (`mod_hidden`, the message reads "Verborgen door beheer na een
   melding"), *Bevriezen* (`accounts.frozen_until`: no social posting, the

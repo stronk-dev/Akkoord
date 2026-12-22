@@ -105,6 +105,18 @@ try {
   check(pub.state==='aan' && pub.text.includes('Openbare agenda') && !pub.text.includes('Naam en contact'),'public pages: the agenda is an extra; the contact moved to Basis', pub);
   check(await A.ev(`const li=document.querySelector('#admSetup [data-journey=basis] [data-item="Naam en contact"]');return li?.dataset.on==='false'&&li.querySelector('[data-item-action]')?.getAttribute('href').includes('tab=publiek')&&li.textContent.includes('Contact invullen')`),
     'Basis: the required contact is missing, with its own step to Publiek');
+  // One line under Basis (E63): what is public here and who moderates, from the server's switches.
+  const line = await A.until(`const p=document.querySelector('#admSetup [data-public-line]'),b=document.querySelector('#admSetup [data-basis]');return p&&b&&(b.compareDocumentPosition(p)&Node.DOCUMENT_POSITION_FOLLOWING)&&{text:p.textContent.replace(/\\s+/g,' '),href:p.querySelector('a')?.getAttribute('href')}`);
+  check(line && /Openbaar op deze server: bandpagina's en releases/.test(line.text) && /de uitagenda/.test(line.text) && /over een plein ook bij zijn moderatoren/.test(line.text) && /Het Café modereert beheer\./.test(line.text) && line.href?.includes('tab=publiek'),
+    'Basis: one line says what is public and who moderates, with a link to Publiek', line);
+  check((await call(A,'PUT','/api/admin/public-agenda',{on:false})).status<300,'setup: the public agenda off');
+  await A.go('/beheer');
+  check(await A.until(`const t=document.querySelector('#admSetup [data-public-line]')?.textContent??'';return !!t&&!/uitagenda/.test(t)&&/bandpagina's/.test(t)`),'Basis: the line follows the switch (no uitagenda once off)', await A.ev(`return document.querySelector('#admSetup [data-public-line]')?.textContent`));
+  if (process.env.E2E_SHOTS) for (const w of [390,1440]) { mkdirSync(process.env.E2E_SHOTS,{recursive:true}); await A.size(w, w===390?844:900); await sleep(200); await A.ev(`document.querySelector('#admSetup [data-public-line]').scrollIntoView({block:'center'})`); await A.shot(`${process.env.E2E_SHOTS}/e63-basis-public-${w}.png`) }
+  check((await call(A,'PUT','/api/admin/public-agenda',{on:true})).status<300,'setup: the public agenda on again');
+  await A.size(1366,844);
+  await A.go('/beheer');
+  await A.until(journey('publiek'));
   const states = await A.ev(`return Object.fromEntries([...document.querySelectorAll('#admSetup [data-journey]')].map(j=>[j.dataset.journey,j.dataset.state]))`);
   check(states.meldingen==='aan' && ['aan','deels','uit'].includes(states.opnames) && states.basis==='uit' && !('partijen' in states),'notifications and recordings show a derived state; Basis is not green on a fresh server', states);
   for (const w of [1440,390]) {

@@ -6,6 +6,15 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Reports about a message in a plein (the Café included) record the plein
+  (migration `0201_plein_reports`, provisional number: `reports.plein_id`)
+  and reach its moderators: `GET /api/pleinen/{id}/reports`,
+  `POST /api/pleinen/{id}/reports/{report}` (`hide` with a reason, or
+  `dismiss`), a bell notice (`plein`/`report`, no push or mail). Beheer's
+  open count leaves out what a plein's moderators answer; *onwettig* and
+  *jonger16* stay with beheer. `PUT /api/admin/pleinen/{id}/moderators` sets
+  a roster (the Café: zero to five, admins only). `GET /api/admin` gains
+  `public` for the Basis line on what is public and who moderates.
 - Beheer → Overzicht → *Server inrichten* opens with a **Basis** card (public
   address, HTTPS, reverse proxy, contact, backup) that folds shut when green;
   mail, Frameworks and the Partijen machine no longer keep it open. New admin

@@ -5,6 +5,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { sectionHome } from './sectionlinks.ts';
 import { tabs as tabRoutes, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
+import type { PublicFacts } from './serversetup.ts';
 import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { lastDay } from './bandplan.ts';
 import { t as planText } from './i18n.ts';
@@ -34,9 +35,11 @@ type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { live_hours?: number; frameworks_gb?: number; rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
-interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null; advanced?: { machines: boolean; video: boolean } }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null; advanced?: { machines: boolean; video: boolean }; public?: PublicFacts }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
+  /** Said in a plein (store/pleinreports.go); moderators: its moderators answer it, so it is not in Beheer's count. */
+  plein?: number; plein_title?: string; moderators?: boolean;
   /** Sent without an account through /melden: the reference and the notifier's contact (admins only, never the band). */
   notice?: { code: string; target_kind: string; work?: string; role?: string; name?: string; contact?: string; state: string } }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
@@ -1286,6 +1289,7 @@ async function drawReports(body: HTMLElement) {
   const ui=list({title:uiText('shell.noticesLabel'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
+      ${x.plein ? `<span class="admpill" data-report-plein="${x.plein}">${esc(uiText(x.moderators ? 'modr.withMods' : 'modr.inPlein', {plein: x.plein_title ?? ''}))}</span>` : ''}
       ${x.probation ? `<span class="admpill">${uiText('uiBeheer.nieuwAccount')}</span>` : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
     <p class="small">${uiText('uiBeheer.gemeldDoor')} ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: planText('publish.releaseItem'), secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: planText('publish.comment'), live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
@@ -1843,6 +1847,18 @@ async function drawPleinen(body: HTMLElement) {
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
   const owners = r.j.people;
   const options = (chosen?: number) => owners.map(m => `<option value="${m.id}"${m.id === chosen ? ' selected' : ''}>${esc(label(m))}</option>`).join('');
+  // The Café: every musician is in it; beheer chooses up to five moderators (none: beheer moderates).
+  const cafeCard = (p: Plein) => {
+    // The current ones as ticks to keep, one more from a list (a server may have many musicians).
+    const on = new Set(p.moderators.map(m => m.id)), more = owners.filter(m => !on.has(m.id));
+    return `<div class="admcard" data-cafe="${p.id}"><h3>${uiText('uiBeheer.cafe')}</h3><p>${uiText('uiBeheer.iedereMuzikantDoetMeeEn')}</p>
+      <form class="form" data-cafe-mods><h4>${uiText('modr.cafeModsTitle')}</h4>
+        <p class="small">${uiText('modr.cafeModsHint')}</p>
+        ${p.moderators.length ? `<div class="checks">${p.moderators.map(m => `<label class="check"><input type="checkbox" name="m" value="${m.id}" checked><span>${esc(label(m))}</span></label>`).join('')}</div>`
+          : `<p class="small" data-cafe-now>${uiText('modr.cafeNone')}</p>`}
+        ${more.length && p.moderators.length < 5 ? `<label class="field"><span>${uiText('uiBeheer.moderatorKiezen')}</span><select name="add"><option value="">${uiText('uiBeheer.kiesEenMuzikant')}</option>${more.map(m => `<option value="${m.id}">${esc(label(m))}</option>`).join('')}</select></label>` : ''}
+        <div class="admrow"><button class="sm pri">${uiText('firstcard.save')}</button></div></form></div>`;
+  };
   body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>${uiText('uiBeheer.eenPleinKlaarzetten')}</summary>
     <p class="small">${uiText('uiBeheer.kiesWieHetPleinBeheert')}</p>
     <form class="form" id="admPlein">
@@ -1856,7 +1872,7 @@ async function drawPleinen(body: HTMLElement) {
     <section${prop.length?'':' hidden'}><h3>${uiText('uiBeheer.voorstellenVanMuzikanten')}${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.eersteModerator2')} ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} ${uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-preject="${p.id}">${uiText('uiBeheer.afwijzen2')}</button></div></div>`).join('') || `<p class="small">${uiText('uiBeheer.geenOpenVoorstellen')}</p>`}</div></section>
-    <section${live.length?'':' hidden'}><h3>${uiText('uiBeheer.pleinen')}${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? `<div class="admcard"><h3>${uiText('uiBeheer.cafe')}</h3><p>${uiText('uiBeheer.iedereMuzikantDoetMeeEn')}</p></div>` : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">${uiText('uiBeheer.archiverenInCafe')}</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ` <span class="admpill warn">${uiText('uiOverleg.geenModerator2')}</span>` : ''}</h3>
+    <section${live.length?'':' hidden'}><h3>${uiText('uiBeheer.pleinen')}${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? cafeCard(p) : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">${uiText('uiBeheer.archiverenInCafe')}</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ` <span class="admpill warn">${uiText('uiOverleg.geenModerator2')}</span>` : ''}</h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.moderatie')} ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
       ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? uiText('uiBeheer.moderatorKiezen') : uiText('uiBeheer.moderatorenVervangenDoor')}</span><select name="moderator" required><option value="">${uiText('uiBeheer.kiesEenMuzikant')}</option>${options()}</select></label>
         <button class="sm${p.orphan ? ' pri' : ''}">${uiText('chart.assign')}</button></form>` : ''}
@@ -1903,6 +1919,15 @@ async function drawPleinen(body: HTMLElement) {
     }
   };
   body.onsubmit = async e => {
+    const cafe = (e.target as HTMLElement).closest<HTMLFormElement>('[data-cafe-mods]');
+    if (cafe) {
+      e.preventDefault();
+      const add = +((cafe.elements.namedItem('add') as HTMLSelectElement | null)?.value || 0);
+      const ids = [...cafe.querySelectorAll<HTMLInputElement>('[name=m]:checked')].map(x => +x.value).concat(add ? [add] : []);
+      if (ids.length > 5) { toast(uiText('modr.tooMany'), 4000, 'shake'); return }
+      if (saved(await adm('PUT', `/api/admin/pleinen/${cafe.closest<HTMLElement>('[data-cafe]')!.dataset.cafe}/moderators`, { members: ids }), uiText('modr.cafeSaved'))) drawPleinen(body);
+      return;
+    }
     const as = (e.target as HTMLElement).closest<HTMLFormElement>('[data-passign]');
     if (as) {
       e.preventDefault();

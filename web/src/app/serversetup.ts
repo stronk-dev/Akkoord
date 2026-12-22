@@ -187,6 +187,18 @@ export function basis(f:SetupFacts):Journey {
   return journey('basis', uiText('basis.title'), items, {label:uiText('basis.howTo'), to:MANUAL_SIMPLE}, !!b && !!h && !!f.about);
 }
 
+// One line under Basis (E63): what anyone can see on this server, each
+// surface as the server serves it now, and who moderates: the
+// administrators, a plein's own moderators, and the Café's by name (none:
+// beheer). Derived from the server's switches, never a stored claim.
+export interface PublicFacts { pages:boolean; agenda:boolean; discover:boolean; musician:boolean; cafe:string[] }
+export function publicLine(p:PublicFacts):string {
+  const list = (xs:string[]) => new Intl.ListFormat(locale(), {type:'conjunction'}).format(xs);
+  const what = [p.pages && uiText('modr.pubPages'), p.musician && uiText('modr.pubMusician'), p.discover && uiText('modr.pubDiscover'), p.agenda && uiText('modr.pubAgenda')].filter((x):x is string => !!x);
+  const cafe = p.cafe.length ? uiText('modr.cafeWith', {names:list(p.cafe)}) : uiText('modr.cafeAdmin');
+  return uiText('modr.publicLine', {what: what.length ? list(what) : uiText('modr.pubNone')}) + ' ' + uiText('modr.modLine', {cafe});
+}
+
 // Uitbreidingen: everything beyond Basis, each optional. Machines and video
 // via Frameworks stay out of sight until the operator set them up.
 export function journeys(f:SetupFacts):Journey[] {
