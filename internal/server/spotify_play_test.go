@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Whole songs through the member's own Spotify: the play scopes are asked
@@ -100,6 +101,14 @@ func TestSpotifyPlay(t *testing.T) {
 	want(t, a.do("GET", "/api/spotify/player", nil, &ps), 200)
 	if ps["active"] != true || ps["playing"] != true || ps["device"] != "Testtelefoon" || ps["track"] != "1111111111AAAAAAAAAAAA" || ps["position_ms"].(float64) < 12000 || ps["duration_ms"].(float64) != 215000 {
 		t.Fatal(ps)
+	}
+	// Spotify's attribution: the track as Spotify names it, for the dock
+	// only; no cover art (its image host is not one Akkoord may ask).
+	if ps["name"] != "Stand-in" || fmt.Sprint(ps["artists"]) != "[De Testers Gast]" {
+		t.Fatalf("player state names the track for the attribution: %v", ps)
+	}
+	if b, _ := json.Marshal(ps); strings.Contains(string(b), "scdn") || strings.Contains(string(b), "Proefopnamen") || strings.Contains(string(b), "image") {
+		t.Fatalf("no cover art or album passed on: %s", b)
 	}
 	want(t, a.do("PUT", "/api/spotify/player/seek", map[string]any{"position_ms": 30000}, nil), 204)
 	want(t, a.do("PUT", "/api/spotify/player/pause", map[string]any{}, nil), 204)
@@ -320,4 +329,23 @@ func dbContains(t *testing.T, db *sql.DB, needle string) string {
 		r.Close()
 	}
 	return ""
+}
+
+// The stand-in's tracks end by themselves (E41: a set run goes on with the
+// next song): paused at 0 once the length has played, as Spotify reports it.
+func TestFakeSpotifyTrackEnds(t *testing.T) {
+	p := fakePlayer{device: "phone1", track: "1111111111AAAAAAAAAAAA", playing: true, length: 1000, pos: 400, at: time.Now()}
+	if got := p.now(); !p.playing || got < 400 || got >= 1000 {
+		t.Fatalf("mid-track: playing %v at %d", p.playing, got)
+	}
+	p.at = time.Now().Add(-700 * time.Millisecond)
+	if got := p.now(); p.playing || got != 0 {
+		t.Fatalf("after its end: playing %v at %d, want paused at 0", p.playing, got)
+	}
+	if p.track != "1111111111AAAAAAAAAAAA" || p.dur() != 1000 {
+		t.Fatalf("the track stays loaded: %q %d", p.track, p.dur())
+	}
+	if (&fakePlayer{}).dur() != 215000 {
+		t.Fatal("default length")
+	}
 }

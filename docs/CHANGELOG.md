@@ -44,6 +44,9 @@ What bands see in the app is not listed here.
   line with the code, a state volume, an optional granted folder and the CUDA
   image for a GPU host, and the download, checkout and join-file routes under
   *Zonder Docker* (deploy/machine/README.md).
+- While a Spotify track plays (embed, SDK or Connect) the sheet no longer follows it by itself: no lit section, no stage page turn, no Meezingen; the dock says so (`#dkNoFollow`). Own recordings and YouTube keep following (DESIGN §7.0b).
+- Spotify's attribution (Developer Policy II.4–II.5): `GET /api/spotify/player` also returns `name` and `artists` of the playing track (shown live beside Spotify's logo, never stored; no cover art). Spotify's own logo files are served from `/brand/spotify-{logo,icon}-{black,white}.svg` (Spotify's trademarks, not under the Unlicense; see `web/brand/README.md`).
+- One evening, two bands (E80, DESIGN §10.14b): migration `0234_double_bills` (plus `shared_costs.bill_id`, `revenue`, `advanced_ws` and `shared_cost_bands.paid_at`); routes `/api/samen…`; the venue link `/optreden/{key}` and its `agenda.ics` also serve a shared evening; the stream gate pauses during a set without consent (`set_paused` in the viewer status); `PublicEvent.bands` in the public agenda.
 - Faster full verify (test tooling): `make test-go GO_SHARDS=N` runs `./internal/server` as N parallel test processes beside the other packages (`test/goshard.sh`: every listed test exactly once, counts checked); the wide remote slot uses 20 and runs `go vet` alongside. `INTEGRATOR=1` lets an integrator's `make e2e-remote` selection take the wide slot when it is free, else a small slot.
 - Update from Beheer on one box: `akkoord updater`, an optional Compose
   service with the Docker socket and the data volume (commented out in
@@ -93,6 +96,11 @@ What bands see in the app is not listed here.
   only for the newest release tag; a late push of an older tag publishes its
   own name only.
 
+- Hosting other bands (Beheer → Plannen → Hosten voor andere bands): `GET /api/admin/usage?month=YYYY-MM[&band=N]`
+  (per band for a calendar month: members now, joined and left, storage, live time, video at Frameworks and
+  the plan history from `capability_revisions`) and `GET /api/admin/hosting/template?kind=terms|dpa&lang=nl|en[&band=N]`
+  (terms and a processing agreement filled from the server, marked as templates). CLI `akkoord admin usage
+  [-month YYYY-MM] [-id N]` prints the usage as CSV. No migration.
 - The second admin's card (Beheer → Inrichten → Server overdragen of stoppen → Beheerderskaart):
   what lives outside the database for whoever takes the server over. `GET /api/admin/card` (the
   server's own facts: public address, data folder, backups and the last good one, the last
@@ -105,6 +113,7 @@ What bands see in the app is not listed here.
   `admin_card_checks`). Audit `admin_card` (field names only), `admin_card_check`.
 - Context menus: a row's menu stays open when a panel above it finishes loading and the browser keeps
   the row in place by scrolling; a scroll by the person still closes it (Band → Leden, every `onCtx` list).
+- Backups as a policy (E86, DESIGN §9): any mix of backup targets, each a full sealed copy with its own Hersteltest. New: the server's S3 bucket as a target (`PUT`/`DELETE /api/admin/backups/s3`, prefix `akkoord/backups/`, marker `akkoord-backup-marker`); any number of machines with `class:backups` (migration 0228 `backup_machines`). `POST /api/admin/backups/run` and `/drill` take `{"target": dest}` (empty: every target). `GET /api/admin/backups` lists `folder`, `s3` and `machines[]` with one shape, plus `copies`, `fresh`, `s3_can`, `s3_where` (the single-machine fields are gone). `/api/admin/health` adds `copies`, `s3`, `away` and `away_kind`; a target that cannot be reached counts as stale at once. `akkoord admin backup run` backs up to every target, `list` adds a TARGET column, `restore -to` fetches from any target, `restore -dir` also reads a downloaded S3 prefix. Test instances: `-fake-s3-dir DIR` (a loopback S3 bucket in DIR, 503 while `DIR/.down` exists).
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
@@ -114,6 +123,78 @@ What bands see in the app is not listed here.
   link preview: `og:title`, `og:description`, `og:image` (`/og/akkoord.jpg`,
   1200×630) and `twitter:card`. The organiser's brief now links its
   calendar entry (`/optreden/{token}/agenda.ics`, already served).
+- Upgrade check (test only): `test/e2e/olddb` writes a database at an earlier schema with seed SQL,
+  and the runner's `c.legacy(upto, name)` starts a job on it; `workupgrade` checks own work and cover
+  on a band upgraded from 0194 at 390 and 1440. `release` asserts that a band's uploaded file is a Studio release.
+- The persona catalogue is rewritten (`docs/PERSONAS.md`): primary, secondary and role personas with IDs R1–R22, modifiers and states M1–M4, statuses checked against master, and a table from the old numbers 2.1–2.25. The UX workflow map, the reach journeys' `who` labels and `test/audit/inventory.py` use the new IDs.
+- Attachments in conversations (J08): `POST /api/convs/{id}/attachments` starts a photo, video, voice
+  message or file upload on the media chunk protocol; `POST /api/convs/{id}/messages` takes
+  `attachments: [ids]`. Migration 0230 adds `media.conversation_id` and
+  `media.message_id`, the kinds `voice` and `file`, and the attachment rule in the media triggers. Files stay on
+  the app host (never placed); conversation lists carry `last_attach`.
+- Derived song status (DESIGN §4e): migration 0231 `song_status_derived` adds
+  `songs.status_manual` and `status_manual_by`; existing songs on Oefenen or Klaar start as manual.
+  `GET /api/songs` and `GET /api/songs/{id}` sync the band's statuses on read and carry `status_from`;
+  `PATCH /api/songs/{id} {status: "auto"}` hands a status back. `GET /api/band/overzicht` carries
+  `loop` (Muziek maken); the `loop` widget left `GET /api/me/start` (Vandaag).
+- Afronden is a quiet summary (C16): the date page and Vandaag list what came out of an evening (takes,
+  played, photos, agenda points open or carried, costs) without ticks or an open count; after a gig the
+  only action is Verrekenen. Vandaag keeps the latest evening for three days, a gig while its balance is
+  open. The personal `reviewedRehearsals` setting is no longer read. No migration or route change.
+- Agenda → Geweest drops the *Open punten* filter and the labels of what is left per evening; a row
+  shows the facts and the date's own state. `GET /api/sessions` no longer takes `open`.
+
+- Stil geworden (DESIGN §10.2f): a lid or invaller with no sign of life in their band for six weeks
+  gives the band's other active lids one quiet bell notice (kind `stil`; never pushed or mailed, never to
+  the member), once per quiet spell, from the minute sweep. Migration 0232 adds
+  `members.opened_at` (stamped at most daily when a session resolves the member, backfilled from the
+  account's newest device visit), `members.drift_noticed_at`, `workspaces.used_at` and `used_since`
+  (the six weeks count only while the band is in use: an opening after two weeks without anyone
+  opening the band starts the clock again) and the table `quiet_told`. The data export lists
+  `last_opened` and `quiet_notices` (the days a quiet notice went out about the member, not to whom)
+  per membership; the privacy template names both.
+- Public pages in the visitor's language (P0-45): `/p` (with releases, posts and
+  the question form's errors), `/uitagenda` (with its RSS and iCal), a night's
+  page, `/muzikant`, `/luisteren`, `/optreden` (brief, personal brief, task,
+  stage plot, the dead-link page), `/lesbrief` and `/kijken` choose nl/en/de/fr
+  from `?lang=`, the functional cookie `ak_lang`, the signed-in visitor's
+  `lang`, then Accept-Language (`internal/server/publiclang.go`), with a footer
+  switch, `Content-Language` and `Vary: Accept-Language, Cookie`. Words come
+  from the catalogues' new `pub.` keys. The app shell reads `ak_lang` while
+  signed out and writes it on a language choice; `/avond` has the switch too.
+  The default cookie page lists `ak_lang`. The release page's player script
+  takes its words from data attributes (new CSP hash).
+- The public pages link to each other and carry the place's name: `PUT
+  /api/admin/public-house {name, intro}` (admins; Beheer → Publiek → Server en
+  steun; `server_settings.public_name`, `public_intro`, audit log
+  `public_house`), `GET /api/admin/about` returns `house`, `GET /api/about`
+  returns `public {name, intro, agenda, listen}`. `/uitagenda`, `/luisteren`,
+  night, band, musician, release and post pages link `/uitagenda` and
+  `/luisteren` while on; band pages link members' own musician pages. The
+  landing page has a fan door; signed-out `/scene` and its tabs show a public
+  door instead of the sign-in dialog. New `night.listen` key; `copy.sceneLogin`
+  removed. Reach journeys `fan-van-link`, `fan-van-link-start`,
+  `fan-van-link-scene`. No migration.
+- A page per public night: `GET /uitagenda/{id}` (server-rendered, the
+  visitor's language, 404 while not Openbaar), its preview card
+  `/uitagenda/{id}/og.jpg` (1200×630) and `GET /api/uitagenda/{id}` (JSON, no
+  address). The uitagenda cards, the iCal `URL` and the RSS `link` point to it.
+  *Ik wil meespelen* without an account opens Erbij vragen with the night:
+  `POST /api/band-requests` takes `night`, `night_instrument` and `night_rules`
+  (409 `night`, 400 `rules` / `night_instrument`); migration 0202 adds
+  `band_requests.event_id`, `event_instrument` and `event_rules_at`; the status
+  answer carries `night`, the admin queue `night`. When the account is made it
+  signs up to play there (pending) and the host gets a `scene-request` notice.
+  New e2e script `avondpagina`; reach journey `muzikant-avond-meespelen`.
+- Nights hosted by a person without a band can be marked Openbaar: they reach
+  `/uitagenda`, its iCal and RSS under the host's name (never the venue or the
+  address) while the host is out of probation and not frozen and the basis plan
+  allows public pages; `GET /api/scene/agenda` and the event page say whether
+  the tick is offered (`public_agenda`). Such a night may stream Openbaar under
+  the same rights tick and probation. Migration 0201 adds `live_settings.cohost`:
+  `PUT /api/live/events/{id}` takes `cohost` (an answer id of someone going),
+  `GET /api/live/options?event=` lists `cohosts` for the host and `is_cohost`
+  for the co-host, who may start the stream but not change its settings.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
@@ -123,12 +204,24 @@ What bands see in the app is not listed here.
 - Batch 57 migrations are 0201 `availability_via`, 0202 `answer_links`, 0203 `date_ask_default`,
   0204 `brief_person`, 0205 `crew_guests` and 0206 `personal_invites`.
 - Outer-ring journeys (O09, test only): reach measures `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` from the link as it arrives in a chat. A journey whose outcome is not built yet carries `gap: '<item>: …'`: measured without a retry, printed as `GAP … (open: <item>)`, listed under `gaps` in `reach.json`, and a FAIL once it passes (`REACH_STRICT=1` fails every gap). `noMediator: true` runs a journey with the mediator role off. `buiten.mjs` §7 checks the same artefacts: the crew link's preview, page and calendar entry (`crewbuiten.mjs`), `/avond` on a server without a mediator, a band-only stream link opened signed out, and the lesson link.
+- One real listen, once per person (E83, DESIGN §7.0.5). Migration `0229_release_listens`
+  drops `release_plays` and adds `release_listens (release_id, people,
+  since)` and `release_listeners (release_id, account_id)`, both global; existing released
+  releases get `since` = the migration time. New routes `POST /api/releases/{id}/listen`
+  (signed in; allowed to homeless and aanhang accounts like the audio route),
+  `POST /p/{slug}/r/{rid}/listen` and `POST /muzikant/{slug}/r/{rid}/listen` (public page and
+  embed: same origin, `X-Akkoord: 1`, the public rate limit), all 204. The release view adds
+  `listened` and `listen_since` for its owner. The public release page and the embed carry a
+  second hash-allowed inline script (`releaselisten.js`); the embed's policy gains
+  `script-src` for it and `connect-src 'self'`. The account export lists the releases the
+  account was counted for (`muzikantpagina.json` → `geluisterd`); account deletion removes them.
 - Release plays are no longer counted or returned. `GET /api/band/numbers`
   and `GET /api/me/numbers` answer `{followers}` only; `week_plays` is gone
   from `GET /api/band/overzicht` and from the release view. The audio routes
   count nothing and `release_plays` (0128) stays in the schema, unwritten and
   unread, until a count of one real listen per person is built (DESIGN §7.0.5).
 - Spotify access tier: `PUT /api/admin/spotify` takes `tier` (`""` Persoonlijk, `business`); `GET` returns `tier`, `tier_at`, `refused` (name, reason, date) and `owner_lapsed_at`. Business lifts the seat cap, `GET /api/spotify` answers `tier` instead of `seats`, `POST /api/spotify/slot` answers 409, and choosing it completes open place requests. Refusals are kept as `server_settings` keys `spotify_refused:<account>` and `spotify_owner_lapsed`; no migration.
+- Spotify set runs: no new route or migration. `-fake-spotify` tracks now end by themselves (paused at 0, as Spotify reports it) and `POST /fake-spotify/player?cmd=length&ms=` sets their length for test instances.
 - Spotify Connect device picker: `GET /api/spotify/player/devices` lists the member's own open Spotify apps live (`{devices: [{id, name, type, active, restricted}]}`, nothing stored) and `PUT /api/spotify/player/transfer {device_id, play}` moves playback there (Transfer Playback). Both need the whole-songs consent already granted; no new scope. A picked device that went away (`Device not found`) answers `409 {device}` like no active device. `-fake-spotify` gains `POST /fake-spotify/player?devices=id:name:Type,…` and `?cmd=broken&n=` (500s) for test instances.
 - Deel met de band: migration 0210 `playlist_shared` adds `provider_playlists.shared_at`. `POST /api/spotify/playlist/share {id, shared}` puts the member's own set playlist on the set or takes it off (no Spotify call; `409 {none}` without a saved playlist); `GET /api/spotify/playlist/shared?id=N` lists the playlists current members shared on the set for every member, linked or not, with `stale` derived from the set's tracks now. The share goes with the playlist row (unlink, ended link, deletion, feature off). The data export lists `shared_at`.
 - Spotify link check: only a 200 links. `GET /api/oauth/spotify/callback` now redirects with `?spotify=plek|weigert|eigenaar|premium|scope|fout` for each refusal (Spotify's plain-text user-list refusal was linked before) and stores nothing; a user-list or bare refusal removes an earlier link and frees its seat. Member calls answer `403 {refused}` or `403 {owner}` for a bare 403 or the app owner's lapsed Premium instead of `502 {down}`, and a later user-list refusal removes the link. `-fake-spotify` gains `POST /fake-spotify/player?cmd=refuse&as=<kind>[&scope=drop]` for test instances.
@@ -142,6 +235,21 @@ What bands see in the app is not listed here.
   Begin hier has two newcomer rows, `begin_add` and `begin_propose`, for a lid
   in a band with fewer than five songs; `/liedjes?voorstel=1` opens the
   proposal form.
+- An optional own account number (IBAN, mod-97 checked) under Ik →
+  Instellingen → Jij, shown only to whoever owes that person: the payer of an
+  open Verrekenen transfer (every lid when the pot pays) and a person who
+  owes them in Wie betaalde wat, with Kopieer for the number, the amount and
+  a description. Migration `0233_account_iban`; routes `GET`/`PUT /api/me/rekening`;
+  `GET /api/pot` adds `pay_to`/`no_iban` to open transfers and
+  `money.ask_iban`, `GET /api/wbw` adds them to people and the overview. In
+  the person's own export (`bank_account`), never in a band export; cleared
+  on account deletion; kept when accounts are linked. One line on the
+  privacy page template.
+- An open Pot shows the receiver's account number as soon as they add,
+  change or remove it, without a reload: the live `pot` event goes only to
+  the receiver and to whoever pays them an open transfer (every lid when the
+  pot pays); it carries no number.
+
 - Verrekenen in Band → Pot: one running balance per person per band (the
   pot's ledger, the band's own Wie betaalde wat and transfers marked
   Betaald), the fewest transfers, and Betaald by the receiver. Migration
@@ -156,6 +264,16 @@ What bands see in the app is not listed here.
 - On a phone the object header's ⋯ sheet (`objectpage.ts`) now also holds
   Meldingen with its count, the band chip's menu as a submenu and Zoeken, and
   ⋯ shows the unread count while the top bar is hidden. No route or migration.
+- "What do I play" is asked once (P0-30). `GET /api/me` returns
+  `card_instruments` (the person's own Muzikantkaart instruments, also while
+  the card is off; only to that person). Grepen en akkoorden → *Instrument*
+  shows the derived instrument and its source (fixed role, card, own choice)
+  and `PATCH /api/me {"instrument": ""}` from *Weer volgen wat je speelt*
+  drops a band's own choice. The Prikbord's *Beschikbaar* form and the
+  release sheet's bare-card line start from that answer. Ik → Muzikantkaart
+  is split into *Gevonden worden* (`#gevonden`) and *Eigen werk*
+  (`#eigenwerk`; `#mkPosts` lands there), with a line pointing to Scene →
+  Voor jou while an invaller question waits. No migration.
 - Ik → Instellingen has four tabs (`/ik/instellingen#apparaat`, `#muzikant`,
   `#veilig`, `#ingrijpend`); every group address (`#meldingen`, `#gegevens`,
   `/ik/account`, …) still works and opens its tab. *Weergave en muziek* is
@@ -184,6 +302,15 @@ What bands see in the app is not listed here.
   answer 2xx for such ids, and `/m/avond-stop/{token}` answers the expired page
   with 404 for a token that names no address. The app treats a 404 on delete as
   already gone. The permission matrix baseline (`audit_known.tsv`) is empty.
+- Every control on a phone (up to 700 px) owns a 44 × 44 px tap: buttons,
+  fields and labelled check boxes and radios grow to 44 px, and the policy,
+  report and public musician pages give their header and footer links a 44 px
+  row; from 701 px up the controls keep their size. The audit crawler's tap
+  probe now samples the square around a small control (a transparent
+  `::before`/`::after`, padding or a wrapping label counts, a neighbour on top
+  does not), and `targets` walks Ik → Instellingen, the planner, the inbox,
+  Nieuw kanaal, Agenda → Geweest, /avond and the signed-out pages too.
+
 - Text contrast meets WCAG AA in both themes: theme tokens `--ok-fill`,
   `--sup-fill`, `--maybe` (app.html) and `--action` on the public agenda; white
   text moves from `--acc` to `--action`, accent text to `--accent-text`, and
@@ -507,11 +634,12 @@ What bands see in the app is not listed here.
 - Pen palette: `#penPal` sizes to its content (`width:max-content`), so the layer switch never cuts "Mijn laag" wherever the pen hovers; Lagen counts loose scribbles with the plural key `uiLiedjes.losseKrabbelsWissen` in nl, en, de and fr (`ink.ts`). Test: `pen`.
 - Pen copy in four languages: the undo toast and the highlighter tip come from `uiLiedjes.streepWeg` and `uiLiedjes.markeerstift`; en, de and fr of `uiLiedjes.streepTerug` (redo) and `uiLiedjes.wijsEerstEenRegelAan` say what they mean. `test/dutchleft.mjs` also counts short Dutch labels passed to a helper (kind `argument`, one word allowed); the baseline `test/dutchleft.json` lists the 68 it found elsewhere. Tests: `make test-web` (`dutchleft.test.ts`), `pen`, `i18n`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
-- Migration 0228 adds `pad_lines`, the kladblok of an evening (DESIGN §10.17),
+- Migration 0235 adds `pad_lines`, the kladblok of an evening (DESIGN §10.17),
   with `GET /api/pad/today`, `GET/POST /api/pad/night/{key}`,
   `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
   Private lines are in the member's own export only; the band export has band
-  lines. Live topic `pad`.
+  lines. Live topic `pad`. The offline queue keeps a line until a 2xx and drops it only on a
+  definite refusal, told with the line's text to copy (`sendOutcome`); test `kladblok`.
 - Migration 0201 (provisional number) lets a host without a band repeat a
   personal evening: `event_series.owner_account`, set when
   `POST /api/scene/avonden` or `PUT /api/scene/avonden/{id}` carries

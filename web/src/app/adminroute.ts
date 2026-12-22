@@ -24,7 +24,7 @@ const focusRoutes: Record<string,[Tab,string?]> = {
   admRuns:['bewaken','taken'], admJobs:['bewaken','taken'], admPartPolicy:['inrichten','partijen'], admSpotify:['inrichten','spotify'], admSpotifyKeys:['inrichten','spotify'],
   admCatalogue:['inrichten','liedjes'], admDiscovery:['inrichten','liedjes'], admIndex:['inrichten','liedjes'],
   admPushBox:['inrichten','meldingen'], admMailBox:['inrichten','email'], admFWBox:['inrichten','video'], admNotice:['publiek','informatie'],
-  admAgendaBox:['publiek','agenda'], admDiscoverBox:['publiek','luisteren'], admCoversBox:['publiek','covers']
+  admAgendaBox:['publiek','agenda'], admHosting:['plannen'], admDiscoverBox:['publiek','luisteren'], admCoversBox:['publiek','covers']
 };
 export function adminRoute(search:string) {
   const params = new URLSearchParams(search);

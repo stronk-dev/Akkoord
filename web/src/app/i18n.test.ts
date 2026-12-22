@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dateFormatter, negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { dateFormatter, negotiate, cookieLang, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
 
 const root = new URL('../../i18n/', import.meta.url);
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
@@ -126,6 +126,14 @@ test('every message key used in the app is in nl.json, and every Dutch key is us
     if (k in nl) used.add(k);
   }
   for (const k of Object.keys(nl)) if (/^cameralink\.(aud|hint)\./.test(k)) used.add(k);
+  // The other public pages (internal/server, publiclang.go) read "pub." keys by name; plurals through N(); a few by their code.
+  const server = new URL('../../../internal/server/', dir);
+  for (const f of readdirSync(server).filter(f => f.endsWith('.go') && !f.endsWith('_test.go'))) {
+    const src = readFileSync(new URL(f, server), 'utf8');
+    for (const m of src.matchAll(/"(pub\.[\w.]+)"/g)) if (m[1] in nl) used.add(m[1]);
+    for (const m of src.matchAll(/\.N\("(pub\.[\w.]+)"/g)) used.add(m[1] + '_other');
+  }
+  for (const k of Object.keys(nl)) if (/^pub\.(part|r\.kind|plot|crew)\./.test(k)) used.add(k);
   // Instrument and family names are looked up by the id of the one list (music/instruments.json; instruments.test.ts keeps them equal).
   for (const k of Object.keys(nl)) if (/^(instrument|family)\./.test(k)) used.add(k);
   // The shell's static markup (localize()).
@@ -561,4 +569,13 @@ test('no app module spells out a Dutch catalogue message instead of asking the c
     });
   }
   assert.deepEqual(found, []);
+});
+
+test('cookieLang: the public pages\' switch is a choice in this browser; anything else is no choice', () => {
+  assert.equal(cookieLang('ak_s=abc; ak_lang=de'), 'de');
+  assert.equal(cookieLang('ak_lang=fr; other=1'), 'fr');
+  assert.equal(cookieLang('ak_lang=xx'), '');
+  assert.equal(cookieLang('x_ak_lang=en'), '');
+  assert.equal(cookieLang(''), '');
+  assert.equal(negotiate('' || cookieLang('ak_lang=fr'), ['de-DE']), 'fr');
 });

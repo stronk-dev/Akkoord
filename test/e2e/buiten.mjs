@@ -914,6 +914,38 @@ try {
     }
   }
 
+  // E80: one evening, two bands. The venue gets one link from WhatsApp:
+  // the running order and both bands' plots, a preview card that names the
+  // evening as the listing does, and one calendar entry for the night.
+  {
+    const zinv = execFileSync(BIN, ['invite', '-new-workspace', 'Zoutwater', '-data', DB, '-base-url', BASE], { encoding: 'utf8' }).trim();
+    const Z = await newPage(BASE);
+    await Z.join(zinv, 'Noor');
+    const wsA = sql(`SELECT workspace_id FROM members WHERE display_name='Anna' LIMIT 1`), wsZ = sql(`SELECT id FROM workspaces WHERE name='Zoutwater'`);
+    sql(`INSERT INTO spaces(name, created_at) VALUES ('Samen', 1)`);
+    const sp = sql(`SELECT max(id) FROM spaces`);
+    sql(`INSERT INTO space_bands(space_id, workspace_id, joined_at) VALUES (${sp}, ${wsA}, 1), (${sp}, ${wsZ}, 1)`);
+    const night = ymd(new Date(Date.now() + 40 * 864e5));
+    const made = (await call(A, 'POST', '/api/samen', { guest: +wsZ, day: night, start: '20:30', place: 'Café De Kroon' })).j;
+    const venue = made && (await call(A, 'POST', `/api/samen/${made.id}`, { action: 'venue', rev: made.rev })).j?.venue_url;
+    check(!!venue, 'a shared evening gets its venue link', made);
+    if (venue) {
+      const vpath = new URL(venue).pathname;
+      await previews('the venue link of a shared evening', vpath);
+      const r = await fetchAs(BASE, vpath, CRAWLERS.whatsapp), m = metaTags(r.text);
+      // The page itself names both bands (the venue needs to know who plays); the card in the chat shows the listing.
+      const card = Object.values(m).join(' ');
+      check((m['og:title'] || '').includes('Wolvenband + gast') && !leaks(card, ['Noor', 'Zoutwater']).length && !leaks(previewText(r.text), PRIVATE).length && /Zoutwater/.test(visibleText(r.text)),
+        'the venue preview names the evening as the listing ("Wolvenband + gast"); the page names both bands, no member names', { title: m['og:title'], leaks: leaks(card, ['Noor', 'Zoutwater']) });
+      const cal = await fetchAs(BASE, vpath + '/agenda.ics', 'Mozilla/5.0');
+      check(cal.status === 200 && !icsLint(cal.text).length, 'the venue calendar entry passes the RFC 5545 lint', icsLint(cal.text));
+      const evs = icsEvents(cal.text);
+      check(evs.length === 1 && icsText(evs[0].props.SUMMARY).includes('Wolvenband + gast') && icsText(evs[0].props.LOCATION).includes('Café De Kroon') && !!evs[0].props.DTEND,
+        'one entry for the whole evening, named as the listing, at the venue, with an end', evs.map(e => icsText(e.props.SUMMARY)));
+      G(evs.length === 1 && !icsEntryProblems(evs[0]).length, 'the venue entry has times with TZID and a URL back to the page', 'O10', evs[0] && icsEntryProblems(evs[0]));
+    }
+  }
+
   const gaps = openGaps();
   console.log(`buiten: ${gaps.length} known gaps open`);
   // The gaps travel back with REMOTE_SHOTS=1, as evidence for the queue.

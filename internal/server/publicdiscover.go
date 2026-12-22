@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
-	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -71,10 +70,11 @@ func (s *server) pubDiscover(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "private, no-store")
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	if s.publicOff || !s.st.PublicDiscoverOn(ctx) {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	feed := r.URL.Path == "/luisteren/feed.rss"
+	t := s.publicText(w, r)
 	f := listenFilter{size: 20}
 	base := s.baseURL(r)
 	var rss podRSS
@@ -82,17 +82,17 @@ func (s *server) pubDiscover(w http.ResponseWriter, r *http.Request) {
 	if feed {
 		f.size = store.FeedBatch
 		rss = podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{
-			Title: "Luisteren · Akkoord", Link: base + "/luisteren", Self: rssSelf{Href: base + "/luisteren/feed.rss", Rel: "self", Type: "application/rss+xml"},
-			Description: "Nieuw eigen werk van bands en muzikanten op Akkoord.", Language: "nl", BuildDate: time.Now().UTC().Format(time.RFC1123Z), TTL: 60,
+			Title: t.T("pub.listen") + " · Akkoord", Link: base + "/luisteren", Self: rssSelf{Href: base + "/luisteren/feed.rss", Rel: "self", Type: "application/rss+xml"},
+			Description: t.T("pub.d.feedDesc"), Language: t.Lang, BuildDate: time.Now().UTC().Format(time.RFC1123Z), TTL: 60,
 		}}
 	} else {
 		q := r.URL.Query()
 		f.region, f.genre, f.kind = q.Get("regio"), strings.TrimSpace(q.Get("genre")), q.Get("soort")
 		if !store.ValidReleaseKind(f.kind) || len(f.genre) > 120 || (f.region != "" && regionName(f.region) == "") || !f.cursor(q.Get("before")) {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
-		page = discoverPage{Regions: regionList(), Region: f.region, Genre: f.genre, Kind: f.kind, Door: s.publicDoor(r, "listen")}
+		page = discoverPage{Regions: regionList(), Region: f.region, Genre: f.genre, Kind: f.kind, Door: s.publicDoor(r, "listen", t)}
 	}
 	profiles := map[[2]int64]discoverProfile{}
 	var last string
@@ -148,9 +148,9 @@ scan:
 				page.Next = "/luisteren?" + q.Encode()
 				break scan
 			}
-			meta := []string{nlDate(c.x.Day)}
-			if kind := map[string]string{"demo": "Demo", "studio": "Studio", "live": "Live"}[c.x.Kind]; kind != "" {
-				meta = append(meta, kind)
+			meta := []string{t.Long(c.x.Day)}
+			if c.x.Kind == "demo" || c.x.Kind == "studio" || c.x.Kind == "live" {
+				meta = append(meta, t.T("pub.r.kind."+c.x.Kind))
 			}
 			if region := regionName(p.region); region != "" {
 				meta = append(meta, region)
@@ -179,16 +179,16 @@ scan:
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", strings.Replace(publicCSP("'none'"), "form-action 'none'", "form-action 'self'", 1))
-	if err := discoverTmpl.Execute(w, page); err != nil {
+	if err := discoverTmpl.Execute(w, t, page); err != nil {
 		serverErr(w, err)
 	}
 }
 
-var discoverTmpl = template.Must(template.New("discover").Parse(`<!doctype html>
-<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Luisteren · {{if .Door.House}}{{.Door.House}}{{else}}Akkoord{{end}}</title>
-<link rel="alternate" type="application/rss+xml" href="/luisteren/feed.rss" title="Luisteren · Akkoord">
-<style>` + pubReleaseStyle + `
+var discoverTmpl = newPubTemplate("discover", `<!doctype html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t "pub.listen"}} · {{if .Door.House}}{{.Door.House}}{{else}}Akkoord{{end}}</title>
+<link rel="alternate" type="application/rss+xml" href="/luisteren/feed.rss" title="{{t "pub.listen"}} · Akkoord">
+<style>`+pubReleaseStyle+`
 main{max-width:1320px;margin:auto;padding:clamp(16px,4vw,48px)}
 header,form{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
 h1{font-size:clamp(2rem,6vw,4rem);line-height:1.15;letter-spacing:-.04em}
@@ -212,23 +212,23 @@ article:only-child{grid-template-columns:120px minmax(0,1fr) minmax(310px,40%);g
 article:only-child .cov{grid-row:1/3;font-size:30px}
 article:only-child p{grid-column:2}
 article:only-child audio{grid-column:3;grid-row:1/3}}
-</style></head>
-<body><main><header><div><h1>Luisteren</h1><p>Nieuw eigen werk van bands en muzikanten op {{if .Door.House}}<b id="house">{{.Door.House}}</b>{{else}}Akkoord{{end}}</p>{{if .Door.Intro}}<p id="houseIntro">{{.Door.Intro}}</p>{{end}}</div>
-<div class="tops">{{if .Door.Agenda}}<a class="btn" href="/uitagenda" id="toAgenda">Uitagenda: live, jams en open repetities</a>{{end}}<a class="btn" href="/luisteren/feed.rss">Volgen via RSS</a></div></header>
+`+langCSS+`</style></head>
+<body><main><header><div><h1>{{t "pub.listen"}}</h1><p>{{t "pub.d.intro"}} {{if .Door.House}}<b id="house">{{.Door.House}}</b>{{else}}Akkoord{{end}}</p>{{if .Door.Intro}}<p id="houseIntro">{{.Door.Intro}}</p>{{end}}</div>
+<div class="tops">{{if .Door.Agenda}}<a class="btn" href="/uitagenda" id="toAgenda">{{t "pub.d.toAgenda"}}</a>{{end}}<a class="btn" href="/luisteren/feed.rss">{{t "pub.m.rss"}}</a></div></header>
 <form action="/luisteren" method="get">
-<label>Regio<select name="regio"><option value="">Alle regio’s</option>{{range .Regions}}<option value="{{.id}}" {{if eq .id $.Region}}selected{{end}}>{{.name}}</option>{{end}}</select></label>
-<label>Genre<input type="search" name="genre" value="{{.Genre}}" maxlength="120" placeholder="Bijv. jazz"></label>
-<label>Soort<select name="soort"><option value="">Alle soorten</option><option value="demo" {{if eq .Kind "demo"}}selected{{end}}>Demo</option><option value="live" {{if eq .Kind "live"}}selected{{end}}>Live</option><option value="studio" {{if eq .Kind "studio"}}selected{{end}}>Studio</option></select></label>
-<button class="btn pri">Filteren</button>{{if or .Genre .Region .Kind .Next}}<a class="btn" href="/luisteren">Alles tonen</a>{{end}}
+<label>{{t "pub.a.region"}}<select name="regio"><option value="">{{t "pub.d.allRegions"}}</option>{{range .Regions}}<option value="{{.id}}" {{if eq .id $.Region}}selected{{end}}>{{.name}}</option>{{end}}</select></label>
+<label>{{t "pub.d.genre"}}<input type="search" name="genre" value="{{.Genre}}" maxlength="120" placeholder="{{t "pub.d.genrePh"}}"></label>
+<label>{{t "pub.d.kind"}}<select name="soort"><option value="">{{t "pub.d.allKinds"}}</option><option value="demo" {{if eq .Kind "demo"}}selected{{end}}>{{t "pub.r.kind.demo"}}</option><option value="live" {{if eq .Kind "live"}}selected{{end}}>{{t "pub.r.kind.live"}}</option><option value="studio" {{if eq .Kind "studio"}}selected{{end}}>{{t "pub.r.kind.studio"}}</option></select></label>
+<button class="btn pri">{{t "pub.d.filter"}}</button>{{if or .Genre .Region .Kind .Next}}<a class="btn" href="/luisteren">{{t "pub.d.showAll"}}</a>{{end}}
 </form>
-<section aria-label="Releases">
+<section aria-label="{{t "pub.m.releases"}}">
 {{range .Items}}<article>
 {{if .Cover}}<img class="cov" loading="lazy" src="{{.Cover}}" alt="">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
 <div><h2><a href="{{.Path}}">{{.Title}}</a></h2><a href="{{.ArtistURL}}">{{.Artist}}</a></div>
 <p>{{.Meta}}</p>
-{{if .Audio}}<audio controls preload="none" src="{{.Audio}}" aria-label="{{.Title}} van {{.Artist}}"></audio>{{end}}
-</article>{{else}}<p>{{if or .Genre .Region .Kind}}Geen releases met deze filters.{{else}}Er zijn nog geen openbare releases.{{end}}</p>{{end}}
+{{if .Audio}}<audio controls preload="none" src="{{.Audio}}" aria-label="{{t "pub.d.byArtist" "title" .Title "artist" .Artist}}"></audio>{{end}}
+</article>{{else}}<p>{{if or .Genre .Region .Kind}}{{t "pub.d.noneFiltered"}}{{else}}{{t "pub.d.none"}}{{end}}</p>{{end}}
 </section>
-{{if .Next}}<a class="btn" href="{{.Next}}">Oudere releases</a>{{end}}
-<footer class="foot">{{template "door" .Door}}<a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
-</main></body></html>` + doorTmpl))
+{{if .Next}}<a class="btn" href="{{.Next}}">{{t "pub.d.older"}}</a>{{end}}
+<footer class="foot">{{template "door" .Door}}<a href="/privacy">{{t "pub.privacy"}}</a><a href="/" id="login">{{t "pub.musicianLogin"}}</a></footer>
+</main></body></html>`+doorTmpl)

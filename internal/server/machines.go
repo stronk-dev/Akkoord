@@ -321,6 +321,17 @@ func (l *machineLink) connected() map[string]bool {
 	return out
 }
 
+// linked: machine id has an open lane now.
+func (l *machineLink) linked(id string) bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.byID[id]
+	return ok
+}
+
 // sweep closes the lanes of machines revoked elsewhere (the CLI) within a
 // second.
 func (l *machineLink) sweep() {

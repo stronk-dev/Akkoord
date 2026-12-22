@@ -12,7 +12,7 @@ import (
 // on them in Leden, the band's releases and its plan. Band totals only:
 // nothing per person. Read-only: it marks nothing seen.
 //
-//	GET /api/band/overzicht → {ready?, year, waiting?, releases?, plan?}
+//	GET /api/band/overzicht → {ready?, year, waiting?, releases?, plan?, loop?}
 //	GET /api/band/klaar     → {ready?} (the start page's Straks tile)
 //
 // Players only (lid and invaller): aanhang and someone waiting are refused
@@ -40,6 +40,36 @@ type bovOut struct {
 	Waiting  *int             `json:"waiting,omitempty"`
 	Releases *bovReleases     `json:"releases,omitempty"`
 	Plan     *bovPlan         `json:"plan,omitempty"`
+	// Loop: Muziek maken (startloop.go), the band's song loop with the
+	// member's next step. It moved here from Vandaag: it is the band's state.
+	Loop *startLoop `json:"loop,omitempty"`
+}
+
+// bandLoop: the band's loop for this member, as Vandaag built it before
+// (startloop.go), with the next step picked from everything it knows.
+func (s *server) bandLoop(r *http.Request, m store.Member, now time.Time) *startLoop {
+	b := store.MyBand{ID: m.Workspace.ID, Name: m.Workspace.Name, Slug: m.Workspace.Slug, Member: m.ID, Tier: m.Tier}
+	var o startOut
+	var threads []startThread
+	if s.sub(r, b.Slug, "/api/threads", &threads) == http.StatusOK {
+		for _, t := range threads {
+			if p, ok := t.proposal(m.ID); ok {
+				o.proposals = append(o.proposals, p)
+			}
+		}
+	}
+	// Begin hier says whether the member is new here: then the line explains how the band works.
+	s.startBegin(r, b, &o, now)
+	s.startLoop(r, b, &o, now, true, o.proposals)
+	if len(o.Loops) == 0 {
+		return nil
+	}
+	l := o.Loops[0]
+	l.Next = pickLoop(l.cands, map[string]bool{})
+	if l.Next == nil && l.Calm == nil && l.Mode != "ghost" {
+		l.Calm = loopAllDone(l)
+	}
+	return l
 }
 
 func (s *server) bandKlaar(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +78,7 @@ func (s *server) bandKlaar(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	s.syncStatus(r, m.Workspace.ID)
 	ready, err := s.st.Readiness(r.Context(), m, time.Now().Format("2006-01-02"))
 	if err != nil {
 		serverErr(w, err)
@@ -68,6 +99,9 @@ func (s *server) bandOverzicht(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	var out bovOut
 	var err error
+	// The loop reads the songs (and syncs their derived status) first, so
+	// readiness counts what the facts say.
+	out.Loop = s.bandLoop(r, m, now)
 	if out.Ready, err = s.st.Readiness(ctx, m, now.Format("2006-01-02")); err != nil {
 		serverErr(w, err)
 		return

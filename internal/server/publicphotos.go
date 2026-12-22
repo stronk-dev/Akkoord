@@ -451,7 +451,7 @@ func (s *server) nightLabel(ctx context.Context, ws int64, n store.Night) string
 func (s *server) photoNightPage(w http.ResponseWriter, r *http.Request) {
 	ws, p, pg, ok := s.photoNight(r)
 	if !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	ctx := r.Context()
@@ -546,12 +546,12 @@ func (s *server) nightPhoto(w http.ResponseWriter, r *http.Request) {
 	_, _, pg, ok := s.photoNight(r)
 	n, kind, okFile := nightPhotoFile(r.PathValue("file"))
 	if !ok || !okFile {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	i := slices.IndexFunc(pg.Photos, func(p store.PubPagePhoto) bool { return p.Pos == n })
 	if i < 0 {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	s.servePublicCopy(w, r, pg.Photos[i].Media, kind)
@@ -566,7 +566,7 @@ func (s *server) servePublicCopy(w http.ResponseWriter, r *http.Request, media i
 	}
 	f, err := s.media.Open(name)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	defer f.Close()
@@ -581,7 +581,7 @@ func (s *server) servePublicCopy(w http.ResponseWriter, r *http.Request, media i
 		// behind the public limiter.
 		img, err := jpeg.Decode(io.LimitReader(f, 32<<20))
 		if err != nil {
-			notFoundPage(w)
+			notFoundPage(w, r)
 			return
 		}
 		var buf bytes.Buffer
@@ -633,7 +633,7 @@ func (s *server) photoRequestForm(w http.ResponseWriter, r *http.Request) {
 		i = slices.IndexFunc(pg.Photos, func(x store.PubPagePhoto) bool { return x.Pos == n })
 	}
 	if i < 0 {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	ctx := r.Context()
@@ -850,12 +850,12 @@ func (s *server) consentPhoto(w http.ResponseWriter, r *http.Request) {
 	a, ok := s.consentAsk(r)
 	n, kind, okFile := nightPhotoFile(r.PathValue("file"))
 	if !ok || !okFile || kind != copyDisplay || s.st.AskExpired(a) && a.Answer != "yes" {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	photos, _ := s.st.PhotoAskMedia(r.Context(), a)
 	if n > len(photos) {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	s.servePublicCopy(w, r, photos[n-1].ID, copyDisplay)

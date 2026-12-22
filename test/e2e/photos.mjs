@@ -119,6 +119,19 @@ try {
   // Bas sees them come in (live), but not the one left in the tray.
   check(await B.until(`return document.querySelectorAll('#rMain .malb .mgrid .mtile').length===${nFiles - 1}`, 8000), 'Bas: the shared items arrive live');
   check(await B.ev(`return !document.querySelector('#rMain .malb [data-id="${secret.id}"]')&&(await fetch('/api/media/${secret.id}')).status===404`), 'Bas: still nothing of the one left in the tray');
+  // J08: a photo sent in the band chat is the chat's, never the album's or a night's.
+  const chat = await A.ev(`const H=${H};const alg=(await (await fetch('/api/convs')).json()).find(c=>c.title==='Algemeen').id;
+    const c=Object.assign(document.createElement('canvas'),{width:80,height:60});c.getContext('2d').fillRect(0,0,80,60);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));
+    const it=await (await fetch('/api/convs/'+alg+'/attachments',{method:'POST',headers:H,body:JSON.stringify({name:'chatfoto.jpg',size:b.size,client_key:'chatfoto'})})).json();
+    await fetch('/api/media/'+it.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    await fetch('/api/media/'+it.id+'/complete',{method:'POST',headers:H});
+    const m=await (await fetch('/api/convs/'+alg+'/messages',{method:'POST',headers:H,body:JSON.stringify({text:'',attachments:[it.id]})})).json();
+    return {id:it.id,sent:m.attachments?.length}`);
+  check(chat?.sent === 1, 'chat: a photo sent in Algemeen', chat);
+  const albums = await B.ev(`return JSON.stringify([await (await fetch('/api/media?night=${NIGHT}')).json(),await (await fetch('/api/media/nights')).json(),await (await fetch('/api/videos')).json()])`);
+  check(!albums.includes('chatfoto') && !albums.includes('"id":' + chat?.id + ','), 'chat: the chat photo is in no album, night or video list', albums.slice(0, 300));
+  check(await B.ev(`return (await fetch('/api/media/${chat?.id}/file?v=t')).status`) === 200, 'chat: Bas opens it through the chat');
 
   // ----- the lightbox -----
   await B.click(`#rMain .malb .mth[data-id="${solo.id}"]`);

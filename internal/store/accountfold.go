@@ -98,6 +98,12 @@ func foldAccountTx(ctx context.Context, tx *sql.Tx, into, from int64) error {
 		WHERE id = ?1`, into, from); err != nil {
 		return err
 	}
+	// The own account number: into's stays; otherwise from's moves.
+	if err := exec(`UPDATE accounts SET iban = f.iban, iban_name = f.iban_name, iban_at = f.iban_at
+		FROM (SELECT iban, iban_name, iban_at FROM accounts WHERE id = ?2) f
+		WHERE accounts.id = ?1 AND coalesce(accounts.iban, '') = '' AND coalesce(f.iban, '') != ''`, into, from); err != nil {
+		return err
+	}
 
 	// Muzikantkaart: into's card stays and takes what it leaves empty.
 	var intoCard, fromCard bool

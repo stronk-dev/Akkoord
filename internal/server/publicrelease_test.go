@@ -75,7 +75,8 @@ func TestPublicRelease(t *testing.T) {
 	if h.Get("Cache-Control") != "no-cache, no-transform" || !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") || h.Get("X-Robots-Tag") == "" {
 		t.Fatalf("page headers: %v", h)
 	}
-	if strings.Count(page, "<script") != 1 || !strings.Contains(h.Get("Content-Security-Policy"), "script-src 'sha256-") || strings.Contains(page, "<script src") {
+	// The fixed player and the listen report (E83), both under a hash.
+	if strings.Count(page, "<script") != 2 || !strings.Contains(h.Get("Content-Security-Policy"), "script-src "+scriptHash(releasePlayerJS)+" "+scriptHash(releaseListenJS)) || strings.Contains(page, "<script src") {
 		t.Fatal("unexpected script on a public page")
 	}
 	links := srcRe.FindAllStringSubmatch(page, -1)

@@ -22,6 +22,9 @@ import (
 func WithS3(t *recstore.S3) Option {
 	return func(s *server) {
 		if t != nil {
+			// The same bucket may keep backups under a prefix of its own,
+			// whatever the recordings do (DESIGN §9, Backups as a policy).
+			s.backupS3 = t.Backups()
 			if err := s.st.CheckTarget(context.Background(), t.ID); err != nil {
 				slog.Error("existing storage worker must be restored locally before switching targets")
 				s.st.SetMirrorOnly(true)

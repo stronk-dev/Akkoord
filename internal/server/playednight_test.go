@@ -192,7 +192,8 @@ func TestPlayedFromRecording(t *testing.T) {
 		Title, Status string
 	}
 	b.do("GET", "/api/songs/"+itoa(adopted.Song), nil, &song)
-	if song.Title != "Superstition" || song.Status != "uitzoeken" {
+	// Made a song from a gig's log: played at a gig, so its status works itself out to Klaar.
+	if song.Title != "Superstition" || song.Status != "klaar" {
 		t.Fatalf("new song = %+v", song)
 	}
 	if p = eventPlayed(t, b, ev.ID); !p.Auto || p.Items[1].Song != adopted.Song || p.Items[1].Title != "Superstition" {

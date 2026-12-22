@@ -1,3 +1,4 @@
+import { billFromReaction } from './doublebill.ts';
 import { serverProblem } from './serverproblem.ts';
 import { localizeLabel, locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as tx } from './i18n.ts';
@@ -19,7 +20,8 @@ import { viewSwitch, type Mode } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician } from './core.ts';
+import { $, esc, api, app, toast, menu, here, type CtxItem, full, may, settings, setSetting, tier, musician, suggestedInstruments } from './core.ts';
+import { listOf } from './quorum.ts';
 import { instOptions, instGroups } from './instpick.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, regionName, type Region } from './regions.ts';
@@ -520,6 +522,7 @@ function ownerHtml(c: Page): string {
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} ${uiText('context.chat')}</a>` : x.direct ? `<span class="small">${uiText('uiScene.gesprekMetZNTweeen')}</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} ${uiText('uiScene.ruimte')}</a>`)
           : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} ${p.kind === 'support' ? 'Ruimte openen' : 'Kennismaken'}</button><button class="sm" data-ignore="${x.id}">${uiText('uiScene.latenLiggen')}</button>` : ''}
           ${c.lid && live && p.kind === 'gezocht' && x.state === 'accepted' && (x.conv || x.space) ? trialButton : ''}
+          ${c.lid && p.kind === 'support' && x.state === 'accepted' && x.band ? `<button class="sm" data-bill-from="${x.id}">${icon('users')} ${uiText('bill.fromReaction')}</button>` : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="${uiAttribute('firstday.more')}" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`
         : `<p class="small">${uiText('uiOverleg.nogGeenReacties')}</p>`}</section>`;
   }
@@ -565,6 +568,8 @@ async function click(e: MouseEvent, main: HTMLElement) {
   }
   if (a === 'unreact') { await api('DELETE', `/api/prikbord/${p.id}/react`); toast('Teruggenomen.', 3000); return reload() }
   if (a === 'uninterest') { await api('DELETE', `/api/prikbord/${p.id}/interest`); toast('Teruggenomen.', 3000); return reload() }
+  const fromBill = t.closest<HTMLElement>('[data-bill-from]');
+  if (fromBill) { await billFromReaction(+fromBill.dataset.billFrom!); return }
   const acc = t.closest<HTMLElement>('[data-accept]'), ign = t.closest<HTMLElement>('[data-ignore]'), ans = t.closest<HTMLElement>('[data-answer]'), more = t.closest<HTMLElement>('[data-rmore]');
   if (acc || ign) {
     let mode: string | null = '';
@@ -627,6 +632,11 @@ async function submit(e: SubmitEvent, main: HTMLElement) {
 
 // ---------- the form ----------
 
+/** The board's words for what someone plays ("bas" on a card is "basgitaar" on the board). */
+function boardWords(words: readonly string[], list: string[]): string[] {
+  return [...new Set(words.flatMap(w => listOf(w, list).slice(0, 1)))].slice(0, 6);
+}
+
 async function showForm(main: HTMLElement, id: number) {
   const [b, page] = await Promise.all([lastBoard ? Promise.resolve({ ok: true, status: 200, j: lastBoard }) : api<Board>('GET', '/api/prikbord'), id ? api<Page>('GET', `/api/prikbord/${id}`) : Promise.resolve(null), loadRegions()]);
   if (!b.ok) { main.innerHTML = `<p>${uiText('uiScene.hetPrikbordIsErVoor')}</p>`; return }
@@ -658,10 +668,16 @@ async function showForm(main: HTMLElement, id: number) {
       const me = await api<{card: {instruments: string[]; genres: string[]; region: string}}>('GET', '/api/me/muzikantkaart');
       if (!main.isConnected || section() !== area) return;
       if (me.ok && me.j.card) {
-        v.instruments = (me.j.card.instruments || []).filter(i => board.instruments.includes(i)).slice(0,6);
+        v.instruments = boardWords(me.j.card.instruments || [], board.instruments);
         v.genres = (me.j.card.genres || []).slice(0,6);
         v.region = me.j.card.region;
       }
+    }
+    // Beschikbaar asks "Wat speel je": start from the one answer (the card, else the usual
+    // roles), ticked in sight; nothing is placed until Plaatsen (P0-30).
+    if (kind === 'beschikbaar' && !v.instruments?.length) {
+      const card = app.me?.card_instruments ?? [];
+      v.instruments = boardWords(card.length ? card : suggestedInstruments(), board.instruments);
     }
   }
   const draw = () => {

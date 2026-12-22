@@ -5,7 +5,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // editor. Only your own profile can be changed. The picture pipeline (shrink +
 // upload) is shared with the band logo.
 
-import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier, may } from './core.ts';
+import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier, may, setBandInstrument } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
@@ -15,6 +15,7 @@ import { showBrings } from './needs.ts';
 import { roleIcon } from './roleicon.ts';
 import { row, setOpen } from './settingsui.ts';
 import { t } from './i18n.ts';
+import { normIban } from './ibanpure.ts';
 
 export const SIDE = 256; // stored picture size (px, square)
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -25,10 +26,10 @@ let bandRoles: string[] = []; // roles others in the band use, offered as chips
 export function openProfile() { nav('/ik/profiel') }
 
 /** The rows of Jij in {band}: unfolded when the person came to edit them (/ik/profiel). */
-export const JIJ_ROWS = ['jij-name', 'jij-photo', 'jij-roles', 'jij-brings'];
+export const JIJ_ROWS = ['jij-name', 'jij-photo', 'jij-roles', 'jij-brings', 'jij-iban'];
 /** A link to one row (/ik/profiel#prRoles, Begin hier's Kies je rollen; #prBrings) opens only that one, so its
  *  controls are on the first screen (J40); /ik/profiel alone opens them all. */
-const ROW_OF: Record<string, string> = { '#prRoles': 'jij-roles', '#prBrings': 'jij-brings' };
+const ROW_OF: Record<string, string> = { '#prRoles': 'jij-roles', '#prBrings': 'jij-brings', '#prIban': 'jij-iban' };
 export function unfoldProfile(hash = '') { const only = ROW_OF[hash]; for (const id of JIJ_ROWS) setOpen(id, !only || id === only) }
 
 /** Called by ik.ts when Instellingen shows the group Jij in {band}. */
@@ -38,14 +39,19 @@ export async function showProfile() {
   if (!app.me) return;
   // The band's member list only for who is in it: a former member or someone waiting has no roles to pick from.
   const inBand = tier() === 'lid' || tier() === 'invaller' || tier() === 'aanhang';
-  const [me, ms] = await Promise.all([api('GET', '/api/me'), inBand ? api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members') : null]);
+  const [me, ms, rek] = await Promise.all([api('GET', '/api/me'), inBand ? api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members') : null, api<MyIban>('GET', '/api/me/rekening')]);
   if(request!==profileRequest||member!==app.me?.id||writingRoles)return;
+  myIban = rek.ok ? rek.j : null;
   // In place: the other groups of Instellingen compare app.me by identity while they load (account.ts).
   if (me.ok && app.me && me.j.id === app.me.id) Object.assign(app.me, me.j);
   if (ms?.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
   draw();
   if(document.getElementById('prBrings'))void showBrings($('prBrings'));
 }
+
+/** The own account number (E53): account-wide, shown only to whoever owes you. null: not loaded (offline). */
+interface MyIban { iban: string; name: string; at?: number }
+let myIban: MyIban | null = null, savingIban = false;
 
 const roles = () => app.me?.roles ?? [];
 type MeT = NonNullable<typeof app.me>;
@@ -60,7 +66,7 @@ function rolesValue(me: MeT): string {
 function draw() {
   const me = app.me, root = document.getElementById('ikProfile');
   if (!root || !me) return;
-  if (root.querySelector('#prName') && root.querySelector('#prName:focus, #prRoleNew:focus')) {
+  if (root.querySelector('#prName') && root.querySelector('#prName:focus, #prRoleNew:focus, #prIbanNr:focus, #prIbanName:focus')) {
     // Keep the field being typed in; refresh the rest.
     root.querySelector('.prhead')!.outerHTML = head(me); fillRoles(me);
     const v = root.querySelector('[data-row="jij-roles"] .srv'); if (v) v.innerHTML = rolesValue(me);
@@ -75,9 +81,57 @@ function draw() {
         <div id="prRoles"></div>
         <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="${uiAttribute('uiIk.andereRol')}" aria-label="${uiAttribute('uiIk.andereRolToevoegen')}" required><button class="sm" type="submit" value="usual">${uiText('uiIk.vast')}</button><button class="sm" type="submit" value="sometimes">${uiText('uiIk.soms')}</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
+    + row({ id: 'jij-iban', label: t('iban.row'), valueId: 'prIbanVal', value: ibanValue(), words: t('iban.rowWords'), editor: ibanEditor() })
     + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
   if (plays()) fillRoles(me);
 }
+function ibanValue() {
+  if (!myIban) return '';
+  return myIban.iban ? `<code>${esc(myIban.iban)}</code>${myIban.name ? ' · ' + esc(myIban.name) : ''}` : esc(t('iban.rowNone'));
+}
+function ibanEditor() {
+  const v = myIban;
+  return `<form id="prIban" class="prIban" novalidate>
+    <p class="small">${t('iban.intro')}</p>
+    <label class="field" for="prIbanNr">${t('iban.label')}</label>
+    <input id="prIbanNr" name="iban" value="${esc(v?.iban ?? '')}" maxlength="42" autocomplete="off" autocapitalize="characters" spellcheck="false" autocorrect="off" placeholder="NL00 BANK 0123 4567 89" aria-describedby="prIbanMsg"${v ? '' : ' disabled'}>
+    <span id="prIbanMsg" class="small" aria-live="polite"></span>
+    <label class="field" for="prIbanName">${t('iban.holderLabel')}</label>
+    <input id="prIbanName" name="name" value="${esc(v?.name ?? '')}" maxlength="70" autocomplete="name"${v ? '' : ' disabled'}>
+    <p class="small">${t('iban.holderHint')}</p>
+    <div class="row"><button class="pri sm" id="prIbanSave"${v ? '' : ' disabled'}>${t('iban.save')}</button>${v?.iban ? `<button type="button" class="sm" data-p="ibanrm">${t('iban.remove')}</button>` : ''}</div>
+    ${v ? '' : `<p class="small">${t('firstday.load')}</p>`}
+  </form>`;
+}
+/** As the person types: say whether the number checks out (only once it is long enough to judge). */
+function ibanInput() {
+  const nr = document.getElementById('prIbanNr') as HTMLInputElement | null, msg = document.getElementById('prIbanMsg');
+  if (!nr || !msg) return;
+  const raw = nr.value.replace(/\s/g, '');
+  const ok = !raw || !!normIban(raw);
+  nr.setAttribute('aria-invalid', String(!ok && raw.length >= 15));
+  msg.textContent = !raw ? '' : ok ? t('iban.good') : raw.length >= 15 ? t('iban.bad') : '';
+}
+async function saveIban(remove: boolean) {
+  const nr = document.getElementById('prIbanNr') as HTMLInputElement | null, nm = document.getElementById('prIbanName') as HTMLInputElement | null;
+  if (!nr || !nm || savingIban) return;
+  const iban = remove ? '' : nr.value.trim();
+  if (iban && !normIban(iban)) { nr.setAttribute('aria-invalid', 'true'); $('prIbanMsg').textContent = t('iban.bad'); nr.focus(); return }
+  savingIban = true;
+  const btns = document.querySelectorAll<HTMLButtonElement>('#prIban button');
+  btns.forEach(b => b.disabled = true);
+  const r = await api<MyIban>('PUT', '/api/me/rekening', { iban, name: remove ? '' : nm.value });
+  savingIban = false;
+  btns.forEach(b => b.disabled = false);
+  if (r.status === 400) { $('prIbanMsg').textContent = t('iban.bad'); nr.focus(); return }
+  if (!r.ok) { toast(t('iban.failed'), 5000, 'shake'); return }
+  myIban = r.j;
+  (document.activeElement as HTMLElement | null)?.blur();
+  draw();
+  setOpen('jij-iban', false);
+  toast(t(iban ? 'iban.saved' : 'iban.removed'), 3000, 'nod');
+}
+
 function fillRoles(me: MeT) {
   if (!document.getElementById('prRoles')) return;
   const all = [...new Set([...SUGGESTED_ROLES,"tweede stem",...(me.roles??[]),...bandRoles])];
@@ -126,6 +180,7 @@ async function saveRoles(role:string, choice:string) {
     toast(uiText('uiIk.jeRollenZijnNietOpgeslagen'),5000,'shake');return;
   }
   app.me={...app.me,roles:saved.roles,usual:saved.usual};
+  setBandInstrument(app.me.instrument ?? ''); // the grips (and Grepen → Instrument) follow the usual roles at once (P0-30)
   if(!r.ok)toast(uiText('uiIk.jeRollenZijnEldersGewijzigd'),6000,'shake');
   else if(normRole($<HTMLInputElement>('prRoleNew')?.value??'')===role||!saved.roles.includes(role))$<HTMLInputElement>('prRoleNew')&&($<HTMLInputElement>('prRoleNew').value='');
   if(box.isConnected&&$('vIk').classList.contains('active')){
@@ -193,6 +248,7 @@ async function click(e: MouseEvent) {
     return;
   }
   const a = t.closest<HTMLElement>('[data-p]')?.dataset.p;
+  if (a === 'ibanrm') { void saveIban(true); return }
   if (a === 'pick') $<HTMLInputElement>('prFile').click();
   if (a === 'take') takePhoto({ input: $<HTMLInputElement>('prCam'), facing: 'user', title: uiText('uiOpnames.fotoMaken'), done: upload, pick: () => $<HTMLInputElement>('prFile').click() });
   if (a === 'rmav' && app.me) {
@@ -215,6 +271,7 @@ async function change(e: Event) {
 
 function submit(e: SubmitEvent) {
   const f = e.target as HTMLFormElement;
+  if (f.id === 'prIban') { e.preventDefault(); void saveIban(false); return }
   if (f.id !== 'prRoleAdd') return;
   e.preventDefault();
   const v = normRole($<HTMLInputElement>('prRoleNew').value); // "Drummer" is drums, as in the band's roles (J49)
@@ -226,4 +283,5 @@ export function initProfile(root: HTMLElement) {
   root.addEventListener('click', click);
   root.addEventListener('change', change);
   root.addEventListener('submit', submit);
+  root.addEventListener('input', e => { if ((e.target as HTMLElement).id === 'prIbanNr') ibanInput() });
 }

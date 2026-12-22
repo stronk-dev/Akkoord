@@ -84,8 +84,11 @@ func (s *server) cardFacts(ctx context.Context) cardFacts {
 	f.SheetNeeded = t.Configured
 	if s.backups != nil {
 		b := s.backupState(ctx)
-		if c := b.Check; c != nil && c.At > 0 && b.Name != "" {
-			f.RestoreTest = &cardRestoreTest{At: c.At, OK: c.OK, Where: "machine", Name: b.Name}
+		// The newest Hersteltest on any target (E86: any number of machines).
+		for _, m := range b.Machines {
+			if c := m.Check; c != nil && c.At > 0 && m.Name != "" && (f.RestoreTest == nil || c.At > f.RestoreTest.At) {
+				f.RestoreTest = &cardRestoreTest{At: c.At, OK: c.OK, Where: "machine", Name: m.Name}
+			}
 		}
 		if b.Folder != nil {
 			if c := b.Folder.Check; c != nil && c.At > 0 && (f.RestoreTest == nil || c.At > f.RestoreTest.At) {

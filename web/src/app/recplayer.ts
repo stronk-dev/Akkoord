@@ -177,7 +177,7 @@ let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: A
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows
 // A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
-export type QItem = PRec & { chapter?: string; occurrence?: string; gig?: number; qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
+export type QItem = PRec & { chapter?: string; occurrence?: string; gig?: number; qs?: number; qe?: number; via?: string; link?: 'spotify' }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band"); link: no recording, the song's Spotify track plays whole (E41)
 let queue: QItem[] = [], qi = -1;
 // The same mini-player and media-key queue can drive Meespelen. Its
 // controller owns the clock, the recording player never loads a second one.
@@ -357,6 +357,7 @@ export function loadRec(r: PRec, src = '') {
   preset = 'all';
   speed = 1; speedScope = ''; practice = undefined;
   rec = r; srcOverride = src; loop = null; bound = null; plan = null;
+  au.dataset.listenRelease = r.release ? String(-r.id) : ''; // an offline copy plays from a blob (listencount.ts)
   setSrc(0);
   media();
   emit('state'); drawMini();

@@ -112,6 +112,14 @@ try {
   const bandView = JSON.stringify((await call(L, 'GET', `/api/planner/events/${ev.id}/invaller`)).j.requests);
   check(!/bezet|Uilen|Koperkapel|Sanne|Kees/.test(bandView), 'the band: no "bezet", no band, no names before a Kan', bandView);
 
+  // Gevraagd worden has its own place (Scene → Voor jou): the card page only points there (P0-30).
+  for (const w of [1440, 390]) {
+    await K.size(w, w === 390 ? 844 : 900);
+    await K.go('/ik/muzikantkaart');
+    check(await K.until(`const p=document.getElementById('mkAsked');return !!p&&!p.hidden&&p.textContent.includes('Een band vraagt of je kunt invallen')&&!!p.querySelector('a[href="/scene"]')&&p.querySelector('a').offsetHeight>=44`, 8000),
+      `${w}: Muzikantkaart points to the waiting question in Voor jou`, await K.ev(`return document.getElementById('mkAsked')?.outerHTML.slice(0,300)`));
+  }
+  await shots(K, 'asked', '#mkAsked');
   // ---------- Kees: the question ----------
   await K.size(390, 844);
   await K.click('#noticeBtn');

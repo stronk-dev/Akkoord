@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// A home without a band (docs/PERSONAS.md §2.6, DESIGN §10.2): the
+// A home without a band (docs/PERSONAS.md R10, DESIGN §10.2): the
 // Muzikantkaart, the Prikbord, the invallerlijst, Gesprekken and the
 // pleinen open to everyone belong to the account, not to the open band's
 // tier. Anyone the server ever let in keeps them (U32 choice 3): an account

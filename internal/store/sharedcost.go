@@ -25,6 +25,9 @@ type SharedBand struct {
 	Status    string `json:"status"` // voorstel | geaccepteerd | afgewezen
 	DecidedBy string `json:"decided_by,omitempty"`
 	Mine      bool   `json:"mine,omitempty"`
+	// Paid: on a shared evening's cost, this band's transfer to or from the
+	// band that paid for both was marked paid (unix s).
+	Paid int64 `json:"paid_at,omitempty"`
 }
 
 // SharedCost is a cost shared between bands, as one of them sees it.
@@ -43,6 +46,13 @@ type SharedCost struct {
 	CreatedBy   string       `json:"created_by"`
 	CreatedAt   int64        `json:"created_at"`
 	Bands       []SharedBand `json:"bands"`
+	// Bill: the shared evening (doublebill.go) it was entered on; Revenue:
+	// a share is income (a gage proposal), not a cost; Advanced: the band
+	// that paid it (or received it) for both; With: the other band.
+	Bill     int64  `json:"bill,omitempty"`
+	Revenue  bool   `json:"revenue,omitempty"`
+	Advanced int64  `json:"advanced,omitempty"`
+	With     string `json:"with,omitempty"`
 }
 
 // BandRef is a band by id and name.
@@ -163,9 +173,13 @@ func (s *Store) insertSharedCost(ctx context.Context, q queryer, m Member, c Sha
 // sharedCosts loads the shared costs m's band is in (only open proposals for
 // that band with open).
 func (s *Store) sharedCosts(ctx context.Context, m Member, where string, args ...any) ([]SharedCost, error) {
+	return s.sharedCostsQ(ctx, s.DB, m, where, args...)
+}
+
+func (s *Store) sharedCostsQ(ctx context.Context, q queryer, m Member, where string, args ...any) ([]SharedCost, error) {
 	ws := m.Workspace.ID
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, coalesce(c.origin_ws, 0), coalesce(o.name, ''), coalesce(c.event_id, 0), coalesce(c.room_id, 0), coalesce(r.name, ''),
-		coalesce(c.month, ''), c.day, c.description, c.amount, c.split, c.created_by, c.created_at
+	rows, err := q.QueryContext(ctx, `SELECT c.id, coalesce(c.origin_ws, 0), coalesce(o.name, ''), coalesce(c.event_id, 0), coalesce(c.room_id, 0), coalesce(r.name, ''),
+		coalesce(c.month, ''), c.day, c.description, c.amount, c.split, c.created_by, c.created_at, coalesce(c.bill_id, 0), c.revenue, coalesce(c.advanced_ws, 0)
 		FROM shared_costs c JOIN shared_cost_bands me ON me.cost_id = c.id AND me.workspace_id = ?
 		LEFT JOIN workspaces o ON o.id = c.origin_ws LEFT JOIN rooms r ON r.id = c.room_id
 		WHERE `+where+` ORDER BY c.day DESC, c.id DESC LIMIT 200`, append([]any{ws}, args...)...)
@@ -175,7 +189,7 @@ func (s *Store) sharedCosts(ctx context.Context, m Member, where string, args ..
 	out := []SharedCost{}
 	for rows.Next() {
 		var c SharedCost
-		if err := rows.Scan(&c.ID, &c.Origin, &c.OriginName, &c.Event, &c.Room, &c.RoomName, &c.Month, &c.Day, &c.Description, &c.Amount, &c.Split, &c.CreatedBy, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Origin, &c.OriginName, &c.Event, &c.Room, &c.RoomName, &c.Month, &c.Day, &c.Description, &c.Amount, &c.Split, &c.CreatedBy, &c.CreatedAt, &c.Bill, &c.Revenue, &c.Advanced); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -191,7 +205,7 @@ func (s *Store) sharedCosts(ctx context.Context, m Member, where string, args ..
 	}
 	for i := range out {
 		c := &out[i]
-		br, err := s.DB.QueryContext(ctx, `SELECT b.workspace_id, w.name, b.players, coalesce(rb.share, 0), b.amount, b.status, b.decided_by
+		br, err := q.QueryContext(ctx, `SELECT b.workspace_id, w.name, b.players, coalesce(rb.share, 0), b.amount, b.status, b.decided_by, coalesce(b.paid_at, 0)
 			FROM shared_cost_bands b JOIN workspaces w ON w.id = b.workspace_id
 			LEFT JOIN room_bands rb ON rb.room_id = ? AND rb.workspace_id = b.workspace_id
 			WHERE b.cost_id = ? ORDER BY b.workspace_id`, c.Room, c.ID)
@@ -200,11 +214,14 @@ func (s *Store) sharedCosts(ctx context.Context, m Member, where string, args ..
 		}
 		for br.Next() {
 			var b SharedBand
-			if err := br.Scan(&b.Band, &b.Name, &b.Players, &b.Share, &b.Amount, &b.Status, &b.DecidedBy); err != nil {
+			if err := br.Scan(&b.Band, &b.Name, &b.Players, &b.Share, &b.Amount, &b.Status, &b.DecidedBy, &b.Paid); err != nil {
 				br.Close()
 				return nil, err
 			}
 			b.Mine = b.Band == ws
+			if c.Bill != 0 && !b.Mine {
+				c.With = b.Name
+			}
 			c.Bands = append(c.Bands, b)
 		}
 		br.Close()
@@ -273,14 +290,23 @@ func (s *Store) AcceptSharedCost(ctx context.Context, m Member, id, holder int64
 	}
 	var entry PotEntry
 	if mine.Amount > 0 {
-		cat, desc := "gedeeld", c.Description
+		cat, desc, kind := "gedeeld", c.Description, pot.Cost
 		if c.Room != 0 {
 			cat = "oefenruimte"
 		}
-		if c.Origin != m.Workspace.ID {
+		event := c.Event
+		if c.Bill != 0 {
+			// A shared evening's share lands on the band's own gig of that night.
+			event = 0
+			s.DB.QueryRowContext(ctx, `SELECT CASE WHEN host_ws = ?1 THEN host_event ELSE coalesce(guest_event, 0) END FROM double_bills WHERE id = ?2`, m.Workspace.ID, c.Bill).Scan(&event)
+			desc += " (samen met " + c.With + ")"
+			if c.Revenue {
+				kind, cat = pot.Income, "gage"
+			}
+		} else if c.Origin != m.Workspace.ID {
 			desc += " (gedeeld met " + c.OriginName + ")"
 		}
-		e := PotEntry{Kind: pot.Cost, Category: cat, Day: c.Day, Event: c.Event, Description: desc, Amount: mine.Amount, Holder: holder, Split: "equal", Shares: shares}
+		e := PotEntry{Kind: kind, Category: cat, Day: c.Day, Event: event, Description: desc, Amount: mine.Amount, Holder: holder, Split: "equal", Shares: shares}
 		if entry, err = s.createPotEntry(ctx, m, e, c.ID); err != nil {
 			return c, PotEntry{}, err
 		}

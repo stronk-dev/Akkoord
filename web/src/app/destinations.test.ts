@@ -13,6 +13,9 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'approval',request:3}), '/band/leden?vraag=3');
   assert.equal(noticePath({kind:'plan', what:'ending', day:'2027-01-02'}), '/band/instellingen#plan');
   assert.equal(noticePath({kind:'invaller', what:'self', day:'2027-01-02'}), '/band/leden');
+  // Stil geworden: that member's card in Leden, with the day they were last seen.
+  assert.equal(noticePath({kind:'stil', subject_id:12, day:'2027-01-02'}), '/band/leden?lid=12&stil=2027-01-02');
+  assert.equal(noticePath({kind:'stil'}), '/band/leden');
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
   assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band/bandpagina#uitgaven');
   assert.equal(noticePath({kind:'scene-credit', page:'/scene/bands/4/r/5'}), '/scene/bands/4/r/5');

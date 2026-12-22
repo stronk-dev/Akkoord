@@ -9,7 +9,7 @@ import (
 // §9b): the same server and band policy, the same target and the same
 // verified-copy rules. Only a ready original whose location was removed
 // (warn = ”) is ever placed. Anything else stays in the local media folder.
-const mediaPlacedSQL = `m.state='ready' AND m.warn=''`
+const mediaPlacedSQL = `m.state='ready' AND m.warn='' AND m.kind!='file'`
 
 // MediaPlacement is one media original's placement, like Placement.
 type MediaPlacement struct {

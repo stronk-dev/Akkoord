@@ -179,9 +179,9 @@ type personalSong struct {
 	Ref string // "play", "wait" or ""
 }
 
-func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
+func (s *server) personalBrief(r *http.Request, t pubText, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
 	ctx := r.Context()
-	v := personalView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name,
+	v := personalView{Band: ws.Name, Day: t.Long(ev.Day), Until: t.Long(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name,
 		Answer: b.Answer, CanAnswer: ev.Day >= time.Now().Format(time.DateOnly)}
 	if ev.Details != nil {
 		v.Details = ev.Details.Public()
@@ -238,15 +238,25 @@ func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Eve
 	return v, nil
 }
 
-// euro: cents as "€ 75,00".
+// euro: cents as "€ 75,00" ("€75.00" in English).
 func euro(c int64) string { return fmt.Sprintf("€ %d,%02d", c/100, c%100) }
 
-func personalBriefPage(v personalView, origin, base string) string {
+func (t pubText) euro(c int64) string {
+	switch t.Lang {
+	case "en":
+		return fmt.Sprintf("€%d.%02d", c/100, c%100)
+	case "de", "fr":
+		return fmt.Sprintf("%d,%02d €", c/100, c%100)
+	}
+	return euro(c)
+}
+
+func personalBriefPage(t pubText, r *http.Request, v personalView, origin, base string) string {
 	e := html.EscapeString
 	var sb strings.Builder
-	title := "Optreden · " + v.Band + " · " + v.Day
-	desc := "Voor " + v.Person + ": tijden, plaats en de set met toonsoorten."
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	title := t.T("pub.p.gig") + " · " + v.Band + " · " + v.Day
+	desc := t.T("pub.g.personalDesc", "name", v.Person)
+	sb.WriteString(`<!doctype html><html lang="` + t.Lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
 	sb.WriteString(linkCardMeta(origin, title, desc))
 	sb.WriteString(`<title>` + e(title) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0;overflow-wrap:anywhere}
@@ -264,14 +274,14 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
 .btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
 .btn.pri{background:#141210;border-color:#141210;color:#fff}
-</style></head><body>`)
-	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
+` + langCSS + `</style></head><body>`)
+	sb.WriteString(`<h1>` + e(t.T("pub.p.gig")) + ` · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
 		sb.WriteString(` · ` + e(v.Place))
 	}
-	sb.WriteString(`</p><p class="who">Voor <b class="person">` + e(v.Person) + `</b>`)
+	sb.WriteString(`</p><p class="who">` + e(t.T("pub.g.for")) + ` <b class="person">` + e(v.Person) + `</b>`)
 	if len(v.Roles) > 0 {
-		sb.WriteString(` · jouw partij: <b class="role">` + e(strings.Join(v.Roles, ", ")) + `</b>`)
+		sb.WriteString(` · ` + e(t.T("pub.g.yourPart")) + ` <b class="role">` + e(strings.Join(t.roleNames(v.Roles), ", ")) + `</b>`)
 	}
 	sb.WriteString(`</p>`)
 	// Ik speel mee (E14): the band counts someone outside it on the part
@@ -280,44 +290,44 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 		sb.WriteString(`<div class="rsvp" id="meedoen">`)
 		switch v.Answer {
 		case "ja":
-			sb.WriteString(`<p class="said yes"><b>Je speelt mee.</b> De band weet het.</p>`)
+			sb.WriteString(`<p class="said yes"><b>` + e(t.T("pub.g.saidYes")) + `</b> ` + e(t.T("pub.g.bandKnows")) + `</p>`)
 		case "nee":
-			sb.WriteString(`<p class="said no"><b>Je speelt niet mee.</b> De band weet het.</p>`)
+			sb.WriteString(`<p class="said no"><b>` + e(t.T("pub.g.saidNo")) + `</b> ` + e(t.T("pub.g.bandKnows")) + `</p>`)
 		default:
-			sb.WriteString(`<p class="said">Speel je mee? Laat het de band weten.</p>`)
+			sb.WriteString(`<p class="said">` + e(t.T("pub.g.askPlay")) + `</p>`)
 		}
 		if v.CanAnswer {
 			sb.WriteString(`<form method="post" action="` + e(base+"/antwoord") + `">`)
 			switch v.Answer {
 			case "ja":
-				sb.WriteString(`<button class="btn" name="answer" value="nee">Toch niet</button>`)
+				sb.WriteString(`<button class="btn" name="answer" value="nee">` + e(t.T("pub.g.notAfterAll")) + `</button>`)
 			case "nee":
-				sb.WriteString(`<button class="btn pri" name="answer" value="ja">Ik speel toch mee</button>`)
+				sb.WriteString(`<button class="btn pri" name="answer" value="ja">` + e(t.T("pub.g.yesAfterAll")) + `</button>`)
 			default:
-				sb.WriteString(`<button class="btn pri" name="answer" value="ja">Ik speel mee</button><button class="btn" name="answer" value="nee">Ik kan niet</button>`)
+				sb.WriteString(`<button class="btn pri" name="answer" value="ja">` + e(t.T("pub.g.yes")) + `</button><button class="btn" name="answer" value="nee">` + e(t.T("pub.g.no")) + `</button>`)
 			}
 			sb.WriteString(`</form>`)
 		}
 		sb.WriteString(`</div>`)
 	}
 	if v.NotInLineup {
-		sb.WriteString(`<p class="warn">Je staat op dit moment niet in de bezetting van dit optreden. Vraag de band of je nog speelt.</p>`)
+		sb.WriteString(`<p class="warn">` + e(t.T("pub.g.notInLineup")) + `</p>`)
 	}
 	d := v.Details
 	if d.SetStart == "" {
 		d.SetStart = v.Start
 	}
 	var times []string
-	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Einde set", d.SetEnd}, {"Uiterlijk klaar", d.Curfew}} {
+	for _, x := range [][2]string{{t.T("pub.g.load"), d.LoadIn}, {t.T("pub.g.soundcheck"), d.Soundcheck}, {t.T("pub.g.doors"), d.Doors}, {t.T("pub.g.setStart"), d.SetStart}, {t.T("pub.g.setEnd"), d.SetEnd}, {t.T("pub.g.curfew"), d.Curfew}} {
 		if x[1] != "" {
 			times = append(times, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
 	}
 	if len(times) > 0 {
-		sb.WriteString(`<h2>Tijden</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
+		sb.WriteString(`<h2>` + t.T("pub.g.times") + `</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
 	}
 	var facts []string
-	for _, x := range [][2]string{{"Plaats", v.Place}, {"Adres", d.Address}, {"Parkeren", d.Parking}} {
+	for _, x := range [][2]string{{t.T("pub.g.place"), v.Place}, {t.T("pub.g.address"), d.Address}, {t.T("pub.g.parking"), d.Parking}} {
 		if x[1] != "" {
 			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
 		}
@@ -333,20 +343,20 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			}, d.Phone)
 			c = strings.TrimSpace(c + ` <a href="tel:` + e(tel) + `">` + e(d.Phone) + `</a>`)
 		}
-		facts = append(facts, `<dt>Contact</dt><dd class="contact">`+c+`</dd>`)
+		facts = append(facts, `<dt>`+t.T("pub.g.contact")+`</dt><dd class="contact">`+c+`</dd>`)
 	}
 	if d.Catering != "" {
-		facts = append(facts, `<dt>Eten</dt><dd class="catering">`+e(d.Catering)+`</dd>`)
+		facts = append(facts, `<dt>`+t.T("pub.g.food")+`</dt><dd class="catering">`+e(d.Catering)+`</dd>`)
 	}
 	if len(facts) > 0 {
-		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+		sb.WriteString(`<h2>` + t.T("pub.g.where") + `</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
 	}
-	sb.WriteString(`<a class="cal" href="` + e(base+"/agenda.ics") + `">In je agenda zetten</a>`)
+	sb.WriteString(`<a class="cal" href="` + e(base+"/agenda.ics") + `">` + t.T("pub.g.ics") + `</a>`)
 	if v.Fee > 0 {
-		sb.WriteString(`<h2>Gage</h2><p class="fee">Voor jou: <b>` + euro(v.Fee) + `</b></p>`)
+		sb.WriteString(`<h2>` + e(t.T("pub.g.fee")) + `</h2><p class="fee">` + e(t.T("pub.g.feeFor")) + ` <b>` + t.euro(v.Fee) + `</b></p>`)
 	}
 	if len(v.Songs) > 0 {
-		sb.WriteString(`<h2>Setlijst</h2><ol class="over">`)
+		sb.WriteString(`<h2>` + t.T("pub.g.setlist") + `</h2><ol class="over">`)
 		for i, x := range v.Songs {
 			var meta []string
 			if x.Key != "" {
@@ -361,7 +371,7 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			}
 			sb.WriteString(`</li>`)
 		}
-		sb.WriteString(`</ol><p class="meta">Per nummer de akkoorden en de opbouw; waar de tekst staat, staan klanken (geen songtekst).</p>`)
+		sb.WriteString(`</ol><p class="meta">` + e(t.T("pub.g.scatNote")) + `</p>`)
 		for i, x := range v.Songs {
 			sb.WriteString(`<section class="song" id="s` + strconv.Itoa(i+1) + `"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
 			var meta []string
@@ -369,13 +379,13 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 				meta = append(meta, e(x.Artist))
 			}
 			if x.Key != "" {
-				meta = append(meta, "Toonsoort "+e(x.Key))
+				meta = append(meta, e(t.T("pub.g.key", "key", x.Key)))
 			}
 			if x.Capo > 0 {
-				meta = append(meta, "Capo "+strconv.Itoa(x.Capo))
+				meta = append(meta, e(t.T("pub.g.capo", "n", x.Capo)))
 			}
 			if x.Tempo > 0 {
-				meta = append(meta, "Tempo "+strconv.Itoa(x.Tempo)+" bpm")
+				meta = append(meta, e(t.T("pub.g.tempo", "n", x.Tempo)))
 			}
 			if len(meta) > 0 {
 				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
@@ -385,14 +395,14 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 			}
 			switch x.Ref {
 			case "play":
-				sb.WriteString(`<div class="ref"><b>Referentieopname van de band</b><audio controls preload="none" src="` + e(base+"/referentie/"+strconv.FormatInt(x.Song, 10)) + `"></audio></div>`)
+				sb.WriteString(`<div class="ref"><b>` + e(t.T("pub.g.ref")) + `</b><audio controls preload="none" src="` + e(base+"/referentie/"+strconv.FormatInt(x.Song, 10)) + `"></audio></div>`)
 			case "wait":
-				sb.WriteString(`<p class="meta ref">De referentieopname van de band wordt klaargezet. Laad de pagina over een paar minuten opnieuw.</p>`)
+				sb.WriteString(`<p class="meta ref">` + e(t.T("pub.g.refWait")) + `</p>`)
 			}
 			sb.WriteString(`</section>`)
 		}
 	}
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord, alleen voor jou. Geen songteksten en niets over andere bandleden. Deze link werkt tot en met ` + e(v.Until) + ` en de band kan hem eerder intrekken.</p></body></html>`)
+	sb.WriteString(`<p class="foot">` + e(t.T("pub.g.footPersonal", "until", v.Until)) + `</p>` + langSwitchHTML(t, r) + `</body></html>`)
 	return sb.String()
 }
 
@@ -424,18 +434,18 @@ func (s *server) publicBriefRef(w http.ResponseWriter, r *http.Request) {
 	}
 	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
 	if err != nil || !b.Personal() || ev.Setlist == 0 || !slices.Contains(s.briefSetSongs(r, ws.ID, ev.Setlist), song) {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	refs, err := s.st.BriefRefs(r.Context(), ws.ID, []int64{song})
 	ref, has := refs[song]
 	if err != nil || !has {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	rec, c, state := s.briefRefState(r, ws.ID, song, ref)
 	if state != "play" {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	if briefWhole(rec, c) {
@@ -444,7 +454,7 @@ func (s *server) publicBriefRef(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := os.Open(s.derivedPath(rec.ID, chapterFile(rec.Rev, c.ID)))
 	if err != nil {
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	}
 	defer f.Close()
@@ -465,7 +475,7 @@ func (s *server) publicBriefAnswer(w http.ResponseWriter, r *http.Request) {
 	b, ev, changed, err := s.st.AnswerBrief(r.Context(), tok, r.PostFormValue("answer"), time.Now().Format(time.DateOnly))
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		briefGonePage(w)
+		briefGonePage(w, r)
 		return
 	case errors.Is(err, store.ErrBriefPerson):
 		http.Error(w, "bad answer", http.StatusBadRequest)

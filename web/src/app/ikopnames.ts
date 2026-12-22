@@ -9,6 +9,7 @@ import { bytes } from './units.ts';
 import { t } from './i18n.ts';
 import { coverHtml, planned, releaseDialog, startRelease, type Release, type TakeRef } from './releases.ts';
 import type { MyChannel } from './cardpublish.ts';
+import { listensLine } from './cijfers.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
 interface OwnRec { release?: number; peaks?: number[]; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
@@ -242,13 +243,15 @@ async function manageOwn(el: HTMLElement, target: string, active: () => boolean,
     const status = x.hidden ? t('firstchannel.hidden') : planned(x) || t(!x.audio ? 'firstchannel.hidden' : x.public_url ? 'firstchannel.everyone' : 'firstchannel.signed');
     return `<li id="release-${x.id}" data-release="${x.id}" tabindex="-1">${coverHtml(x,44)}
       <div><b>${x.hidden || !x.audio ? esc(x.title) : `<a href="${esc(x.page)}">${esc(x.title)}</a>`}</b>
-      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own')].filter(Boolean).join(' · '))}</small></div>
+      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own')].filter(Boolean).join(' · '))}</small>
+      ${x.listened !== undefined ? `<small data-listened="${x.listened}">${esc(listensLine(x))}</small>` : ''}</div>
       <div class="oacts"><button type="button" class="sm" data-edit="${x.id}">${t('firstchannel.edit')}</button>
       <button type="button" class="sm" data-withdraw="${x.id}">${t('firstchannel.withdraw')}</button></div></li>`;
   };
   const render = (n: number) => {
     const rows = list.slice((n-1)*size,n*size);
-    body.innerHTML = `<ul>${rows.map(row).join('')}</ul>${pager(n,Math.ceil(list.length/size))}`;
+    const counted = list.some(x => x.listened !== undefined);
+    body.innerHTML = `${counted ? `<p class="small" id="ownListensWhy">${esc(t('listens.mine'))}</p>` : ''}<ul>${rows.map(row).join('')}</ul>${pager(n,Math.ceil(list.length/size))}`;
     const move = (p: number) => {
       const first = list[(p-1)*size];
       if (first) nav('/ik/opnames#release-' + first.id);

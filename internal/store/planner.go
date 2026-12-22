@@ -114,6 +114,9 @@ type Event struct {
 	Mediated     int64  `json:"mediated,omitempty"`
 	Agreement    string `json:"agreement,omitempty"` // a direct gig or a chosen band gets its own card
 	AgreementRev int64  `json:"agreement_rev,omitempty"`
+
+	// Bill: the shared evening of two bands this gig belongs to (doublebill.go).
+	Bill *BillRef `json:"bill,omitempty"`
 	// Lineup: who plays this date (eventlineup.go); LineupOwn: the date
 	// has its own copy instead of following the standing line-up.
 	Lineup    []LineupSlot `json:"lineup,omitempty"`
@@ -654,7 +657,12 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	s.billRefs(ctx, out)
+	return out, nil
 }
 
 func (s *Store) Event(ctx context.Context, ws, id int64) (Event, error) {
@@ -756,6 +764,7 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, e.ID, s.clock()); err != nil {
 		return cur, err
 	}
+	s.billAfterEventChange(ctx, m, e.ID)
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
 
@@ -785,6 +794,7 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, id, s.clock()); err != nil {
 		return cur, err
 	}
+	s.billAfterEventChange(ctx, m, id)
 	what := state
 	switch {
 	case cur.State == "optie" && state == "voorstel":
@@ -844,6 +854,9 @@ func (s localCells) busyDays(ctx context.Context, ws int64, from, to string) ([]
 		JOIN events e ON e.workspace_id = o.workspace_id AND e.state IN ('optie', 'bevestigd') AND e.day BETWEEN ? AND ?
 		JOIN workspaces w ON w.id = e.workspace_id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.account_id IS NOT NULL
+		  -- One shared evening of both bands (doublebill.go): playing in both is not busy.
+		  AND NOT EXISTS (SELECT 1 FROM double_bills s WHERE s.cancelled_at IS NULL AND s.guest_cancelled_at IS NULL
+		    AND ((s.host_event = e.id AND s.guest_ws = m.workspace_id) OR (s.guest_event = e.id AND s.host_ws = m.workspace_id)))
 		ORDER BY e.day, e.part, m.id, w.name COLLATE NOCASE, w.id`, from, to, ws)
 	if err != nil {
 		return nil, err

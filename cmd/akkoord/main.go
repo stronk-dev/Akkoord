@@ -31,6 +31,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/recstore/s3fake"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -96,6 +97,7 @@ func main() {
 		fwEndpoint := flag.String("frameworks-api", "", "pinned HTTPS GraphQL endpoint for the video connector")
 		fwToken := flag.String("frameworks-token-file", "", "read the API token from this file, bound to -frameworks-api")
 		fakeFW := flag.Bool("fake-frameworks", false, "TEST INSTANCES ONLY: emulate the video connector in memory")
+		fakeS3 := flag.String("fake-s3-dir", "", "TEST INSTANCES ONLY: an in-process S3 bucket on loopback that keeps its objects in DIR (it answers 503 while DIR/.down exists)")
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
 		liveMax := flag.Int("live-max", server.DefaultLiveMax, "most live streams open at once, about one per device with Akkoord open (-1: no limit)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
@@ -150,6 +152,17 @@ func main() {
 				remote, err = recstore.NewS3(recstore.Config{Endpoint: *endpoint, Bucket: *bucket, Region: *region, Access: os.Getenv("AKKOORD_S3_ACCESS_KEY"), Secret: os.Getenv("AKKOORD_S3_SECRET_KEY")})
 				if err != nil {
 					slog.Error("invalid S3 configuration")
+					os.Exit(1)
+				}
+			}
+			if *fakeS3 != "" && remote == nil {
+				slog.Warn("fake S3 bucket enabled, test instances only")
+				fake, e := s3fake.Start(*fakeS3, "e2e")
+				if e == nil {
+					remote, e = recstore.NewS3(recstore.Config{Endpoint: fake.URL, Bucket: fake.Bucket, Region: "garage", Access: "fake", Secret: "fake-secret"})
+				}
+				if e != nil {
+					slog.Error("fake S3", "err", e)
 					os.Exit(1)
 				}
 			}

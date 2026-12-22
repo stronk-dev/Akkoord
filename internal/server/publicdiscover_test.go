@@ -97,7 +97,7 @@ func TestPublicDiscover(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	next := regexp.MustCompile(`href="(/luisteren\?before=[^"]+)"`)
+	next := regexp.MustCompile(`class="btn" href="(/luisteren\?before=[^"]+)"`)
 	title := regexp.MustCompile(`<h2><a href="([^"]+)"`)
 	seen := map[string]bool{}
 	cursor := path + "?regio=utrecht&genre=jazz&soort=demo"

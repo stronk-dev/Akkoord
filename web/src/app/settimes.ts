@@ -85,8 +85,10 @@ export interface DayLine { at: string; what: string; sub?: string; cue?: Cue }
  * The day sheet's timeline: the draaiboek's fixed times, then each set and
  * break computed from the set start. Sorted by time of day from the load-in.
  */
-export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string }, p: Plan | null): DayLine[] {
+/** other: on a shared evening (E80), the other band's set as a row of its own. */
+export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string }, p: Plan | null, other?: { name: string; set: string }): DayLine[] {
   const out: DayLine[] = [];
+
   if (d.load_in) out.push({ at: d.load_in, cue: 'A', what: msg('chart.loadIn') });
   if (d.soundcheck) out.push({ at: d.soundcheck, cue: 'B', what: msg('chart.soundcheck') });
   if (d.doors) out.push({ at: d.doors, cue: 'C', what: msg('chart.doors') });
@@ -101,6 +103,8 @@ export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: str
   } else if (start) out.push({ at: start, cue: 'D', what: msg('chart.begin') });
   if (d.set_end) out.push({ at: d.set_end, what: msg('chart.agreedEnd') });
   if (d.curfew) out.push({ at: d.curfew, cue: 'E', what: msg('chart.curfew') });
+  const [oa, ob] = other?.set.split('–') ?? [];
+  if (other && oa) out.push({ at: oa, what: other.name, sub: ob ? `${oa}–${ob}` : undefined });
   const base = toMin(out[0]?.at ?? '00:00');
   // Times after midnight sort after the evening ones.
   return out.map((l, i) => ({ l, i, k: (toMin(l.at) - base + 1440) % 1440 })).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.l);

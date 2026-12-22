@@ -52,6 +52,13 @@ func (s *Store) ChangeSongStatus(ctx context.Context, m Member, id int64, status
 			return 0, err
 		}
 	}
+	// A status in the loop picked on the chip overrides the derived one
+	// (songstatus.go) and shows as manual.
+	if derivable(status) {
+		if _, err := tx.ExecContext(ctx, `UPDATE songs SET status_manual = ?, status_manual_by = ? WHERE id = ?`, nowMS(), m.ID, id); err != nil {
+			return 0, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}

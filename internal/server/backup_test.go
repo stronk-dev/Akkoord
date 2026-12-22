@@ -48,20 +48,28 @@ func TestMachineBackups(t *testing.T) {
 	recID := recordWith(t, r.ad, "Repetitie", mp3('r', 9000), true)
 	check(os.MkdirAll(mediaDir, 0o700))
 	check(os.WriteFile(filepath.Join(mediaDir, "7.o.jpg"), []byte("fixture-photo-original"), 0o600))
+	// The machine target (the only one here).
+	mach := func(st backupStatus) targetStatus {
+		if len(st.Machines) == 0 {
+			return targetStatus{}
+		}
+		return st.Machines[0]
+	}
 	// wait for a background run or check to finish.
 	wait := func(what string) backupStatus {
 		t.Helper()
 		var st backupStatus
 		r.until(what, func() bool {
 			st = s.backupState(ctx)
-			return !st.Running && !st.Checking
+			m := mach(st)
+			return !m.Running && !m.Checking
 		})
 		return st
 	}
 
 	var st backupStatus
 	want(t, r.ad.do("GET", "/api/admin/backups", nil, &st), 200)
-	if st.Configured || st.Policy != dbbackup.DefaultPolicy {
+	if st.Copies > 0 || st.Policy != dbbackup.DefaultPolicy {
 		t.Fatalf("configured without a machine: %+v", st)
 	}
 	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{}, nil), 409)
@@ -77,7 +85,7 @@ func TestMachineBackups(t *testing.T) {
 		t.Fatal("backups folder made without the duty", err)
 	}
 	r.duty(mid, "class:backups", true, 200)
-	r.until("backups pool connected", func() bool { return s.backupState(ctx).Connected })
+	r.until("backups pool connected", func() bool { return mach(s.backupState(ctx)).Connected })
 	if _, err := os.Stat(filepath.Join(root, vaultdisk.BackupsDir, ".akkoord-vault")); err != nil {
 		t.Fatal("backups folder not marked", err)
 	}
@@ -89,14 +97,15 @@ func TestMachineBackups(t *testing.T) {
 	check(os.Remove(filepath.Join(root, ".akkoord-vault")))
 
 	// "Nu back-up maken": in the background, like the folder.
-	before := wait("a run by itself").Count
+	before := mach(wait("a run by itself")).Count
 	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{}, nil), 202)
-	run := wait("Nu back-up maken")
-	if run.Count != before+1 || run.Last == nil || !strings.HasPrefix(run.Last.Key, "akb-") || run.Last.Schema != db.Latest() || run.Stale || run.KeyID == "" || run.Error != "" {
+	runSt := wait("Nu back-up maken")
+	run := mach(runSt)
+	if run.Count != before+1 || run.Last == nil || !strings.HasPrefix(run.Last.Key, "akb-") || run.Last.Schema != db.Latest() || run.Stale || runSt.KeyID == "" || run.Error != "" {
 		t.Fatalf("run: %+v\n%s", run, r.logs.String())
 	}
 	// The same scope as a folder: the recording, its derived files and the photo.
-	if run.Files < 2 || run.FileBytes <= 0 || len(run.Classes) != 2 {
+	if run.Files < 2 || run.FileBytes <= 0 || len(runSt.Classes) != 2 {
 		t.Fatalf("scope: %d files, %d bytes, %v", run.Files, run.FileBytes, run.Classes)
 	}
 	pooled := func() []string {
@@ -125,7 +134,7 @@ func TestMachineBackups(t *testing.T) {
 		stamp[p] = fi.ModTime()
 	}
 	want(t, r.ad.do("POST", "/api/admin/backups/run", map[string]any{}, nil), 202)
-	if again := wait("second run"); again.Count != run.Count+1 || len(pooled()) != len(firstObjects) {
+	if again := mach(wait("second run")); again.Count != run.Count+1 || len(pooled()) != len(firstObjects) {
 		t.Fatalf("second run: %d snapshots, %d objects", again.Count, len(pooled()))
 	}
 	for _, p := range firstObjects {
@@ -152,17 +161,17 @@ func TestMachineBackups(t *testing.T) {
 	}
 	st = s.backupState(ctx)
 	objects, _ := filepath.Glob(filepath.Join(root, vaultdisk.BackupsDir, "akb-*.object"))
-	if st.Count != 2 || len(objects) != 2 {
-		t.Fatalf("retention: %d rows, %d objects", st.Count, len(objects))
+	if mach(st).Count != 2 || len(objects) != 2 {
+		t.Fatalf("retention: %d rows, %d objects", mach(st).Count, len(objects))
 	}
-	newest := st.Snapshots[0].Key
+	newest := mach(st).Last.Key
 
 	// Hersteltest on a disposable copy: every file whole, and
 	// check-recordings finds the recording's original in the backup.
 	drill := func(what string) restoreCheck {
 		t.Helper()
 		want(t, r.ad.do("POST", "/api/admin/backups/drill", map[string]any{}, nil), 202)
-		st := wait(what)
+		st := mach(wait(what))
 		if st.Check == nil {
 			t.Fatalf("%s: no result", what)
 		}
@@ -227,7 +236,7 @@ func TestMachineBackups(t *testing.T) {
 	if c = drill("Hersteltest after the repair"); !c.OK {
 		t.Fatalf("after the repair: %+v %+v", c, c.Recordings)
 	}
-	newest = s.backupState(ctx).Snapshots[0].Key
+	newest = mach(s.backupState(ctx)).Last.Key
 
 	// The CLI's fetch request, answered by the server's loop; the CLI then
 	// opens the copy with backup.key.
@@ -277,7 +286,7 @@ func TestMachineBackups(t *testing.T) {
 	// Taking the duty away is allowed: the copies are only copies.
 	r.duty(mid, "class:backups", false, 200)
 	want(t, r.ad.do("GET", "/api/admin/backups", nil, &st), 200)
-	if st.Configured {
+	if st.Copies > 0 {
 		t.Fatal("still configured")
 	}
 }

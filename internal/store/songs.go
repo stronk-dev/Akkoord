@@ -91,7 +91,10 @@ type SongInfo struct {
 	UpdatedBy  string `json:"updated_by"`
 	VoicingRef *int64 `json:"voicing_sheet_id"`
 	Status     string `json:"status"`
-	Archived   int64  `json:"archived_at,omitempty"` // unix seconds; out of the repertoire
+	// StatusFrom: where the status comes from (songstatus.go), set by the
+	// song routes after SyncSongStatus; nil on Suggestie and Niet meer.
+	StatusFrom *StatusWhy `json:"status_from,omitempty"`
+	Archived   int64      `json:"archived_at,omitempty"` // unix seconds; out of the repertoire
 	// A copy from another band: its name then and when (display only, no link).
 	Origin   string `json:"origin,omitempty"`
 	OriginAt int64  `json:"origin_at,omitempty"`
@@ -200,7 +203,9 @@ type queryExec interface {
 
 // setStatus keeps nietmeer and archived_at together: nietmeer stamps
 // archived_at and remembers the status before it (status_before); any other
-// status clears archived_at. It returns the status the song had.
+// status clears archived_at. The status it sets is the band's decision or the
+// facts (songstatus.go), never a member's manual choice: that is
+// ChangeSongStatus. It returns the status the song had.
 func setStatus(ctx context.Context, q queryExec, ws, id int64, status string) (string, error) {
 	var prev string
 	err := q.QueryRowContext(ctx, `SELECT status FROM songs WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL AND version_of IS NULL`, ws, id).Scan(&prev)
@@ -213,7 +218,7 @@ func setStatus(ctx context.Context, q queryExec, ws, id int64, status string) (s
 	_, err = q.ExecContext(ctx, `UPDATE songs SET
 		status_before = CASE WHEN ?1 = 'nietmeer' AND status != 'nietmeer' THEN status ELSE status_before END,
 		archived_at = CASE WHEN ?1 = 'nietmeer' THEN coalesce(archived_at, ?4) ELSE NULL END,
-		status = ?1
+		status = ?1, status_manual = NULL, status_manual_by = NULL
 		WHERE workspace_id = ?2 AND id = ?3`, status, ws, id, now())
 	return prev, err
 }

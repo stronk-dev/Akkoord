@@ -227,7 +227,7 @@ function drawSent(root: HTMLElement, code: string) {
       <p>${uiText('uiLanding.jeAanvraagIsBijDe')}</p>${night ? `<p id="aqNightSent">${uiText('night.askSent')} <a href="/uitagenda/${night.id}">${esc(nightLabel(night))}</a></p>` : ''}
       <a id="aqLink" style="overflow-wrap:anywhere" href="${esc(link)}">${esc(link)}</a>
       <div class="aqrow"><button data-q="copy">${icon('copy')} ${uiText('context.copyLink')}</button><button data-q="status">${uiText('uiLanding.aanvraagBekijken')}</button></div></section>`;
-    root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(link) ? uiText('context.copied') : 'Kopieer de link hierboven.'));
+    root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(link) ? uiText('context.copied') : uiText('copy.linkAbove')));
     root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
     return;
   }
@@ -236,7 +236,7 @@ function drawSent(root: HTMLElement, code: string) {
     <div class="aqcode" id="aqCode">${esc(code)}</div>
     <div class="aqrow"><button data-q="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><button class="pri" data-q="status">${uiText('uiLanding.verder')}</button></div>
     <p class="small">${uiText('uiAgenda.ditApparaatOnthoudtDeCode')} <b>${esc(location.host)}/aanvragen</b> ${uiText('uiLanding.omTeKijken')}</p></section>`;
-  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? uiText('adminMsg.copied') : 'Kopieer de code hierboven.'));
+  root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? uiText('copy.codeDone') : uiText('copy.codeAbove')));
   root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
 }
 
@@ -265,7 +265,7 @@ async function drawStatus(root: HTMLElement, code: string) {
     : s.state === 'used' ? `<p><b>${esc(s.band)}</b> bestaat. ${s.slug ? `<a href="/b/${esc(s.slug)}/liedjes" data-band-link>${uiText('invite.toBand')}</a>` : ''}</p>`
     : `<p>${uiText('uiLanding.jeAanvraagIsNa30')}</p>`;
   root.innerHTML = `<section><h2 id="aqH">${icon(s.state === 'approved' || s.state === 'used' ? 'check' : s.state === 'open' ? 'calendar' : 'warn')} ${title()}</h2>
-    <p class="aqstate" id="aqState" data-state="${s.state}">${musician && s.state === 'used' ? 'Account gemaakt' : esc(STATE[s.state])}</p>${body}${nightLine}
+    <p class="aqstate" id="aqState" data-state="${s.state}">${musician && s.state === 'used' ? uiText('aanvraag.accountMade') : esc(STATE[s.state])}</p>${body}${nightLine}
     <div id="aqMsg" role="alert"></div>
     <div class="aqrow">${s.state === 'open' ? `<button data-q="again">${uiText('uiLanding.opnieuwKijken')}</button>` : ''}${s.state === 'rejected' || s.state === 'expired' ? `<button data-q="new">${uiText('uiLanding.nieuweAanvraag')}</button>` : ''}
       <button data-q="forget">${uiText('uiLanding.codeVergetenOpDitApparaat')}</button></div></section>`;

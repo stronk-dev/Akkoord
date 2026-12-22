@@ -186,11 +186,11 @@ func TestLessonBriefLink(t *testing.T) {
 // id, never the token or the ref (which seeds the scat); left out when the
 // server has no report form.
 func TestLessonBriefReportLink(t *testing.T) {
-	page := lessonPage(lessonView{Band: "B", Until: "x", Report: "/melden?lesbrief=abc123"}, "/lesbrief/tok")
+	page := lessonPage(textFor("nl"), nil, lessonView{Band: "B", Until: "x", Report: "/melden?lesbrief=abc123"}, "/lesbrief/tok")
 	if !strings.Contains(page, `<a href="/melden?lesbrief=abc123">Probleem melden</a>`) {
 		t.Fatalf("report link missing:\n%s", page)
 	}
-	if page := lessonPage(lessonView{Band: "B", Until: "x"}, "/lesbrief/tok"); strings.Contains(page, "melden") {
+	if page := lessonPage(textFor("nl"), nil, lessonView{Band: "B", Until: "x"}, "/lesbrief/tok"); strings.Contains(page, "melden") {
 		t.Fatalf("report link without a form:\n%s", page)
 	}
 	ts, st := setup(t)

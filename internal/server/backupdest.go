@@ -15,6 +15,7 @@ package server
 // size and SHA-256. A missing or wrong original is named.
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -39,22 +40,61 @@ import (
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
 
-// Backup slots. The engine below knows nothing of a slot's kind: a slot
-// is one configured destination with its own run state, Hersteltest result
-// and manifest (keyed by dest). Today the slots are the folder on this
-// server and the machine with the duty Backups; another destination (an
-// S3 bucket, a second folder or machine) is one more slot and one more
-// case in backupTargetFor, so any number of copies on any mix of
-// destinations is a matter of configuration (DESIGN §9, *One backup scope*).
+// Backup targets as a policy (DESIGN §9, *Backups as a policy*; leader 22
+// Dec: local or S3, this server or a storage machine, one copy or several).
+// The engine below knows nothing of a target's kind: a slot is one chosen
+// destination with its own run state, Hersteltest result and manifest, all
+// keyed by its dest. The admin picks any mix: the folder on this server
+// ("folder"), the S3 bucket the server is configured with (its dest
+// "s3-…", under a prefix of its own) and every machine with the duty
+// Backups (its id). Each keeps the same scope, sealed under backup.key, and
+// Basis counts a backup only when every chosen target is fresh.
 const (
 	kindFolder  = "folder"
 	kindMachine = "machine"
 	kindS3      = "s3"
 )
 
-// backupSlots lists the slots this server knows, in the order the loop
-// serves them.
-var backupSlots = []string{kindFolder, kindMachine}
+// backupSlot is one chosen backup target.
+type backupSlot struct {
+	Key  string // the dest: "folder", the bucket's "s3-…" or a machine id
+	Kind string // folder, s3, machine
+}
+
+// backupSlotList: the chosen targets, in the order Beheer shows them: the
+// folder, the S3 bucket, then each machine with the duty Backups in the
+// order it got it.
+func (s *server) backupSlotList(ctx context.Context) []backupSlot {
+	var out []backupSlot
+	if s.st.BackupFolder(ctx).Path != "" {
+		out = append(out, backupSlot{folderDest, kindFolder})
+	}
+	if d := s.st.BackupS3(ctx).Dest; d != "" {
+		out = append(out, backupSlot{d, kindS3})
+	}
+	ids, _ := s.st.ClassHolders(ctx, "backups")
+	for _, id := range ids {
+		out = append(out, backupSlot{id, kindMachine})
+	}
+	return out
+}
+
+// slotOf resolves a target name: a dest, or the kind alone ("machine": the
+// first machine with the duty; "s3": the bucket).
+func (s *server) slotOf(ctx context.Context, key string) (backupSlot, bool) {
+	list := s.backupSlotList(ctx)
+	for _, sl := range list {
+		if sl.Key == key {
+			return sl, true
+		}
+	}
+	for _, sl := range list {
+		if sl.Kind == key && key != kindFolder {
+			return sl, true
+		}
+	}
+	return backupSlot{}, false
+}
 
 // backupTarget is one destination of a backup slot.
 type backupTarget interface {
@@ -139,6 +179,9 @@ type storeTarget struct {
 	id    string
 	pool  objectStore
 	space int64 // usable bytes, 0: unknown
+	// marker: the store carries a marker naming the backup.key (S3, like
+	// the folder's): another key's backups are never written over.
+	marker bool
 }
 
 // machineTarget: the machine with the duty Backups.
@@ -146,17 +189,49 @@ func machineTarget(id string, pool vaultlink.Objects, space int64) storeTarget {
 	return storeTarget{slot: kindMachine, id: id, pool: pool, space: space}
 }
 
-// s3Target: an S3 bucket as a backup slot (not offered in Beheer yet). It
-// needs a client of its own whose keys lie outside the originals' prefix,
-// so backups never mix with the recordings data class in one bucket.
+// s3Target: the server's S3 bucket under the backups prefix
+// (recstore.S3.Backups), never mixed with the originals.
 func s3Target(c *recstore.S3) storeTarget {
-	return storeTarget{slot: kindS3, id: "s3-" + c.ID[:16], pool: c}
+	return storeTarget{slot: kindS3, id: s3Dest(c), pool: c, marker: true}
 }
 
-func (t storeTarget) dest() string             { return t.id }
-func (t storeTarget) kind() string             { return t.slot }
-func (t storeTarget) ready(dbbackup.Key) error { return nil }
-func (t storeTarget) free() (uint64, bool)     { return uint64(max(t.space, 0)), t.space > 0 }
+// s3Dest names the bucket in the manifest: another bucket is another dest.
+func s3Dest(c *recstore.S3) string { return "s3-" + c.ID[:16] }
+
+func (t storeTarget) dest() string { return t.id }
+func (t storeTarget) kind() string { return t.slot }
+func (t storeTarget) ready(k dbbackup.Key) error {
+	if !t.marker {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	key := backupMarkerKey
+	r, err := t.pool.Get(ctx, key)
+	if errors.Is(err, fs.ErrNotExist) {
+		// The first backup there: mark it as this key's.
+		b := []byte(k.ID() + "\n")
+		sum := sha256.Sum256(b)
+		return t.pool.Put(ctx, key, bytes.NewReader(b), int64(len(b)), hex.EncodeToString(sum[:]))
+	}
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, 256))
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(b)) != k.ID() {
+		return errFolderOtherKey
+	}
+	return nil
+}
+
+// backupMarkerKey names the marker object in a store target.
+const backupMarkerKey = "akkoord-backup-marker"
+
+func (t storeTarget) free() (uint64, bool) { return uint64(max(t.space, 0)), t.space > 0 }
 func (t storeTarget) deleteSnapshot(ctx context.Context, key string) error {
 	return t.pool.Delete(ctx, key)
 }
@@ -252,40 +327,65 @@ func (t storeTarget) putObject(ctx context.Context, k dbbackup.Key, src, work st
 	return n, sum, id, true, nil
 }
 
-// backupTargetFor: the destination of slot, or why there is none now.
-func (s *server) backupTargetFor(ctx context.Context, slot string) (backupTarget, error) {
-	switch slot {
-	case kindFolder:
-		set := s.st.BackupFolder(ctx)
-		if set.Path == "" {
+// backupTargetFor: the destination of a target (a dest, or a kind alone:
+// see slotOf), or why there is none now. A chosen target that cannot be
+// reached is an error here, never a dropped copy.
+func (s *server) backupTargetFor(ctx context.Context, key string) (backupTarget, error) {
+	sl, ok := s.slotOf(ctx, key)
+	if !ok {
+		switch key {
+		case kindFolder:
 			return nil, errFolderNone
+		case kindS3:
+			return nil, errS3None
 		}
-		return folderTarget{set.Path}, nil
-	case kindMachine:
-	default:
-		// Not configurable yet (an S3 bucket, a second folder or machine).
 		return nil, errBackupNoMachine
 	}
-	id, pool, err := s.backupPool()
+	switch sl.Kind {
+	case kindFolder:
+		return folderTarget{s.st.BackupFolder(ctx).Path}, nil
+	case kindS3:
+		if s.backupS3 == nil {
+			return nil, errS3Missing
+		}
+		if s3Dest(s.backupS3) != sl.Key {
+			return nil, errS3Other
+		}
+		return s3Target(s.backupS3), nil
+	}
+	pool, err := s.backupPoolOf(sl.Key)
 	if err != nil {
 		return nil, err
 	}
 	var space int64
-	if h := s.machines.hub(id); h != nil {
+	if h := s.machines.hub(sl.Key); h != nil {
 		space = h.Status().BackupFree
 	}
-	return machineTarget(id, pool, space), nil
+	return machineTarget(sl.Key, pool, space), nil
 }
+
+var (
+	// errS3None: S3 is not chosen as a backup target.
+	errS3None = errors.New("no_s3")
+	// errS3Missing: S3 is chosen, but the server started without its S3
+	// settings (-s3-endpoint …).
+	errS3Missing = errors.New("s3_missing")
+	// errS3Other: the server's S3 settings name another bucket than the
+	// one chosen; choose it again to start a new copy there.
+	errS3Other = errors.New("s3_other")
+)
 
 // ---------- the run ----------
 
-// destRun is the state of one kind's background work.
+// destRun is the state of one target's background work.
 type destRun struct {
 	running, checking bool
 	done, total       int
 	bytes, totalBytes int64
 	lastAttempt       int64
 	lastErr           string
+	// lastProbe: when the loop last asked an S3 target whether it answers.
+	lastProbe int64
 }
 
 // run is slot's state (b.mu held, or a read that may race harmlessly).
@@ -342,38 +442,50 @@ func (b *backupService) busy(kind string) bool {
 	return r.running || r.checking
 }
 
+// backupErrCode: the code Beheer words, for any target.
 func backupErrCode(kind string, err error) string {
 	if err == nil {
 		return ""
 	}
-	if kind == kindFolder {
-		return folderCode(err)
-	}
-	if errors.Is(err, recstore.ErrUnavailable) {
-		// The machine's link dropped (a duty change restarts its lanes):
+	if kind == kindMachine && errors.Is(err, recstore.ErrUnavailable) {
+		// A machine's link dropped (a duty change restarts its lanes):
 		// not a failed backup; tried again once it is back
 		// (backupLinkRetry).
 		return errBackupOffline.Error()
 	}
-	return backupCode(err)
+	return folderCode(err)
 }
 
-// destKick starts a backup of kind in the background (false: one is
-// already running).
-func (s *server) destKick(kind string) bool {
-	if s.backups == nil || !s.backups.destBegin(kind, false) {
+// slotKey resolves a target name to its dest (a kind alone: see slotOf);
+// a name without a chosen target stays as it is.
+func (s *server) slotKey(ctx context.Context, name string) string {
+	if sl, ok := s.slotOf(ctx, name); ok {
+		return sl.Key
+	}
+	return name
+}
+
+// destKick starts a backup to a target in the background (false: one is
+// already running there).
+func (s *server) destKick(name string) bool {
+	if s.backups == nil {
 		return false
 	}
-	s.background(func(ctx context.Context) { s.destClaimed(ctx, kind) })
+	key := s.slotKey(context.Background(), name)
+	if !s.backups.destBegin(key, false) {
+		return false
+	}
+	s.background(func(ctx context.Context) { s.destClaimed(ctx, key) })
 	return true
 }
 
-// destNow takes one backup of kind in the caller's goroutine.
-func (s *server) destNow(ctx context.Context, kind string) (string, error) {
-	if !s.backups.destBegin(kind, false) {
+// destNow takes one backup to a target in the caller's goroutine.
+func (s *server) destNow(ctx context.Context, name string) (string, error) {
+	key := s.slotKey(ctx, name)
+	if !s.backups.destBegin(key, false) {
 		return "", errBackupBusy
 	}
-	return s.destClaimed(ctx, kind)
+	return s.destClaimed(ctx, key)
 }
 
 // destClaimed runs the backup once the slot is claimed, and frees it.
@@ -428,8 +540,8 @@ func (s *server) destOnce(ctx context.Context, t backupTarget) (string, error) {
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return "", err
 	}
-	snap := filepath.Join(work, t.kind()+"-snapshot.db")
-	sealed := filepath.Join(work, t.kind()+"-snapshot.akbak")
+	snap := filepath.Join(work, t.dest()+"-snapshot.db")
+	sealed := filepath.Join(work, t.dest()+"-snapshot.akbak")
 	defer os.Remove(snap)
 	defer os.Remove(sealed)
 	// The snapshot comes first: every file it refers to exists by then, so
@@ -555,7 +667,7 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 	}
 	b := s.backups
 	b.mu.Lock()
-	b.run(t.kind()).total, b.run(t.kind()).totalBytes = len(todo), need
+	b.run(dest).total, b.run(dest).totalBytes = len(todo), need
 	b.mu.Unlock()
 	for _, f := range todo {
 		if ctx.Err() != nil {
@@ -595,8 +707,8 @@ func (s *server) destFiles(ctx context.Context, t backupTarget, k dbbackup.Key, 
 		}
 
 		b.mu.Lock()
-		b.run(t.kind()).done++
-		b.run(t.kind()).bytes += f.bytes
+		b.run(dest).done++
+		b.run(dest).bytes += f.bytes
 		b.mu.Unlock()
 	}
 	for id, r := range known {
@@ -825,15 +937,20 @@ func checkPlacedCopies(ctx context.Context, conn *sql.DB, all map[string]auditFi
 	return rows.Err()
 }
 
-func (s *server) destCheckKick(kind string) bool {
-	if s.backups == nil || !s.backups.destBegin(kind, true) {
+func (s *server) destCheckKick(name string) bool {
+	if s.backups == nil {
+		return false
+	}
+	kind := s.slotKey(context.Background(), name)
+	if !s.backups.destBegin(kind, true) {
 		return false
 	}
 	s.background(func(ctx context.Context) { s.destCheckClaimed(ctx, kind) })
 	return true
 }
 
-func (s *server) destCheckNow(ctx context.Context, kind string) restoreCheck {
+func (s *server) destCheckNow(ctx context.Context, name string) restoreCheck {
+	kind := s.slotKey(ctx, name)
 	if !s.backups.destBegin(kind, true) {
 		return restoreCheck{At: s.now().Unix(), Error: errBackupBusy.Error()}
 	}
@@ -992,9 +1109,13 @@ func (s *server) destCheckDue(ctx context.Context, kind string) bool {
 	return s.now().Unix()-c.At >= int64(folderCheckEvery.Seconds())
 }
 
-// lastCheck is kind's stored Hersteltest, when it was about dest.
+// lastCheck is a target's stored Hersteltest, when it was about dest. The
+// single machine of before kept its result under "machine".
 func (s *server) lastCheck(ctx context.Context, kind, dest string) *restoreCheck {
-	raw := s.st.BackupCheck(ctx, kind)
+	raw := s.st.BackupCheck(ctx, dest)
+	if raw == "" && kind == kindMachine {
+		raw = s.st.BackupCheck(ctx, kindMachine)
+	}
 	if raw == "" {
 		return nil
 	}

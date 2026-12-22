@@ -1,11 +1,13 @@
 import { songAction } from './song-actions.mjs';
+import { attachmentsJourney } from './attach-lib.mjs';
 // Browser test of Overleg with two members: a rehearsal agenda that follows
 // live (now playing, checks, notes), a note promoted into the song text as a
 // new revision, carrying open items to the next rehearsal, song threads with an
 // unread dot, a band-wide thread from the Band page, a song proposed (a song on
 // Suggestie with its vote) and carried out with one click, Niet meer as a
 // status that Overleg points to; a Mededeling for the band, muting a channel
-// and Bandgesprekken stil (K51).
+// and Bandgesprekken stil (K51); a photo, a 30 s voice message, a file at a
+// song and the offline outbox (J08, attach-lib.mjs).
 // usage: node test/e2e/overleg.mjs <baseURL> <invite1> <invite2>   (see run.sh)
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
@@ -428,5 +430,7 @@ try {
   }
   await A.click('#inboxChords [data-show-votes]');
   check(await A.until(`return document.querySelector('#bTalk [data-filter=voorstellen].on')?.textContent.includes('Stemmen') && document.querySelector('#bTalk').innerText.includes('Sologitaar')`),'heading opens the votes including the pending part');
+  // J08: a photo, a voice message and a file in the band's own conversations.
+  await attachmentsJourney({ A, B, call, alg, song });
 } catch (e) { finish(e) }
 finish();
