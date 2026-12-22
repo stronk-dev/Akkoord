@@ -345,7 +345,9 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
 	v.Agenda = s.publicAgendaOn(r)
-	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
+	// An organiser can ask for an evening through a mediator (/avond) only
+	// while the server has one; otherwise Vraag het de band is the door (E59).
+	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On && s.st.HasMediator(ctx)
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
 	}

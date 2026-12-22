@@ -150,6 +150,7 @@ var homeRoutes = []string{
 	"GET /api/me/posts",
 	"GET /api/me/numbers",
 	"PUT /api/me/muzikantkaart/public",
+	"GET /api/me/muzikantkaart/vragen", "DELETE /api/me/muzikantkaart/vragen/{id}", // Vraag deze muzikant (E59)
 	"POST /api/me/releases",
 	"PUT /api/me/releases/{id}",
 	"PUT /api/me/releases/{id}/cover",

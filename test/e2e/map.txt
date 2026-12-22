@@ -1252,8 +1252,8 @@ test/e2e/needs.mjs              SELF
 internal/db/migrations/0190_direct_agreements.sql brief afspraak bemiddeling gig reach
 internal/server/direct.go       brief afspraak bemiddeling gig reach
 internal/store/direct.go        brief afspraak bemiddeling gig reach
-internal/server/mediation.go    brief
-internal/store/mediation.go     brief
+internal/server/mediation.go    brief bemiddeling agenda mail
+internal/store/mediation.go     brief bemiddeling agenda mail
 internal/store/planner.go       brief
 web/src/app/afspraak.ts         brief gig
 web/src/app/afspraken.ts        brief
@@ -1706,6 +1706,8 @@ internal/db/migrations/0165_musician_pages.sql muzikantpagina profile volgen pub
 internal/store/cardpublish.go    muzikantpagina
 internal/server/cardpublish.go   muzikantpagina
 internal/server/publicmusician.go muzikantpagina publicrelease
+internal/server/musicianquestion.go muzikantpagina
+internal/store/musicianquestions.go muzikantpagina bemiddeling
 web/src/app/cardpublish.ts       muzikantpagina
 web/src/app/muzikant.ts          muzikantpagina
 web/src/app/ikopnames.ts         muzikantpagina

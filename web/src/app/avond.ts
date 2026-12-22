@@ -12,6 +12,9 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // organiser's details; the bands that answered see "Verwijderd door de
 // organisator".
 //
+// Without a Bemiddelaar on the server, /avond takes no request: it lists the
+// bands and musicians to ask directly (drawDoor, E59).
+//
 // /avond/<code> opens a code from a link and then drops it from the address.
 import { $, api, esc, toast, mascot, copy } from './core.ts';
 import { icon } from './icons.ts';
@@ -23,7 +26,8 @@ import { schedule, bandWish } from './avondplan.ts';
 import { verb } from './touch.ts';
 
 const KEY = 'akkoord.avond';
-interface Form { mail: boolean; bits: number; challenge: string; min_seconds: number; kinds: [string, string][]; present: [string, string][]; regions: { id: string; name: string }[] }
+interface Ask { slug: string; name: string; region?: string; genres?: string[]; boekbaar?: boolean }
+interface Form { mediator?: boolean; bands?: Ask[]; musicians?: Ask[]; mail: boolean; bits: number; challenge: string; min_seconds: number; kinds: [string, string][]; present: [string, string][]; regions: { id: string; name: string }[] }
 interface Status { request?: number; requests?: {id:number; day:string; kind:string; start:string; town:string}[]; mail?:boolean; subscription?: string; state: string; kind: string; day: string; start: string; end: string; town: string; place: string; mediator?: string; note?: string; answer?: string; card?: EveningCard }
 
 const CSS = `
@@ -61,6 +65,13 @@ const CSS = `
 .avsteps span{padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
 .avsteps span.on{border-color:var(--accent-text);color:var(--accent-text);font-weight:700}
 .avdel ul{margin:0;padding-left:20px;display:grid;gap:2px}
+.avdoor{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.avdoor li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px}
+.avdoor li[hidden]{display:none}
+.avdoor .grow{flex:1 1 200px;display:grid;gap:2px;min-width:0}
+.avdoor .btn{min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.avtag{justify-self:start;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--accent-text);color:var(--accent-text)}
+#avDoor select{font-size:16px;min-height:44px;width:100%}
 .avdel button.danger{color:light-dark(#a11e18,#ff9789);border-color:currentColor}
 @media(max-width:700px){.avwrap{padding:8px}.avcode{font-size:19px}}
 ${CARD_CSS}`;
@@ -118,6 +129,7 @@ async function drawForm(root: HTMLElement, code = '') {
   root.innerHTML = `<section><p class="small">${uiText('firstguide.loading')}</p></section>`;
   const r = await api<Form>('GET', '/api/avond/form', undefined, true);
   if (!r.ok) { root.innerHTML = `<section><p>${uiText('common.offline')}</p></section>`; return }
+  if (r.j.mediator === false) { drawDoor(root, r.j); return }
   form = r.j; fetched = Date.now();
   work = solve(form.challenge, form.bits);
   const via = new URLSearchParams(location.search).get('via') ?? '';
@@ -173,6 +185,40 @@ async function drawForm(root: HTMLElement, code = '') {
   $<HTMLFormElement>('avForm').onsubmit = e => { e.preventDefault(); send(root,code) };
 }
 
+// Without a Bemiddelaar nobody would read a request (E59): the same door
+// lists the bands and musicians who take questions on their own public page
+// (Vraag het de band, Vraag deze muzikant). A band that agrees sends the
+// direct agreement card with a code, which opens here (Ik heb een code).
+function drawDoor(root: HTMLElement, f: Form) {
+  const regions = new Map(f.regions.map(x => [x.id, x.name]));
+  const bands = f.bands ?? [], musicians = f.musicians ?? [];
+  const used = [...new Set([...bands, ...musicians].map(a => a.region ?? '').filter(r => regions.has(r)))];
+  const row = (a: Ask, kind: 'band' | 'musician') => {
+    const facts = [regions.get(a.region ?? '') ?? '', ...(a.genres ?? []).slice(0, 3)].filter(Boolean).join(' · ');
+    const href = kind === 'band' ? `/p/${encodeURIComponent(a.slug)}#vraag` : `/muzikant/${encodeURIComponent(a.slug)}#vraag`;
+    return `<li data-region="${esc(a.region ?? '')}"><div class="grow"><b>${esc(a.name)}</b>${facts ? `<span class="small">${esc(facts)}</span>` : ''}${a.boekbaar ? `<span class="avtag">${tr('door.boekbaar')}</span>` : ''}</div>
+      <a class="btn" ${kind === 'band' ? 'data-ask-band' : 'data-ask-musician'} href="${href}">${icon('chat')} ${tr(kind === 'band' ? 'door.askBand' : 'door.askMusician')}</a></li>`;
+  };
+  document.title = `${tr('door.h')} · Akkoord`;
+  const list = (h: string, items: Ask[], kind: 'band' | 'musician') => items.length ? `<h3>${tr(h)}</h3><ul class="avdoor" data-kind="${kind}">${items.map(a => row(a, kind)).join('')}</ul>` : '';
+  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button></div>
+    <section id="avDoor"><h2 id="avH">${icon('users')} ${tr('door.h')}</h2>
+    <p>${tr('door.lead')}</p>
+    ${bands.length || musicians.length ? `${used.length > 1 ? `<label for="avDoorRegion">${tr('firstsub.region')}</label><select id="avDoorRegion"><option value="">${tr('door.all')}</option>${used.map(r => `<option value="${esc(r)}">${esc(regions.get(r)!)}</option>`).join('')}</select>` : ''}
+      ${list('door.bands', bands, 'band')}${list('door.musicians', musicians, 'musician')}
+      <p class="small" id="avDoorNone" hidden>${tr('door.emptyRegion')}</p>`
+    : `<p id="avDoorEmpty">${tr('door.empty')}</p><div class="avrow"><a class="btn" href="/uitagenda">${icon('calendar')} ${tr('door.agenda')}</a></div>`}
+    <p class="small">${tr('door.agreement')}</p></section>`;
+  root.querySelector('[data-q=other]')!.addEventListener('click', e => { e.preventDefault(); otherCode(root) });
+  const pick = root.querySelector<HTMLSelectElement>('#avDoorRegion');
+  if (pick) pick.onchange = () => {
+    let shown = 0;
+    root.querySelectorAll<HTMLElement>('.avdoor li').forEach(li => { li.hidden = !!pick.value && li.dataset.region !== pick.value; if (!li.hidden) shown++ });
+    root.querySelectorAll<HTMLElement>('.avdoor').forEach(ul => { const h = ul.previousElementSibling as HTMLElement; h.hidden = ul.hidden = !ul.querySelector('li:not([hidden])') });
+    $('avDoorNone').hidden = shown > 0;
+  };
+}
+
 function otherCode(root: HTMLElement) {
   root.innerHTML = `<section><h2>${icon('key')} ${tr('firstday.code')}</h2><label for="avTyped">${tr('login.code')}</label>
     <input id="avTyped" autocomplete="off" spellcheck="false" style="font-size:16px;min-height:44px"><div class="avrow"><button class="pri" id="avOpen">${tr('set.open')}</button><button id="avBack">${tr('context.back')}</button></div></section>`;
@@ -201,6 +247,7 @@ async function send(root: HTMLElement, code:string, retry = true) {
     };
     const r = await api<{ code:string; pending?:boolean }>('POST', '/api/avond', body, true);
     if (r.ok) { history.replaceState(null,'','/avond'); keep(r.j.code); drawSent(root, r.j.code, r.j.pending, uiText(code ? 'copy.requestAdded' : 'copy.requestSent')); mascot('nod'); return }
+    if (r.status === 409 && r.j?.code === 'no_mediator') { toast(tr('door.gone'), 6000, 'shake'); await drawForm(root, code); return }
     if (r.j?.pow && retry) {
       const g = await api<Form>('GET', '/api/avond/form', undefined, true);
       if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, code, false); return }

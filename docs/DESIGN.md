@@ -419,6 +419,8 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 
 **Vraag het de band.** A form on the public page (`POST /p/{slug}/vraag`, `internal/server/publicquestion.go`; on by default with the page, switched with `show_ask`) takes a name, a way to reach the person (an e-mail address or a phone number), a date or period and a question. No e-mail address of the band is on the page. Guards: a signed form token at least 4 s and at most 2 h old, a honeypot field, 3 a day per client (in memory, IP never stored), 10 a day per band and 200 a day per server, and the public rate limiter; no captcha, no external service. The question is kept in `band_questions` for 90 days or until a lid removes it; Algemeen (the band's own channel, lids and invallers) gets a card `{kind: vraag}` from *Bandpagina* that resolves to the details only in a band-scope channel, and lids and invallers a `vraag` notice that carries no visitor text.
 
+**Vraag deze muzikant** (E59, migration `0201_musician_questions`, provisional number). The public musician page `/muzikant/{slug}` carries the same form (`POST /muzikant/{slug}/vraag`, `internal/server/musicianquestion.go`), on by default with the page and switched with `musician_cards.show_ask` in Ik → Muzikantkaart (`/ik/muzikantkaart`) → *Openbare pagina*. Same guards and limits as Vraag het de band (10 a day per musician; the 200 a day per server counts both forms). The question is kept in `musician_questions` for 90 days or until the musician removes it (*Weghalen*). A musician has no band channel, so it lands in Ik → Muzikantkaart (`/ik/muzikantkaart`) → *Vragen via je pagina* (`#mkVragen`) (`GET /api/me/muzikantkaart/vragen`, `DELETE …/{id}`, with call and mail links to the contact the visitor left) and a `vraag` notice in the person's own bell (`scene_notices.question_id`, deleted with the question). Push and e-mail say only "Een vraag via je muzikantenpagina", never the visitor's name, contact or words.
+
 **The public band page** `/p/{slug}` (`internal/server/publicpage.go`). Off by default. A lid switches it on and chooses what shows: bio, links, the logo (and the group photo with it), Vraag het de band, public gigs (with `/p/{slug}/agenda.ics`), takes marked *Openbaar*. The slug is fixed the first time it goes on.
 - *Openbaar* takes: published takes only (whole takes, never a recording, chapter or session), only with *eigen werk / we mogen dit delen* ticked, after a warning that sung words are audible; revocable at any time. Served from `/p/{slug}/take/{id}?e=&t=`: a URL signed with the per-server secret (HMAC-SHA256, valid about 6 hours), Range requests, `no-store`; every request re-checks the page, the *takes* switch and the mark.
 - Never song text, chords text, setlists, event notes, private recordings, or member names, unless a member ticks their own name (then their name and roles, and their picture only with its own tick).
@@ -3298,6 +3300,22 @@ An organiser asks for an evening with live music; a person (the
 separate from admin)
 composes it from bands that opted in. Migration 0092, `store/mediation.go`,
 `server/mediation.go`.
+
+**Only where someone reads it** (E59, band leader's decision, 22 Dec 2026:
+"Deur die aankomt"). The server takes an evening request only while an
+account holds the Bemiddelaar role and is not deleted (`HasMediator`);
+`POST /api/avond` answers 409 `no_mediator` and the store refuses as well, so
+no request waits unread. Without one, the same door (`/avond`, linked as
+*Vraag een band of muzikant* from `/uitagenda` and from the landing page)
+lists the bands whose public page has *Vraag het de band* (Boekbaar bands
+first, marked *Speelt op avonden*) and the musicians whose public page has
+*Vraag deze muzikant* (§6.6), filterable by region, each one tap from its
+form. *Ik heb een code* still opens a direct agreement card (K57), which a
+band sends once it agrees with the organiser. A band page shows *Deze band
+vragen voor een avond* only while the server has a mediator; `/api/about`
+says `mediator` for the landing. The role itself is unchanged. When nobody
+maintains the role (the last mediator leaves), the door derives this from
+the accounts on every request; nothing is kept as a stale switch.
 
 - **Organiser** (no account required): the public form `/avond` (proof of
   work, honeypot, limits as *Band aanvragen*) asks when, where, what is
