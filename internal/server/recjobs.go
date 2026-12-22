@@ -467,11 +467,17 @@ func (s *server) recordingPeaks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	q := r.URL.Query()
+	if rec.PeakRate == 0 && q.Get("spp") == "" {
+		// No server levels (no ffmpeg, or not derived yet): an answer, not an
+		// error; the waveform keeps its stored overview.
+		writeJSON(w, http.StatusOK, map[string]any{"rate": 0, "levels": []any{}})
+		return
+	}
 	if rec.PeakRate == 0 {
 		writeErr(w, http.StatusNotFound, "no peaks")
 		return
 	}
-	q := r.URL.Query()
 	if q.Get("spp") == "" {
 		type level struct {
 			SPP   int   `json:"spp"`

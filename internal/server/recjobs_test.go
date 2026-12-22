@@ -357,7 +357,15 @@ func TestRecordingsWithoutFFmpeg(t *testing.T) {
 	if got.Probed || got.Proxy != "" || len(got.Jobs) != 0 || got.Duration != 600 {
 		t.Fatalf("without ffmpeg: %+v", got)
 	}
-	for p, want := range map[string]int{path + "/peaks": 404, path + "/audio?v=proxy": 404, path + "/audio": 200} {
+	// No server levels is an answer (the waveform keeps its overview), not an error.
+	var lv struct {
+		Rate   int
+		Levels []any
+	}
+	if code := a.do("GET", path+"/peaks", nil, &lv); code != 200 || lv.Rate != 0 || lv.Levels == nil || len(lv.Levels) != 0 {
+		t.Fatalf("GET peaks without ffmpeg = %d %+v", code, lv)
+	}
+	for p, want := range map[string]int{path + "/peaks?spp=256&start=0&count=1": 404, path + "/audio?v=proxy": 404, path + "/audio": 200} {
 		if code := a.do("GET", p, nil, nil); code != want {
 			t.Fatalf("GET %s = %d, want %d", p, code, want)
 		}
