@@ -139,6 +139,9 @@ try {
   await click(b, '#appTour [data-next]');
   await step(b, 2, 3, 3, 'de', 1440);
   await click(b, '#appTour [data-next]');
+  // The examples go: a view that still holds one is loaded anew (F11), and focus comes back to Rundgang.
+  await sleep(1500);
+  await b.until(`return document.readyState==='complete'&&document.body.dataset.ready==='1'`, 15000);
   check(await b.until(`return !document.querySelector('#appTour')&&location.pathname.endsWith('/ik')&&document.activeElement?.id==='ikTour'`), 'Klaar returns to Ik, focus back on Rundgang');
   st = await b.until(`const s=await (await fetch('/api/me/tour')).json();return !s.resume&&s.chapters.some(c=>c.chapter==='akkoord'&&c.done_at)&&s`);
   check(!!st, 'Klaar: the chapter is done in the account and the resume point is gone', await tourState(b));
