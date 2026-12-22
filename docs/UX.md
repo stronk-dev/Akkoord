@@ -543,17 +543,6 @@ map replaces).
 - **Narrow screens.** Beheer tabs become a native selector with the chosen
   page in the URL; settings, access, recovery and moderation stay forms or
   lists where accuracy matters.
-- **A thumb finds every control.** Up to 700 px every control owns a 44 ×
-  44 px square that takes its taps: buttons, fields and selects are 44 px
-  high, a check box or radio is tapped by its label row, links in a header
-  or footer are 44 px rows, and a smaller control (a small button, a chip,
-  the band menu) keeps its look with a transparent hit area around it. A
-  neighbour never covers that square. Links inside a sentence are exempt,
-  and so is a block of the set's tempo curve, whose width is the song's
-  length.
-  From 701 px up the controls keep their desktop size. `targets` and the
-  audit crawler measure it the same way, so a new control that is too small
-  shows up in the next crawl without anyone keeping a list.
 
 ### Where each place serves
 

@@ -535,7 +535,7 @@ function suggHtml(): string {
 function listHtml(): string {
   const ss = segs(), i = selIdx(ss), d = doc();
   return `<details class="re-card" id="reList"${load('akkoord.re.list', true) ? ' open' : ''}><summary><h3>${icon('list')} ${uiText('uiOpnames.alleSegmenten')}</h3> <span class="small">${d.chapters.length} ${uiText('uiLiedjes.liedjes')} ${clock(T.skippedTime(d))} overgeslagen</span></summary>
-    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<label class="re-pk"><input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="${uiAttribute('uiOpnames.kiezenVoorEenEigenOpname')}" data-tip="${uiAttribute('uiOpnames.kiezenVoorSelectiePublicerenAls')}"></label>` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button>${s.kind === 'song' ? pubChip(rec()!.chapters[s.ch]) : ''}</li>`).join('')}</ol>
+    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="${uiAttribute('uiOpnames.kiezenVoorEenEigenOpname')}" data-tip="${uiAttribute('uiOpnames.kiezenVoorSelectiePublicerenAls')}">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button>${s.kind === 'song' ? pubChip(rec()!.chapters[s.ch]) : ''}</li>`).join('')}</ol>
   </details>`;
 }
 
@@ -1319,7 +1319,7 @@ label.chk.re-f{display:flex;color:var(--ink)}
 .re-chip.published{color:var(--ink);background:color-mix(in srgb,#2f9e44 22%,var(--card));border-color:transparent}
 .re-chip.changed{color:var(--ink);background:color-mix(in srgb,#d9a400 28%,var(--card));border-color:transparent}
 a.re-chip:hover{text-decoration:underline}
-.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px;width:24px;height:24px;flex:none}.re-pk{display:grid;place-items:center;align-self:stretch;cursor:pointer}
+.re-pubrow{display:flex;gap:6px;align-items:center;margin:2px 0}.re-segs input{margin:0 4px;width:24px;height:24px;flex:none}
 .re-pick{border-color:var(--acc)}.re-pl{margin:0;padding-left:20px;display:grid;gap:2px}
 .re-eds a,.re-ed{color:var(--sup)}.rbadge .ic{width:12px;height:12px;vertical-align:-2px}
 .re-segs button{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:4px 6px;border-radius:6px;min-height:30px}
@@ -1335,7 +1335,7 @@ a.re-chip:hover{text-decoration:underline}
   .re-helpbox dt:not(:first-child){margin-top:8px}
 }
 @media(pointer:coarse),(max-width:900px){
-  .re-segs li{grid-template-columns:44px minmax(0,1fr) auto}
+  .re-segs li{grid-template-columns:34px minmax(0,1fr) auto}
   .re-top [data-e=help]{min-width:34px}
 }
 .re-helpbox kbd{font:600 12px Inter,system-ui,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--card)}

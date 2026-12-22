@@ -281,7 +281,6 @@ button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:4px}
 form{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at bottom,#22413b,#0c1616)}
 [hidden]{display:none!important}.controls{margin-top:16px}.controls p{margin:0;flex:1 1 17em}
 footer{color:#bad0c8;font-size:14px;margin-top:22px;border-top:1px solid #344843;padding-top:14px}a{color:inherit;padding-block:10px}
-@media(max-width:700px){footer{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}footer a{display:inline-flex;align-items:center;min-height:44px;padding-block:0}}
 .poster{text-align:center;background:radial-gradient(ellipse at bottom,#22413b,#0c1616);padding:clamp(28px,6vw,84px) 18px;border-radius:16px}
 .poster strong{font:740 clamp(24px,4vw,48px)/1.15 Archivo,system-ui,sans-serif}
 .poster p{color:#bad0c8}

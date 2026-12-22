@@ -478,8 +478,7 @@ textarea{min-height:140px}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 button{font:inherit;font-weight:700;min-height:44px;padding:10px 22px;border-radius:30px;border:0;background:var(--orange);color:#151c19;cursor:pointer;justify-self:start}
 .code{font:700 clamp(26px,6vw,36px)/1.2 ui-monospace,monospace;letter-spacing:.08em;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 16px;display:inline-block;margin-bottom:14px}
-.foot{margin-top:30px;font-size:14px;display:flex;gap:18px;flex-wrap:wrap}
-@media(max-width:700px){.opt{align-items:center;min-height:44px;cursor:pointer}.opt input{margin:0;flex:none}.foot{row-gap:4px}.foot a{display:inline-flex;align-items:center;min-height:44px}}`
+.foot{margin-top:30px;font-size:14px;display:flex;gap:18px;flex-wrap:wrap}`
 
 var noticeFormTmpl = template.Must(template.New("n").Parse(`<!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8">

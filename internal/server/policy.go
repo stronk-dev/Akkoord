@@ -265,7 +265,6 @@ h1{font-size:26px;margin:16px 0 2px}.stamp{color:var(--mut);font-size:14px;margi
 h2{font-size:19px;margin:22px 0 6px}h3{font-size:16px;margin:16px 0 4px}
 li{margin:3px 0}mark{background:#fde68a;color:#2a1d16;border-radius:4px;padding:0 3px}
 footer{color:var(--mut);font-size:13px;margin-top:20px}
-@media(max-width:700px){header a,nav a,nav b{display:inline-flex;align-items:center;min-height:44px}nav{gap:4px 18px}}
 </style></head><body><main>
 <header><a class="home" href="/">Akkoord.</a><nav>%s</nav></header>
 <h1>%s</h1><p class="stamp" id="stamp">%s</p>
