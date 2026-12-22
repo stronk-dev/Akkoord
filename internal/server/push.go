@@ -183,6 +183,21 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
 	case "aanvraag":
+		if n.What == "geweigerd" {
+			return nil // refused already: the notice list says by whom
+		}
+		if n.What == "binnen" { // a personal invite let someone in (store/personal.go)
+			tier := l.line("member")
+			switch n.Tier {
+			case store.TierInvaller:
+				tier = l.line("sub")
+			case store.TierAanhang:
+				tier = l.line("entourage")
+			}
+			a.Body = l.line("personal", n.Subject, tier, n.For)
+			a.Kind, a.Path = "requests", "/band/leden#wacht"
+			break
+		}
 		// A join request that waited a day (store/invites.go): who, since when.
 		a.Body = l.line("waits", n.Subject)
 		if n.Day != "" {

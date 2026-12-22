@@ -19,8 +19,10 @@ let secondLid = false;
 export const setSecondLid = (on: boolean) => { secondLid = on };
 /** The open approvals as last loaded (Leden marks the members they are about). */
 export const openApprovals = () => approvalList;
-interface Link { ref: string; kind: 'device' | 'invite' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
-const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
+interface Link { ref: string; kind: 'device' | 'invite' | 'personal' | 'direct' | 'share' | 'scat'; name: string; creator: string; created: number; expires: number; uses: number }
+/** Someone a personal invite let in, while the lids may still refuse them (store/personal.go). */
+interface Joined { member: number; name: string; for: string; tier: Tier; by?: string; at: number; until: number }
+const types = uiTable(() => ({ device: 'Apparaat', invite: uiText('uiShell.uitnodiging'), personal: uiText('personal.linkKind'), direct: uiText('uiShell.directeToegang'), share: uiText('learn.collection'), scat: uiText('uiShell.zonderTekst') }));
 const time = (sec: number) => new Date(sec * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export let enterCode: string;
@@ -93,6 +95,11 @@ export async function refreshAccess() {
   if (!open()) return;
   render(document.getElementById('requests'), join, 'Aanvragen');
   renderApprovals(document.getElementById('approvals'));
+  if (who.tier === 'lid') {
+    const pj = await api<Joined[]>('GET', '/api/personal-joins');
+    if (seq !== current || app.me?.id !== who.id) return;
+    if (pj.ok) renderJoined(document.getElementById('joined'), pj.j);
+  }
   revealRequest(document.getElementById('vBand')!, 'approval');
   const n = document.getElementById('bReqN');
   if (n) { n.hidden = !(join.length + decide); n.textContent = String(join.length + decide) }
@@ -112,6 +119,17 @@ export async function refreshAccess() {
     <span class="small">${esc(l.creator || uiText('landing.rAdmH'))} · ${time(l.created)} · ${esc(l.ref.slice(0, 4))}</span>
     <span class="small">${l.expires ? `${uiText('venue.until')} ` + time(l.expires) : uiText('uiBand.geenEinddatum')}${l.kind === 'invite' ? ' · ' + l.uses + '× gebruikt' : ''}</span></div>
     <button class="sm" data-revoke="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></div>`).join('') || `<span class="small">${uiText('uiShell.geenActieveLinks')}</span>`);
+}
+
+/** Net binnen: who a personal invite let in, with Toch weigeren until the window closes (DESIGN §6.1). */
+function renderJoined(box: HTMLElement | null, qs: Joined[]) {
+  if (!box) return;
+  box.hidden = !qs.length;
+  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText('personal.joinedHint')}</p>` + qs.map(q =>
+    `<div class="grant" data-joined="${q.member}"><div><b>${esc(uiText('personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
+      <span class="small">${esc(uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
+      <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>
+      <div class="row"><button data-refuse="${q.member}" data-name="${esc(q.name)}">${uiText('personal.refuse')}</button></div></div>`).join('') : '');
 }
 
 /** Goedkeuren / Afwijzen of a tier (a new member waiting, or a raise). */
@@ -155,7 +173,10 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   // An invaller invite may carry an end date (Band → Leden, store/invallerend.go).
   const end = t === 'invaller' ? { until: (document.getElementById('invUntilDate') as HTMLInputElement | null)?.value ?? '',
     after: document.querySelector<HTMLInputElement>('input[name="invAfter"]:checked')?.value ?? 'aanhang' } : {};
-  const r = await api('POST', device ? '/api/devices' : '/api/invites', device ? undefined : { tier: t, ...end });
+  // A name makes the link personal: single use, in at once (DESIGN §6.1).
+  const forField = document.getElementById('invFor') as HTMLInputElement | null;
+  const forName = device ? '' : forField?.value.trim() ?? '';
+  const r = await api('POST', device ? '/api/devices' : '/api/invites', device ? undefined : { tier: t, ...end, ...(forName ? { for: forName } : {}) });
   button.disabled = false;
   if (!me || me.id !== app.me?.id || !button.isConnected) return;
   if (!r.ok) {
@@ -172,7 +193,9 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.hidden = false;
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">${uiText('uiShell.typDezeCodeOpJe')} <b>${uiText('invite.signIn')}</b> ${uiText('uiShell.staatOpElkePaginaZolang')}</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${uiText('uiShell.n14DagenGeldigEenLid')}${t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')}.</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
+    <span class="small">${r.j.for ? `${esc(uiText('personal.madeFor', { name: r.j.for }))} ` : ''}${uiText('uiShell.uitnodigingAls')} <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}${r.j.for
+      ? esc(uiText(t === 'aanhang' || !secondLid ? 'personal.madeHint' : 'personal.madeHintFourEyes', { name: r.j.for }))
+      : uiText('uiShell.n14DagenGeldigEenLid') + (t === 'aanhang' || !secondLid ? '' : uiText('uiShell.daarnaKeurtEenTweedeLid')) + '.'}</span>${r.j.held ? `<span class="small" id="bHeld"><b>${uiText('uiShell.dezeLinkWachtEerstOp')}</b> ${uiText('uiShell.nieuweUitnodigingenVanJullieBand')}</span>` : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
@@ -180,6 +203,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
     toast(await copy(url) ? uiText('context.copied') : 'Kopieer de link hierboven.');
   };
   holder.dataset.ref = r.j.ref;
+  if (forField && r.j.for) forField.value = ''; // one person per personal link
   holder.scrollIntoView({block:'nearest'});
   refreshAccess();
 }
@@ -217,7 +241,17 @@ export function initAccess(onMembers: () => void) {
   const click = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { allow, deny, revoke: ref, b: action, tapprove, treject } = b.dataset;
+    const { allow, deny, revoke: ref, b: action, tapprove, treject, refuse } = b.dataset;
+    if (refuse) {
+      arm(b, uiText('personal.refuseSure'), async () => {
+        b.disabled = true;
+        const r = await api('POST', `/api/personal-joins/${refuse}/refuse`);
+        b.disabled = false;
+        toast(r.ok ? uiText('personal.refused', { name: b.dataset.name ?? '' }) : uiText('personal.refuseClosed'), 6000, r.ok ? 'nod' : 'shake');
+        refreshAccess(); refreshMembers();
+      });
+      return;
+    }
     if (action === 'inv' || action === 'dev') return makeLink(b, action === 'dev');
     if (tapprove || treject) {
       const q = approvalList.find(a => a.id === +(tapprove || treject)!);
@@ -243,6 +277,10 @@ export function initAccess(onMembers: () => void) {
     if (ref) revoke(b, ref);
   };
   root.addEventListener('click', click);
+  // Enter in "Voor wie?" makes the link, like the button next to it.
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.target as HTMLElement).id === 'invFor') { e.preventDefault(); root.querySelector<HTMLButtonElement>('[data-b=inv]')?.click() }
+  });
   $('ikSettings').addEventListener('click', click); // Instellingen → Apparaten: approving your own device
   on('me', () => {
     ++current;

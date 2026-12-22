@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-22-persoonlijk",
+    "date": "2026-12-22",
+    "title": "Een persoonlijke uitnodiging: meteen binnen",
+    "items": [
+      "Typ bij Band → Leden → Uitnodigen de naam van wie je uitnodigt. Die link werkt één keer en de persoon is meteen binnen, zonder op een lid te wachten.",
+      "Alle leden krijgen een melding en kunnen 24 uur lang toch weigeren onder Net binnen.",
+      "Een link zonder naam werkt zoals altijd: voor meerdere mensen, en een lid vergelijkt het nummer."
+    ]
+  },
+  {
     "id": "2026-12-22-uitbrengen",
     "date": "2026-12-22",
     "title": "Een nummer uitbrengen, nu of later",

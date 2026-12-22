@@ -1541,7 +1541,9 @@ holds *Statistiek*, the gallery and the Kroniek.
   (omitted when empty): departures, In memoriam asks, pending requests (compare the four digits, then
   *Toelaten*; the request names the tier and says *Gevraagd …* · *wacht tot iemand beslist*: a join
   request has no end, J38; after a day each lid gets one reminder in the bell,
-  "Bo wacht sinds vrijdag 18 december op een antwoord om erbij te komen"), *Wacht op goedkeuring* (a tier that
+  "Bo wacht sinds vrijdag 18 december op een antwoord om erbij te komen"), *Net binnen* (who a personal
+  invite let in, DESIGN §6.1: "Vera V is binnen als invaller", the link's name and maker, *Toch weigeren kan
+  tot …* and *Toch weigeren*, which removes them; for 24 hours, then the row goes by itself), *Wacht op goedkeuring* (a tier that
   needs a second lid: *Goedkeuren* / *Afwijzen*, or *Intrekken* for who asked),
   the member list (U81): each row is one tap target with the face, name,
   roles, online state and the tier as a word ("→ invaller?" while a raise
@@ -1660,8 +1662,12 @@ The model and its server rules are in DESIGN §10.2. In the app:
   in the gallery, the member card and Leden; a lid has none.
 - **Inviting.** Band → Leden → the first row *Uitnodigen* (U66; open while
   the band has one member) → *Uitnodigen als*: Lid, Invaller or Aanhang
-  with a one-line explanation each; the link's message says what it grants
-  and whether a second lid must approve. Only lids see this.
+  with a one-line explanation each, then *Voor wie?* (a name, optional) and
+  *Link maken*. With a name the link is personal (DESIGN §6.1): single use,
+  the person is in at once and the lids may refuse for 24 hours; without one
+  it is a link for several people with the number check. The link's message
+  says what it grants, for whom, and whether a second lid must approve. Only
+  lids see this.
 - **Approvals.** The other lids get a bell notice ("Vera wil erbij als
   invaller: keur je het goed?") and a count on Band; the notice opens Leden.
   Whoever waits sees a *Wacht op goedkeuring* page (with only Ik in the rail)
@@ -7545,7 +7551,8 @@ date Sanne, who also plays bass, sees Bram's part open and simply takes it.
     0137); the server sets `invaller_until` to the day after the date, never the
     browser.
   - *Uitnodigen als invaller* after a pick in *Invaller zoeken* makes the same
-    invite for that request's date and instrument.
+    invite for that request's date and instrument, personal for the picked
+    musician (DESIGN §6.1: in at once, *Toch weigeren* for 24 hours).
   - **Ik neem over** for a lid or invaller who plays that role and plays no
     other part that date: one tap puts them on the part (the date gets its own
     line-up) and makes their answer *Kan*.

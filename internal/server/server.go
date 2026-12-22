@@ -293,6 +293,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/account/merge-proof", s.auth(s.mergeProof))
 	mux.Handle("GET /api/requests", s.auth(s.requests))
 	mux.Handle("POST /api/requests/{id}", s.auth(s.decide))
+	mux.Handle("GET /api/personal-joins", s.auth(s.personalJoins))
+	mux.Handle("POST /api/personal-joins/{id}/refuse", s.auth(s.refusePersonal))
 	mux.Handle("GET /api/links", s.auth(s.links))
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))

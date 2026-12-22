@@ -2048,3 +2048,6 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+# ---- personal band invites (DESIGN §6.1, E16): in at once, Toch weigeren for 24 h ----
+internal/db/migrations/0201_personal_invites.sql tiers bands invaller reach
+internal/store/personal.go tiers bands invaller notify reach
