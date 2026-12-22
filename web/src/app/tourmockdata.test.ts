@@ -89,6 +89,9 @@ test('the set lasts 14 minutes and the pot comes to € 243', () => {
   // Verrekenen: the guitarist pays the drummer back his € 12 of strings (10.3).
   assert.deepEqual(m.money.suggestion, [{ from: EX.guitarist, to: EX.drummer, amount: 1200 }]);
   assert.equal(m.entries.find(e => e.id === EX.gage)?.event, EX.gig);
+  // The categories the server knows (internal/store/pot.go potCats), so the Pot labels them as its own.
+  const cats: Record<string, string[]> = { inkomst: ['gage', 'inkomst'], kosten: ['oefenruimte', 'gear', 'studio', 'rijden', 'gedeeld', 'overig'] };
+  for (const e of m.entries) assert.ok(cats[e.kind]?.includes(e.category), e.kind + ' ' + e.category);
   assert.deepEqual(SONGS.map(s => s.title), m.docs.map(d => d.title));
 });
 

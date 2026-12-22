@@ -183,11 +183,12 @@ export function buildMock(texts: SongTexts, today: Date, w: Words, me: { id: num
   const notice = { ...msg(5, EX.bassist, w('tourmock.notice'), 30), announce: true }; // the one mededeling (§6.2)
 
   // De pot: € 243 = + 300 gage − 45 zaalhuur − 12 snaren (§6.2). Amounts in cents.
-  // A line belongs to its evening (10.2): the gage to the gig, the hire to the rehearsal.
+  // A line belongs to its evening (10.2): the gage to the gig, the hire to the rehearsal. The
+  // categories are the server's own (store/pot.go potCats).
   const entry = (id: number, kind: string, category: string, description: string, amount: number, holder: number, day: string, event = 0) => ({ ...ex, vb: `vb-pot-${category}`, id, kind, category, day,
     description, amount, holder, to: 0, split: 'equal', created_by: nameOf(holder) || w('tourmock.you'), rev: 1, shares: [], mine: 0, ...(event ? { event } : {}) });
-  const entries = [entry(EX.gage, 'inkomst', 'gage', w('tourmock.potGage'), 30000, 0, d.session, EX.gig), entry(EX.hire, 'kosten', 'zaalhuur', w('tourmock.potHire'), 4500, 0, d.session, EX.rehearsal),
-    entry(EX.strings, 'kosten', 'materiaal', w('tourmock.potStrings'), 1200, EX.drummer, d.session)];
+  const entries = [entry(EX.gage, 'inkomst', 'gage', w('tourmock.potGage'), 30000, 0, d.session, EX.gig), entry(EX.hire, 'kosten', 'oefenruimte', w('tourmock.potHire'), 4500, 0, d.session, EX.rehearsal),
+    entry(EX.strings, 'kosten', 'gear', w('tourmock.potStrings'), 1200, EX.drummer, d.session)];
   const balances = [{ member: EX.drummer, name: w('tourmock.drummer'), balance: 1200 }];
   // Verrekenen (potsettle.ts Money): the drummer gets his € 12 back (10.3).
   const money = { suggestion: [{ from: EX.guitarist, to: EX.drummer, amount: 1200 }], open: [], paid: [] };
