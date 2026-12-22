@@ -107,7 +107,7 @@ export async function openBook(opener?: HTMLElement | null) {
 interface Run {
   ch: Chapter; member: string; opener: HTMLElement | null;
   present: boolean[]; i: number; tried: boolean; busy: boolean;
-  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string;
+  leaving: '' | 'pause' | 'done' | 'real' | 'next'; next: string; ended?: Promise<unknown>;
   root: HTMLElement; card: HTMLElement; ring: number; timers: number[]; poll: number;
   inerted: HTMLElement[]; described: HTMLElement | null;
 }
@@ -438,7 +438,9 @@ function leave(how: Run['leaving']) {
   clearStep();
   if (how === 'pause') void save(pauseAt(r));
   else void save({ chapter: r.ch.id, done: true });
-  for (const f of hooks.end) f(r.ch);
+  if (how === 'real') try { sessionStorage.setItem(REAL_KEY, r.ch.id) } catch { /* private mode: the action runs below */ }
+  // Nu echt waits until the examples are gone, so the real action opens on the band's own screen.
+  r.ended = Promise.allSettled(hooks.end.map(f => f(r.ch)));
   if (how === 'next') { void startTour(r.next, 0, r.opener, true); return }
   // Pop our history entry: the app routes back to where the chapter began.
   history.back();
@@ -458,6 +460,8 @@ async function after(r: Run) {
   teardown(r);
   if (r.leaving === 'pause') toast(t('tour.cardPaused', { chapter: nameOf(r.ch.id), n: counter(r.present, r.i).n }), 5000);
   if (r.leaving === 'real' && r.ch.end) {
+    await r.ended;
+    try { sessionStorage.removeItem(REAL_KEY) } catch { /* nothing kept */ }
     await routeFn();
     await r.ch.end.run();
     return;
@@ -478,12 +482,24 @@ function migrate() {
   if (seen) void save({ chapter: 'akkoord', done: true });
 }
 
+// Nu echt across the reload that clears a screen holding an example (tourmock.ts endExamples).
+const REAL_KEY = 'akkoord.tour.real';
+let realChecked = false;
+function realAfterReload() {
+  if (realChecked) return;
+  realChecked = true;
+  let id: string | null = null;
+  try { id = sessionStorage.getItem(REAL_KEY); sessionStorage.removeItem(REAL_KEY) } catch { return }
+  const end = id ? chapter(id)?.end : undefined;
+  if (end) void (async () => { await frame(); await end.run() })();
+}
+
 export function initTour(route: Route) {
   routeFn = route;
   const replay = document.getElementById('ikTour') as HTMLButtonElement | null;
   on('me', () => {
     if (replay) replay.hidden = !eligible();
-    if (app.me) migrate();
+    if (app.me) { migrate(); realAfterReload() }
     if (run && run.member !== owner()) { const r = run; r.leaving ||= 'pause'; void save(pauseAt(r)); teardown(r) }
   });
   document.addEventListener('click', e => {
