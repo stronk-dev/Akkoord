@@ -266,7 +266,10 @@ func TestMachineReplace(t *testing.T) {
 	// Whole again: the recording is checked on nas, not sent again.
 	os.WriteFile(bad, whole, 0o600)
 	x.replace()
-	x.wait("nas holds recordings", func() bool { return x.s.classHolder("recordings") == x.nas }, 30*time.Second)
+	// The holder switches before the move row is closed: wait for both.
+	x.wait("nas holds recordings", func() bool {
+		return x.s.classHolder("recordings") == x.nas && x.move().State == "done" && x.s.moveTarget() == ""
+	}, 30*time.Second)
 	if m := x.move(); m.State != "done" || x.s.moveTarget() != "" {
 		t.Fatalf("move: %+v", m)
 	}
