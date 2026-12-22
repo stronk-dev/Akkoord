@@ -5,6 +5,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // decides what this member may see. Keyboard first: type, ↓/↑ through the
 // results, Enter opens one in the app, Esc closes.
 
+import { helpDetails } from './help.ts';
 import { $, esc, api, app, on, may, owner, musician, homeOnly } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
@@ -148,7 +149,7 @@ async function run() {
 function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
   inp.removeAttribute('aria-activedescendant');
-  if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>`; return }
+  if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>${helpDetails('zoeken')}`; return }
   if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
   // A song you looked for and the band does not have yet: propose it from here (one route, kiezen.ts).
   const known = res.groups.some(g => g.kind === 'song' && g.hits.some(h => !h.href.startsWith('/b/') && h.title.trim().toLowerCase() === res.q.toLowerCase()));

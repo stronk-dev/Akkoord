@@ -257,6 +257,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// their explanation. Keys and dates only.
 	q("tour_progress", `SELECT chapter AS hoofdstuk, shown AS gestopt_bij_stap, done_at AS af_op, updated_at AS bijgewerkt FROM tour_progress WHERE account_id = ? ORDER BY updated_at`, acct)
 	q("help_seen", `SELECT place AS plek, seen_at AS gezien_op FROM help_seen WHERE account_id = ? ORDER BY seen_at`, acct)
+	// Hoe werkt dit? (help.go): the setting and the places whose explanation opened by itself.
+	q("help_setting", `SELECT CASE WHEN coalesce((SELECT auto FROM help_pref WHERE account_id = ?1), 1) = 1 THEN 'aan' ELSE 'uit' END AS uitleg_bij_het_eerste_bezoek,
+		(SELECT at FROM help_pref WHERE account_id = ?1) AS chosen_at`, acct)
 	if err != nil {
 		return x, err
 	}
