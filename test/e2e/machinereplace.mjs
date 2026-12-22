@@ -121,7 +121,9 @@ try {
   check(await wait(() => JSON.parse(cli('list', '-json')).some(m => m.name === 'kelder' && m.offers?.pools?.some(p => p.ok && p.classes.includes('backups')))), 'kelder offers a backups folder');
   cli('duty', '-name', 'kelder', '-add', 'class:backups');
   const snaps = () => +sql(`SELECT count(*) FROM db_backups WHERE machine_id='${kid}'`);
-  check(await wait(() => snaps() >= 1, 240), 'the app shipped a backup to kelder by itself', kelder.log.slice(-400));
+  // Adding the duty restarts kelder's lanes; a first attempt that meets
+  // them restarting is retried after two minutes.
+  check(await wait(() => snaps() >= 1, 200, 1000), 'the app shipped a backup to kelder by itself', kelder.log.slice(-400));
 
   // ---- no other machine yet: the dialog says who could take over ----
   await p.go('/beheer?tab=machines');
