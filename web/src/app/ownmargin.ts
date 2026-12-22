@@ -131,6 +131,65 @@ function inkRight(el: HTMLElement): number {
 }
 const lockSvg = () => icon('lock');
 
+type Box = { l: number; t: number; r: number; b: number };
+/** What is written on a page, in the block's px: every word, chord and mark (not my own ink layer). */
+function written(sec: HTMLElement): { boxes: Box[]; page: Box } {
+  const pg = sec.closest<HTMLElement>('.ak-page')!, sb = sec.getBoundingClientRect(), s = sb.width / (sec.offsetWidth || 1) || 1;
+  const to = (r: DOMRect | DOMRectReadOnly): Box => ({ l: (r.left - sb.left) / s, t: (r.top - sb.top) / s, r: (r.right - sb.left) / s, b: (r.bottom - sb.top) / s });
+  const boxes: Box[] = [];
+  const w = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+    const t = n.data, a = t.search(/\S/);
+    if (a < 0 || n.parentElement?.closest('.ak-own:not(.ak-own-p),.ak-own-p .ak-ko[style*="visibility:hidden"]')) continue;
+    const rg = document.createRange(); rg.setStart(n, a); rg.setEnd(n, t.trimEnd().length);
+    for (const r of rg.getClientRects()) if (r.width || r.height) boxes.push(to(r));
+  }
+  for (const e of pg.querySelectorAll<HTMLElement>('.ak-kd,.ak-kb,.ak-holes i,svg:not(.ak-ink)')) {
+    if (e.closest('.ak-ko[style*="visibility:hidden"]')) continue;
+    const r = e.getBoundingClientRect(); if (r.width || r.height) boxes.push(to(r));
+  }
+  return { boxes, page: to(pg.getBoundingClientRect()) };
+}
+/**
+ * Where an own note goes on paper when the margin is not free: beside its lines past their
+ * words, else right below the line, else the nearest free space below it (above it only
+ * when the page has none below).
+ * The note is measured at each width; a spot must cover nothing written and stay on the page.
+ * null: no room anywhere near (the note is then left off this sheet, never laid over text).
+ */
+function paperSpot(sec: HTMLElement, ko: HTMLElement, top: number, bottom: number, row: number): { x: number; y: number; h: number } | null {
+  const { boxes, page } = written(sec), W = sec.offsetWidth, MIN = 60, pad = 4;
+  const need = (w: number) => { ko.style.width = `${w}px`; ko.style.maxHeight = 'none'; return ko.scrollHeight };
+  const clear = (x: number, y: number, h: number) => y >= page.t && y + h <= page.b && x >= page.l &&
+    !boxes.some(b => b.r > x - 2 && b.l < W && b.b > y + 1 && b.t < y + h - 1);
+  /** Past the words of the rows y..y+h covers, growing as the note wraps. */
+  const beside = (y: number, h0: number) => {
+    let h = h0, x = 0;
+    for (let i = 0; i < 6; i++) {
+      const ink = Math.max(0, ...boxes.filter(b => b.l < W && b.r > 0 && b.b > y + 1 && b.t < y + h - 1).map(b => b.r));
+      x = ink ? ink + 6 : 0;
+      if (W - x < MIN) return null;
+      const n = need(W - x);
+      if (n <= h) break;
+      h = n;
+    }
+    return clear(x, y, h) ? { x, y, h } : null;
+  };
+  const near = beside(top, Math.max(row, bottom - top));
+  if (near) return near;
+  const below = need(W);
+  if (clear(0, bottom + pad / 2, below)) return { x: 0, y: bottom + pad / 2, h: below };
+  // The nearest free space below the line, row by row; only when the page has none, above it.
+  const ys = new Set<number>([bottom + pad / 2]);
+  for (const b of boxes) if (b.l < W && b.r > 0) { ys.add(Math.round(b.t)); ys.add(Math.round(b.b) + 1) }
+  const all = [...ys].filter(y => y >= page.t && y < page.b);
+  for (const y of [...all.filter(y => y >= bottom).sort((a, b) => a - b), ...all.filter(y => y < bottom && y + row <= top).sort((a, b) => b - a)]) {
+    const s = beside(y, row);
+    if (s) return s;
+  }
+  return null;
+}
+
 /** Draw my placed notes on pages. paper: a print on my own paper, every note written out
  *  (no buttons, no markers: a sheet cannot be tapped). */
 function drawPages(pages: HTMLElement[], list: Placed[], paper = false) {
@@ -152,11 +211,18 @@ function drawPages(pages: HTMLElement[], list: Placed[], paper = false) {
     const free = width >= 60 && !band.some(k => k.offsetTop < bottom && k.offsetTop + k.offsetHeight > top);
     const label = `${uiText('ownNotes.ownNote')}: ${p.note.text}`;
     if (paper) {
-      // On paper: in the margin when it is free, else just past the line's own text, to the edge.
+      // On paper: in the margin when it is free; else beside the line past its words, below
+      // the line, or in the nearest free space; never over chords or words. No room: left off.
       box.classList.add('ak-own-p');
-      const x = free ? sec.offsetWidth - width : Math.max(0, Math.min(inkRight(first) + 6, sec.offsetWidth - 80));
-      box.innerHTML = `<span class="ak-ob" style="left:${x - 3}px;top:${top}px;height:${bottom - top}px"></span>` +
-        `<span class="ak-ko" data-own="${p.note.id}" style="top:${top}px;left:${x}px;right:auto;width:${sec.offsetWidth - x}px;max-height:${Math.max(row, bottom - top) * (free ? 1 : 2)}px;line-height:${row}px;font-size:${(row * 0.62).toFixed(1)}px">${lockSvg()}${esc(p.note.text)}</span>`;
+      const fs = `line-height:${row}px;font-size:${(row * 0.62).toFixed(1)}px`;
+      box.innerHTML = `<span class="ak-ko" data-own="${p.note.id}" style="top:0;left:0;right:auto;visibility:hidden;${fs}">${lockSvg()}${esc(p.note.text)}</span>`;
+      sec.append(box);
+      const ko = box.firstElementChild as HTMLElement;
+      const spot = free ? { x: sec.offsetWidth - width, y: top, h: Math.max(row, bottom - top) } : paperSpot(sec, ko, top, bottom, row);
+      if (!spot) { box.remove(); continue }
+      ko.style.cssText = `top:${spot.y}px;left:${spot.x}px;right:auto;width:${sec.offsetWidth - spot.x}px;max-height:${spot.h}px;${fs}`;
+      if (spot.y < bottom && spot.y + spot.h > top) ko.insertAdjacentHTML('beforebegin', `<span class="ak-ob" style="left:${spot.x - 3}px;top:${top}px;height:${bottom - top}px"></span>`);
+      continue;
     } else if (free) {
       const x = sec.offsetWidth - width;
       box.innerHTML = `<span class="ak-ob" style="left:${x - 3}px;top:${top}px;height:${bottom - top}px"></span>` +
