@@ -154,16 +154,20 @@ try {
   const b = await page(base);
   await b.join(two, 'Tess');
   for (const [w, h] of [[390,844],[1440,900]]) {
-    for (const [p, id, key, edit] of [[a, yrec, `n${y}_avond_${yev}`, true], [b, unplanned, `n${past(8)}_avond_0`, false]]) {
+    for (const [p, id, key, edit, ev] of [[a, yrec, `n${y}_avond_${yev}`, true, yev], [b, unplanned, `n${past(8)}_avond_0`, false, 0]]) {
       await p.size(w, h);
-      for (const [action, path] of [['wopen', `/opnames/${id}`], ['session', `/opnames/sessie/${key}`]]) {
+      // I09: an evening with an appointment has one page, so its row links De avond (the appointment
+      // on Erna); Sessie, the library's night page, stays only for a loose evening.
+      const night = ev ? ['avond', `/afspraak/${ev}`, `a[href^="/afspraak/${ev}?fase=erna"]`, `#vAfspraak.active`]
+        : ['session', `/opnames/sessie/${key}`, `a[data-session]`, `#rnHead .rl-night`];
+      for (const [action, path, sel, landed] of [['wopen', `/opnames/${id}`, `a[data-wopen]`, `#rnHead .rl-night`], night]) {
         await p.go('/opnames');
-        const row = `[data-whole="${id}"]`, link = `${row} a[data-${action}]`;
+        const row = `[data-whole="${id}"]`, link = `${row} ${sel}`;
         check(await p.until(`const a=document.querySelector('${link}');return a&&a.pathname.endsWith('${path}')&&a.offsetWidth&&
           !!document.querySelector('${row} [data-wedit]')===${edit}&&!!document.querySelector('${row} [data-lplay]')`), `${w}: ${action} is a link, edit rights ${edit}`);
         await p.click(link);
-        check(await p.until(`return location.pathname.endsWith('${path}')&&document.querySelector('#rnHead .rl-night')&&
-          document.getElementById('recEd').hidden&&[...document.querySelectorAll('audio,video')].every(m=>m.paused)`), `${w}: ${action} opens without editing or playing`);
+        check(await p.until(`return location.pathname.endsWith('${path}')&&document.querySelector('${landed}')&&
+          (document.getElementById('recEd')?.hidden??true)&&[...document.querySelectorAll('audio,video')].every(m=>m.paused)`), `${w}: ${action} opens without editing or playing`);
       }
     }
   }

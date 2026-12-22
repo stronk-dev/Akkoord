@@ -170,10 +170,11 @@ try {
   // Muziek maken left Vandaag for Band → Overzicht (P0-24): the band's state, not a daily step.
   await B.go('/b/de-wolven/'); await ready(B);
   check(await B.ev(`return !document.querySelector('[id^=wLoop],[data-w=loop]')`), 'loop (lid): Muziek maken is not on Vandaag');
-  const bandReady = p => p.until(`return document.getElementById('vBand')?.classList.contains('active')&&!!document.getElementById('bReadyTop')`, 9000);
+  const bandReady = p => p.until(`return document.getElementById('vBand')?.classList.contains('active')&&!!document.getElementById('wLoop')`, 9000);
   await B.go('/b/de-wolven/band'); await bandReady(B);
   check(await B.until(`return !!document.getElementById('wLoop')`), 'loop (lid): Muziek maken is on Band → Overzicht');
-  check(await B.ev(`const k=document.getElementById('bReadyTop').getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return l.top>=k.bottom-1`), 'loop (lid): under Klaar voor …?');
+  // I09: Klaar voor lives on the gig page; Band → Overzicht keeps one line pointing there (#bReady), above the loop.
+  check(await B.ev(`const k=document.getElementById('bReady')?.getBoundingClientRect(),l=document.getElementById('wLoop').getBoundingClientRect();return !k||l.top>=k.bottom-1`), 'loop (lid): under the Klaar voor line');
   const L = await loopOf(B);
   check(L?.mode === 'full' && L.steps.join() === 'kiezen,uitzoeken,oefenen,klaar,spelen,terug', 'loop (lid): six stations in loop order', L);
   check(L.dots && /\/overleg\/onderwerpen$/.test(L.hrefs.kiezen) && /\/liedjes\?status=uitzoeken$/.test(L.hrefs.uitzoeken) && /\/oefenen$/.test(L.hrefs.oefenen)

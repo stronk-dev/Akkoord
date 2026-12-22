@@ -182,7 +182,8 @@ async function run() {
   const text = `return document.body.innerText.trim().length>40`;
   const outside = [
     ['Landing', '/', `return !!document.querySelector('.lnd')&&document.body.innerText.trim().length>40`],
-    ['Avond (bezoeker)', '/avond', `return !!document.getElementById('avForm')||!!document.getElementById('avConsent')`],
+    // Without anyone taking requests on this server, /avond opens on the door (ask a band yourself).
+    ['Avond (bezoeker)', '/avond', `return !!document.getElementById('avForm')||!!document.getElementById('avConsent')||(document.getElementById('avWrap')?.innerText.trim().length>40)`],
     ['Melden', '/melden', `return !!document.querySelector('input[type=radio]')`],
     ['Privacy', '/privacy', `return !!document.getElementById('policy')`],
     ['Cookies', '/cookies', `return !!document.getElementById('policy')`],

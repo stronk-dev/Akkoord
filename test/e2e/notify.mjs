@@ -63,7 +63,7 @@ try {
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
   check(kinds.split(',').sort().join(',') === 'datum:true,events:true,mededeling:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
-  check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
+  check(labels.includes('Berichten aan jou') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Geld'), 'labels: mentions and DMs, invaller and availability, changed gigs, Geld', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
   // E23: the own band going live falls under the gig and rehearsal row, on by default.
   check(await L.ev(`return document.querySelector('[data-ntrow=events] .ntk')?.textContent.includes('Ook als je band live gaat')`), 'the events row says it also tells when your band goes live');

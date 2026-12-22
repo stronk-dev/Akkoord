@@ -263,7 +263,7 @@ try {
   // Bas, the invaller, on his phone: only his own line, from Sanne, and his own Betaald.
   // His bell, push and mail line: the band and a fixed line, no amount; a tap opens the band's Pot.
   const sentNotice = ((await call(B, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-wbw' && n.what === 'verrekenen');
-  check(sentNotice?.alert?.kind === 'wbw' && sentNotice.alert.title === 'Verrekenen' && sentNotice.alert.body === 'De Wolven verrekent: er staat een overboeking met jou klaar' && /^\/b\/[^/]+\/band\/pot$/.test(sentNotice.alert.path) && !/€|\d/.test(sentNotice.alert.body), 'Bas: a bell notice that a transfer is coming, its own push and mail line without the amount, to the Pot', sentNotice);
+  check(sentNotice?.alert?.kind === 'wbw' && sentNotice.alert.title === 'Verrekenen' && sentNotice.alert.body === 'De Wolven verrekent: er staat een overboeking met jou klaar' && /^\/b\/[^/]+\/band\/geld$/.test(sentNotice.alert.path) && !/€|\d/.test(sentNotice.alert.body), 'Bas: a bell notice that a transfer is coming, its own push and mail line without the amount, to Geld', sentNotice);
   await B.size(390, 844);
   await B.go('/ik');
   await B.click('#noticeBtn');
@@ -276,7 +276,7 @@ try {
   await B.click('#potOpen [data-p=stpaid]');
   check(await B.until(`return !document.querySelector('#potOpen')&&!document.querySelector('#potBal li[data-m="${bas}"]')`), 'Bas: Betaald, square');
   const paidNotice = ((await call(S, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-wbw' && n.what === 'betaald');
-  check(paidNotice?.alert?.body === 'De Wolven zette je overboeking op Betaald' && /^\/b\/[^/]+\/band\/pot$/.test(paidNotice.alert.path), 'Sanne: a Betaald notice with its own push and mail line, to the Pot', paidNotice);
+  check(paidNotice?.alert?.body === 'De Wolven zette je overboeking op Betaald' && /^\/b\/[^/]+\/band\/geld$/.test(paidNotice.alert.path), 'Sanne: a Betaald notice with its own push and mail line, to Geld', paidNotice);
   await openPot(S);
   check(await S.until(`return !document.querySelector('#potBal li[data-m]:not([data-m="0"])')&&!document.querySelector('#potSettleGo')&&document.querySelectorAll('#potSettle .potpaid li').length===2`), 'everyone square: no Verrekenen, two transfers under Eerder betaald');
   check(!(await call(B, 'POST', '/api/pot/verrekenen', { transfers: [] })).status.toString().startsWith('2'), 'an invaller cannot send transfers');

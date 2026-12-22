@@ -2520,7 +2520,15 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   /* Comments on a recording: the lane is 44 px and so is each marker; the avatar keeps its size. */
   html body .rcl{height:44px}
   html body .rcl .rcm{top:0;height:44px;width:44px}
+  /* Controls that are larger than 44 px on purpose keep their own height: the host's night list is
+     used one-handed at 48 and 52 px, a choice row is 46 px (O22 must never shrink a target). */
+  html body :is(.nightsteps button,#scNight summary){min-height:52px}
+  html body :is(.nightwalkadd :is(button,select,input[name=wname]),.nightcell button,.nightpick button){min-height:48px}
+  html body .choices button{min-height:46px}
 }
+/* The narrowest phones (320 px): with 44 px targets the Gids's and Prikbord's opening lines would push
+   the first result under the phone bar (O22); the result itself says how names are shared. */
+@media (max-width:340px){.mkintro>p.small,.pkintro>p.small{display:none}}
 </style>
 </head>
 <body>
