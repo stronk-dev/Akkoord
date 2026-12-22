@@ -12973,6 +12973,7 @@
   "repoint.gone": "A machine you no longer use leaves this list with Revoke access on its card.",
   "repoint.copy": "Copy command",
   "repoint.copied": "Command copied",
+  "brestored.strip": "Paused",
   "brestored.title": "Backups paused after the restore",
   "brestored.lead": "This server was restored from the backup of {when}. If the old server is still running, both write to the same folder or machine, so this server makes no backups yet.",
   "brestored.how": "Switch the old server off so it does not come back, then tap here.",
