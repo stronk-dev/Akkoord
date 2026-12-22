@@ -127,7 +127,8 @@ try {
         const bm = await A.until(`const m=[...document.querySelectorAll('.pop[role=menu]')].at(-1);return !!m&&!!m.querySelector('[aria-current=true]')&&/Agenda van al je bands/.test(m.textContent)&&m.textContent`);
         check(bm && bm.includes(me.workspace.name), `390: ${kind}: the band row lists the band (current marked) and the shared agenda`, bm);
         if (kind === 'song') await shot(A, 'shell-band-390');
-        await A.ev(`for(const m of document.querySelectorAll('.pop[role=menu] [role=menuitem]'))m.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+        // Escape the band menu, then the sheet under it (one level at a time, as a person would).
+        await A.until(`const m=[...document.querySelectorAll('.pop[role=menu]')].at(-1);if(!m)return true;m.querySelector('[role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return false`, 5000);
         await A.until(`return !document.querySelector('.pop[role=menu]')`);
         // Meldingen opens the notices, with Mila's mention.
         await A.click('.view.active .objhead .objmore');
