@@ -12767,7 +12767,6 @@
   "pbrief.button": "Briefing",
   "pbrief.tip": "Un lien à soi pour cette personne, sans compte : horaires, lieu, le set et le cachet",
   "pbrief.shared": "Briefing partagé",
-  "pbrief.sharedWith": "Briefing : {name}",
   "pbrief.title": "Briefing pour {name}",
   "pbrief.titleOpen": "Briefing pour la personne qui joue {role}",
   "pbrief.lead": "Un lien pour une personne, sans compte. Valable jusqu'au {until} inclus ; tu peux le retirer à tout moment.",
@@ -12784,5 +12783,10 @@
   "pbrief.shareAgain": "Partager à nouveau",
   "pbrief.link": "Lien pour {name}",
   "pbrief.view": "Voir",
-  "pbrief.message": "Salut {name}, tout pour le {day} avec {band} : horaires, lieu et le set."
+  "pbrief.message": "Salut {name}, tout pour le {day} avec {band} : horaires, lieu et le set.",
+  "pbrief.pending": "Briefing : {name}, pas encore confirmé",
+  "pbrief.playing": "Briefing : {name}, joue",
+  "pbrief.notPlaying": "Briefing : {name}, ne joue pas",
+  "pbrief.noticePlaying": "{name} jouera au concert du {day}",
+  "pbrief.noticeNotPlaying": "{name} ne jouera pas au concert du {day}"
 }

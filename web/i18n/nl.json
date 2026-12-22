@@ -12697,7 +12697,6 @@
   "pbrief.button": "Briefing",
   "pbrief.tip": "Een eigen link voor deze speler, zonder account: tijden, plaats, de set en de gage",
   "pbrief.shared": "Briefing gedeeld",
-  "pbrief.sharedWith": "Briefing: {name}",
   "pbrief.title": "Briefing voor {name}",
   "pbrief.titleOpen": "Briefing voor wie {role} speelt",
   "pbrief.lead": "Eén link voor één persoon, zonder account. Werkt tot en met {until}; je kunt hem altijd intrekken.",
@@ -12714,5 +12713,10 @@
   "pbrief.shareAgain": "Opnieuw delen",
   "pbrief.link": "Link voor {name}",
   "pbrief.view": "Bekijken",
-  "pbrief.message": "Hoi {name}, alles voor {day} met {band}: tijden, plaats en de set."
+  "pbrief.message": "Hoi {name}, alles voor {day} met {band}: tijden, plaats en de set.",
+  "pbrief.pending": "Briefing: {name}, nog niet bevestigd",
+  "pbrief.playing": "Briefing: {name}, speelt mee",
+  "pbrief.notPlaying": "Briefing: {name}, speelt niet mee",
+  "pbrief.noticePlaying": "{name} speelt mee op het optreden van {day}",
+  "pbrief.noticeNotPlaying": "{name} speelt niet mee op het optreden van {day}"
 }

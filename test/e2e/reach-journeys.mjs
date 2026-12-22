@@ -1869,6 +1869,8 @@ export const JOURNEYS = c => {
       start: c.playerBrief || '/optreden/none', steps: [], goal: 'body:has(.fee) .song .sec .bar' }),
     J('leider-player-brief', 'leider', 'monthly', 'phone', 'Send the stand-in for one gig everything they need: Briefing on the open part, then Delen', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'ambient', momentBudget: 2, home: 'the gig → Bezetting → Briefing → Delen',
       start: `/afspraak/${c.playerGig}`, steps: [tap('.plslot [data-a=brief][data-member="0"]')], goal: '#pbDlg[open] [data-b=share]' }),
+    J('inv-confirm-gig', 'invaller', 'rare', 'phone', 'Tell the band I play that gig, from the link they sent (no account)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the personal brief link → Ik speel mee',
+      prep: c.playerUnsure, start: c.playerBrief || '/optreden/none', steps: [tap('#meedoen button[value=ja]')], goal: '#meedoen .said.yes' }),
     J('lid-gig-gear', 'lid', 'weekly', 'phone', 'What gear goes to this gig, and who brings it?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 3, home: 'the gig → Wat we nodig hebben',
       noPath: 'what the band needs is planned per rehearsal only (Wie neemt wat mee); a gig has no gear list' }),
     J('leider-remind-waiting', 'leider', 'monthly', 'phone', 'Someone waits for our yes: remind the other lids', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie',

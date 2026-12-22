@@ -764,6 +764,8 @@ async function fixture() {
   const playerGig = await must(S, 'POST', '/api/planner/events', { day: day(60), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:00', place: 'De Hoeve', setlist: demo.set });
   await must(S, 'PUT', `/api/planner/events/${playerGig.id}/lineup`, { slots: [{ role: 'zang', member: +memberId('Sanne', ws) }, { role: 'gitaar' }] });
   const playerBrief = (await must(S, 'POST', `/api/planner/events/${playerGig.id}/briefs`, { person: { name: 'Ruben', role: 'gitaar', fee: 5000 } })).path;
+  // Before each run: Ruben has not said yes (his last answer was Toch niet), so Ik speel mee is the one tap.
+  const playerUnsure = async () => { await fetch(BASE + playerBrief + '/antwoord', { method: 'POST', body: new URLSearchParams({ answer: 'nee' }), redirect: 'manual' }) };
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -1019,7 +1021,7 @@ async function fixture() {
     }
     if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
   };
-  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
+  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, playerGig: playerGig.id, playerBrief, playerUnsure, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------

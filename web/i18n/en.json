@@ -12697,7 +12697,6 @@
   "pbrief.button": "Briefing",
   "pbrief.tip": "A link of their own for this player, no account needed: times, place, the set and the fee",
   "pbrief.shared": "Briefing shared",
-  "pbrief.sharedWith": "Briefing: {name}",
   "pbrief.title": "Briefing for {name}",
   "pbrief.titleOpen": "Briefing for whoever plays {role}",
   "pbrief.lead": "One link for one person, no account needed. Works through {until}; you can withdraw it at any time.",
@@ -12714,5 +12713,10 @@
   "pbrief.shareAgain": "Share again",
   "pbrief.link": "Link for {name}",
   "pbrief.view": "View",
-  "pbrief.message": "Hi {name}, everything for {day} with {band}: times, place and the set."
+  "pbrief.message": "Hi {name}, everything for {day} with {band}: times, place and the set.",
+  "pbrief.pending": "Briefing: {name}, not confirmed yet",
+  "pbrief.playing": "Briefing: {name}, playing",
+  "pbrief.notPlaying": "Briefing: {name}, not playing",
+  "pbrief.noticePlaying": "{name} will play the gig on {day}",
+  "pbrief.noticeNotPlaying": "{name} won’t play the gig on {day}"
 }

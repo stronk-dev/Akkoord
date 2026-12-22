@@ -70,7 +70,7 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
 // the gig's line-up: Brief, then Delen (two taps; an open part asks a name).
 // The server builds the page; this only sends who it is for and the fee.
 
-interface Person { member: number; person: string; role: string; fee: number; ref: string; created_at: number }
+interface Person { member: number; person: string; role: string; fee: number; ref: string; created_at: number; answer?: 'ja' | 'nee' }
 interface Briefs { links: (Brief & Partial<Person>)[]; until: string; fees: Record<string, number>; songs: number; refs: number; cut: boolean }
 interface Gig { id: number; day: string; kind: string; state?: string }
 
@@ -86,6 +86,10 @@ export const briefButton = (event: number, member: number, role: string, name: s
 
 const mine = (l: Partial<Person>, member: number, role: string) => !!l.person && (member ? l.member === member : !l.member && (l.role ?? '') === role);
 
+/** An outsider's link on their row: who, and whether they confirmed on the page
+ *  (the part counts as filled only once they did: Ik speel mee). */
+const outsider = (l: Partial<Person>) => uiText(l.answer === 'ja' ? 'pbrief.playing' : l.answer === 'nee' ? 'pbrief.notPlaying' : 'pbrief.pending', { name: l.person ?? '' });
+
 /** Marks the rows whose person already has a link (Brief gedeeld · name). */
 export async function markBriefs(host: HTMLElement, event: number) {
   const bs = [...host.querySelectorAll<HTMLButtonElement>(`[data-a=brief][data-id="${event}"]`)];
@@ -96,7 +100,10 @@ export async function markBriefs(host: HTMLElement, event: number) {
     if (!b.isConnected) continue;
     const l = r.j.links.find(l => mine(l, +b.dataset.member!, b.dataset.role ?? ''));
     b.classList.toggle('on', !!l);
-    b.querySelector('span')!.textContent = l ? (+b.dataset.member! ? uiText('pbrief.shared') : uiText('pbrief.sharedWith', { name: l.person ?? '' })) : uiText('pbrief.button');
+    b.querySelector('span')!.textContent = l ? (+b.dataset.member! ? uiText('pbrief.shared') : outsider(l)) : uiText('pbrief.button');
+    // Someone outside the band who confirmed fills the part: the row names them.
+    const who = b.closest('.plslot')?.querySelector('.plsn');
+    if (l && !+b.dataset.member! && l.answer === 'ja' && who) who.textContent = l.person ?? '';
   }
 }
 
@@ -122,6 +129,7 @@ export async function openPersonBrief(b: HTMLElement, ev: Gig) {
     ${memberFee ? `<p class="small" id="pbFeeFixed">${icon('euro')} ${esc(uiText('pbrief.feeFixed', { fee: euro(memberFee) }))}</p>`
       : `<label class="field"><span>${uiText('pbrief.fee')}</span><input id="pbFee" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${old?.fee ? (old.fee / 100).toFixed(2).replace('.', ',') : ''}"></label>`}
     <p class="small" id="pbOld"${old ? '' : ' hidden'}>${old ? esc(uiText('pbrief.old', { name: old.person ?? '', day: new Date(old.created_at * 1000).toLocaleDateString(locale()) })) : ''}
+      ${old && !member ? `<b class="pbans">${esc(outsider(old))}</b>` : ''}
       ${old ? `<button type="button" class="sm" data-b="revoke">${uiText('firstchannel.withdraw')}</button>` : ''}</p>
     <div role="status" id="pbResult" hidden></div>
     <div class="dlga"><button value="close">${uiText('common.close')}</button><button type="button" class="pri" data-b="share">${icon('share')} ${uiText('pbrief.share')}</button></div>

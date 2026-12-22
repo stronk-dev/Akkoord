@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -287,5 +288,170 @@ func TestPersonalBriefReferenceCut(t *testing.T) {
 	d, perr := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
 	if err != nil || perr != nil || d < 3.7 || d > 4.3 {
 		t.Fatalf("the served take lasts %q (%v %v), want the 4 s chapter, not the 20 s rehearsal", out, err, perr)
+	}
+}
+
+// Ik speel mee (leader's decision, 22 Dec): an open part given to someone
+// outside the band counts as filled only once that person confirms on their
+// page. The token is the authority; the same answer again changes nothing;
+// Toch niet takes it back until the gig; whoever made the link hears it in
+// the bell; revoking the link opens the part again. A member's own link
+// answers that member's availability for the date.
+func TestPersonalBriefConfirm(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Band")
+	a := joined(t, ts, st, ws, "Anneloes")
+	b := joined(t, ts, st, ws, "Bram")
+	quiet := joined(t, ts, st, ws, "Stillo")
+	qid := meID(quiet)
+	day := time.Now().AddDate(0, 0, 10).Format("2006-01-02")
+	var ev store.Event
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "state": "bevestigd"}, &ev), 201)
+	want(t, a.do("PUT", "/api/planner/events/"+itoa(ev.ID)+"/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "drums", Member: qid}, {Role: "gitaar"}}}, nil), 200)
+	base := "/api/planner/events/" + itoa(ev.ID) + "/briefs"
+	type link struct{ Ref, Path string }
+	var ruben, still link
+	want(t, a.do("POST", base, map[string]any{"person": map[string]any{"name": "Ruben", "role": "gitaar"}}, &ruben), 201)
+	want(t, b.do("POST", base, map[string]any{"person": map[string]any{"member": qid}}, &still), 201)
+
+	nc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	answer := func(p, v string) (int, string) {
+		t.Helper()
+		res, err := nc.PostForm(ts.URL+p+"/antwoord", url.Values{"answer": {v}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode, res.Header.Get("Location")
+	}
+	page := func(p string) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self'") {
+			t.Fatalf("csp %q", csp)
+		}
+		return string(body)
+	}
+	subs := func() []string {
+		t.Helper()
+		var p struct{ Events []store.Event }
+		want(t, a.do("GET", "/api/planner?from="+day+"&to="+day, nil, &p), 200)
+		for _, e := range p.Events {
+			if e.ID == ev.ID {
+				return e.Subs
+			}
+		}
+		t.Fatal("event not in the planner")
+		return nil
+	}
+	state := func() string {
+		t.Helper()
+		var r struct{ Links []store.BriefLink }
+		want(t, a.do("GET", base, nil, &r), 200)
+		for _, l := range r.Links {
+			if l.Ref == ruben.Ref {
+				return l.Answer
+			}
+		}
+		return "gone"
+	}
+	bell := func(c *client) (out []string) {
+		t.Helper()
+		var ns []store.Notice
+		want(t, c.do("GET", "/api/notices", nil, &ns), 200)
+		for _, n := range ns {
+			if n.Kind == "event" && (n.What == "playing" || n.What == "notplaying") {
+				out = append(out, n.What+" "+n.Subject+" "+n.EventKind)
+			}
+		}
+		return out
+	}
+
+	// Not yet: the page asks, the part stays open.
+	if p := page(ruben.Path); !strings.Contains(p, `action="`+ruben.Path+`/antwoord"`) || !strings.Contains(p, `value="ja">Ik speel mee`) || !strings.Contains(p, "Speel je mee?") {
+		t.Fatalf("no question:\n%s", p)
+	}
+	if len(subs()) != 0 || state() != "" {
+		t.Fatalf("filled before confirming: %v %q", subs(), state())
+	}
+	if code, _ := answer(ruben.Path, "misschien"); code != 400 {
+		t.Fatalf("bad answer = %d", code)
+	}
+	if code, _ := answer("/optreden/nope", "ja"); code != 404 {
+		t.Fatalf("unknown token = %d", code)
+	}
+	// Ik speel mee: back to the page, which says so and offers Toch niet.
+	if code, loc := answer(ruben.Path, "ja"); code != 303 || loc != ruben.Path+"#meedoen" {
+		t.Fatalf("ja = %d %q", code, loc)
+	}
+	if p := page(ruben.Path); !strings.Contains(p, "Je speelt mee.") || !strings.Contains(p, `value="nee">Toch niet`) || strings.Contains(p, "Ik speel mee<") {
+		t.Fatalf("after ja:\n%s", p)
+	}
+	if got := subs(); len(got) != 1 || got[0] != "gitaar" || state() != "ja" {
+		t.Fatalf("not filled after ja: %v %q", got, state())
+	}
+	// The part is played: the line-up's own reading agrees.
+	slots, err := st.StageLineup(ctx, ws, ev.ID, nil)
+	if err != nil || len(slots) != 2 || slots[1].State != store.SlotSub {
+		t.Fatalf("line-up after ja: %+v %v", slots, err)
+	}
+	// Only the maker of the link hears it, once (the same answer again is no news).
+	answer(ruben.Path, "ja")
+	if got := bell(a); len(got) != 1 || got[0] != "playing Ruben optreden" {
+		t.Fatalf("maker's bell: %v", got)
+	}
+	if got := bell(b); len(got) != 0 {
+		t.Fatalf("someone else's bell: %v", got)
+	}
+	// Toch niet: open again, and the maker hears that too.
+	answer(ruben.Path, "nee")
+	if p := page(ruben.Path); !strings.Contains(p, "Je speelt niet mee.") || !strings.Contains(p, `value="ja">Ik speel toch mee`) {
+		t.Fatalf("after nee:\n%s", p)
+	}
+	if len(subs()) != 0 || state() != "nee" || len(bell(a)) != 2 {
+		t.Fatalf("after nee: %v %q %v", subs(), state(), bell(a))
+	}
+	// Revoking a confirmed link opens the part again.
+	answer(ruben.Path, "ja")
+	if len(subs()) != 1 {
+		t.Fatal("not filled again")
+	}
+	want(t, a.do("DELETE", base+"/"+ruben.Ref, nil, nil), 204)
+	if len(subs()) != 0 {
+		t.Fatalf("revoked link still fills the part: %v", subs())
+	}
+
+	// A member's own link answers their date: kan, then niet.
+	answer(still.Path, "ja")
+	var av struct{ Answer string }
+	if err := st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id=? AND day=? AND part='avond'`, qid, day).Scan(&av.Answer); err != nil || av.Answer != "kan" {
+		t.Fatalf("member's answer after ja: %q %v", av.Answer, err)
+	}
+	answer(still.Path, "nee")
+	st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id=? AND day=? AND part='avond'`, qid, day).Scan(&av.Answer)
+	if av.Answer != "niet" {
+		t.Fatalf("member's answer after nee: %q", av.Answer)
+	}
+	if got := bell(b); len(got) != 2 || got[0] != "notplaying Stillo optreden" || got[1] != "playing Stillo optreden" {
+		t.Fatalf("Bram made Stillo's link: %v", got)
+	}
+
+	// On the day after the gig the page still opens, but no longer asks.
+	st.DB.Exec(`UPDATE events SET day=? WHERE id=?`, time.Now().AddDate(0, 0, -1).Format("2006-01-02"), ev.ID)
+	if p := page(still.Path); strings.Contains(p, "<form") || !strings.Contains(p, "Je speelt niet mee.") {
+		t.Fatalf("after the gig:\n%s", p)
+	}
+	if code, _ := answer(still.Path, "ja"); code != 303 {
+		t.Fatalf("answer after the gig = %d", code)
+	}
+	st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id=? AND day=?`, qid, day).Scan(&av.Answer)
+	if av.Answer != "niet" {
+		t.Fatal("an answer after the gig changed the date")
 	}
 }

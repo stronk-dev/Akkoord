@@ -12697,7 +12697,6 @@
   "pbrief.button": "Briefing",
   "pbrief.tip": "Ein eigener Link für diese Person, ohne Konto: Zeiten, Ort, das Set und die Gage",
   "pbrief.shared": "Briefing geteilt",
-  "pbrief.sharedWith": "Briefing: {name}",
   "pbrief.title": "Briefing für {name}",
   "pbrief.titleOpen": "Briefing für die Person, die {role} spielt",
   "pbrief.lead": "Ein Link für eine Person, ohne Konto. Gültig bis einschließlich {until}; du kannst ihn jederzeit zurückziehen.",
@@ -12714,5 +12713,10 @@
   "pbrief.shareAgain": "Erneut teilen",
   "pbrief.link": "Link für {name}",
   "pbrief.view": "Ansehen",
-  "pbrief.message": "Hallo {name}, alles für {day} mit {band}: Zeiten, Ort und das Set."
+  "pbrief.message": "Hallo {name}, alles für {day} mit {band}: Zeiten, Ort und das Set.",
+  "pbrief.pending": "Briefing: {name}, noch nicht bestätigt",
+  "pbrief.playing": "Briefing: {name}, spielt mit",
+  "pbrief.notPlaying": "Briefing: {name}, spielt nicht mit",
+  "pbrief.noticePlaying": "{name} spielt beim Auftritt am {day} mit",
+  "pbrief.noticeNotPlaying": "{name} spielt beim Auftritt am {day} nicht mit"
 }

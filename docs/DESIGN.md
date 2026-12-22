@@ -3858,6 +3858,16 @@ UX in docs/UX.md §4k.
   (`event_invaller_fees`) when there is one, else the typed amount; never
   anyone else's. Open Graph lines give a chat preview (band, day, the
   person's name). One link per person and gig: a new one replaces the old.
+  The page asks *Speel je mee?* in a plain form (`POST
+  /optreden/{token}/antwoord`, `answer=ja|nee`; the token is the authority,
+  the same answer again changes nothing, and it closes after the gig's day;
+  `answer` on the link). Someone outside the band who said ja fills the open
+  part the link was made for, as a substitute does (`subs` in the planner,
+  `eventAsks`), until *Toch niet* or the link is revoked; until then the row
+  reads *Briefing: Ruben, nog niet bevestigd* and the part stays open
+  (leader's decision, 22 Dec 2026). A member's own link sets that member's
+  answer for the date (kan or niet). Each change tells whoever made the link
+  in the bell (`event` notice, what `playing`/`notplaying`).
   It dies like every brief link and also when its member leaves the band;
   the sweep then deletes the row, so an outsider's name and fee are kept no
   longer than the link works. Nobody needs to maintain it: the part, fee and

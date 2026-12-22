@@ -349,6 +349,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "event" {
 			n.What, n.EventKind, _ = strings.Cut(n.What, ":")
+			if n.What == "playing" || n.What == "notplaying" { // a personal brief's answer: the name typed on the link
+				n.EventKind, n.Subject, _ = strings.Cut(n.EventKind, ":")
+			}
 		}
 		if atMS.Valid && n.Kind == "comment" {
 			t := atMS.Float64

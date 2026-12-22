@@ -179,6 +179,28 @@ try {
   check(/wordt klaargezet/.test(pending.text) && !pending.audio && pending.fits, 'a reference take still being cut: the page says so, no player yet', pending);
   if (SHOTS) await O.shot(SHOTS + '/brief-person-pending-390.png');
 
+  // Ik speel mee (leader's decision, 22 Dec): the part counts as filled only
+  // once Ruben confirms on his page; until then the row says so.
+  const row = `.plslot:has(${open})`;
+  check(await A.until(`return /nog niet bevestigd/.test(document.querySelector('${open}')?.textContent||'') && document.querySelector('${row}')?.dataset.state==='open'`),
+    'before Ruben confirms: "Briefing: Ruben, nog niet bevestigd" and the part stays open', await A.ev(`return document.querySelector('${row}')?.innerText`));
+  const ask = await O.ev(`const b=document.querySelector('#meedoen button[value=ja]');return {q:document.querySelector('#meedoen')?.innerText||'',h:b?.offsetHeight||0,fits:document.documentElement.scrollWidth<=390}`);
+  check(/Speel je mee\?/.test(ask.q) && ask.h >= 44 && ask.fits, 'his page asks "Speel je mee?" with a full-size Ik speel mee', ask);
+  await O.click('#meedoen button[value=ja]'); // one tap, signed out: the link is the authority
+  check(await O.until(`return /Je speelt mee\./.test(document.querySelector('#meedoen')?.innerText||'') && !!document.querySelector('#meedoen button[value=nee]')`, 8000),
+    'Ik speel mee: the page says he plays and offers Toch niet', await O.ev(`return document.querySelector('#meedoen')?.innerText`));
+  if (SHOTS) await O.shot(SHOTS + '/brief-person-confirmed-390.png');
+  check(await A.until(`const r=document.querySelector('${row}');return r?.dataset.state==='invaller' && /speelt mee/.test(r.querySelector('[data-a=brief]')?.textContent||'') && /Ruben/.test(r.querySelector('.plsn')?.textContent||'')`, 10000),
+    'the line-up counts the guitar part as filled by Ruben, live', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
+  const bell = await A.ev(`return (await (await fetch('/api/notices')).json()).filter(n=>n.kind==='event'&&n.what==='playing').map(n=>n.subject)`);
+  check(bell.length === 1 && bell[0] === 'Ruben', 'the regelaar who made the link gets a notice', bell);
+  // Toch niet opens the part again; Ik speel toch mee fills it again.
+  await O.click('#meedoen button[value=nee]');
+  check(await A.until(`const r=document.querySelector('${row}');return r?.dataset.state==='open' && /speelt niet mee/.test(r.querySelector('[data-a=brief]')?.textContent||'')`, 10000), 'Toch niet: the part is open again');
+  await O.until(`return !!document.querySelector('#meedoen button[value=ja]')`);
+  await O.click('#meedoen button[value=ja]');
+  check(await A.until(`return document.querySelector('${row}')?.dataset.state==='invaller'`, 10000), 'Ik speel toch mee: filled again');
+
   // A member's own row: their own link, with the part from the line-up.
   await A.click(`.plslot [data-a=brief][data-member="${annaId}"]`);
   await A.until(`return !!document.querySelector('#pbDlg[open] [data-b=share]')`);
@@ -200,5 +222,6 @@ try {
   await O.send('Page.navigate', { url: personal }); await sleep(800);
   check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), "the withdrawn personal link no longer works");
   check(await A.until(`return !/Ruben/.test(document.querySelector('${open}')?.textContent||'x')`), 'the row drops the name once withdrawn');
+  check(await A.until(`return document.querySelector('${row}')?.dataset.state==='open'`), 'revoking the confirmed link opens the part again', await A.ev(`return document.querySelector('${row}')?.outerHTML`));
   finish();
 } catch (e) { finish(e) }

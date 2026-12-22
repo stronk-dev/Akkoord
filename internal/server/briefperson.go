@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -166,7 +168,9 @@ type personalView struct {
 	Details                        store.GigDetails // Public() plus contact, phone, catering
 	Fee                            int64            // cents, this person's only
 	Songs                          []personalSong
-	Wait                           bool // some reference takes are still being cut
+	Wait                           bool   // some reference takes are still being cut
+	Answer                         string // the person's reply: "ja", "nee" or ""
+	CanAnswer                      bool   // until the gig's day
 }
 
 type personalSong struct {
@@ -177,7 +181,8 @@ type personalSong struct {
 
 func (s *server) personalBrief(r *http.Request, ws store.Workspace, ev store.Event, b store.Brief) (personalView, error) {
 	ctx := r.Context()
-	v := personalView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name}
+	v := personalView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start, Person: b.Name,
+		Answer: b.Answer, CanAnswer: ev.Day >= time.Now().Format(time.DateOnly)}
 	if ev.Details != nil {
 		v.Details = ev.Details.Public()
 		v.Details.Contact, v.Details.Phone, v.Details.Catering = ev.Details.Contact, ev.Details.Phone, ev.Details.Catering
@@ -255,6 +260,10 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 .bars{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}.bar{min-width:64px;flex:0 1 auto;border-left:2px solid #141210;padding:4px 10px 4px 8px;background:#f6f3ef;border-radius:0 6px 6px 0;font-weight:650;white-space:nowrap}
 .bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
 .ref{margin:8px 0 0}.ref audio{display:block;width:100%;margin-top:4px}
+.rsvp{background:#f6f3ef;border-radius:10px;padding:10px 12px;margin:10px 0}.rsvp p{margin:0 0 8px}.rsvp form{display:flex;flex-wrap:wrap;gap:8px}
+.said.yes b{color:#1d7a46}.said.no b{color:#b0341f}
+.btn{min-height:44px;padding:0 16px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:#141210;font:650 15px Inter,system-ui,sans-serif;cursor:pointer}
+.btn.pri{background:#141210;border-color:#141210;color:#fff}
 </style></head><body>`)
 	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
 	if v.Place != "" {
@@ -265,6 +274,32 @@ a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 
 		sb.WriteString(` · jouw partij: <b class="role">` + e(strings.Join(v.Roles, ", ")) + `</b>`)
 	}
 	sb.WriteString(`</p>`)
+	// Ik speel mee (E14): the band counts someone outside it on the part
+	// only once they confirm; Toch niet takes it back until the gig.
+	if v.CanAnswer || v.Answer != "" {
+		sb.WriteString(`<div class="rsvp" id="meedoen">`)
+		switch v.Answer {
+		case "ja":
+			sb.WriteString(`<p class="said yes"><b>Je speelt mee.</b> De band weet het.</p>`)
+		case "nee":
+			sb.WriteString(`<p class="said no"><b>Je speelt niet mee.</b> De band weet het.</p>`)
+		default:
+			sb.WriteString(`<p class="said">Speel je mee? Laat het de band weten.</p>`)
+		}
+		if v.CanAnswer {
+			sb.WriteString(`<form method="post" action="` + e(base+"/antwoord") + `">`)
+			switch v.Answer {
+			case "ja":
+				sb.WriteString(`<button class="btn" name="answer" value="nee">Toch niet</button>`)
+			case "nee":
+				sb.WriteString(`<button class="btn pri" name="answer" value="ja">Ik speel toch mee</button>`)
+			default:
+				sb.WriteString(`<button class="btn pri" name="answer" value="ja">Ik speel mee</button><button class="btn" name="answer" value="nee">Ik kan niet</button>`)
+			}
+			sb.WriteString(`</form>`)
+		}
+		sb.WriteString(`</div>`)
+	}
 	if v.NotInLineup {
 		sb.WriteString(`<p class="warn">Je staat op dit moment niet in de bezetting van dit optreden. Vraag de band of je nog speelt.</p>`)
 	}
@@ -417,4 +452,32 @@ func (s *server) publicBriefRef(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "audio/webm")
 	w.Header().Set("Content-Disposition", "inline")
 	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+// publicBriefAnswer: the person of a personal brief answers on the page
+// (a plain form, no script): "ja" (Ik speel mee) or "nee" (Toch niet). The
+// token is the authority; the same answer again changes nothing. Whoever
+// made the link hears it in the bell, and the line-up counts the part.
+func (s *server) publicBriefAnswer(w http.ResponseWriter, r *http.Request) {
+	briefHeaders(w)
+	tok := r.PathValue("token")
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	b, ev, changed, err := s.st.AnswerBrief(r.Context(), tok, r.PostFormValue("answer"), time.Now().Format(time.DateOnly))
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		briefGonePage(w)
+		return
+	case errors.Is(err, store.ErrBriefPerson):
+		http.Error(w, "bad answer", http.StatusBadRequest)
+		return
+	case errors.Is(err, store.ErrBriefClosed):
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	if changed {
+		s.pingNotices(r, s.st.NotifyBriefAnswer(r.Context(), b, ev))
+		s.hub.publish(b.Band, liveEvent{Type: "changed", Topic: "planner"})
+	}
+	http.Redirect(w, r, "/optreden/"+tok+"#meedoen", http.StatusSeeOther)
 }

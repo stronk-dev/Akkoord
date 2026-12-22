@@ -10,3 +10,7 @@ ALTER TABLE event_brief_links ADD COLUMN member_id INTEGER REFERENCES members(id
 ALTER TABLE event_brief_links ADD COLUMN person TEXT NOT NULL DEFAULT '';
 ALTER TABLE event_brief_links ADD COLUMN role TEXT NOT NULL DEFAULT '';
 ALTER TABLE event_brief_links ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK (fee BETWEEN 0 AND 10000000);
+-- answer: the person's own reply on the page ("ja": Ik speel mee, "nee":
+-- Toch niet, "": not yet). Someone outside the band who said ja fills the
+-- open part the link was made for (store/asked.go), until the link is revoked.
+ALTER TABLE event_brief_links ADD COLUMN answer TEXT NOT NULL DEFAULT '' CHECK (answer IN ('', 'ja', 'nee'));
