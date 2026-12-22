@@ -99,6 +99,7 @@ try {
   await A.click('#relDlg [name=rights]');
   await A.click('#relSave');
   check(await A.until(`return !!document.querySelector('#relDone [data-done-share]')?.offsetWidth`,10000),'a public release finishes on the confirmation card',await A.ev(toast));
+  check(await A.ev(`const d=document.querySelector('#relDone[open]');return d?.innerText.includes('Nog niemand volgt jullie')&&!/[0-9]+ mensen/.test(d.innerText)`),'a band nobody follows yet is told to share the link, not given a count');
   const pageOn=await A.ev(req('GET','/api/band/page'));
   const slug=pageOn.j?.page?.public?.slug;
   check(pageOn.j?.page?.public?.on&&pageOn.j.page.public.bio&&pageOn.j.page.public.takes&&proposal.url==='/p/'+slug,'consent activates the announced page with its existing choices');
@@ -161,6 +162,7 @@ try {
   await V.until(`return location.pathname===${JSON.stringify(pub)}&&document.readyState==='complete'`);
   check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&/december/.test(document.getElementById('note')?.textContent)&&!!document.getElementById('player')`),
     'visitor: title, note and player');
+  check(await V.ev(`const m=p=>document.querySelector('meta[property="og:'+p+'"]')?.content;return m('title')==='Lantaarn · Openband'&&/december/.test(m('description'))&&!/geheime regel|Anna/.test(m('description'))`),'link previews carry the title, band and note as og:title and og:description');
   check(await V.ev(`return document.querySelector('meta[property="og:image"]')?.content.includes('/og.jpg')&&document.querySelector('meta[name="twitter:card"]')?.content==='summary_large_image'&&!!document.querySelector('a[href="https://lantaarn.bandcamp.com/track/weg"]')&&!document.querySelector('iframe')`), 'link previews use the uploaded cover, Ook op is a plain link');
   const pageText = await V.ev(`return document.documentElement.outerHTML`);
   check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script src|<textarea/i.test(pageText), 'no song text, chords, member names, session, remote script or embed form on the page');
