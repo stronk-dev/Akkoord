@@ -6,6 +6,13 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The jam board on a jam's Avondlijst: the balance per instrument and a
+  place moved into a round by tap (a sign-up or walk-in on that instrument,
+  or open for the house band). Migration `night_places` (table
+  `event_places`, provisional number); routes `PUT
+  /api/scene/events/{id}/places` and `DELETE /api/scene/events/{id}/places`;
+  the event page carries `places` for the night's hosts only. Places are
+  purged with the night's walk-ins.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

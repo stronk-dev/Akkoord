@@ -1289,6 +1289,13 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), tap('#scNight summary')],
       trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [tap('#scNight summary')]},
       goal: '#scNight[open] #scWalkForm input[name=wname]' }),
+    // E96 (leader 22 Dec 2026, C23): the jam board: the balance per instrument, and a name moved into a round by tap.
+    J('host-bord', 'leider', 'monthly', 'phone', 'In a dark café, see the balance per instrument and put someone else in this round', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
+      home: 'Scene → Uitagenda → Open jam → Avondlijst → a name under Nu',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), tap('#scNight summary')],
+      trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [tap('#scNight summary')]},
+      goal: '#scNight[open] .nightbal li' }),
     J('host-jam-repeat', 'leider', 'rare', 'desk', 'Plan a regular jam at home and check the dates before saving', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6,
       home: 'Scene → Agenda → Open jam → Organiseren → Herhalen',

@@ -274,7 +274,7 @@ visitor and audience (2.18).
   `aan-rsvp`, `aan-unfollow`, `vis-fan`, `lid-kijklink-maken`, `fam-kijklink`
 - **4.4 Volgen** · `lid-nu-live`, `lid-band-live`, `lid-terugkijken`, `fam-kijken`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `nob-demo-openbaar`,
   `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`, `leider-live-delen`, `fan-kijklink-vooraf`
-- **4.5 De scene** · `host-jam-night`, `host-binnenloper`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
+- **4.5 De scene** · `host-jam-night`, `host-binnenloper`, `host-bord`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
   `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
   `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
   `leider-support`, `fan-van-link`, `fan-van-link-start`, `fan-van-link-scene`, `muzikant-avond-meespelen`, `host-avond-openbaar`
@@ -1878,6 +1878,13 @@ keeps the author in the conversation when someone answers.
   scat sheet; a shared original of the host opens its words in the inspector), *Stem* (3 each),
   and a suggest row (a song of your own band or a title). *Voorgestelde bezetting*: per song,
   per instrument, who plays. *Opnames van de avond* once the host attaches takes.
+- **De avond, for the host** (the jam board, `#scNight`, a confirmed jam): *Avondlijst* opens with
+  the balance per instrument ("gitaar 3/2", "drums: niemand" in a bold-edged chip), then *Nu* and
+  *Straks* per instrument as large name buttons (18 px, 48 px high, readable in a dark room). Tap a
+  name: that instrument's players with "nog niet gespeeld" / "2× gespeeld", *Open laten
+  (huisband)*, and *Automatisch* on a place set by hand (dashed edge and a marker); one tap places
+  and closes. Every host phone sees the same places; *Nu* stays per phone. Walk-ins (*Binnenlopers*,
+  below) are names on it.
 - **Meespeelsporen** (TRACKS.md, the jam exception). In a pool song's scat sheet, under its
   bar (`#scJamTracks`): the host ticks which of the band's *Instrumentaal* / *Karaoke* tracks
   of that song to share ("Deel een instrumentaal of karaokespoor met wie meespeelt: alleen

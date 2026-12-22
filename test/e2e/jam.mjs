@@ -340,6 +340,67 @@ try {
   await L.go(`/b/${W}/scene/${ev.id}`);
   await L.click('#scNight summary');
   check(await L.until(`return /Heeft nu een account/.test(document.querySelector('#scWalkIns [data-walkin]')?.textContent||'')`),'the host’s list says Femke has an account now');
+  // ---------- the jam board (E96, leader 22 Dec, C23) ----------
+  // The next date, in rounds: Sanne and Kees signed up on guitar, Mila walked
+  // in with a guitar too, nobody plays drums. Lars sees the balance, moves
+  // Mila into round 1 by tap, leaves round 2's guitar open for the house band,
+  // and the rest shifts fairly; his choices hold after a reload and stay his:
+  // Sanne's page never carries them.
+  check((await call(Kp,'PUT',`/api/scene/events/${later.event.id}/rsvp`,play)).status===200,'board: Kees signs up on guitar for the next date');
+  const mila = (await call(L,'POST',`/api/scene/events/${later.event.id}/walkins`,{name:'Mila',instrument:'gitaar'})).j;
+  check(mila?.id>0,'board: Mila walks in with a guitar', mila);
+  const boardShots = process.env.SHOTS || process.env.E2E_SHOTS;
+  const cellOf = (at, inst) => `[...document.querySelectorAll('#scNight [data-cell="${at}"]')].find(b=>b.dataset.inst==='${inst}')`;
+  const cellText = (at, inst) => `return (${cellOf(at, inst)})?.textContent.trim()`;
+  const openBoard = async () => { await L.go(`/b/${W}/scene/${later.event.id}`); await L.click('#scNight summary'); await L.until(`return !!document.querySelector('#scNight[open] [data-cell]')`) };
+  for (const w of [390,1440]) {
+    await L.size(w,w===390?844:900);
+    await L.ev(`sessionStorage.clear()`);
+    await openBoard();
+    check(await L.ev(`const b=[...document.querySelectorAll('#scNight .nightbal li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim());return b.some(x=>/gitaar 3\\/2/i.test(x)) && b.some(x=>/drums: niemand/i.test(x)) && !!document.querySelector('#scNight .nightbal li.none svg')`),`${w}: the balance shows three guitarists for two places and nobody on drums, in words`);
+    check(await L.ev(`${cellText(0,'gitaar')}`)==='Sanne · Koperkapel' && await L.ev(`${cellText(1,'gitaar')}`)==='Kees · Koperkapel',`${w}: round 1 Sanne, round 2 Kees: the rotation in sign-up order`);
+    // Mila goes first: tap Sanne under Nu, then Mila.
+    await L.ev(`(${cellOf(0,'gitaar')}).click()`);
+    check(await L.until(`const p=document.querySelector('#scNight .nightpick');return p&&[...p.querySelectorAll('[data-place]')].map(b=>b.textContent.trim()).join('|')`)
+      .then(t=>/Sanne · Koperkapel\s*nog niet gespeeld\|Kees · Koperkapel\s*nog niet gespeeld\|Mila\s*nog niet gespeeld\|Open laten/.test(t)),`${w}: one tap shows the guitarists with their turns, and Open laten`);
+    await L.ev(`[...document.querySelectorAll('#scNight .nightpick [data-place]')].find(b=>b.textContent.includes('Mila')).click()`);
+    check(await L.until(`const c=${cellOf(0,'gitaar')};return c&&c.textContent.trim()==='Mila'&&c.classList.contains('set')&&!document.querySelector('#scNight .nightpick')`),`${w}: a second tap puts Mila in round 1, marked as picked by hand`);
+    check(await L.ev(`${cellText(1,'gitaar')}`)==='Sanne · Koperkapel',`${w}: round 2 shifts fairly: Sanne, who has not played yet`);
+    // Round 2's guitar stays open for the house band.
+    await L.ev(`(${cellOf(1,'gitaar')}).click()`);
+    await L.until(`return !!document.querySelector('#scNight .nightpick [data-place="0"]')`);
+    await L.ev(`document.querySelector('#scNight .nightpick [data-place="0"]').click()`);
+    check(await L.until(`return (${cellOf(1,'gitaar')})?.textContent.trim()==='Open (huisband)'`),`${w}: Open laten leaves round 2 to the house band`);
+    // Dark café: the names stay readable and every target is thumb-sized.
+    await L.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
+    check(await L.ev(`const lum=c=>{const m=c.match(/[\\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
+      const bg=el=>{for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(!/rgba\\(.*, 0\\)|transparent/.test(c))return c}return 'rgb(255,255,255)'};
+      const b=${cellOf(0,'gitaar')};const a=lum(getComputedStyle(b).color),z=lum(bg(b));const ratio=(Math.max(a,z)+.05)/(Math.min(a,z)+.05);
+      const n=document.querySelector('#scNight');return matchMedia('(prefers-color-scheme: dark)').matches&&ratio>=7&&parseFloat(getComputedStyle(b).fontSize)>=18&&n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('.nightrows button,.nightsteps button')].every(x=>x.getBoundingClientRect().height>=48)`),`${w}: in the dark the names have 7:1 contrast at 18 px, fit, and every button is 48 px`);
+    if (boardShots) await L.shot(`${boardShots}/jam-board-${w}-dark.png`);
+    await L.send('Emulation.setEmulatedMedia',{features:[]});
+    // The places are the night's: they hold after a reload, on any host phone.
+    await openBoard();
+    check(await L.ev(`${cellText(0,'gitaar')}`)==='Mila' && await L.ev(`${cellText(1,'gitaar')}`)==='Open (huisband)',`${w}: after a reload the board keeps Mila and the open place`);
+    await L.click('#scNight [data-step="1"]');
+    check(await L.ev(`${cellText(0,'gitaar')}`)==='Open (huisband)' && await L.ev(`${cellText(1,'gitaar')}`)==='Sanne · Koperkapel' && await L.ev(`return document.querySelector('.nightpair strong').textContent`)==='Ronde 2',`${w}: on to round 2: open now, Sanne next`);
+    if (boardShots) { await L.click('#scNight [data-step="-1"]'); await L.ev(`(${cellOf(0,'gitaar')}).click()`); await L.until(`return !!document.querySelector('#scNight .nightpick')`); await L.shot(`${boardShots}/jam-board-${w}-pick.png`) }
+    // Back to the rotation: Automatisch on both.
+    await L.ev(`sessionStorage.clear()`);
+    await openBoard();
+    for (const at of [0,1]) {
+      await L.ev(`(${cellOf(at,'gitaar')}).click()`);
+      await L.until(`return !!document.querySelector('#scNight .nightpick [data-place=auto]')`);
+      await L.ev(`document.querySelector('#scNight .nightpick [data-place=auto]').click()`);
+      await L.until(`return !document.querySelector('#scNight .nightpick')`);
+    }
+    check(await L.until(`return (${cellOf(0,'gitaar')})?.textContent.trim()==='Sanne · Koperkapel' && (${cellOf(1,'gitaar')})?.textContent.trim()==='Kees · Koperkapel' && !document.querySelector('#scNight [data-cell].set')`),`${w}: Automatisch gives both places back to the rotation`);
+  }
+  // Only the host: Sanne's page carries no places and no walk-in.
+  await call(L,'PUT',`/api/scene/events/${later.event.id}/places`,{step:'r3',instrument:'gitaar',player:-mila.id});
+  const sp = (await call(S,'GET',`/api/scene/events/${later.event.id}`)).j;
+  check(sp && !('places' in sp) && !JSON.stringify(sp).includes('Mila'),'a player never sees the board’s places or the walk-in');
+  check((await call(S,'PUT',`/api/scene/events/${later.event.id}/places`,{step:'r0',instrument:'gitaar',player:0})).status===403,'a player cannot set a place');
   await L.size(1280,900);
   // The host can also run a separate evening without giving that role to their band.
   await S.go(`/b/${K}/scene/spelen`);

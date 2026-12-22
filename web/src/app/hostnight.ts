@@ -1,21 +1,32 @@
 import { t as uiText, uiAttribute, fmtDate } from './i18n.ts';
-// The acting host follows the suggested running order on one phone. With no
-// songs in the pool, rotate confirmed players in sign-up order instead.
-// Walk-ins (DESIGN §7.0.3, internal/server/walkins.go): someone who walked
-// in without signing up goes on the list with a name and an instrument and
-// plays in the rotation after the sign-ups; from the list the host invites
-// them for the next time (a musician invite on the host's own quota).
+// The jam board for the night (DESIGN §7.0.3, E96): the acting host sees
+// who is up now and next per instrument, the balance per instrument, and
+// moves people into a round by tap (a name → that instrument's players →
+// one tap), or leaves a place open for the house band. The rotation itself
+// is derived (jamboard.ts): the suggested line-up per song, or, without
+// songs in the pool, whoever played least goes next. A place set by hand
+// is the night's (internal/server/nightplaces.go): every host's phone shows
+// it; which round is Nu stays on this device.
+// Walk-ins (internal/server/walkins.go): someone who walked in without
+// signing up goes on the list with a name and an instrument and plays in
+// the rotation after the sign-ups; from the list the host invites them for
+// the next time (a musician invite on the host's own quota).
 import { esc, api, toast, copy, arm, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, wireInst, instStyle, showInst } from './instpick.ts';
 import { serverProblem } from './serverproblem.ts';
+import { runBoard, balance, stepKey, type BoardInput, type BoardPlayer, type Place, type Step } from './jamboard.ts';
 
-interface Slot { instrument: string; name: string }
+interface Slot { instrument: string; player: number; name: string }
 interface Song { song: number; title: string; slots: Slot[] }
-interface Signup { category: string; status: string; instrument?: string; name: string; band: string }
+interface Signup { id: number; category: string; status: string; instrument?: string; name: string; band: string }
+export interface Offered { instrument: string; cap: number }
 export interface WalkIn { id: number; name: string; instrument?: string; created: number; invited?: number; expires?: number; joined?: boolean }
 export interface WalkInInvite { ok: boolean; free?: number; quota?: number; refusal?: Record<string, unknown> }
-export interface WalkIns { list: WalkIn[]; invite?: WalkInInvite; host: string; redraw: () => void }
+export interface WalkIns { list: WalkIn[]; invite?: WalkInInvite; places?: Place[]; host: string; redraw: () => void }
+
+/** The highest round a place may name (store.MaxNightRound). */
+const MAX_ROUND = 199;
 
 const CSS = `
 .nightwalk{border-top:1px solid var(--line);margin-top:12px;padding:10px 0 12px}
@@ -33,6 +44,22 @@ const CSS = `
 .nightwalkadd .instpick{flex:1 1 160px}
 .nightwalkadd select{min-height:48px;font-size:16px}
 .nightwalkadd button{min-height:48px}
+.nightbal{list-style:none;margin:0 0 4px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.nightbal li{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:15px}
+.nightbal li b{font-size:17px}
+.nightbal li.none{border:2px solid var(--warn);font-weight:700}
+.nightbal .ic{width:16px;height:16px}
+.nightcell button{display:flex;align-items:center;gap:6px;width:100%;min-height:48px;padding:6px 10px;text-align:left;font-size:18px;line-height:1.25;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.nightcell button[aria-expanded=true]{border:2px solid var(--ink)}
+.nightcell button.set{border:2px dashed var(--ink)}
+.nightcell button .ic{flex:none;width:16px;height:16px}
+.nightpair>.nightcell:first-child button{font-weight:700}
+.nightpick{margin:6px 0 4px;padding:8px;border:2px solid var(--ink);border-radius:12px;display:grid;gap:6px}
+.nightpick p{margin:0 0 2px;font-size:15px}
+.nightpick button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;font-size:17px;text-align:left}
+.nightpick button .small{font-weight:400}
+.nightpick button[aria-pressed=true]{font-weight:700}
+@media (min-width:700px){.nightpick{grid-template-columns:repeat(2,minmax(0,1fr))}.nightpick p{grid-column:1/-1}}
 `;
 let styled = false;
 function style() {
@@ -47,56 +74,113 @@ const made = new Map<number, string>();
 // What the host was typing, kept across the page's live redraws.
 const draft = new Map<number, { name: string; inst: string }>();
 
-export function hostNight(panel: HTMLDetailsElement, event: number, offered: string[], songs: Song[], signups: Signup[], walk?: WalkIns) {
+// The place being chosen (survives the page's live redraws).
+let picking: { event: number; at: number; inst: string } | null = null;
+
+export function hostNight(panel: HTMLDetailsElement, event: number, offered: Offered[], songs: Song[], signups: Signup[], walk?: WalkIns) {
   style();
   const walkins = walk?.list ?? [];
-  const players = new Map<string, string[]>();
-  const play = (instrument: string, name: string) => {
+  const players = new Map<string, BoardPlayer[]>();
+  const play = (instrument: string, p: BoardPlayer) => {
     const queue = players.get(instrument) ?? [];
-    queue.push(name);
+    queue.push(p);
     players.set(instrument, queue);
   };
   for (const r of signups) {
     if (r.category !== 'meespelen' || r.status !== 'going' || !r.instrument) continue;
-    play(r.instrument, r.name + ' · ' + r.band);
+    play(r.instrument, { id: r.id, name: r.name + ' · ' + r.band });
   }
   // Walk-ins play after the sign-ups, as in the server's line-up.
-  for (const w of walkins) if (w.instrument) play(w.instrument, w.name);
-  const instruments = [...new Set([...offered, ...players.keys(), ...songs.flatMap(r => r.slots.map(s => s.instrument))])];
+  for (const w of walkins) if (w.instrument) play(w.instrument, { id: -w.id, name: w.name });
+  const instruments = [...new Set([...offered.map(o => o.instrument), ...players.keys(), ...songs.flatMap(r => r.slots.map(s => s.instrument))])];
+  const input: BoardInput = { instruments, players, songs, places: [...(walk?.places ?? [])] };
+  const caps = new Map(offered.map(o => [o.instrument, o.cap]));
   // Store only the pool item id or round number. Re-read names from the
   // authorised event on every refresh, including removals and promotions.
   const key = 'ak.jam.' + event + (songs.length ? '.song' : '.round');
   let saved = 0;
   try { saved = Number(sessionStorage.getItem(key)) } catch {}
   let index = songs.length ? Math.max(0, songs.findIndex(row => row.song === saved)) :
-    Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
+    Number.isSafeInteger(saved) && saved > 0 ? Math.min(saved, MAX_ROUND) : 0;
+  if (picking && picking.event !== event) picking = null;
   const title = (at: number) => songs.length ? songs[at]?.title ?? uiText('firstday.end') : uiText('walkin.round', { n: at + 1 });
-  function name(at: number, instrument: string) {
-    if (songs.length) {
-      if (!songs[at]) return '—';
-      return songs[at].slots.find(s => s.instrument === instrument)?.name || uiText('firstday.open');
-    }
-    const queue = players.get(instrument);
-    return queue ? queue[at % queue.length] : uiText('firstday.open');
-  }
+  const exists = (at: number) => songs.length ? !!songs[at] : at <= MAX_ROUND;
   panel.innerHTML = `<summary>${uiText('uiAgenda.avondlijst')}</summary>
-    <div class="nightrows" aria-live="polite" aria-atomic="true"></div>
+    <ul class="nightbal" aria-label="${uiAttribute('board.balance')}"></ul>
+    <div class="nightrows" aria-live="polite"></div>
     <div class="nightsteps"><button type="button" data-step="-1">${uiText('firstmovie.prev')}</button><button type="button" class="pri" data-step="1">${uiText('firstmovie.next')}</button></div>
-    <p class="small">${songs.length ? uiText('uiAgenda.volgensDeVoorgesteldeBezetting') : uiText('uiAgenda.opVolgordeVanAanmelden')} ${uiText('uiAgenda.alleenJijBladertOpDit')}</p>
+    <p class="small">${songs.length ? uiText('uiAgenda.volgensDeVoorgesteldeBezetting') : uiText('board.fair')} ${uiText('board.tapHint')} ${uiText('uiAgenda.alleenJijBladertOpDit')}</p>
     ${walk ? walkHtml(event, walk) : ''}`;
   const back = panel.querySelector<HTMLButtonElement>('[data-step="-1"]')!;
   const next = panel.querySelector<HTMLButtonElement>('[data-step="1"]')!;
+  const rows = panel.querySelector<HTMLElement>('.nightrows')!;
+  panel.querySelector<HTMLElement>('.nightbal')!.innerHTML = balance(input, caps).map(b => b.players
+    ? `<li data-bal="${esc(b.instrument)}">${esc(showInst(b.instrument))} <b>${b.cap ? `${b.players}/${b.cap}` : b.players}</b></li>`
+    : `<li class="none" data-bal="${esc(b.instrument)}">${icon('warn')} ${esc(showInst(b.instrument))}: ${uiText('board.nobody')}</li>`).join('');
+  let board: Step[] = [];
+  function cellHtml(at: number, inst: string) {
+    if (!exists(index + at)) return `<span class="nightcell">—</span>`;
+    const c = board[index + at].get(inst)!;
+    const shown = c.player === 0 ? uiText('board.house') : c.player === null ? uiText('firstday.open') : c.name;
+    const open = picking?.at === at && picking.inst === inst;
+    const label = `${at ? uiText('firstday.next') : uiText('firstday.now')} · ${showInst(inst)}: ${shown}${c.manual ? ' · ' + uiText('board.setByHand') : ''}`;
+    return `<span class="nightcell"><button type="button" data-cell="${at}" data-inst="${esc(inst)}" aria-expanded="${open}" aria-label="${esc(label)}"${c.manual ? ' class="set"' : ''}>${c.manual ? icon('marker') : ''}${esc(shown)}</button></span>`;
+  }
+  function pickHtml(at: number, inst: string) {
+    const c = board[index + at].get(inst)!, turns = board[index].turns;
+    const list = players.get(inst) ?? [];
+    const step = at ? uiText('board.pickNext', { step: title(index + at) }) : uiText('board.pickNow', { step: title(index) });
+    return `<div class="nightpick" role="group" data-pick="${esc(inst)}" aria-label="${esc(step)}"><p><b>${esc(step)}</b> · ${esc(showInst(inst))}</p>
+      ${list.map(p => {
+        const n = turns.get(p.id) ?? 0;
+        return `<button type="button" data-place="${p.id}" aria-pressed="${c.player === p.id}">${c.player === p.id ? icon('check') : ''}<span>${esc(p.name)}</span><span class="small">${n ? uiText('board.turns', { n }) : uiText('board.turns0')}</span></button>`;
+      }).join('') || `<p class="small">${uiText('board.noneYet')}</p>`}
+      <button type="button" data-place="0" aria-pressed="${c.player === 0}">${c.player === 0 ? icon('check') : ''}<span>${uiText('board.leaveOpen')}</span></button>
+      ${c.manual ? `<button type="button" data-place="auto">${icon('auto')}<span>${uiText('board.auto')}</span></button>` : ''}</div>`;
+  }
   function render() {
+    board = runBoard(input, index + 1);
     back.disabled = index === 0;
-    next.disabled = songs.length ? index >= songs.length - 1 : !players.size;
-    panel.querySelector<HTMLElement>('.nightrows')!.innerHTML = `<div class="nightpair"><div>${uiText('firstday.now')}<strong>${esc(title(index))}</strong></div><div>${uiText('firstday.next')}<strong>${esc(title(index+1))}</strong></div></div>
-      ${instruments.map(i => `<div class="nightpart"><b>${esc(i)}</b><div class="nightpair"><span>${esc(name(index, i))}</span><span>${esc(name(index+1, i))}</span></div></div>`).join('') || `<p>${uiText('uiAgenda.nogGeenInstrumenten')}</p>`}`;
+    next.disabled = songs.length ? index >= songs.length - 1 : !players.size || index >= MAX_ROUND;
+    if (picking && (!instruments.includes(picking.inst) || !exists(index + picking.at))) picking = null;
+    rows.innerHTML = `<div class="nightpair"><div>${uiText('firstday.now')}<strong>${esc(title(index))}</strong></div><div>${uiText('firstday.next')}<strong>${esc(title(index+1))}</strong></div></div>
+      ${instruments.map(i => `<div class="nightpart"><b>${esc(i)}</b><div class="nightpair">${cellHtml(0, i)}${cellHtml(1, i)}</div></div>${picking?.inst === i ? pickHtml(picking.at, i) : ''}`).join('') || `<p>${uiText('uiAgenda.nogGeenInstrumenten')}</p>`}`;
   }
   for (const button of [back, next]) button.onclick = () => {
     index += Number(button.dataset.step);
+    picking = null;
     try { sessionStorage.setItem(key, String(songs[index]?.song ?? index)) } catch {}
     render();
   };
+  const cellOf = (at: number, inst: string) => [...rows.querySelectorAll<HTMLButtonElement>(`[data-cell="${at}"]`)].find(b => b.dataset.inst === inst);
+  let busy = false;
+  rows.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    const cell = t.closest<HTMLButtonElement>('[data-cell]');
+    if (cell) {
+      e.stopPropagation();
+      const at = Number(cell.dataset.cell), inst = cell.dataset.inst!;
+      picking = picking?.at === at && picking.inst === inst ? null : { event, at, inst };
+      render();
+      (picking ? rows.querySelector<HTMLButtonElement>('.nightpick button') : cellOf(at, inst))?.focus();
+      return;
+    }
+    const pick = t.closest<HTMLButtonElement>('[data-place]');
+    if (!pick || !picking || busy) return;
+    e.stopPropagation();
+    const { at, inst } = picking, step = stepKey(input, index + at), choice = pick.dataset.place!;
+    busy = true;
+    const r = choice === 'auto'
+      ? await api('DELETE', `/api/scene/events/${event}/places?step=${encodeURIComponent(step)}&instrument=${encodeURIComponent(inst)}`)
+      : await api<{ places: Place[] }>('PUT', `/api/scene/events/${event}/places`, { step, instrument: inst, player: Number(choice) });
+    busy = false;
+    if (!r.ok) { toast(uiText('board.placeFailed'), 5000, 'shake'); walk?.redraw(); return }
+    input.places = choice === 'auto' ? input.places.filter(p => !(p.step === step && p.instrument === inst)) : (r.j as { places: Place[] }).places;
+    picking = null;
+    mascot('nod');
+    render();
+    cellOf(at, inst)?.focus();
+  });
   render();
   if (walk) wireWalk(panel, event, walk);
 }
