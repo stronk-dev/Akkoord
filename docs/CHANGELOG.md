@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The tour becomes a book of chapters (I20 F10). Migration `tour_progress` (account, chapter, step,
+  shown, done_at) and `help_seen` (account, place), provisionally 0241; `GET /api/me/tour` (progress,
+  the paused step and the chapters for the person's role in order) and `PUT /api/me/tour`
+  (`{chapter, step, shown}` to pause, `{chapter, done}`, `{help}`). Both tables are in
+  *Mijn gegevens downloaden* as `rondleiding.json` and go with the account. The per-device
+  `akkoord.tour.*` key is moved once to "chapter 1 done". Browser test `rondleiding` replaces `tour`.
 - The landing's Vragen names the groups Akkoord does not really serve yet and invites them to talk
   with the operator, only when Beheer → Server en steun has a contact (`/api/about` `operator.contact`,
   linked as on Over Akkoord). Keys `landing.qGroups`, `landing.aGroups`, `landing.groupsTalk`.
