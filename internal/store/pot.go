@@ -314,7 +314,7 @@ func (s *Store) PotView(ctx context.Context, m Member, year string) (Pot, error)
 		return p, nil
 	}
 	p.Kas = run.Kas
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') ORDER BY id`, ws)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller') AND coach = 0 ORDER BY id`, ws)
 	if err != nil {
 		return p, err
 	}

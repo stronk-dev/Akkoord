@@ -62,6 +62,7 @@ var startCatalogue = []startDecl{
 	{ID: "practise", Base: 3, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "takes", Base: 4, Sizes: []string{"card", "wide"}, Hideable: true, Empty: "hide"},
 	{ID: "afscheid", Base: 4, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
+	{ID: "coach", Base: 2, Sizes: []string{"wide", "card"}, Fill: "rows", Hideable: true, Empty: "hide"},
 	{ID: "missed", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "demo", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "card", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
@@ -340,18 +341,42 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if (out.Shape == "aanhang" || out.Shape == "mixed") && out.NewTakes != nil && out.NewTakes.Count > 0 {
 		add("takes", uCalm, 99, out.NewTakes)
 	}
+	// Coaching (DESIGN §10.2 "Coach"): every band the person coaches in one
+	// tile, with what is new and its next date.
+	coached := map[string]bool{}
+	if len(out.Coach) > 0 {
+		d, news := 99, false
+		for _, c := range out.Coach {
+			coached[c.Slug] = true
+			news = news || c.New > 0
+			if c.Day != "" && startDays(c.Day, f.now) < d {
+				d = startDays(c.Day, f.now)
+			}
+		}
+		u := soon(d)
+		if news && u > uWaits {
+			u = uWaits
+		}
+		// The coached bands are the coach's own work: the tile is theirs even
+		// without news, so a band's loop never pushes it below the fold.
+		mine(add("coach", u, d, map[string]any{"rows": out.Coach}))
+	}
 	if playing {
 		var others []startMissed
 		n := out.missedHere
+		if coached[f.tab] { // the coach tile already counts it
+			n = 0
+		}
+		here := n
 		for _, m := range out.Missed {
-			if m.Count > 0 {
+			if m.Count > 0 && !coached[m.Slug] {
 				others = append(others, m)
 				n += m.Count
 			}
 		}
 		if n > 0 {
 			// Gemist only shows with news, and news is yours to read: Wacht op je.
-			mine(add("missed", uWaits, 99, map[string]any{"here": out.missedHere, "others": others}))
+			mine(add("missed", uWaits, 99, map[string]any{"here": here, "others": others}))
 		}
 	}
 	if h := out.Home; h != nil {

@@ -5,14 +5,15 @@ import { revealRequest, may, actToast, nav } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
-import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
+import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, tierLabel, type Tier, type TierLabel } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
 import { verb } from './touch.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; asked?: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
-export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; via?: string; note?: string; at: number; can_decide: boolean; mine: boolean }
+export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; via?: string; note?: string; at: number; can_decide: boolean; mine: boolean;
+  /** they would become tier as a coach, and are one now (DESIGN §10.2 "Coach") */ coach?: boolean; from_coach?: boolean }
 let approvalList: Approval[] = [];
 /** The band's "Een tweede lid keurt goed" as last loaded (band.ts sets it). */
 let secondLid = false;
@@ -147,9 +148,9 @@ function renderApprovals(box: HTMLElement | null) {
   changed(box, qs.length ? `<h3>${uiText('wait.title')}</h3>
     ${raised ? `<p class="small">${uiText('uiShell.invallerOfLidWordenVraagt')}</p>` : ''}
     ${page ? `<p class="small">${uiText('uiShell.viaDeBandpaginaVroegenMensen')}</p>` : ''}` + qs.map(q =>
-    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? uiText('uiShell.wilAanhangWorden') : q.joining ? `${uiText('uiShell.wilErbijAls')} ${esc(TIER_NAME[q.tier].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[q.from].toLowerCase()), to: esc(TIER_NAME[q.tier].toLowerCase()) })}</b>
+    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? uiText('uiShell.wilAanhangWorden') : q.joining ? `${uiText('uiShell.wilErbijAls')} ${esc(TIER_NAME[tierLabel(q.tier, q.coach)].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[tierLabel(q.from, q.from_coach)].toLowerCase()), to: esc(TIER_NAME[tierLabel(q.tier, q.coach)].toLowerCase()) })}</b>
       ${q.via === 'page' && q.note ? `<span class="small fannote">“${esc(q.note)}”</span>` : ''}
-      <span class="small">${q.via === 'page' ? `${uiText('uiShell.gevraagdViaDeBandpagina')} ` : q.asker ? `${uiText('uiShell.gevraagdDoor')} ` + (q.mine ? uiText('links.you') : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
+      <span class="small">${q.via === 'page' ? `${uiText('uiShell.gevraagdViaDeBandpagina')} ` : q.asker ? `${uiText('uiShell.gevraagdDoor')} ` + (q.mine ? uiText('links.you') : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[tierLabel(q.tier, q.coach)])}</span></div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">${uiText('uiBeheer.goedkeuren')}</button><button data-treject="${q.id}">${uiText('uiBeheer.afwijzen')}</button>`
         : q.mine ? `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span><button data-treject="${q.id}">${uiText('firstchannel.withdraw')}</button>` : `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span>`}</div></div>`).join('') : '');
 }
@@ -163,20 +164,20 @@ function renderOneLid(box: HTMLElement | null) {
   changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? uiText('uiShell.jeVroeg') : uiText('links.asks', { name: esc(q.name) })} ${uiText('uiShell.omTerugTeGaanNaar')}</b>
       <span class="small">${q.mine ? uiText('uiShell.eenAnderLidMoetDat') : uiText('uiShell.keurJeHetGoedDan')}</span>
       ${pending.length ? `<div class="small" data-pending-tiers>${uiText('uiShell.naGoedkeuringOokMeteenActief')}<ul>${pending.map(a =>
-        `<li>${esc(a.name)} · ${a.joining ? `${uiText('uiShell.nieuwAls')} ${esc(TIER_NAME[a.tier].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[a.from].toLowerCase()), to: esc(TIER_NAME[a.tier].toLowerCase()) })}</li>`).join('')}</ul></div>` : ''}</div>
+        `<li>${esc(a.name)} · ${a.joining ? `${uiText('uiShell.nieuwAls')} ${esc(TIER_NAME[tierLabel(a.tier, a.coach)].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[tierLabel(a.from, a.from_coach)].toLowerCase()), to: esc(TIER_NAME[tierLabel(a.tier, a.coach)].toLowerCase()) })}</li>`).join('')}</ul></div>` : ''}</div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">${uiText('uiBeheer.goedkeuren')}</button><button data-treject="${q.id}">${uiText('uiBeheer.afwijzen')}</button>`
         : q.mine ? `<button data-treject="${q.id}">${uiText('firstchannel.withdraw')}</button>` : `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span>`}</div></div>` : '');
 }
 
 /** The tier picked for a new invite (Band → Leden). */
-const inviteTier = () => (document.querySelector<HTMLInputElement>('input[name="invTier"]:checked')?.value ?? 'lid') as Tier;
+const inviteTier = () => (document.querySelector<HTMLInputElement>('input[name="invTier"]:checked')?.value ?? 'lid') as TierLabel;
 
 async function makeLink(button: HTMLButtonElement, device: boolean) {
   const me = app.me;
   button.disabled = true;
   const t = inviteTier();
   // An invaller invite may carry an end date (Band → Leden, store/invallerend.go).
-  const end = t === 'invaller' ? { until: (document.getElementById('invUntilDate') as HTMLInputElement | null)?.value ?? '',
+  const end = t === 'invaller' || t === 'coach' ? { until: (document.getElementById('invUntilDate') as HTMLInputElement | null)?.value ?? '',
     after: document.querySelector<HTMLInputElement>('input[name="invAfter"]:checked')?.value ?? 'aanhang' } : {};
   // A name makes the link personal: single use, in at once (DESIGN §6.1).
   const forField = document.getElementById('invFor') as HTMLInputElement | null;

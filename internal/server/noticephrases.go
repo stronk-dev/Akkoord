@@ -38,6 +38,7 @@ var noticePhrases = map[string][4]string{
 	"dm":           {"%s stuurde je een bericht", "%s sent you a message", "%s hat dir eine Nachricht geschickt", "%s t’a envoyé un message"},
 	"dms":          {"%s stuurde je %d berichten", "%s sent you %d messages", "%s hat dir %d Nachrichten geschickt", "%s t’a envoyé %d messages"},
 	"sub":          {"invaller", "a stand-in", "Aushilfe", "remplaçant"},
+	"coach":        {"coach", "a coach", "Coach", "coach"},
 	"member":       {"lid", "a member", "Mitglied", "membre"},
 	"oneApproval": {
 		"%s wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?",

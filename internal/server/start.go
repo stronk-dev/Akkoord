@@ -157,6 +157,20 @@ type startMissed struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
 }
+
+// startCoach: one band where the person is a coach (DESIGN §10.2 "Coach";
+// the widget "coach", UX §4af): what is new since they last looked (the
+// band's Gemist), the newest new take, and the band's next date.
+type startCoach struct {
+	Slug  string `json:"slug"`
+	Band  string `json:"band"`
+	New   int    `json:"new"`
+	Take  int64  `json:"take,omitempty"`
+	Day   string `json:"day,omitempty"`
+	Start string `json:"start,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	Event int64  `json:"event,omitempty"`
+}
 type startOut struct {
 	Shape    string            `json:"shape"`
 	Context  string            `json:"context"`
@@ -177,6 +191,8 @@ type startOut struct {
 	} `json:"channel,omitempty"`
 	Home   *startHome    `json:"home,omitempty"`
 	Missed []startMissed `json:"missed"`
+	// Coaching (DESIGN §10.2 "Coach"): the bands where the person coaches.
+	Coach []startCoach `json:"coach,omitempty"`
 	// Begin hier (startbegin.go): a newcomer's first-week rows, or a
 	// founder's setup rows, for the tab's band; and "Zo staat de band ervoor"
 	// for someone who has no roles there yet (Gemist would read empty).
@@ -194,6 +210,7 @@ type startOut struct {
 	Loops []*startLoop `json:"-"`
 
 	missedHere int              // Gemist in the tab's band
+	agenda     []store.MyEvent  // the account's coming dates (the coach rows' next date)
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
 	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
 	chats      []startChat      // unread senders and message counts before channel folding
@@ -349,6 +366,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 				if len(o.Next) < 3 {
 					o.Next = append(o.Next, e)
 				}
+				o.agenda = append(o.agenda, e)
 				if d := startDays(e.Day, now); d < ribbonDays {
 					o.Ribbon = append(o.Ribbon, startDay{MyEvent: e, Mark: ribbonMark(e)})
 				}
@@ -370,6 +388,19 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			var c struct {
 				Items []struct{ Recording int64 } `json:"items"`
 			}
+			defer func() { // after Gemist was read: the coach's row of this band
+				if !b.Coach || b.Tier != store.TierInvaller {
+					return
+				}
+				row := startCoach{Slug: b.Slug, Band: b.Name, New: len(c.Items)}
+				for _, it := range c.Items {
+					if it.Recording != 0 {
+						row.Take = it.Recording
+						break
+					}
+				}
+				o.Coach = append(o.Coach, row)
+			}()
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
 				s.startBegin(rc, b, o, now)
@@ -434,6 +465,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	coachRows(&out, now)
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {
 		s.sub(r, tab, "/api/bands", nil)
@@ -502,6 +534,8 @@ func (o *startOut) merge(p *startOut) {
 		o.BandState = p.BandState
 	}
 	o.Missed = append(o.Missed, p.Missed...)
+	o.Coach = append(o.Coach, p.Coach...)
+	o.agenda = append(o.agenda, p.agenda...)
 	o.Loops = append(o.Loops, p.Loops...)
 	o.missedHere += p.missedHere
 	o.chatRows = append(o.chatRows, p.chatRows...)
@@ -966,7 +1000,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
-	if s.startNoRoles(r, b.Member, now) {
+	if !b.Coach && s.startNoRoles(r, b.Member, now) { // a coach plays no part (tierrules.go bezetting)
 		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de agenda en de partijen rekenen ermee.", Href: "/ik/profiel#prRoles"})
 	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
@@ -1140,8 +1174,9 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	var threads []startThread
 	if s.sub(r, b.Slug, "/api/threads", &threads) == http.StatusOK {
 		for _, t := range threads {
-			open, voted := t.open(), t.voted(b.Member)
+			open, voted := t.open(), t.voted(b.Member) || b.Coach // a coach never votes (tierrules.go stemmen): nothing waits on them
 			if p, ok := t.proposal(b.Member); ok {
+				p.Voted = p.Voted || b.Coach
 				out.proposals = append(out.proposals, p)
 			}
 			if open && !voted {
@@ -1559,4 +1594,31 @@ func (s *server) startSummary(out *startOut, now time.Time, nameOf func(string) 
 		return map[string]string{"text": lead + " " + waits, "kind": kind}
 	}
 	return map[string]string{"text": waits, "kind": kind}
+}
+
+// coachRows gives each coached band its next date and orders the rows: the
+// nearest date first, bands without one after, then by name.
+func coachRows(out *startOut, now time.Time) {
+	for i := range out.Coach {
+		c := &out.Coach[i]
+		for _, e := range out.agenda {
+			if e.Slug == c.Slug && e.Source == "" {
+				c.Day, c.Start, c.Kind, c.Event = e.Day, e.Start, e.Kind, e.ID
+				break
+			}
+		}
+	}
+	sort.SliceStable(out.Coach, func(i, j int) bool {
+		a, b := out.Coach[i], out.Coach[j]
+		if (a.Day == "") != (b.Day == "") {
+			return a.Day != ""
+		}
+		if a.Day != b.Day {
+			return a.Day < b.Day
+		}
+		if a.Start != b.Start { // the earlier slot of the same evening first
+			return a.Start < b.Start
+		}
+		return a.Band < b.Band
+	})
 }
