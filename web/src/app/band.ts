@@ -367,6 +367,7 @@ const ledenLine = () => {
 /** The summaries that need a request of their own, fetched only when the phone's list shows. */
 let sums: Partial<Record<'pot' | 'podium' | 'spullen', string>> = {};
 let sumsFor = '', sumsAt = 0;
+addEventListener('akkoord-tour-cleared', () => { sumsAt = 0 }); // the tour's examples ended (tourmock.ts)
 async function loadSums() {
   const me = app.me;
   if (!me || !open() || tab !== 'overzicht' || !secPhone()) return;
