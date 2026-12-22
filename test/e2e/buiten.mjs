@@ -455,10 +455,14 @@ try {
     const anna = +sql("SELECT id FROM members WHERE display_name='Anna'");
     const pizza = await call(A, 'POST', '/api/wbw/expenses', { description: 'Pizza Geheimpje', amount: 2468, payer: anna, mode: 'weights', parts: [anna, lars].map(member => ({ member, weight: 1 })) });
     check(pizza.status === 201, 'setup: Anna paid € 24,68 of pizza for herself and Lars', pizza);
+    // The expense has its own notice ("Anna zette een uitgave met jou erin"):
+    // let its mail go first, so the Verrekenen mail carries only the settle line.
+    const spent = await mailTo('lars@', m => m.name > (runMail?.name || ask?.name || '') && /zette een uitgave/.test(m.text), 20000);
+    check(!!spent, 'setup: Lars got the expense notice by mail first', mails().map(m => m.subject));
     const potNow = (await call(A, 'GET', `/api/pot?year=${new Date().getFullYear()}`)).j;
     const sug = potNow?.money?.suggestion ?? [];
     check(sug.length === 1 && (await call(A, 'POST', '/api/pot/verrekenen', { transfers: sug })).status === 201, 'Anna sends the one transfer Verrekenen suggests', sug);
-    const settle = await mailTo('lars@', m => m.name > (runMail?.name || ask?.name || '') && /verrekent/.test(m.text), 20000);
+    const settle = await mailTo('lars@', m => m.name > (spent?.name || runMail?.name || ask?.name || '') && /verrekent/.test(m.text), 20000);
     check(!!settle, 'Lars gets a mail that the band settles up', mails().map(m => m.subject));
     if (settle) {
       check(!mailHeaderProblems(settle, BASE).length, 'the Verrekenen mail has a subject, a text part with a link home and one-click List-Unsubscribe', mailHeaderProblems(settle, BASE));
