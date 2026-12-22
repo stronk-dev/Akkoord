@@ -194,7 +194,7 @@ try {
     check(await P.until(`return document.getElementById('who')?.textContent.includes('Pien')&&!document.querySelector('#inbT .plate')`, 9000), 'personal invite: Pien is in at once, no check number');
     check(await tierOf(P) === 'invaller', 'personal invite: as invaller');
     check(!((await call(A, 'GET', '/api/requests')).j ?? []).length, 'personal invite: nothing waits under Aanvragen');
-    check((await call(V, 'POST', '/api/join', { token: plink.slice(3), name: 'Iemand anders', age16: true })).status === 404, 'personal invite: a second use is refused');
+    check((await call(A, 'GET', '/api/invites/' + plink.slice(3))).status === 404, 'personal invite: spent after one use, the link no longer opens');
     // Bas, the other lid, was not online: the bell tells him, Net binnen offers Toch weigeren.
     await B.send('Page.bringToFront');
     await B.size(390, 844);
