@@ -136,7 +136,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
         <div>${u.tag?`${adminNotes}
           ${dev}
           <p class="small">${text('update.expires',{date:day(u.expires)})}</p>
-          ${u.approved&&reason!=='complete'?`<b>${text('update.approved',{tag:u.tag})}</b>`:''}`:`<p>${text('update.empty')}</p>`}
+          ${u.approved&&reason!=='complete'&&reason!=='partial'?`<b>${text('update.approved',{tag:u.tag})}</b>`:''}`:`<p>${text('update.empty')}</p>`}
           ${checkBackup?`<button type="button" class="sm" data-backup-status>${text('update.checkBackup')}</button>`:''}
           <div class="upActions">${canAct?action(u.approved?'withdraw':'approve'):''}${action('refresh')}</div>
           ${helper}

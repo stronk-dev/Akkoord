@@ -11466,7 +11466,7 @@ Repeteren
         <div>${d.tag?`${z}
           ${M}
           <p class="small">${Ln("update.expires",{date:a(d.expires)})}</p>
-          ${d.approved&&f!=="complete"?`<b>${Ln("update.approved",{tag:d.tag})}</b>`:""}`:`<p>${Ln("update.empty")}</p>`}
+          ${d.approved&&f!=="complete"&&f!=="partial"?`<b>${Ln("update.approved",{tag:d.tag})}</b>`:""}`:`<p>${Ln("update.empty")}</p>`}
           ${w?`<button type="button" class="sm" data-backup-status>${Ln("update.checkBackup")}</button>`:""}
           <div class="upActions">${b?y(d.approved?"withdraw":"approve"):""}${y("refresh")}</div>
           ${H}
