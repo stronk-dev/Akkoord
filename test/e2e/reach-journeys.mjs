@@ -1928,6 +1928,15 @@ export const JOURNEYS = c => {
       home: 'Setlijst → Podium → Bladeren and play once; each next song and its music start together',
       prep: c.stageFresh, steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true }), tap('#stageSrc:not([hidden]) [data-ss=play][data-on=false]', { pre: true })],
       goal: '#stageSrc:not([hidden]) [data-ss=play][data-on=true]' }),
+    // E35 (22 Dec): someone picks the next song and wants everyone on it, then each reads on their own (no session).
+    // From the song: Samen → Deel dit nummer (a phone's song header has no Samen without a session: ⋯ → Deel dit nummer);
+    // on Podium: Dit liedje → Deel dit nummer (Meer first on a phone).
+    // followset.mjs (songchoice.mjs) checks that it opens on the other device and that nobody follows afterwards.
+    J('leider-deel-nummer', 'leider', 'weekly', 'desk', 'Get the band on the song I picked, then let everyone read on their own (Deel dit nummer)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2,
+      home: 'the song → Samen → Deel dit nummer (phone: ⋯ → Deel dit nummer); Podium → Dit liedje → Deel dit nummer', act: true,
+      steps: [...songs.map(s => ({ ...s, pre: true })), T('Zomerregen', { sel: '[data-k]', pre: true }), tap('#samen', { vp: 1440, opener: true }), objMore],
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#samen', { vp: 1440, opener: true }), objMore] },
+      goal: { t: 'Deel dit nummer', in: '.pop', sel: '[role=menuitem]' } }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).

@@ -124,7 +124,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
-  `lid-stage-alto`
+  `lid-stage-alto`, `leider-deel-nummer`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
   `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
@@ -3742,6 +3742,27 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   on the other screens. The local queue skips missing takes and breaks.
   Two performances of the same recording still mark different rows.
   *Stoppen* ends the session. A takeover needs fresh opt-in.
+- **Deel dit nummer** (E35, band leader's decision of 22 Dec 2026). The
+  moment: someone at the rehearsal picks the next song, from a phone or the
+  tablet on the stand, and wants everyone on it; then each reads on their
+  own, looking ahead or back as they like. On a song: *Samen → Deel dit
+  nummer* (2 taps; a phone's song header has no Samen while no session
+  runs, so there it heads the song's ⋯ sheet, also 2 taps). On Podium: *Deel dit nummer* under *Dit liedje* (one tap
+  at desk width, *Meer* first on a phone). No session starts and nobody
+  follows afterwards. The server checks the song is the band's and sends
+  only its id, version and title to the band's open pages, the sender's other
+  devices included. The sender reads who it reached ("Zomerregen staat open
+  bij Bram en Sanne. Ieder leest zelf."), or that nobody in the band has
+  Akkoord open, or that sharing failed; offline the action is off. A
+  receiving device opens the song: on Podium in a set that has it, it moves
+  there as a turn of one's own would; on Podium alone it shows that song;
+  elsewhere the song page opens, with *Terug* in the notice. A device that is
+  busy (editing, a dialog or form, recording, drawing, its own player, a
+  locked Podium, a set without that song, leading or following a session)
+  keeps its place and gets "Bram deelt Zomerregen" with *Openen*. Leading or
+  following a session already shares songs, so the action is not offered
+  there. Nothing is stored: when nobody shares, nothing changes, and a share
+  never comes back later (rule 7).
 - **One player in the room.** *Stil volgen* follows the sheet. A listener
   already playing audio must agree before the device pauses it. Cancelling
   keeps the current player and page. Check any external speaker yourself.

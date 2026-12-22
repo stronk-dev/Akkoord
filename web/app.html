@@ -1351,6 +1351,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageTools .grp>span{text-align:center}
 #stageTools small{display:block;font-size:12px;font-weight:500}
 #stageTools #stageParts{max-width:75px;white-space:normal}
+#stageTools #stageShare{max-width:80px;white-space:normal}
 #stageTransport{max-width:100%;overflow:hidden}
 #stageAudio{min-width:0}
 #stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}
@@ -1377,6 +1378,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageNav #stageKeyName{max-width:100px}
  #stageTools .grp>span{white-space:nowrap}
  #stageNav #stageLockBtn{border-color:currentColor}
+ #stageTools #stageShare{flex-direction:column;gap:1px}
 }
 @media(min-width:1221px) and (max-width:1439px){
  #stageNav{font-size:11px}
@@ -1389,7 +1391,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools #samenGroup{max-width:52px}
  #stageNav #stageStrip #samen{font-size:11px}
  #stageTools #stageLockBtn{font-size:10px}
- #stageNav #stageParts{max-width:64px}
+ #stageNav #stageParts,#stageNav #stageShare{max-width:64px}
 }
 @media(max-width:1220px){
  #stageStrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:3px;padding-inline:3px}
@@ -2721,6 +2723,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <section id="stageSongTools"><h3 data-i18n="chart.this">Dit liedje</h3>
         <div class="grp" data-tip="Alleen op dit scherm" data-i18n-tip="chart.here"><button id="stageDn" aria-label="Halve toon omlaag" data-i18n-label="setlist.lower">−½</button><span><b data-i18n="chart.pitch">Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog" data-i18n-label="setlist.raise">+½</button></div>
         <button id="stageParts" hidden aria-pressed="false" data-i18n="chart.show">Andere partijen tonen</button>
+        <button id="stageShare" hidden data-tip="Opent het bij de band; ieder leest zelf" data-i18n-tip="uiBand.deelDitNummerHint" data-i18n="uiBand.deelDitNummer"><span data-ic="share"></span>Deel dit nummer</button>
       </section>
       <section id="stageSheetTools"><h3 data-i18n="songs.sheetLabel">Blad</h3>
         <div class="grp"><button id="stageSmaller" aria-label="Kleinere letters" data-i18n-label="chart.smaller">−</button><span data-i18n="chart.text">Letters<small id="stageScale"></small></span><button id="stageBigger" aria-label="Grotere letters" data-i18n-label="chart.larger">+</button></div>
