@@ -139,6 +139,8 @@ func (s *server) revokeBriefLink(w http.ResponseWriter, r *http.Request) {
 		eventErr(w, err)
 		return
 	}
+	// A confirmed outsider's part opens again (E14): the line-ups redraw.
+	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
 	w.WriteHeader(http.StatusNoContent)
 }
 
