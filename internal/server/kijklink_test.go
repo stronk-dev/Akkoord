@@ -123,6 +123,57 @@ func TestKijklinkNight(t *testing.T) {
 	if !room.Kijk {
 		t.Fatal("writers are not told that kijklinks read along")
 	}
+	// Whoever came in through the link and is signed in writes along on the
+	// page (leader 22 Dec): Piet plays in another band, outside the audience.
+	var seat struct {
+		Write, Muted bool
+		Messages     []struct{ Name, Body string }
+	}
+	want(t, f.guest.do("GET", "/api/kijken/"+token+"/chat", nil, &seat), 200)
+	if seat.Write {
+		t.Fatal("a viewer without an account may write")
+	}
+	want(t, f.visitor.do("GET", "/api/kijken/"+token+"/chat", nil, &seat), 200)
+	if !seat.Write {
+		t.Fatal("a signed-in kijklink viewer may not write")
+	}
+	want(t, f.guest.do("POST", "/api/kijken/"+token+"/chat", map[string]any{"body": "Hoi"}, nil), 401)
+	want(t, f.visitor.do("POST", chat, map[string]any{"action": "post", "body": "Hoi"}, nil), 404)
+	want(t, f.visitor.do("POST", "/api/kijken/"+token+"/chat", map[string]any{"body": ""}, nil), 400)
+	want(t, f.visitor.do("POST", "/api/kijken/"+token+"/chat", map[string]any{"body": "Hoi van Piet"}, &seat), 200)
+	if len(seat.Messages) != 2 || seat.Messages[1].Name != "Piet" || seat.Messages[1].Body != "Hoi van Piet" {
+		t.Fatalf("the writer's own line: %+v", seat.Messages)
+	}
+	var band struct {
+		Messages []struct {
+			ID         int64
+			Name, Body string
+		}
+	}
+	want(t, f.host.do("GET", chat, nil, &band), 200)
+	var said int64
+	for _, m := range band.Messages {
+		if m.Body == "Hoi van Piet" && m.Name == "Piet" {
+			said = m.ID
+		}
+	}
+	if said == 0 {
+		t.Fatalf("the band does not see the kijklink writer: %+v", band.Messages)
+	}
+	// The band moderates that writer as any other.
+	want(t, f.host.do("POST", chat, map[string]any{"action": "mute", "id": said}, nil), 200)
+	want(t, f.visitor.do("GET", "/api/kijken/"+token+"/chat", nil, &seat), 200)
+	if !seat.Muted {
+		t.Fatal("a muted kijklink writer is not told")
+	}
+	if code := f.visitor.do("POST", "/api/kijken/"+token+"/chat", map[string]any{"body": "Nog eens"}, nil); code == 200 {
+		t.Fatal("a muted kijklink writer still writes")
+	}
+	// The live page offers someone without an account to sign in to write.
+	_, body, _ = pubGet(t, f.ts.URL+k.Path, nil)
+	if !strings.Contains(body, `href="/live/k-`+token+`" data-chat-signin`) {
+		t.Fatalf("no sign-in to write on the live kijklink page: %s", body)
+	}
 	// Revoked: the link stops at once, also its chat and playback.
 	want(t, f.member.do("DELETE", links+"/"+itoa(gone.ID), nil, nil), 204)
 	want(t, f.member.do("DELETE", links+"/"+itoa(gone.ID), nil, nil), 404)
@@ -133,6 +184,9 @@ func TestKijklinkNight(t *testing.T) {
 	}
 	want(t, f.guest.do("POST", "/api/kijken/"+goneToken+"/play?protocol=HLS", nil, nil), 404)
 	want(t, f.guest.do("GET", "/api/kijken/"+goneToken+"/chat", nil, nil), 404)
+	goneWriter := makeKijk(t, f.host, f.event, "Neef", "7d")
+	want(t, f.host.do("DELETE", links+"/"+itoa(goneWriter.ID), nil, nil), 204)
+	want(t, f.visitor.do("POST", "/api/kijken/"+strings.TrimPrefix(goneWriter.Path, "/kijken/")+"/chat", map[string]any{"body": "Hoi"}, nil), 404)
 	// After the stream: watching back while the link lasts; "na de avond"
 	// has no watching back.
 	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
@@ -212,4 +266,71 @@ func TestKijklinkUnattended(t *testing.T) {
 	// Openbaar already has its own link.
 	f.exec("UPDATE live_settings SET audience='public',rev=rev+1 WHERE event_id=?", f.event)
 	want(t, f.host.do("POST", "/api/live/events/"+id+"/kijklinks", map[string]any{"label": "x", "term": "7d"}, nil), 404)
+}
+
+// A home stream (leader 22 Dec): the streamer makes a kijklink in the start
+// panel before the stream exists; it waits and works once the next home
+// stream starts. A trial never takes it.
+func TestKijklinkHome(t *testing.T) {
+	f := broadcastSetup(t)
+	home := "/api/live/home/kijklinks"
+	want(t, f.guest.do("POST", home, map[string]any{"label": "Oma", "term": "7d"}, nil), 401)
+	want(t, f.host.do("POST", home, map[string]any{"label": "", "term": "7d"}, nil), 400)
+	var k kijkMade
+	want(t, f.host.do("POST", home, map[string]any{"label": "Oma", "term": "7d"}, &k), 201)
+	if !strings.HasPrefix(k.Path, "/kijken/") || len(k.Path) != len("/kijken/")+32 {
+		t.Fatalf("kijklink path %q", k.Path)
+	}
+	day, _ := time.ParseInLocation(time.DateOnly, time.Now().Format(time.DateOnly), time.Local)
+	if k.Until != day.AddDate(0, 0, 8).Unix() {
+		t.Fatalf("a home link counts from today: %d", k.Until)
+	}
+	var list struct{ Links []kijkMade }
+	want(t, f.host.do("GET", home, nil, &list), 200)
+	if len(list.Links) != 1 || list.Links[0].Label != "Oma" {
+		t.Fatalf("the streamer's waiting links: %+v", list.Links)
+	}
+	want(t, f.member.do("GET", home, nil, &list), 200)
+	if len(list.Links) != 0 {
+		t.Fatal("another person sees the streamer's waiting links")
+	}
+	want(t, f.member.do("DELETE", home+"/"+itoa(k.ID), nil, nil), 404)
+	if s := watchState(t, f.guest, k.Path); s != watchUpcoming {
+		t.Fatalf("before the stream: %s", s)
+	}
+	// A trial does not take it.
+	trial := f.create(map[string]any{"trial": true})
+	f.fake.Signal(true, 1)
+	f.poll(trial.ID, "live")
+	if s := watchState(t, f.guest, k.Path); s != watchUpcoming {
+		t.Fatalf("during a trial: %s", s)
+	}
+	want(t, f.host.do("POST", trial.path()+"/stop", nil, nil), 200)
+	// The home stream starts: the link plays it and moves to its list.
+	p := f.create(map[string]any{"audience": "band", "band": f.ws})
+	f.fake.Signal(true, 1)
+	f.poll(p.ID, "live")
+	if s := watchState(t, f.guest, k.Path); s != watchLive {
+		t.Fatalf("during the home stream: %s", s)
+	}
+	want(t, f.guest.do("POST", "/api/kijken/"+strings.TrimPrefix(k.Path, "/kijken/")+"/play?protocol=HLS", nil, nil), 200)
+	want(t, f.host.do("GET", home, nil, &list), 200)
+	if len(list.Links) != 0 {
+		t.Fatal("a started link stays waiting")
+	}
+	want(t, f.host.do("GET", p.path()+"/kijklinks", nil, &list), 200)
+	if len(list.Links) != 1 || list.Links[0].ID != k.ID {
+		t.Fatalf("the stream's links: %+v", list.Links)
+	}
+	want(t, f.host.do("DELETE", p.path()+"/kijklinks/"+itoa(k.ID), nil, nil), 204)
+	if s := watchState(t, f.guest, k.Path); s != kijkGone {
+		t.Fatalf("revoked: %s", s)
+	}
+	// A waiting link can be revoked before the start.
+	var w kijkMade
+	want(t, f.host.do("POST", "/api/live/home/kijklinks", map[string]any{"label": "Buren", "term": "night"}, &w), 201)
+	want(t, f.host.do("DELETE", home+"/"+itoa(w.ID), nil, nil), 204)
+	if s := watchState(t, f.guest, w.Path); s != kijkGone {
+		t.Fatalf("revoked before the start: %s", s)
+	}
 }
