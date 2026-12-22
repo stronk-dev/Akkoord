@@ -1,6 +1,6 @@
 import { t as uiText, uiTable } from './i18n.ts';
 import { esc, type ApiRes } from './core.ts';
-import { basis, journeys, publicLine, MANUAL_ADVANCED, PROXY_TEST, type Basics, type Journey, type PublicFacts, type SetupFacts, type SetupState } from './serversetup.ts';
+import { basis, journeys, MANUAL_ADVANCED, PROXY_TEST, type Basics, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 import { netCheck, netCheckStyle } from './netcheckview.ts';
@@ -9,7 +9,7 @@ import { type VersionNotes } from './adminversion.ts';
 
 export interface Attention {
   open_requests:number; open_musicians?:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
-  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[] };
+  attention: { failed_jobs:number; offline_machines?:{id:string;name:string;since?:number}[]; stale_backup:boolean; no_backup?:boolean; no_sheet?:boolean; disks?:string[]; new_version?:string };
 }
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; notes?:VersionNotes; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
@@ -24,7 +24,7 @@ type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Task { n:number; title:string; url:string; key:string; flag?:boolean }
 function tasks(o: Attention):Task[] {
   const a = o.attention;
-  const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:uiText('adminMsg.media')};
+  const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:'Foto’s en video’s'};
   const list:Task[] = [
     {n:o.open_musicians||0,title:uiText('uiBeheer.aanvragenVanMuzikanten'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
     {n:o.open_requests-(o.open_musicians||0),title: uiText('copy.requests'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
@@ -38,6 +38,7 @@ function tasks(o: Attention):Task[] {
     {n:a?.stale_backup?1:0,flag:true,title: uiText('copy.age'),url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
     {n:a?.no_sheet?1:0,flag:true,title:uiText('recsheet.attention'),url:path('bewaken',{focus:'admBackup',row:'recovery'}),key:'backup_sheet'},
     ...(a?.disks || []).map(k=>({n:1,flag:true,title: uiText('copy.diskLimit') + ' '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
+    {n:a?.new_version?1:0,flag:true,title:uiText('versionCheck.overview',{tag:a?.new_version||''}),url:path('bewaken',{view:'status',focus:'admVersionCheck'}),key:'version'},
   ];
   return list.filter(x=>x.n>0);
 }
@@ -78,13 +79,12 @@ function card(j:Journey, required:boolean) {
 }
 // Basis first; the card closes once every Basis item is on. Uitbreidingen
 // never keep it open: they are optional and say so.
-function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean, pub?:PublicFacts) {
+function setup(list:HTMLElement, base:Journey, all:Journey[], open?:boolean) {
   const done=base.items.filter(i=>i.on).length, green=base.state==='aan';
   list.dataset.basis=base.state;
   list.innerHTML=`<details${(open??!green)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small" data-basis-summary>· ${green?uiText('basis.summaryDone'):uiText('basis.summary',{on:done,all:base.items.length})}</span></h3></summary>
     <p class="small">${uiText('basis.intro')}</p>
     <div class="admsetup" data-basis>${card(base,true)}</div>
-    ${pub?`<p class="small" data-public-line>${esc(publicLine(pub))} ${link(uiText('modr.publicLink'),'publiek',{focus:'admAbout'})}</p>`:''}
     <h4 id="admExtH">${uiText('basis.extensions')}</h4>
     <p class="small"><span>${uiText('basis.extensionsIntro')}</span> <span>${uiText('uiBeheer.perOnderdeelWatAanStaat')}</span></p>
     <div class="admsetup" data-extensions aria-labelledby="admExtH">${all.map(j=>card(j,false)).join('')}</div>
@@ -112,7 +112,7 @@ export async function proxyTest(chunk:number):Promise<boolean> {
   // The proxy refused the chunk (413) or cut it off: say so with an empty body.
   return !!(await send(`stream=${stream?1:0}&status=${r?.status||0}`))?.ok;
 }
-export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean};advanced?:{machines:boolean;video:boolean};public?:PublicFacts},adm:Fetch,ago:(s:number)=>string,after='') {
+export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean};advanced?:{machines:boolean;video:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
   // The weekly question first, the one-off setup below it (UX §4j, Overzicht).
   el.innerHTML=`${attentionHtml(o)}
     <p class="small" id="admSummary" role="status">${uiText('uiBeheer.serverControleren')}</p>
@@ -140,7 +140,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     basics:basics.ok?basics.j:undefined, advanced:o.advanced, parts_ready:o.ceilings.parts,
   };
   const draw=(f:SetupFacts,open?:boolean)=>{
-    setup(list,basis(f),journeys(f),open,o.public);
+    setup(list,basis(f),journeys(f),open);
     const button=list.querySelector<HTMLButtonElement>('[data-proxy-test]');
     if(button)button.onclick=async()=>{
       const line=button.nextElementSibling as HTMLElement;

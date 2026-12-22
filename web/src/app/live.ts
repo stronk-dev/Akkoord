@@ -57,9 +57,7 @@ export const liveConnected = () => role === 'follower' ? deviceUp : es?.readySta
 
 // Presence knows ids and names; the band list adds the avatar versions.
 async function loadMembers() {
-  // The band list is for who is in the band (lid, invaller, aanhang): in no band,
-  // not in yet or left, nobody's presence (tiers.go gates /api/members).
-  if (!app.me || app.me.tier === 'geen' || app.me.tier === 'wacht' || app.me.tier === 'oud-lid') return;
+  if (!app.me || app.me.tier === 'geen') return; // in no band: no band list, nobody's presence
   const r = await api<{ id: number; name:string; avatar?: number }[]>('GET', '/api/members');
   if (r.ok) { rememberAvatars(r.j); roster=new Map(r.j.map(m=>[m.id,m.name])); drawPresence(); for(const f of presenceSubs)f() }
 }
@@ -319,9 +317,7 @@ export const watchLocation=(f:(push:boolean)=>void)=>{locationChanged=f};
 function moved() { doing.delete('edit'); seenAt = Date.now(); changed(); drawPresence() }
 
 export function initLive() {
-  // Let in after waiting: the same member (same stream), now with a band list.
-  let tier = app.me?.tier;
-  on('me', ()=>{const was=tier;tier=app.me?.tier;roster.clear();join();if(was==='wacht'&&tier!=='wacht')loadMembers()});
+  on('me', ()=>{roster.clear();join()});
   on('profile', drawPresence);
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {

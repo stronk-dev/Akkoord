@@ -171,8 +171,7 @@ async function sync(withPull: boolean) {
       if (live.has(+sid)) continue;
       const r = await api('DELETE', `/api/sheets/${sid}?rev=${st.revs[sid].rev}`);
       if (r.status === 409) toast(uiText('uiLiedjes.eenVerwijderdeCollectieWasNet'));
-      // 404: already gone (or not this band's), so nothing is left to delete.
-      if (r.ok || r.status === 404 || r.status === 409) { delete st.revs[sid]; ch = true; if (r.status === 409) again = true } else return;
+      if (r.ok || r.status === 409) { delete st.revs[sid]; ch = true; if (r.status === 409) again = true } else return;
     }
     for (const s of [...st.sets]) {
       if (s.loc) continue;
@@ -255,7 +254,7 @@ function sharePanel() {
       };
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     }
-    if (a === 'code') out(await enc2(s), uiText('adminMsg.copied'));
+    if (a === 'code') out(await enc2(s), 'Code gekopieerd.');
     if (a === 'link') {
       if (app.me && s.sid && st.revs[s.sid]) {
         const r = await api('POST', `/api/sheets/${s.sid}/share`);

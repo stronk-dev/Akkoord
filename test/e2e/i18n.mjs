@@ -48,25 +48,12 @@ const fits = (p, sel) => p.ev(`const box=document.querySelector(${JSON.stringify
   if(document.documentElement.scrollWidth>innerWidth+1)return 'page '+document.documentElement.scrollWidth;
   if(box.scrollWidth>box.clientWidth+1)return 'box '+box.scrollWidth+'>'+box.clientWidth;
   const r=box.getBoundingClientRect();if(r.right>innerWidth+1||r.left<-1)return 'offscreen';
-  const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30)+' <'+e.tagName.toLowerCase()+'.'+String(e.className).slice(0,20)+' in '+(e.closest('[data-row]')?.dataset.row||e.parentElement?.className||'?')+' '+e.scrollWidth+'>'+e.clientWidth+'>');
+  const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30));
   return bad.length?bad:true`);
 
 /** The element's own text (not its icons or badges), as the shell translates it. */
 const own = sel => `[...(document.querySelector(${JSON.stringify(sel)})?.childNodes??[])].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim()`;
 const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
-/** Shown text, tooltips and accessible names that equal a Dutch message the reader's catalogue
- *  translates (as the audit crawler judges a page), each with the element that shows it. */
-async function dutchLeft(p, lang) {
-  const nl = cat('nl'), c = cat(lang), dutch = {};
-  for (const [k, v] of Object.entries(nl)) if (typeof v === 'string' && !/[{}<]/.test(v) && v.trim().split(/\s+/).length >= 2 && v.trim().length >= 10 && c[k] !== v) dutch[v.trim()] = k;
-  return p.ev(`const D=${JSON.stringify(dutch)},out=[];
-    const shown=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
-    const where=e=>{const a=[];for(let x=e;x&&x!==document.body&&a.length<4;x=x.parentElement)a.unshift(x.tagName.toLowerCase()+(x.id?'#'+x.id:'')+(x.classList[0]?'.'+x.classList[0]:''));return a.join('>')};
-    const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-    for(let n;(n=w.nextNode());){const t=n.textContent.trim();if(D[t]&&n.parentElement&&shown(n.parentElement))out.push(D[t]+' @ '+where(n.parentElement))}
-    for(const e of document.querySelectorAll('[aria-label],[title],input[placeholder]')){if(!shown(e))continue;for(const a of ['aria-label','title','placeholder']){const v=(e.getAttribute(a)||'').trim();if(D[v])out.push(D[v]+' ['+a+'] @ '+where(e))}}
-    return [...new Set(out)]`);
-}
 
 try {
   // ---------- the first member: a Dutch browser, Dutch as before ----------
@@ -84,7 +71,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Pen','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','App en offline','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Dit apparaat|Ik als muzikant|Account en veiligheid|Ingrijpend'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave en muziek','Grepen','Blad','Akkoorden','Podium en app','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','Dit apparaat','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))`), 'Dutch member: Instellingen in ten groups, Weergave with its four blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
@@ -223,47 +210,6 @@ try {
   }
 
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Ochtendzon', items: [{song:song.id, note:'Stilte na het refrein'}] })).j;
-  // ---------- O24: nothing drawn before the language is known stays Dutch ----------
-  // The views built their controls while the bundle loaded, before the
-  // catalogue arrived; the evening form showed the server's Dutch labels.
-  for (const lang of ['de', 'en', 'fr']) {
-    const P = members[lang], c = cat(lang), nl = cat('nl');
-    await P.size(1440, 900);
-    await P.go('/planner');
-    const legend = await P.until(`const d=document.querySelector('#plLegend .plexpl');return d&&d.textContent`);
-    const planLeft = await dutchLeft(P, lang);
-    check(!planLeft.length, `${lang}: nothing Dutch left on the planner`, planLeft);
-    check(legend && legend.includes(c['firstday.legendFull']) && legend.includes(c['firstday.legendCancel']) && !legend.includes(nl['firstday.legendFull']),
-      `${lang}: the planner legend (Uitleg) in ${lang}`, legend?.slice(0, 160));
-    await P.go(`/liedjes/${song.id}`);
-    const sheet = await P.until(`const t=document.getElementById('sTalk'),g=document.querySelector('#vSongs .vgrip');return t&&g&&[t.getAttribute('aria-label'),g.getAttribute('aria-label')]`);
-    const sheetLeft = await dutchLeft(P, lang);
-    check(!sheetLeft.length, `${lang}: nothing Dutch left on the song page`, sheetLeft);
-    check(sheet?.[0] === c['uiOverleg.overlegOverDitLiedje'] && sheet?.[1] === c['copy.resizeList'], `${lang}: the song page's talk button and list grip are labelled in ${lang}`, sheet);
-    await P.go('/opnames');
-    const grip = await P.until(`return document.querySelector('#vRec>.vgrip')?.getAttribute('aria-label')`);
-    const recLeft = await dutchLeft(P, lang);
-    check(!recLeft.length, `${lang}: nothing Dutch left in Opnames`, recLeft);
-    check(grip === c['uiOpnames.sleepOmDeBibliotheekBreder'], `${lang}: the Opnames library grip is labelled in ${lang}`, grip);
-    const grips = await P.ev(`return [...document.querySelectorAll('.vgrip')].map(g=>g.getAttribute('aria-label'))`);
-    check(grips.every(g => g !== nl['copy.resizeList'] && g !== nl['copy.resizePane'] && g !== nl['uiOpnames.sleepOmDeBibliotheekBreder']), `${lang}: no grip keeps its Dutch label`, grips);
-    await P.go('/avond');
-    const form = await P.until(`const f=document.getElementById('avForm');return f&&[[...f.querySelectorAll('.avchecks label')].map(l=>l.textContent.trim()),[...f.querySelectorAll('#avKind option')].map(o=>o.textContent.trim())]`, 8000);
-    check(form && form[0].includes(c['uiAgenda.geluidPA']) && form[0].includes(c['uiAgenda.stroomVoorEenBand']) && form[1].includes(c['uiAgenda.kindBruiloft']) && !form[0].includes(nl['uiAgenda.geluidPA']),
-      `${lang}: Avond aanvragen lists what is there and the kinds of evening in ${lang}`, form);
-    const avondLeft = await dutchLeft(P, lang);
-    check(!avondLeft.length, `${lang}: nothing Dutch left on Avond aanvragen`, avondLeft);
-    await shot(P, `o24-${lang}-avond-1440`);
-    // A shared version without lyrics, as a member of another band would open it.
-    const share = (await call(A, 'POST', `/api/songs/${song.id}/share`, {})).j?.path;
-    if (share) {
-      await P.go(share.replace(BASE, ''));
-      await P.until(`return document.body.dataset.ready==='1'`, 8000);
-      const shareLeft = await dutchLeft(P, lang);
-      check(!shareLeft.length, `${lang}: nothing Dutch left on a shared version without lyrics`, shareLeft);
-    } else check(false, `${lang}: a share link for the scat page`);
-  }
-
   // ---------- the shell in the member's language (I07) ----------
   for (const lang of ['de', 'en', 'fr']) {
     const P = members[lang], c = cat(lang);
@@ -279,7 +225,7 @@ try {
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
     check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
-    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gIngrijpend']];
+    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.stageApp'], c['set.gWeergave'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.device'], c['set.gIngrijpend']];
     check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
       await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
     check(await P.ev(`return document.getElementById('ikFilter')?.placeholder===${JSON.stringify(c['set.filter'])}&&document.querySelector('[data-row=notify] .srlab')?.textContent===${JSON.stringify(c['set.notifyRow'])}`), `${lang}: the filter and the rows in ${lang}`);
@@ -290,7 +236,7 @@ try {
     await P.click('#srchBtn');
     await P.until(`return !document.getElementById('srch').hidden`);
     await P.ev(typeQ(c['set.stageLight']));
-    const path = [c['rail.ik'], c['menu.settings'], c['set.gWeergave']].join(' → ');
+    const path = [c['rail.ik'], c['menu.settings'], c['set.gWeergave'], c['set.stageApp']].join(' → ');
     check(await P.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.querySelector('b')?.textContent===${JSON.stringify(c['set.stageLight'])});return document.querySelector('#srch h3')?.textContent===${JSON.stringify(c['search.places'])}&&o?.querySelector('.small')?.textContent===${JSON.stringify(path)}`), `${lang}: the search finds "${c['set.stageLight']}" at ${path}`,
       await P.ev(`return document.getElementById('srList')?.textContent`));
     await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
@@ -629,11 +575,6 @@ async function measure(page, lang, name, selector) {
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
   const composed = {};
   if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
-  if (name === 'settings') {
-    // Dit apparaat shows the notification grid at 390 (P0-30): its default line and foot are composed.
-    composed.ntDefault = `${c['uiIk.apparaatAllesBehalve']} ${c['set.ntReminders']} ${c['uiBeheer.en']} ${c['set.ntFollow']}.`;
-    composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
-  }
   if (name === 'today') {
     // The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.
@@ -691,12 +632,11 @@ async function localizedSections(p,lang,section) {
     // On the phone a missing recovery method can lead straight into
     // account settings. Also check the full list reached via Settings.
     if(phone && !band) await p.go('/ik/instellingen');
-    // Ik's Instellingen has four tabs (P0-30): every tab label must fit, the last one included.
     const expected=band ? ['rail.band','bandset.access','bandset.plan','bandset.data','set.gIngrijpend'] :
-      ['set.device','set.tabMusician','set.tabSecurity','set.gIngrijpend'];
-    const titles=band?'#b'+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span'):'#ikSetTabs a';
+      ['set.gWeergave','set.gLuisteren','set.gMeldingen','ik.tabPrivacy','menu.account','set.gApparaten','set.device','set.gGegevens','set.gIngrijpend'];
+    const titles='#'+root+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span');
     check(await p.until(`const labels=[...document.querySelectorAll('${titles}')].filter(a=>a.offsetWidth);
-      const names=labels.map(a=>a.textContent.trim()), expected=${JSON.stringify(expected.map(k=>c[k]))};
+      const names=labels.map(a=>a.textContent), expected=${JSON.stringify(expected.map(k=>c[k]))};
       return names.at(-1)===expected.at(-1) && expected.every(label=>names.includes(label)) &&
         labels.every(a=>{const r=a.getBoundingClientRect(), b=a.parentElement.getBoundingClientRect();
           return r.left>=Math.max(0,b.left)-1 && r.right<=Math.min(b.right,innerWidth)+1 &&

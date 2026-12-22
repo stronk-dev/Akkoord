@@ -120,8 +120,7 @@ export async function openDeparture(id: number) {
         `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${me ? '' : ' disabled'}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
       : `<p class="small">${uiText('uiAgenda.geenInktInDeLiedjes')}</p>`}
     ${me ? `<div class="row"><a class="btn" id="depTake" href="${bp(`/api/departures/${d.id}/takeaway`)}" download>${icon('download')} ${uiText('uiAgenda.meenemenDownloaden')}</a></div>
-      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>
-      <p class="small" id="depOwnNotes">${icon('lock')} ${esc(uiText('ownNotes.leaveTakes'))}</p>` : ''}
+      <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>` : ''}
     <p class="small" id="depOwn">${me ? `${esc(t('own.after'))} <a href="/ik/opnames">${esc(t('ov.own'))}</a>` : esc(t('own.member'))}</p>
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> ${uiText('uiAgenda.afscheidsmapOpenlaten')} <span class="small">${esc(d.name)} ${uiText('uiAgenda.houdtToegangTotEigenOpnames')}</span></label>` : ''}
     <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">${uiText('firstday.version')} ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
@@ -234,7 +233,7 @@ export function memoriamDialog(m: { id: number; name: string }) {
 /** Leden #leerlijst: my list (if any), the band's lists, and for a lid the maker.
  *  The section stays out of sight (data-empty) with nothing to show or make. */
 export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], pick = 0) {
-  const [mr, lr] = await Promise.all([api<LearnList | null>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
+  const [mr, lr] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
   const players = members.filter(m => m.tier === 'lid' || m.tier === 'invaller' || !m.tier);
   const formers = members.filter(m => m.tier === 'oud-lid');
@@ -271,7 +270,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
     const sh = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-share]'), l = sh && lists.find(x => x.member === +sh.dataset.learnShare!);
     if (l) { void delen(listLine({ name: l.name, songs: l.total, day: l.event_day, place: l.event_place }), '/oefenen?lijst=1#prLearnG', `${t('learn.list')} · Akkoord`); return }
     const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-learn-rm]');
-    if (rm) arm(rm, 'Weg?', async () => { const r = await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`); if (r.ok || r.status === 404) leerlijstPane(box, members) }); // 404: already gone
+    if (rm) arm(rm, 'Weg?', async () => { if ((await api('DELETE', `/api/leerlijsten/${rm.dataset.learnRm}`)).ok) leerlijstPane(box, members) });
   };
 }
 
@@ -393,7 +392,7 @@ export async function rustPane(box: HTMLElement) {
   const s = r.j, lid = may('beheer');
   const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} ${uiText('copy.required')})` : `${uiText('uiAgenda.nogNiemand2')}${s.need} ${uiText('copy.required')})`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
-  box.innerHTML = `<h3>${s.resting ? uiText('copy.resting') : uiText('bandset.rest')}</h3>
+  box.innerHTML = `<h3>${s.resting ? 'De band rust' : uiText('bandset.rest')}</h3>
     ${s.resting ? `<p id="rustState">${uiText('uiAgenda.sinds')} ${s.since ? msDay(s.since) : 'kort'} ${uiText('uiAgenda.rustDeBandAllesIs')} <a href="/band#kroniek">${uiText('uiAgenda.bandkroniek')}</a> ${uiText('uiAgenda.enExporterenLedenWerkt')}</p>
       ${lid ? `<label class="chk"><input type="checkbox" id="rustListed"${s.hidden ? '' : ' checked'}> ${uiText('uiAgenda.zichtbaarBlijvenInDeBandgids')}</label>` : ''}
       <p class="small">${uiText('uiAgenda.wekken')} ${votes}${uiText('uiAgenda.tweeLedenVanToenOf')}</p>

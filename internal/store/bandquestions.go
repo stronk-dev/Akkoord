@@ -66,10 +66,9 @@ func questionChannel(ctx context.Context, tx *sql.Tx, ws int64, at int64) (int64
 func (s *Store) AddBandQuestion(ctx context.Context, ws int64, q BandQuestion) (conv int64, told []int64, err error) {
 	now := nowMS()
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		var band int
-		since := now - 24*3600*1000
-		tx.QueryRowContext(ctx, `SELECT count(*) FROM band_questions WHERE workspace_id = ? AND created_at > ?`, ws, since).Scan(&band)
-		if band >= BandQuestionsPerDay || questionsToday(ctx, tx, since) >= BandQuestionsServerDay {
+		var band, all int
+		tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE workspace_id = ?), count(*) FROM band_questions WHERE created_at > ?`, ws, now-24*3600*1000).Scan(&band, &all)
+		if band >= BandQuestionsPerDay || all >= BandQuestionsServerDay {
 			return ErrQuestionsFull
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO band_questions(workspace_id, name, contact, period, body, created_at) VALUES (?,?,?,?,?,?)`,
@@ -145,10 +144,8 @@ func (s *Store) DeleteBandQuestion(ctx context.Context, ws, id int64) error {
 	})
 }
 
-// PurgeBandQuestions erases questions older than BandQuestionKeep, of bands
-// and of musicians (musicianquestions.go).
+// PurgeBandQuestions erases questions older than BandQuestionKeep.
 func (s *Store) PurgeBandQuestions(ctx context.Context) {
-	s.purgeMusicianQuestions(ctx)
 	var n int
 	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM band_questions WHERE created_at <= ?`, nowMS()-BandQuestionKeep).Scan(&n)
 	if n == 0 {

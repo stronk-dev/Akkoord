@@ -161,20 +161,15 @@ func (s *Store) UpdateSetlist(ctx context.Context, workspaceID, id, baseRev int6
 	return Setlist{ID: id, Name: name, Rev: baseRev + 1, Body: body, UpdatedAt: t}, nil
 }
 
-// DeleteSetlist deletes a setlist and its share links; ErrNotFound when the
-// band has no such setlist.
+// DeleteSetlist deletes a setlist and its share links.
 func (s *Store) DeleteSetlist(ctx context.Context, workspaceID, id int64) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `DELETE FROM setlists WHERE workspace_id = ? AND id = ?`, workspaceID, id)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM setlists WHERE workspace_id = ? AND id = ?`, workspaceID, id); err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM share_links WHERE workspace_id = ? AND kind = 'setlist' AND target_id = ?`, workspaceID, id); err != nil {

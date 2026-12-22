@@ -63,6 +63,8 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   set public_discover on|off    public own-work releases at /luisteren and its RSS feed (default off)
   set mail on|off               e-mail through the configured relay (Beheer → Server → E-mail);
                                 off: nothing is sent and recovery by e-mail stops; addresses stay
+  set version_check on|off      once a day ask api.github.com for the newest release tag and tell
+                                the admins of a newer one; nothing else is sent (default off)
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
@@ -78,8 +80,6 @@ Machines (Beheer → Machines; the app needs -machines-listen):
   machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
-  machine replace FROM TO [-yes] [-json]   Vervangen door: every duty of FROM to TO (recordings and backups copied and checked, the catalogue built anew); without -yes only the preview
-  machine replace status|retry|stop|cleanup   follow the replacement the running server carries out; cleanup deletes what a stopped one left
   machine repoint-code [-json]  after a restore onto another host: the code that points linked machines
                                 at this server's listener (on each: akkoord machine repoint -code …)
 Database backups (on the machine with the duty class:backups; akkoord admin backup help):
@@ -171,7 +171,7 @@ func admin(args []string) error {
 	parts := fs.String("parts", "", "auto, request, off or inherit")
 	video := fs.String("video", "", "true, false or inherit")
 	alignment := fs.String("alignment", "", "true, false or inherit")
-	live := fs.String("live", "", "true, false or inherit: go live through Frameworks (only while a tenant is connected in Video en live)")
+	live := fs.String("live", "", "true, false or inherit (reserved, server disabled)")
 	rev := fs.Int64("rev", -1, "expected plan or band revision")
 	mayInvite := fs.Bool("invite", true, "bands on this plan may invite")
 	n := fs.Int("n", 50, "entries")
@@ -324,8 +324,8 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "frameworks" && rest[0] != "musician_pages" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set frameworks on|off, set musician_pages on|off, or set release_covers on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "frameworks" && rest[0] != "musician_pages" && rest[0] != "release_covers" && rest[0] != "version_check" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set frameworks on|off, set musician_pages on|off, set release_covers on|off, or set version_check on|off")
 			}
 			if rest[0] == "release_covers" {
 				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {
@@ -349,6 +349,11 @@ func admin(args []string) error {
 			}
 			if rest[0] == "mail" {
 				set = st.SetMail
+			}
+			if rest[0] == "version_check" {
+				// The optional version check (off by default): the running
+				// server looks within ten minutes, then once a day.
+				set = st.SetVersionCheck
 			}
 			if err := set(ctx, a, rest[1] == "on"); err != nil {
 				return err

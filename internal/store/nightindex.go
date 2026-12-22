@@ -38,9 +38,6 @@ type NightIndexRow struct {
 	Photos     int    `json:"photos"`
 	Videos     int    `json:"videos"`
 	Costs      int    `json:"costs"`
-	// Pad: the kladblok lines of the night this viewer may read (their own
-	// and the band's), for the row's small kladblok mark.
-	Pad int `json:"pad,omitempty"`
 	AgendaOpen int    `json:"agenda_open,omitempty"`
 	PotCosts   int    `json:"pot_costs,omitempty"`
 	Fee        bool   `json:"fee,omitempty"`
@@ -174,18 +171,10 @@ var nightIndexSQL = `WITH` + nightBalances + `
    WHERE m.workspace_id=?1 AND (m.uploader_id=?2 OR (m.shared_at>0 AND m.state='ready' AND m.warn=''))
    GROUP BY 1,2,3
  ),
- -- The kladblok (pad.go): only lines this viewer may read; a loose evening
- -- with lines is a night too. Its text is searched, never shown here.
- pad AS (
-   SELECT coalesce(e.day,p.day) day,coalesce(e.part,p.part) part,coalesce(p.event_id,0) ev,count(*) lines,group_concat(p.body,char(10)) bodies
-   FROM pad_lines p LEFT JOIN events e ON e.id=p.event_id
-   WHERE ?19 AND p.workspace_id=?1 AND (p.scope='band' OR p.author_id=?2) GROUP BY 1,2,3
- ),
  nights AS (
    SELECT day,part,id ev FROM events WHERE workspace_id=?1 AND state!='geschrapt'
    UNION SELECT day,part,ev FROM audio
    UNION SELECT day,part,ev FROM album
-   UNION SELECT day,part,ev FROM pad
  ),
  -- Automatic Gespeeld entries are reconciled on demand. Never read a
  -- stale snapshot after a source was made private. Match bandNightRec,
@@ -266,10 +255,8 @@ var nightIndexSQL = `WITH` + nightBalances + `
           coalesce(c.expenses,0) expenses,coalesce(c.outstanding,0) outstanding,
           coalesce(a.unfinished,0) audio_open,coalesce(g.unfinished,0) notes_open,coalesce(z.booked,0) booked,coalesce(z.fee,0) fee,
           n.ev!=0 AND (n.day>?4 OR (n.day=?4 AND (n.part!='middag' OR ?5<18))) upcoming,
-          coalesce(s.titles,'') titles,coalesce(p.names,'') names,coalesce(a.matches,0) recording_match,
-          coalesce(k.lines,0) pad,coalesce(k.bodies,'') pad_text
+          coalesce(s.titles,'') titles,coalesce(p.names,'') names,coalesce(a.matches,0) recording_match
    FROM nights n
-   LEFT JOIN pad k USING(day,part,ev)
    LEFT JOIN audio a USING(day,part,ev)
    LEFT JOIN album m USING(day,part,ev)
    LEFT JOIN logged h USING(ev)
@@ -285,9 +272,9 @@ var nightIndexSQL = `WITH` + nightBalances + `
  filtered AS MATERIALIZED (
    SELECT day,part,ev,kind,state,title,place,start,played,takes,recordings,photos,videos,
           expenses,outstanding,audio_open,notes_open,booked,fee,upcoming,
-          state='bevestigd' AND played=0 AND NOT upcoming played_open,pad
+          state='bevestigd' AND played=0 AND NOT upcoming played_open
    FROM summary
-   WHERE (?6='' OR recording_match OR instr(lower(day||' '||part||' '||kind||' '||title||' '||place||' '||titles||' '||names||' '||pad_text),lower(?6)))
+   WHERE (?6='' OR recording_match OR instr(lower(day||' '||part||' '||kind||' '||title||' '||place||' '||titles||' '||names),lower(?6)))
      AND instr(lower(titles),lower(?7)) AND instr(lower(place),lower(?8)) AND instr(lower(names),lower(?9))
      AND (NOT ?13 OR (day=?14 AND part=?15 AND ev=?16))
  ),
@@ -317,7 +304,7 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		}
 	}
 	keys, _ := json.Marshal(unrated)
-	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys), m.Tier == TierLid, Full(m.Tier))
+	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys), m.Tier == TierLid)
 	if err != nil {
 		return page, err
 	}
@@ -325,7 +312,7 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 	for rows.Next() {
 		var r NightIndexRow
 		var audio, next, played bool
-		if err := rows.Scan(&r.Day, &r.Part, &r.Event, &r.Kind, &r.State, &r.Title, &r.Place, &r.Time, &r.Played, &r.Takes, &r.Recordings, &r.Photos, &r.Videos, &r.Costs, &r.CostsOpen, &audio, &r.AgendaOpen, &r.PotCosts, &r.Fee, &next, &played, &r.Pad); err != nil {
+		if err := rows.Scan(&r.Day, &r.Part, &r.Event, &r.Kind, &r.State, &r.Title, &r.Place, &r.Time, &r.Played, &r.Takes, &r.Recordings, &r.Photos, &r.Videos, &r.Costs, &r.CostsOpen, &audio, &r.AgendaOpen, &r.PotCosts, &r.Fee, &next, &played); err != nil {
 			return page, err
 		}
 		r.Key = NightKey(r.Day, r.Part, r.Event)

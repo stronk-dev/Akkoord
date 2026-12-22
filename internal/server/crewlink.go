@@ -99,10 +99,6 @@ func crewLinkByToken(ctx context.Context, db crewQuery, token string) (crewLink,
 func (s *server) gigLink(w http.ResponseWriter, r *http.Request) {
 	tok := r.PathValue("token")
 	if tok != "" && len(tok) <= 64 {
-		// A camera link (camera.go), also one riding on a personal brief.
-		if s.cameraPage(w, r, tok) {
-			return
-		}
 		ctx := r.Context()
 		c, err := crewLinkByToken(ctx, s.st.DB, tok)
 		if err == nil {
@@ -145,7 +141,7 @@ func (s *server) gigLinkICS(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
 			h.Set("Content-Type", "text/calendar; charset=utf-8")
 			h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
-			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}, nil))
+			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}))
 			return
 		}
 		if !errors.Is(err, store.ErrNotFound) {
@@ -301,7 +297,7 @@ func (s *server) crewLinkPage(w http.ResponseWriter, r *http.Request, c crewLink
 	title := "Optreden · " + c.Band + " · " + day
 	desc := "Taak: " + role + ". Tijden, plaats en wat de band van je vraagt."
 	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
-	sb.WriteString(linkCardMeta(s.baseURL(r), title, desc))
+	sb.WriteString(`<meta property="og:type" content="website"><meta property="og:site_name" content="Akkoord"><meta property="og:title" content="` + e(title) + `"><meta property="og:description" content="` + e(desc) + `"><meta name="description" content="` + e(desc) + `">`)
 	sb.WriteString(`<title>` + e(title) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0;overflow-wrap:anywhere}
 a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}ol{padding-left:1.4em}

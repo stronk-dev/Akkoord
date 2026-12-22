@@ -107,10 +107,10 @@ func RepointState(dir string, r Repoint) (from []string, changed bool, err error
 	return from, true, writeFile(dir, "link.json", b)
 }
 
-// ReachApp checks, with the machine's own certificate, that the app answers
+// Reach checks, with the machine's own certificate, that the app answers
 // at the addresses in its link: nil when one does and accepts the machine.
 // It sends nothing but the TLS handshake and one empty request.
-func ReachApp(ctx context.Context, dir string) (string, error) {
+func Reach(ctx context.Context, dir string) (string, error) {
 	st, err := loadState(dir)
 	if err != nil {
 		return "", err

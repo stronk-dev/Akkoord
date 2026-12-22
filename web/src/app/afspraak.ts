@@ -26,7 +26,6 @@ import { roleSummary } from './songroles.ts';
 import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
 import { shotButton } from './media.ts';
-import { mountPad } from './kladblok.ts';
 import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
@@ -238,16 +237,10 @@ function draw() {
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
       el.id = 'afronden';
-      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))} <a class="btn sm" href="#kladblok" data-pad-jump>${icon('pad')} ${esc(tr('pad.title'))}</a></div><div class="afcheck"></div></div>`;
-      el.querySelector('[data-pad-jump]')?.addEventListener('click', ev0 => { ev0.preventDefault(); root().querySelector('#kladblok')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) });
+      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))}</div><div class="afcheck"></div></div>`;
       mountChecklist(el.querySelector<HTMLElement>('.afcheck')!, key);
       mountWrapUp(el, e);
       if (location.hash === '#afronden') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
-    }
-    if (b === 'kladblok') {
-      el.id = 'kladblok';
-      mountPad(el, key);
-      if (location.hash === '#kladblok') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
   }
@@ -522,7 +515,7 @@ ${CARD_CSS}
 #vAfspraak .plkconf{min-height:44px;width:100%;justify-content:center}
 #vAfspraak .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2;min-width:0}
-#vAfspraak .plkans button.on[data-ans=kan]{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
+#vAfspraak .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
 #vAfspraak .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 #vAfspraak .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}
 #vAfspraak .gs-time{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
