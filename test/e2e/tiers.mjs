@@ -219,6 +219,26 @@ try {
   check(await A.ev(`return (await (await fetch('/api/convs?kind=channel')).json()).some(c=>c.title==='Bestuur')`), 'lid: sees the internal channel');
   await V.go('/liedjes/' + song.id);
   check(await V.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`), 'invaller: reads the lyrics');
+  // E85 (P61): Anna's own margin note and private pen stroke stay hers. The invaller and the
+  // aanhang receive neither, nor that they exist; the invaller's own stay hers as well.
+  {
+    const rev = (await call(A, 'GET', `/api/songs/${song.id}`)).j.rev;
+    const n = await call(A, 'POST', `/api/margin/${song.id}`, { row: song.id, rev_id: rev, from: 3, to: 3, whole: true, text: 'annas-eigen-geheugensteun' });
+    const pr = await call(A, 'PUT', `/api/ink/${song.id}/private`, { base: 0, strokes: [{ id: 'annapriv', tool: 'pen', w: 0.1, s: 'Couplet', o: 0, k: '', p: [[1, 1], [4, 1]] }] });
+    check(n.status === 200 && pr.status === 200, 'E85: Anna keeps an own note and a private stroke', [n.status, pr.status]);
+    const vi = await call(V, 'GET', `/api/ink/${song.id}`), vm = await call(V, 'GET', `/api/margin/${song.id}`);
+    check(vi.status === 200 && !JSON.stringify(vi.j).includes('annapriv') && !JSON.stringify(vi.j).includes('"private"') && vm.status === 200 && vm.j.length === 0,
+      'E85 invaller: no private stroke or own note of another in the responses', { ink: vi.j, margin: vm.j });
+    check((await call(V, 'PUT', `/api/margin/${song.id}/${n.j?.id}`, { base: 1, row: song.id, rev_id: rev, from: 3, to: 3, text: 'x' })).status === 404 &&
+      (await call(V, 'DELETE', `/api/margin/${song.id}/${n.j?.id}`)).status === 404, 'E85 invaller: a guessed note id is not found');
+    await V.go('/liedjes/' + song.id);
+    await V.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`);
+    check(await V.ev(`return !document.body.innerHTML.includes('annas-eigen-geheugensteun')&&!document.querySelector('[data-own],path[data-id=annapriv]')`), 'E85 invaller: nothing of it on her sheet');
+    const vr = await call(V, 'POST', `/api/margin/${song.id}`, { row: song.id, rev_id: rev, from: 3, to: 3, whole: true, text: 'veras-eigen' });
+    check(vr.status === 200 && !(await call(A, 'GET', `/api/margin/${song.id}`)).j.some(x => x.text === 'veras-eigen'), 'E85 invaller: her own note is hers, Anna does not receive it');
+    const ga = await call(G, 'GET', `/api/margin/${song.id}`), gi = await call(G, 'GET', `/api/ink/${song.id}`);
+    check(ga.status === 403 && gi.status === 403, 'E85 aanhang: no own notes or ink at all', [ga.status, gi.status]);
+  }
   check(!(await railShown(V)).includes('agenda'), 'invaller: the full rail (planner, not Agenda)');
 
   // ---- the invaller's gig sheet (U49): the gig pack first, her leerlijst, no band management ----

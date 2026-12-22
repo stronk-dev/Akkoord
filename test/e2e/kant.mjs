@@ -8,7 +8,7 @@
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
 import { page, check, finish, sleep } from './cdp.mjs';
-const [base, invite] = process.argv.slice(2);
+const [base, invite, second] = process.argv.slice(2);
 const p = await page(base);
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/kant-' + name + '.png') };
 const body = (id) => p.ev(`return (await (await fetch('/api/songs/${id}')).json()).body`);
@@ -39,9 +39,10 @@ const plusOn = async (el) => {
 };
 const press = () => p.ev(`const b=document.getElementById('kantPlus'),r=b.getBoundingClientRect(),o={bubbles:true,pointerType:'mouse',pointerId:1,clientX:r.left+5,clientY:r.top+5};
   b.dispatchEvent(new PointerEvent('pointerdown',o));b.dispatchEvent(new PointerEvent('pointerup',o));b.dispatchEvent(new MouseEvent('click',o))`);
-const answer = async (text) => {
+// aud: who reads it (P61 B, E85): a new note starts as Alleen ik; 'band' writes the band's text.
+const answer = async (text, aud = 'band') => {
   check(await p.until("const b=document.getElementById('kantBar');return b&&!b.hidden&&document.activeElement===b.querySelector('input')", 3000), 'the kanttekening bar opens with the field focused');
-  await p.ev(`const i=document.querySelector('#kantBar input');i.value=${JSON.stringify(text)};i.form.requestSubmit(i.form.querySelector('.pri'))`);
+  await p.ev(`const a=document.querySelector('#kantBar [data-aud=${aud}]');if(a&&a.getAttribute('aria-pressed')!=='true')a.click();const i=document.querySelector('#kantBar input');i.value=${JSON.stringify(text)};i.form.requestSubmit(i.form.querySelector('.pri'))`);
 };
 const saved = (id, part) => p.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes(${JSON.stringify(part)})`, 8000);
 
@@ -88,6 +89,71 @@ try {
     return {top:Math.abs(r.top-a.top)<8, bottom:Math.abs(r.bottom-b.bottom)<8, notNext:r.bottom<c.top+2, level:Math.abs(t.top-a.top)<a.height+2}`, 4000);
   check(brace?.top && brace.bottom && brace.notNext && brace.level, 'the brace spans exactly the two lines (not the third) and the note starts level with the first', brace);
   await sleep(300); await shot('sheet-1440');
+
+  // E85 (P61 A/B): a new kanttekening starts as Alleen ik, Band one tap. Alleen ik is the author's
+  // own margin: never in the band's text, only on the author's sheet, kept at its line across revisions.
+  const q = await page(base);
+  await q.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__live=[];const E=window.EventSource;if(E)window.EventSource=class extends E{constructor(...a){super(...a);this.addEventListener('message',e=>window.__live.push(e.data))}}` });
+  await q.join(second, 'Bram');
+  await q.size(1440, 900);
+  await q.go('/liedjes/' + id);
+  await q.until("return !!document.querySelector('#pages .ak-sh[data-hr]')");
+  await p.send('Page.bringToFront');
+  await plusOn(lyric('onder de lamp'));
+  await press();
+  const aud = await p.until(`const b=document.getElementById('kantBar');if(!b||b.hidden)return;const me=b.querySelector('[data-aud=me]'),band=b.querySelector('[data-aud=band]'),i=b.querySelector('input');
+    return {me:me?.getAttribute('aria-pressed')||'', band:band?.getAttribute('aria-pressed')||'', meText:me?.textContent.trim(), save:b.querySelector('.pri')?.textContent.trim(), before:!!me&&!!(me.compareDocumentPosition(i)&Node.DOCUMENT_POSITION_FOLLOWING)}`, 3000);
+  check(aud?.me === 'true' && aud.band === 'false' && aud.meText === 'Alleen ik' && aud.save === 'Voor mij bewaren' && aud.before,
+    'E85: a new kanttekening starts as Alleen ik, the choice before the field, saved with Voor mij bewaren', aud);
+  await p.ev("document.querySelector('#kantBar [data-aud=band]')?.click()");
+  const bandAud = await p.ev(`const b=document.getElementById('kantBar');return {save:b.querySelector('.pri')?.textContent.trim(), hint:b.textContent.includes('Ook invallers lezen dit')}`);
+  check(bandAud.save === 'Voor de band bewaren' && bandAud.hint, 'E85: Band is one tap: Voor de band bewaren, Ook invallers lezen dit', bandAud);
+  await p.ev("document.querySelector('#kantBar [data-aud=me]')?.click()");
+  const textBefore = await body(id);
+  await shot('own-bar-1440');
+  await answer('pas na de kick', 'me');
+  const own = await p.until(`const r=await fetch('/api/margin/${id}');if(!r.ok)return;const j=await r.json();return j.find(n=>n.text==='pas na de kick')`, 6000);
+  check(own && (await body(id)) === textBefore, 'E85: Voor mij bewaren keeps the note apart: the band text is unchanged, the note is the author\'s own', { own });
+  const ownAt = (P, line) => P.until(`const l=[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(line)}));
+    const o=[...document.querySelectorAll('#pages [data-own]')].find(e=>(e.textContent+' '+(e.getAttribute('aria-label')||'')).includes('pas na de kick'));if(!l||!o)return;
+    const c=l.previousElementSibling?.matches('.ak-cl')?l.previousElementSibling:l, a=c.getBoundingClientRect(), r=o.getBoundingClientRect();
+    const chords=[...o.closest('.ak-b').querySelectorAll('.ak-c')].filter(x=>{const b=x.getBoundingClientRect();return b.right>r.left&&b.left<r.right&&b.bottom>r.top&&b.top<r.bottom}).length;
+    return {level:Math.abs(r.top-a.top)<a.height+4, lock:!!o.querySelector('svg'), chords}`, 5000);
+  const shown = await ownAt(p, 'onder de lamp');
+  check(shown?.level && shown.lock && !shown.chords, 'E85: at 1440 the own note shows level with its line, with a lock, over no chord', shown);
+  await shot('own-1440');
+  // Another member: nothing of it in the sheet, the responses or the live channel.
+  await q.send('Page.bringToFront');
+  await q.go('/liedjes/' + id);
+  await q.until("return !!document.querySelector('#pages .ak-sh[data-hr]')");
+  const other = await q.ev(`const m=await (await fetch('/api/margin/${id}')).json(), i=await (await fetch('/api/ink/${id}')).text();
+    return {margin:m.length, ink:i.includes('"private"'), dom:document.body.innerHTML.includes('pas na de kick')||!!document.querySelector('#pages [data-own]'), live:(window.__live||[]).filter(d=>/pas na de kick|\/api\/margin|\/private/.test(d))}`);
+  check(other.margin === 0 && !other.ink && !other.dom && !other.live.length, 'E85: a bandmate receives no own note of another: not in the sheet, the responses or live events', other);
+  // Rule 4: Bram adds a section above; the note stays at its line in the new revision.
+  const putBody = (P, f) => P.ev(`const d=await (await fetch('/api/songs/${id}')).json();const r=await fetch('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:d.rev,body:(${f})(d.body)})});return r.status`);
+  check(await putBody(q, "b=>b.replace('[Couplet 1]','[Intro]\\nAm\\n\\n[Couplet 1]')") === 200, 'Bram adds an intro above');
+  await p.send('Page.bringToFront');
+  await p.go('/liedjes/' + id);
+  const kept = await ownAt(p, 'onder de lamp');
+  check(kept?.level && !kept.chords, 'E85: after a bandmate\'s revision the own note is still at its line', kept);
+  // A rewritten line: no guess. The note waits under Nog te plaatsen and is placed again by a tap.
+  check(await putBody(q, "b=>b.replace('onder de lamp','onder de maan')") === 200, 'Bram rewrites the line');
+  await p.go('/liedjes/' + id);
+  await p.until(`return !!${lyric('onder de maan')}`, 6000);
+  await sleep(600);
+  check(await p.ev("return ![...document.querySelectorAll('#pages [data-own]')].some(e=>(e.textContent+(e.getAttribute('aria-label')||'')).includes('pas na de kick'))"), 'E85: an own note whose line was rewritten is not shown at a guessed place');
+  const { songAction } = await import('./song-actions.mjs');
+  await songAction(p, 'mynotes');
+  const waits = await p.until(`const b=document.getElementById('ownNotes');if(!b||!b.offsetWidth)return;return {text:b.textContent, place:!!b.querySelector('[data-own-place]')}`, 4000);
+  check(waits?.text.includes('Nog te plaatsen') && waits.text.includes('pas na de kick') && waits.place, 'E85: Mijn kanttekeningen lists it under Nog te plaatsen with Plek kiezen', waits);
+  await shot('own-waits-1440');
+  await p.click('#ownNotes [data-own-place]');
+  check(await p.until("const b=document.getElementById('kantBar');return b&&!b.hidden&&b.querySelector('input')?.value==='pas na de kick'", 3000), 'Plek kiezen opens the note in the bar');
+  await p.ev(`${lyric('onder de maan')}.click()`);
+  await p.ev("const f=document.querySelector('#kantBar form');f.requestSubmit(f.querySelector('.pri'))");
+  const placed = await ownAt(p, 'onder de maan');
+  check(placed?.level, 'E85: a tap on the new line and Voor mij bewaren place it again', placed);
+  check(!(await body(id)).includes('pas na de kick'), 'the band text never received it');
 
   // Journey 3: transposed (my own view +1): a kanttekening still works and writes the band text.
   const before = await body(id);
@@ -164,6 +230,8 @@ try {
   check(phone?.chip === 'Fuzz aan' && phone.markers.includes('Kanttekening: rustig opbouwen') && phone.braces >= 3 && !phone.side && phone.margin,
     'at 390 the section note rides on its header, a run has its brace and a marker; nothing scrolls sideways', phone);
   await shot('sheet-390');
+  const own390 = await ownAt(p, 'onder de maan');
+  check(own390?.level && !own390.chords, 'E85: at 390 the own note is a marker at its line that covers no chord', own390);
   await p.ev(`${header('Couplet 1')}.click()`);
   const sm = await p.until(`const b=document.getElementById('secBar'); if(!b||b.hidden) return; const sec=document.querySelector('#pages .ak-ssel'), r=sec?.getBoundingClientRect(), q=b.getBoundingClientRect(), hd=sec?.querySelector('.ak-sh').getBoundingClientRect();
     return {ctx:!!document.querySelector('.ctx'), sheet:b.classList.contains('sheet'), name:b.querySelector('.sb-n')?.firstChild.textContent, first:b.querySelector('.sb-tile')?.textContent.trim(), wide:q.width>=380, headClear:!!hd&&(hd.bottom<=q.top||hd.top>=q.bottom), side:document.documentElement.scrollWidth>innerWidth}`, 3000);

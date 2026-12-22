@@ -15,7 +15,7 @@ import { songAction } from './song-actions.mjs';
 // point is saved and no predicted one; a pen circle at Podium's edge turns no page; a long press
 // on a chord or a line opens Akkoord/Regel aanpassen, which opens the editor at that line.
 import { page, check, finish, sleep } from './cdp.mjs';
-const [base, invite] = process.argv.slice(2);
+const [base, invite, second] = process.argv.slice(2);
 let p = await page(base); // let: a fresh tab after emulated multi-touch (see freshTab)
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/pen-' + name + '.png') };
 const song = `Title: Potlood
@@ -78,6 +78,13 @@ try {
   await p.size(1024, 768); await sleep(250);
   const id = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(song)}})});return (await r.json()).id`);
   await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}));localStorage.removeItem('akkoord.penHint')");
+  // E85 (P61 C): a bandmate on the same song, listening on the live channel while Noor draws.
+  const q = await page(base);
+  await q.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__live=[];const E=window.EventSource;if(E)window.EventSource=class extends E{constructor(...a){super(...a);this.addEventListener('message',e=>window.__live.push(e.data))}}` });
+  await q.join(second, 'Bram');
+  await q.go('/liedjes/' + id);
+  await q.until(`return !!${header('Refrein')}`);
+  await p.send('Page.bringToFront');
   await p.go('/liedjes/' + id);
   check(await p.until(`return !!${header('Refrein')}`), 'the sheet is drawn');
   await p.ev(`window.__pt=[];addEventListener('pointerdown',e=>__pt.push(e.pointerType),true)`);
@@ -126,6 +133,8 @@ try {
   // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
   await songAction(p,'ink');
   check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')`, 2000), 'Tekenen is on');
+  const layerSeg = await p.ev(`const b=document.getElementById('inkBar'),on=b.querySelector('[data-target].on');return {on:on?.dataset.target, label:on?.textContent.trim(), band:!!b.querySelector('[data-target=band]')}`);
+  check(layerSeg.on === 'priv' && layerSeg.label === 'Alleen ik' && layerSeg.band, 'E85: the pen starts on Alleen ik, Band one tap away', layerSeg);
   // Wait until the pen bar's room is reserved and the sheet refitted, then aim at a live line.
   await p.until(`const bar=document.getElementById('inkBar'),r=parseFloat(getComputedStyle(document.querySelector('body>main')).getPropertyValue('--reserved'));return bar.offsetHeight&&r>=bar.offsetHeight`, 3000);
   await sleep(300);
@@ -150,6 +159,15 @@ try {
   const st = ink?.[0]?.strokes;
   check(st?.length === 1 && st[0].tool === 'pen', 'the pen stroke is saved (one stroke, the palm added none)', { st, pt, ev: await p.ev('return __ev') });
   check(st?.[0]?.w > 0.15, 'a firm pencil draws a wider line than the default (pressure)', st?.[0]?.w);
+  check(ink?.[0]?.private === true && ink[0].layer === -1, 'E85: the stroke is on the private layer', ink?.[0] && { layer: ink[0].layer, private: ink[0].private });
+  {
+    await sleep(800);
+    const sid = st?.[0]?.id ?? 'none';
+    const other = await q.ev(`const i=await (await fetch('/api/ink/${id}')).text();
+      return {ink:i.includes(${JSON.stringify(sid)})||i.includes('"private"'), dom:!!document.querySelector('#pages svg.ak-ink path[data-id=${JSON.stringify(sid)}]'),
+        live:(window.__live||[]).filter(d=>d.includes('ink-live')||d.includes(${JSON.stringify(sid)})||d.includes('/private')).length}`);
+    check(!other.ink && !other.dom && !other.live, 'E85: a bandmate receives no private stroke: not in the ink, on the sheet or as a live preview', other);
+  }
   await shot('ink-1024');
 
   // 5b. J35: in Tekenen a finger draws as well as the pen and the mouse, also after the pen
