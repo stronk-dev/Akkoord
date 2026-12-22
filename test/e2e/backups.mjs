@@ -458,7 +458,7 @@ try {
   check(await q.until(`return !document.querySelector('${strip}')&&!!document.querySelector('#admMachines [data-machine="${kid}"]')&&!(document.querySelector('#admMachines [data-machine="${kid}"]')?.textContent||'').includes('geen contact')`, 20000),
     'the re-point step is gone once kluis reached the new address; its card is there with its duties', await q.ev(`return (document.querySelector('#admMachines')?.textContent||'').slice(0,600)`));
   check(await q.ev(`return !!document.querySelector('#admMachines [data-machine="${kid}"] [data-duty="class:backups"]')?.checked`), 'kluis keeps its duty on the new host');
-  check(await q.ev(`return document.querySelector('#admMachSummary')?.dataset.level`) === 'ok', 'the machines summary is back to ok');
+  check(await q.until(`return document.querySelector('#admMachSummary')?.dataset.level==='ok'`, 15000), 'the machines summary is back to ok', await q.ev(`return document.querySelector('#admMachSummary')?.textContent||''`));
 
   // The old server (still running here) writes to the same folder: the
   // restored one backs up nothing until an admin says it is now the server.
