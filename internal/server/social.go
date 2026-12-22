@@ -414,6 +414,12 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 	tier, _ := s.st.MemberTier(ctx, m)
 	personal := e.Band == 0
 	owner := personal && v.host
+	// A person's night is only said to be on the public agenda while it is
+	// listed there (its host out of probation, the plan, the server switch):
+	// a stored tick that no longer holds is never shown as fact.
+	if personal && e.Public && e.State == "bevestigd" && !(s.publicAgendaOn(r) && s.st.PublicLiveEvent(ctx, e.ID)) {
+		e.Public = false
+	}
 	player := store.Full(tier) || tier == store.TierHome && s.st.Musician(ctx, m.Account)
 	if tier == store.TierHome {
 		m.DisplayName = s.st.PersonName(ctx, m.Account)
