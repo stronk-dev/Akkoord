@@ -134,10 +134,11 @@ try {
   await p.ev("sessionStorage.removeItem('akHold')");
   await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   if (!tab) throw Error('The month strip did not show while its answer was held');
-  await p.ev("document.querySelector('#plHead .plnav').dataset.before='1'");
+  await p.ev("document.querySelector('#plHead .plnav').dataset.before='1';document.querySelector('#plHead nav.agseg').__kept=1");
   await p.send('Input.dispatchMouseEvent', { type:'mousePressed', ...tab, button:'left', clickCount:1 });
   await p.ev('window.__open()');
   check(await p.until("return !document.querySelector('#plHead .plnav[data-before]')"), '390: the planner redrew its header after the answer');
+  check(await p.ev("return document.querySelector('#plHead nav.agseg')?.__kept===1"), '390: the tab strip stayed the same element through the redraw');
   await p.send('Input.dispatchMouseEvent', { type:'mouseReleased', ...tab, button:'left', clickCount:1 });
   await at('/agenda/geweest','#vAgenda.active #gw');
   width = 1440; await p.size(1440, 900);
