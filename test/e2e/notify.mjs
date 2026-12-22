@@ -208,9 +208,12 @@ try {
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
   check(await L.until(`return window.__notes.some(n=>n.path?.includes('?event=${event.id}')&&n.actions?.length===2)`, 8000), 'the new date asked Lars at once on this device, Datumvragen on by default, with Kan and Kan niet', await notes(L));
   await follow(slot);
-  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je?.
-  check(await L.until(`return !!document.querySelector('#vAfspraak .plkom[data-ev="${event.id}"] [data-ans=misschien]')`), 'slot reminder opens the right event');
-  await L.click('#vAfspraak .plkom [data-ans=misschien]');
+  // The reminder opens the appointment's own page (K47, UX §4ar) with its Kom je? line; the answer is
+  // given on the day sheet it opens (I09: one home for Kom je?).
+  check(await L.until(`return !!document.querySelector('#vAfspraak .afkomline[data-ev="${event.id}"]')`), 'slot reminder opens the right event');
+  await L.click(`#vAfspraak .afkomline[data-ev="${event.id}"]`);
+  await L.until(`return !!document.querySelector('#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]')`);
+  await L.click(`#inspB .plkom[data-ev="${event.id}"] [data-ans=misschien]`);
   check(await L.until(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='reminder')`), 'an answer clears the reminder');
 
   await L.go('/ik/instellingen');

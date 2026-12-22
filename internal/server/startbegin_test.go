@@ -47,11 +47,11 @@ func TestBeginRows(t *testing.T) {
 		{"invaller is a newcomer too", func(f *store.BeginFacts) { f.Tier = store.TierInvaller }, "newcomer:begin_set,begin_take"},
 		{"after 14 days nothing", func(f *store.BeginFacts) { f.Joined = now.AddDate(0, 0, -15) }, "<nil>"},
 		{"aanhang never", func(f *store.BeginFacts) { f.Tier = store.TierAanhang }, "<nil>"},
-		{"a lid in a band with few songs: add one, propose one, after the dated rows", func(f *store.BeginFacts) { f.Songs = 3 }, "newcomer:begin_planner,begin_set,begin_take,begin_add,begin_propose"},
+		{"a lid in a band with few songs: add one, propose one, after the dated rows", func(f *store.BeginFacts) { f.Songs = 3 }, "newcomer:begin_set,begin_take,begin_add,begin_propose"},
 		{"an empty band that someone else started", func(f *store.BeginFacts) { f.Songs, f.Ask, f.Gig, f.Take = 0, nil, nil, nil }, "newcomer:begin_add,begin_propose"},
-		{"five songs: the library is under way", func(f *store.BeginFacts) { f.Songs = 5 }, "newcomer:begin_planner,begin_set,begin_take"},
-		{"put one in or proposed one: both go", func(f *store.BeginFacts) { f.Songs, f.MySongs = 3, true }, "newcomer:begin_planner,begin_set,begin_take"},
-		{"an invaller is not asked to fill the library", func(f *store.BeginFacts) { f.Songs, f.Tier = 3, store.TierInvaller }, "newcomer:begin_planner,begin_set,begin_take"},
+		{"five songs: the library is under way", func(f *store.BeginFacts) { f.Songs = 5 }, "newcomer:begin_set,begin_take"},
+		{"put one in or proposed one: both go", func(f *store.BeginFacts) { f.Songs, f.MySongs = 3, true }, "newcomer:begin_set,begin_take"},
+		{"an invaller is not asked to fill the library", func(f *store.BeginFacts) { f.Songs, f.Tier = 3, store.TierInvaller }, "newcomer:begin_set,begin_take"},
 		{"founder of an empty band: invite, songs, first rehearsal", func(f *store.BeginFacts) {
 			f.Founder, f.BandCreated, f.Others, f.Songs, f.Events = true, now.AddDate(0, 0, -1), 0, 0, 0
 		}, "founder:begin_invite,begin_songs,begin_plan"},

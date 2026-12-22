@@ -269,7 +269,7 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return !!document.querySelector('.ntl [data-n="${sentNotice?.id}"]')`), 'Bas: the Verrekenen notice is in his bell');
   await B.click(`.ntl [data-n="${sentNotice?.id}"]`);
-  check(await B.until(`return location.pathname.endsWith('/band/pot')&&!!document.querySelector('#potOpen li')`, 15000), 'Bas: a tap on the notice opens the Pot with his transfer', await B.ev(`return location.pathname`));
+  check(await B.until(`return location.pathname.endsWith('/band/geld')&&!!document.querySelector('#potOpen li')`, 15000), 'Bas: a tap on the notice opens the Pot with his transfer', await B.ev(`return location.pathname`));
   const bv = await B.until(`const l=[...document.querySelectorAll('#potOpen li')];return l.length&&{n:l.length,t:l[0].textContent.replace(/\\s+/g,' '),pay:!!l[0].querySelector('[data-p=stpaid]'),del:!!document.querySelector('#potSettle [data-p=stdel]'),go:!!document.querySelector('#potSettleGo')}`);
   check(bv && bv.n === 1 && bv.t.includes('Sanne maakt € 52,80 aan je over') && bv.pay && !bv.del && !bv.go, 'Bas (invaller): only his own transfer, Betaald, nothing else', bv);
   if (process.env.E2E_SHOTS) { await B.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await B.shot(`${process.env.E2E_SHOTS}/e52-invaller-390.png`) }

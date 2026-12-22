@@ -474,11 +474,11 @@ try {
       check(settle.text.includes('Wolvenband verrekent: er staat een overboeking met jou klaar'), 'the mail names the band and the fixed line', settle.text.split('\n').slice(0, 6));
       const all = settle.subject + settle.text + settle.html;
       check(!leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']).length, 'the Verrekenen mail carries no amount, description or name', leaks(all, [...LYRIC, 'Geheimpje', 'Pizza', 'Anna', '€', '12,34', '12.34']));
-      const potLink = mailLinks(settle, BASE).find(u => /\/b\/[^/]+\/band\/pot$/.test(new URL(u).pathname));
-      check(!!potLink, 'the mail links to the band\'s Pot', mailLinks(settle, BASE));
+      const potLink = mailLinks(settle, BASE).find(u => /\/b\/[^/]+\/band\/geld$/.test(new URL(u).pathname));
+      check(!!potLink, 'the mail links to the band\'s Geld', mailLinks(settle, BASE));
       if (potLink) {
         await plain(L, potLink);
-        check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith('/band/pot')&&[...document.querySelectorAll('#potOpen li')].some(l=>/12,34/.test(l.textContent)&&l.textContent.includes('Anna'))`, 15000), 'signed in, the link opens the Pot with his transfer to Anna', await L.ev(`return location.pathname`));
+        check(await L.until(`return document.body.dataset.ready==='1'&&location.pathname.endsWith('/band/geld')&&[...document.querySelectorAll('#potOpen li')].some(l=>/12,34/.test(l.textContent)&&l.textContent.includes('Anna'))`, 15000), 'signed in, the link opens the Pot with his transfer to Anna', await L.ev(`return location.pathname`));
         const O = await newPage(BASE);
         await O.size(390, 844);
         await plain(O, potLink);

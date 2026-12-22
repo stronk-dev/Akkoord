@@ -361,7 +361,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.What == "verrekenen" || n.What == "betaald" {
 			// Verrekenen (DESIGN §10.6): the band and a fixed line, never the
 			// amount, a name or a note; it opens that band's Pot.
-			a.Title, a.Body, a.Path = l.line("settle"), n.Band+" "+l.line("settle."+n.What), "/band/pot"
+			a.Title, a.Body, a.Path = l.line("settle"), n.Band+" "+l.line("settle."+n.What), "/band/geld"
 			if n.HomeSlug != "" {
 				a.Path = "/b/" + n.HomeSlug + a.Path
 			}
