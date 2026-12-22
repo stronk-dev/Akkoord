@@ -30,10 +30,12 @@ async function leave() {
 }
 async function open(name) {
   if (name==='agenda') return click(rail(width<=700?'agenda':'planner'));
-  if (width>700 || name==='scene') return click(rail(name));
+  // The phone bar's third slot holds Oefenen or the Scene (E51): the other one is under Meer.
+  const inBar = name !== 'ik' && await p.ev(`const a=document.querySelector(${q(rail(name))});return !!a&&getComputedStyle(a).display!=='none'`);
+  if (width>700 || inBar) return click(rail(name));
   await click(name==='ik'?'#whoBtn':'#railMore');
   await sleep(220);
-  await click('[role=menu] [role=menuitem]', {ik:'Mira',band:'Band',oefenen:'Oefenen'}[name]);
+  await click('[role=menu] [role=menuitem]', {ik:'Mira',band:'Band',oefenen:'Oefenen',scene:'Scene'}[name]);
 }
 // A trail of pointer events and address changes, for the failure detail.
 await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const t=window.__trail=[],at=()=>Math.round(performance.now());

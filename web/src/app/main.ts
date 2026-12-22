@@ -10,7 +10,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, noteBar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -175,6 +175,8 @@ async function route(following?:()=>boolean) {
   for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
   // Grepen is a tool of Oefenen (no tab of its own): Oefenen is lit on it.
   const selected = v === 'grepen' ? 'oefenen' : v === 'afspraak' ? 'planner' : v;
+  // The bar's third slot follows what this person opens (E51): the day counts for Automatisch.
+  if (!skel && (selected === 'scene' || selected === 'oefenen')) noteBar3(selected);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

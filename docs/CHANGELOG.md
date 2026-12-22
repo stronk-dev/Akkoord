@@ -29,6 +29,12 @@ What bands see in the app is not listed here.
 - Spotify Connect device picker: `GET /api/spotify/player/devices` lists the member's own open Spotify apps live (`{devices: [{id, name, type, active, restricted}]}`, nothing stored) and `PUT /api/spotify/player/transfer {device_id, play}` moves playback there (Transfer Playback). Both need the whole-songs consent already granted; no new scope. A picked device that went away (`Device not found`) answers `409 {device}` like no active device. `-fake-spotify` gains `POST /fake-spotify/player?devices=id:name:Type,…` and `?cmd=broken&n=` (500s) for test instances.
 - Deel met de band: migration 0210 `playlist_shared` adds `provider_playlists.shared_at`. `POST /api/spotify/playlist/share {id, shared}` puts the member's own set playlist on the set or takes it off (no Spotify call; `409 {none}` without a saved playlist); `GET /api/spotify/playlist/shared?id=N` lists the playlists current members shared on the set for every member, linked or not, with `stale` derived from the set's tracks now. The share goes with the playlist row (unlink, ended link, deletion, feature off). The data export lists `shared_at`.
 - Spotify link check: only a 200 links. `GET /api/oauth/spotify/callback` now redirects with `?spotify=plek|weigert|eigenaar|premium|scope|fout` for each refusal (Spotify's plain-text user-list refusal was linked before) and stores nothing; a user-list or bare refusal removes an earlier link and frees its seat. Member calls answer `403 {refused}` or `403 {owner}` for a bare 403 or the app owner's lapsed Premium instead of `502 {down}`, and a later user-list refusal removes the link. `-fake-spotify` gains `POST /fake-spotify/player?cmd=refuse&as=<kind>[&scope=drop]` for test instances.
+- The phone bar's third slot defaults to *Automatisch* (UX §3): Oefenen,
+  or the Scene for someone who opened it on most days of the last four weeks.
+  Two new keys in the synced settings document, `bar3Days` (the days each was
+  opened, pruned to four weeks) and `bar3Shown`; `bar3: ""` now means
+  Automatisch. No migration.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

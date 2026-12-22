@@ -1866,7 +1866,7 @@ body[data-tier=geen][data-home] nav.rail a[data-nav=scene]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 /* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
-   lid and invaller: Vandaag, Liedjes, Scene or Oefenen (body[data-bar3], the account's choice, SC16), Agenda
+   lid and invaller: Vandaag, Liedjes, Oefenen or Scene (body[data-bar3], SC16; Automatisch or the account's choice, E51), Agenda
    (Komend, Maand and Setlijsten), Overleg, then Meer (Opnames, the other of Scene and Oefenen, Band).
    aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
    Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
@@ -1878,7 +1878,7 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{displa
   body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:1}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:2}body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:3}body[data-tier=aanhang] nav.rail [data-nav=scene]{order:4}
   body[data-tier=aanhang] #railMore{display:none}
   nav.rail a[data-nav=oefenen]{position:relative}
-  /* The third slot holds the Scene (by default for a lid; Oefenen for an invaller): Oefenen goes under Meer. */
+  /* The third slot holds the Scene (chosen, or Automatisch for someone who mostly opens it): Oefenen goes under Meer. */
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=oefenen]{display:none}
   body:is([data-tier=lid],[data-tier=invaller])[data-bar3=scene] nav.rail a[data-nav=scene]{display:flex}
 }
