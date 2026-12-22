@@ -91,9 +91,9 @@ try{
     await b.go('/');
     const watch=`#tLive #tLiveWatch[href="/live/${id}"]`;
     check(await visible(b,watch),w+' Vandaag shows Nu live with Kijken');
-    check(await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
-      return t.textContent.includes('Nu live')&&t.textContent.includes('Avondband')&&t.textContent.includes('Begonnen')&&r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&
-        a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&document.documentElement.scrollWidth<=innerWidth+1`),w+' Nu live is in view, its Kijken a full target');
+    const tileBox=await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
+      return {text:t.textContent.replace(/\\s+/g,' ').trim(),h:r.height,top:r.top,bottom:r.bottom,vh:innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:document.documentElement.scrollWidth<=innerWidth+1}`);
+    check(/Nu live/.test(tileBox.text)&&/Avondband/.test(tileBox.text)&&/Begonnen/.test(tileBox.text)&&tileBox.h>=44&&tileBox.top>=0&&tileBox.bottom<=tileBox.vh&&tileBox.hit&&tileBox.fit,w+' Nu live is in view, its Kijken a full target',tileBox);
     await shot(b,'vandaag',w);
     await b.click(watch);
     check(await b.until(`return location.pathname.endsWith('/live/${id}')&&!!document.querySelector('#vLive')`,9000),w+' one tap from Vandaag opens the player');
