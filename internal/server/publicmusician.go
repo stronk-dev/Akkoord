@@ -300,7 +300,7 @@ h1 a{text-decoration:none}header img{border-radius:50%;width:116px;height:116px;
 article{border-top:1px solid var(--line);padding:16px 0}article p,header p{white-space:pre-wrap}
 .track{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center}
 .track div{margin:0}.track audio{grid-column:1/-1}
-footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);padding-top:16px;grid-column:1/-1}
+footer{display:flex;flex-wrap:wrap;gap:4px 18px;border-top:1px solid var(--line);padding-top:16px;grid-column:1/-1}footer a{display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:680px){main{grid-template-columns:1fr}}
 </style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>

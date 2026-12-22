@@ -2433,6 +2433,12 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   body :is(#vRec.has-rec,#vRec:not(.has-rec)) .rl-top{row-gap:12px}
   body #rnBody .rtrans .np-ctl button{min-width:44px}
   body #rnBody .rhead p.small a{display:inline-flex;align-items:center;min-height:44px}
+  /* A check box or radio is tapped by its label (O22): the label is a 44 px row. The rule has no
+     weight, so a label laid out elsewhere keeps its display and only gains the height. */
+  :where(label:has(>input:is([type=checkbox],[type=radio]))){display:inline-flex;align-items:center;gap:6px}
+  label:has(>input:is([type=checkbox],[type=radio])){min-height:44px;min-width:44px}
+  /* Buttons, fields and search boxes are 44 px high; a small button keeps its 32 px and its ::after. */
+  button,select,input{min-height:44px}
 }
 </style>
 </head>
