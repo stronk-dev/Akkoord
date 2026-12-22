@@ -587,7 +587,7 @@ function drawBand() {
   const el = bandEl;
   if (!el?.isConnected) return;
   const shown = filterThreads(bandThreads, bandFilter), unread = bandThreads.filter(t => t.unread).length, open = bandThreads.filter(t => (t.decision || t.kind !== 'topic') && !t.closed_at).length;
-  const chips: [Filter, string][] = [['', uiText('talk.all')], ['voorstellen', `${uiText('uiOverleg.voorstellen')}${open ? ` (${open} open)` : ''}`], ['ongelezen', `${uiText('talk.unread')}${unread ? ` (${unread})` : ''}`]];
+  const chips: [Filter, string][] = [['', uiText('talk.all')], ['voorstellen', `${uiText('uiOverleg.stemmen')}${open ? ` (${open} open)` : ''}`], ['ongelezen', `${uiText('talk.unread')}${unread ? ` (${unread})` : ''}`]];
   el.innerHTML = `<p class="small">${uiText('uiOverleg.bespreekEenOnderwerpStelEen')}</p>
     ${newButtons(null)}
     <div class="chips">${chips.map(([k, l]) => `<button class="sm${bandFilter === k ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>

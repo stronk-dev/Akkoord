@@ -291,6 +291,15 @@ try {
   check(await B.ev(`const v=document.getElementById('vPlan'),g=document.getElementById('plGrid').getBoundingClientRect(),l=document.getElementById('plLegend').getBoundingClientRect();
     return v.scrollHeight<=v.clientHeight+1&&l.bottom>=v.getBoundingClientRect().bottom-120&&g.height>v.clientHeight*.6`), 'Maand 1440x1400: the month fills the height');
 
+  const annaId=(await api(A,'GET','/api/me')).j.id;
+  await api(A,'PUT','/api/planner/lineup',{slots:[{member:pim,role:'bas'}]});
+  await api(B,'PUT','/api/planner/availability',{day:reh.day,part:'avond',answer:'niet'});
+  await api(A,'PUT','/api/planner/events/'+reh.id+'/lineup',{slots:[{member:annaId,role:'bas'}]});
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    await A.go('/afspraak/'+reh.id);
+    check(await A.until(`return document.querySelector('#vAfspraak .plslot[data-member="${pim}"]')?.innerText.includes('kan niet') && !!document.querySelector('#vAfspraak .plslot[data-member="${annaId}"]')`),'the rehearsal retains the absence next to the replacement at '+w);
+  }
   // A missing appointment says so.
   await A.go('/afspraak/999999');
   check(await A.until(`return document.getElementById('vAfspraak').textContent.includes('bestaat niet')`), 'an unknown appointment says it does not exist');

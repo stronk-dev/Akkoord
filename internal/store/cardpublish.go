@@ -124,6 +124,9 @@ func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error)
     ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, x.CardRecording, x.Account, x.Account, max).Scan(&x.ID); err != nil {
 				return err
 			}
+			if err := s.consumeDraft(ctx, tx, x); err != nil {
+				return err
+			}
 			return writeReleaseInfo(ctx, tx, x.ID, x, &notify)
 		})
 		if err == nil {

@@ -33,7 +33,7 @@ interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; 
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
-interface Plan extends Features { rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
+interface Plan extends Features { live_hours?: number; frameworks_gb?: number; rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
@@ -491,7 +491,7 @@ async function drawTab() {
       }else if(view==='meldingen'){
         panel.innerHTML='<div id="admPushBox"></div>';drawPush($('admPushBox'));
       }else if(view==='video'){
-        panel.innerHTML='<div id="admFWBox"></div>';await drawFrameworks($('admFWBox'),adm);
+        panel.innerHTML='<div id="admFWBox"></div>';await drawFrameworks($('admFWBox'),adm,ov!.plans);
       }else if(view==='email'){
         panel.innerHTML='<div id="admMailBox"></div>';await drawMailAdmin($('admMailBox'),adm,saved);
       }else{

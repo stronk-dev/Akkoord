@@ -896,26 +896,6 @@ func (s *Store) JamTracks(ctx context.Context, e SceneEvent, song int64, all boo
 
 // ---------- follows and the hub agenda ----------
 
-// Follow: acct follows (or stops following) band ws. Private: no counts anywhere.
-func (s *Store) Follow(ctx context.Context, acct, ws int64, on bool) error {
-	if !on {
-		return s.tx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM band_follows WHERE account_id = ? AND workspace_id = ?`, acct, ws); err != nil {
-				return err
-			}
-			// Following again must not restore a notice for an ongoing show.
-			_, err := tx.ExecContext(ctx, `UPDATE scene_notices SET what='revoked',band_name='' WHERE account_id=? AND workspace_id=? AND stream_id IS NOT NULL`, acct, ws)
-			return err
-		})
-	}
-	var ok int
-	if err := s.DB.QueryRowContext(ctx, `SELECT 1 FROM workspaces WHERE id = ?`, ws).Scan(&ok); err != nil {
-		return ErrNotFound
-	}
-	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO band_follows(account_id, workspace_id, created_at) VALUES (?, ?, ?)`, acct, ws, nowMS())
-	return err
-}
-
 // Follows: the bands acct follows.
 func (s *Store) Follows(ctx context.Context, acct int64) (map[int64]bool, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT workspace_id FROM band_follows WHERE account_id = ?`, acct)
@@ -1125,7 +1105,9 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // live and not hidden: a withdrawn release is never announced (nor pushed or
 // mailed, which read this list). An operator notice (opsnotices.go) only
 // while the person is still an admin.
-const sceneNoticeShown = `(n.kind <> 'crew' OR EXISTS (
+const sceneNoticeShown = `(n.kind <> 'aanhang' OR (n.read_at IS NULL AND EXISTS(
+ SELECT 1 FROM band_follows f WHERE f.workspace_id=n.workspace_id AND f.account_id=n.account_id AND f.via='aanhang')))
+ AND (n.kind <> 'crew' OR EXISTS (
  SELECT 1 FROM crew_visible_seats cs WHERE cs.id=n.crew_seat AND cs.state='active' AND cs.account_id=n.account_id
  AND (n.what IN ('ended','accepted') OR EXISTS (
    SELECT 1 FROM crew_active ah JOIN crew_jobs cj ON cj.id=ah.job_id
@@ -1227,7 +1209,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			own = true
 			out = append(out, BandNotice{Notice: n})
 			continue
-		case "live", "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
+		case "aanhang", "live", "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
 			n.Following, n.Release, n.detail = following, release, detail
 		case "digest":
 			if detail != "" {
@@ -1333,8 +1315,10 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				n.Page += "/r/" + strconv.FormatInt(n.Release, 10)
 			}
 		} else if n.Kind == "scene-release" { // what is still live of it: the count, the latest title and page
-			if c, latest, title := s.liveReleases(ctx, n.detail); c > 0 {
+			if c, latest, title := s.liveReleases(ctx, acct,n.FollowBand,n.detail); c > 0 {
 				n.Count, n.Release, n.What = c, latest, title
+			} else {
+				continue
 			}
 		}
 		if n.FollowBand != 0 && n.Release != 0 {

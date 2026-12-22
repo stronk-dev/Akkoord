@@ -70,6 +70,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
   ] },
   { id: 'share', label: uiText('setlist.share'), acts: [
     { id: 'link', get label() { return t('terms.song') }, icon: 'link', where: ['row', 'page'] },
+    { id: 'release', lid: true, label: uiText('rs.start'), icon: 'send', where: ['page'] },
     { id: 'copyto', label: uiText('uiLiedjes.kopieNaar'), icon: 'copy', where: ['page'] },
     { id: 'scat', label: uiText('uiLiedjes.delenZonderTekst'), icon: 'link', where: ['page'] },
     { id: 'space', label: uiText('uiLiedjes.bandversieMetAndereBandDelen'), icon: 'space', where: ['page'] },

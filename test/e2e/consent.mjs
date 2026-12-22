@@ -35,6 +35,7 @@ try{
  await a.type(root+'[name=label]','Tweede stem');
  await a.click(root+'.srExtra summary');
  await a.type(root+'select[name=instrument]','zang');
+  await a.click(root+'[name=voiceKind][value=own]');
  await a.type(root+'[name=cue]','Vanaf het refrein');
  await a.type(root+'select[data-member="'+pim+'"]','yes');
  await a.click(root+'[name=mode][value=later]');

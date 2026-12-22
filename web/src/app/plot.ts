@@ -17,8 +17,12 @@ interface Plan { body:Body; rev:number; band_rev:number; own:boolean; day:string
 interface Link { ref: string; by: string; created_at: number }
 
 export const KINDS: [string, string][] = uiTable(() => ([['zang', uiText('family.vocals')], ['gitaar', uiText('instrument.guitar')], ['bas', uiText('landing.whoBas')], ['drums', uiText('instrument.drums')], ['toetsen', uiText('family.keys')], ['blazers', uiText('family.wind')],
-  ['mic', uiText('live.mic')], ['monitor', 'Monitor'], ['di', 'DI'], ['versterker', 'Versterker'], ['stroom', 'Stroom'], ['overig', 'Overig']]));
-const NAME = Object.fromEntries(KINDS);
+  ['mic', uiText('live.mic')], ['monitor', 'Monitor'], ['di', 'DI'], ['versterker', uiText('plot.amp')], ['stroom', uiText('plot.power')], ['overig', uiText('plot.other')]]));
+// Older plots may still have hand-positioned instruments. Keep their labels
+// and positions, but add players through the band's line-up only.
+const nameOf=(k:string)=>KINDS.find(([kind])=>k===kind)?.[1]??k;
+const gear=new Set(['mic','monitor','di','versterker','stroom','overig']);
+const gigDate=()=>day?new Date(day+'T12:00').toLocaleDateString(locale(),{dateStyle:'long'}):'';
 
 let body: Body = { items: [], inputs: [] }, rev = 0, links: Link[] = [], sel = -1, host: HTMLElement | null = null;
 let saveT = 0, saving: Promise<void> | null = null, dirty = false, fresh = '';
@@ -68,11 +72,11 @@ async function load() {
 
 function spot(it:Item) {
   const roles=it.roles??[], numbers=channelsFor(body.inputs,it.anchor??0,roles);
-  return `<b>${esc(it.l)}</b> <span class="pproles">${esc(roles.join(' · '))}</span>${numbers?' <span>'+numbers+'</span>':''}`;
+  return `<b>${esc(it.l)}</b> <span class="pproles">${esc(roles.join(' · '))}</span>${numbers?' <span>'+esc(uiText(numbers.includes(',')?'plot.channels':'plot.channel',{numbers}))+'</span>':''}`;
 }
 function itemHtml(it: Item, i: number) {
-  const label=it.k==='persoon'?spot(it):it.l?`<b>${esc(NAME[it.k])}</b>${esc(it.l)}`:esc(NAME[it.k]);
-  return `<div class="ppit k-${esc(it.k)}${it.out?' ppout':''}${i === sel ? ' sel' : ''}" data-it="${i}"${editable() ? ` tabindex="0" role="button" aria-label="${esc([NAME[it.k],it.l,...it.roles??[]].filter(Boolean).join(' '))}, verslepen of pijltjes"` : ''} style="left:${it.x}%;top:${it.y}%">${label}</div>`;
+  const label=it.k==='persoon'?spot(it):it.l?`<b>${esc(nameOf(it.k))}</b>${esc(it.l)}`:esc(nameOf(it.k));
+  return `<div class="ppit k-${esc(it.k)}${it.out?' ppout':''}${i === sel ? ' sel' : ''}" data-it="${i}"${editable() ? ` tabindex="0" role="button" aria-label="${esc([nameOf(it.k),it.l,...it.roles??[]].filter(Boolean).join(' '))}, ${uiAttribute('plot.drag')}"` : ''} style="left:${it.x}%;top:${it.y}%">${label}</div>`;
 }
 
 function peopleHtml() {
@@ -82,20 +86,20 @@ function peopleHtml() {
 function gridHtml() { return `<div class="${body.auto?'ppcanvas':''}">${peopleHtml()}<div class="ppgrid" id="ppGrid" aria-label="${uiAttribute('uiOpnames.podiumPubliekOnderaan')}">${body.items.map(itemHtml).join('')}</div><div class="ppfront">${uiText('copy.audience')}</div></div>` }
 
 function inputsHtml(edit: boolean) {
-  const fields = [['ch','Kanaal'],['src',uiText('uiLiedjes.bron')],['who','Wie'],['mic','Mic / DI'],['stand','Statief'],['note',uiText('uiOpnames.opmerking')]] as const;
+  const fields = [['ch',uiText('uiOpnames.kanaal')],['src',uiText('uiLiedjes.bron')],['who',uiText('plot.who')],['mic',uiText('plot.mic')],['stand',uiText('plot.stand')],['note',uiText('uiOpnames.opmerking')]] as const;
   const drums=body.inputs.some(l=>l.src_ref && roleKind(l.src_ref.role)==='drums');
   const house=edit && drums?`<label class="small"><input type="checkbox" id="ppHouse" ${body.house?'checked':''}> ${uiText('copy.drumMics')}</label>`:body.house?`<p>${uiText('copy.drumMics')}.</p>`:'';
   return `${house}<table class="pptab"${edit?' id="ppIn"':''}><thead><tr>${fields.map(([,label])=>`<th>${label}</th>`).join('')}${edit?'<th></th>':''}</tr></thead><tbody>${body.inputs.map((x,i)=>`<tr data-in="${i}" class="${x.out?'ppout':''}">${fields.map(([f,label])=>{
     const value=esc(String(x[f]||''));
     const attr=f==='ch'?'type="number" min="0" max="256"':`maxlength="${f==='note'?120:f==='stand'||f==='who'?40:60}"`;
-    return `<td class="${f}">${edit && !(f==='who' && x.src_ref)?`<input ${attr} data-f="${f}" value="${value}" placeholder="${label}" aria-label="${label}">`:value}</td>`;
-  }).join('')}${edit?`<td><button class="sm" data-p="rmin" aria-label="${uiAttribute('uiOpnames.kanaal')} ${x.ch||i+1} weghalen">${icon('x')}</button></td>`:''}</tr>`).join('')}</tbody></table>
+    return `<td class="${f}"><span class="ppfield" aria-hidden="true">${esc(label)}</span>${edit && !(f==='who' && x.src_ref)?`<input ${attr} data-f="${f}" value="${value}" placeholder="${label}" aria-label="${label}">`:value}</td>`;
+  }).join('')}${edit?`<td><button class="sm" data-p="rmin" aria-label="${esc(uiText('plot.remove',{number:x.ch||i+1}))}">${icon('x')}</button></td>`:''}</tr>`).join('')}</tbody></table>
   ${edit?`<button class="sm" data-p="addin">${icon('plus')} ${uiText('uiOpnames.kanaal')}</button>`:''}`;
 }
 
 function gigHtml() {
   if (!event) return '';
-  return `<div class="ppstart"><span><b>${uiText('uiOpnames.optreden')} ${esc(day)}</b> · ${own?uiText('uiOpnames.alleenVoorDitOptreden'):editable()?uiText('uiOpnames.wijzigingenGeldenAlleenVoorDit'):uiText('uiOpnames.volgtHetBandplan')}</span>
+  return `<div class="ppstart"><span><b>${uiText('uiOpnames.optreden')} ${esc(gigDate())}</b> · ${own?uiText('uiOpnames.alleenVoorDitOptreden'):editable()?uiText('uiOpnames.wijzigingenGeldenAlleenVoorDit'):uiText('uiOpnames.volgtHetBandplan')}</span>
     <a href="/afspraak/${encodeURIComponent(event)}">${uiText('uiOpnames.naarDeAfspraak')}</a>
     ${editable() && own?`<button class="sm" data-p="reset">${uiText('uiOpnames.terugNaarHetBandplan')}</button>`:''}</div>`;
 }
@@ -115,15 +119,15 @@ function draw() {
   const it = body.items[sel];
   const converting = body.items.some(i=>i.l && !['monitor','mic','stroom','versterker','di'].includes(i.k));
   const offer = !body.auto && lineup.items.length && editable();
-  host.innerHTML = `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><span class="small" id="ppState">${rev ? uiText('livepub.saved') : bandRev ? 'Bandplan' : uiText('firstday.emptySet')}</span><button data-p="print">${icon('page')} ${uiText('songs.print')}</button></div>
+  host.innerHTML = `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><span class="small" id="ppState">${rev ? uiText('livepub.saved') : bandRev ? uiText('plot.base') : uiText('firstday.emptySet')}</span><button data-p="print">${icon('page')} ${uiText('songs.print')}</button></div>
     <div id="ppGig">${gigHtml()}</div>
-    ${offer?`<div class="ppstart" id="ppStart"><span><b>${uiText('uiOpnames.beginMetJullieBezetting')}</b> · ${lineup.items.length} posities en ${lineup.inputs.length} kanalen.</span>
-    ${converting && !preview?`<button class="sm" data-p="preview">${uiText('uiOpnames.omzettenNaarPersonen')}</button>`:`${preview?`<p>${uiText('uiAgenda.voorbeeld')} ${lineupFill(lineup.items,body.items).map(i=>esc([i.l||NAME[i.k],...i.roles??[]].join(' · '))).join(' / ')}${uiText('uiOpnames.handmatigeKanalenBlijvenStaan')}</p><button class="sm" data-p="cancel">${uiText('firstsub.cancel')}</button>`:''}
+    ${offer?`<div class="ppstart" id="ppStart"><span><b>${uiText('uiOpnames.beginMetJullieBezetting')}</b> · ${uiText('plot.count',{people:lineup.items.length,channels:lineup.inputs.length})}</span>
+    ${converting && !preview?`<button class="sm" data-p="preview">${uiText('uiOpnames.omzettenNaarPersonen')}</button>`:`${preview?`<p>${uiText('uiAgenda.voorbeeld')} ${lineupFill(lineup.items,body.items).map(i=>esc([i.l||nameOf(i.k),...i.roles??[]].join(' · '))).join(' / ')}${uiText('uiOpnames.handmatigeKanalenBlijvenStaan')}</p><button class="sm" data-p="cancel">${uiText('firstsub.cancel')}</button>`:''}
       <button class="pri sm" data-p="fill">${icon('people')} ${uiText('uiOpnames.bezettingNeerzetten')}</button>`}</div>`:!body.items.length?`<p class="small">${uiText('uiOpnames.kiesEerstRollenInBand')}</p>`:''}
     <p class="small">${uiText('uiOpnames.sleepEenPositieOfVerplaats')}</p>
-    <div class="pppal" role="group" aria-label="${uiAttribute('firstbook.add')}">${KINDS.map(([k, l]) => `<button class="sm" data-add="${k}">${icon('plus')} ${l}</button>`).join('')}</div>
+    <div class="pppal" role="group" aria-label="${uiAttribute('firstbook.add')}">${KINDS.filter(([k])=>gear.has(k)).map(([k, l]) => `<button class="sm" data-add="${k}">${icon('plus')} ${l}</button>`).join('')}</div>
     ${gridHtml()}
-    <div class="row" id="ppSel">${it?.k==='persoon'?`<b>${esc(it.l)}</b><label>${uiText('uiOpnames.monitor')} <input id="ppMonitor" maxlength="100" value="${esc(it.monitor)}" placeholder="${uiAttribute('uiOpnames.mix1MeerZang')}"></label>`:it ? `<b>${esc(NAME[it.k])}</b><label class="small">${uiText('uiOpnames.label')} <input id="ppLabel" maxlength="40" value="${esc(it.l ?? '')}" placeholder="${uiAttribute('uiOpnames.annaMon1')}"></label><button class="sm" data-p="rm">${icon('x')} ${uiText('firstbook.remove')}</button>` : `<span class="small">${uiText('uiOpnames.tikEenPositieAanOm')}</span>`}</div>
+    <div class="row" id="ppSel">${it?.k==='persoon'?`<b>${esc(it.l)}</b><label>${uiText('uiOpnames.monitor')} <input id="ppMonitor" maxlength="100" value="${esc(it.monitor)}" placeholder="${uiAttribute('uiOpnames.mix1MeerZang')}"></label>`:it ? `<b>${esc(nameOf(it.k))}</b><label class="small">${uiText('uiOpnames.label')} <input id="ppLabel" maxlength="40" value="${esc(it.l ?? '')}" placeholder="${uiAttribute('uiOpnames.annaMon1')}"></label><button class="sm" data-p="rm">${icon('x')} ${uiText('firstbook.remove')}</button>` : `<span class="small">${uiText('uiOpnames.tikEenPositieAanOm')}</span>`}</div>
     <h3>${uiText('uiOpnames.inputlijst')}</h3>${inputsHtml(true)}
     <label class="small">${uiText('uiOpnames.voorDeTechniek')}<textarea id="ppNote" rows="3" maxlength="1000" placeholder="${uiAttribute('uiOpnames.monitormixenBacklineAankomsttijd')}">${esc(body.note ?? '')}</textarea></label>
     ${event ? `<p>${uiText('uiOpnames.deelDitPlanViaDe')} <a href="/afspraak/${encodeURIComponent(event)}">${uiText('uiOpnames.briefingVanDitOptreden')}</a>.</p>` : `<h3>${uiText('uiOpnames.delenMetDeGeluidsman')}</h3><p class="small">${uiText('uiOpnames.opDeLinkStaanVoornamen')}</p>
@@ -260,6 +264,6 @@ function bind(box: HTMLElement) {
 
 function printPlot() {
   const band = app.me?.workspace.name ?? '';
-  document.getElementById('print')!.innerHTML = `<div class="ppprint"><h1>${t('bandtab.podium')} · ${esc(band)} ${esc(day)}</h1>${gridHtml().replace(' id="ppGrid"', '')}<h2>${uiText('uiOpnames.inputlijst')}</h2>${inputsHtml(false)}${body.note ? `<h2>${uiText('uiOpnames.voorDeTechniek')}</h2><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}</div>`;
+  document.getElementById('print')!.innerHTML = `<div class="ppprint"><h1>${t('bandtab.podium')} · ${esc(band)} ${esc(gigDate())}</h1>${gridHtml().replace(' id="ppGrid"', '')}<h2>${uiText('uiOpnames.inputlijst')}</h2>${inputsHtml(false)}${body.note ? `<h2>${uiText('uiOpnames.voorDeTechniek')}</h2><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}</div>`;
   print();
 }

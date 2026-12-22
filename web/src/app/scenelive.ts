@@ -73,6 +73,7 @@ function upcoming(p:Performance){
   const note=p.followed?t('livefeed.subscribed'):p.can_follow?t('livefeed.why'):'';
   return `<div class="bc-next">
     <span><a href="/scene/${p.event}">${esc(when(p)||p.title)} ›</a>${note?`<span class="small">${esc(note)}</span>`:''}</span>
+    ${p.path?.startsWith('/kijken/agenda/')?`<a class="btn" href="${esc(p.path)}">${esc(t('livefeed.next'))}</a>`:''}
     ${p.can_follow&&!p.followed?`<button type="button" data-live-remind>${icon('bell')} ${esc(t('livefeed.remind'))}</button>`:''}
   </div>`;
 }

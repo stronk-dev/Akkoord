@@ -1,7 +1,8 @@
 // One song on two nights. The band's roster, set, and one night are
 // deliberately different. Only an explicit edit changes the next layer.
 import { page, check, finish, sleep } from './cdp.mjs';
-const [base, one, two] = process.argv.slice(2);
+import { migratedVoices } from './voice-fixture.mjs';
+const [base, one, two,db] = process.argv.slice(2);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});return {code:r.status,j:await r.json().catch(()=>null)}`);
 const path = '.songRoles[open] ';
 const sel = action => path+'[data-role="'+action+'"]';
@@ -62,12 +63,16 @@ try{
     check((await a.text(path+'.srExtra summary')).includes('instrument'), 'the optional fields name the instrument before opening');
     await a.click(path+'.srExtra summary');
     await a.type(path+'select[name=instrument]','zang'); // the one list (J57): a word, chosen
+    const choice=path+'[name=voiceKind]';
+    check(await a.ev(`return document.querySelectorAll('${choice}').length===2&&!document.querySelector('${choice}:checked')`),'a new voice needs an explicit kind');
+    if(await a.ev(`return !!document.querySelector('${choice}')`))await a.click(choice+'[value=own]');
     await a.type(path+'[name=cue]','Tweede refrein');
     await a.click(path+'[type=submit]');
     check(await text(a,path+'.srBody',label),'created '+label);
   };
   await add('Tweede stem hoog');
   await add('Tweede stem laag');
+  check((await call(a,'GET',roles)).j.parts.slice(-2).every(p=>p.own_part===true),'own voice choice is saved on the song');
   check(await text(a,'#sMineParts','2 open'),'the song updates its coverage after adding open parts');
   check(await a.ev(`return [...document.querySelectorAll('.songRoles section')].every(el=>el.querySelectorAll('button').length<=2)&&!!document.querySelector('.songRoles [data-part="0"] [data-role=practice]')`),'my worklist is visible and secondary actions are collapsed');
   check(await a.ev(`return document.querySelectorAll('.songRoles .srFace .av').length===3 &&
@@ -186,5 +191,22 @@ try{
   check((await night(first)).parts.some(p=>p.label==='bas'&&p.players.length===1&&p.players[0].id===pim),'changing profile preserves explicit evening choices');
   await a.go('/planner/2030-07');
   check(await a.until(`return !!document.querySelector('.plmyroles')?.textContent.includes('solo')&&!document.querySelector('.plmyroles')?.textContent.includes('drums')`),'planner counts only usual roles');
+  migratedVoices(db,pim);
+  const legacy=async title=>(await call(a,'POST','/api/songs',{body:'Title: '+title+'\n\n[Intro]\nC F'})).j.id;
+  const oneSong=await legacy('Duinpad'),otherSong=await legacy('Kraanvogel');
+  const partsFor=async id=>(await call(a,'GET','/api/songroles/'+id)).j.parts;
+  const migrated=await partsFor(oneSong);
+  check(migrated.length===2&&migrated.every(v=>v.own_part===false),'both legacy voices start as backing');
+  await a.go('/liedjes/'+oneSong);
+  await a.until(`return !!document.querySelector('#sFacts #sRoles')?.offsetWidth`);
+  await a.click('#sFacts #sRoles');
+  check(await seen(a,path+'[data-part="0"] [data-role=more]'),'the migrated voice is available in the song line-up');
+  await a.click(path+'[data-part="0"] [data-role=more]');
+  await a.click(path+'[data-part="0"] [data-role=edit]');
+  await a.click(path+'[name=voiceKind][value=own]');
+  await shots(a,'voice');
+  await a.click(path+'[type=submit]');
+  check(await a.until(`return (await (await fetch('/api/songroles/${oneSong}')).json()).parts[0]?.own_part===true`) &&
+    (await partsFor(otherSong)).every(v=>v.own_part===false),'required on this song only, leaving the other voices unchanged');
 }catch(e){finish(e)}
 finish();

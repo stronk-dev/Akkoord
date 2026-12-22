@@ -51,12 +51,12 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
+import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, refreshFolds, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -90,12 +90,12 @@ import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { suggestedKey, readMeta, writeMeta } from './songmeta.ts';
-import { metadataPanel, chooseLines } from './songpanels.ts';
+import { metadataPanel, chooseLines, type Attribution } from './songpanels.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
 import { mountVideos } from './videos.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
-interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
+interface Info extends Partial<Attribution> { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
   versions?: number; band_version?: number; version_of?: number; version_name?: string }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
@@ -201,12 +201,12 @@ function paintQuickSave() {
   },6000);
 }
 function editTime(seconds:number) {
-  return new Date(seconds*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+  return new Date(seconds*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
 }
 function savedChip() {
   const b=$<HTMLButtonElement>('edSaved');
-  const label=conflict?'Conflict':dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?'Bewaren…':
-    cur?.kind==='local'?uiText('songs.onDevice'):cur?'Bewaard'+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
+  const label=conflict?tr('sheetUI.conflict'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+    cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
   b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
@@ -271,6 +271,7 @@ export function initSongs() {
     const changed = JSON.stringify(parts)!==JSON.stringify(openParts);
     openParts=parts;
     if (setSongParts(parts) || changed) {
+      refreshPartLabel();
       if (!dirty && text().includes(':') && parseSong(text(),laneChoices(parts).names).sections.some(s=>s.lanes?.length)) refreshFolds();
       rerender();
       // A quick tap can open the chord before the song's player assignments arrive.
@@ -397,7 +398,14 @@ function shownSections(v: View, source = arranged(v.song)) {
   const secs = source.map(s=>{
     if (v.paper ? settings.printAllParts : v.preview ? settings.otherParts === 'show' : stageAllParts()) return s;
     const shown=visibleParts(s,v.mine??[],v.preview && revealedParts.has(headRow.get(s)??-1));
-    if(!v.preview && shown.hiddenParts)delete shown.hiddenParts;
+    if (!v.preview && shown.hiddenParts) {
+      // Keep the section in the running order, even during another part's solo.
+      if (!v.paper && !shown.lines.length) {
+        const hidden = tr('chart.partsHidden', { parts: shown.hiddenParts.join(', ') });
+        shown.remark = [shown.remark, hidden].filter(Boolean).join(' · ');
+      }
+      delete shown.hiddenParts;
+    }
     return shown;
   });
   if (!settings.hideTabs) return expandParts(settings.hideSolos ? secs.map(withoutSolo) : secs, v.song.sections);
@@ -980,12 +988,19 @@ function canEditData(){ return edHost.editable()&&!conflict&&!trying&&!sheetGig(
 function editData() {
   if(!canEditData()){toast(uiText('uiLiedjes.deTekstStaatNuOp'));return}
   const original=src().value,target=cur;
-  metadataPanel(original,laneChoices(openParts).names,next=>{
+  const song=target?.kind==='band'&&!target.v?band.find(x=>x.id===target.id):undefined;
+  const base=target?.kind==='band'?target.rev:undefined;
+  metadataPanel(original,laneChoices(openParts).names,(next,a)=>{
     if(target!==cur||original!==src().value||!canEditData())return false;
     // The modal releases keyboard focus before the native undoable edit.
-    queueMicrotask(()=>applySource(next));
+    const apply=()=>{if(next!==original&&target===cur&&original===src().value)applySource(next)};
+    if(a)return commitBand({body:next,kind:'text',base,attribution:a}).then(r=>{
+      if(r.ok)setTimeout(apply,0);
+      return r.ok;
+    });
+    queueMicrotask(apply);
     return true;
-  });
+  }, song?{work:song.work??'',makers:song.makers??''}:undefined);
 }
 function clickTempo() {
   const assigned = (openParts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer));
@@ -1746,14 +1761,14 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
  * (docs/UX.md §4b3 (edit model), decision 3). Waits for a save in flight; typing not yet
  * saved stays pending and is saved after it.
  */
-export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text' | 'transpose' | 'grips' | 'status' | 'restore' | 'import'; label?: string; base?: number }):
+export async function commitBand(o: { attribution?: Attribution; body: string; chords?: Grip[]; kind: 'text' | 'transpose' | 'grips' | 'status' | 'restore' | 'import'; label?: string; base?: number }):
   Promise<{ ok: true; doc: Doc } | { ok: false; status: number; current?: Doc }> {
   const c = cur;
   if (c?.kind !== 'band' || !app.me) return { ok: false, status: 0 };
   while (saving) await saving;
   if (cur !== c) return { ok: false, status: 0 };
   const grips = o.chords && (sheet.id !== null || o.chords.length) ? { id: sheet.id ?? 0, rev: sheet.rev, chords: o.chords } : undefined;
-  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body: o.body, base: o.base ?? c.rev, sheet: grips, kind: o.kind, label: o.label ?? '' });
+  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { ...o.attribution, body: o.body, base: o.base ?? c.rev, sheet: grips, kind: o.kind, label: o.label ?? '' });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -2264,10 +2279,10 @@ function showConflict(current: Doc, lanes:LaneMerge|null=null) {
   laneConflict=lanes;
   conflict=current;
   const d=$<HTMLDialogElement>('conflict'), mine=lanes?.mine??src().value, theirs=lanes?.theirs??current.body;
-  $('conflictT').textContent=`${current.updated_by||uiText('uiLiedjes.eenBandlid')} bewaarde om ${editTime(current.updated_at)} ${uiText('uiLiedjes.terwijlJijTypte')}`+
-    (lanes?` ${uiText('uiLiedjes.ook')} ${lanes.conflicts.join(', ')} ${uiText('uiLiedjes.isAangepastDeAndereWijzigingen')}`:'');
+  $('conflictT').textContent=tr('songs.concurrentSave',{name:current.updated_by||uiText('uiLiedjes.eenBandlid'),time:editTime(current.updated_at)})+
+    (lanes?' '+tr('songs.concurrentParts',{parts:lanes.conflicts.join(', ')}):'');
   $('cMine').textContent=lanes?uiText('uiLiedjes.mijnPartij'):tr('songs.conflictMine');
-  $('cTheirs').textContent=lanes?'Hun partij':tr('songs.conflictTheirs');
+  $('cTheirs').textContent=lanes?tr('songs.theirPart'):tr('songs.conflictTheirs');
   $('confDiff').innerHTML=diffHtml(diffSong(mine,theirs));
   const lines=$('confLines'), toggle=$('cMerge');
   lines.hidden=true;
@@ -2552,20 +2567,22 @@ function pageActions(): CtxItem[] {
   };
   const has = (a: string) => {
     switch (a) {
-      case 'print': return false;
+      case 'print': return phone;
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
       case 'ink': return offered('pInk');
       case 'played': return !!id && full();
-      case 'practice': return false;
-      case 'train': return false;
+      case 'practice': return offered('sPractice');
+      case 'train': return offered('sTrain');
       case 'toband': return !id && !!app.me;
+      case 'release': return !!id && may('beheer');
       case 'copyto': return !!id && !!copyTargets().length;
       case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
       default: return true;
     }
   };
   const run: Record<string, () => unknown> = {
+    release: async () => (await import('./releases.ts')).startRelease($('sInfo') as HTMLButtonElement, false, id),
     print: doPrint, setlist: () => addToSetMenu(id),
     played: () => {
       const b = inspector(song.title || uiText('chart.this'));
@@ -2947,7 +2964,7 @@ export function toggleOverlap() {
   store(OVERLAP, !overlapOn());
   if (chunkMode() !== 'lead') return;
   leadChunks(curView(), true); stageRender(); stageMoved(false);
-  toast(overlapOn() ? tr('chart.overlap') : tr('chart.noOverlap'), 3500);
+  stageToast(overlapOn() ? tr('chart.overlap') : tr('chart.noOverlap'), 3500);
 }
 /** Leader: a joined screen the current breaks do not fit (it scrolls inside a chunk until the next song). */
 export function chunkMisfit(): string | undefined {
@@ -3138,7 +3155,7 @@ function resetSetOffer() {
 async function offerStageSet() {
   const who = owner(), session = stageSession;
   const current = () => session === stageSession && owner() === who && !queue && !$('stage').hidden && !stageLocked() && samenRole() === 'watch';
-  if (!who || !full() || !current()) { toast(tr('chart.noSet'), 3000); return }
+  if (!who || !full() || !current()) { stageToast(tr('chart.noSet'), 3000); return }
   if (pendingSet === session) return;
   pendingSet = session;
   const day = today();
@@ -3152,7 +3169,7 @@ async function offerStageSet() {
   }
   if (pendingSet === session) pendingSet = 0;
   if (!current()) return;
-  if (!set) { toast(tr('chart.noSet'), 3000); return }
+  if (!set) { stageToast(tr('chart.noSet'), 3000); return }
   const { id, rev, date } = set;
   const weekday = new Date(date + 'T12:00').toLocaleDateString(locale(), { weekday: 'short' });
   actToast(tr('chart.noSet'), [{ label: tr('chart.playSetDay', { day: weekday }), icon: 'play', cls: 'stage-offer', run: async () => {
@@ -3162,9 +3179,9 @@ async function offerStageSet() {
     const entries = current() && await liveEntries(id, rev, current);
     if (pendingSet === session) pendingSet = 0;
     if (!current()) return;
-    if (!entries || !entries.length) { toast(tr('chart.setUnavailable'), 5000); return }
+    if (!entries || !entries.length) { stageToast(tr('chart.setUnavailable'), 5000); return }
     playSet(entries, 0, undefined, { id, rev });
-  } }], 10000);
+  } }], 10000, undefined, true);
 }
 
 /** Next or previous song of the set (a pedal or the card), from any page. */
@@ -3666,7 +3683,7 @@ function autoStart(wait = false) {
   const now = nowS();
   autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
   autoWait = wait ? now + BETWEEN : 0;
-  if (wait) toast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
+  if (wait) stageToast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
   autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
   $('stagePlay').dataset.tip = tr('chart.autoHint',{basis:stageBasis(plan)});
   autoTick();
@@ -3676,7 +3693,7 @@ function autoStop() { clearInterval(auto); auto = 0; autoPlan = null; autoClock 
 function autoToggle() {
   if (auto || autoSet) { autoSet = false; autoStop(); store(AUTO_KEY, false); return }
   autoSet = true; autoStart(); store(AUTO_KEY, true);
-  if (autoPlan) toast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
+  if (autoPlan) stageToast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
 function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
@@ -4084,7 +4101,7 @@ function bind() {
   const fillBtn = fillButton();
   fillBtn.onmousedown = e => e.preventDefault();
   fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
-  $('edAdd').after(fillBtn);
+  $('edField').after(fillBtn);
   // Gereedschap (AANVULLEN.md §5.3): the palette next to the Aanvullen icon; a tool, then a tap on a line or header.
   tools = initTools({
     align: () => { const t=src(); openAlign(edHost,t.value.slice(0,t.selectionStart).split('\n').length-1) },
@@ -4451,7 +4468,7 @@ function bind() {
   $('stageLay').onclick = () => {
     layPref('stageLayout', stageMode() === 'scroll' ? 'pages' : 'scroll');
     const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); reportScreen(); if (was) autoStart();
-    toast({ auto: tr('chart.autoPages'), pages: tr('chart.pagesHint'), scroll: tr('chart.scrollHint') }[settings.stageLayout], 3500);
+    stageToast({ auto: tr('chart.autoPages'), pages: tr('chart.pagesHint'), scroll: tr('chart.scrollHint') }[settings.stageLayout], 3500);
   };
   $('stagePlay').onclick = autoToggle;
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });

@@ -5,7 +5,7 @@ import { RATES } from '../music/stems.ts';
 import type { Source } from './player.ts';
 
 export const audioRates = [...RATES, 1.25, 1.5];
-const speedLabel = (rate: number) => rate === 1 ? 'Normaal tempo' : Math.round(rate * 100) + '%';
+const speedLabel = (rate: number) => rate === 1 ? uiText('player.normalRate') : Math.round(rate * 100) + '%';
 export function speedPicker(id: 'rSpeed' | 'dkRate' | 'npRate', current: number) {
   const rates = audioRates.includes(current) ? audioRates : [...audioRates, current].sort((a,b) => a-b);
   return `<select class="np-speed" id="${id}" aria-label="${uiAttribute('uiLiedjes.afspeelsnelheid')}" data-tip="${uiAttribute('uiOpnames.afspeelsnelheidDeToonhoogteBlijftGelijk')}">${rates.map(v =>

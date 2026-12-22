@@ -105,6 +105,9 @@ func (s *server) sceneLive(w http.ResponseWriter, r *http.Request) {
 		switch v.State {
 		case "upcoming":
 			if c.Ready() && s.upcomingLive(ctx, c, v, viewer.Account) {
+				if v.Public && v.Band != 0 {
+					i.Path = "/kijken/agenda/" + strconv.FormatInt(v.Event, 10)
+				}
 				out.Upcoming = append(out.Upcoming, i)
 			}
 		case "live", "interrupted":

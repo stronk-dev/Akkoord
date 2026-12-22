@@ -17,6 +17,63 @@ import (
 // owner it follows, makes one scene notice (kind release) per follower per
 // owner per day, and a line in the weekly digest.
 
+// Follow changes the subscription without changing membership. Opting out
+// applies across later invitations, even in a different browser.
+func (s *Store) Follow(ctx context.Context, acct, ws int64, on bool) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if !on {
+			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO band_follow_off(account_id,workspace_id,at)
+    SELECT account_id,workspace_id,? FROM band_follows WHERE account_id=? AND workspace_id=?`, nowMS(), acct, ws); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `DELETE FROM band_follows WHERE account_id=? AND workspace_id=?`, acct, ws)
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO band_follows(account_id,workspace_id,created_at,via)
+    SELECT ?,id,?,'self' FROM workspaces WHERE id=?
+    ON CONFLICT(account_id,workspace_id) DO UPDATE SET via='self'`, acct, nowMS(), ws)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM band_follow_off WHERE account_id=? AND workspace_id=?`, acct, ws)
+		return err
+	})
+}
+
+// AanhangFollow belongs only to its recipient. Notice uses the bell's
+// negative scene ID and disappears on acknowledgement or opt-out.
+type AanhangFollow struct {
+	Band      int64  `json:"band"`
+	Name      string `json:"name"`
+	Following bool   `json:"following"`
+	Notice    int64  `json:"notice,omitempty"`
+}
+
+func (s *Store) AanhangFollows(ctx context.Context, acct int64) ([]AanhangFollow, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id,w.name,f.account_id IS NOT NULL,coalesce(-n.id,0)
+ FROM members m JOIN workspaces w ON w.id=m.workspace_id
+ LEFT JOIN band_follows f ON f.workspace_id=m.workspace_id AND f.account_id=m.account_id
+ LEFT JOIN scene_notices n ON n.workspace_id=m.workspace_id AND n.account_id=m.account_id
+  AND n.kind='aanhang' AND n.read_at IS NULL AND f.via='aanhang'
+ WHERE m.account_id=? AND m.tier='aanhang' AND m.removed_at IS NULL ORDER BY w.name,w.id`, acct)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AanhangFollow
+	for rows.Next() {
+		var item AanhangFollow
+		if err := rows.Scan(&item.Band, &item.Name, &item.Following, &item.Notice); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 // FollowOwner is who a follow notice is about: a band or a musician.
 type FollowOwner struct {
 	Band int64  // the band (workspace id), or 0
@@ -84,8 +141,8 @@ func (s *Store) Followers(ctx context.Context, o FollowOwner) []int64 {
 
 // ReleaseShownTo: may account acct (tier: its tier in the release's band,
 // "" for none) see live release x now? The rule of the release page
-// (ReleaseVisible) with the take still a published take of the band and
-// its eigen werk tick read again.
+// with a source that is still available and the song declaration
+// checked at playback.
 func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x Release) bool {
 	if x.ReleaseAt != 0 && !(x.Account != 0 && x.Account == acct || x.Band != 0 && tier == TierLid) {
 		return false
@@ -99,15 +156,13 @@ func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x R
 	}
 	if x.MediaID != 0 {
 		_, err := s.ReleaseVideo(ctx, x)
-		return err == nil && ReleaseVisible(tier, !Full(tier) && s.ReleaseBlocked(ctx, x.Band, acct), EffectiveAudience(x.Audience, x.OwnWork, s.ReleaseCoversOn(ctx)))
+		return err == nil && s.ReleaseInAudience(ctx, acct, tier, x, x.OwnWork)
 	}
 	rec, err := s.Recording(ctx, x.Band, x.Recording)
-	if err != nil || !rec.Published() {
+	if err != nil || !rec.ReleaseSource() {
 		return false
 	}
-	aud := EffectiveAudience(x.Audience, s.TakeOwnWork(ctx, x.Band, rec), s.ReleaseCoversOn(ctx))
-	blocked := !Full(tier) && s.ReleaseBlocked(ctx, x.Band, acct)
-	return ReleaseVisible(tier, blocked, aud)
+	return s.ReleaseInAudience(ctx, acct, tier, x, s.ReleaseOwnWork(ctx, x, rec))
 }
 
 // TellFollower records that owner released something follower acct may
@@ -116,7 +171,8 @@ func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x R
 // keeps its id, so a push or mail already sent for it is not sent again.
 // A live première gets one independent row per release, including when
 // the same author published something earlier that day.
-// kind: release | post | live. Returns whether a new row was made.
+// kind: release | post | live. Returns whether a notice was delivered,
+// including a release added to an earlier notice on the same day.
 func (s *Store) TellFollower(ctx context.Context, acct int64, o FollowOwner, kind string, release int64, title string, now time.Time) bool {
 	day := now.Format(time.DateOnly)
 	if kind == "live" {
@@ -144,7 +200,10 @@ func (s *Store) TellFollower(ctx context.Context, acct int64, o FollowOwner, kin
 	err := s.DB.QueryRowContext(ctx, `SELECT id, detail FROM scene_notices WHERE account_id = ? AND kind = ? AND day = ? AND `+owner, acct, kind, day, ref).Scan(&id, &detail)
 	var items []int64 // the releases the row tells of (detail), so a withdrawn one drops out
 	json.Unmarshal([]byte(detail), &items)
-	if release != 0 && !slices.Contains(items, release) {
+	if release != 0 {
+		if slices.Contains(items, release) {
+			return false
+		}
 		items = append(items, release)
 	}
 	b, _ := json.Marshal(items)
@@ -152,6 +211,7 @@ func (s *Store) TellFollower(ctx context.Context, acct int64, o FollowOwner, kin
 		if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET count = count + 1, what = ?, band_name = ?, release_id = ?, detail = ?, created_at = ?, read_at = NULL WHERE id = ?`,
 			title, o.Name, nullable(release), string(b), now.UnixMilli(), id); err == nil {
 			s.noticed(acct, 0, 0)
+			return true
 		}
 		return false
 	}
@@ -187,7 +247,7 @@ func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]F
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+releaseCols+`, coalesce(w.name,c.name),coalesce(c.id,0) FROM releases x
     LEFT JOIN workspaces w ON w.id=x.workspace_id LEFT JOIN musician_cards c ON c.account_id=x.account_id
-    WHERE (x.workspace_id IN (SELECT workspace_id FROM band_follows WHERE account_id=?) OR
+    WHERE (x.workspace_id IN (SELECT workspace_id FROM band_follows WHERE account_id=? AND (via='self' OR created_at<=x.created_at)) OR
     x.account_id IN (SELECT card_account_id FROM card_follows WHERE account_id=?))
     AND x.release_at IS NULL AND x.state = 'live' AND x.created_at > ? ORDER BY x.created_at DESC, x.id DESC LIMIT 200`, acct, acct, since)
 	if err != nil {
@@ -232,24 +292,23 @@ func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]F
 // liveReleases: of the releases ids (a follow notice's detail), the live
 // ones a moderator did not hide, newest first: their count and the latest
 // one's id and title.
-func (s *Store) liveReleases(ctx context.Context, detail string) (n int, latest int64, title string) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT x.id, x.title FROM json_each(?) j JOIN releases x ON x.id = j.value
-		WHERE x.release_at IS NULL AND x.state = 'live' AND x.mod_hidden = 0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)
-		ORDER BY j.key DESC`, detail)
+func (s *Store) liveReleases(ctx context.Context, acct, band int64, detail string) (n int, latest int64, title string) {
+	var ids []int64
+	if json.Unmarshal([]byte(detail), &ids) != nil {
+		return
+	}
+	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
-		return 0, 0, ""
+		return
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var t string
-		rows.Scan(&id, &t)
-		if n == 0 {
-			latest, title = id, t
+	for _, id := range ids {
+		x, err := s.ReleaseByID(ctx, id)
+		if err == nil && x.Band == band && s.ReleaseShownTo(ctx, acct, tiers[band], x) {
+			latest, title = x.ID, x.Title
+			n++
 		}
-		n++
 	}
-	return n, latest, title
+	return
 }
 
 func digestDetail(lines []FollowLine) string {

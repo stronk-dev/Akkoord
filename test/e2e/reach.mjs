@@ -173,6 +173,19 @@ async function locate(p, spec, ms = 4000) {
   return null;
 }
 async function act(p, spec, how, value) {
+  if (spec.trusted) {
+    // Clipboard writes need a real user gesture. Measure the same scroll
+    // and hit target as the ordinary tap, then dispatch a pointer click.
+    const {x,y,scrolled}=await inPage(p,`
+      const e=find(${JSON.stringify(spec)}),scrolled=!inView(e);
+      if(scrolled)e.scrollIntoView({block:'center',behavior:'instant'});
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      if(!e.contains(document.elementFromPoint(x,y)))throw Error('copy button is covered');
+      return {x,y,scrolled}`);
+    for(const type of ['mousePressed','mouseReleased'])await p.send('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});
+    return {scrolled};
+  }
   if (spec.sectionHead) {
     // Aim at the rendered title. A folded part may put it several
     // display lines above its position in the saved text.
@@ -199,15 +212,18 @@ async function act(p, spec, how, value) {
   return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
+    // A point menu closes on any subsequent scroll. Under load a timer
+    // can finish before Chrome has dispatched the scroll at the next paint.
+    if(scrolled && ${how === 'ctx'}) await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     // A live refresh can replace the scrolled element before the tap.
     if(!e.isConnected) e=find(${JSON.stringify(spec)});
     if(!e)throw Error('target disappeared after scrolling');
     // Synthetic keydown does not perform native implicit form submission.
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));const submit=e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));if(submit && e.form?.id==='gFind')e.form.requestSubmit();` : ''}`
-    : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},at=e.value.indexOf(from);
-      if(at<0)throw Error('lyric missing');
+    : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},before=e.value,at=before.indexOf(from);
+      if(at<0)throw Error('original text missing');
       e.focus();e.setSelectionRange(at,at+from.length);
-      if(!document.execCommand('insertText',false,to)||e.value.includes(from))throw Error('text did not change');`
+      if(!document.execCommand('insertText',false,to)||e.value!==before.slice(0,at)+to+before.slice(at+from.length))throw Error('text replacement failed');`
     : how === 'undo' ? `const before=e.value;e.focus();
       e.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
       if(e.value===before)throw Error('undo made no change');`
@@ -270,6 +286,17 @@ async function stageEvidence(p, kind, out) {
 
 async function runStep(p, s, vp) {
   const rec = { step: s.op + (s.why ? ': ' + s.why : ''), target: null, inView: null, where: null, taps: 1, ok: false };
+  if(s.op==='release-file'){
+    const selected=await p.ev(`${MAKE_WAV}
+      const i=document.querySelector('#releaseStart input[type=file]');if(!i)return false;
+      const dt=new DataTransfer();dt.items.add(new File([b],${JSON.stringify(s.name)},{type:'audio/wav'}));
+      i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true`);
+    rec.target=s.name;rec.where='file';rec.inView=true;
+    rec.ok=selected&&!!await p.until(`return document.querySelector('#relDlg[open] [name=title]')?.value===${JSON.stringify(s.title)}
+      &&!!document.querySelector('#relSave:enabled')`,15000);
+    if(!rec.ok)rec.error='file did not reach the release sheet with a clean title';
+    return rec;
+  }
   if (s.op === 'press') {
     const key = s.key || 'PageDown', max = s.max || 1;
     let n = 0, done = false;
@@ -861,8 +888,28 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
   const take = takeRec?.id ?? 0;
+  // The song has a known attribution. Each route starts without a prior
+  // release for this take, even when it runs twice at different widths.
+  let previousRelease=0;
+  const prepareRelease=async()=>{
+    previousRelease=+sql(`SELECT coalesce(max(id),0) FROM releases`);
+    sql(`UPDATE songs SET work='own' WHERE id=${demo.ids.zomerregen} AND workspace_id=${ws}`);
+  };
+  const draftRelease=async p=>{
+    await prepareRelease();
+    const d=await must(p,'POST','/api/band/releases/drafts',{source_kind:'take',source_id:take,
+      fields:{title:'Zomerregen',song_id:demo.ids.zomerregen,work:'own',day:takeRec.day,kind:'live',release_at:Date.now()+86400000,
+        audience:'aanhang',include_followers:true,source_name:takeRec.name}});
+    if(!d?.id)throw Error('Missing band draft');
+  };
+  const clearRelease=async p=>{
+    const ids=sql(`SELECT id FROM releases WHERE workspace_id=${ws} AND id>${previousRelease} AND state='live' AND song_id=${demo.ids.zomerregen}`);
+    for(const n of ids.split('\n').filter(Boolean)) await must(p,'PUT','/api/band/releases/'+n,{state:'withdrawn'});
+    sql(`DELETE FROM release_drafts WHERE workspace_id=${ws} AND source_id=${take} AND source_kind='take'`);
+  };
+  const restoreTitle=async p=>{await must(p,'PUT','/api/band/releases/'+secretID,{title:'Lantaarn'})};
   let secretPath='', secretID=0;
-  if (!ONLY.length || ['lid-delen-insta','leider-geheime-link','vis-geheime-link'].some(id=>ONLY.includes(id))) {
+  if (!ONLY.length || ['leider-release-bewerken','lid-delen-insta','leider-geheime-link','vis-geheime-link','aan-luisteren-bus','vis-instagram'].some(id=>ONLY.includes(id))) {
     const second = (await must(S, 'GET', '/api/recordings')).find(r => r.take && r.song === demo.ids.lantaarn);
     const own=await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
     secretID=own.id;
@@ -927,6 +974,11 @@ async function fixture() {
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
+  // The topic is new since the lid's last visit, as the store marks a new
+  // topic. Without this, takes shared by personas running alongside could
+  // come after it, so under load it fell below the three newest lines.
+  const missedTopic = async () => sql(`UPDATE workspaces SET catchup_seq=catchup_seq+1 WHERE id=(SELECT workspace_id FROM conversations WHERE id=${songTopic.id});
+    UPDATE conversations SET catchup_seq=(SELECT w.catchup_seq FROM workspaces w WHERE w.id=conversations.workspace_id) WHERE id=${songTopic.id}`);
   // This set repeats a song. Only the second entry has the short arrangement.
   let pinnedSet;
   if (!ONLY.length || ONLY.includes('lid-j10-pin')) {
@@ -937,7 +989,37 @@ async function fixture() {
     await must(S, 'PUT', path+'/songs/'+v.id, {base:v.rev,body:body.replace('Langzaam aan','Korte voorzet')});
     pinnedSet = (await must(S, 'POST', path+'/setlists', {name:'Dubbele inzet', items:[{song:root.id},{song:root.id,version:v.id}]})).id;
   }
-  return { pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
+  // sqlite3 defaults to foreign_keys=OFF. Cascade the reminder before the
+  // next viewport reuses this release ID, just as the app would.
+  const removeReminder = () => sql(`PRAGMA foreign_keys=ON; DELETE FROM releases WHERE workspace_id=${ws} AND recording_id=${jam} AND title='Morgenlicht'`);
+  const prepareReminder = () => {
+    if (!sql("SELECT name FROM pragma_table_info('releases') WHERE name='announce'")) return;
+    sql(`INSERT INTO releases(workspace_id,recording_id,title,day,release_at,announce,created_at,updated_at)
+      VALUES(${ws},${jam},'Morgenlicht',date('now'),(unixepoch()+3*86400)*1000,1,unixepoch()*1000,unixepoch()*1000)`);
+  };
+  // Each viewport starts with the same unread notice as a new supporter.
+  const repeatAanhang = () => {
+    if (!sql("SELECT name FROM sqlite_schema WHERE name='band_follow_off'")) return;
+    const person = Number(sql('SELECT account_id FROM members WHERE id='+id('Joris')));
+    sql(`BEGIN IMMEDIATE;
+      DELETE FROM band_follow_off WHERE workspace_id=${ws} AND account_id=${person};
+      INSERT OR IGNORE INTO band_follows(account_id,workspace_id,created_at,via) VALUES (${person},${ws},unixepoch()*1000,'aanhang');
+      UPDATE scene_notices SET read_at=NULL WHERE kind='aanhang' AND workspace_id=${ws} AND account_id=${person};
+      COMMIT;`);
+  };
+  // Both widths publish a real demo. Remove just this upload and its
+  // release afterwards to leave Femke's video and farewell folder intact.
+  const cleanupDemo=async p=>{
+    const {recordings}=await must(p,'GET','/api/me/opnames');
+    const {releases,public_url}=await must(p,'GET','/api/me/releases');
+    for(const rec of recordings.filter(x=>x.name==='zondagmiddag_demo_v3_FINAL')){
+      const rel=releases.find(x=>x.recording===rec.id);
+      if(rel)await must(p,'PUT','/api/me/releases/'+rel.id,{state:'withdrawn'});
+      await must(p,'DELETE','/api/me/opnames/'+rec.id);
+    }
+    if(public_url)await must(p,'PUT','/api/me/muzikantkaart/public',{on:false});
+  };
+  return { prepareRelease,draftRelease,clearRelease,restoreTitle,cleanupDemo, prepareReminder, removeReminder, repeatAanhang, pinnedSet, koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, missedTopic, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------

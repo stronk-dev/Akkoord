@@ -6,7 +6,7 @@ import { MAKE_WAV } from './listenshots.mjs';
 
 import { clip } from './video-standalone.mjs';
 
-const [BASE, HOST, EARLY, LATE, DB, BIN] = process.argv.slice(2);
+const [BASE, HOST, EARLY, LATE, DB, BIN, FAN, BLOCKED] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q]);
 const headers = `{'X-Akkoord':'1','Content-Type':'application/json'}`;
 const position = `Number(document.querySelector('#relPage ak-preview[data-current] input')?.value)`;
@@ -19,11 +19,22 @@ try {
   await a.join(HOST, 'Mira');
   await b.join(EARLY, 'Roos');
   await c.join(LATE, 'Kim');
+  const fan=await page(BASE);
+  await fan.join(FAN,'Tess');
+  const fanID=await fan.ev(`return (await (await fetch('/api/me')).json()).id`);
+  check(await a.ev(`return (await fetch('/api/members/${fanID}/tier',{method:'PUT',headers:${headers},body:JSON.stringify({tier:'aanhang'})})).ok`),'a listener joins the band audience');
+  await a.send('Page.bringToFront');
   await a.size(1440,900);
   await b.size(390,844);
   await c.size(1440,900);
   const band = await a.ev(`return (await (await fetch('/api/me')).json()).workspace.id`);
   check(await b.ev(`return (await fetch('/api/scene/follow/${band}', {method:'PUT', headers:${headers},body:'{"on":true}'})).ok`),'a listener follows the band');
+  await a.send('Page.bringToFront');
+  const blocked=await page(BASE);
+  await blocked.join(BLOCKED,'Rosa');
+  for(const p of [c,blocked])check(await p.ev(`return (await fetch('/api/scene/follow/${band}',{method:'PUT',headers:${headers},body:'{"on":true}'})).ok`),'a listener follows before publication');
+  const denied=await blocked.ev(`await fetch('/api/directory/profile',{method:'PUT',headers:${headers},body:'{"listed":true}'});return (await (await fetch('/api/me')).json()).workspace.id`);
+  check(await a.ev(`return (await fetch('/api/blocks',{method:'POST',headers:${headers},body:JSON.stringify({band:${denied}})})).ok`),'the band blocks one of the followers');
   await a.send('Page.bringToFront');
   await a.go('/opnames');
   const id = await a.ev(`${MAKE_WAV.replace('rate*12','rate*70')}
@@ -39,17 +50,20 @@ try {
     return (await fetch(url+'/publish',{method:'POST',headers,body:JSON.stringify({rev:saved.rev})})).ok`), 'a playable band take');
   const take = await a.until(`return (await (await fetch('/api/recordings')).json()).find(r=>r.take&&r.state!=='uploading')?.id`,30000);
   await a.go('/opnames/'+take);
-  await a.until(visible('#rMain [data-step=release]:not([disabled])'));
-  await a.click('#rMain [data-step=release]');
-  await a.click('#ladAsk [data-lad=ok]');
-  await a.until(visible('#relDlg [name=schedule]'));
-  await a.click('#relDlg [name=schedule]');
-  await a.click('#relDlg [name=premiere]');
-  await a.ev(`document.querySelector('#relDlg [name=own]:not(:checked)')?.click()`);
+  await a.until(visible('#rMain [data-release-take]:not([disabled])'));
+  await a.click('#rMain [data-release-take]');
+  await a.until(visible('#relDlg [name=when][value=schedule]'));
+  await a.click('#relDlg [name=when][value=premiere]');
+  await a.ev(`document.querySelector('#relDlg [name=own][value=own]:not(:checked)')?.click()`);
   await a.click('#relDlg [name=aud][value=scene]');
-  await a.ev(`const f=document.querySelector('#relDlg form'), d=new Date(Date.now()+86400000);
+  await a.ev(`const f=document.querySelector('#relDlg form'), d=new Date(Date.now()+3*86400000);
     f.querySelector('[name=release_at]').value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)`);
   await a.click('#relSave');
+  check(await a.until(`const d=document.querySelector('#relDone[open]');return /Première.*[0-9][0-9]:[0-9][0-9]/.test(d?.innerText)&&d.innerText.includes('1 van je aanhang en 2 volgers')&&!d.innerText.includes('Rosa')`),'a première has its own confirmation with eligible counts');
+  for (const w of [390,1440]) {
+    const dir=process.env.E2E_SHOTS||process.env.SHOTS;
+    if(dir){await a.size(w,w===390?844:900);await sleep(250);await a.shot(`${dir}/premiere-done-${w}.png`)}
+  }
   const plan=await a.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.premiere&&x.release_at>Date.now())`);
   check(plan && !plan.public_url,'the owner schedules a première');
   check(await a.until(`const r=await (await fetch('/api/recordings/${take}')).json();
@@ -57,13 +71,47 @@ try {
       document.querySelector('#rReleased')?.textContent.includes('Ingepland') &&
       document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'scheduling preserves the existing take audience and shows the reservation');
   const url='/api/releases/'+plan.id;
+  const fanSource=async early=>{
+    await fan.go('/vandaag');
+    check(await fan.until(visible('#noticeBtn')) && await fan.ev(`const r=await fetch('/api/recordings');
+      return (!r.ok||!(await r.json()).some(x=>x.id===${take})) && !(await fetch('/api/recordings/${take}')).ok &&
+        !document.querySelector('a[href$="/opnames/${take}"]') && (await fetch('${url}/audio')).ok===${!early}`),early?'no early audio or new take for fans':'the fan gets only the released audio');
+  };
+  await fanSource(true);
+  await fan.send('Page.bringToFront');
+  await fan.size(390,844);
+  await fan.go('/scene/luisteren');
+  const soon='[data-upcoming="'+plan.id+'"]';
+  check(await fan.until(visible(soon+' [data-remind]'))&&await fan.ev(`return document.querySelector('${soon}').innerText.includes('Première')&&!document.querySelector('${soon} audio')`),'three days before a première the fan sees a silent announcement');
+  await fan.click(soon+' [data-remind]');
+  check(await fan.until(visible(soon+' [data-remind][aria-pressed=true]')),'one tap confirms a reminder');
+  await fan.click(soon+' a');
+  check(await fan.until(visible('#relSoon [data-countdown]'))&&await fan.ev(`return !!document.querySelector('#relSoon [data-remind][aria-pressed=true]')&&!document.querySelector('#relPage,ak-premiere,#relSoon audio')&&(await fetch('${url}/audio')).status===404`),'the release link shows a countdown, no chat or early audio');
+  for(const w of [390,1440]){
+    const dir=process.env.E2E_SHOTS||process.env.SHOTS;
+    if(dir){await fan.size(w,w===390?844:900);await sleep(250);await fan.shot(`${dir}/premiere-upcoming-${w}.png`)}
+  }
+  await fan.go('/scene/bands/'+band);
+  check(await fan.until(visible(soon+' [data-remind][aria-pressed=true]')),'the band page shares the same reminder');
+  await a.send('Page.bringToFront');
   check(await b.ev(`return (await fetch('${url}')).status===404&&(await fetch('${url}/chat')).status===404`),'no early access to release or chat');
+  await a.go(plan.page);
+  check(await a.until(visible('#relPage [data-edit-release]'))&&await a.ev(`return !!document.querySelector('#relPage svg.relwave path[d]')`),'the owner can edit the premiere from its waveform page');
+  await a.click('[data-edit-release]');
+  await a.until(visible('#relDlg [name=release_at]'));
+  const moved=await a.ev(`const input=document.querySelector('#relDlg [name=release_at]'),d=new Date(${plan.release_at}+86400000);
+    input.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);input.dispatchEvent(new Event('input',{bubbles:true}));return new Date(input.value).getTime()`);
+  await a.click('#relSave');
+  check(await a.until(`const view=await (await fetch('${url}')).json();return location.pathname.endsWith('${plan.page}')&&view.release_at===${moved}&&view.premiere&&!document.querySelector('#relDlg[open]')`),'rescheduling moves the notification moment and keeps the owner on the page');
   sql(`UPDATE releases SET release_at=(unixepoch()+5)*1000 WHERE id=${Number(plan.id)}`);
   await a.go(plan.page);
   check(await a.until(`return /Begint over/.test(document.querySelector('[data-premiere-clock]')?.textContent)&&!document.querySelector('${chat}')`), 'countdown without chat');
   check(await a.until(visible(join),15000), 'the owner sees the premiere open without reloading');
+  check(await a.until(`return /Uit sinds.*3 meldingen/.test(document.querySelector('#relPage [data-release-status]')?.textContent)`),'the scheduled sweep records the recipients');
   await a.click(join);
   check(await a.until(`return ${position}>0`), 'first viewer joins');
+  await fanSource(false);
+  check(await fan.ev(`return (await(await fetch('/api/notices')).json()).filter(n=>n.kind==='scene-live'&&n.page==='${plan.page}').length===1`),'the première reaches aanhang without an explicit follow');
   await b.send('Page.bringToFront');
   await b.go('/vandaag');
   await b.until(visible('#noticeBtn'));
@@ -115,9 +163,8 @@ async function videoPremiere(a,b,c) {
   const release=`#bVideos [data-video-id="${id}"] [data-archive-action=release]`;
   if (!await a.until(visible(release))) throw Error('missing video release action');
   await a.click(release);
-  await a.until(visible('#relDlg [name=schedule]'));
-  await a.click('#relDlg [name=schedule]');
-  await a.click('#relDlg [name=premiere]');
+  await a.until(visible('#relDlg [name=when][value=schedule]'));
+  await a.click('#relDlg [name=when][value=premiere]');
   await a.click('#relDlg [name=own]');
   await a.click('#relDlg [name=aud][value=public]');
   await a.click('#relDlg [name=rights]');
@@ -135,6 +182,7 @@ async function videoPremiere(a,b,c) {
   if(!publicPath)throw Error('missing public première link');
   const guest=await page(BASE);
   await guest.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.MediaSource=undefined;
     const canPlay=HTMLMediaElement.prototype.canPlayType;
     HTMLMediaElement.prototype.canPlayType=function(t){return /mpegurl/i.test(t)?'':canPlay.call(this,t)};
   `});

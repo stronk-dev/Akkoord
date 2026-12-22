@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/catalog"
+	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/web"
@@ -100,6 +101,10 @@ func contributors() []string {
 	return out
 }
 
+// The landing example starts with an invented rhythm, independent of any
+// workspace. Only its rendered syllables go to the visitor.
+var landingScat = strings.Split(strings.TrimSpace(scat.Sheet("na na na na na na\nna na na na", 23)), "\n")
+
 func (s *server) getAbout(w http.ResponseWriter, r *http.Request) {
 	a := s.st.About(r.Context())
 	var op any
@@ -108,7 +113,7 @@ func (s *server) getAbout(w http.ResponseWriter, r *http.Request) {
 	}
 	idx, _ := catalog.Load()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version": version.Version, "source": version.Source, "operator": op,
+		"version": version.Version, "source": version.Source, "operator": op, "landing_scat": landingScat,
 		"support": a.Support(), "support_custom": a.SupportMode == store.SupportCustom, "shutdown": a.Shutdown(), "catalog": idx != nil, "contributors": contributors(),
 	})
 }

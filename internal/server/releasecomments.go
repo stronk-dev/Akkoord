@@ -31,9 +31,19 @@ func (s *server) releaseComments(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
+		if r.URL.Query().Get("all") == "1" {
+			rows, err := s.releaseDiscussion(ctx, m, c, items)
+			if err != nil {
+				storeErr(w, err)
+				return
+			}
+			writeJSON(w, 200, map[string]any{"items": rows, "name": m.DisplayName})
+			return
+		}
 		writeJSON(w, 200, map[string]any{"items": items, "name": m.DisplayName})
 	case http.MethodPost:
 		var req struct {
+			Plain  bool   `json:"plain"`
 			At     *int64 `json:"at"`
 			Parent int64  `json:"parent"`
 			Body   string `json:"body"`
@@ -54,7 +64,7 @@ func (s *server) releaseComments(w http.ResponseWriter, r *http.Request) {
 		if req.At != nil {
 			at = *req.At
 		}
-		if req.Parent < 0 || req.At == nil && req.Parent == 0 || at < 0 || at > int64(duration*1000) {
+		if req.Parent < 0 || req.Plain && (req.At != nil || req.Parent != 0) || !req.Plain && req.At == nil && req.Parent == 0 || at < 0 || at > int64(duration*1000) {
 			writeErr(w, 400, "invalid position")
 			return
 		}
@@ -69,7 +79,7 @@ func (s *server) releaseComments(w http.ResponseWriter, r *http.Request) {
 			refuseRelease(w, "lyrics")
 			return
 		}
-		id, err := s.st.AddReleaseComment(ctx, m, c.x, body, at, req.Parent)
+		id, err := s.st.AddReleaseComment(ctx, m, c.x, body, req.At, req.Parent)
 		if err != nil {
 			storeErr(w, err)
 			return
@@ -154,8 +164,12 @@ func init() {
 			if x.ID == id {
 				t.Label = x.Name
 			}
-			sec := int64(x.At) / 1000
-			t.Snapshot = append(t.Snapshot, store.SnapItem{ID: x.ID, Who: x.Name, Text: fmt.Sprintf("[%d:%02d] %s", sec/60, sec%60, x.Body), At: x.CreatedAt * 1000, Reported: x.ID == id})
+			text := x.Body
+			if !x.Plain {
+				sec := int64(x.At) / 1000
+				text = fmt.Sprintf("[%d:%02d] %s", sec/60, sec%60, x.Body)
+			}
+			t.Snapshot = append(t.Snapshot, store.SnapItem{ID: x.ID, Who: x.Name, Text: text, At: x.CreatedAt * 1000, Reported: x.ID == id})
 			delete(wanted, x.ID)
 		}
 		if len(wanted) > 0 {

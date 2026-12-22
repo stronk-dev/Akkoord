@@ -14,6 +14,18 @@ import (
 )
 
 type publicLiveRow struct {
+	Upcoming      bool   `json:"-"`
+	Band          int64  `json:"-"`
+	Stream        int64  `json:"-"`
+	Host          int64  `json:"-"`
+	Scheduled     int64  `json:"-"`
+	Start         string `json:"-"`
+	Part          string `json:"-"`
+	Stopped       int64  `json:"stopped,omitempty"`
+	Started       int64  `json:"started,omitempty"`
+	Until         int64  `json:"until,omitempty"`
+	Recording     bool   `json:"recording,omitempty"`
+	Conversation  bool   `json:"-"`
 	PremiereStart int64  `json:"premiere_start,omitempty"`
 	PremiereUntil int64  `json:"premiere_until,omitempty"`
 	ServerNow     int64  `json:"server_now,omitempty"`
@@ -95,7 +107,7 @@ func (s *server) publicLiveRows(ctx context.Context, workspace, event int64) []p
 }
 
 func projectLive(v store.PublicLive) publicLiveRow {
-	return publicLiveRow{Key: v.Key, Replay: v.Replay, Event: v.Event, Title: v.Title, Parts: v.Parts, Date: v.Date}
+	return publicLiveRow{Stream: v.Stream, Band: v.Workspace, Host: v.Owner, Conversation: v.Stream > 0 && v.Media == 0, Key: v.Key, Replay: v.Replay, Event: v.Event, Title: v.Title, Parts: v.Parts, Date: v.Date}
 }
 
 func (s *server) publicLiveItem(ctx context.Context, key string) (publicLiveRow, bool) {
@@ -106,6 +118,10 @@ func (s *server) publicLiveItem(ctx context.Context, key string) (publicLiveRow,
 func (s *server) publicLiveFor(r *http.Request, key string) (publicLiveRow, bool) {
 	v, _, ok := s.publicRequest(r, key)
 	row := projectLive(v)
+	if ok && row.Conversation {
+		row.Started, row.Stopped, row.Until, row.Recording = v.Started, v.Stopped, v.Until, v.Record
+		row.ServerNow = s.now().UnixMilli()
+	}
 	if now := s.now().UnixMilli(); ok && v.PremiereStart > 0 && v.PremiereStart <= now && now < v.PremiereUntil {
 		row.PremiereStart, row.PremiereUntil, row.ServerNow = v.PremiereStart, v.PremiereUntil, now
 	}
@@ -115,15 +131,22 @@ func (s *server) publicLiveFor(r *http.Request, key string) (publicLiveRow, bool
 // A browser with a stale session or a blocked viewer does not fall back
 // to the logged-out route.
 func (s *server) publicRequest(r *http.Request, key string) (store.PublicLive, store.FWConfig, bool) {
-	var acct int64
+	acct, ok := s.publicViewer(r)
+	if !ok {
+		return store.PublicLive{}, store.FWConfig{}, false
+	}
+	return s.publicSource(r.Context(), key, acct)
+}
+
+func (s *server) publicViewer(r *http.Request) (int64, bool) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		m, e := s.st.SessionMember(r.Context(), c.Value)
 		if e != nil && !errors.Is(e, store.ErrNoMembership) || m.Account == 0 {
-			return store.PublicLive{}, store.FWConfig{}, false
+			return 0, false
 		}
-		acct = m.Account
+		return m.Account, true
 	}
-	return s.publicSource(r.Context(), key, acct)
+	return 0, true
 }
 
 func (s *server) publicSource(ctx context.Context, key string, acct int64) (store.PublicLive, store.FWConfig, bool) {
@@ -157,6 +180,7 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 	if err != nil || b.Trial || b.Audience != "public" || !b.Rights {
 		return zero, c, false
 	}
+	v.Started, v.Stopped, v.Until, v.Record = b.Started, b.Stopped, b.ReplayUntil, b.Record
 	if !v.Replay {
 		return v, c, b.State == "live" && s.mayWatch(ctx, c, b, acct)
 	}

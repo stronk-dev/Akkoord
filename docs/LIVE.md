@@ -116,6 +116,14 @@ show a video on the musician card.
 
 ## Start and watch
 
+- From a connected browser trial, **Nu live gaan** sends the selected
+  audience, chat, recording, session and replay choices to
+  `POST /streams/{id}/start`. The server verifies the host, rights,
+  signal and budget again. It opens the audience and sends notices on
+  that same stream. The camera, microphone, ingest key and peer stay
+  connected. Device recording and the first DVR chapter start only at
+  this transition. The playback clock starts here while live hours
+  include the private trial.
 - Set `preview: true` to prepare an encoder without recording or admitting
   viewers. `GET /streams/{id}` reports signal to the publisher. In preview,
   `POST /streams/{id}/key` replaces a lost encoder key, ending the previous
@@ -202,6 +210,13 @@ RTMP or SRT address. Only the publisher can resolve a destination via
 Do not log, store, or share the response. A recording starts on a fresh
 encoder connection after the preview. Holding the stop button for one
 second ends the show. Space and Enter have the same hold requirement.
+
+The publisher stays on a summary until leaving it. It shows the last
+viewer count observed on this device, the recording and chat lifetimes,
+and the destinations of the video, device audio and private cuts. The
+summary refreshes pending items through their ordinary authorized lists.
+Video retrieval has no percentage estimate. The local recorder can report
+upload progress. A missing video never implies a failed audio upload.
 
 Signed-in viewers open `/live/{id}`. For an HLS or WHEP destination, pass
 `protocol=HLS` or `protocol=WHEP` to the playback grant. Renew the grant
@@ -296,7 +311,12 @@ retain their browser menus. Withdrawing a message dismisses its actions.
 `GET /api/live/streams/{id}/chat` returns a bounded window of the latest
 80 visible messages, newest first. Each request verifies the current
 broadcast and audience, including blocks, membership, event visibility
-and revoked access. Reading requires sign-in even when playback is public.
+and revoked access. The numeric route always requires sign-in. Public
+streams and their public replays offer a read-only conversation at
+`GET /api/kijken/{key}/chat`. It rechecks the watch link and signed-in
+blocks on every read. Only speaker names, message text and the room’s
+open or closed state are public. Writers see this audience before posting.
+Separate clips, uploaded videos and premières never inherit a stream’s chat.
 The server stores no list of readers. No chat request, author, role or
 message is sent to the video provider. The client never receives account
 identifiers. The host's separate stream status owns the live viewer count.
@@ -336,17 +356,35 @@ synthetic media boundary in `live-rtc.mjs` with the playback journey.
 
 ## Watching without signing in
 
+When a public event has a confirmed public broadcast, the band's page and
+the agenda offer a poster at `/kijken/agenda/{event}`. It counts down to the
+announced start if a time is known. Guests can sign in to follow the band.
+*Herinner me* uses the same follow action as the Scene. The poster checks
+the current audience and opens the player at the first public signal.
+This step grants no playback and does not start the video.
+
 The public band page and agenda link to `/kijken/{key}` for an eligible
 performance. Both pages remain script-free. Opening a link checks current
 access without contacting the media service. Only the play button posts
 the chosen protocol and part to the same page. Its response is never
 cached and allows only the single resolved HTTPS media origin alongside
-same-origin requests. No chat, private venue, attendee list or app session
-data is embedded in the player.
+same-origin requests. Public chat loads separately from Akkoord. The player
+receives no private venue, attendee list or account details. It uses the
+signed-in viewer’s language preference when set, then the browser language.
 
-Live playback uses native HLS where available and WHEP elsewhere. Public
-replays require native HLS. Other browsers explain the limit before a
-grant is issued. Public playback never falls back to a private media URL.
+*Kwaliteit* shows the automatic picture resolution when available. Choose
+*Alleen geluid* to request audio alone. When the concert ends, both players
+can link to the public replay and display its remaining term. The server
+checks publication and access again before opening that link.
+
+Live playback uses native HLS where available and WHEP elsewhere. Without
+WHEP, or for replays without native HLS, the self-hosted player uses Media
+Source Extensions to append Frameworks CMAF fragments. It selects a supported
+variant, handles separate audio, follows the moving live playlist and buffers
+a short window around replay seeks. Playlists, init fragments and media
+requests stay on the granted HTTPS edge, without cookies, redirects or a
+referrer. The player explains unsupported formats in the visitor’s language.
+Public playback never falls back to a private media URL.
 The viewer checks availability with `GET /api/kijken/{key}`, and renews
 the five-minute grant with `POST /api/kijken/{key}/play`. A change of edge
 requires a new page policy. Withdrawing the performance removes the

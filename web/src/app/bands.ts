@@ -7,7 +7,7 @@ import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type
 
 import { switchPath } from './bandswitch.ts';
 import { afterJoin } from './secondway.ts';
-import { $, esc, api, app, band, here, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
+import { $, esc, api, app, band, here, homeOnly, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
@@ -18,6 +18,7 @@ import { refusedText } from './badges.ts';
 
 const CSS = `
 #bandBtn{display:flex;align-items:center;gap:6px;background:#ffffff14;border:1px solid #ffffff26;color:#f4ece4;border-radius:18px;padding:3px 10px 3px 4px;min-height:0;font-weight:600;font-size:13px;max-width:min(42vw,260px)}
+#bandBtn.no-band{border-color:transparent;background:transparent;border-radius:6px;min-height:44px;padding-inline:8px}
 #bandBtn:hover,#bandBtn[aria-expanded=true]{background:#ffffff24}
 #bandBtn .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bandBtn .ic{width:14px;height:14px;flex:none;opacity:.8}
@@ -93,6 +94,15 @@ export function drawChip() {
     el.id = 'bandBtn'; el.setAttribute('aria-haspopup', 'menu');
     el.addEventListener('click', () => bandMenu(el!));
     $('logo').after(el);
+  }
+  // A musician with no band can join or start one from the menu.
+  // Never draw an empty workspace name or a question-mark avatar.
+  el.classList.toggle('no-band',homeOnly());
+  if(homeOnly()){
+    el.innerHTML=`${icon('plus')} ${esc(t('ov.bands'))} ${icon('down')}`;
+    el.setAttribute('aria-label',t('ov.bands'));
+    delete el.dataset.tip;
+    return;
   }
   const cur = { ...(bands().find(b => b.slug === band()) ?? { id: me.workspace.id, slug: band(), member: me.id, unread: 0 }), name: me.workspace.name };
   const elsewhere = otherBands().reduce((n, b) => n + b.unread, 0);

@@ -31,7 +31,8 @@ import { t as musicText } from './i18n.ts';
 // it (from a take: back to its session), Enter or Space opens, Home/End,
 // PgUp/PgDn, / searches.
 
-import { esc, api, load, store, app, toast, onCtx, full, nav } from './core.ts';
+import { startRelease, bindReleaseDrop, releaseDialog, type Release, manageReleasePath } from './releases.ts';
+import { esc, api, may, owner, load, store, app, toast, onCtx, full, nav } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { contextActions, contextLink } from './context.ts';
 import { judged, ratingLine, revealButton } from './judge.ts';
@@ -51,7 +52,7 @@ import { thumbSvg } from './thumbwave.ts';
 export interface LibRow {
   id: number; name: string; subtitle?: string; song?: number; song_title?: string; day: string; part?: string;
   event?: number; event_kind?: string; setlist?: number; setlist_name?: string; duration: number;
-  origin?: string; uploader: number; uploaded_by: string; take?: boolean; batch?: number; kept?: boolean; faved?: boolean; my_fav?: boolean;
+  origin?: string; master?:boolean; uploader: number; uploaded_by: string; take?: boolean; batch?: number; kept?: boolean; faved?: boolean; my_fav?: boolean;
   reference?: boolean; archived?: boolean; unread?: boolean; visibility: 'private' | 'band'; state: string; helpers: number[];
   chapters: number; size: number; received: number; group: string;
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
@@ -366,7 +367,7 @@ function topHtml() {
       <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
       ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
       <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
-      <button class="pri fullonly" id="rNew" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button>
+      <div class="rsRecActions">${may('beheer')?`<button type="button" class="sm" data-release-start aria-label="${uiAttribute('rs.start')}" data-tip="${uiAttribute('rs.start')}">${icon('send')}<span>${uiText('rs.start')}</span></button>`:''}<button class="pri fullonly" id="rNew" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button></div>
     </div>
     <div class="rl-filters" id="rlFilters" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">${filtersHtml()}</div>`;
 }
@@ -405,6 +406,8 @@ export function drawLibrary(reset = false) {
   if (!app.me) { revealed.clear(); root.innerHTML = `<p class="small pad">${uiText('uiOpnames.opnamesZijnVanDeBand')}</p>`; return }
   const focus = document.activeElement?.id;
   root.innerHTML = `${topHtml()}<button id="rDraftStatus" type="button" hidden></button><div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="${uiAttribute('rail.opnames')}"></div></div>`;
+  const launch=root.querySelector<HTMLButtonElement>('[data-release-start]');
+  if(launch){launch.onclick=()=>void startRelease(launch);bindReleaseDrop(root,launch,false)}
   root.classList.toggle('rl-fopen', filtersOpen);
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();
@@ -563,7 +566,7 @@ function sessTitle(g: LibGroup, k: string) {
 function sessMeta(g: LibGroup, k: string) {
   if (k === LOOSE) {
     const rs = rowsBy.get(k) ?? [], by = new Map<string, number>();
-    for (const r of rs) { const s = KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
+    for (const r of rs) { const s = r.origin==='studio'&&r.kind==='home'?uiText('uiOpnames.studio'):KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
     return [plural(g.count, 'opname', 'opnames'), uiText('uiOpnames.thuisopnamesEnSporenVanLiedjes'), [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
   }
   const sample = !!g.recordings?.length && g.recordings.every(r => r.sample);
@@ -690,7 +693,7 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
     <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
-    <span class="rl-tf">${flagsHtml(r)}</span>
+    <span class="rl-tf">${flagsHtml(r)}${r.take && r.visibility==='band' && may('beheer')?`<button type="button" class="sm" data-sa="release" data-release-take="${r.id}" aria-label="${uiAttribute('publish.action')}" data-tip="${uiAttribute('publish.action')}">${icon('send')}</button>`:''}</span>
     ${wave}
     ${r.take ? ratingLine(judged(r.id)) : ''}
   </div>`;
@@ -823,6 +826,14 @@ async function archiveSession(k: string, on: boolean) {
   void reloadLibrary(true);
 }
 /** A session action ([data-sa]) or a line inside a session (also in the night detail). */
+async function releaseRow(r:LibRow) {
+  const who=owner(), url=location.href;
+  const page=await api<{releases:Release[];covers:boolean;public_page?:string}>('GET','/api/band/releases');
+  if(who!==owner()||url!==location.href||!page.ok)return;
+  const existing=page.j.releases.find(x=>x.recording===r.id&&!x.media_id&&x.state!=='withdrawn');
+  if(existing)return nav(manageReleasePath(existing));
+  await releaseDialog({id:r.id,song:r.song,name:r.song_title||r.name,day:r.day,kind:r.event_kind==='gig'?'live':'demo',own_work:r.own_work},undefined,page.j.covers,page.j.public_page);
+}
 export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] } = { rows: k => rowsBy.get(k) ?? [] }): boolean {
   const t = e.target as HTMLElement;
   if (t.closest('[data-jshow]')) {
@@ -838,6 +849,11 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
     const k = a.dataset.key ?? a.closest<HTMLElement>('[data-key]')?.dataset.key ?? '';
     const takes = ordered(k, scope.rows(k).filter(r => r.take || isLoose(r))).items; // the lines: takes, and loose recordings
     switch (a.dataset.sa) {
+      case 'release': {
+        const take=takes.find(x=>x.id===Number(a.dataset.releaseTake));
+        if(take)void releaseRow(take);
+        return true;
+      }
       case 'all': host.play(takes.map(r => r.id), 0); break;
       case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
       case 'at': { // the strip's waveform: play this take from where it was tapped
@@ -1103,7 +1119,10 @@ export const LIB_CSS = `${RECSONGS_CSS}
 /* Keep adding a recording with the heading. Filtering and layout belong with search. */
 #vRec:not(.has-rec) .rl-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"h h new" "mode q filt"}
 .rl-h{grid-area:h}.rl-q{grid-area:q;max-width:none;min-width:0}.rl-fb{grid-area:filt}
-.rmode{grid-area:mode}#rNew{grid-area:new;justify-self:end}
+.rmode{grid-area:mode}.rsRecActions{grid-area:new;justify-self:end;display:flex;align-items:center;gap:6px}
+.rsRecActions [data-release-start]{min-width:44px;min-height:44px}
+#vRec.has-rec .rsRecActions span:not(.ic){display:none}
+@media(max-width:700px){.rsRecActions [data-release-start] span{display:none}}
 @media(min-width:701px) and (max-width:1030px){
   .rl-fb .lbl{display:none}
 }
@@ -1226,7 +1245,7 @@ export const LIB_CSS = `${RECSONGS_CSS}
   .rl-sh .rl-sa .mchip:empty{display:none}
   .rl-sa{grid-column:2;flex-wrap:wrap}.rl-sa .lbl{display:inline}
   .rl-sbi{padding-left:6px}
-  .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf:empty{display:none}
+  .rl-t{grid-template-columns:30px minmax(0,1fr) auto;row-gap:0}.rl-tp{grid-column:2/-1;grid-row:2}.rl-t .rtime{grid-column:3;grid-row:1}.rl-tf{grid-column:2/-1;justify-content:flex-start}.rl-tf [data-release-take]{display:none}.rl-tf:not(:has(>:not([data-release-take]))){display:none}
   .rl-grid{grid-template-columns:1fr 1fr;gap:8px}.rl-cb{padding:6px 8px}
   .rlib .rl-filters{display:none;position:fixed;inset:auto var(--safe-r) var(--safe-end) var(--safe-l);z-index:60;background:var(--bg);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:0 14px 14px;box-shadow:0 -8px 30px #0006;max-height:min(80dvh,var(--safe-h));overflow:auto;overscroll-behavior:contain}
   .rlib.rl-fopen .rl-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

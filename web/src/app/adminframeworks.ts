@@ -1,12 +1,15 @@
-import { locale, t as uiText, uiTable } from './i18n.ts';
-// Server → Inrichten → Video en live. Only the server talks to FrameWorks.
+import { locale, tn, t as uiText, uiTable } from './i18n.ts';
+// Server → Inrichten → Video en live. Only the server talks to Frameworks.
 // A replacement token is never copied into page state.
 import { esc, type ApiRes } from './core.ts';
-import { chooseVideo } from './adminvideo.ts';
+import {bytes} from './units.ts';
+import { chooseVideo, videoLocation, type VideoReport } from './adminvideo.ts';
 import { icon } from './icons.ts';
 
 type Admin = <T=any>(method:string, path:string, body?:unknown) => Promise<ApiRes<T>>;
+interface Plan { key:string; label:string; live_hours?:number; frameworks_gb?:number; live:boolean }
 interface Usage {
+  plan?:string;
   account?:number; workspace?:number; name:string; count:number; bytes:number;
   seconds:number; pending:number; failed:number; only:number;
 }
@@ -28,14 +31,40 @@ const messages:Record<string,string> = uiTable(() => ({
   limit:uiText('uiBeheer.frameworksOntvangtTeVeelVerzoeken'),
   only_copy:uiText('uiBeheer.haalDeEnigeKopieenEerst'),
 }));
-const bytes=(n:number)=>n<1048576?Math.ceil(n/1024)+' kB':n<1073741824?Math.ceil(n/1048576)+' MB':(n/1073741824).toLocaleString('nl-NL',{maximumFractionDigits:2})+' GB';
 const day=(n:number)=>n?new Date(n*1000).toLocaleString(locale()):uiText('uiOverleg.nogNiet');
-const term=(d:number)=>d?d+' dagen':'onbeperkt';
+const term=(d:number)=>d?tn('login.days',d):uiText('fw.unlimited');
+const num=(n:number)=>n.toLocaleString(locale(),{maximumFractionDigits:2});
+const limit=(n?:number)=>n?num(n):uiText('fw.unlimited');
+const meter=(n:number,max?:number)=>max?`<progress value="${Math.min(n,max)}" max="${max}"></progress>`:'';
 
-export async function drawFrameworks(box:HTMLElement,adm:Admin) {
+function limits(plans:Plan[],rows:Usage[]){
+  return `<h3>${uiText('fw.limits')}</h3>
+    <table><thead><tr><th>${uiText('uiBeheer.plan')}</th><th>${uiText('fw.hours')}</th><th>${uiText('fw.concurrent')}</th><th>${uiText('fw.gb')}</th></tr></thead>
+    <tbody>${plans.map(p=>`<tr><th scope="row">${esc(p.label)}</th><td>${limit(p.live_hours)}</td><td>${uiText(p.live?'fw.one':'firstday.off')}</td><td>${limit(p.frameworks_gb)}</td></tr>`).join('')}</tbody></table>
+    ${rows.length?`<h4>${uiText('fw.month')}</h4><table><thead><tr><th>${uiText('fw.who')}</th><th>${uiText('fw.hours')}</th><th>${uiText('fw.gb')}</th></tr></thead>
+    <tbody>${rows.map(u=>{
+      const p=plans.find(p=>p.key===u.plan),hours=u.seconds/3600,gb=u.bytes/(1<<30);
+      const name=u.workspace?u.name:u.account?uiText('firstcard.musician')+' · '+(u.name||'#'+u.account):uiText('fw.cleanup');
+      return `<tr><th scope="row">${esc(name)}${u.pending||u.failed?`<div class="small">${uiText('fw.queue',{n:u.pending,failed:u.failed})}</div>`:''}</th>
+      <td>${num(hours)}${p?.live_hours?' / '+num(p.live_hours):''}${meter(hours,p?.live_hours)}</td>
+      <td>${bytes(u.bytes)}${meter(gb,p?.frameworks_gb)}</td></tr>`;
+    }).join('')}</tbody></table>`:''}`;
+}
+
+function placement(v:VideoReport){
+  const show=(r:VideoReport['default'],recordings:string)=>`${esc(videoLocation(v,r,recordings))} · ${uiText(r.delivery?'uiBeheer.viaFrameWorks':'uiBeheer.viaAkkoord')}${!r.delivery&&v.encoder?' · '+uiText(r.small?'uiBeheer.zuinigeKopie480p':'uiBeheer.zonderZuinigeKopie'):''}`;
+  return `<div class="admrow"><h3 class="grow">${uiText('fw.where')}</h3><button data-edit="default">${uiText('set.change')}</button></div>
+    <p>${show(v.default,v.recordings)}</p>
+    ${(v.bands||[]).filter(b=>b.override).map(b=>`<p><b>${esc(b.name)}</b><br>${show(b,b.recordings)}</p>`).join('')}
+    <button data-edit="band">${uiText('uiBeheer.perBandAnders')}</button>`;
+}
+
+export async function drawFrameworks(box:HTMLElement,adm:Admin,plans:Plan[]) {
+  let video:VideoReport|undefined;
   const path='/api/admin/frameworks';
   const refresh=async(msg='')=>{
-    const r=await adm<Status>('GET',path);
+    const [r,v]=await Promise.all([adm<Status>('GET',path),adm<VideoReport>('GET','/api/admin/video-placement')]);
+    video=v.ok?v.j:undefined;
     if (!box.isConnected) return;
     if (!r.ok) { box.textContent=uiText('uiBeheer.konDeVideoinstellingenNietOphalen'); return }
     draw(r.j,msg);
@@ -44,56 +73,85 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin) {
   function draw(s:Status,message='') {
     const rows=s.usage??[];
     const total=(field:'count'|'bytes'|'pending'|'failed'|'only')=>rows.reduce((n,r)=>n+r[field],0);
-    const state=s.disconnecting?'Opruimen':!s.connected?uiText('firstday.off'):s.failures>=3?'Verstoord':!s.verified?uiText('uiBeheer.nietGeverifieerd'):s.ready?uiText('common.on'):uiText('firstday.off');
-    const only=rows.filter(u=>u.only);
-    box.innerHTML=`<div id="admFW" data-state="${state}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:14px;align-items:start;overflow-wrap:anywhere">
+    const state=s.disconnecting?uiText('fw.cleanup'):!s.connected?uiText('firstday.off'):s.failures>=3?uiText('fw.disrupted'):!s.verified?uiText('uiBeheer.nietGeverifieerd'):s.ready?uiText('common.on'):uiText('firstday.off');
+    const only=total('only');
+    const risk=only>0&&s.video_days>0;
+    const host=location.hostname;
+    box.innerHTML=`<style>
+      #admFW,.fwCols,.fwStack{display:grid;min-width:0;gap:14px;align-items:start;overflow-wrap:anywhere}
+      .fwCols{grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}
+      #admFW table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;text-align:left}
+      #admFW :is(th,td){padding:8px 4px;vertical-align:top;border-bottom:1px solid var(--line)}
+      #admFW thead th:nth-child(4){width:29%}
+      #admFW progress{width:100%;height:8px;display:block;margin-top:4px;accent-color:var(--ok)}
+      #admFW :is(h4,p){margin:0}
+      #admFW :is(button,input){max-width:100%;min-height:44px;white-space:normal}
+      #fwRemove[open]>*+*{margin-top:10px}
+      #fwRisk{border-color:var(--warn);color:var(--warn)}
+      #fwMessage:empty{display:none}
+    </style><div id="admFW" data-state="${state}">
       <section class="admcard">
         <div class="admrow"><h3 class="grow">${icon('video')} ${uiText('uiBeheer.videoEnLive')}</h3><span class="admpill" id="fwState">${state}</span></div>
         <p>${uiText('uiBeheer.frameworksVerzorgtVideoEnLive')}</p>
         ${s.issue?`<p role="status">${esc(messages[s.issue]??uiText('uiBeheer.deLaatsteControleIsMislukt'))}</p>`:''}
         ${s.failures>=3?`<p>${uiText('uiBeheer.akkoordControleertDeVerbindingElke')}</p>`:''}
-        ${s.connected?`<p>${uiText('uiBeheer.abonnement')} <strong>${esc(s.tier||uiText('uiBeheer.onbekend'))}</strong> · ${s.verified?'Account geverifieerd':'Verificatie nodig'}</p>
+        ${s.connected?`<p>${uiText('uiBeheer.abonnement')} <strong>${esc(s.tier||uiText('uiBeheer.onbekend'))}</strong> · ${uiText(s.verified?'fw.verified':'fw.verify')}</p>
           <p>${uiText('uiBeheer.bewaartermijnVoorNieuweVideoS')} ${term(s.video_days)}<br>${uiText('uiBeheer.liveOpnames')} ${term(s.dvr_days)}</p>
           <p class="small">${uiText('uiBeheer.laatsteControle')} ${day(s.checked)}<br>${uiText('uiBeheer.ondertekeningssleutelGemaakt')} ${day(s.rotated)}</p>
-          <div class="admrow">${button('check','Controleren')}${s.disconnecting?'':s.on?button('off','Uitzetten'):s.verified?button('on','Aanzetten'):''}
-          ${s.verified&&!s.disconnecting?button('rotate','Sleutel vernieuwen'):''}</div>
+          <div class="admrow">${button('check',uiText('uiBeheer.controleren'))}${s.disconnecting?'':s.on?button('off',uiText('copy.disable')):s.verified?button('on',uiText('uiIk.aanzetten')):''}
+          ${s.verified&&!s.disconnecting?button('rotate',uiText('fw.rotate')):''}</div>
           <p class="small">${uiText('uiBeheer.uitzettenPauzeertLiveEnPubliek')}</p>`:''}
         ${s.disconnecting?`<p>${uiText('uiBeheer.akkoordRuimtDeExterneKopieen')}</p>`:`
         <details ${s.connected?'':'open'}><summary>${s.connected?uiText('uiBeheer.apiTokenVervangen'):uiText('uiBeheer.frameworksKoppelen')}</summary>
           <form id="fwForm" style="display:grid;gap:8px;min-width:0">
             <label for="fwEndpoint">${uiText('uiBeheer.httpsAdresVanDeGraphQL')}</label>
             <input id="fwEndpoint" style="width:100%;min-width:0" type="url" required value="${esc(s.endpoint)}" ${s.connected||s.fixed?'readonly':''} autocomplete="off">
-            ${s.file?`<p>${uiText('uiBeheer.hetAPITokenStaatIn')}</p>`:'<label for="fwToken">API-token</label><input id="fwToken" style="width:100%;min-width:0" type="password" autocomplete="new-password" required>'}
+            ${s.file?`<p>${uiText('uiBeheer.hetAPITokenStaatIn')}</p>`:`<label for="fwToken">${uiText('fw.token')}</label><input id="fwToken" style="width:100%;min-width:0" type="password" autocomplete="new-password" required>`}
             <p class="small">${uiText('uiBeheer.gebruikEenEigenFrameWorksAccount')}</p>
             <button type="submit" class="pri" data-fw="connect">${uiText('uiBeheer.verbinden')}</button>
           </form>
         </details>`}
         <p role="status" id="fwMessage">${esc(message)}</p>
       </section>
+      ${risk?`<section class="admcard admrow" role="alert" id="fwRisk"><div class="grow"><strong>${uiText(s.tier.toLowerCase()==='free'?'fw.free':'fw.expires',{days:s.video_days})}</strong> ${uiText('fw.risk')}</div>
+        <button data-edit="${s.video_bands&&video?.default.policy!=='frameworks'?'band':'default'}">${uiText('fw.change')}</button></section>`:''}
+      <div class="fwCols"><div class="fwStack">
+      <section class="admcard">${video?placement(video):uiText('uiBeheer.videoInstellingenLadenLuktNiet')}</section>
       <section class="admcard">
+
         <h3>${uiText('uiBeheer.gebruikBijFrameWorks')}</h3>
         <p>${uiText('copy.transfers', {count: total('count'), size: bytes(total('bytes')), queued: total('pending'), failed: total('failed')})}</p>
         ${s.orphans&&!s.disconnecting?`<p>${uiText('copy.orphans', {count: s.orphans, size: bytes(s.orphan_bytes)})}</p>`:''}
-        ${rows.map(u=>`<p><b>${esc(u.workspace?u.name:u.account?'Muzikant · '+(u.name||'#'+u.account):'In opruiming')}</b><br>${bytes(u.bytes)} · ${(u.seconds/3600).toLocaleString('nl-NL',{maximumFractionDigits:2})} ${uiText('uiBeheer.uurLiveDezeMaand')} ${u.pending} in de wachtrij · ${u.failed} mislukt</p>`).join('')}
+      </section></div><div class="fwStack"><section class="admcard">
+        ${limits(plans,rows)}
         <p>${s.ready?uiText('uiBeheer.kiesPerPlanWelkeBands'):uiText('uiBeheer.eenPlanKanLiveToestaan')} <a href="/beheer?tab=plannen">${uiText('uiBeheer.plannenBekijken')}</a></p>
-        ${s.connected&&!s.disconnecting?`<details id="fwRemove"><summary>${uiText('uiBeheer.ontkoppelenEnOpruimen')}</summary>
+      </section>
+        ${s.connected&&!s.disconnecting?`<details class="admcard" id="fwRemove"><summary>${uiText('uiBeheer.ontkoppelenEnOpruimen')}</summary>
           <p>${uiText('uiBeheer.verwijderAlleExterneBestandenEn')}</p>
-          ${only.length||s.video_rule||s.video_bands||s.video_bytes?`<p>${total('only')} ${uiText('uiBeheer.videoSStaanAlleenBij')} ${bytes(s.video_bytes)} ${uiText('uiBeheer.inKiesEerstEenAndere')}</p>
+          ${only||s.video_rule||s.video_bands||s.video_bytes?`<p>${total('only')} ${uiText('uiBeheer.videoSStaanAlleenBij')} ${bytes(s.video_bytes)} ${uiText('uiBeheer.inKiesEerstEenAndere')}</p>
             ${!s.ready?`<p>${uiText('uiBeheer.zetDeVerbindingEerstWeer')}</p>`:''}
             ${s.video_rule?`<button data-restore="default">${uiText('uiBeheer.terughalenNaar')}</button>`:''}
             ${s.video_bands?`<button data-restore="band">${uiText('uiBeheer.terughalenPerBand')}</button>`:''}
             ${!s.video_rule&&!s.video_bands?`<p>${uiText('uiBeheer.akkoordControleertDeTeruggehaaldeBestanden')}</p>`:''}`:
-            `<label class="admswitch"><input type="checkbox" id="fwConfirm"> ${uiText('uiBeheer.ikWilDezeExterneKopieen')}</label>${button('disconnect',uiText('uiBeheer.definitiefOntkoppelen'))}`}
+            `<label class="field">${uiText('fw.confirm',{host:esc(host)})}<input type="text" id="fwConfirm" autocomplete="off" spellcheck="false"></label>
+              <button type="button" data-fw="disconnect" disabled>${uiText('uiBeheer.definitiefOntkoppelen')}</button>`}
         </details>`:''}
-      </section></div>`;
+      </div></div></div>`;
+    const field=box.querySelector<HTMLInputElement>('#fwConfirm');
+    const remove=box.querySelector<HTMLButtonElement>('[data-fw=disconnect]');
+    const confirmed=()=>!!host&&field?.value===host;
+    if(field&&remove)field.oninput=()=>{remove.disabled=!confirmed()};
+    for(const b of box.querySelectorAll<HTMLButtonElement>('[data-edit]')){
+      b.onclick=()=>void chooseVideo(adm,b.dataset.edit==='band',refresh);
+    }
     for(const b of box.querySelectorAll<HTMLButtonElement>('[data-restore]')){
       b.disabled=!s.ready;
       b.onclick=()=>void chooseVideo(adm,b.dataset.restore==='band',refresh,true);
     }
     const run=async(action:string)=>{
       const output=box.querySelector<HTMLElement>('#fwMessage')!;
-      const confirm=!!box.querySelector<HTMLInputElement>('#fwConfirm')?.checked;
-      if(action==='disconnect'&&!confirm){output.textContent=uiText('uiBeheer.vinkEerstAanDatJe');output.scrollIntoView({block:'nearest'});return}
+      const confirm=action==='disconnect'&&confirmed();
+      if(action==='disconnect'&&!confirm){field?.focus();return}
       const token=box.querySelector<HTMLInputElement>('#fwToken');
       const body=action==='connect'?{endpoint:box.querySelector<HTMLInputElement>('#fwEndpoint')!.value,token:token?.value??''}:{};
       if(token) token.value='';
@@ -101,12 +159,12 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin) {
       output.textContent=uiText('uiBeheer.bezig');
       const r=await adm<Status>('POST',path,{rev:s.rev,action,confirm,...body});
       if(!box.isConnected) return;
-      if(r.ok) draw(r.j,action==='rotate'?'Sleutel vernieuwd.':'');
+      if(r.ok) draw(r.j,action==='rotate'?uiText('fw.rotated'):'');
       else {
         const cause=(r.j as any)?.error;
         if(cause==='stale'||action==='check'){await refresh(messages[cause]??uiText('uiBeheer.controleMislukt'));return}
         output.textContent=messages[cause]??uiText('request.failed');
-        box.querySelectorAll('button').forEach(b=>b.disabled=false);
+        box.querySelectorAll('button').forEach(b=>b.disabled=b===remove&&!confirmed()||b.hasAttribute('data-restore')&&!s.ready);
       }
     };
     const f=box.querySelector<HTMLFormElement>('#fwForm');

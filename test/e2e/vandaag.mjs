@@ -23,6 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { MAKE_WAV } from './listenshots.mjs';
 const [BASE, NEW_W, NEW_K, DW1, DW2, DK1, DK2, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
@@ -364,5 +365,51 @@ try {
   await ready(B);
   check(await B.ev(`return !document.querySelector('.troles')`), 'lid: no role lines');
   await both(V, 'roles', '.troles');
+  // A musician with no band can release a demo straight from Vandaag.
+  sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Bram')");
+  const solo=await newPage(BASE);
+  const invite=(await call(B,'POST','/api/me/uitnodigingen',{note:'voor Mila'})).j;
+  await solo.send('Page.navigate',{url:BASE+'/healthz'});
+  if(!invite?.token||!await solo.until(`return location.pathname==='/healthz'`))throw Error('missing musician invite');
+  const joined=await call(solo,'POST','/api/join',{token:invite.token,name:'Mila',age16:true});
+  if(joined.status>=300)throw Error('musician invite failed '+joined.status);
+  for(const w of [390,1440]){
+    await solo.size(w,w===390?844:900);
+    await solo.go('/');
+    check(await ready(solo)&&await solo.until(`const first=document.querySelector('#jdTiles [data-w]'),b=first?.querySelector('[data-demo]');
+      if(!b)return false;const r=b.getBoundingClientRect();return first.id==='tDemo'&&b.textContent.includes('Iets uitbrengen')
+        &&r.top>=0&&r.bottom<=innerHeight&&r.height>=44&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+        &&!document.querySelector('#bandBtn .bmark')`),'first visible tile releases a demo without a band at '+w);
+    if(SHOTS)await solo.shot(SHOTS+'/vandaag-demo-'+w+'.png');
+    await solo.click('#tDemo [data-demo]');
+    check(await solo.until(`return document.querySelectorAll('#releaseStart [data-source]').length===3`),'file, own recording and video at '+w);
+    // A musician invite stores a private card. Opening or saving a draft
+    // must not show it, even after the checkbox was ticked and cancelled.
+    if(w===390){
+      await solo.click('#releaseStart [data-source=file]');
+      await solo.ev(`${MAKE_WAV}
+        const i=document.querySelector('#releaseStart input[type=file]'),dt=new DataTransfer();
+        dt.items.add(new File([b],'Zondagmiddag.wav',{type:'audio/wav'}));
+        i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+      check(await solo.until(`return document.querySelector('#rsProgress')?.textContent==='Geüpload'`,15000),'the private upload finishes');
+    }else{
+      check(await solo.until(`return document.querySelector('#releaseStart [data-resume]')?.innerText.includes('Zondagmiddag')`),'the saved demo can be resumed');
+      await solo.click('#releaseStart [data-resume]');
+    }
+    const cardOn=async()=> (await call(solo,'GET','/api/me/muzikantkaart')).j.card.on;
+    check(await solo.until(`return !!document.querySelector('#relDlg[open] [name=showCard]:not(:checked)')&&document.querySelector('#relSave').disabled`)
+      &&!await cardOn(),'a hidden card needs explicit consent at '+w);
+    await solo.click('#relDlg [name=showCard]');
+    check(await solo.until(`return !!document.querySelector('#relSave:enabled')`)&&!await cardOn(),'consent alone changes no visibility at '+w);
+    if(w===390){
+      await solo.click('#relDlg [data-rel=no]');
+      check(await solo.until(`return !document.querySelector('#relDlg[open]')`)&&!await cardOn(),'closing leaves the musician card private');
+    }else{
+      await solo.click('#relSave');
+      check(await solo.until(`return document.querySelector('#relDone[open] h3')?.textContent.includes('Zondagmiddag')`,10000)&&await cardOn(),'publishing enables the card only after fresh consent');
+    }
+    await solo.go('/ik/opnames');
+    check(await solo.until(`return !!document.querySelector('#ikOpnames [data-release-start]')`),'same entry from Mijn opnames');
+  }
   finish();
 } catch (e) { finish(e) }

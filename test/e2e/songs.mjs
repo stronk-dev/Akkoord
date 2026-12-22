@@ -1,3 +1,4 @@
+import { songHeader } from './song-actions.mjs';
 // Browser test of songs: create, autosave, sheet, chord strip + grip picking
 // (song-wide and per section), transpose, status, conflicts, history, stage,
 // device-only songs, delete, "add to song" from the library.
@@ -509,27 +510,20 @@ try {
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // The title and status share one row, facts and actions the next.
-  for(const w of [390,1440]){
+  await A.click('#pEditX');
+  for(const w of [390,1024,1440]){
     await A.size(w,w===390?844:900);await sleep(250);
-    const tools=await A.ev(`return ['#sDn','#sUp','#sStage','#sLinks [data-play]','#pEdit','#pLay','#sPrint','#sPractice','#sTrain'].map(sel=>{
-      const b=document.querySelector(sel),r=b.getBoundingClientRect();
-      return {sel,w:r.width,h:r.height,shown:r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
-    })`);
-    check(tools.every(t=>t.shown&&t.w>=(w===390?44:32)&&t.h>=(w===390?44:32)), 'song tools visible and reachable at '+w, tools);
+    await songHeader(A,check,w);
+    if(process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/songs-header-'+w+'.png');
   }
   await A.size(1500,950);await sleep(250);
-  const bar = await A.ev(`const r=id=>document.getElementById(id).getBoundingClientRect(), mid=b=>b.top+b.height/2;
-    const acts=['sStage','pEdit','pLay','sPrint','sTalk','sPractice','sTrain'].map(r), facts=['sTranspose','sRoles'].map(r);
-    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
-  check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
-    'song bar: labelled actions below the title, secondary actions in the menu', bar);
   check(await A.ev(`return document.querySelector('#sState').getAttribute('aria-label')?.startsWith('Status:')
     && document.querySelector('#sInfo').getAttribute('aria-label')==='Meer'`),
     'desktop status and more controls have distinct accessible names');
   await A.click('#sInfo');
   const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
   check(await A.ev(`return document.querySelector('.pop [data-a=link]')?.textContent.includes('Link naar dit liedje')`), 'a song link is distinct from a recording link');
-  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','practice','train','stage','edit','along','kant','fill'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','setlist','versions','merge','del','practice','train'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along','kant','fill'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
     'Liedacties groups each action once and leaves out the visible row', menu);
   await A.click('.pop [data-a=sources]');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
@@ -908,6 +902,31 @@ try {
   await A.go(`/liedjes/${id}`);
   await A.click('#sInfo'); await A.click('.pop [data-a=del]'); await A.click('#inspB [data-a=del]');
   check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
+  // A missing declaration is a question, never a guess about a cover.
+  await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:false,prev:true}))");
+  const ua=await A.ev('return navigator.userAgent');
+  for(const lang of ['nl','en','de','fr']){
+    await A.send('Emulation.setUserAgentOverride',{userAgent:ua,acceptLanguage:lang});
+    const chart=await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Nachtvlinder ${lang}\\n\\n[Intro]\\nC G\\n'})})).json()`);
+    for(const [w,h] of [[390,844],[1440,900]]){
+      await A.size(w,h);
+      await A.go('/liedjes/'+chart.id);
+      await A.click('#sFacts [data-fact=gegevens]');
+      const initial=await A.ev(`const work=edData.querySelector('[name=work]'), makers=edData.querySelector('[name=makers]');
+        return {lang:document.documentElement.lang,work:work?.value,makers:makers?.value,fit:edData.scrollWidth<=edData.clientWidth+1}`);
+      check(initial.lang===lang&&initial.fit&&initial.work===(w===390?'':'own')&&initial.makers===(w===390?'':'De Bogen'),
+        lang+' '+w+': song details ask once, then remember the writers',initial);
+      if(initial.work===undefined){await A.click('#edData [data-cancel]');continue}
+      const kind=w===390?'own':'cover', names=w===390?'De Bogen':'Ochtendzon';
+      await A.ev(`const work=edData.querySelector('[name=work]');work.value='${kind}';work.dispatchEvent(new Event('change',{bubbles:true}))`);
+      await A.type('#edData [name=makers]',names);
+      if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/songs-work-'+lang+'-'+w+'.png');
+      await A.click('#edData .pri');
+      check(await A.until(`const d=await(await fetch('/api/songs/${chart.id}')).json();
+        return d.work==='${kind}'&&d.makers==='${names}'&&d.rev!==${chart.rev}&&d.body===${JSON.stringify(chart.body)}`),
+        lang+' '+w+': the new revision changes authorship without rewriting lyrics');
+    }
+  }
   finish();
 } catch (e) {
   finish(e);

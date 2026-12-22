@@ -57,6 +57,8 @@ dialog.bc-edit[open]{--ov-width:580px}
 .bc-stat b{padding:6px 10px;color:white;background:#ad1f37;border-radius:8px}
 .bc-stat span:empty{display:none}
 .bc-stage [data-seek] input{display:block;width:100%;min-height:44px;margin:0}
+#vLive [data-quality],#vLive [data-replay]{min-height:44px;max-width:100%}
+#vLive .bc-main h2{overflow-wrap:anywhere;min-width:0}
 #vLive .bc-main{grid-template-columns:minmax(0,1fr)}
 @media(min-width:851px){
   #vLive .bc-stage{grid-template-rows:minmax(0,1fr)}

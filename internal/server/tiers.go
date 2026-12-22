@@ -143,7 +143,10 @@ var homeRoutes = []string{
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
 	// Personal publishing always uses the account, even with an active band.
-	"GET /api/muzikanten/{id}/channel", "GET /api/me/posts/log", "GET /api/me/releases/prefill", "GET /api/me/releases",
+	"GET /api/me/releases/audience", "GET /api/me/releases/drafts", "POST /api/me/releases/drafts",
+	"PUT /api/me/releases/drafts/{id}/edit", "DELETE /api/me/releases/drafts/{id}",
+	"GET /api/releases/{id}/upcoming", "GET /api/releases/{id}/upcoming/cover", "PUT /api/releases/{id}/reminder",
+	"GET /api/muzikanten/{id}/channel", "GET /api/me/posts/log", "GET /api/me/releases/public-page", "GET /api/me/releases/prefill", "GET /api/me/releases",
 	"GET /api/me/posts",
 	"GET /api/me/numbers",
 	"PUT /api/me/muzikantkaart/public",
@@ -211,6 +214,7 @@ var homeRoutes = []string{
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
 // them filters its answer by tier; none returns song text.
 var aanhangRoutes = []string{
+	"GET /api/releases/{id}/upcoming", "GET /api/releases/{id}/upcoming/cover", "PUT /api/releases/{id}/reminder",
 	"GET /api/live/streams/{id}/chat", "POST /api/live/streams/{id}/chat",
 	"GET /api/releases/{id}/chat", "POST /api/releases/{id}/chat",
 	"GET /api/crew", "POST /api/crew", "POST /api/crew/preview",
