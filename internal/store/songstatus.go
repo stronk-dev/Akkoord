@@ -151,16 +151,12 @@ func derive(f *songFact) (string, StatusWhy) {
 // the Gespeeld log: there is no background job) and returns why each song in
 // the loop has its status. today is the band's date (YYYY-MM-DD).
 func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map[int64]StatusWhy, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
+	// Read without the writer (transactions are IMMEDIATE): most reads change nothing.
+	facts, err := statusFacts(ctx, s.DB, ws, today)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	facts, err := statusFacts(ctx, tx, ws, today)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT s.id, s.status, coalesce(s.status_manual, 0), coalesce(m.display_name, '')
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.status, coalesce(s.status_manual, 0), coalesce(m.display_name, '')
 		FROM songs s LEFT JOIN members m ON m.id = s.status_manual_by
 		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL AND s.status IN ('uitzoeken', 'oefenen', 'klaar')`, ws)
 	if err != nil {
@@ -182,8 +178,15 @@ func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map
 		songs = append(songs, x)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	type change struct {
+		song
+		to string
+	}
+	var changes []change
 	out := make(map[int64]StatusWhy, len(songs))
-	changed := false
 	for _, x := range songs {
 		f := facts[x.id]
 		auto, why := derive(f)
@@ -191,10 +194,7 @@ func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map
 			chosen := time.UnixMilli(x.manual).Format(time.DateOnly)
 			// The facts agree, or a gig after the choice: back to derived.
 			if auto == x.status || f != nil && f.gigDay > chosen {
-				if _, err := tx.ExecContext(ctx, `UPDATE songs SET status = ?, status_manual = NULL, status_manual_by = NULL WHERE id = ?`, auto, x.id); err != nil {
-					return nil, err
-				}
-				changed = true
+				changes = append(changes, change{x, auto})
 				out[x.id] = why
 				continue
 			}
@@ -202,15 +202,28 @@ func (s *Store) SyncSongStatus(ctx context.Context, ws int64, today string) (map
 			continue
 		}
 		if auto != x.status {
-			if _, err := tx.ExecContext(ctx, `UPDATE songs SET status = ? WHERE id = ?`, auto, x.id); err != nil {
-				return nil, err
-			}
-			changed = true
+			changes = append(changes, change{x, auto})
 		}
 		out[x.id] = why
 	}
-	if !changed {
+	if len(changes) == 0 {
 		return out, nil
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	for _, c := range changes {
+		// Only when nobody changed the song meanwhile (a status chip, another sync).
+		// A derived move is no decision: it leaves status_epoch (0162) as it was,
+		// so a pending change decision about the song stays valid (the trigger
+		// adds the one taken off here).
+		if _, err := tx.ExecContext(ctx, `UPDATE songs SET status = ?1, status_manual = NULL, status_manual_by = NULL,
+			status_epoch = status_epoch - CASE WHEN status != ?1 THEN 1 ELSE 0 END
+			WHERE id = ?2 AND workspace_id = ?3 AND status = ?4 AND coalesce(status_manual, 0) = ?5`, c.to, c.id, ws, c.status, c.manual); err != nil {
+			return nil, err
+		}
 	}
 	return out, tx.Commit()
 }

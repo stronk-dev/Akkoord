@@ -70,6 +70,13 @@ func TestSongStatusDerived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	epoch := func(id int64) (n int64) {
+		s.DB.QueryRow(`SELECT status_epoch FROM songs WHERE id = ?`, id).Scan(&n)
+		return
+	}
+	if epoch(1) != 0 || epoch(3) != 0 {
+		t.Fatalf("a derived move is no decision: status_epoch %d %d", epoch(1), epoch(3))
+	}
 	status := func(id int64) string {
 		var st string
 		if err := s.DB.QueryRow(`SELECT status FROM songs WHERE id = ?`, id).Scan(&st); err != nil {
