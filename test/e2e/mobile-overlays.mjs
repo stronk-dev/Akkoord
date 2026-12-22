@@ -25,7 +25,7 @@ export async function checkOverlays(a, song) {
             !e.contains(document.elementFromPoint(x,y))) return null;
           return {x,y}`);
         check(!!point, `${w}×${h} ${label} exit inside safe area after scrolling`, point ? undefined : await a.ev(`const e=document.querySelector('${button}'),r=e.getBoundingClientRect();
-          const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return [[r.left,r.top,r.right,r.bottom].map(Math.round),innerWidth,innerHeight,hit&&(hit.tagName+'.'+hit.className)]`));
+          const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return [[r.left,r.top,r.right,r.bottom].map(Math.round),innerWidth,innerHeight,hit===e,hit&&hit.outerHTML.slice(0,160),document.querySelectorAll('#appTour').length]`));
         if (!point) throw new Error('inaccessible '+label+' exit');
         await a.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
         await sleep(50);
