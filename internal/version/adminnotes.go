@@ -182,3 +182,52 @@ func releaseKey(v string) [4]int {
 	}
 	return k
 }
+
+// Newer reports whether release tag a is newer than release tag b. Both must
+// be release tags (IsRelease).
+func Newer(a, b string) bool { return IsRelease(a) && IsRelease(b) && before(b, a) }
+
+// ReleaseNotes is what a release says about itself for an update offer: its
+// version and its admin notes, its own first and then the earlier ones
+// (newest first). `akkoord -admin-note` prints it; the verified bundle carries
+// it as admin.json and the Compose helper reads it from a pulled image.
+type ReleaseNotes struct {
+	Version string      `json:"version"`
+	Notes   []AdminNote `json:"notes"`
+}
+
+// NotesOf returns the release notes of version v from the embedded file.
+func NotesOf(v string) (ReleaseNotes, error) {
+	notes, err := ParseAdminNotes(AdminNotesFile)
+	if err != nil {
+		return ReleaseNotes{}, err
+	}
+	r := ReleaseNotes{Version: v, Notes: []AdminNote{}}
+	own, earlier := NotesFor(v, notes)
+	if own != nil && own.Version != "" {
+		r.Notes = append(r.Notes, *own)
+	}
+	r.Notes = append(r.Notes, earlier...)
+	return r, nil
+}
+
+// Since keeps the notes of the versions after running up to and including
+// the offered one: what an admin who updates from running should read. A
+// running version that is not a release keeps only the offered version's
+// own note.
+func (r ReleaseNotes) Since(running string) []AdminNote {
+	out := []AdminNote{}
+	for _, n := range r.Notes {
+		if !IsRelease(n.Version) || Newer(n.Version, r.Version) {
+			continue
+		}
+		if IsRelease(running) && !Newer(n.Version, running) {
+			continue
+		}
+		if !IsRelease(running) && n.Version != r.Version {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}

@@ -1,9 +1,17 @@
 // One isolated app database. Exercise the real CLI and signed-in UI without
-// a package, installer, external requests or service restarts.
-import { execFileSync } from 'node:child_process';
+// a package, installer or external requests. The last part runs the app as a
+// container of a disposable Docker engine (fakedocker.mjs) with the Compose
+// update helper next to it: fetch, approve, update, a release that does not
+// come up healthy and its rollback, on real server processes.
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, createWriteStream } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { page, check, finish } from './cdp.mjs';
+import { startEngine } from './fakedocker.mjs';
 
-const [base, invite, bin, db] = process.argv.slice(2);
+const [base, invite, bin, db, addr] = process.argv.slice(2);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const box = { close: async () => {} }; // the one-box part's engine and helper
 const admin = (args, body) => execFileSync(bin, ['admin', ...args, '-data', db], {
   encoding: 'utf8', input: JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'],
 });
@@ -159,5 +167,136 @@ try {
   await open(third.tag);
   check(!(await api()).designated && await p.ev(`return !document.querySelector('#admUpdates form,#admUpdates button:not([data-update=refresh])') &&
     document.querySelectorAll('#admUpdates li').length===2`),'other admins can read results but cannot change them');
+
+  await oneBox(p, account, from, until);
+  await box.close();
   finish();
-} catch(e) { finish(e) }
+} catch(e) { await box.close().catch(() => {}); finish(e) }
+
+// ---- E47: update from Beheer on one box with the Compose helper ----
+// Three releases: the running one, a newer one with an admin note marked
+// Actie nodig, and one that starts but never answers its health check.
+// They are real builds of this checkout stamped with those versions (the
+// newer one with its note in the embedded admin notes); the broken one is a
+// stand-in that serves 503.
+async function oneBox(p, account, from, until) {
+  const work = dirname(db);
+  const tmp = mkdtempSync(join(process.env.E2E_TMP || work, 'box-'));
+  const [running, next, broken] = ['v2031.02.01', 'v2031.02.02', 'v2031.02.03'];
+  const stamp = v => '-X github.com/stronk-dev/akkoord/internal/version.Version=' + v;
+  const notes = join(tmp, 'adminnotes.md');
+  writeFileSync(notes, readFileSync('internal/version/adminnotes.md', 'utf8') +
+    `\n## ${next} (2031-02-02)\n\nmarkers: action\nnl: Testopstelling: zet na het bijwerken de back-upmap opnieuw aan.\nen: Test setup: switch the backup folder on again after updating.\n`);
+  writeFileSync(join(tmp, 'overlay.json'), JSON.stringify({ Replace: { [join(process.cwd(), 'internal/version/adminnotes.md')]: notes } }));
+  const old = join(tmp, 'akkoord-old'), fresh = join(tmp, 'akkoord-new');
+  execFileSync('go', ['build', '-ldflags', stamp(running), '-o', old, './cmd/akkoord'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('go', ['build', '-overlay', join(tmp, 'overlay.json'), '-ldflags', stamp(next), '-o', fresh, './cmd/akkoord'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  writeFileSync(join(tmp, 'broken.mjs'), `import http from 'node:http';
+const a=process.argv.slice(2), v=${JSON.stringify(broken)};
+if(a.includes('-admin-note'))console.log(JSON.stringify({version:v,notes:[{version:v,date:'2031-02-03',text:{nl:'Testopstelling: deze versie start niet gezond.'}}]}));
+else if(a.includes('-version'))console.log(v);
+else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>{r.writeHead(503);r.end()}).listen(+port,h)}
+`);
+  const repo = 'ghcr.io/example/akkoord';
+  const image = (n, cmd) => ({ id: 'sha256:' + String(n).repeat(64), cmd });
+  const health = async () => { try { return (await (await fetch(`http://${addr}/healthz`)).text()).trim() } catch { return '' } };
+  const waitVersion = async (v, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) if (await health() === 'ok ' + v) return true; return false };
+
+  // The app becomes a Compose container: the runner's server stops, the
+  // running release starts on the same address and database.
+  const pid = Number(process.env.SERVER_PID);
+  process.kill(pid, 'SIGTERM');
+  for (let i = 0; i < 100; i++) { await sleep(50); try { process.kill(pid, 0) } catch { break } }
+  const elog = createWriteStream(join(tmp, 'engine.log'));
+  const engine = startEngine({ socket: join(work, 'd.sock'), log: x => elog.write(x),
+    local: { [repo + ':latest']: image(1, [old]) },
+    registry: { [repo + ':' + next]: image(2, [fresh]), [repo + ':' + broken]: image(3, [process.execPath, join(tmp, 'broken.mjs')]) } });
+  await engine.ready;
+  await engine.up('e2e-akkoord-1', { 'com.docker.compose.project': 'e2e', 'com.docker.compose.service': 'akkoord' }, repo + ':latest', ['-addr', addr, '-data', db]);
+  check(await waitVersion(running, 20000), 'the running release serves in its container', await health());
+  // A backup folder (the USB disk) and the designated admin, manual approval.
+  const usb = mkdtempSync(join(dirname(work), 'usb-'));
+  admin(['backup', 'folder', '-path', usb]);
+  cli('designate', { account });
+  cli('policy', { auto: false, hold: false, from, until, timezone: 'UTC' });
+  const hlog = createWriteStream(join(tmp, 'helper.log'));
+  const helper = spawn(bin, ['updater', '-docker', join(work, 'd.sock'), '-project', 'e2e', '-data', db, '-app-data', db,
+    '-binary', '/usr/local/bin/akkoord', '-every', '1s', '-health', '30s', '-backup-wait', '2m'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  helper.stdout.pipe(hlog); helper.stderr.pipe(hlog);
+  box.close = async () => { helper.kill(); await engine.close(); hlog.end(); elog.end() };
+  const tail = () => readFileSync(join(tmp, 'helper.log'), 'utf8').split('\n').slice(-8).join('\n');
+  const card = sel => `#admUpdates ${sel}`;
+  const api = () => p.ev(`return (await fetch('/api/admin/update')).json()`);
+  const yes = () => p.click(dialog + ' .pri');
+  const text = async sel => p.ev(`return document.querySelector(${JSON.stringify(card(sel))})?.textContent||''`);
+
+  await p.size(390, 844);
+  await p.go(route);
+  check(await p.until(`return !!document.querySelector('${card('[data-helper=on]')}')`, 15000), 'Beheer sees the helper next to the running release', await text(''));
+  if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
+  check((await text('[data-helper]')).includes(running) && await p.ev(`return !!document.querySelector('${card('form[data-request] [name=version]')}')`),
+    'the designated admin can ask for a version; the helper names the running one', await text('[data-helper]'));
+  const ask = async v => {
+    await p.type(card('form[data-request] [name=version]'), v);
+    await p.click(card('form[data-request] [data-update=request]'));
+  };
+  // Typing a word is refused before anything is asked.
+  await ask('nieuwste');
+  check(!(await api()).request, 'only a version like v2027.01.15 is asked for');
+  await ask(next);
+  check(await p.until(`return document.querySelector('${card('[data-request]')}')?.dataset.request===${JSON.stringify(next)}||document.querySelector('#admUpdates summary')?.textContent.includes(${JSON.stringify(next)})`, 8000),
+    'the request shows while the helper fetches', await text(''));
+  check(await p.until(`return document.querySelector('#admUpdates summary')?.textContent.includes(${JSON.stringify(next)})&&!!document.querySelector('${card(`.upAdmin li[data-version="${next}"]`)}')`, 60000),
+    'the fetched release is offered with its admin note, without a tap', await text('') + '\n' + tail());
+  const offered = await p.ev(`const li=document.querySelector('${card(`.upAdmin li[data-version="${next}"]`)}');
+    return {text:li.querySelector('.admnotetext')?.textContent, markers:[...li.querySelectorAll('[data-marker]')].map(m=>m.dataset.marker).join(' '),
+      approve:!!document.querySelector('${card('[data-update=approve]')}'), dev:!!document.querySelector('${card('.upDev')}')}`);
+  check(offered.text === 'Testopstelling: zet na het bijwerken de back-upmap opnieuw aan.' && offered.markers === 'action' && offered.approve,
+    'the offer shows the Dutch admin note with Actie nodig before the admin approves', offered);
+  for (const w of [390, 1440]) {
+    await p.size(w, w === 390 ? 844 : 920);
+    const fit = await p.until(`const box=document.getElementById('admUpdates');if(innerWidth!==${w}||!box)return;box.scrollIntoView({block:'start',behavior:'instant'});
+      const bad=[...box.querySelectorAll('summary,button,input:not([type=checkbox])')].filter(x=>x.getClientRects().length).map(x=>x.getBoundingClientRect()).filter(r=>r.height<44||r.left<0||r.right>innerWidth+1);
+      return {bad:bad.length,overflow:box.scrollWidth>box.clientWidth+1}`);
+    check(fit && !fit.bad && !fit.overflow, w + ': the offer with its note, the helper and the controls fit', fit);
+    if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-offer-${w}.png`);
+  }
+  await p.size(390, 844);
+  await p.click(card('[data-update=approve]'));
+  check(await p.until(`return document.querySelector('${dialog}')?.textContent.includes('back-up')`), 'approving says the helper backs up first and puts the old release back');
+  await yes();
+  check(await waitVersion(next, 240000), 'after a backup the new release runs on the same address and database', await health() + '\n' + tail());
+  check(await p.until(`return document.querySelector('#admUpdates summary')?.textContent.includes('Afgerond')&&(document.querySelector('${card('[data-helper]')}')?.textContent||'').includes(${JSON.stringify(next)})`, 30000),
+    'Beheer, still signed in, says the update is done and the helper names the new release', await text(''));
+  const folder = Number(execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, "SELECT count(*) FROM db_backups WHERE machine_id='folder'"], { encoding: 'utf8' }));
+  check(folder >= 1 && existsSync(join(work, 'update-rollback', 'db')), 'a backup in the folder before the switch, and the stopped database kept', { folder });
+  await p.go(route);
+  const own = await p.until(`const n=document.getElementById('admVersionNote');return document.getElementById('admVersion')?.textContent===${JSON.stringify(next)}&&n?.dataset.state==='own'&&{text:n.querySelector('.admnotetext')?.textContent,marker:!!n.querySelector('[data-marker=action]')}`, 15000);
+  check(own?.marker && own.text?.startsWith('Testopstelling'), 'Bewaken now shows the new running version with its note', own);
+
+  // A release that does not come up healthy: the previous one comes back.
+  if (!await p.ev(`return !!document.querySelector('#admUpdates details[open]')`)) await p.click(card('summary'));
+  await ask(broken);
+  check(await p.until(`return !!document.querySelector('${card(`.upAdmin li[data-version="${broken}"]`)}')&&!!document.querySelector('${card('[data-update=approve]')}')`, 60000),
+    'the next release is offered with its note', await text('') + '\n' + tail());
+  await p.click(card('[data-update=approve]'));
+  await p.until(`return !!document.querySelector('${dialog}')`);
+  await yes();
+  check(await p.until(`return document.querySelector('${card('[data-problem]')}')?.dataset.problem==='health'`, 240000),
+    'Beheer says the release did not start properly', await text('') + '\n' + tail());
+  const rolled = await text('[data-problem]');
+  check(rolled.includes(broken) && rolled.includes(next) && await health() === 'ok ' + next && !!await p.ev(`return document.querySelector('${card('[data-update=retry]')}')`),
+    'the previous release runs again, Beheer names both and offers a retry', { rolled, health: await health() });
+  check([...engine.containers.values()].filter(c => c.running).length === 1 && engine.app()?.name === 'e2e-akkoord-1',
+    'one app container under its own name, the broken one removed');
+  if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/updates-box-rollback-390.png`);
+
+  // An older version or one that does not exist is never installed.
+  for (const [v, problem] of [[running, 'older'], ['v2031.09.09', 'pull']]) {
+    if (!await p.ev(`return !!document.querySelector('${card('form[data-request]')}')`)) await p.go(route), await p.click(card('summary'));
+    await ask(v);
+    check(await p.until(`const e=document.querySelector('${card('[data-problem]')}');return e?.dataset.problem===${JSON.stringify(problem)}&&e.textContent.includes(${JSON.stringify(v)})`, 30000),
+      `${v}: Beheer says why (${problem}) and nothing changes`, await text('[data-helper]'));
+  }
+  check(await health() === 'ok ' + next, 'the app still runs the release it updated to');
+}

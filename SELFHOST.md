@@ -307,7 +307,7 @@ Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdow
 
 ## Upgrades and migrations
 
-For operator-managed installations see [verified upgrades](deploy/UPDATES.md) ([Uitgebreid](#verified-upgrades)). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
+On one box with Docker Compose, update from Beheer with the [update helper](#updating-from-beheer-on-one-box). For operator-managed installations see [verified upgrades](deploy/UPDATES.md) ([Uitgebreid](#verified-upgrades)). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
 
 ```sh
 git pull
@@ -328,6 +328,41 @@ Every release carries a short note for the people who run a server, written for 
 - Versions from before the notes existed say that no note was written for them.
 - A build that is not a release (from a branch, or between tags) shows the note collecting for the next release, or says none is ready.
 - The notes live in [internal/version/adminnotes.md](internal/version/adminnotes.md); `make release` refuses a version without a Dutch note.
+
+### Updating from Beheer on one box
+
+On one box with Docker Compose an optional helper service updates Akkoord when you say so in Beheer, without a second computer. It never looks for a new version by itself: it fetches only the version the designated admin types in Beheer, or the one you pin on the server. Uncomment the `updater` service in [compose.yaml](compose.yaml):
+
+```yaml
+  updater:
+    image: ghcr.io/stronk-dev/akkoord:latest   # the same image as akkoord
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/akkoord", "updater"]
+    user: "0:0"                                # the Docker socket belongs to root
+    environment:
+      AKKOORD_UPDATE_PIN: ${AKKOORD_UPDATE_PIN:-}   # optional: offer this version, e.g. v2027.01.15
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - akkoord-data:/data
+    healthcheck:
+      disable: true
+    depends_on:
+      - akkoord
+```
+
+The helper can start and stop containers on this machine, which makes it as powerful as root: only add it on a box you run for Akkoord, and never expose the Docker socket otherwise. Then choose who decides (find the number with `akkoord admin list -admins`):
+
+```sh
+docker compose up -d
+echo '{"account":1}' | docker compose exec -T akkoord akkoord admin update designate -data /data/akkoord.db
+```
+
+1. Set up a backup first: the backup folder on this server (Beheer → Bewaken → *Status en back-ups*) or a backups machine. Without one the helper does not update.
+2. In **Beheer → Bewaken → Status en back-ups**, the designated admin types the version (as on the releases page, `vYYYY.MM.DD`) and taps *Ophalen*. The helper fetches that tag from the image repository your compose file uses, in the same flavour (full or slim), checks the image really is that version, and offers it with the admin notes of every version since the running one. Nothing is installed yet. An older version is refused: the database cannot go back.
+3. *Deze versie goedkeuren* (or automatic approval, opt-in in the same card) lets the helper switch in the maintenance window when nobody is rehearsing, recording or uploading and no gig is near: it makes a backup, stops the app, keeps a copy of the stopped database next to it (`update-rollback/` in the data volume), starts the new version with the same settings, volumes, ports and networks, and waits up to three minutes for its health check.
+4. If the new version does not come up healthy, the helper puts the previous container and the database copy back; Beheer says so and offers *Opnieuw proberen*. If the helper itself was stopped halfway, it puts the previous version back when it starts again.
+
+When your compose file uses `:latest` or `:slim`, the helper points that tag at the new image, so a later `docker compose up -d` keeps it. When it names a fixed version, Beheer shows the image to put in the file. Pinning (`AKKOORD_UPDATE_PIN`) offers that version as soon as it is newer than the running one; together with automatic approval the box updates itself in the window to exactly the version you pinned, and to nothing else. `docker compose logs updater` shows what it did. Do not combine the helper with the [verified upgrades](deploy/UPDATES.md) of a management host on the same installation.
 
 ## Security
 

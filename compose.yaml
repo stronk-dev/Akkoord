@@ -43,6 +43,26 @@ services:
     # networks:
     #   akkoord:
 
+  # The update helper (SELFHOST.md "Updating from Beheer on one box"): the
+  # designated admin updates Akkoord from Beheer, with a backup before and
+  # the previous version back if the new one does not start healthy. It only
+  # fetches a version asked for in Beheer or pinned here, never by itself.
+  # It can start and stop containers on this machine (the Docker socket).
+  # updater:
+  #   image: ghcr.io/stronk-dev/akkoord:latest   # the same image as akkoord
+  #   restart: unless-stopped
+  #   entrypoint: ["/usr/local/bin/akkoord", "updater"]
+  #   user: "0:0"                                # the Docker socket belongs to root
+  #   environment:
+  #     AKKOORD_UPDATE_PIN: ${AKKOORD_UPDATE_PIN:-}   # optional, e.g. v2027.01.15
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock
+  #     - akkoord-data:/data
+  #   healthcheck:
+  #     disable: true
+  #   depends_on:
+  #     - akkoord
+
   # Caddy: a reverse proxy that gets and renews a Let's Encrypt certificate by
   # itself. Needs a DNS name pointing at this machine and ports 80 and 443 open.
   # In a .env file next to this one set AKKOORD_DOMAIN=akkoord.example and

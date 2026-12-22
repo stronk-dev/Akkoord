@@ -169,11 +169,15 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
     const config={schemaBefore:2,schemaAfter:3,minimumUpdater:1,models:[],
       images:{full:'sha256:'+'1'.repeat(64),slim:'sha256:'+'2'.repeat(64)}};
     const built=[];
+    const note={version:tag,notes:[{version:tag,action:true,text:{nl:'Lees dit voor je bijwerkt.'}}]};
     const pin=prepare(dir,tag,sha,config,(path,arch,v)=>{
       built.push(arch);writeFileSync(path,v+' '+arch,{mode:0o755});
-    });
+    },v=>({...note,version:v}));
     assert.deepEqual(built,['amd64','arm64']);
     const manifest=verify(dir,tag,sha,pin);
+    assert.equal(manifest.format,2);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir,'admin.json'),'utf8')),note,'the bundle carries the admin notes for the offer in Beheer');
+    assert.throws(()=>prepare(join(root,'no-note'),tag,sha,config,path=>writeFileSync(path,'x',{mode:0o755}),()=>({version:tag,notes:[]})),/admin note/);
     for(const arch of built){
       const path=join(dir,'akkoord-linux-'+arch+'.tar.gz');
       assert.equal(execFileSync('tar',['-xOzf',path,'akkoord'],{encoding:'utf8'}),tag+' '+arch);

@@ -6,7 +6,7 @@ import {openSync,closeSync,fsyncSync,readFileSync,writeFileSync,lstatSync,rename
 import {isAbsolute,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
-import {aliasPlan} from './package.mjs';
+import {aliasPlan,checkNotes,version} from './package.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const id = /^[a-zA-Z0-9_-]{1,48}$/;
@@ -82,6 +82,18 @@ function current(x,m,digest) {
   return x.tag===m.tag&&x.digest===digest&&x.healthy===true&&x.inventory===true&&x.schema===m.schemaAfter;
 }
 
+// The notes after the running release up to the offered one, as
+// internal/version ReleaseNotes.Since does.
+const newer=(a,b)=>{
+  const x=version(a),y=version(b);
+  for(let i=0;i<4;i++){const p=x[i]??1,q=y[i]??1;if(p!==q)return p>q}
+  return false;
+};
+const release=tag=>/^v\d{4}\.\d{2}\.\d{2}(?:\.(?:[2-9]|[1-9]\d+))?$/.test(tag??'');
+export function since(notes,running,tag){
+  return notes.filter(n=>release(n.version)&&!newer(n.version,tag)&&(release(running)?newer(n.version,running):n.version===tag));
+}
+
 export async function update(root,action,args=[],io={}) {
   return locked(root,async()=>{
     if(action==='local') return read(root,'journal.json');
@@ -142,6 +154,15 @@ export async function update(root,action,args=[],io={}) {
       const notes=readFileSync(join(ref.dir,'developers.md'));
       need(hash(notes)===m.files['developers.md'],'release notes changed');
       const offer={tag,commit,manifest:pin,installation:config.installation,artifact,expires,newer:!renewal,targets:ids,notes:notes.toString('utf8').slice(0,1400)};
+      // Format 2: the admin notes of the offered version and of every version
+      // the app skips, newest first, for Beheer in the admin's language.
+      if(m.files['admin.json']){
+        const raw=readFileSync(join(ref.dir,'admin.json'));
+        need(hash(raw)===m.files['admin.json'],'admin notes changed');
+        let admin;
+        try{admin=checkNotes(JSON.parse(raw.toString('utf8')),tag)}catch{throw new Stop('invalid admin notes')}
+        offer.admin_notes=since(admin.notes,installed.tag,tag).slice(0,25);
+      }
       if(action==='plan')return offer;
       const result=await bridge('publish',offer);
       need(hex.test(result.plan),'candidate was not accepted');
