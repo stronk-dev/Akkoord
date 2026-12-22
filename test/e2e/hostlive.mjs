@@ -92,6 +92,27 @@ try{
   const opts=await call(host,'GET',`/api/live/options?event=${night}`);
   check(opts.j?.settings?.enabled&&opts.j.settings.audience==='public'&&opts.j.cohosts?.find(c=>c.id===opts.j.cohost)?.name==='Ilse'&&!JSON.stringify(opts.j).includes('"account'),'host: co-host Ilse kept, by answer id only',opts.j);
 
+  // ---------- E28: the host's public musician page, Komend ----------
+  // A fan who knows Joost from his page finds the night there, under the
+  // night's one watch link, before it starts and while it runs.
+  check((await call(host,'PUT','/api/me/muzikantkaart',{on:true,name:'Joost',instruments:['gitaar'],region:'utrecht'})).status===200&&
+    (await call(host,'PUT','/api/me/muzikantkaart/public',{on:true})).status===200,'host: a Muzikantkaart with a public page');
+  const mpage='/muzikant/'+sql(`SELECT public_slug FROM musician_cards WHERE account_id=${acct('Joost')}`);
+  const watchLink=opts.j?.watch;
+  const liveBtn=`nav.live a[href="${watchLink}"]`;
+  const btnFits=sel=>visitor.ev(`const a=document.querySelector(${JSON.stringify(sel)});if(!a)return false;a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();
+    return r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))&&document.documentElement.scrollWidth<=innerWidth+1`);
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(watchLink||''),'the night has its one watch link',watchLink);
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await visitor.size(w,h);
+    await plain(visitor,mpage);
+    check(await visitor.ev(`return document.querySelector(${JSON.stringify(liveBtn)})?.textContent.startsWith('Komende stream')`)&&await btnFits(liveBtn),w+' visitor: Komend on the host’s musician page, one tap target',await visitor.ev(`return document.querySelector('nav.live')?.outerHTML||''`));
+    check(await visitor.ev(`const t=document.documentElement.outerHTML;return !t.includes('Kade 12')&&!t.includes('Café De Hoek')`),w+' visitor: the musician page names no venue or address');
+    await shot(visitor,'muzikant-komend',w);
+  }
+  await visitor.click(liveBtn);
+  check(await visitor.until(`return location.pathname===${JSON.stringify(watchLink)}&&document.querySelector('.tag')?.textContent==='Komend'&&document.querySelector('h1')?.textContent.includes('Joost')`,8000),'visitor: Komend opens the night’s poster under the host’s name');
+
   // ---------- the co-host goes live ----------
   for(const [w,h] of [[390,844],[1440,900]]){
     await co.size(w,h);
@@ -108,6 +129,16 @@ try{
   check(stream.status===201&&!!stream.j?.id,'co-host starts the night’s stream Openbaar',stream);
   if(!stream.j?.id)throw Error('no stream');
   check(await co.until(`return (await (await fetch('/api/live/streams/${stream.j.id}')).json()).state==='live'`,23000),'the stream is live');
+
+  // E28: while the co-host streams it, the host's page says Nu live under the same link.
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await visitor.size(w,h);
+    await plain(visitor,mpage);
+    check(await visitor.until(`return document.querySelector(${JSON.stringify(liveBtn)})?.textContent==='Nu live kijken'`,6000)&&await btnFits(liveBtn),w+' visitor: Nu live on the host’s musician page');
+    await shot(visitor,'muzikant-nulive',w);
+  }
+  await visitor.click(liveBtn);
+  check(await visitor.until(`return location.pathname===${JSON.stringify(watchLink)}&&!!document.querySelector('#watch')`,8000),'visitor: Nu live opens the player at the night’s link');
 
   // ---------- the visitor watches from the agenda ----------
   for(const [w,h] of [[390,844],[1440,900]]){

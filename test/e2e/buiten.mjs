@@ -298,6 +298,34 @@ try {
     check(/Wolvenband · Afgelopen/.test(await ogTitle()), 'the Afgelopen preview names the band and the state', await ogTitle());
     await inApp('the Afgelopen page says it is over and links the band page', `return document.querySelector('.tag')?.textContent==='Afgelopen'&&!!document.querySelector('a[data-page][href="/p/${slug}"]')?.offsetWidth`);
   }
+  // E28: a public Muzikantkaart's one watch link names the musician in its
+  // preview before going live, while live and after; a fan in a chat app
+  // opens it in the in-app browser. The card name is public on her page.
+  check((await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Merel Avond', instruments: ['zang'], region: 'utrecht' })).status === 200 &&
+    (await call(A, 'PUT', '/api/me/muzikantkaart/public', { on: true })).status === 200, 'a Muzikantkaart with a public page');
+  const cardLink = (await call(A, 'GET', '/api/live/options')).j?.watch;
+  check(/^\/kijken\/[0-9a-f]{32}$/.test(cardLink || ''), 'the card has its one watch link', cardLink);
+  if (cardLink) {
+    const cardTitle = async () => metaTags((await fetchAs(BASE, cardLink, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
+    await previews('the card watch link before going live', cardLink);
+    check(await cardTitle() === 'Merel Avond · Nu niet live', 'before going live the preview names the musician', await cardTitle());
+    const home = (await call(A, 'POST', '/api/live/streams', { audience: 'public', rights: true, chat: true, record: false })).j;
+    check(await A.until(`return (await (await fetch('/api/live/streams/${home?.id}')).json()).state==='live'`, 25000), 'the home stream is live, Openbaar');
+    await previews('the card watch link while live', cardLink);
+    check(await cardTitle() === 'Merel Avond · Nu live', 'the Nu live preview names the musician', await cardTitle());
+    for (const [app, ua] of Object.entries(IN_APP)) {
+      const V = await newPage(BASE);
+      await V.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + fake.toString() + ')()' });
+      await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
+      await V.size(390, 844);
+      await plain(V, BASE + cardLink);
+      check(await V.until(`return !!document.querySelector('#watch')?.offsetWidth&&document.querySelector('h1')?.textContent.includes('Merel Avond')`, 8000), `${app}: the card link plays under the musician's name`, await V.ev(`return document.body.innerText.slice(0,300)`));
+      check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the card stream page fits the phone`);
+    }
+    check((await call(A, 'POST', `/api/live/streams/${home?.id}/stop`, {})).status === 200, 'the musician stops');
+    check(await A.until(`const r=await fetch('/api/kijken/${cardLink.slice(8)}/status');return r.ok&&(await r.json()).state==='idle'`, 10000), 'the card link turns back to Nu niet live');
+    check(await cardTitle() === 'Merel Avond · Nu niet live', 'after the stream the preview still names the musician', await cardTitle());
+  }
   const gaps = openGaps();
   console.log(`buiten: ${gaps.length} known gaps open`);
   // The gaps travel back with REMOTE_SHOTS=1, as evidence for the queue.

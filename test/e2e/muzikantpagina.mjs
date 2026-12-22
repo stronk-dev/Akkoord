@@ -125,6 +125,9 @@ try {
   await a.click('#mkPublic button');
   check(await find(a, '#mkChannel a[href^="/muzikant/"]'), 'musician page is public');
   const url = await a.ev(`return document.querySelector('#mkChannel a[href^="/muzikant/"]').getAttribute('href')`);
+  // E28: without a video service (or nothing public live) the page has no Live block.
+  const fresh = await (await fetch(BASE + url)).text();
+  check(!fresh.includes('/kijken/') && !/class="live"|id="eerderlive"/.test(fresh), 'no Live block on a musician page with nothing public to watch');
   // A raw GET misses the band's link rewriting on pointerdown and focus.
   const point=await a.ev(`const link=document.querySelector('#mkChannel a[href^="/muzikant/"]');
     link.scrollIntoView({block:'center',behavior:'instant'});link.focus({preventScroll:true});

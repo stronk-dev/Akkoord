@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The public musician page `/muzikant/{slug}` lists the musician's own
+  public streams: Nu live (the card's watch link), Komende stream for a
+  public night they host, Eerder live per public replay. With a public
+  page, the card's watch link and its preview carry the card's name. No
+  migration.
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the

@@ -102,6 +102,7 @@ func (s *server) publicLiveRows(ctx context.Context, workspace, event int64) []p
 	}
 	out := make([]publicLiveRow, 0, len(rows))
 	for _, r := range rows {
+		s.nameHomeStream(ctx, &r)
 		row := projectLive(r)
 		if row.Event != 0 {
 			row.Link = s.st.NightWatchKey(ctx, row.Event)
@@ -118,6 +119,28 @@ func (r publicLiveRow) Href() string {
 		return "/kijken/" + r.Link
 	}
 	return "/kijken/" + r.Key
+}
+
+// nameHomeStream: a home stream carries the musician's name while their
+// card has a public page, the same name that page shows (P0-35); without
+// one it stays "Live" and names nobody.
+func (s *server) nameHomeStream(ctx context.Context, v *store.PublicLive) {
+	if v.Event != 0 || v.Workspace != 0 || v.Media != 0 || v.Owner == 0 {
+		return
+	}
+	if name := s.publicCardName(ctx, v.Owner); name != "" {
+		v.Title = name
+	}
+}
+
+// publicCardName: the name on the account's public musician page, or "".
+func (s *server) publicCardName(ctx context.Context, acct int64) string {
+	if p := s.st.CardPage(ctx, acct); p.On && p.Slug != "" {
+		if owner, card, _, ok := s.publicMusician(ctx, p.Slug); ok && owner == acct {
+			return card.Name
+		}
+	}
+	return ""
 }
 
 func projectLive(v store.PublicLive) publicLiveRow {
@@ -184,6 +207,7 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 		return zero, c, false
 	}
 	v := rows[0]
+	s.nameHomeStream(ctx, &v)
 	if v.Media != 0 {
 		if acct != 0 && (s.st.ReleaseBlocked(ctx, v.Workspace, acct) || s.st.BlockedBy(ctx, v.Owner, acct) || s.st.BlockedBy(ctx, acct, v.Owner) || s.st.BlockedBy(ctx, v.Uploader, acct) || s.st.BlockedBy(ctx, acct, v.Uploader)) {
 			return zero, c, false

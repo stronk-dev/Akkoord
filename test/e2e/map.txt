@@ -2103,3 +2103,9 @@ web/src/app/broadcastcontrols.ts  live livearchive
 web/src/app/broadcastonair.ts     live
 web/src/app/broadcastafter.ts     live
 web/src/app/broadcast.ts          live
+# E28: the musician's own public streams on /muzikant/{slug}, the card link's name
+internal/server/publicmusician.go livehome hostlive livepublic buiten
+internal/store/publiclive.go      buiten
+internal/store/scenelive.go       hostlive
+internal/server/watchlink.go      livehome
+internal/server/musicianlive_test.go NONE
