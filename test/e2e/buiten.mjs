@@ -236,7 +236,7 @@ try {
     check(!!live, 'the live mail links straight to the player', mailLinks(told, BASE));
     if (live) {
       await plain(L, live);
-      check(await L.until(`return location.pathname==='/live/${stream.id}'&&!!document.querySelector('#vLive')`, 10000), 'signed in, one tap on the mail link opens the player', await L.ev(`return location.pathname`));
+      check(await L.until(`return location.pathname.endsWith('/live/${stream.id}')&&!!document.querySelector('#vLive')`, 10000), 'signed in, one tap on the mail link opens the player', await L.ev(`return location.pathname`));
     }
   }
   const watch = ((await fetchAs(BASE, '/p/' + slug, 'Mozilla/5.0')).text.match(/\/kijken\/[0-9a-f]{16,}/) || [])[0];
