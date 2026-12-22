@@ -118,7 +118,8 @@ try{
           const grid=keys.getBoundingClientRect(),r=stop.getBoundingClientRect();
           return {buttons:[...keys.children].filter(b=>b.offsetWidth).length,width:r.width,available:grid.width,
             hit:stop.contains(document.elementFromPoint(r.left+r.width*.75,r.top+r.height/2))}`);
-        check(row.buttons===3&&row.width>=row.available-1&&row.hit,'390: with three visible controls, Stoppen fills the last row and accepts a tap on its right half',row);
+        // Markeren, Knippen and Alleen geluid, plus the Kijklinks cell on a stream that is not Openbaar (E79).
+        check(row.buttons===4&&row.width>=row.available-1&&row.hit,'390: with four visible controls, Stoppen fills the last row and accepts a tap on its right half',row);
       }
       if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/livechat-${role}-${w}.png`);
     }

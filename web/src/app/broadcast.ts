@@ -10,6 +10,7 @@ import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
 import {mountCameras} from './broadcastcamera.ts';
+import {kijkButton,kijkLine,wireKijk} from './kijklinks.ts';
 
 type Target={id:number;kind:string;day:string;part:string;place:string;band?:string;slug?:string;setlist?:number};
 type Destination={events:Target[];choose:(id:number)=>void};
@@ -23,6 +24,7 @@ type Options={
   // (by answer id); the co-host only starts the stream.
   cohosts?:{id:number;name:string}[];cohost?:number;is_cohost?:boolean;
   watch?:string;
+  kijk?:number; // kijklinks of the night that work now (E79), when this person may make them
   moderators?:Candidate[];
 };
 type Candidate={member:number;name:string;band?:string;role:string;sees:string;picked?:boolean;self?:boolean};
@@ -55,9 +57,13 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
     void mountCameras(slot,e);
   };
   const active=all.ok&&all.j.find(s=>s.event===e.id);
+  // Kijklinks (E79): who watches besides the audience, and where to make one.
+  const kijk=(o?:Options)=>o?.kijk===undefined?'':`<p class="small" data-kijk-line>${esc(kijkLine(txt(o.settings.audience),o.kijk))}</p>${kijkButton()}`;
+  const scope={scope:'events' as const,id:e.id,day:e.day,title:eventName(e.kind)};
   if(active){
-    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}`;
+    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}${kijk(opt?.ok?opt.j:undefined)}`;
     wireShare(el,eventName(e.kind));
+    wireKijk(el,scope,()=>void mountLive(el,e,host));
     el.hidden=false;
     cams();
     return;
@@ -73,8 +79,9 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   if(o.is_cohost&&!enabled){el.hidden=true;return}
   el.innerHTML=`${replays}${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
     ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}
-    ${enabled?shareButton(o.watch):''}`;
+    ${enabled?shareButton(o.watch):''}${enabled?kijk(o):''}`;
   wireShare(el,eventName(e.kind));
+  wireKijk(el,scope,()=>void mountLive(el,e,host));
   const settings=el.querySelector<HTMLButtonElement>('[data-bc=settings]');
   if(settings)settings.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
   const open=el.querySelector<HTMLButtonElement>('[data-bc=open]');
@@ -127,6 +134,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
           ${o.cohosts.map(c=>`<option value="${c.id}"${c.id===o.cohost?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label><p class="small">${txt('live.cohostNote')}</p>`:''}
         ${!edit&&o.notice_required?tick('notice'):''}
       </fieldset>
+      ${home&&!edit?`<div class="bc-kijk-home" data-kijk-home-slot>${kijkButton()}</div>`:''}
       ${o.moderators?`<fieldset data-mods><legend>${txt('live.mods')}</legend>
         <p class="small">${txt('live.modsNote')}</p><div data-mod-list></div>
         <p class="small">${txt(bandEvent?'live.modsBand':'live.modsNight')}</p><p class="small" data-mod-status role="status"></p>
@@ -168,6 +176,9 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     if(bandEvent)field('session').parentElement!.hidden=!rec;
     field('rights').parentElement!.hidden=!pub||edit;
     field('replay').parentElement!.hidden=!rec||!pub;
+    // Kijklinks for the home stream to come (E79): not for Openbaar.
+    const kijkSlot=d.querySelector<HTMLElement>('[data-kijk-home-slot]');
+    if(kijkSlot)kijkSlot.hidden=pub;
     el('[data-off]').hidden=rec;
     el('[data-summary]').textContent=[el<HTMLSelectElement>(specific?'[name=band]':'[name=audience]').selectedOptions[0]?.textContent,txt(rec?'live.recording':'live.offShort'),txt(field('chat').checked?'live.chatOn':'live.chatOff')].join(' · ');
     start.textContent=txt(edit?'live.save':encoder&&!prepared?'live.prepare':'live.start');
@@ -222,6 +233,8 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     trial.onclick=()=>void send(true);
   }
   start.onclick=()=>void send(false);
+  const kijkSlot=d.querySelector<HTMLElement>('[data-kijk-home-slot]');
+  if(kijkSlot)wireKijk(kijkSlot,{scope:'home',id:0,title:txt('live.myCard')});
   moderators();
   update();
 

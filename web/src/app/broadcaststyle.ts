@@ -87,6 +87,28 @@ dialog.bc-edit[open]{--ov-width:580px}
   #vLive [data-moments]{justify-content:flex-end}
 }
 .bc-stage .bc-keys{display:flex;gap:8px}
+/* The Kijklinks sheet (E79): who, until when, revoke; terms as large choices.
+   Prefixed with .bc to win over the sheet's grid labels and full-width inputs. */
+.bc .bc-kijk{display:grid;gap:10px;min-width:0;padding:4px 16px 16px}
+.bc .bc-kijk-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.bc .bc-kijk-list:empty{display:none}
+.bc .bc-kijk-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.bc .bc-kijk-list li>span{display:grid;min-width:0;overflow-wrap:anywhere}
+.bc .bc-kijk-list button{min-height:44px;flex:none}
+.bc .bc-kijk :is(form,[data-kijk-made]){display:grid;gap:10px;min-width:0}
+.bc .bc-kijk :is(form,[data-kijk-made])[hidden]{display:none}
+.bc .bc-kijk :is(input[name=label],input[data-kijk-url]){box-sizing:border-box;min-height:44px}
+.bc .bc-kijk-term{display:flex;flex-wrap:wrap;gap:8px}
+.bc .bc-kijk-term legend{padding:0;margin-bottom:6px;font-weight:600;width:100%}
+.bc .bc-kijk-term label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:500}
+.bc .bc-kijk-term label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.bc .bc-kijk-term input[type=radio]{width:20px;height:20px;min-height:0;margin:0;flex:none}
+.bc .bc-kijk .row{display:flex;flex-wrap:wrap;gap:8px}
+.bc .bc-kijk .row button{min-height:44px}
+/* Link delen and Kijklinks (E79) share one cell of the controls. */
+.bc-stage .bc-keys [data-share-slot]{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+dialog.bc-air .bc-stage .bc-keys [data-share-slot] button{flex:1 1 7em}
+.bc-stage .bc-keys [data-share-slot]:empty{display:none}
 dialog.bc-air .bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
 .bc-stage [data-stop]{background:#9e2039;color:white;touch-action:none;user-select:none;-webkit-user-select:none}
 .bc-stage [data-stop].holding{background:linear-gradient(#761428,#761428) no-repeat #9e2039;animation:bcStop 1s linear forwards}

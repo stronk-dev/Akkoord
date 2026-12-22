@@ -22,6 +22,7 @@ func (s *server) publicWatchRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /api/kijken/agenda/{event}/status", s.planStatus)
 	mux.HandleFunc("GET /api/kijken/{key}/status", s.watchLinkStatus)
 	mux.HandleFunc("GET /kijken/kaart/{key}", s.watchPreview) // cached per band logo
+	mux.HandleFunc("GET /kijken/ics/{key}", s.kijkICS)
 	mux.HandleFunc("POST /kijken/{key}", s.publicLiveLimit(limits, s.watchPage))
 }
 
@@ -64,6 +65,10 @@ type watchView struct {
 	Key, Link                 string // the stream's key for the player; the watch link's key
 	Title, URL, Image, Desc   string // the preview card (OpenGraph)
 	Name                      string // Afgelopen, not live: the public name, or ""
+	Kijk                      bool   // a kijklink (E79): no share, follow or reminder
+	ChatLogin                 string // a kijklink live, no account: sign in to write
+	ChatWrite                 bool   // a kijklink live, signed in: write on the page
+	Agenda                    string // a kijklink before the night: its .ics
 	Page, PageLabel, Release  string // Afgelopen: where to go next
 	Lang                      string
 	Labels                    map[string]string
@@ -123,6 +128,15 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			row = res.Row
+		} else if kijk, found := s.resolveKijk(r, key); found {
+			res, ok, row = kijk, true, kijk.Row
+		}
+	}
+	// A kijklink that plays now: the page says so and its preview card is
+	// the kijklink's own line.
+	if ok && res.Kijk == nil && r.PathValue("event") == "" {
+		if k, err := s.st.KijklinkByToken(ctx, key); err == nil {
+			res.Kijk, res.Title = &k, row.Title
 		}
 	}
 	acct, valid := s.publicViewer(r)
@@ -141,7 +155,34 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.watchCard(r, &v, res)
-	if row.Upcoming || row.Conversation {
+	if res.Kijk != nil {
+		v.Kijk = true
+		kijkPreview(&v, res)
+		if row.Upcoming && row.Date != "" {
+			v.Agenda = "/kijken/ics/" + key
+		}
+	}
+	if v.Kijk {
+		// A kijklink viewer is a viewer without an account: no follow or
+		// reminder for a band that is not public; a member of the stream's
+		// audience who signed in may still talk along in the app.
+		// Writing is signed-in only; whoever came in through the link and
+		// is signed in writes along on this page (leader 22 Dec).
+		if row.Conversation && !row.Replay {
+			if acct == 0 {
+				v.ChatLogin = "/live/k-" + key
+			} else {
+				v.ChatWrite = true
+			}
+		}
+		if acct != 0 && row.Conversation && !row.Replay {
+			if b, err := s.st.LiveStream(ctx, row.Stream); err == nil {
+				if c, err := s.st.Frameworks(ctx); err == nil && s.mayWatch(ctx, c, b, acct) {
+					v.Player = "/live/" + strconv.FormatInt(row.Stream, 10)
+				}
+			}
+		}
+	} else if row.Upcoming || row.Conversation {
 		if acct == 0 {
 			v.Login = "/live/k-" + key
 			if row.Upcoming && v.Link == "" {
@@ -159,20 +200,24 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	switch res.State {
-	case watchEnded, watchIdle:
+	switch {
+	case v.Kijk:
+	case res.State == watchEnded, res.State == watchIdle:
 		s.watchNext(ctx, &v, res)
 		if acct == 0 {
 			v.Login = "/live/k-" + key
 		} else {
 			v.Follow = s.watchFollow(ctx, acct, res.Band, res.Host)
 		}
-	case watchPrivate:
+	case res.State == watchPrivate:
 		v.Login = "/live/k-" + key
 	}
 	key = v.Key
 	policy := "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
 	status := http.StatusOK
+	if res.State == kijkGone {
+		status = http.StatusGone
+	}
 	if r.Method == http.MethodPost {
 		if !sameOrigin(r) {
 			http.Error(w, labels["forbidden"], 403)
@@ -234,7 +279,7 @@ var watchTmpl = template.Must(template.New("watch").Parse(`<!doctype html>
 *{box-sizing:border-box}body{margin:0;background:#111b19;color:#fff9ed;font:17px/1.5 Inter,system-ui,sans-serif}
 main{width:min(94%,1480px);margin:auto;padding:clamp(14px,3vw,32px) 0}
 header,footer,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{margin-bottom:18px}header img{width:44px;height:44px}
+header{margin-bottom:18px}header img{width:44px;height:44px}header .via{flex-basis:100%;margin:0;color:#bad0c8;font-size:15px}
 h1{font:740 clamp(22px,3vw,40px)/1.1 Archivo,system-ui,sans-serif;overflow-wrap:anywhere;flex:1;margin:0}
 .tag{color:#ffac80;font-weight:700}
 .screen{background:#07100f;position:relative;display:grid;place-items:center;min-height:230px;border-radius:16px;overflow:hidden}
@@ -261,23 +306,26 @@ a[data-replay],.social a,select{display:inline-flex;align-items:center;font:inhe
 aside{border-radius:16px;background:#1a2a27;display:flex;flex-direction:column;min-width:0;padding:16px;max-height:42dvh}
 aside h2{margin:0 0 6px;font:700 20px/1.3 Archivo,system-ui,sans-serif}
 aside p{margin:0}aside>p{color:#bad0c8;font-size:15px;padding-top:10px;border-top:1px solid #405752}
+aside>p.next{border:none;justify-content:flex-start;margin-top:10px;padding:0}
+aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside textarea{flex:1;min-width:0;min-height:48px;resize:vertical;font:inherit;color:#fff9ed;background:#07100f;border:1px solid #55796e;border-radius:12px;padding:10px}
 [role=log]{flex:1;overflow:auto;min-height:64px;overflow-wrap:anywhere;white-space:pre-wrap;padding:4px 0 10px}
 [role=log] p+p{margin-top:10px}[role=log] b{color:#ffb48e;margin-right:8px}
 @media(min-width:920px){.viewer:has(aside:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(300px,27vw,380px)}aside{max-height:min(68dvh,54vw)}}
 @media(max-width:600px){header{gap:8px}header img{width:32px;height:32px}h1{flex-basis:100%}video{height:55vw}.screen{border-radius:8px}}
 </style><script defer src="/assets/{{.Script}}"></script></head>
 <body><main data-key="{{.Key}}" data-link="{{.Link}}" data-state="{{.State}}" data-url="{{.URL}}" data-text="{{.Text}}" data-protocol="{{.Protocol}}" data-began="{{.Row.Started}}" data-ended="{{.Row.Stopped}}" data-expiry="{{.Row.Until}}" data-now="{{.Row.ServerNow}}" data-record="{{.Row.Recording}}" {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
-{{$still := or (eq .State "ended") (eq .State "idle") (eq .State "private")}}
-<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if ne .State "private"}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1></header>
+{{$still := or (eq .State "ended") (eq .State "idle") (eq .State "private") (eq .State "gone") (eq .State "off") (eq .State "none")}}
+<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if eq .State "gone"}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else if eq .State "private"}}{{.Labels.video}}{{else if .Row.Upcoming}}{{.Labels.soon}}{{else if .Row.PremiereStart}}{{.Labels.premiere}}{{else if .Row.Replay}}{{.Labels.replay}}{{else}}{{.Labels.live}}{{end}}</span><h1>{{if $still}}{{if and (ne .State "private") (ne .State "gone")}}{{.Name}}{{end}}{{else}}{{.Row.Title}}{{end}}</h1>{{if and .Kijk (ne .State "gone")}}<p class="via" data-kijk>{{.Labels.kijkVia}}</p>{{end}}</header>
 <div class="viewer"><div>
 {{if .Row.Upcoming}}
 <section class="poster">
 <strong data-countdown data-at="{{.Row.Scheduled}}" data-day="{{.Row.Date}}" data-clock="{{.Row.Start}}" data-part="{{.Row.Part}}"></strong>
-<p>{{.Labels.opens}}</p>
+<p>{{if .Kijk}}{{.Labels.kijkWait}}{{else}}{{.Labels.opens}}{{end}}</p>
+{{if .Agenda}}<p class="next"><a href="{{.Agenda}}" data-ics download>{{.Labels.kijkAgenda}}</a></p><p>{{.Labels.kijkNoAccount}}</p>{{end}}
 </section>{{end}}
 {{if $still}}<section class="poster" data-still>
-<strong>{{if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else}}{{.Labels.video}}{{end}}</strong>
-<p>{{if eq .State "ended"}}{{.Labels.endedText}}{{else if eq .State "idle"}}{{.Labels.idle}}{{else}}{{.Labels.private}}{{end}}</p>
+<strong>{{if eq .State "gone"}}{{.Labels.kijkGone}}{{else if eq .State "off"}}{{.Labels.kijkOff}}{{else if eq .State "none"}}{{.Labels.kijkNone}}{{else if eq .State "ended"}}{{.Labels.ended}}{{else if eq .State "idle"}}{{.Labels.notLive}}{{else}}{{.Labels.video}}{{end}}</strong>
+<p>{{if eq .State "gone"}}{{.Labels.kijkGoneText}}{{else if eq .State "off"}}{{.Labels.kijkOffText}}{{else if eq .State "none"}}{{.Labels.kijkNoneText}}{{else if eq .State "ended"}}{{.Labels.endedText}}{{else if eq .State "idle"}}{{.Labels.idle}}{{else}}{{.Labels.private}}{{end}}</p>
 {{if or .Release .Page (eq .State "private")}}<p class="next">{{if .Release}}<a href="{{.Release}}" data-release>{{.Labels.release}}</a>{{end}}{{if .Page}}<a href="{{.Page}}" data-page>{{.PageLabel}}</a>{{end}}{{if eq .State "private"}}<a href="{{.Login}}" data-login>{{.Labels.login}}</a>{{end}}</p>{{end}}
 </section>{{end}}
 <div class="screen" {{if or .Row.Upcoming $still}}hidden{{end}}>
@@ -300,9 +348,11 @@ aside p{margin:0}aside>p{color:#bad0c8;font-size:15px;padding-top:10px;border-to
 {{if or .Row.Upcoming (eq .State "idle")}}<p data-hint>{{if .Login}}{{.Labels.signIn}}{{else if .Follow}}{{if .Follow.Following}}{{.Labels.subscribed}}{{else}}{{.Labels.explain}}{{end}}{{end}}</p>{{end}}
 {{if .Releases}}<a href="{{.Releases}}" data-releases hidden>{{.Labels.releases}}</a>{{end}}
 </div>{{end}}
-{{if and .Link (ne .State "private")}}<p class="social"><button type="button" data-share>{{.Labels.share}}</button><span role="status" data-shared></span></p>{{end}}
+{{if and .Link (ne .State "private") (not .Kijk)}}<p class="social"><button type="button" data-share>{{.Labels.share}}</button><span role="status" data-shared></span></p>{{end}}
 </div>{{if .Row.Conversation}}
-<aside hidden><h2 id="chatTitle">{{.Labels.chat}}</h2><div role="log" tabindex="0" aria-labelledby="chatTitle" aria-live="polite"></div><p></p></aside>{{end}}
+<aside hidden><h2 id="chatTitle">{{.Labels.chat}}</h2><div role="log" tabindex="0" aria-labelledby="chatTitle" aria-live="polite"></div><p></p>
+{{if .ChatLogin}}<p class="next"><a href="{{.ChatLogin}}" data-chat-signin>{{.Labels.login}}</a></p>{{end}}
+{{if .ChatWrite}}<form data-chat-form hidden><textarea name="body" rows="2" maxlength="500" aria-label="{{.Labels.write}}" placeholder="{{.Labels.write}}"></textarea><button type="submit">{{.Labels.send}}</button></form>{{end}}</aside>{{end}}
 </div>
 <noscript>{{.Labels.javascript}}</noscript>
 <footer><span>Akkoord</span><a href="/uitagenda">{{.Labels.agenda}}</a><a href="/privacy">{{.Labels.privacy}}</a></footer>

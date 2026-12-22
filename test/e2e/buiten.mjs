@@ -586,6 +586,35 @@ try {
     check(/Wolvenband · Afgelopen/.test(await ogTitle()), 'the Afgelopen preview names the band and the state', await ogTitle());
     await inApp('the Afgelopen page says it is over and links the band page', `return document.querySelector('.tag')?.textContent==='Afgelopen'&&!!document.querySelector('a[data-page][href="/p/${slug}"]')?.offsetWidth`);
   }
+  // E79 (I12): a kijklink for a night the band streams for itself only, sent
+  // to family in WhatsApp: the preview names the band, live, the date and the
+  // start, never the venue, the link's name or members; the in-app browser
+  // shows the countdown without an account; a revoked link says so.
+  {
+    const later = (await call(A, 'POST', '/api/planner/events', { day: sql("SELECT date('now','localtime','+1 day')"), part: 'avond', start: '20:30', kind: 'optreden', state: 'bevestigd', place: 'Zijdeur' })).j;
+    check((await call(A, 'PUT', `/api/live/events/${later?.id}`, { enabled: true, audience: 'band', record: true })).status === 200, 'Live on for tomorrow, for the band only');
+    const made = (await call(A, 'POST', `/api/live/events/${later?.id}/kijklinks`, { label: 'Oma Geheimpje', term: '7d' })).j;
+    const kijk = made?.path || '';
+    check(/^\/kijken\/[0-9a-f]{32}$/.test(kijk), 'a kijklink for family', made);
+    if (kijk) {
+      await previews('the kijklink before the night', kijk);
+      const title = metaTags((await fetchAs(BASE, kijk, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0])).text)['og:title'] || '';
+      check(/Wolvenband live · .*20:30/.test(title) && !/Zijdeur|Geheimpje/.test(title), 'the kijklink preview: the band, live, the date and the start', title);
+      for (const [app, ua] of Object.entries(IN_APP)) {
+        const V = await newPage(BASE);
+        await V.send('Emulation.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'nl' });
+        await V.size(390, 844);
+        await plain(V, BASE + kijk);
+        check(await V.until(`return !!document.querySelector('[data-countdown]')?.innerText&&/Geen account nodig/.test(document.body.innerText)&&!/Zijdeur|Geheimpje|Anna/.test(document.body.innerText)`, 8000), `${app}: the kijklink shows Komend without an account`, await V.ev(`return document.body.innerText.slice(0,300)`));
+        check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${app}: the kijklink page fits the phone`);
+      }
+      check((await call(A, 'DELETE', `/api/live/events/${later.id}/kijklinks/${made.id}`)).status === 204, 'the band revokes the kijklink');
+      const gone = await fetchAs(BASE, kijk, CRAWLERS.whatsapp || Object.values(CRAWLERS)[0]);
+      const goneTitle = metaTags(gone.text)['og:title'] || '';
+      check(gone.status === 410 && /werkt niet meer/.test(goneTitle) && !/Wolvenband/.test(gone.text), 'a revoked kijklink previews as no longer working, without the band', { status: gone.status, title: goneTitle });
+    }
+    G(false, 'the kijklink preview and player in the real WhatsApp and Instagram apps', 'E82 (real apps and devices)');
+  }
   // E28: a public Muzikantkaart's one watch link names the musician in its
   // preview before going live, while live and after; a fan in a chat app
   // opens it in the in-app browser. The card name is public on her page.

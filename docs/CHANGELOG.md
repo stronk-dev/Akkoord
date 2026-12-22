@@ -103,6 +103,23 @@ What bands see in the app is not listed here.
   replay. With a public page, the card's watch link and its preview carry
   the card's name; without one, only an Openbaar stream and its replay do.
   No migration.
+- Kijklinks (I12): an unlisted audience for one night or home stream.
+  Migration 0204 (provisional) adds `kijklinks` (token hash, label, term,
+  `until_at` that follows the night's date). Routes `GET`/`POST
+  /api/live/events/{id}/kijklinks`, `DELETE …/kijklinks/{ref}`, the same
+  under `/api/live/streams/{id}`, and under `/api/live/home/kijklinks` for
+  the streamer's next home stream (column `home_account`; the stream's first
+  signal takes the waiting links); `GET /api/live/options?event=` adds `kijk`.
+  `/kijken/{token}` and `/api/kijken/{token}` (play, status, chat) serve a
+  kijklink like a public stream; `/kijken/ics/{token}` gives the poster's
+  calendar entry. The signed-in chat adds `kijk`. `POST
+  /api/kijken/{token}/chat` lets a signed-in kijklink viewer write in the
+  live chat, also outside the stream's audience; `GET …/chat` adds `write`,
+  `muted`, `wait` for a kijklink, and a POST on a public watch link now
+  answers 401 or 404 instead of 405. A recording without a public
+  replay stays at the video service while a 7- or 30-day kijklink of its night
+  works, then the connector tick deletes it. The privacy page's Frameworks
+  line names kijklinks.
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the
@@ -285,6 +302,7 @@ What bands see in the app is not listed here.
   *kijklink* audience (built later).
 
 - Migration 0204 (provisional) adds `live_event_moderators`: up to three chat moderators
+- Migration 0203 (provisional) adds `live_event_moderators`: up to three chat moderators
   picked before the show in a night's Live settings, by membership. New route
   `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart
   from the settings, so a running stream keeps going; `GET /api/live/options?event=`

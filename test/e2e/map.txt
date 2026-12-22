@@ -2207,3 +2207,18 @@ internal/server/tiers.go            cameralink
 test/e2e/cameralink.mjs             SELF
 test/e2e/camerabuiten.mjs           cameralink
 test/e2e/live-rtc.mjs               cameralink
+# E79: kijklinks for family, an unlisted audience for one night (I12)
+test/e2e/kijklink.mjs kijklink
+internal/db/migrations/0204_kijklinks.sql kijklink livepublic livearchive
+internal/store/kijklinks.go        kijklink livepublic livearchive
+internal/server/kijklink.go        kijklink livepublic
+internal/server/kijklink_test.go   NONE
+web/src/app/kijklinks.ts           kijklink live
+internal/server/livechat.go        kijklink
+web/src/app/broadcastchat.ts       kijklink
+# E79 follow-up: writing through a kijklink, kijklinks in a home stream's start panel
+web/src/watch.ts                   kijklink livechat
+internal/server/publicwatch.go     kijklink
+internal/store/broadcast.go        kijklink livehome
+web/src/app/broadcast.ts           kijklink livehome
+internal/server/livechat_test.go   NONE

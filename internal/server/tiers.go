@@ -140,6 +140,9 @@ var homeRoutes = []string{
 	// Camera links (camera.go): the organiser of a scene evening hands the camera to a helper.
 	"GET /api/live/events/{id}/cameras", "POST /api/live/events/{id}/cameras", "DELETE /api/live/events/{id}/cameras/{cam}",
 	"POST /api/live/events/{id}/cameras/{cam}/device", "POST /api/live/streams/{id}/hint",
+	// Kijklinks of a personal night or a home stream (E79).
+	"GET /api/live/events/{id}/kijklinks", "POST /api/live/events/{id}/kijklinks", "DELETE /api/live/events/{id}/kijklinks/{ref}",
+	"GET /api/live/streams/{id}/kijklinks", "POST /api/live/streams/{id}/kijklinks", "DELETE /api/live/streams/{id}/kijklinks/{ref}",
 	"GET /api/me/videos/{id}/clips", "POST /api/me/videos/{id}/clips",
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
