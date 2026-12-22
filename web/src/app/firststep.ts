@@ -13,8 +13,13 @@ const CSS = `.firststep{display:grid;justify-items:start;gap:8px;border:1px dash
 export interface Step { href?: string; data?: string; label: string; icon?: IconName; primary?: boolean }
 
 /** The block: a bold line, an explaining line and up to two actions (links, or buttons with data-first). */
-export function firstStep(id: string, title: string, text: string, steps: Step[] = []): string {
+/** The dashed block's style, shared with Hoe werkt dit? (help.ts), which grew from it. */
+export function firstStepCss() {
   if (!document.getElementById('firstStepCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'firstStepCss', textContent: CSS }));
+}
+
+export function firstStep(id: string, title: string, text: string, steps: Step[] = []): string {
+  firstStepCss();
   const act = (s: Step) => {
     const inner = `${s.icon ? icon(s.icon) + ' ' : ''}${esc(s.label)}`, cls = `btn sm${s.primary ? ' pri' : ''}`;
     return s.href ? `<a class="${cls}" href="${esc(s.href)}">${inner}</a>` : `<button type="button" class="${cls}" data-first="${esc(s.data ?? '')}">${inner}</button>`;

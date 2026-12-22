@@ -86,6 +86,7 @@ function base(): Place[] {
     { title: t('set.mailNotifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikMail', words: 'meldingen per e-mail mail email e-mail afmelden uitschrijven' },
     { title: t('set.mailH'), where: acc, href: '/ik/account', at: '#aMail', words: 'e-mailadres mail email e-mail adres herstellen inloggen' },
     { title: t('set.tipsRow'), where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=moments]', words: 'tips momentkaarten' },
+    { title: t('help.setting'), where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=help]', words: t('help.button') },
     { title: t('uiScene.installerenAlsApp'), where: dev, href: '/ik/instellingen#dit-apparaat', words: 'app beginscherm installeren homescreen ipad iphone android' },
     { title: t('set.tune'), where: t('rail.oefenen'), href: '/oefenen', at: '#prTune', words: keywords('uiScene.stemmenStemapparaatTunerStemmen') },
   ];

@@ -1,4 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
+import { helpDetails } from './help.ts';
 import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
@@ -396,7 +397,7 @@ async function showConv(main: HTMLElement, id: number) {
       <span class="tkacts">${muteButton(c)}<button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
       <button class="sm" data-a="chmore" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-haspopup="menu" aria-label="${uiAttribute('uiOverleg.meerVoorDitKanaal')} ${tr('talk.rename')}, ${arch}" data-tip="${tr('talk.rename')}, ${arch}">${icon('dots')}</button></span></header>
     <div class="tkpanel" id="tConv"></div>`;
-  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.emptyStart') });
+  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.empty') });
 
 }
 
@@ -1069,7 +1070,7 @@ async function openNotices() {
   const r = await api<Notice[]>('GET', '/api/notices');
   if (!r.ok) { b.innerHTML = `<p class="small">${uiText('firstday.load')}</p>`; return }
   notices = r.j;
-  b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? `<button class="sm" data-a="allread">${uiText('talk.allRead')}</button>` : ''}</div>
+  b.innerHTML = `${helpDetails('bel', !notices.length)}<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? `<button class="sm" data-a="allread">${uiText('talk.allRead')}</button>` : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => uiText('uiOverleg.melding')))(n)}</span>
       <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || `<li class="small">${uiText('uiOverleg.geenMeldingenHierKomtHet')}</li>`}</ul>
     <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} ${tr('set.gMeldingen')}</a></p>`;

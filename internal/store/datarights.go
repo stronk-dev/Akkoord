@@ -236,6 +236,10 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("moment_mutes", `SELECT kind, until FROM moment_mutes WHERE account_id = ?`, acct)
 	q("moment_switch", `SELECT CASE WHEN EXISTS(SELECT 1 FROM moment_off WHERE account_id = ?1) THEN 'uit' ELSE 'aan' END AS tips_op_het_juiste_moment,
 		(SELECT at FROM moment_off WHERE account_id = ?1) AS off_since`, acct)
+	// Hoe werkt dit? (help.go): the setting and the places whose explanation opened by itself.
+	q("help_setting", `SELECT CASE WHEN coalesce((SELECT auto FROM help_pref WHERE account_id = ?1), 1) = 1 THEN 'aan' ELSE 'uit' END AS uitleg_bij_het_eerste_bezoek,
+		(SELECT at FROM help_pref WHERE account_id = ?1) AS chosen_at`, acct)
+	q("help_seen", `SELECT place, seen_at FROM help_seen WHERE account_id = ? ORDER BY seen_at`, acct)
 	if err != nil {
 		return x, err
 	}
