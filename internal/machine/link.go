@@ -25,6 +25,7 @@ import (
 	"errors"
 	"math/big"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 )
@@ -200,25 +201,59 @@ func Private(a netip.AddrPort) bool {
 // ParseListen reads -machines-listen: comma-separated ip:port, each private.
 // Port 0 picks a free port (tests).
 func ParseListen(raw string) ([]netip.AddrPort, error) {
+	return parseAddrs("machines listen", raw, func(f string) (netip.AddrPort, error) {
+		a, err := netip.ParseAddrPort(f)
+		if err != nil {
+			return a, errors.New("machines listen: " + f + " is not ip:port")
+		}
+		return a, nil
+	})
+}
+
+// ParseAdvertise reads the address for machines (-machines-advertise or
+// Beheer): where a machine reaches the listener when that is not where it
+// binds, such as an app in a Docker container behind a port published on a
+// private host address. Comma-separated ip:port or a bare ip, which takes
+// port (the listener's; 0 while it is unknown). The same limits as the
+// listener: loopback, private or link-local, never a public or shared one.
+func ParseAdvertise(raw string, port uint16) ([]netip.AddrPort, error) {
+	return parseAddrs("machines advertise", raw, func(f string) (netip.AddrPort, error) {
+		if a, err := netip.ParseAddrPort(f); err == nil {
+			return a, nil
+		}
+		ip, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(f, "["), "]"))
+		if err != nil {
+			return netip.AddrPort{}, errors.New("machines advertise: " + f + " is not an IP address or ip:port")
+		}
+		return netip.AddrPortFrom(ip, port), nil
+	})
+}
+
+func parseAddrs(what, raw string, parse func(string) (netip.AddrPort, error)) ([]netip.AddrPort, error) {
 	var out []netip.AddrPort
 	for _, f := range strings.Split(raw, ",") {
 		f = strings.TrimSpace(f)
 		if f == "" {
 			continue
 		}
-		a, err := netip.ParseAddrPort(f)
+		a, err := parse(f)
 		if err != nil {
-			return nil, errors.New("machines listen: " + f + " is not ip:port")
+			return nil, err
 		}
 		a = netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
 		ip := a.Addr()
-		if ip.Zone() != "" || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
-			return nil, errors.New("machines listen: " + f + " is not a loopback, private or link-local address")
+		if ip.Zone() == "" && Shared(ip) {
+			return nil, errors.New(what + ": " + f + " is a shared (Tailscale or carrier-grade NAT) address, not a private one: use the tailnet's IPv6 address (fd7a:115c:a1e0::…) or a WireGuard or LAN address")
 		}
-		out = append(out, a)
+		if ip.Zone() != "" || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+			return nil, errors.New(what + ": " + f + " is not a loopback, private or link-local address")
+		}
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
 	}
 	if len(out) > 8 {
-		return nil, errors.New("machines listen: at most 8 addresses")
+		return nil, errors.New(what + ": at most 8 addresses")
 	}
 	return out, nil
 }

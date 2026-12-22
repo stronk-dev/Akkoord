@@ -463,7 +463,7 @@ func TestRepointAfterRestore(t *testing.T) {
 	if !strings.Contains(r.logs.String(), "machine re-pointed at the app's new listener") {
 		t.Fatal("no re-point in the machine's log")
 	}
-	if at, err := machine.Reach(ctx, dir); err != nil || at != rp.Addrs[0].String() {
+	if at, err := machine.ReachApp(ctx, dir); err != nil || at != rp.Addrs[0].String() {
 		t.Fatal("reach:", at, err)
 	}
 	if _, changed, _ := machine.RepointState(dir, rp); changed {

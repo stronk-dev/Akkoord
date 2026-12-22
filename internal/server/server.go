@@ -139,6 +139,7 @@ type server struct {
 	// link, and for tests the client certificate lifetime and renewal window.
 	machineAddrs []netip.AddrPort
 	firstStart   *firstStart
+	machineAdv   []netip.AddrPort // -machines-advertise (machineadvertise.go)
 	machines     *machineLink
 	machineTimes *[2]time.Duration
 	// e-mail (mail.go): the mailer; the relay from the server's environment,
@@ -209,6 +210,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.startMachines()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
+	} else if err := s.st.SetMachinesAdvertiseFixed(context.Background(), nil); err != nil {
+		slog.Error("machine listener: clearing its advertised address failed", "err", err)
 	}
 	if s.recDir != "" {
 		s.startFileMaintenance()

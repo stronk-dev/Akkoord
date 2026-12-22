@@ -222,9 +222,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	listener := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
-		for _, a := range l.addrs {
-			listen = append(listen, a.String())
-		}
+		listen = l.listenView()
 		listener = "on"
 		if l.err != "" && len(l.addrs) == 0 {
 			listener = "failed"
@@ -413,7 +411,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	view := map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
+	view := map[string]any{"video": video, "listener": listener, "listen": listen, "bound": s.machines.boundView(), "advertise": s.machines.advertiseView(), "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
 		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}
 	if rp := s.repointView(ctx); rp != nil {
 		view["repoint"] = rp

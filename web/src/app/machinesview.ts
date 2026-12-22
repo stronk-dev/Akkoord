@@ -16,7 +16,9 @@ export interface OvCell { mark:'does'|'reserve'|'can'|'fixed'|'off'|'no'; delay_
 export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:number; cells:Record<string,OvCell> }
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
-export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
+/** The address for machines (machineadvertise.go): what codes carry instead of the listener's own. */
+export interface Advertise { addrs:string[]; fixed:boolean; container:boolean }
+export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; bound?:string[]; advertise?:Advertise; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
   attention:{code:string;subject:string;n:number}[];
   /** After the listener moved (a restore onto another host): the code and the machines still dialling the old address. */
   repoint?:{code:string;from:string[];at:number;waiting:{id:string;name:string;seen:number}[]} }

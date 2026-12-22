@@ -64,7 +64,9 @@ type Check struct {
 // such as "class:recordings" or "job:peaks"); a machine never acts on its
 // own idea of its duties. Vault is the id its store must carry while it
 // holds recordings; Backups the id its backups folder must carry while it
-// holds database backups.
+// holds database backups. Addrs are the addresses a new join code would
+// carry: a linked machine follows a changed address for machines with
+// them, under the same CA pin (an older machine ignores the field).
 type ControlReply struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
@@ -74,6 +76,7 @@ type ControlReply struct {
 	Renew     bool     `json:"renew"`
 	Folders   []Folder `json:"folders,omitempty"`
 	Heartbeat int      `json:"heartbeat_s"`
+	Addrs     []string `json:"addrs,omitempty"`
 }
 
 // RenewRequest asks for a new certificate for a fresh key.
