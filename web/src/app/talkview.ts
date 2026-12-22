@@ -999,6 +999,7 @@ NOTICE_TEXT['scene-server'] = n => {
     case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
     case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} ${uiText('socialMsg.almostFull')}`;
     case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} ${uiText('socialMsg.offline')}`;
+    case 'version': return `<b>${uiText('firstday.admin')}</b>: ${esc(uiText('versionCheck.notice',{tag:n.band ?? ''}))}`;
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };

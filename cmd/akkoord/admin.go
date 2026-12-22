@@ -63,6 +63,8 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   set public_discover on|off    public own-work releases at /luisteren and its RSS feed (default off)
   set mail on|off               e-mail through the configured relay (Beheer → Server → E-mail);
                                 off: nothing is sent and recovery by e-mail stops; addresses stay
+  set version_check on|off      once a day ask api.github.com for the newest release tag and tell
+                                the admins of a newer one; nothing else is sent (default off)
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
@@ -320,8 +322,8 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "frameworks" && rest[0] != "musician_pages" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set frameworks on|off, set musician_pages on|off, or set release_covers on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "frameworks" && rest[0] != "musician_pages" && rest[0] != "release_covers" && rest[0] != "version_check" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set frameworks on|off, set musician_pages on|off, set release_covers on|off, or set version_check on|off")
 			}
 			if rest[0] == "release_covers" {
 				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {
@@ -345,6 +347,11 @@ func admin(args []string) error {
 			}
 			if rest[0] == "mail" {
 				set = st.SetMail
+			}
+			if rest[0] == "version_check" {
+				// The optional version check (off by default): the running
+				// server looks within ten minutes, then once a day.
+				set = st.SetVersionCheck
 			}
 			if err := set(ctx, a, rest[1] == "on"); err != nil {
 				return err

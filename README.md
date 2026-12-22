@@ -197,7 +197,7 @@ Follow four musicians in *De Demoband* as they prepare a show, listen back to a 
 ## What we promise
 
 - **Lyrics are never public.** Song text stays inside the band. Anything shown without signing in gets a scat version generated on the server, and the scat can't be turned back into the words.
-- **Your band's data stays on your server.** No ads, no tracking, no analytics, no update checks, no AI training on your songs. The app works without external services. Rule 5 in [AGENTS.md](AGENTS.md) separates the few optional services of others, which only load for signed-in members who use them, from infrastructure the operator chooses to scale with (machines, S3, FrameWorks).
+- **Your band's data stays on your server.** No ads, no tracking, no analytics, no AI training on your songs, and no update checks unless an admin switches on the optional version check (off by default): it asks one fixed host for the newest release tag and sends nothing else. The app works without external services. Rule 5 in [AGENTS.md](AGENTS.md) separates the few optional services of others, which only load for signed-in members who use them, from infrastructure the operator chooses to scale with (machines, S3, FrameWorks).
 - **Recordings are private to whoever uploaded them** until they share them, enforced by the server.
 - **No open sign-up.** Every account comes from an invite or an admin-approved band request.
 - **Public domain.** The code is free for anyone to use, change and run, forever (see the licence below).

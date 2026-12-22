@@ -9,7 +9,8 @@ package server
 //   - a member reported something;
 //   - no backup is set up (after a day), or the backup is stale;
 //   - a disk is more than 80% full;
-//   - a machine with a duty has been out of contact for machineOfflineNotice.
+//   - a machine with a duty has been out of contact for machineOfflineNotice;
+//   - the optional version check found a newer release (versioncheck.go).
 //
 // One notice per condition until it is resolved (store.SyncOps): a second
 // request while the first waits adds nothing; once the queue is empty the
@@ -73,6 +74,9 @@ func (s *server) opsConditions(ctx context.Context) ([]store.OpsCondition, error
 			after = machineOfflineNotice
 		}
 		out = append(out, store.OpsCondition{Key: "machine:" + m.ID, What: "machine", Label: m.Name, After: max(after, 0)})
+	}
+	if c, ok := s.versionCondition(ctx); ok {
+		out = append(out, c)
 	}
 	return out, nil
 }
@@ -151,6 +155,8 @@ func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) 
 			name = l.line("machine")
 		}
 		return l.line("offline", clip(name, 40)), "/beheer?tab=machines&focus=admMachSummary"
+	case "version":
+		return l.line("version", clip(label, 20)), "/beheer?tab=bewaken&focus=admVersionCheck"
 	}
 	return "", ""
 }

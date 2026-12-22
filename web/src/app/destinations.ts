@@ -52,6 +52,7 @@ export function opsPath(what?: string, label?: string): string {
     case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
     case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
+    case 'version': return '/beheer?tab=bewaken&focus=admVersionCheck';
   }
   return '/beheer';
 }

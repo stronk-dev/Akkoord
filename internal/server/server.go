@@ -53,6 +53,8 @@ type server struct {
 	probeClient *http.Client
 	probeBase   func(host string) string
 	probing     sync.Mutex
+	// The optional version check (versioncheck.go); tests answer in memory.
+	versionCheck versionChecker
 
 	catRoute   catalogueRoute
 	leads      stageLeads
@@ -480,7 +482,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
 	s.opsKickCh = make(chan struct{}, 1)
-	go s.watchOps() // the server calls its admins (opsnotices.go)
+	go s.watchOps()     // the server calls its admins (opsnotices.go)
+	go s.watchVersion() // the optional version check, off by default (versioncheck.go)
 
 	// A Lesbrief links to the signed-out report form only where it exists.
 	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {

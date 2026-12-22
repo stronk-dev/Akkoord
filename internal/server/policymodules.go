@@ -123,7 +123,7 @@ func (s *server) policyDestinations(ctx context.Context) []policyDestination {
 		k = songLookupKeys{}
 	}
 	cat, _ := s.st.Catalogue(ctx)
-	uses := map[string]bool{"always": true, "musicbrainz": cat.MusicBrainz, "chordonomicon": cat.Chordonomicon, "choco": cat.ChoCo, "push": !s.st.PushOff(ctx), "spotify": k.SpotifyID != "" && k.SpotifySecret != "", "deezer": k.Deezer, "youtube": k.YouTubeKey != ""}
+	uses := map[string]bool{"always": true, "musicbrainz": cat.MusicBrainz, "chordonomicon": cat.Chordonomicon, "choco": cat.ChoCo, "push": !s.st.PushOff(ctx), "spotify": k.SpotifyID != "" && k.SpotifySecret != "", "deezer": k.Deezer, "youtube": k.YouTubeKey != "", "version_check": s.st.VersionCheckOn(ctx)}
 	var out []policyDestination
 	for _, h := range netcheck.Destinations() {
 		out = append(out, policyDestination{h, uses[h.Use]})

@@ -245,6 +245,11 @@ internal/server/recfiles_test.go NONE
 internal/server/admin_pages.go  jobs admin datarights plans backups
 internal/version/worker.go      jobs
 internal/version/adminnotes.*   updates admin
+internal/server/versioncheck.go updates admin
+internal/server/versioncheck_test.go NONE
+internal/store/versioncheck.go  updates
+web/src/app/adminversion.ts     updates admin
+web/src/app/adminversion.test.ts NONE
 web/src/app/tiers.ts            tiers about lineup i18n
 internal/server/account.go      bands signin admin band i18n
 internal/store/account.go       bands signin admin band datarights i18n

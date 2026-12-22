@@ -60,3 +60,97 @@ export const versionNotesCSS=`
 #admNotesEarlier ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:10px}
 #admNotesEarlier li{display:grid;gap:4px;border-bottom:1px solid var(--line);padding-bottom:8px}
 `;
+
+// ---------- the optional version check (server/versioncheck.go) ----------
+// Off by default. On, the server asks one fixed host once a day for the
+// newest release tag and sends nothing else; the admins hear of a newer one
+// once. The state comes from the server, with the server's clock, so an
+// old answer is shown with its date and never as today's fact.
+
+export interface VersionCheck { on:boolean; host:string; running:string; now:number; every_hours:number;
+  tried?:number; ok?:number; newest?:string; cause?:string; cause_host?:string; newer?:boolean; stale?:boolean }
+type Adm = <T=any>(method:string, path:string, body?:unknown) => Promise<{ok:boolean;status:number;j:T}>;
+
+const SOURCE='https://github.com/stronk-dev/Akkoord';
+const CAUSE:Record<string,()=>string>={dns:()=>t('versionCheck.causeDns'), blocked:()=>t('versionCheck.causeBlocked'), tls:()=>t('versionCheck.causeTls'),
+  http:()=>t('versionCheck.causeHttp'), redirect:()=>t('versionCheck.causeRedirect')};
+const ANSWER:Record<string,(p:Record<string,string>)=>string>={newer:p=>t('versionCheck.newer',p), current:p=>t('versionCheck.current',p), build:p=>t('versionCheck.build',p)};
+
+/** What the check knows, in one state: off, never, newer, current, build or failed. */
+export function versionCheckState(v:VersionCheck):string {
+  if (!v.on) return 'off';
+  if (v.cause) return 'failed';
+  if (!v.newest) return 'never';
+  return answer(v);
+}
+const RELEASE=/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?(-\d+-g[0-9a-f]+(-dirty)?)?$/;
+/** What the last answer means for this server. */
+const answer=(v:VersionCheck)=>v.newer?'newer':RELEASE.test(v.running)?'current':'build';
+
+export function versionCheckHtml(v:VersionCheck|undefined, day:(at?:number)=>string):string {
+  if (!v) return '';
+  const state=versionCheckState(v);
+  const tag=v.newest||'';
+  const notes=tag?` <a href="${SOURCE}/blob/${encodeURIComponent(tag)}/internal/version/adminnotes.md" target="_blank" rel="noopener noreferrer">${esc(t('versionCheck.notes'))}</a>`:'';
+  const known=tag?ANSWER[answer(v)]({tag,running:v.running}):'';
+  let status='';
+  if (v.on) {
+    const lines:string[]=[];
+    if (state==='failed') lines.push(`<span data-vc-cause="${esc(v.cause||'')}">${esc(t('versionCheck.failed',{host:v.cause_host||v.host, why:(CAUSE[v.cause||'']??(()=>t('versionCheck.causeOther')))()}))}</span>`);
+    if (state==='never') lines.push(esc(t('versionCheck.never')));
+    // A stale answer (the host has not answered for days) keeps its date
+    // and never says "newest" as a fact.
+    if (known) lines.push(v.stale
+      ? `${esc(t('versionCheck.staleAt',{date:day(v.ok), tag}))}${notes}`
+      : `${v.newer?'<b>':''}${esc(known)}${v.newer?'</b>':''}${v.newer?notes:''}`);
+    status=`<p data-vc-status role="status">${lines.join('<br>')}</p>
+      <div class="admrow"><button type="button" class="sm" data-vc-now>${esc(t('versionCheck.now'))}</button>
+      <span class="small">${v.tried?esc(t('versionCheck.checked',{date:day(v.tried)})):''}</span></div>`;
+  }
+  return `<div id="admVersionCheck" tabindex="-1" data-state="${state}"${v.stale?' data-stale':''}>
+    <label class="admswitch"><input type="checkbox" name="versioncheck"${v.on?' checked':''}> ${esc(t('versionCheck.switch'))}</label>
+    <p class="small">${esc(t('versionCheck.help',{host:v.host, hours:v.every_hours}))} ${esc(t('versionCheck.cli'))} <code>akkoord admin set version_check on</code>.</p>
+    ${status}</div>`;
+}
+
+/** Wires the switch and Nu kijken; redraws the block from the server's answer. */
+export function drawVersionCheck(box:HTMLElement, adm:Adm, day:(at?:number)=>string, toast:(msg:string)=>void) {
+  const wire=()=>{
+    const el=box.querySelector<HTMLElement>('#admVersionCheck');
+    if (!el) return;
+    const sw=el.querySelector<HTMLInputElement>('[name=versioncheck]')!;
+    const now=el.querySelector<HTMLButtonElement>('[data-vc-now]');
+    const swap=(v:VersionCheck, focus:string)=>{
+      el.outerHTML=versionCheckHtml(v, day);
+      wire();
+      box.querySelector<HTMLElement>(focus)?.focus();
+    };
+    sw.onchange=async()=>{
+      sw.disabled=true;
+      const want=sw.checked;
+      if (want) { const s=el.querySelector('[data-vc-status]'); if (s) s.textContent=t('versionCheck.looking') }
+      const r=await adm<VersionCheck>('PUT','/api/admin/version-check',{on:want});
+      if (!box.isConnected) return;
+      if (!r.ok) { sw.disabled=false; sw.checked=!want; toast(t('versionCheck.saveFailed')); return }
+      toast(t(want?'versionCheck.onSaved':'versionCheck.offSaved'));
+      swap(r.j, '#admVersionCheck [name=versioncheck]');
+    };
+    if (now) now.onclick=async()=>{
+      now.disabled=true;
+      now.textContent=t('versionCheck.looking');
+      const r=await adm<VersionCheck>('POST','/api/admin/version-check',{});
+      if (!box.isConnected) return;
+      if (!r.ok) { now.disabled=false; now.textContent=t('versionCheck.now'); toast(t('versionCheck.saveFailed')); return }
+      swap(r.j, '#admVersionCheck [data-vc-now]');
+    };
+  };
+  wire();
+}
+
+export const versionCheckCSS=`
+#admVersionCheck{flex:1 0 100%;min-width:0;display:grid;gap:6px;overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:8px}
+#admVersionCheck p{margin:0}
+#admVersionCheck .admswitch{min-height:44px}
+#admVersionCheck [data-vc-now]{min-height:44px}
+#admVersionCheck a{display:inline-block;min-height:24px}
+`;

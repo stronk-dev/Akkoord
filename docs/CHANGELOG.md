@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Optional version check, off by default: `akkoord admin set version_check
+  on|off`, Beheer → Bewaken → Status en back-ups, and
+  `GET/PUT/POST /api/admin/version-check`. When on, the server asks
+  `api.github.com` once a day for the repository's tags (a fixed GET, the
+  fixed User-Agent `Akkoord`, nothing else) and keeps the newest release
+  tag; `GET /api/admin/health` adds `version_check` and the Overzicht
+  attention adds `new_version`. A newer release is an operator notice
+  (`what: version`) once per tag. `api.github.com` joins the connection
+  test (group `updates`). Test instances answer it in memory with
+  `-fake-version-check TAG` (`fail`: a blocked host).
+
 - Admin notes: one short note per release for operators, in
   `internal/version/adminnotes.md` (Dutch required; English, German, French
   optional; markers `action` and `security`), embedded in the binary.
