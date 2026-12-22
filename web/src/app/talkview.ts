@@ -1001,6 +1001,8 @@ NOTICE_TEXT['scene-inval'] = n => ({
 } as Record<string, string>)[n.what ?? ''] ?? `${uiText('uiOverleg.invalvraagVan')} ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
 const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
+// Vraag deze muzikant (musicianquestion.go): only that a question came in; its words are in Ik → Muzikantkaart.
+NOTICE_TEXT['scene-vraag'] = () => `<b>${esc(tr('cardask.notice'))}</b> ${esc(tr('cardask.noticeOpen'))}`;
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
@@ -1017,7 +1019,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
+const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', 'scene-vraag': 'chat', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list', invullen: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

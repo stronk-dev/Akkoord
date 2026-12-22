@@ -115,6 +115,7 @@ func (s *server) getAbout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": version.Version, "source": version.Source, "operator": op, "landing_scat": landingScat,
 		"support": a.Support(), "support_custom": a.SupportMode == store.SupportCustom, "shutdown": a.Shutdown(), "catalog": idx != nil, "contributors": contributors(),
+		"mediator": s.st.HasMediator(r.Context()), // /avond takes requests; otherwise it leads to the bands (E59)
 	})
 }
 

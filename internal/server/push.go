@@ -387,6 +387,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		default:
 			a.Path = "/scene/muzikanten"
 		}
+	case "scene-vraag":
+		// Vraag deze muzikant (musicianquestion.go): only that a question came
+		// in, never the visitor's name, contact or words.
+		a.Kind, a.Body, a.Path = "requests", l.line("cardQuestion"), "/ik/muzikantkaart#mkVragen"
 	case "scene-server":
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the

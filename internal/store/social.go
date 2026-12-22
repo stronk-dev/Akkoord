@@ -1231,7 +1231,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post | scene-server | scene-vraag
 		b.Notice = n
 		out = append(out, b)
 	}
@@ -1243,6 +1243,11 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-vraag" { // Vraag deze muzikant (musicianquestions.go): only that one came in
+			n.Page = "/ik/muzikantkaart#mkVragen"
+			visible = append(visible, out[i])
+			continue
+		}
 		if n.Kind == "scene-live" && n.stream != 0 {
 			if n.What == "replay" {
 				// Terugkijken klaar (livereplay.go): no follow, no unfollow.

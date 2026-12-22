@@ -128,6 +128,15 @@ func (s *Store) SetMediator(ctx context.Context, a Actor, acct int64, on bool) e
 	})
 }
 
+// HasMediator: someone can take an organiser's request, an account with the
+// Bemiddelaar role that is not deleted (E59). Without one,
+// /avond leads to the bands and musicians themselves and takes no request.
+func (s *Store) HasMediator(ctx context.Context) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE mediator_at IS NOT NULL AND deleted_at IS NULL)`).Scan(&ok)
+	return ok
+}
+
 // Mediators lists the accounts with the role.
 func (s *Store) Mediators(ctx context.Context) []int64 {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM accounts WHERE mediator_at IS NOT NULL ORDER BY id`)
@@ -334,6 +343,13 @@ func (s *Store) SubmitEvening(ctx context.Context, r EveningRequest, typed strin
 			if _, err := tx.ExecContext(ctx, `DELETE FROM evening_handover WHERE owner_hash=?`, owner); err != nil {
 				return err
 			}
+		}
+		// A request nobody would read is never taken (E59): /avond then leads
+		// to the bands and musicians themselves.
+		var mediator bool
+		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE mediator_at IS NOT NULL AND deleted_at IS NULL)`).Scan(&mediator)
+		if !mediator {
+			return ErrNoMediator
 		}
 		var open, day int
 		tx.QueryRowContext(ctx, `SELECT count(*) FROM evening_requests WHERE state NOT IN ('rond','afgezegd','afgewezen')`).Scan(&open)

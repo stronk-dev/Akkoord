@@ -94,6 +94,7 @@ const MK_CSS = `
   .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
 }
 .mpchannel{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere;align-content:start}
+.mkqs{list-style:none;margin:0;padding:0;display:grid;gap:10px}.mkqs li{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}.mkqs p{margin:0;white-space:pre-wrap}.mkqs button{justify-self:start}
 @container (max-width:759px){.mplayout:has(#mpChannel [data-channel-play]) #mpChannel{order:-1}}
 .mpchannel h3,.mpchannel p{margin:0}
 .mpchannel :is(button,.btn){min-height:44px}

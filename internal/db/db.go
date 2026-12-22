@@ -363,6 +363,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_musician_questions.sql") {
+		// Vraag deze muzikant: a question in the musician's bell (store/musicianquestions.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'crew', 'aanhang')`, `'crew', 'aanhang', 'vraag')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_crew_seats.sql") {
 		// Crew helpers gain a second, mutually exclusive owner. Existing
 		// rows and the helper id sequence stay intact.

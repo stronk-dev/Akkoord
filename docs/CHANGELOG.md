@@ -63,6 +63,17 @@ What bands see in the app is not listed here.
   *Dit apparaat* is the group *App en offline* (`#dit-apparaat`). The avatar
   menu lists every Ik tab and the four settings tabs. No migration, no API
   change.
+- The organiser's door reaches someone (E59): `POST /api/avond` answers 409
+  `no_mediator` and stores nothing while no account holds the Bemiddelaar
+  role; `GET /api/avond/form` then returns `mediator: false` with the bands
+  and musicians to ask directly, and `/api/about` carries `mediator`. Band
+  pages show the mediated-evening button only with a mediator.
+  *Vraag deze muzikant* on `/muzikant/{slug}`: `POST /muzikant/{slug}/vraag`,
+  `GET /api/me/muzikantkaart/vragen`, `DELETE /api/me/muzikantkaart/vragen/{id}`,
+  `ask` in `PUT /api/me/muzikantkaart/public`. Migration
+  `0207_musician_questions` (`musician_questions`, `musician_cards.show_ask`,
+  `scene_notices.question_id`, notice kind `vraag`).
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

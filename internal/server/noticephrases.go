@@ -162,6 +162,7 @@ var noticePhrases = map[string][4]string{
 	},
 	"forGig":   {" voor het optreden van %s", " for the gig on %s", " für den Auftritt am %s", " pour le concert du %s"},
 	"question": {"Een vraag via jullie bandpagina", "A question from your band page", "Eine Frage über eure Bandseite", "Une question via la page de votre groupe"},
+	"cardQuestion": {"Een vraag via je muzikantenpagina", "A question from your musician page", "Eine Frage über deine Musikerseite", "Une question via ta page de musicien"},
 	"dissolve": {
 		"Opheffen van de band is voorgesteld: ga je akkoord?",
 		"Someone has proposed disbanding the band. Do you agree?",
