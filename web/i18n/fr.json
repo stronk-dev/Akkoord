@@ -12892,5 +12892,6 @@
   "recsheet.fileName": "akkoord-recuperation",
   "recsheet.basisNote": "La sauvegarde tourne, mais la fiche de récupération n'est pas encore conservée : sans les clés, aucune sauvegarde ne s'ouvre.",
   "recsheet.basisAction": "Conserver la fiche",
-  "recsheet.attention": "Fiche de récupération pas encore conservée"
+  "recsheet.attention": "Fiche de récupération pas encore conservée",
+  "recsheet.notice": ": conserve la fiche de récupération ; sans les clés, aucune sauvegarde ne s’ouvre"
 }

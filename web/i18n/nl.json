@@ -12822,5 +12822,6 @@
   "recsheet.fileName": "akkoord-herstel",
   "recsheet.basisNote": "De back-up loopt, maar het herstelblad is nog niet bewaard: zonder de sleutels gaat geen back-up open.",
   "recsheet.basisAction": "Herstelblad bewaren",
-  "recsheet.attention": "Herstelblad nog niet bewaard"
+  "recsheet.attention": "Herstelblad nog niet bewaard",
+  "recsheet.notice": ": bewaar het herstelblad, zonder de sleutels gaat geen back-up open"
 }

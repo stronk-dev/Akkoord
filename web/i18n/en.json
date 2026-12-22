@@ -12822,5 +12822,6 @@
   "recsheet.fileName": "akkoord-recovery",
   "recsheet.basisNote": "The backup runs, but the recovery sheet is not kept yet: without the keys no backup opens.",
   "recsheet.basisAction": "Keep the recovery sheet",
-  "recsheet.attention": "Recovery sheet not kept yet"
+  "recsheet.attention": "Recovery sheet not kept yet",
+  "recsheet.notice": ": keep the recovery sheet; without the keys no backup opens"
 }

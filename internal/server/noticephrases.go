@@ -273,6 +273,12 @@ var noticePhrases = map[string][4]string{
 	"reportsOne":  {"1 melding wacht op beoordeling", "One report needs review", "Eine Meldung wartet auf Prüfung", "Un signalement à examiner"},
 	"reports":     {"%d meldingen wachten op beoordeling", "%d reports need review", "%d Meldungen warten auf Prüfung", "%d signalements à examiner"},
 	"backup_none": {"Er is geen back-up ingesteld", "No backup is configured", "Kein Backup eingerichtet", "Aucune sauvegarde configurée"},
+	"backup_sheet": {
+		"Bewaar het herstelblad: zonder de sleutels gaat geen back-up open",
+		"Keep the recovery sheet: without the keys no backup opens",
+		"Bewahre das Wiederherstellungsblatt auf: ohne die Schlüssel öffnet sich kein Backup",
+		"Conserve la fiche de récupération : sans les clés, aucune sauvegarde ne s’ouvre",
+	},
 	"backup_stale": {
 		"De back-up is te oud: kijk of hij nog draait",
 		"The backup is out of date. Check that it’s still running.",

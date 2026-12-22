@@ -12822,5 +12822,6 @@
   "recsheet.fileName": "akkoord-wiederherstellung",
   "recsheet.basisNote": "Das Backup läuft, aber das Wiederherstellungsblatt ist noch nicht aufbewahrt: ohne die Schlüssel öffnet sich kein Backup.",
   "recsheet.basisAction": "Wiederherstellungsblatt aufbewahren",
-  "recsheet.attention": "Wiederherstellungsblatt noch nicht aufbewahrt"
+  "recsheet.attention": "Wiederherstellungsblatt noch nicht aufbewahrt",
+  "recsheet.notice": ": bewahre das Wiederherstellungsblatt auf, ohne die Schlüssel öffnet sich kein Backup"
 }

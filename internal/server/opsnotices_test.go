@@ -290,3 +290,46 @@ func TestBackupTruthShared(t *testing.T) {
 		t.Fatal("a stale stamp:", ok, need)
 	}
 }
+
+// A backup runs but nobody kept the recovery sheet (E20): after a day every
+// admin hears of it once, with the way to the sheet; confirming the sheet
+// resolves it.
+func TestOpsRecoverySheet(t *testing.T) {
+	stamp := filepath.Join(t.TempDir(), "stamp")
+	os.WriteFile(stamp, nil, 0o600)
+	var srv *server
+	ts, st := setupWith(t, WithBackupStamp(stamp), func(s *server) { srv = s })
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	noor := joined(t, ts, st, ws, "Noor")
+	makeAdmin(t, st, noor)
+	clock := time.Now()
+	srv.opsMu.Lock()
+	srv.st.Now = func() time.Time { return clock }
+	srv.opsDisks = func(context.Context) []string { return nil }
+	srv.opsMu.Unlock()
+	srv.opsSweep(ctx)
+	if n := unreadOps(opsNotices(t, noor), "backup_sheet"); n != 0 {
+		t.Fatal("the sheet notice comes at once:", n)
+	}
+	clock = clock.Add(backupNoneNotice)
+	os.Chtimes(stamp, clock, clock)
+	srv.opsSweep(ctx)
+	srv.opsSweep(ctx)
+	ns := opsNotices(t, noor)
+	if unreadOps(ns, "backup_sheet") != 1 {
+		t.Fatal("sheet notices:", ns)
+	}
+	for _, n := range ns {
+		if n.What == "backup_sheet" && (n.Alert.Body != "Bewaar het herstelblad: zonder de sleutels gaat geen back-up open" || n.Alert.Path != "/beheer?tab=bewaken&focus=admBackup&row=recovery") {
+			t.Fatalf("sheet notice: %+v", n.Alert)
+		}
+	}
+	var sheet struct{ Check string }
+	want(t, noor.do("GET", "/api/admin/backups/recovery", nil, &sheet), 200)
+	want(t, noor.do("POST", "/api/admin/backups/recovery", map[string]any{"check": sheet.Check}, nil), 200)
+	srv.opsSweep(ctx)
+	if n := unreadOps(opsNotices(t, noor), "backup_sheet"); n != 0 {
+		t.Fatal("a confirmed sheet does not resolve the notice:", n)
+	}
+}

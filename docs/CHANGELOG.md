@@ -12,7 +12,7 @@ What bands see in the app is not listed here.
   with `backup.key` as a recovery code and a text file with every key. The
   admin types the sheet's check code back; only then does the backup count in
   Basis, Overzicht (*Herstelblad nog niet bewaard*), the hand-over check and
-  stopping the server, and the server never serves that key's sheet again.
+  stopping the server (after a day also an operator notice `backup_sheet`), and the server never serves that key's sheet again.
   Migration 0202 (`backup_recovery`). Routes `GET` (fresh session, 410 once
   confirmed) and `POST /api/admin/backups/recovery`; `GET /api/admin/backups`
   gains `recovery` and `own`, `/api/admin/health` `backup.recovery`, `/api/admin`
