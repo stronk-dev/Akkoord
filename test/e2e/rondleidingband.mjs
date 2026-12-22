@@ -116,7 +116,9 @@ try {
   silent('8.1–8.3');
   await next(a);
   await step(a, 'plannen', 4, 4, 5, 390);
-  check(await ringAround(a, '#vAfspraak [data-b=agenda]'), '390 8.4: the ring takes in the Repetitieplan', await a.ev(`return [${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=agenda]')},${rect('#vAfspraak [data-b=needs]')}]`));
+  // Both blocks are taller than the phone: the ring spans their width and covers the Repetitieplan where it shows.
+  check(await a.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect(),b=document.querySelector('#vAfspraak [data-b=agenda]').getBoundingClientRect();
+    return b.left>=a.left-1&&b.right<=a.right+1&&a.top<b.bottom&&b.top<a.bottom&&a.height>=60`, 6000), '390 8.4: the ring takes in the Repetitieplan', await a.ev(`return [${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=agenda]')},${rect('#vAfspraak [data-b=needs]')}]`));
   check(await a.until(`const t=document.querySelector('#vAfspraak [data-b=agenda]')?.innerText||'';return t.includes('Nachtbus')&&t.includes('Fietsen')`) &&
     await a.until(`return (document.querySelector('#vAfspraak [data-b=needs] .ndLines')?.textContent||'').toLowerCase().includes('basversterker')`),
     '390 8.4: the Repetitieplan holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`const n=document.querySelector('#vAfspraak [data-b=needs]');return [n?.querySelector('.ndLines')?.outerHTML.slice(0,300),(n?.textContent||'').replace(/\\s+/g,' ').slice(100,400)]`));
@@ -224,7 +226,7 @@ try {
   const reh = await post('/api/planner/events', { day: inDays(5), part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenhok Noord', state: 'voorstel' });
   const gig = await post('/api/planner/events', { day: inDays(12), part: 'avond', kind: 'optreden', start: '21:00', place: 'De Kelder', state: 'bevestigd', details: { load_in: '18:00', soundcheck: '19:15' } });
   const meB = (await server(b, '/api/me')).id;
-  await post('/api/pot/entries', { kind: 'kosten', day: inDays(0), description: 'Zaalhuur', holder: meB, event: reh.id, category: 'zaalhuur', amount: 5000, split: 'equal', shares: [{ member: meB }] });
+  await post('/api/pot/entries', { kind: 'kosten', day: inDays(0), description: 'Zaalhuur', holder: meB, event: reh.id, category: 'oefenruimte', amount: 5000, split: 'equal', shares: [{ member: meB }] });
   await post('/api/gear', { action: 'add', item: 0, base: 0, loan: 0, name: 'Zangmicrofoon', band: true });
   await post('/api/stageplot', { body: { items: [{ k: 'drums', x: 50, y: 20 }], inputs: [{ ch: 1, src: 'Kick', mic: 'Beta 52' }] }, rev: 0 }, 'PUT');
   check(!!reh.id && !!gig.id && seeded.every(x => / 20\d/.test(x)), 'the full band has a rehearsal, a gig, a pot line, gear and a stage plot of its own', seeded);
