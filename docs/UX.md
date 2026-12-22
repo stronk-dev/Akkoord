@@ -136,7 +136,7 @@ shown as a fact. The line of the loop lives on Band → Overzicht (§4ao).
   `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `docent-binnen`, `drummer-click`,
   `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `lid-set-door`, `leider-lead-section`, `leider-point`,
   `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
-  `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`
+  `lid-stage-alto`, `leider-deel-nummer`, `leider-set-spotify`, `lid-pad-samen`, `lid-pad-stage`, `lid-pad-line`, `lid-pad-loose`
 - **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
   `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
   `lid-take-timing`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
@@ -202,7 +202,7 @@ helper (R11), the room's technician (R12), a band after a death (M4).
   `leider-player-brief`, `inv-confirm-gig`, `lid-gig-gear`, `crew-link`, `leider-delen-optreden`
 - **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `lid-fund-en`, `leider-fund-de`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
   `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `leider-afrekenen`, `lid-rekeningnummer`
-- **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
+- **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`, `lid-pad-read`
 - **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
 - **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
   `leider-handover`, `leider-end`, `leider-wake`, `nabestaand-first`, `leider-stil`
@@ -8421,6 +8421,16 @@ Rule 5: the OS share sheet and the clipboard are local; Akkoord sends nothing an
 | R3 answers the pushed ask (`passief-antwoord-push`) | the notification → Kan | 1 |
 | R4 answers the mailed ask (`stil-antwoord-mail`) | the mail → Kan → the page's Kan | 2 (the second tap keeps mail scanners from answering) |
 | Either wants Misschien | the notification (or the mail's day link) → the day sheet → Misschien | 2 |
+## 4kb. Het kladblok van een avond (E81, built 22 Dec 2026; DESIGN §10.17)
+
+*Journey.* During a rehearsal Jules thinks "drummer sneller bij de brug" and wants it out of mind without stopping, picking a song or making a task. He taps **Kladblok** in the header (or K, or Podium's bar, or the first item of the Samen menu), types the line and presses Enter. The line is private: the sheet says *Alleen jij ziet deze regel.* For "volgende keer met de ballad beginnen" he taps **Band** once; that choice holds for the rest of the evening, and the others see the line appear in their own kladblok. Afterwards the lines are at the evening (Agenda → Geweest → the evening: *Bandkladblok* and *Mijn kladblok*, apart), searchable with the rest of Geweest. A line may be sent on (*Op de volgende repetitie*, *Op mijn werklijst*, *In Overleg*); it never has to be.
+
+- **Entries.** Header button *Kladblok* while an evening runs (an hour before its start until three hours after), while Samen or Podium is on (leader's choice); on a phone's object page beside Samen; Podium's bar; the Samen menu's first item (*Kladblok van vanavond · Typen; volgen gaat door*); the account menu and an object page's ⋯ (outside an evening: a loose evening of today); K on a keyboard. Aanhang has none.
+- **Shape.** On a phone a sheet over the lower 58% (the song stays visible above; a tap there or a swipe down folds it away, the draft stays). From 701 px a 400 px panel on the right, the page and Podium shrinking beside it. Samen keeps following and leading.
+- **A line.** Time it was typed, a lock (Alleen ik) or people (Band) mark, the text, *· alleen jij* or the writer's name. Tap your own line: *Naar Band / Naar Alleen ik*, *Bewerken*, the three forwards, *Verwijderen*. Someone else's band line: only the forwards.
+- **Loose evening.** A jam outside the agenda gets a *Losse avond* of today; *Bij een afspraak zetten* puts it in the agenda and moves its lines. With more than one appointment today, *Andere avond* switches.
+- **Offline.** *Geen verbinding. Regels blijven op dit toestel…*; a line waiting shows *nog niet verstuurd* and goes when the connection is back. Signing out with lines waiting asks first.
+- **Nobody maintains it.** No badge, notice, task or counter; Afronden links to the kladblok and says nothing is required.
 
 ## 4ba. Eén avond, twee bands (E80, 22 Dec 2026, DESIGN §10.14b)
 

@@ -27,6 +27,8 @@ interface Row {
   agenda_open?:number; pot_costs?:number; fee?:boolean;
   costs:number; costs_open:boolean; open?:Task[]; judge?:number; rated?:number;
   faces?:{id:number;name:string}[]; songs?:{song?:number;title:string}[]; thumb?:number[];
+  /** Kladblok lines this member may read (kladblok.ts): a small mark, never a task. */
+  pad?:number;
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
 
@@ -37,7 +39,8 @@ const path = (key:string, section:string) => '/opnames/sessie/'+encodeURICompone
 // A logged evening opens its page (K47).
 const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
 const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
-const kind = (r:Row) => !r.event?uiText('uiAgenda.losseOpname'):r.kind==='optreden'?uiText('firstsub.gig'):r.kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie');
+// A loose evening with only kladblok lines (a jam outside the agenda) is a Losse avond, not a recording.
+const kind = (r:Row) => !r.event?(r.pad&&!r.recordings&&!r.takes&&!r.photos&&!r.videos?uiText('pad.looseNight'):uiText('uiAgenda.losseOpname')):r.kind==='optreden'?uiText('firstsub.gig'):r.kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie');
 const heading = (r:Row) => [kind(r),r.title,r.place].filter(Boolean).join(' · ');
 const timing = (r:Row) => [date(r.day), r.time || r.part].filter(Boolean).join(' · ');
 function page(filters:URLSearchParams, offset:number, size:number) {
@@ -91,7 +94,7 @@ function line(r:Row, upcoming=false) {
   const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
   const a = `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
     <time datetime="${esc(r.day)}">${esc(timing(r))}</time>
-    <span class="snBody"><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
+    <span class="snBody"><b>${esc(heading(r))}${r.pad?` <span class="snPad" role="img" aria-label="${uiAttribute('pad.hasLines')}" data-tip="${uiAttribute('pad.hasLines')}">${icon('pad')}</span>`:''}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
     ${wave}
     ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
     ${icon('right')}</a>`;
@@ -141,7 +144,7 @@ export function initSessies() {
   });
   let timer=0;
   onLive(e=>{
-    if(e.type!=='changed'||!['planner','agenda','recordings','media','wbw','pot','played','songs','setlists','members'].includes(e.topic??''))return;
+    if(e.type!=='changed'||!['planner','agenda','recordings','media','wbw','pot','played','songs','setlists','members','pad'].includes(e.topic??''))return;
     clearTimeout(timer);
     timer=window.setTimeout(update,350);
   });
@@ -379,6 +382,7 @@ export function makeAppointment(key='') {
 }
 
 const styles=`
+.snPad{display:inline-flex;vertical-align:-2px;color:var(--mut)}.snPad .ic{width:15px;height:15px}
 #gw{width:100%;container:sessies / inline-size;margin-top:4px}
 #gw .jhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}

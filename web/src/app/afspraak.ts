@@ -27,6 +27,7 @@ import { roleSummary } from './songroles.ts';
 import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
 import { eventTopics } from './overleg.ts';
 import { pickFiles, shotButton } from './media.ts';
+import { mountPad } from './kladblok.ts';
 import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
@@ -253,10 +254,16 @@ function draw() {
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
       el.id = 'afronden';
-      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))}</div><div class="afcheck"></div></div>`;
+      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))} <a class="btn sm" href="#kladblok" data-pad-jump>${icon('pad')} ${esc(tr('pad.title'))}</a></div><div class="afcheck"></div></div>`;
+      el.querySelector('[data-pad-jump]')?.addEventListener('click', ev0 => { ev0.preventDefault(); root().querySelector('#kladblok')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) });
       mountChecklist(el.querySelector<HTMLElement>('.afcheck')!, key);
       mountWrapUp(el, e);
       if (location.hash === '#afronden') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+    }
+    if (b === 'kladblok') {
+      el.id = 'kladblok';
+      mountPad(el, key);
+      if (location.hash === '#kladblok') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
     if (b === 'overleg') void eventTopics(el, e.id, label(e));
   }

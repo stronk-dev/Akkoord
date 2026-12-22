@@ -634,6 +634,12 @@ What bands see in the app is not listed here.
 - Pen palette: `#penPal` sizes to its content (`width:max-content`), so the layer switch never cuts "Mijn laag" wherever the pen hovers; Lagen counts loose scribbles with the plural key `uiLiedjes.losseKrabbelsWissen` in nl, en, de and fr (`ink.ts`). Test: `pen`.
 - Pen copy in four languages: the undo toast and the highlighter tip come from `uiLiedjes.streepWeg` and `uiLiedjes.markeerstift`; en, de and fr of `uiLiedjes.streepTerug` (redo) and `uiLiedjes.wijsEerstEenRegelAan` say what they mean. `test/dutchleft.mjs` also counts short Dutch labels passed to a helper (kind `argument`, one word allowed); the baseline `test/dutchleft.json` lists the 68 it found elsewhere. Tests: `make test-web` (`dutchleft.test.ts`), `pen`, `i18n`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
+- Migration 0235 adds `pad_lines`, the kladblok of an evening (DESIGN §10.17),
+  with `GET /api/pad/today`, `GET/POST /api/pad/night/{key}`,
+  `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
+  Private lines are in the member's own export only; the band export has band
+  lines. Live topic `pad`. The offline queue keeps a line until a 2xx and drops it only on a
+  definite refusal, told with the line's text to copy (`sendOutcome`); test `kladblok`.
 - Migration 0201 (provisional number) lets a host without a band repeat a
   personal evening: `event_series.owner_account`, set when
   `POST /api/scene/avonden` or `PUT /api/scene/avonden/{id}` carries
