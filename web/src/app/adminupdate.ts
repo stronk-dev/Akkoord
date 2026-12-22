@@ -31,6 +31,10 @@ const steps:Record<string,string>={pulling:'update.stepPulling', backup:'update.
 const problems:Record<string,string>={pull:'update.problemPull', older:'update.problemOlder', version:'update.problemVersion', backup:'update.problemBackup',
   space:'update.problemSpace', health:'update.problemHealth', rollback:'update.problemRollback', docker:'update.problemDocker', running:'update.problemRunning', installation:'update.problemInstallation'};
 const release=/^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
+/** While the helper has something to do (fetch, or an approved switch that
+ * waits for its moment), the card follows it without a tap. */
+const following=(u:Update)=>!!u.helper?.connected&&(!!u.request||u.helper.step!=='idle'||
+  u.approved&&u.targets.some(x=>x.state==='pending'));
 /** How long ago, in words, from seconds the server counted. */
 const ago=(s:number)=>s<120?t('update.agoMinute'):s<7200?t('update.agoMinutes',{n:String(Math.round(s/60))}):t('update.agoHours',{n:String(Math.round(s/3600))});
 const text=(key:string,args?:Record<string,string>)=>esc(t(key,args));
@@ -76,7 +80,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
       render(r.j,open,open?'refresh':'');
       // While the helper fetches or switches, follow it without a tap.
       const h=r.j.helper;
-      if(r.j.request||h?.connected&&h.step!=='idle')again=setTimeout(()=>{if(box.isConnected)void load(!!box.querySelector('details[open]'))},4000);
+      if(following(r.j))again=setTimeout(()=>{if(box.isConnected)void load(!!box.querySelector('details[open]'))},4000);
     }
     else if(last?.helper?.connected&&(last.approved||last.helper.step!=='idle')){
       // The helper restarts Akkoord: no answer for a moment is expected.
@@ -170,7 +174,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
       if(r.ok){
         render(r.j,true,a==='approve'?'withdraw':a==='withdraw'?'approve':a==='retry'?'refresh':a==='request'?'cancel':a==='cancel'?'request':a);
         toast(t(a==='request'?'update.requestSaved':'update.saved'));
-        if(a==='request')again=setTimeout(()=>{if(box.isConnected)void load(true)},4000);
+        if(following(r.j))again=setTimeout(()=>{if(box.isConnected)void load(true)},4000);
       }else if(r.status===409||r.status===404){
         await load(true);
         toast(t('update.stale'));
