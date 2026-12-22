@@ -72,7 +72,8 @@ async function phoneDay(L, w, h) {
   await L.click('#inspB .plkom [data-ans=kan]');
   check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='true'`) && await mine() === 'kan', `phone ${w}: Kan in one tap`);
   await L.click('#inspB .plkom [data-ans=kan]');
-  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'`) && await mine() === '', `phone ${w}: Kan again clears the answer`);
+  // The button flips before the save lands: wait for the planner to agree.
+  check(await L.until(`return document.querySelector('#inspB .plkom [data-ans=kan]')?.getAttribute('aria-pressed')==='false'&&(await (await fetch('/api/planner?from=${DAY}&to=${DAY}')).json()).availability.every(a=>!(a.member===${lars}&&a.part==='avond'&&a.answer))`), `phone ${w}: Kan again clears the answer`, await mine());
 }
 
 try {
