@@ -274,14 +274,19 @@ try {
 
   // ---------- the band's own switch: "Fans kunnen ons volgen per e-mail" ----------
   const followSwitch = `#bpFollowBlk input[data-show="follow"]`;
+  // The switch itself, not a notice over it, is what a tap at its centre hits.
+  const switchReachable = () => A.until(`document.querySelector('#secAlerts [data-kind=admin_granted] button')?.click();
+    const c=document.querySelector('${followSwitch}');if(!c)return false;c.closest('label').scrollIntoView({block:'center'});
+    const r=c.getBoundingClientRect();return c.closest('label').contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`, 8000);
   const switchSaved = on => A.until(`const c=document.querySelector('${followSwitch}');if(!c||c.disabled||c.checked!==${on})return false;
     return fetch('/api/band/page').then(r=>r.json()).then(d=>d.page.public.follow===${on})`, 10000);
   check(await A.ev(`const c=document.querySelector('${followSwitch}');return !!c&&c.checked&&c.closest('label').offsetWidth>0
     &&c.closest('label').textContent.includes('Fans kunnen ons volgen per e-mail')&&document.documentElement.scrollWidth<=390`), 'at 390 px Bandpagina has the switch Fans kunnen ons volgen per e-mail, on by default');
+  check(await switchReachable(), 'at 390 px nothing covers the switch');
   await A.ev(`document.querySelector('${followSwitch}').click()`);
   check(await switchSaved(false), 'one tap at 390 px switches it off for the band');
   check(await A.until(`const n=document.querySelector('#bpFollowBlk [data-follow-off]');return !!n&&n.offsetWidth>0`), 'the block says the form is off and who follows keeps following');
-  if (SHOTS) { await A.ev(`document.getElementById('bpFollowBlk').scrollIntoView()`); await A.shot(join(SHOTS, 'follow-switch-off-390.png')) }
+  if (SHOTS) { await switchReachable(); await A.shot(join(SHOTS, 'follow-switch-off-390.png')) }
   await F.send('Page.navigate', { url: BASE + '/p/' + slug });
   check(await F.until(`return document.readyState==='complete'&&!!document.querySelector('h1')&&!document.getElementById('volgForm')&&!document.getElementById('volgJump')`, 8000), 'the fan no longer sees Volg per e-mail on the band page');
   const refused = await fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: 'address=fan2%40voorbeeld.nl' });
@@ -289,7 +294,8 @@ try {
   await A.size(1440, 1000);
   await A.go('/band/bandpagina');
   check(await A.until(`const c=document.querySelector('${followSwitch}');return !!c&&!c.checked&&c.closest('label').offsetWidth>0`, 10000), 'at 1440 px the switch shows off');
-  if (SHOTS) { await A.ev(`document.getElementById('bpFollowBlk').scrollIntoView()`); await A.shot(join(SHOTS, 'follow-switch-off-1440.png')) }
+  check(await switchReachable(), 'at 1440 px nothing covers the switch');
+  if (SHOTS) await A.shot(join(SHOTS, 'follow-switch-off-1440.png'));
   await A.ev(`document.querySelector('${followSwitch}').click()`);
   check(await switchSaved(true), 'at 1440 px the band switches it on again');
   await F.send('Page.navigate', { url: BASE + '/p/' + slug });
