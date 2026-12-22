@@ -258,6 +258,7 @@ onNews(drawNewsDot);
 // ---------- links: /i/<token> (invite / device), /s/<token> (shared collectie), #ak2… (code) ----------
 // age: the "Ik ben 16 jaar of ouder" tick, for a join that makes a new account (U12).
 function banner(textHtml: string, buttons: [string, () => void][], input = false, age = false) {
+  delete $('inbox').dataset.wait;
   $('inbT').innerHTML = textHtml;
   $('inbName').hidden = !input;
   $('inbAge').hidden = !age;
@@ -266,7 +267,7 @@ function banner(textHtml: string, buttons: [string, () => void][], input = false
   drawLogin();
   if (input && !document.getElementById('inbLogin')) $('inbName').focus();
 }
-const closeBanner = () => { $('inbox').hidden = true; drawLogin() };
+const closeBanner = () => { $('inbox').hidden = true; delete $('inbox').dataset.wait; drawLogin() };
 function leave() {
   closeBanner();
   if (app.me && !band() && app.me.workspace.slug) { location.replace('/b/' + app.me.workspace.slug + '/liedjes'); return }
@@ -318,6 +319,8 @@ function waitForApproval(p: Pending, stay = false) {
   const until = p.expires ? t('invite.waiting', { time: fmtTime(p.expires) }) : t('invite.waitingOpen') + (asked ? ' ' + t('invite.askedOn', { date: esc(asked) }) : '');
   banner(`${p.band ? `<b id="inbPending">${t('invite.pendingAt', { band: esc(p.band) })}</b> ` : ''}<strong class="plate">${esc(p.check)}</strong> · ${hint} ${until}`,
     [[t(p.device ? 'common.cancel' : 'wait.withdraw'), cancel]]);
+  // Signed out on a band link: the dialog opens beside the strip, not over it (login.ts).
+  if (stay && !app.me) { $('inbox').dataset.wait = '1'; drawLogin() }
   async function poll() {
     if (stopped) return;
     const r = await api<Me>('POST', '/api/claim', { ticket: p.ticket }, true);
@@ -347,7 +350,9 @@ async function links(): Promise<boolean> {
       const pending: Pending | null = JSON.parse(localStorage.getItem(waitingKey) || sessionStorage.getItem(waitingKey) || 'null');
       if (pending?.ticket && (!pending.expires || pending.expires * 1000 > Date.now())) {
         if (!app.me && (p === '/band' || p === '/')) { waitForApproval(pending); return true }
-        if (app.me && !pending.device) waitForApproval(pending, true);
+        // Signed out on any other band link (a set or song a bandmate posted): the
+        // strip stays above the Inloggen dialog, digits and Verzoek intrekken included.
+        if (app.me ? !pending.device : gated()) waitForApproval(pending, true);
       } else if (pending) { localStorage.removeItem(waitingKey); sessionStorage.removeItem(waitingKey) }
     } catch { /* storage disabled */ }
   }

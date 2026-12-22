@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Signed out with a join request waiting, any band link now opens the waiting
+  strip above a non-modal Inloggen dialog (before only `/` and `/band` showed
+  it). Client only: no route, flag or migration.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

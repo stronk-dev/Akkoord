@@ -131,10 +131,13 @@ try {
     const seen = () => D.ev(`const d=document.getElementById('loginCard');return [location.pathname,document.getElementById('inbox').hidden,document.getElementById('inbT')?.textContent,d?.open,d?.matches(':modal'),document.getElementById('inbox').getBoundingClientRect().bottom,d?.getBoundingClientRect().top]`);
     await D.go(setLink);
     check(/^\d{4}$/.test(pin2) && await D.until(up), 'approval: a set link at 390 shows the waiting strip above the Inloggen dialog', await seen());
+    const OUT = process.env.E2E_SHOTS || SHOTS;
+    if (OUT) await D.shot(`${OUT}/wacht-setlink-390.png`);
     await D.size(1440, 900);
     await D.go(setLink);
     check(await D.until(up), 'approval: a set link at 1440 shows the waiting strip above the Inloggen dialog', await seen());
-    await D.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Verzoek intrekken').click()`);
+    if (OUT) await D.shot(`${OUT}/wacht-setlink-1440.png`);
+    await D.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Verzoek intrekken')?.click()`);
     check(await D.until(`const d=document.getElementById('loginCard');return document.getElementById('inbox').hidden&&d?.open&&d.matches(':modal')&&!localStorage.getItem('akkoord.pending')&&location.pathname===${JSON.stringify(setLink)}`), 'approval: Verzoek intrekken from a set link withdraws, the dialog stays', await seen());
     check(await A.until(`const r=await (await fetch('/api/requests')).text();return r.includes(${JSON.stringify(pin)})&&!r.includes(${JSON.stringify(pin2)})`), 'approval: the withdrawn request is gone from the lid\'s list', await A.ev(`return (await (await fetch('/api/requests')).text()).slice(0,300)`));
     await D.close?.();
