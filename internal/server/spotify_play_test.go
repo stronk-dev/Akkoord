@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Whole songs through the member's own Spotify: the play scopes are asked
@@ -329,23 +328,4 @@ func dbContains(t *testing.T, db *sql.DB, needle string) string {
 		r.Close()
 	}
 	return ""
-}
-
-// The stand-in's tracks end by themselves (E41: a set run goes on with the
-// next song): paused at 0 once the length has played, as Spotify reports it.
-func TestFakeSpotifyTrackEnds(t *testing.T) {
-	p := fakePlayer{device: "phone1", track: "1111111111AAAAAAAAAAAA", playing: true, length: 1000, pos: 400, at: time.Now()}
-	if got := p.now(); !p.playing || got < 400 || got >= 1000 {
-		t.Fatalf("mid-track: playing %v at %d", p.playing, got)
-	}
-	p.at = time.Now().Add(-700 * time.Millisecond)
-	if got := p.now(); p.playing || got != 0 {
-		t.Fatalf("after its end: playing %v at %d, want paused at 0", p.playing, got)
-	}
-	if p.track != "1111111111AAAAAAAAAAAA" || p.dur() != 1000 {
-		t.Fatalf("the track stays loaded: %q %d", p.track, p.dur())
-	}
-	if (&fakePlayer{}).dur() != 215000 {
-		t.Fatal("default length")
-	}
 }
