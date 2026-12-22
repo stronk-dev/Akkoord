@@ -211,5 +211,43 @@ try {
   await L.click('dialog[open] .pri');
   const off = await L.until(`if(!window.__printed)return;${printed}`, 8000);
   check(off && off.ink.length === 0 && off.own.length === 0, 'E85: with Pen off my set prints without ink or own notes', off && { own: off.own, ink: off.ink });
+
+  // An own note on a line that runs to the edge, with no free margin beside it: on my
+  // paper it is written below the line (or in the nearest free margin), never on top of
+  // the line's chords or words, fully readable and on the page.
+  const wide = 'C' + ' '.repeat(30) + 'G' + ' '.repeat(30) + 'Am' + ' '.repeat(30) + 'F' + ' '.repeat(30) + 'C';
+  const lang = `Title: Lang\nKey: C\n\n[Couplet]\n${wide}\n${'la '.repeat(45).trim()}\nG\nkort\n\n[Slot]\nF          C\nen dan is het stil\n`;
+  const langId = (await api(L, 'POST', '/api/songs', { body: lang })).j.id;
+  const langRev = (await api(L, 'GET', `/api/songs/${langId}`)).j.rev;
+  check((await api(L, 'POST', `/api/margin/${langId}`, { rev_id: langRev, from: 4, to: 4, whole: false, text: 'lena-lang: pas na de tweede keer rustig inzetten' })).ok, 'setup: my own note on the long line');
+  await L.go('/liedjes/' + langId);
+  await L.until("return !!document.getElementById('pLay')", 8000);
+  if (await L.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await L.click('#pLay');
+  await L.click('#pLayBar [data-lt=paper]');
+  await L.until("return !!document.querySelector('#pLpPaper [data-pink]')?.offsetWidth&&!!document.querySelector('#pages .ak-page')", 6000);
+  await L.click('#pLpPaper [data-pink][data-v=true]');
+  await L.ev("window.__printed=0;window.print=()=>{window.__printed++};document.getElementById('print').innerHTML='';document.querySelector('#pLayBar [data-ly=print]').click()");
+  const full = await L.until(`if(!window.__printed)return;const box=document.getElementById('print'), old=box.style.cssText;
+    box.style.cssText='display:block;position:absolute;left:0;top:0';
+    const o=box.querySelector('.ak-own .ak-ko');if(!o){box.style.cssText=old;return {none:true}}
+    const r=o.getBoundingClientRect(), pg=o.closest('.ak-page').getBoundingClientRect();
+    const hit=[];
+    for(const pa of box.querySelectorAll('.ak-page')){
+      const w=document.createTreeWalker(pa,NodeFilter.SHOW_TEXT);
+      for(let n=w.nextNode();n;n=w.nextNode()){
+        if(n.parentElement.closest('.ak-own')||!n.textContent.trim())continue;
+        const t=n.textContent,a=t.search(/\\S/),b=t.length-t.trimEnd().length;
+        const rg=document.createRange();rg.setStart(n,a);rg.setEnd(n,t.length-b);
+        for(const q of rg.getClientRects())if(q.right>r.left+1&&q.left<r.right-1&&q.bottom>r.top+1&&q.top<r.bottom-1)hit.push(t.trim().slice(0,12));
+      }
+    }
+    const ly=[...box.querySelectorAll('.ak-ly')].find(x=>x.textContent.startsWith('la la'));
+    const lb=ly?.getBoundingClientRect();
+    const out={hit, onPage:r.left>=pg.left-1&&r.right<=pg.right+1&&r.top>=pg.top-1&&r.bottom<=pg.bottom+1, whole:o.scrollHeight<=o.clientHeight+1&&o.scrollWidth<=o.clientWidth+1,
+      below:lb?r.top>=lb.bottom-1:null, text:o.textContent};
+    box.style.cssText=old;return out`, 8000);
+  check(full && !full.none && /lena-lang/.test(full.text), 'E85: the own note on a full line prints on my paper', full);
+  check(full && full.hit && full.hit.length === 0, 'E85: an own note with no free margin covers none of the line\'s chords or words', full);
+  check(full && full.below === true && full.onPage && full.whole, 'E85: it is written below the line, on the page, fully readable', full);
   finish();
 } catch (e) { finish(e) }
