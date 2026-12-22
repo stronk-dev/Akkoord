@@ -163,6 +163,10 @@ test/e2e/release.test.mjs       NONE
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
+test/e2e/auditcrawl.mjs         SELF
+test/e2e/audit-crawl.mjs        auditcrawl
+test/e2e/audit-checks.mjs       auditcrawl
+test/e2e/audit-surfaces.mjs     auditcrawl
 test/e2e/cover-fixture.mjs      import reach
 web/src/song/cover.ts          import reach
 test/e2e/reach-moment.test.mjs  NONE
