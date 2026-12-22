@@ -25,7 +25,8 @@ register({
         if (!sounded && pick.along === EX.kortjakje) { sounded = true; sound('kortjakje') }
         return true;
       } },
-      after: () => { sounded = false; forget() } },
+      // What the try opened closes with the step: the player at the foot, and any sound.
+      after: () => { if (tapped('#sLinks [data-play]')) void import('../follow.ts').then(m => m.closeDock()); sounded = false; forget() } },
     { anchor: 'sheet-transpose', then: 'sheet-layout', route: song, kind: 'probeer', title: 'tour.liedblad3Title', lead: 'tour.liedblad3Lead', text: 'tour.liedblad3Text',
       // Your own key: the chip "jouw toonsoort" shows; on an example nothing is kept, on a real song nothing is saved.
       try: { anchor: 'sheet-up', say: 'tour.liedblad3Try', done: 'tour.liedblad3Done', until: () => tapped('#sUp, #sDn') && !!document.querySelector('#vSongs.active #sMine:not([hidden])') },
