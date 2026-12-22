@@ -90,21 +90,6 @@ function watchShell() {
   new MutationObserver(paintAll).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 }
 
-// The kladblok of the evening (kladblok.ts): during an evening its button sits
-// beside Samen on a phone; outside one it is an item under ⋯. Hooks, so this
-// file stays free of the kladblok's imports.
-let padToggle: (() => void) | undefined, padItem: (() => CtxItem | null) | undefined;
-let padShown = false, padOpen = false;
-export function setPadHooks(toggle: () => void, item: () => CtxItem | null) { padToggle = toggle; padItem = item }
-export function objectPad(shown: boolean, open: boolean) {
-  padShown = shown; padOpen = open;
-  document.querySelectorAll<HTMLButtonElement>('.objhead .objpad').forEach(paintPad);
-}
-function paintPad(b: HTMLButtonElement) {
-  b.hidden = !padShown;
-  b.setAttribute('aria-expanded', String(padOpen));
-}
-
 export interface ObjectHead {
   back: string; backLabel: string; title: string; sub?: string;
   chip?: { label: string; icon?: string; tip?: string; run: (el: HTMLElement) => void };
@@ -136,13 +121,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (!h) {
     h = document.createElement('header');
     h.className = 'objhead';
-    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><div class="objidentity"><h2 class="objtitle"></h2><span class="objoffline" role="status" data-i18n="shell.offline">${esc(tr('shell.offline'))}</span><button type="button" class="objsamen" hidden></button></div><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objpad" hidden aria-controls="pad"></button><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
+    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><div class="objidentity"><h2 class="objtitle"></h2><span class="objoffline" role="status" data-i18n="shell.offline">${esc(tr('shell.offline'))}</span><button type="button" class="objsamen" hidden></button></div><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
     host.prepend(h);
-    const pad = h.querySelector<HTMLButtonElement>('.objpad')!;
-    pad.innerHTML = icon('pad');
-    pad.setAttribute('aria-label', tr('pad.title'));
-    pad.onclick = () => padToggle?.();
-    paintPad(pad);
     const together = h.querySelector<HTMLButtonElement>('.objsamen')!;
     together.onclick = () => session?.run(together);
     paintSession(together);
@@ -160,8 +140,6 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     more.addEventListener('click', () => {
       const s = specs.get(h!);
       const items: CtxItem[] = [...(s?.more?.() ?? [])];
-      const pi = padItem?.();
-      if (pi) { if (items.length) items.push('-'); items.push(pi) }
       const shell = shellItems();
       if (shell.length && items.length) items.push('-');
       items.push(...shell);
@@ -197,7 +175,7 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   }
   if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
-  more.hidden = !o.more && !shellItems().length && !padItem?.();
+  more.hidden = !o.more && !shellItems().length;
   more.dataset.label = o.moreLabel ?? tr('rail.more');
   paintUnread(more);
   watchShell();
@@ -238,14 +216,11 @@ const CSS = `
   body:has(.view.active .objhead) > header.top{display:none}
   .objhead{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;position:sticky;top:0;z-index:7;
     margin:0 0 8px;padding:calc(4px + var(--safe-t,0px)) 2px 4px;background:var(--bg);border-bottom:1px solid var(--line)}
-  .objhead:has(>.objtool:not([hidden])),.objhead:has(>.objpad:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
-  .objhead:has(>.objtool:not([hidden])):has(>.objpad:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px 44px}
-  .objhead .objpad[hidden]{display:none}
-  .objhead .objpad[aria-expanded=true]{background:var(--sel,var(--line))}
+  .objhead:has(>.objtool:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
   .objhead .objtool[aria-pressed=true]{background:var(--sel,var(--line))}
   .objhead .objtool[hidden]{display:none}
-  .objhead .objback,.objhead .objpad,.objhead .objtool,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
-  .objhead .objback .ic,.objhead .objpad .ic,.objhead .objtool .ic,.objhead .objmore .ic{width:22px;height:22px}
+  .objhead .objback,.objhead .objtool,.objhead .objmore{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;border-radius:10px;color:var(--ink)}
+  .objhead .objback .ic,.objhead .objtool .ic,.objhead .objmore .ic{width:22px;height:22px}
   .objhead .objmore[hidden]{display:none}
   .objhead .objmore{position:relative}
   .objnb{position:absolute;top:4px;right:2px;min-width:17px;line-height:17px;border-radius:10px;padding:0 3px;background:var(--acc);color:#fff;font-size:11px;font-weight:600;text-align:center}

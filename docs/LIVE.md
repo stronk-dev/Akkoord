@@ -548,7 +548,7 @@ poster address `/kijken/agenda/{event}` redirects to the night's link.
 
 ### Kijklinks
 
-A kijklink (I12, migration 0225, table `kijklinks`) is an unlisted audience
+A kijklink (I12, migration 0224, table `kijklinks`) is an unlisted audience
 for one night, or for one home stream, besides the stream's own audience.
 Whoever may stream the night (a lid of the band, the host or co-host of a
 personal night) makes one while Live is on and the audience is not Openbaar;

@@ -6,7 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `pad_lines`, 0216 `personal_series`, 0217 `plein_reports`, 0218 `public_photos`, 0219 `night_requests`, 0220 `watch_links`, 0221 `live_cameras`, 0222 `live_event_moderators`, 0223 `live_members_replay`, 0224 `night_walkins`, 0225 `kijklinks`, 0226 `musician_questions`, 0227 `machine_moves` and 0228 `admin_card`.
+- This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a
   fixed line, no amount, description or name; the link opens the Pot). Its server runs with `-fake-spotify`.
@@ -25,7 +25,7 @@ What bands see in the app is not listed here.
   opruimen*. Routes `PUT`/`DELETE /api/admin/machines/{id}/replace`, `POST
   …/replace/retry`, `POST …/replace/cleanup`; the overview gains `replace`.
   CLI `akkoord admin machine replace FROM TO [-yes]` and `replace
-  status|retry|stop|cleanup`. Migration 0227 (`machine_moves`,
+  status|retry|stop|cleanup`. Migration 0226 (`machine_moves`,
   `machine_move_objects`).
 - Vervangen door also moves the sealed recording and media copies a machine
   keeps for backups (`ako-` objects), unsealing each on this server to check
@@ -101,7 +101,7 @@ What bands see in the app is not listed here.
   {fields: {key: {value, was}}}` (409 `stale`, 400 `secret` for a value that looks like a password,
   key, token or recovery code) and `POST /api/admin/card/check`. The hand-over checks gain `card`
   (checked in the last 180 days, no new admin or machine since, complete), also in `akkoord admin
-  handover-check`. Kaart downloaden saves the card as text. Migration 0228 (`admin_card`,
+  handover-check`. Kaart downloaden saves the card as text. Migration 0227 (`admin_card`,
   `admin_card_checks`). Audit `admin_card` (field names only), `admin_card_check`.
 - Context menus: a row's menu stays open when a panel above it finishes loading and the browser keeps
   the row in place by scrolling; a scroll by the person still closes it (Band → Leden, every `onCtx` list).
@@ -171,7 +171,7 @@ What bands see in the app is not listed here.
   *Vraag deze muzikant* on `/muzikant/{slug}`: `POST /muzikant/{slug}/vraag`,
   `GET /api/me/muzikantkaart/vragen`, `DELETE /api/me/muzikantkaart/vragen/{id}`,
   `ask` in `PUT /api/me/muzikantkaart/public`. Migration
-  `0226_musician_questions` (`musician_questions`, `musician_cards.show_ask`,
+  `0225_musician_questions` (`musician_questions`, `musician_cards.show_ask`,
   `scene_notices.question_id`, notice kind `vraag`).
 - The offline werklijst queue drops an edit that `POST /api/practice/work/sync`
   answers with a plain 404 (the song or sheet left the band) together with the
@@ -424,7 +424,7 @@ What bands see in the app is not listed here.
   and media, without a running server). The backup loop now runs on every
   server, not only with `-machines-listen`.
 - Reports about a message in a plein (the Café included) record the plein
-  (migration `0217_plein_reports`: `reports.plein_id`)
+  (migration `0216_plein_reports`: `reports.plein_id`)
   and reach its moderators: `GET /api/pleinen/{id}/reports`,
   `POST /api/pleinen/{id}/reports/{report}` (`hide` with a reason, or
   `dismiss`), a bell notice (`plein`/`report`, no push or mail). Beheer's
@@ -490,7 +490,7 @@ What bands see in the app is not listed here.
   moderators, outside their cap of three; no moderator can mute or block a lid.
   AGENTS.md rule 5 records this, the camera link for a helper and the
   *kijklink* audience (built later).
-- Migration 0222 adds `live_event_moderators`: up to three chat moderators
+- Migration 0221 adds `live_event_moderators`: up to three chat moderators
   picked before the show in a night's Live settings, by membership. New route
   `PUT /api/live/events/{id}/moderators` (`{"members":[…]}`) saves them apart
   from the settings, so a running stream keeps going; `GET /api/live/options?event=`
@@ -507,11 +507,6 @@ What bands see in the app is not listed here.
 - Pen palette: `#penPal` sizes to its content (`width:max-content`), so the layer switch never cuts "Mijn laag" wherever the pen hovers; Lagen counts loose scribbles with the plural key `uiLiedjes.losseKrabbelsWissen` in nl, en, de and fr (`ink.ts`). Test: `pen`.
 - Pen copy in four languages: the undo toast and the highlighter tip come from `uiLiedjes.streepWeg` and `uiLiedjes.markeerstift`; en, de and fr of `uiLiedjes.streepTerug` (redo) and `uiLiedjes.wijsEerstEenRegelAan` say what they mean. `test/dutchleft.mjs` also counts short Dutch labels passed to a helper (kind `argument`, one word allowed); the baseline `test/dutchleft.json` lists the 68 it found elsewhere. Tests: `make test-web` (`dutchleft.test.ts`), `pen`, `i18n`.
 - Ink on dark pages: strokes draw `var(--ak-ink-N, stored colour)` (`inkpen.ts` `inkKey`, `inkPaint`); `web/app.html` defines the counterparts for Podium Donker, Amber and Rood and the dark screen sheet. Stored colours and print are unchanged. Tests: `layout` (dark-stage contrast, print) and `pen` (Podium at 390 and 1440).
-- Migration 0201 adds `pad_lines`, the kladblok of an evening (DESIGN §10.17),
-  with `GET /api/pad/today`, `GET/POST /api/pad/night/{key}`,
-  `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
-  Private lines are in the member's own export only; the band export has band
-  lines. Live topic `pad`.
 - Migration 0201 (provisional number) lets a host without a band repeat a
   personal evening: `event_series.owner_account`, set when
   `POST /api/scene/avonden` or `PUT /api/scene/avonden/{id}` carries

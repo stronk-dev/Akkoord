@@ -19,7 +19,6 @@ import { recorderBusy } from './recrecord.ts';
 import { objectSession } from './objectpage.ts';
 import { t, locale } from './i18n.ts';
 import { inkSession, inkDrawing, showsInkSong } from './ink.ts';
-import { samenPadItem } from './kladblok.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
 export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number; seq?:number; visible?:string}
@@ -148,9 +147,6 @@ function openControl(anchor:HTMLElement){
   }
   const s=current(), d=local();
   const items:CtxItem[]=[];
-  // The evening's kladblok first, for who leads and who follows: following goes on while typing.
-  const pad=samenPadItem();
-  if(pad)items.push(pad,'-');
   if(!online()) items.push({label:uiText('uiBand.geenVerbinding')});
   if(s&&mode==='lead'){
     items.push({label:`${uiText('uiBand.jijLeidt')} `+describe(s.target)});
