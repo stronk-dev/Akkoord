@@ -1,11 +1,13 @@
 // Kijklinks (I12, E79): a lid makes a link for family on the night's Live
 // block; family without an account open it from a chat app, see Komend, watch
 // the band's stream that is not public, read the chat along, and the link
-// stops when it is revoked. Only the live service and media edges are synthetic.
+// stops when it is revoked. A signed-in viewer from outside the band writes
+// along on the page; a streamer makes one in a home stream's start panel
+// before the stream exists. Only the live service and media edges are synthetic.
 import {execFileSync} from 'node:child_process';
 import {page,check,finish,sleep} from './cdp.mjs';
 import {fake} from './live-rtc.mjs';
-const [base,invite,bin,db]=process.argv.slice(2);
+const [base,invite,bin,db,other]=process.argv.slice(2);
 const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',db,q],{encoding:'utf8'}).trim();
 const call=(p,method,path,body)=>p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});
   const j=await r.json().catch(()=>null);return {status:r.status,j}`);
@@ -19,7 +21,7 @@ const PRIVATE=['Kelderzaal','Besloten notitie','Oma en opa','Noor'];
 const leaks=p=>p.ev(`const t=document.body.innerText;return ${JSON.stringify(PRIVATE)}.filter(w=>t.includes(w))`);
 const WHATSAPP='WhatsApp/2.23.20.0 A';
 try{
-  const lid=await page(base),fam=await page(base),late=await page(base);
+  const lid=await page(base),fam=await page(base),late=await page(base),piet=await page(base);
   for(const p of [fam,late])await p.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
   await lid.join(invite,'Noor');
   execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
@@ -41,8 +43,9 @@ try{
     await lid.click('dialog.bc [data-kijk-new]');
     check(await lid.until(`const f=document.querySelector('dialog.bc [data-kijk-form]');return f&&!f.hidden&&f.querySelector('[name=term][value="7d"]').checked&&/Tot /.test(f.querySelector('[data-kijk-until]').textContent)&&document.activeElement===f.querySelector('[name=label]')`,3000),w+' two fields: Voor wie and Geldig tot, 7 dagen by default with its date');
     await lid.type('dialog.bc [name=label]','Oma en opa '+w);
+    check(await lid.ev(`const k=document.querySelector('dialog.bc [data-kijk-kept]');return !!k?.offsetWidth&&k.textContent.includes('Frameworks')`),w+' the sheet says the recording stays at Frameworks while the link lasts');
     await lid.click('dialog.bc [name=term][value="night"]');
-    check(await lid.ev(`return /06:00/.test(document.querySelector('dialog.bc [data-kijk-until]').textContent)`),w+' Na de avond ends the next morning, without watching back');
+    check(await lid.ev(`return /06:00/.test(document.querySelector('dialog.bc [data-kijk-until]').textContent)&&!document.querySelector('dialog.bc [data-kijk-kept]')?.offsetWidth`),w+' Na de avond ends the next morning, without watching back or a kept recording');
     await lid.click('dialog.bc [name=term][value="7d"]');
     await shot(lid,'form',w);
     await lid.ev(`window.__shared=[];navigator.share=async d=>{window.__shared.push(d.url)}`);
@@ -94,6 +97,20 @@ try{
   check((await call(lid,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Welkom familie'})).status===200,'the band writes in the chat');
   check(await fam.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Welkom familie')&&!document.querySelector('textarea')&&document.querySelector('aside').innerText.includes('Log in')`,9000),'family read the chat along, writing asks to sign in');
   check((await call(fam,'POST','/api/live/streams/'+stream.j.id+'/chat',{action:'post',body:'Hoi'})).status===401,'without an account nobody writes');
+  check(await fam.ev(`const a=document.querySelector('aside a[data-chat-signin]');return !!a?.offsetWidth&&a.getAttribute('href')==='/live/k-${link.slice(8)}'&&!document.querySelector('aside [data-chat-form]')?.offsetWidth`),'family see Inloggen to write, no form');
+  // Someone signed in from outside the band who got the link writes along on the page.
+  await piet.join(other,'Piet');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await piet.size(w,h);
+    await piet.go(link);
+    check(await piet.until(`const f=document.querySelector('aside [data-chat-form]');return !!f?.offsetWidth&&!document.querySelector('aside a[data-chat-signin]')&&document.querySelector('[role=log]')?.innerText.includes('Welkom familie')`,9000),w+' a signed-in kijklink viewer gets the chat form');
+    check(await fitsOk(piet),w+' the page with the chat form fits',await fits(piet));
+    await shot(piet,'write',w);
+  }
+  await piet.type('aside [data-chat-form] textarea','Hoi van Piet');
+  await piet.click('aside [data-chat-form] button');
+  check(await piet.until(`return [...document.querySelectorAll('[role=log] p')].some(p=>p.innerText.includes('Piet')&&p.innerText.includes('Hoi van Piet'))&&!document.querySelector('aside textarea').value`,6000),'the message shows in the page’s chat');
+  check(await lid.until(`const r=await (await fetch('/api/live/streams/${stream.j.id}/chat')).json();return r.messages.some(m=>m.name==='Piet'&&m.body==='Hoi van Piet')`,6000),'the band reads it in the app');
   await shot(fam,'chat',1440);
   // Revoke the second link in the app: it stops working for whoever has it.
   await lid.size(1440,900);
@@ -118,5 +135,37 @@ try{
   check(await fam.until(`return document.querySelector('.tag')?.textContent==='Afgelopen'`,16000),'family see the end');
   check(await fam.until(`return !!document.querySelector('a[data-replay]')?.offsetWidth`,40000),'Terugkijken while the link lasts');
   await shot(fam,'replay',390);
+  // A home stream: the streamer makes a kijklink in the start panel, before
+  // the stream exists; it becomes valid when the stream starts.
+  check((await call(lid,'PUT','/api/me/muzikantkaart',{on:true,name:'Noor',instruments:['bas'],region:'utrecht'})).status===200,'Noor has a musician card');
+  let homeLink='';
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await lid.size(w,h);
+    await lid.go('/ik');
+    check(await lid.until(`return !!document.querySelector('#ovLive button:enabled')?.offsetWidth`,8000),w+' Live gaan in Ik');
+    await lid.click('#ovLive button');
+    check(await lid.until(`const s=document.querySelector('dialog.bc [name=target]');const b=document.querySelector('dialog.bc .bc-fields [data-kijk-open]');return s?.value==='0'&&b?.offsetHeight>=44`,8000),w+' the home start panel offers Kijklinks');
+    await lid.click('dialog.bc .bc-fields [data-kijk-open]');
+    check(await lid.until(`return !!document.querySelector('dialog.bc .bc-kijk [data-kijk-new]')?.offsetWidth`,5000),w+' Kijklinks opens over the start panel');
+    await lid.click('dialog.bc .bc-kijk [data-kijk-new]');
+    await lid.type('dialog.bc .bc-kijk [name=label]','Buren '+w);
+    await lid.click('dialog.bc .bc-kijk [data-kijk-form] [type=submit]');
+    check(await lid.until(`return /\\/kijken\\/[0-9a-f]{32}$/.test(document.querySelector('dialog.bc .bc-kijk [data-kijk-url]')?.value||'')`,6000),w+' the link is made before the stream');
+    homeLink=new URL(await lid.ev(`return document.querySelector('dialog.bc .bc-kijk [data-kijk-url]').value`)).pathname;
+    const sheetFit=await fits(lid,'dialog.bc:has(.bc-kijk)');
+    check(sheetFit===true,w+' the kijklink sheet over the start panel fits',sheetFit);
+    await shot(lid,'home',w);
+    await lid.ev(`document.querySelector('dialog.bc:has(.bc-kijk)')?.close()`);
+    check(await lid.until(`return !!document.querySelector('dialog.bc [data-start]')`,3000),w+' closing Kijklinks returns to the start panel');
+    await lid.ev(`document.querySelector('dialog.bc')?.close()`);
+  }
+  const status=async l=>(await (await fetch(base+'/api'+l+'/status')).json()).state;
+  check(await status(homeLink)==='upcoming','the home link waits for the stream');
+  const band=(await call(lid,'GET','/api/me')).j.workspace.id;
+  let home;
+  for(let i=0;i<20&&!home?.j?.id;i++){home=await call(lid,'POST','/api/live/streams',{audience:'band',band,record:false,chat:true,replay:'none'});if(!home.j?.id)await sleep(1000)}
+  check(!!home?.j?.id,'a home stream for the band',home);
+  check(await lid.until(`return (await (await fetch('/api/live/streams/${home?.j?.id}')).json()).state==='live'`,23000),'the home stream is live');
+  check(await status(homeLink)==='live','the home link plays once the stream starts');
   finish();
 }catch(e){finish(e)}
