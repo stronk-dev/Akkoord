@@ -411,7 +411,7 @@ func (s *server) publicBriefICS(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/calendar; charset=utf-8")
 	h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
-	io.WriteString(w, icsCalendar(ws.Name, r.Host, []store.FeedBand{{Name: ws.Name, UID: "brief", Events: []store.Event{x}}}))
+	io.WriteString(w, icsCalendar(ws.Name, r.Host, []store.FeedBand{{Name: ws.Name, UID: "brief", Events: []store.Event{x}}}, nil))
 }
 
 // publicBriefRef plays a personal link's reference take of a song in the

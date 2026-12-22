@@ -108,8 +108,9 @@ try {
 
   // ---------- 1. link previews as the crawlers see them ----------
   await previews('the release page', rel.public_url);
-  await previews('the band page', '/p/' + slug, 'O10');
-  await previews('the public agenda', '/uitagenda', 'O10');
+  // O10: a card made on the server (1200×630) from the band's photo or logo, else the drawn sleeve.
+  await previews('the band page', '/p/' + slug);
+  await previews('the public agenda', '/uitagenda');
   // A night's own page (P0-40, E26): the link a jam host pastes in a group chat or a story.
   const jam = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00', place: 'Zaal Geheimpje', note: 'Zijdeur open' })).j;
   const jamSet = await call(A, 'PUT', `/api/scene/events/${jam.id}`, { visibility: 'hub', kind: 'jam', region: 'utrecht', address: 'Zijdeur 3', blurb: 'Open jam, iedereen welkom.', instruments: { bas: 1, drums: 0 }, public: true, rev: jam.rev, scene_rev: 0 });
@@ -119,7 +120,7 @@ try {
   check(nightTags['og:title']?.includes('Open jam') && nightTags['og:description']?.includes('Bas') && !/Zijdeur|Geheimpje/.test(JSON.stringify(nightTags)), "the night's card names the kind and the instruments, never the place", nightTags);
   // The place's name (P0-45, E61): the agenda's card in a chat says whose agenda it is.
   check((await call(A, 'PUT', '/api/admin/public-house', { name: 'Poppodium De Kelder', intro: 'Elke donderdag een open jam.' })).status === 204, 'the admin names the place');
-  await previews('the public agenda with the place\'s name', '/uitagenda', 'O10');
+  await previews('the public agenda with the place\'s name', '/uitagenda');
   const houseTags = metaTags((await fetchAs(BASE, '/uitagenda', CRAWLERS.whatsapp)).text);
   check(houseTags['og:site_name'] === 'Poppodium De Kelder' && houseTags['og:title'] === 'Uitagenda van Poppodium De Kelder', "the agenda's card carries the place's name", houseTags);
   check((await call(A, 'PUT', '/api/admin/public-house', { name: '', intro: '' })).status === 204 && metaTags((await fetchAs(BASE, '/uitagenda', CRAWLERS.whatsapp)).text)['og:site_name'] === 'Akkoord', 'no name: the card says Akkoord again');
@@ -309,7 +310,8 @@ try {
   const before = entry(cal.text);
   check(before && /Optreden/.test(icsText(before.props.SUMMARY)) && before.props.DTSTART?.value.includes(GIG.replaceAll('-', '') + 'T2030') && icsText(before.props.LOCATION) === 'De Kroeg', 'the gig entry has its summary, start and place', before?.props);
   check(!leaks(cal.text, [...LYRIC, 'Joost', '0612345678', '06-12345678']).length, 'the feed carries no lyrics, contact person or phone', leaks(cal.text, [...LYRIC, 'Joost']));
-  G(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length, 'the gig entry has DTSTART and DTEND with TZID and a URL back to the page', 'O10', before && icsEntryProblems(before));
+  check(before && !icsEntryProblems(before).filter(p => !/^no LOCATION/.test(p)).length && before.props.DTSTART.params.TZID === 'Europe/Amsterdam' && before.props.DTEND?.params.TZID === 'Europe/Amsterdam' && before.props.DTEND.value > before.props.DTSTART.value && before.props.URL?.value.startsWith(BASE + '/') && before.props.URL.value.endsWith(`/afspraak/${gig.id}`),
+    'the gig entry has DTSTART and DTEND in Europe/Amsterdam and a URL back to the date (O10)', before && [icsEntryProblems(before), before.props.DTEND, before.props.URL]);
   // An edit keeps the UID, so the calendar updates the entry instead of adding one.
   const cur = (await call(A, 'GET', `/api/planner/events/${gig.id}`)).j;
   await call(A, 'PUT', `/api/planner/events/${gig.id}`, { ...cur, place: 'De Kroeg, zaal 2', rev: cur?.rev });
@@ -321,7 +323,7 @@ try {
   const pubGig = icsEvents(pub.text)[0];
   check(!icsLint(pub.text).length && pubGig && /Optreden/.test(icsText(pubGig.props.SUMMARY)), 'the public band calendar passes the lint and lists the gig', icsLint(pub.text));
   check(!leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'the public calendar has no address, contact, set, notes or names', leaks(pub.text, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']));
-  G(pubGig && !icsEntryProblems(pubGig).length, 'the public gig entry has DTSTART and DTEND with TZID, LOCATION and a URL', 'O10', pubGig && icsEntryProblems(pubGig));
+  check(pubGig && !icsEntryProblems(pubGig, { place: 'De Kroeg', url: BASE + '/p/' + slug }).length, 'the public gig entry has DTSTART and DTEND with TZID, LOCATION and a URL to the band page (O10)', pubGig && icsEntryProblems(pubGig, { place: 'De Kroeg', url: BASE + '/p/' + slug }));
 
   // ---------- 4. the mail ----------
   let mail = (await call(A, 'GET', '/api/admin/mail')).j;
@@ -345,12 +347,19 @@ try {
     check(!brandProblems(moved, BASE).length, 'the HTML part has inline images only and no links elsewhere', brandProblems(moved, BASE));
     check(moved.subject.includes('Wolvenband') && !leaks(moved.text + moved.html, [...LYRIC, 'Geheimpje']).length, 'the mail names the band, never notes or lyrics', moved.subject);
     const newDay = new Intl.DateTimeFormat('nl', { day: 'numeric', month: 'long' }).format(new Date(MOVED + 'T12:00:00'));
-    G(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord'), 'the moved mail says the new day, time and place', 'O10', moved.text.split('\n')[0]);
+    check(moved.text.includes(newDay) && moved.text.includes('19:30') && moved.text.includes('Oefenhok Noord'), 'the moved mail says the new day, time and place (O10)', [moved.subject, moved.text.split('\n')[0]]);
     const link = mailLinks(moved, BASE).find(u => !/\/m\/u\/|\/ik\/instellingen/.test(u));
     check(!!link, 'the mail links to the date', mailLinks(moved, BASE));
     if (link) {
       await plain(L, link);
       check(await L.until(`return document.body.dataset.ready==='1'&&/Oefenhok Noord/.test(document.body.innerText)&&!document.getElementById('loginCard')?.open`, 10000), 'signed in, the link opens the moved rehearsal', await L.ev(`return location.pathname+location.search`));
+      // The bell says the new day too, the way the mail does ("… is verplaatst naar za 14 feb").
+      await L.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden`, 8000);
+      await L.ev(`document.getElementById('noticeBtn').click()`);
+      const bellDay = await L.ev(`return new Date(${JSON.stringify(MOVED + 'T12:00')}).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})`);
+      const bellOk = await L.until(`return [...document.querySelectorAll('.ntl li')].some(li=>li.innerText.includes('verplaatst naar '+${JSON.stringify(bellDay)}))`, 8000);
+      check(bellOk, 'the bell says the moved rehearsal\'s new day (O10)', [bellDay, await L.ev(`return [...document.querySelectorAll('.ntl li')].map(li=>li.innerText).filter(t=>/verplaatst/.test(t))`)]);
+      await L.ev(`document.getElementById('inspX')?.click()`);
       const O = await newPage(BASE);
       await O.size(390, 844);
       await plain(O, link);

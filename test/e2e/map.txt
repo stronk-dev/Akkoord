@@ -2158,6 +2158,10 @@ internal/server/mail.go              buiten
 internal/server/mail_http.go         buiten
 internal/server/push.go              buiten
 internal/server/noticephrases.go     buiten
+internal/server/noticelanguage.go    buiten
+internal/server/bandcard.go          buiten profile agenda
+internal/store/notices.go            buiten
+internal/store/agendafeed.go         buiten mijnagenda
 internal/mail/**                     buiten
 web/src/app/releaseinfo.ts           buiten
 web/src/app/afspraak.ts              buiten

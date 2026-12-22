@@ -17,8 +17,9 @@ var publicTmpl = template.Must(template.New("p").Parse(`<!DOCTYPE html>
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{{if .Photo}}Bandfoto van {{.Name}}{{else if .Logo}}Logo van {{.Name}}{{else}}Akkoord{{end}}">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 {{if .Gigs}}<link rel="alternate" type="text/calendar" title="Optredens" href="/p/{{.Slug}}/agenda.ics">{{end}}

@@ -348,9 +348,9 @@ func TestMediatedEvening(t *testing.T) {
       AND m.display_name='Kees' AND e.id=? AND json_extract(e.details,'$.announcement.on')=1`, kraaienEvent).Scan(&notices); err != nil || notices != 1 {
 		t.Fatalf("notice count=%d, error=%v", notices, err)
 	}
-	feed := ics("De Kraaien", "example.org", []store.Event{ev}, time.Now())
+	feed := ics("De Kraaien", "example.org", []store.Event{ev}, nil)
 	next, _ := time.Parse(time.DateOnly, w.day)
-	if !strings.Contains(feed, "DTEND:"+next.AddDate(0, 0, 1).Format("20060102")+"T001500") {
+	if !strings.Contains(feed, "DTEND;TZID=Europe/Amsterdam:"+next.AddDate(0, 0, 1).Format("20060102")+"T001500") {
 		t.Fatalf("wrong end time: %s", feed)
 	}
 	want(t, w.kees.do("POST", "/api/band/bemiddeling/"+itoa(w.request)+"/confirm", map[string]any{"line": band.ID, "rev": v.EveningCard.Rev}, &bc), 200)

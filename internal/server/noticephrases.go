@@ -84,6 +84,7 @@ var noticePhrases = map[string][4]string{
 	},
 	"cancelled":  {"%s is afgelast", "%s has been cancelled", "%s fällt aus", "Annulation de l’événement · %s"},
 	"moved":      {"%s is verplaatst", "%s has been rescheduled", "%s wurde verschoben", "%s a changé de date"},
+	"movedTo":    {"%s is verplaatst naar %s", "%s has moved to %s", "%s wurde verlegt auf %s", "%s change : désormais %s"},
 	"announced":  {"Nieuw optreden van %s", "New gig by %s", "Neuer Auftritt von %s", "Nouveau concert de %s"},
 	"optreden":   {"optreden", "gig", "Auftritt", "concert"},
 	"repetitie":  {"repetitie", "rehearsal", "Probe", "répétition"},

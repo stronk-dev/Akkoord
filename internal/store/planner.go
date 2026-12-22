@@ -1019,8 +1019,8 @@ func (s *Store) RevokeFeed(ctx context.Context, ws int64) error {
 // Feed resolves a calendar token to its band.
 func (s *Store) Feed(ctx context.Context, token string) (Workspace, error) {
 	var w Workspace
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name)
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, '') FROM calendar_feeds f JOIN workspaces w ON w.id = f.workspace_id WHERE f.token_hash = ?`,
+		HashToken(token)).Scan(&w.ID, &w.Name, &w.Slug)
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, ErrNotFound
 	}

@@ -145,7 +145,7 @@ func (s *server) gigLinkICS(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
 			h.Set("Content-Type", "text/calendar; charset=utf-8")
 			h.Set("Content-Disposition", `attachment; filename="optreden.ics"`)
-			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}))
+			io.WriteString(w, icsCalendar(c.Band, r.Host, []store.FeedBand{{Name: c.Band, UID: "crew", Events: []store.Event{c.Ev}}}, nil))
 			return
 		}
 		if !errors.Is(err, store.ErrNotFound) {

@@ -57,6 +57,8 @@ func (s *Store) AccountFeed(ctx context.Context, token string) (int64, error) {
 // ("event" when empty).
 type FeedBand struct {
 	Name   string
+	Slug   string // the band's URL name, for a band's own events
+	Tier   string // the account's tier in that band (aanhang has no date page)
 	Label  string
 	UID    string
 	Events []Event
@@ -95,7 +97,7 @@ func (s *Store) AccountFeedEvents(ctx context.Context, acct int64, from, to stri
 		if m.Tier == TierAanhang {
 			evs = aanhangFeed(evs)
 		}
-		out = append(out, FeedBand{Name: m.Workspace.Name, Events: evs})
+		out = append(out, FeedBand{Name: m.Workspace.Name, Slug: m.Workspace.Slug, Tier: m.Tier, Events: evs})
 	}
 	seen := map[int64]bool{}
 	for _, b := range out {
