@@ -72,22 +72,22 @@ try {
   await b.size(390,844);
   await b.join(member,'Noa');
   check(await b.until(present(start)) && await b.ev(`const r=document.querySelector('#jdBegin [data-kind=recovery]')?.getBoundingClientRect();return r&&r.bottom<=document.querySelector('nav.rail').getBoundingClientRect().top+1`),'the first-week recovery task remains above the phone bar');
-  // A lid who did not start the band, in a band with one song (E57): add one or propose one.
-  const rows = () => b.ev(`return [...document.querySelectorAll('#jdBegin [data-kind]')].map(r=>r.dataset.kind)`);
-  check(await b.until(`const k=[...document.querySelectorAll('#jdBegin [data-kind]')].map(r=>r.dataset.kind);return k.includes('begin_add')&&k.includes('begin_propose')`),
-    'a new lid in a band with few songs: Begin hier offers Zet er een liedje in and Stel een liedje voor', await rows());
-  check(await b.ev(`const a=document.querySelector('#jdBegin [data-kind=begin_add]'),p=document.querySelector('#jdBegin [data-kind=begin_propose]');
-    return a.textContent.includes('Zet er een liedje in')&&a.textContent.includes('Nu 1 liedje')&&a.getAttribute('href').endsWith('/liedjes')&&p.textContent.includes('Stel een liedje voor')&&a.offsetHeight>=44&&p.offsetHeight>=44`),
-    'the two rows say what to do and how full the library is', await b.ev(`return document.getElementById('jdBegin')?.textContent.slice(0,400)`));
+  // A lid who did not start the band, in a band with one song (E57): one row, add one or propose one (F16, §8.4).
+  const rows = () => b.ev(`return [...document.querySelectorAll('#jdBegin [data-kind]')].map(r=>r.dataset.kind+(r.hasAttribute('data-done')?'+':''))`);
+  check(await b.until(`const k=[...document.querySelectorAll('#jdBegin [data-kind]')].map(r=>r.dataset.kind);return k[0]==='begin_add'&&!k.includes('begin_propose')`),
+    'a new lid in a band with few songs: Begin hier opens with Zet er een liedje in, of stel er een voor', await rows());
+  check(await b.ev(`const a=document.querySelector('#jdBegin [data-kind=begin_add]');
+    return a.textContent.includes('Zet er een liedje in, of stel er een voor')&&a.textContent.includes('Nu 1 liedje')&&a.getAttribute('href').endsWith('/liedjes')&&a.offsetHeight>=44`),
+    'the row says what to do and how full the library is', await b.ev(`return document.getElementById('jdBegin')?.textContent.slice(0,400)`));
   if (shots) await b.shot(`${shots}/tour-newlid-begin-390.png`);
-  await click(b,'#jdBegin [data-kind=begin_propose]');
+  await b.go('/liedjes?voorstel=1');
   check(await b.until(`return !!document.querySelector('dialog.kzdlg[open] input[name=title]')&&document.activeElement?.name==='title'`),'Stel een liedje voor opens the Voorstellen form, title focused');
   await b.ev(`const i=document.querySelector('dialog.kzdlg input[name=title]');i.value='Haven bij nacht';i.dispatchEvent(new Event('input',{bubbles:true}))`);
   await click(b,'dialog.kzdlg button.pri');
   check(await b.until(`const p=location.pathname.split('/');return p.at(-2)==='liedjes'&&+p.at(-1)>0&&!document.querySelector('dialog.kzdlg')`),'the proposal is made and opens as a song', await b.ev('return location.pathname'));
   await b.go('/');
-  check(await b.until(`return !!document.querySelector('#jdBegin [data-kind=recovery]')&&!document.querySelector('#jdBegin [data-kind=begin_add],#jdBegin [data-kind=begin_propose]')`),
-    'once proposed, both song rows are gone and the rest stays', await rows());
+  check(await b.until(`const k=[...document.querySelectorAll('#jdBegin [data-kind]')];return k.length&&k.at(-1).dataset.kind==='begin_add'&&k.at(-1).hasAttribute('data-done')&&!!document.querySelector('#jdBegin [data-kind=recovery]:not([data-done])')`),
+    'once proposed, the song row is ticked at the bottom and the rest stays', await rows());
   await click(b,start);
   await step(b,'songs','nl',390);
   await click(b,'#appTour [data-next]');

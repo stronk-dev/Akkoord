@@ -1,4 +1,5 @@
 import { mountLive } from './broadcast.ts';
+import { beginMark } from './beginhier.ts';
 import { eventName, eventState } from './firstday.ts';
 import { t as tr, locale, tn } from './i18n.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
@@ -76,6 +77,7 @@ export async function showAfspraak(id: number, following?: () => boolean) {
   if (ev?.id !== id) { ev = null; v.innerHTML = `<div class="afwrap"><p class="small">${tr('common.loading')}</p></div>` }
   const got = await appointment(id) as Ev | undefined;
   if (my !== seq || owner() !== who || (following && !following())) return;
+  if (got) beginMark('page'); // Begin hier: Bekijk het draaiboek (startbegin.go)
   if (!got) {
     ev = null; dropObjectHead(v);
     v.innerHTML = `<div class="afwrap"><p>${tr('firstday.gone')}</p><a class="btn" href="/planner">${icon('calendar')} ${tr('firstday.toPlanner')}</a></div>`;

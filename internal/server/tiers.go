@@ -116,6 +116,9 @@ var personalRoutes = []string{
 	// and mail choices, in every tier: the way back in and the security
 	// notices need a confirmed address (DESIGN §10.15).
 	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
+	// Begin hier (startbegin.go): the person's own list in this band, and
+	// their lists without a band; nothing of the band but the person's row.
+	"PUT /api/begin/hidden", "GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 }
 
 // Seat invitations and assignments belong to the account, even without a home.
@@ -154,6 +157,8 @@ var homeRoutes = []string{
 	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
+	// Begin hier without a band (startbegin.go): the organiser's and the bandless list.
+	"GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 	// Personal publishing always uses the account, even with an active band.
 	"GET /api/me/releases/audience", "GET /api/me/releases/drafts", "POST /api/me/releases/drafts",
 	"PUT /api/me/releases/drafts/{id}/edit", "DELETE /api/me/releases/drafts/{id}",
@@ -389,6 +394,7 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
 	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
+	"GET /api/me/begin/hidden", "PUT /api/me/begin/hidden", "POST /api/me/begin/mark",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",

@@ -390,17 +390,20 @@ func TestStartYoursFirst(t *testing.T) {
 	// line explains how the band works: his week, above the vote and Straks.
 	kf := bram()
 	kf.Newcomer, kf.Proposals, kf.OpenParts = true, nil, nil
-	begin := &startBegin{Kind: "newcomer", Slug: "de-wolven", Band: "De Wolven", Rows: []startTodo{{Kind: "begin_planner", Group: "de-wolven", Title: "Repetitie · nog jouw antwoord"}}}
+	begin := &startBegin{Kind: "lid", New: true, Open: 1, Total: 1, Slug: "de-wolven", Band: "De Wolven", Rows: []startTodo{{Kind: "begin_planner", Group: "de-wolven", Title: "Zeg of je komt: repetitie", Details: &startDetails{Day: ask[0].Day}}}}
 	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
 		t.Fatalf("newcomer: %s", got)
 	}
-	// His recovery phrase waits too: part of that first week, before the line.
+	// His recovery phrase is a row of Begin hier (Zorg dat je er altijd in komt), not a second tile.
 	recKees := append([]startTodo{{Kind: "recovery", Title: "Bewaar je herstelcode"}}, vote...)
-	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
+	withWay := *begin
+	withWay.Rows = append(append([]startTodo{}, begin.Rows...), startTodo{Kind: "recovery", Title: "Zorg dat je er altijd in komt"})
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: &withWay, Todo: recKees, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,loop,decide,straks" {
 		t.Fatalf("newcomer with the recovery phrase: %s", got)
 	}
-	// Invited with songs to learn: the leerlijst (dated, so first) is part of that week too, before the line.
-	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "learn,begin,loop,decide,straks" {
+	// Invited with songs to learn: the leerlijst is part of that week too, before the line;
+	// Begin hier asks for an answer sooner (in two days, the gig is in six), so it leads (F16, §8.1).
+	if got := order(&startOut{Shape: "full", Next: ask, Begin: begin, Learn: learn, Todo: vote, Loops: []*startLoop{buildLoop(kf)}}); got != "begin,learn,loop,decide,straks" {
 		t.Fatalf("newcomer with a leerlijst: %s", got)
 	}
 

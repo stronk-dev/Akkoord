@@ -53,6 +53,8 @@ var startCatalogue = []startDecl{
 	{ID: "beheer", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "admin: Niets wacht op je"},
 	{ID: "mediation", Base: 2, Sizes: []string{"row", "card"}, Fill: "rows", Empty: "hide"},
 	{ID: "begin", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
+	{ID: "begin_host", Base: 2, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
+	{ID: "begin_noband", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "rows", Empty: "hide"},
 	{ID: "learn", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "checks", Hideable: true, Empty: "hide"},
 	{ID: "straks", Base: 2, Sizes: []string{"lead", "wide", "card"}, Hideable: true, Empty: "lid: Nog niets gepland"},
 	{ID: "gigs", Base: 1, Sizes: []string{"lead", "wide"}, Hideable: true, Empty: "aanhang: Nog geen optreden gepland"},
@@ -200,6 +202,12 @@ func (s *server) composeStart(r *http.Request, out *startOut, f startFacts) {
 	}
 }
 
+// beginData: what the client draws of one Begin hier list.
+func beginData(bg *startBegin) map[string]any {
+	return map[string]any{"kind": bg.Kind, "band": bg.Band, "slug": bg.Slug, "rows": bg.Rows,
+		"total": bg.Total, "done": bg.Done, "open": bg.Open, "klaar": bg.Klaar, "new": bg.New}
+}
+
 // composeWidgets: pure, from the page's data and facts to the ordered widgets.
 func composeWidgets(out *startOut, f startFacts) []startWidget {
 	decl := map[string]int{}
@@ -269,19 +277,40 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		}
 	}
 
-	// Begin hier: a newcomer's or a founder's rows, above Te doen and Voor jou.
-	begin, rest := composeBegin(out, out.Todo)
+	// Begin hier (startbegin.go): the tab band's list for this membership's
+	// role, above Te doen and Voor jou. Binnenkort while it asks for an
+	// answer on a date, else Wacht op je while a row is open; Klaar is Rustig.
+	rest := composeBegin(out, out.Todo)
 	beginAsks := false
-	if len(begin) > 0 {
-		i := add("begin", uSoon, 99, map[string]any{"kind": out.Begin.Kind, "band": out.Begin.Band, "rows": begin})
-		mine(i)
-		ws[i].week = true
-		// A newcomer's leerlijst is part of that week (the songs to learn first).
-		if learn >= 0 && out.Begin.Kind == "newcomer" {
+	if bg := out.Begin; bg != nil {
+		u, d := uCalm, 99
+		if bg.Open > 0 {
+			u = uWaits
+		}
+		for _, t := range bg.Rows {
+			if !t.Done && t.Kind == "begin_planner" && t.Details != nil && t.Details.Day != "" {
+				beginAsks, u, d = true, uSoon, startDays(t.Details.Day, f.now)
+			}
+		}
+		i := add("begin", u, d, beginData(bg))
+		if bg.Open > 0 {
+			mine(i)
+		}
+		// Someone new in the band: Begin hier and their leerlijst are that first week.
+		ws[i].week = bg.New && bg.Open > 0
+		if learn >= 0 && bg.newcomer() {
 			ws[learn].week = true
 		}
-		for _, t := range begin {
-			beginAsks = beginAsks || t.Kind == "begin_planner"
+	}
+	// The lists without a band: an organiser's evening, an account in no band.
+	for _, bg := range out.BeginMore {
+		u := uWaits
+		if bg.Klaar {
+			u = uCalm
+		}
+		i := add("begin_"+bg.Kind, u, 99, beginData(bg))
+		if bg.Open > 0 {
+			mine(i)
 		}
 	}
 	// Straks is yours while the next date needs your answer, unless Begin hier
@@ -382,7 +411,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		for _, t := range account {
 			if t.Kind == "recovery" && u == uWaits {
 				mine(i)
-				ws[i].week = len(begin) > 0
+				ws[i].week = out.Begin.newcomer()
 			}
 		}
 	}

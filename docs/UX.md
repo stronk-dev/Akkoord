@@ -471,7 +471,7 @@ page, retires the offer on this device for that band member and keeps
 
 **Measured by.**
 
-- **8.1 Eerste keer** · `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
+- **8.1 Eerste keer** · `new-first`, `lid-begin-hier-voortgang`, `oprichter-begin-hier`, `new-tour`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
   `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
   `new-invite-set`, `laag-first`, `taal-first`
 - **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
@@ -4597,37 +4597,63 @@ opened once.
   for that membership survives the redirect. Neither the agreement text
   nor a draft is kept in browser storage by this feature. The permanent
   route is Band → Leden → Bandregels.
-- *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
-  person did not start, *Begin hier* names the week-1 jobs as steps of the
-  loop, each one tap to where it is done, each gone once done:
-  - *Repetitie wo 23 dec* "Kom je? · voorstel · 19:30",
-    the first rehearsal or gig that needs her answer; it opens the day sheet
-    on *Kom je?*, where she sees what it is and who comes (U99a: no answer in
-    place; Oefenen, together);
-  - *De set voor vr 25 dec* until the setlist was opened (Spelen);
-  - *Luister de repetitie van do 17 dec terug* until heard (Terugluisteren);
-  - *Kies je rollen in De Wolven* (moved here from Te doen).
-  What to learn is the *Leren voor* tile when she has a leerlijst: its own
-  tile with tick boxes, counted in the Kop, not repeated as a row.
-  The listening row steps aside while Gemist already names that
-  recording. Without roles, Gemist's empty line becomes *Zo staat de band
-  ervoor*: songs and Klaar, the next gig's setlist, the last recording.
-- *A band that is still nearly empty* (E57): a lid who did not start the
-  band, in a band with fewer than five songs, also gets *Zet er een liedje
-  in* ("Nu 2 liedjes · plakken, een bestand of opzoeken", to Liedjes) and
-  *Stel een liedje voor* (the Voorstellen form, Kiezen, `/liedjes?voorstel=1`),
-  after the rows with a date. Both go once the band has five songs or this
-  lid put one in or proposed one (a first revision by them). An invaller is
-  not asked to fill the library. Nobody keeps this up: it is derived from the
-  band's songs.
-- A newcomer gets *Bewaar je herstelcode* in *Begin hier* alongside
-  the first week's tasks. *Inloggen zonder dit apparaat* stays in *Voor jou*.
-  For founders and established members both account tasks stay in *Voor jou*.
-- *A new band* (U79, built): the founder of a band in its first 30 days gets
-  Begin hier with *Nodig je bandleden uit* (Leden, the invite row), *Zet je
-  eerste liedjes erin* (Liedjes) and *Plan de eerste repetitie* (Agenda),
-  above Voor jou, each gone once someone joined, a song is in, an event is
-  planned.
+- *Begin hier per role* (F16, built 22 Dec 2026; replaces the first-week
+  and first-30-days lists of U79 and E57). One tile per band on Vandaag,
+  headed *Begin hier · oprichter*, *· lid*, *· invaller* or *· aanhang*, with
+  "3 van 6" and a thin bar under it. There is no term: the list stays until
+  every row is done or the person hides it. Every row is derived from the
+  band's own state and ticks itself off when the thing is done, wherever it
+  was done; a ticked row stays, grey and struck through, at the bottom. A row
+  that cannot be done (nothing to answer yet, a first date someone else
+  already planned) is left out and does not count. The rows:
+  - founder: *Zet jullie liedjes erin* (five songs), *Nodig je band uit*
+    (someone joined), *Zet je eigen instrumenten*, *Plan de eerste
+    repetitie*, *Maak de eerste setlijst*, *Neem een repetitie op*;
+  - lid: *Zeg of je komt: repetitie wo 23 dec* (to the day sheet's *Kom
+    je?*), *Bekijk de set voor vr 25 dec*, *Luister de repetitie van do 17
+    dec terug*, *Zet je eigen instrumenten*, *Zet een liedje op je
+    werklijst*, *Zorg dat je er altijd in komt* (a second way in);
+  - lid in a band with fewer than five songs when they joined: *Zet er een
+    liedje in, of stel er een voor* ("Nu 2 liedjes · de band kiest samen"),
+    *Zeg of je komt*, *Zet je eigen instrumenten*, *Stel een datum voor* (only
+    while nothing is planned, or once they did), *Zorg dat je er altijd in
+    komt*;
+  - invaller: *Zeg of je komt*, *Bekijk wat je moet leren* (with a
+    leerlijst), *Bekijk het draaiboek* (the next gig's page), *Zorg dat je er
+    weer in komt*;
+  - aanhang: *Zeg of je komt: optreden …* (a public or aanhang gig), *Luister
+    wat de band met je deelt* (when it shares), *Krijg een seintje bij een
+    nieuw optreden*.
+  Without a band, an organiser of an evening gets *Begin hier ·
+  organisator* (*Zet je avond in de uitagenda*, *Zet de aanmelding open*,
+  *Deel de link*, *Kijk hoe de avondlijst werkt*), and an account without a
+  band *Begin hier · zonder band* (*Maak je muzikantkaart*, *Kijk welke jams
+  er zijn*, *Kom bij een band of vraag er een aan*). What the server cannot
+  see (opening the leerlijst or the gig's page, sharing a night's link,
+  opening the Avondlijst or Scene → Voor jou) the app reports once as a mark,
+  without content.
+  - *Hoe?* on an open row shows the tour's chapter, or the place's *Hoe werkt
+    dit?*; while neither exists, the row has no *Hoe?*.
+  - The ⋯ menu has *Niet meer tonen*: the toast "Begin hier staat uit voor
+    De Wolven. Terugzetten kan bij Hulp." with *Ongedaan maken* for 15 s. The
+    choice is kept on the server per membership (`begin_hidden`; per account
+    for the lists without a band), so it holds on every device. Hulp (for now
+    on Ik → Overzicht) lists what was hidden, one *Weer tonen* per band.
+  - When the last row is done the tile says, for one day, "Klaar. Alles van
+    Begin hier is gedaan. De rondleiding en uitleg per plek vind je bij
+    Hulp.", then it goes for good. A list that was never shown (an existing
+    member who had done it all) gets no *Klaar*.
+  - A newcomer who met the list within 14 days of joining gets the Kop
+    "Welkom in De Wolven" with the open count; the roles row, the recovery
+    row and a fan's own gig answer are not repeated in Voor jou.
+  - *Server inrichten → Basis* (Beheer → Overzicht) has the same shape: "3
+    van 5", the bar, *Hoe?* per step (chapter 21, once there) and *Niet meer
+    tonen*, which hides only the card; the items stay in Bewaken and one line
+    brings the card back.
+  Routes: `PUT /api/b/{slug}/begin/hidden` `{hidden}`, `GET` and `PUT
+  /api/me/begin/hidden` (`{kind, hidden}`, kinds `band`, `host`, `noband`,
+  `basis`), `POST /api/me/begin/mark` `{mark}` (`learn`, `page`, `share`,
+  `list`, `scene`).
 - Ik → Overzicht shows who she is: "Vera · invaller in De Wolven". It has
   one *Mijn bands* tile and the account line "Nog 2 dingen te regelen ·
   Vandaag ›".

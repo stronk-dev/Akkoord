@@ -1,4 +1,5 @@
 import { dateFormatter, t as uiText } from './i18n.ts';
+import { beginHidden, beginStyle } from './beginhier.ts';
 import {supporterFollow,type Supporter} from './volgen.ts';
 import {mountCardLive} from './broadcast.ts';
 // Ik → Overzicht (/ik, UX §4ad): you as a person. Your bands and roles, your
@@ -200,8 +201,11 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
     ${m.can_stop?'':'<p class="small">'+esc(t('ov.transfer'))+'</p>'}
   </section>`).join('');
   root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + '<div class="ovActions">' + crew + wait
-    + `<details id="ovWeek" class="tkpanel"><summary>${uiText('uiIk.mijnWeekoverzicht')}</summary><div id="ovWeekBody"></div></details></div>`;
+    + `<details id="ovWeek" class="tkpanel"><summary>${uiText('uiIk.mijnWeekoverzicht')}</summary><div id="ovWeekBody"></div></details></div>`
+    // Hulp's "Begin hier weer tonen" (UX §4ad); it moves to /hulp with F18.
+    + '<section class="jcard" id="ikBeginAgain" hidden></section>';
   root.querySelector('#ikCrew')?.addEventListener('click', myCrew);
+  beginStyle(); void beginHidden(root.querySelector<HTMLElement>('#ikBeginAgain')!);
   if(o.card?.on){
     const live=document.createElement('span');
     live.id='ovLive';root.querySelector('.tkoptext')!.append(live);

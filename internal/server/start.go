@@ -93,6 +93,11 @@ type startTodo struct {
 	} `json:"vote,omitempty"`
 	Ask  *startAsk  `json:"ask,omitempty"`
 	RSVP *startRSVP `json:"rsvp,omitempty"`
+	// Begin hier (startbegin.go): the row is done (ticked, at the bottom),
+	// the tour chapter that shows how (Hoe?) and the place it explains.
+	Done    bool   `json:"done,omitempty"`
+	Chapter int    `json:"chapter,omitempty"`
+	Place   string `json:"place,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -177,10 +182,12 @@ type startOut struct {
 	} `json:"channel,omitempty"`
 	Home   *startHome    `json:"home,omitempty"`
 	Missed []startMissed `json:"missed"`
-	// Begin hier (startbegin.go): a newcomer's first-week rows, or a
-	// founder's setup rows, for the tab's band; and "Zo staat de band ervoor"
-	// for someone who has no roles there yet (Gemist would read empty).
+	// Begin hier (startbegin.go): the tab band's list for this membership's
+	// role; the lists without a band (an organiser's evening, no band); and
+	// "Zo staat de band ervoor" for someone who has no roles there yet
+	// (Gemist would read empty).
 	Begin     *startBegin     `json:"begin,omitempty"`
+	BeginMore []*startBegin   `json:"begin_more,omitempty"`
 	BandState *startBandState `json:"band_state,omitempty"`
 	// The widget page (UX §4af, §4ag): the Kop, the day ribbon and the
 	// widgets in composer order. The fields above stay one release for
@@ -364,6 +371,9 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		ps = append(ps, provider{"band:" + b.Slug, func(o *startOut) {
 			if b.Tier == store.TierAanhang {
 				s.startFan(rc, b, o, now)
+				if b.Slug == tab {
+					s.startBegin(rc, b, o, now)
+				}
 				return
 			}
 			s.startBand(rc, b, o, now)
@@ -389,9 +399,6 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 						shown[fmt.Sprintf("/opnames/%d", item.Recording)] = true
 					}
 				}
-				if o.Begin != nil {
-					o.Begin.Rows = slices.DeleteFunc(o.Begin.Rows, func(r startTodo) bool { return r.Kind == "begin_take" && shown[r.Href] })
-				}
 				for _, l := range o.Loops {
 					l.cands = slices.DeleteFunc(l.cands, func(r loopNext) bool { return r.Step == stepTerug && shown[r.Href] })
 				}
@@ -402,6 +409,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	if out.Shape == "home" {
 		ps = append(ps, provider{"home", func(o *startOut) { s.startHome(rc, tab, oudLid, o) }})
 	}
+	shape := out.Shape
+	ps = append(ps, provider{"begin", func(o *startOut) { s.startBeginAccount(rc, shape, o, now) }})
 	parts := make([]startOut, len(ps))
 	late := make([]bool, len(ps))
 	var wg sync.WaitGroup
@@ -503,6 +512,7 @@ func (o *startOut) merge(p *startOut) {
 	if o.Begin == nil {
 		o.Begin = p.Begin
 	}
+	o.BeginMore = append(o.BeginMore, p.BeginMore...)
 	if o.BandState == nil {
 		o.BandState = p.BandState
 	}

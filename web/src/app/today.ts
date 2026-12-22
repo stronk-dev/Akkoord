@@ -23,6 +23,7 @@ import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, typ
 import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyLink, type Readiness } from './bandoverzicht.ts';
 import { spoor, type Loop } from './spoor.ts';
+import { beginTile, bindBegin, type BeginList } from './beginhier.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -261,7 +262,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       });
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
-    case 'begin': return list('jdBegin', tr('tour.begin'), [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile', tourOffer());
+    // Begin hier per role (startbegin.go, beginhier.ts): the band's list; an organiser's evening; no band.
+    case 'begin': return beginTile(d as BeginList, attrs, s.bands.length > 1, tourOffer());
+    case 'begin_host': case 'begin_noband': return beginTile(d as BeginList, attrs);
     case 'decide': return L('jdDecide', tr('firstday.decide'), bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', tr('firstday.forYou'), [{ rows: d.rows as Todo[] }]);
@@ -542,6 +545,7 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
+  bindBegin(root, () => void showToday());
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {
     b.disabled = true;

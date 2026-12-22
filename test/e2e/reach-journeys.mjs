@@ -1534,6 +1534,9 @@ export const JOURNEYS = c => {
       alts: [[tap('#srchBtn'), type('#srch input', 'Ik had al een account', { enter: true }), tap('[data-row=return] [data-b=return]')]],
       goal: '#returnDlg[open]:has(#rtWords[type=password]) [data-rt=phrase]',
       trigger: { kind: 'reviewing the new account', path: '/ik/account', steps: [tap('[data-row=return] [data-b=return]')] } }),
+    // Begin hier per role (F16, UX §4ad): how far am I, in "n van m", and what is left, on top.
+    J('lid-begin-hier-voortgang', 'nieuw', 'once', 'phone', 'How far am I with Begin hier, and what is left?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → Begin hier · lid (n van m, open rows first)',
+      steps: [], goal: '#jdBegin[data-list^=lid] .bgcount' }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Kies je rollen', act: true,
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Account', act: true,
@@ -1662,6 +1665,9 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Koperkapel|De Demoband', in: '#jdRibbonNext,#jdRibbon', sel: 'p,a,small' } }),
     J('two-clash', 'tweebands', 'weekly', 'phone', 'Do my bands clash in the coming weeks?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Agenda (by week, clashes marked)',
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
+    // Anna founded Koperkapel a month ago and is its only member: Begin hier · oprichter stays, with no term (F16, UX §4ad).
+    J('oprichter-begin-hier', 'tweebands', 'weekly', 'phone', 'The band I started: what is left to set up, and how far am I?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Koperkapel → Vandaag → Begin hier · oprichter (n van 6)',
+      steps: [tap('#bandBtn'), menu('Koperkapel'), nav('vandaag')], goal: '#jdBegin[data-list=founder] .bgcount' }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     // The player chooses the combined agenda, then a named band and day. An answer must not silently apply to both bands. From the agenda it is two taps.

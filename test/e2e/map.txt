@@ -2358,3 +2358,13 @@ web/src/app/spoor.ts               contrast
 web/src/app/practice.ts            contrast
 web/src/app/judge.ts               contrast
 internal/server/publicagenda.go    contrast
+
+# ---- Begin hier per role (F16, UX §4ad) ----------------------------------------
+internal/server/startbegin.go      beginhier vandaag tour reach
+internal/store/begin.go            beginhier vandaag tour
+web/src/app/beginhier.ts           beginhier vandaag tour basis
+web/src/app/today.ts               beginhier
+web/src/app/admindashboard.ts      basis
+web/src/app/ikoverzicht.ts         beginhier
+web/src/app/hostnight.ts           beginhier
+web/src/app/scenevoorjou.ts        beginhier
