@@ -344,18 +344,46 @@ else if(!planned&&!hls&&!mse&&protocol.value==='HLS')unsupported();
 else if(source)void play(source,Number(video.dataset.exp),current,premiere ? (position() ?? 0) : 0);
 
 // A public stream can be read before pressing play. There are no provider
-// requests, member controls or stored transcripts on this path.
+// requests, member controls or stored transcripts on this path. On a
+// kijklink a signed-in viewer also writes here (E79): the form posts the
+// line and the reply is the chat itself.
 const chat=document.querySelector('aside');
 if(chat){
   const log=chat.querySelector<HTMLElement>('[role=log]')!;
   const notice=chat.querySelector('p')!;
+  const write=chat.querySelector<HTMLFormElement>('[data-chat-form]');
   const life=new AbortController();
   const signal=life.signal;
-  let poll=0;
+  let poll=0,sending=false;
+  type ChatData={closed:boolean,enabled:boolean,write?:boolean,muted?:boolean,wait?:number,messages:{name:string,body:string}[]};
   window.addEventListener('pagehide',()=>{
     life.abort();clearTimeout(poll);
     log.replaceChildren();
   });
+  function render(data:ChatData){
+    const follow=log.scrollHeight-log.scrollTop-log.clientHeight<32;
+    // Preserve selection and scroll on a quiet poll. Never interpret markup
+    // or turn a message into an outbound link.
+    for(const [i,x] of data.messages.entries()){
+      const old=log.children[i];
+      if(old?.firstChild?.textContent===x.name&&old.lastChild?.textContent===x.body)continue;
+      const row=document.createElement('p'),name=document.createElement('b');
+      name.textContent=x.name;
+      row.append(name,x.body);
+      if(old)old.replaceWith(row);else log.append(row);
+    }
+    while(log.childElementCount>data.messages.length)log.lastElementChild!.remove();
+    if(!data.messages.length)log.textContent=labels.empty;
+    else if(log.firstChild?.nodeType===Node.TEXT_NODE)log.firstChild.remove();
+    const open=!data.closed&&data.enabled;
+    if(write){
+      write.hidden=!open||!data.write;
+      write.querySelector('button')!.disabled=sending||!!data.muted;
+    }
+    notice.textContent=data.closed?labels.closed:!data.enabled?labels.off:write&&data.write?(data.muted?labels.muted:labels.kijkWrite):labels.read;
+    chat!.hidden=false;
+    if(follow)log.scrollTop=log.scrollHeight;
+  }
   async function readChat(){
     try{
       const response=await fetch(endpoint+'/chat',{cache:'no-store',signal});
@@ -364,30 +392,30 @@ if(chat){
         return;
       }
       if(!response.ok)throw Error();
-      const data:{closed:boolean,enabled:boolean,messages:{name:string,body:string}[]}=await response.json();
+      const data:ChatData=await response.json();
       if(signal.aborted)return;
-      const follow=log.scrollHeight-log.scrollTop-log.clientHeight<32;
-      // Preserve selection and scroll on a quiet poll. Never interpret markup
-      // or turn a message into an outbound link.
-      for(const [i,x] of data.messages.entries()){
-        const old=log.children[i];
-        if(old?.firstChild?.textContent===x.name&&old.lastChild?.textContent===x.body)continue;
-        const row=document.createElement('p'),name=document.createElement('b');
-        name.textContent=x.name;
-        row.append(name,x.body);
-        if(old)old.replaceWith(row);else log.append(row);
-      }
-      while(log.childElementCount>data.messages.length)log.lastElementChild!.remove();
-      if(!data.messages.length)log.textContent=labels.empty;
-      else if(log.firstChild?.nodeType===Node.TEXT_NODE)log.firstChild.remove();
-      notice.textContent=data.closed?labels.closed:data.enabled?labels.read:labels.off;
-      chat!.hidden=false;
-      if(follow)log.scrollTop=log.scrollHeight;
+      render(data);
     } catch {
       if(signal.aborted)return;
       log.replaceChildren();notice.textContent=labels.wait;chat!.hidden=false;
     }
     poll=window.setTimeout(readChat,replay?10000:3000);
+  }
+  if(write){
+    const text=write.querySelector('textarea')!,send=write.querySelector('button')!;
+    text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();write.requestSubmit()}});
+    write.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const body=text.value.trim();
+      if(!body||sending)return;
+      sending=true;send.disabled=true;
+      try{
+        const r=await fetch(endpoint+'/chat',{method:'POST',cache:'no-store',signal,headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body})});
+        if(r.ok){text.value='';render(await r.json())}
+        else notice.textContent=r.status===429?labels.slow:r.status===403?labels.muted:labels.sendFailed;
+      }catch{if(!signal.aborted)notice.textContent=labels.sendFailed}
+      finally{sending=false;send.disabled=false}
+    });
   }
   void readChat();
 }

@@ -66,6 +66,8 @@ type watchView struct {
 	Title, URL, Image, Desc   string // the preview card (OpenGraph)
 	Name                      string // Afgelopen, not live: the public name, or ""
 	Kijk                      bool   // a kijklink (E79): no share, follow or reminder
+	ChatLogin                 string // a kijklink live, no account: sign in to write
+	ChatWrite                 bool   // a kijklink live, signed in: write on the page
 	Agenda                    string // a kijklink before the night: its .ics
 	Page, PageLabel, Release  string // Afgelopen: where to go next
 	Lang                      string
@@ -164,6 +166,15 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 		// A kijklink viewer is a viewer without an account: no follow or
 		// reminder for a band that is not public; a member of the stream's
 		// audience who signed in may still talk along in the app.
+		// Writing is signed-in only; whoever came in through the link and
+		// is signed in writes along on this page (leader 22 Dec).
+		if row.Conversation && !row.Replay {
+			if acct == 0 {
+				v.ChatLogin = "/live/k-" + key
+			} else {
+				v.ChatWrite = true
+			}
+		}
 		if acct != 0 && row.Conversation && !row.Replay {
 			if b, err := s.st.LiveStream(ctx, row.Stream); err == nil {
 				if c, err := s.st.Frameworks(ctx); err == nil && s.mayWatch(ctx, c, b, acct) {
@@ -295,6 +306,8 @@ a[data-replay],.social a,select{display:inline-flex;align-items:center;font:inhe
 aside{border-radius:16px;background:#1a2a27;display:flex;flex-direction:column;min-width:0;padding:16px;max-height:42dvh}
 aside h2{margin:0 0 6px;font:700 20px/1.3 Archivo,system-ui,sans-serif}
 aside p{margin:0}aside>p{color:#bad0c8;font-size:15px;padding-top:10px;border-top:1px solid #405752}
+aside>p.next{border:none;justify-content:flex-start;margin-top:10px;padding:0}
+aside form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}aside textarea{flex:1;min-width:0;min-height:48px;resize:vertical;font:inherit;color:#fff9ed;background:#07100f;border:1px solid #55796e;border-radius:12px;padding:10px}
 [role=log]{flex:1;overflow:auto;min-height:64px;overflow-wrap:anywhere;white-space:pre-wrap;padding:4px 0 10px}
 [role=log] p+p{margin-top:10px}[role=log] b{color:#ffb48e;margin-right:8px}
 @media(min-width:920px){.viewer:has(aside:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(300px,27vw,380px)}aside{max-height:min(68dvh,54vw)}}
@@ -337,7 +350,9 @@ aside p{margin:0}aside>p{color:#bad0c8;font-size:15px;padding-top:10px;border-to
 </div>{{end}}
 {{if and .Link (ne .State "private") (not .Kijk)}}<p class="social"><button type="button" data-share>{{.Labels.share}}</button><span role="status" data-shared></span></p>{{end}}
 </div>{{if .Row.Conversation}}
-<aside hidden><h2 id="chatTitle">{{.Labels.chat}}</h2><div role="log" tabindex="0" aria-labelledby="chatTitle" aria-live="polite"></div><p></p></aside>{{end}}
+<aside hidden><h2 id="chatTitle">{{.Labels.chat}}</h2><div role="log" tabindex="0" aria-labelledby="chatTitle" aria-live="polite"></div><p></p>
+{{if .ChatLogin}}<p class="next"><a href="{{.ChatLogin}}" data-chat-signin>{{.Labels.login}}</a></p>{{end}}
+{{if .ChatWrite}}<form data-chat-form hidden><textarea name="body" rows="2" maxlength="500" aria-label="{{.Labels.write}}" placeholder="{{.Labels.write}}"></textarea><button type="submit">{{.Labels.send}}</button></form>{{end}}</aside>{{end}}
 </div>
 <noscript>{{.Labels.javascript}}</noscript>
 <footer><span>Akkoord</span><a href="/uitagenda">{{.Labels.agenda}}</a><a href="/privacy">{{.Labels.privacy}}</a></footer>

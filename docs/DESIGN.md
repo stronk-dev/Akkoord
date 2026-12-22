@@ -1739,16 +1739,18 @@ stale state; a night that is not public asks to sign in and names nobody.
 **Kijklinks** (leader 22 Dec 2026, I12; LIVE.md *Kijklinks*). Between *Band
 en aanhang* (an account) and *Openbaar* (the rights tick, a public band page,
 the public agenda) a lid can give family one more audience: a kijklink for
-one night, or a streamer for one home stream. Two fields: *Voor wie?* (a name
+one night, or a streamer for one home stream (also from its start panel,
+before the stream exists: the link waits and works once it starts). Two fields: *Voor wie?* (a name
 only the band sees) and *Geldig tot* (*Na de avond*, *7 dagen*, *30 dagen*;
 7 by default). The link is shown once; the server keeps its hash. Whoever has
 it is an ordinary viewer without an account: the player, *Alleen geluid*, the
-chat read along with names (writing needs an account, and writers see that
-kijklinks read along). No declaration, covers allowed, no viewer cap; it is in
+chat read along with names (writing needs an account: whoever came in
+through the link and is signed in writes along on the page, also from
+outside the audience, and writers see that kijklinks read along). No declaration, covers allowed, no viewer cap; it is in
 no list, agenda or feed and changes nothing on the band page. It needs no
 upkeep: it follows the night's date, ends on its date or when any lid revokes
-it (running grants lapse within five minutes), keeps a recording for watching
-back only as long as it lasts, and when nobody acts it says what is true: the
+it (running grants lapse within five minutes), keeps a recording at Frameworks
+for watching back only as long as it lasts (the sheet says so), and when nobody acts it says what is true: the
 countdown before the night, *Dit optreden wordt niet uitgezonden* once the
 night is cancelled or Live is off, *Er was geen uitzending* after 06:00 the
 next morning without a stream, *Afgelopen* without a recording, and *Deze link

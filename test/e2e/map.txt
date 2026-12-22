@@ -2112,3 +2112,9 @@ internal/server/kijklink_test.go   NONE
 web/src/app/kijklinks.ts           kijklink live
 internal/server/livechat.go        kijklink
 web/src/app/broadcastchat.ts       kijklink
+# E79 follow-up: writing through a kijklink, kijklinks in a home stream's start panel
+web/src/watch.ts                   kijklink livechat
+internal/server/publicwatch.go     kijklink
+internal/store/broadcast.go        kijklink livehome
+web/src/app/broadcast.ts           kijklink livehome
+internal/server/livechat_test.go   NONE

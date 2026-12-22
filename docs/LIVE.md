@@ -460,16 +460,20 @@ A kijklink (I12, migration 0204, table `kijklinks`) is an unlisted audience
 for one night, or for one home stream, besides the stream's own audience.
 Whoever may stream the night (a lid of the band, the host or co-host of a
 personal night) makes one while Live is on and the audience is not Openbaar;
-at home the streamer makes one on the running or prepared stream. A trial
-has none.
+at home the streamer makes one on the running or prepared stream, or in the
+start panel before the stream exists: such a link waits (`home_account`) and
+the streamer's next home stream that is not a trial takes it at its first
+signal. A trial has none.
 
 - `GET /api/live/events/{id}/kijklinks` lists the links that work now
   (`id`, `label`, `by`, `term`, `until`); `POST` with `label` (a name only
   the band sees, up to 60 characters) and `term` (`night`, `7d`, `30d`,
   default `7d`) returns 201 with `path`, `/kijken/{token}`, once; `DELETE
   …/kijklinks/{ref}` revokes it. The same under `/api/live/streams/{id}` for
-  a home stream. `GET /api/live/options?event=` adds `kijk`, the count, when
-  this person may make them.
+  a home stream, and under `/api/live/home/kijklinks` for the waiting links
+  of one's next home stream (while one may go live at home). `GET
+  /api/live/options?event=` adds `kijk`, the count, when this person may make
+  them.
 - The server keeps the token's SHA-256 only. `until_at` is the morning after
   the night at 06:00 local (`night`), or the end of the 7th or 30th day after
   it; a trigger moves it with the night's date. A home stream counts from the
@@ -487,9 +491,16 @@ has none.
   link works, the stream is not a trial and its streamer may still stream it
   as set up; a signed-in viewer must not block or be blocked by the host. No
   rights tick, no probation rule of the viewer, no viewer cap.
-- The chat reads along with names; writing needs an account and a seat in
-  the stream's audience. The signed-in chat returns `kijk: true` while links
-  work, and writers see that kijklinks read along.
+- The chat reads along with names; writing needs an account (leader 22 Dec).
+  Without one the page offers *Inloggen* (`/live/k-{token}`, back to the
+  link). Signed in, the page writes with `POST /api/kijken/{token}/chat`
+  `{body}` while the link plays the live stream, also for someone outside
+  the stream's audience; `GET …/chat` adds `write`, `muted` and `wait`. The
+  band mutes or blocks such a writer as any other (never makes them a
+  moderator). The signed-in chat returns `kijk: true` while links work, and
+  writers on both sides see that kijklinks read along.
+- The link sheet says that with a 7- or 30-day link the recording stays at
+  Frameworks until the link stops.
 - A recording that the band kept without a public replay stays at the video
   service, after the archive is in place, as long as a 7- or 30-day link of
   that night works; once none does (revoked or expired) the next connector

@@ -10,10 +10,16 @@ What bands see in the app is not listed here.
   Migration 0204 (provisional) adds `kijklinks` (token hash, label, term,
   `until_at` that follows the night's date). Routes `GET`/`POST
   /api/live/events/{id}/kijklinks`, `DELETE …/kijklinks/{ref}`, the same
-  under `/api/live/streams/{id}`; `GET /api/live/options?event=` adds `kijk`.
+  under `/api/live/streams/{id}`, and under `/api/live/home/kijklinks` for
+  the streamer's next home stream (column `home_account`; the stream's first
+  signal takes the waiting links); `GET /api/live/options?event=` adds `kijk`.
   `/kijken/{token}` and `/api/kijken/{token}` (play, status, chat) serve a
   kijklink like a public stream; `/kijken/ics/{token}` gives the poster's
-  calendar entry. The signed-in chat adds `kijk`. A recording without a public
+  calendar entry. The signed-in chat adds `kijk`. `POST
+  /api/kijken/{token}/chat` lets a signed-in kijklink viewer write in the
+  live chat, also outside the stream's audience; `GET …/chat` adds `write`,
+  `muted`, `wait` for a kijklink, and a POST on a public watch link now
+  answers 401 or 404 instead of 405. A recording without a public
   replay stays at the video service while a 7- or 30-day kijklink of its night
   works, then the connector tick deletes it. The privacy page's Frameworks
   line names kijklinks.

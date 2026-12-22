@@ -70,7 +70,16 @@ func (s *server) publicChat(w http.ResponseWriter, r *http.Request) {
 	for i, x := range chat.Messages {
 		messages[len(messages)-i-1] = line{Name: x.Name, Body: x.Body}
 	}
-	writeJSON(w, 200, map[string]any{"enabled": chat.Enabled, "closed": chat.Closed, "messages": messages})
+	out := map[string]any{"enabled": chat.Enabled, "closed": chat.Closed, "messages": messages}
+	// A signed-in kijklink viewer writes along on the page (E79).
+	if kijk {
+		seat := kijkSeat{}
+		if room, ok := s.kijkChatRoom(ctx, r.PathValue("key"), viewer); ok {
+			seat = s.kijkSeatOf(ctx, room, viewer)
+		}
+		out["write"], out["muted"], out["wait"] = seat.Write, seat.Muted, seat.Wait
+	}
+	writeJSON(w, 200, out)
 }
 
 func (s *server) chatRoom(ctx context.Context, kind string, id, viewer int64) (store.LiveChatRoom, error) {
@@ -184,7 +193,10 @@ func (s *server) liveChat(kind string) http.HandlerFunc {
 					return
 				}
 				target, e := s.chatRoom(ctx, kind, id, x.Account)
-				if e != nil || target.Manager || x.Account == room.Host || a.Action == "assign" && s.st.FrozenUntil(ctx, x.Account) != 0 {
+				// Someone who wrote through a kijklink (E79) is outside the
+				// audience: muted or blocked as any writer, never assigned.
+				outside := errors.Is(e, store.ErrNotFound) && kind == "stream" && a.Action != "assign"
+				if e != nil && !outside || target.Manager || x.Account == room.Host || a.Action == "assign" && s.st.FrozenUntil(ctx, x.Account) != 0 {
 					storeErr(w, store.ErrForbidden)
 					return
 				}

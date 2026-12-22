@@ -1,16 +1,18 @@
 // Kijklinks (I12, E79): an unlisted audience for one night or one home
 // stream. A lid makes one with a name only the band sees and a term; the
 // link is shown once in full, then only its name stays in the list. Whoever
-// has it watches without an account and reads the chat along.
+// has it watches without an account and reads the chat along; signed in,
+// they write along. In a home stream's start panel ('home') the link waits
+// for the stream and works once it starts.
 import {api,copy,esc,toast} from './core.ts';
 import {locale,tn} from './i18n.ts';
 import {icon} from './icons.ts';
 import {txt,sheet} from './broadcastcontrols.ts';
 
-export type KijkScope={scope:'events'|'streams';id:number;day?:string;title:string};
+export type KijkScope={scope:'events'|'streams'|'home';id:number;day?:string;title:string};
 type Link={id:number;label:string;by:string;term:string;until:number;path?:string};
 
-const base=(k:KijkScope)=>`/api/live/${k.scope}/${k.id}/kijklinks`;
+const base=(k:KijkScope)=>k.scope==='home'?'/api/live/home/kijklinks':`/api/live/${k.scope}/${k.id}/kijklinks`;
 const dayOf=(k:KijkScope)=>k.day||new Date().toLocaleDateString('sv');
 const date=(d:Date,long=false)=>d.toLocaleDateString(locale(),{weekday:long?'long':'short',day:'numeric',month:'short'});
 const time=(d:Date)=>d.toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -41,6 +43,7 @@ export function wireKijk(root:ParentNode,k:KijkScope,changed?:()=>void){
 export function openKijklinks(k:KijkScope,changed?:()=>void){
   const d=sheet(txt('kijk.title'),'panel',`<div class="bc-kijk">
     <p class="small">${txt('kijk.intro')}</p>
+    ${k.scope==='home'?`<p class="small" data-kijk-home>${txt('kijk.home')}</p>`:''}
     <ul class="bc-kijk-list" data-kijk-list></ul>
     <p class="small" role="status" data-kijk-status></p>
     <button type="button" data-kijk-new>${icon('plus')} ${txt('kijk.new')}</button>
@@ -51,6 +54,7 @@ export function openKijklinks(k:KijkScope,changed?:()=>void){
         ${([['night','kijk.termNight'],['7d','kijk.term7d'],['30d','kijk.term30d']] as const).map(([v,key])=>`<label><input type="radio" name="term" value="${v}"${v==='7d'?' checked':''}>${txt(key)}</label>`).join('')}
       </fieldset>
       <p class="small" data-kijk-until></p>
+      <p class="small" data-kijk-kept>${txt('kijk.kept')}</p>
       <p class="small">${txt('kijk.note')}</p>
       <div class="row"><button class="pri" type="submit">${txt('kijk.make')}</button><button type="button" data-kijk-cancel>${txt('kijk.cancel')}</button></div>
     </form>
@@ -63,7 +67,7 @@ export function openKijklinks(k:KijkScope,changed?:()=>void){
   </div>`);
   const get=<T extends HTMLElement>(s:string)=>d.querySelector<T>(s)!;
   const list=get('[data-kijk-list]'),status=get('[data-kijk-status]'),form=get<HTMLFormElement>('[data-kijk-form]');
-  const made=get('[data-kijk-made]'),add=get<HTMLButtonElement>('[data-kijk-new]'),until=get('[data-kijk-until]');
+  const made=get('[data-kijk-made]'),add=get<HTMLButtonElement>('[data-kijk-new]'),until=get('[data-kijk-until]'),kept=get('[data-kijk-kept]');
   let url='';
   const term=()=>(form.querySelector<HTMLInputElement>('[name=term]:checked')?.value)||'7d';
   const draw=(links:Link[])=>{
@@ -84,7 +88,8 @@ export function openKijklinks(k:KijkScope,changed?:()=>void){
     if(!r.ok){status.textContent=txt('kijk.failed');add.hidden=true;return}
     draw(r.j.links);
   };
-  const show=()=>{until.textContent=preview(dayOf(k),term())};
+  // Na de avond keeps nothing; 7 and 30 days keep a recording at Frameworks.
+  const show=()=>{until.textContent=preview(dayOf(k),term());kept.hidden=term()==='night'};
   form.addEventListener('change',show);
   add.onclick=()=>{add.hidden=true;made.hidden=true;form.hidden=false;status.textContent='';show();form.querySelector('input')!.focus()};
   get('[data-kijk-cancel]').onclick=()=>{form.hidden=true;add.hidden=false;add.focus()};

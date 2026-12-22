@@ -111,6 +111,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
           ${o.cohosts.map(c=>`<option value="${c.id}"${c.id===o.cohost?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label><p class="small">${txt('live.cohostNote')}</p>`:''}
         ${!edit&&o.notice_required?tick('notice'):''}
       </fieldset>
+      ${home&&!edit?`<div class="bc-kijk-home" data-kijk-home-slot>${kijkButton()}</div>`:''}
       ${o.moderators?`<fieldset data-mods><legend>${txt('live.mods')}</legend>
         <p class="small">${txt('live.modsNote')}</p><div data-mod-list></div>
         <p class="small">${txt(bandEvent?'live.modsBand':'live.modsNight')}</p><p class="small" data-mod-status role="status"></p>
@@ -152,6 +153,9 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     if(bandEvent)field('session').parentElement!.hidden=!rec;
     field('rights').parentElement!.hidden=!pub||edit;
     field('replay').parentElement!.hidden=!rec||!pub;
+    // Kijklinks for the home stream to come (E79): not for Openbaar.
+    const kijkSlot=d.querySelector<HTMLElement>('[data-kijk-home-slot]');
+    if(kijkSlot)kijkSlot.hidden=pub;
     el('[data-off]').hidden=rec;
     el('[data-summary]').textContent=[el<HTMLSelectElement>(specific?'[name=band]':'[name=audience]').selectedOptions[0]?.textContent,txt(rec?'live.recording':'live.offShort'),txt(field('chat').checked?'live.chatOn':'live.chatOff')].join(' · ');
     start.textContent=txt(edit?'live.save':encoder&&!prepared?'live.prepare':'live.start');
@@ -206,6 +210,8 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     trial.onclick=()=>void send(true);
   }
   start.onclick=()=>void send(false);
+  const kijkSlot=d.querySelector<HTMLElement>('[data-kijk-home-slot]');
+  if(kijkSlot)wireKijk(kijkSlot,{scope:'home',id:0,title:txt('live.myCard')});
   moderators();
   update();
 

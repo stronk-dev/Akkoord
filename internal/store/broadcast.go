@@ -205,6 +205,11 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrStale
 		}
+		if firstSignal {
+			if err = takeHomeKijk(ctx, tx, b, now); err != nil {
+				return err
+			}
+		}
 		if b.Object.ID == 0 {
 			return nil
 		}
@@ -241,6 +246,10 @@ func (s *Store) PromoteBroadcast(ctx context.Context, b LiveStream) error {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrStale
+		}
+		b.Trial = false
+		if err = takeHomeKijk(ctx, tx, b, s.clock()); err != nil {
+			return err
 		}
 		recipients, err = changeLiveNotices(ctx, tx, b.ID, true)
 		return err
