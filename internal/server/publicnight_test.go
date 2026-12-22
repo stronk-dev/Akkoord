@@ -79,7 +79,7 @@ func TestPublicNightPage(t *testing.T) {
 			t.Fatalf("page lacks %q:\n%s", want, body)
 		}
 	}
-	for _, private := range []string{"Kerkstraat", "Oefenhok", "Geheime notitie", "Sanne", "Koperkapel", "Gezocht: Gitaar", "Twee nummers"} {
+	for _, private := range []string{"Kerkstraat", "Oefenhok", "Geheime notitie", "Sanne", "Koperkapel", "Gezocht: Gitaar", "Twee nummers", "ZgotmplZ"} {
 		if strings.Contains(body, private) {
 			t.Fatalf("page shows %q", private)
 		}
