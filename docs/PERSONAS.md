@@ -41,8 +41,8 @@ is never taken as a fact on its own: check the code before building on it.
 
 ## What a persona entry contains
 
-Every entry has a heading with its ID and name, a line with the old entries it
-replaces, and the same eleven fields, in this order:
+Every persona entry (R1–R22) has a heading with its ID and name, a line with
+the old entries it replaces, and the same eleven fields, in this order:
 
 1. **Who and when.** One line with a fictional example person, their device and the moment they meet Akkoord.
 2. **Wants, ranked.** What they want from band life, not from the software, most important first.
@@ -56,8 +56,10 @@ replaces, and the same eleven fields, in this order:
 10. **Exit.** How they leave, pause or return, what they can take along, and what is deleted or kept.
 11. **Open questions.** Product questions that are not settled yet.
 
-After the entries come the stakeholder interaction matrix (§3), short
-journeys per persona (§4), each ending with its exit, and the old numbers (§5).
+Modifiers and states (M1–M4) are shorter: what is built and what is missing
+for any persona they apply to. After the entries come the stakeholder
+interaction matrix (§3), short journeys per persona (§4), each ending with
+its exit, and the old numbers (§5).
 
 ## 1. The ground rules every persona meets
 
@@ -489,7 +491,7 @@ outside services, and outside contributors.
 
 *New. The jam or scene-evening host, signed in. Takes the host parts of 2.16.*
 
-1. **Who and when.** Mo runs a monthly jam in a café, and sometimes an open mic. Laptop to publish the night, phone on the night itself, in noise, with little attention.
+1. **Who and when.** Iris runs a monthly jam in a café, and sometimes an open mic. Laptop to publish the night, phone on the night itself, in noise, with little attention.
 2. **Wants, ranked.**
    1. Publish the night once, for every month.
    2. Know who comes on what instrument.
