@@ -1659,6 +1659,8 @@ test/e2e/leren.mjs               SELF
 test/e2e/phonebar.mjs            SELF
 web/src/app/talkview.ts          phonebar sectiontabs
 web/src/app/tiers.ts             phonebar
+web/src/app/bar3pure.ts          phonebar about review reach
+web/src/app/bar3pure.test.ts     NONE
 web/src/app/main.ts              phonebar
 # ---- Band tabs (U66): Spullen checklist, Leden first row, Kroniek timeline, Podiumplan from the line-up, Pot per month ----
 web/src/app/minibars.ts          band played pot

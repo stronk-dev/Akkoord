@@ -358,8 +358,8 @@ export const JOURNEYS = c => {
     J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
       steps: [...nextSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })],
       alts: [[straksSet, tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })]], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
-    // SC16: a lid's third bar slot is the Scene by default, so Oefenen is Meer → Oefenen at 390 (2 taps) until
-    // they put it back with one tap ("Oefenen in de balk zetten", lid-bar-swap); an invaller keeps Oefenen in the bar (inv-learn, 1).
+    // E51: a lid's and an invaller's third bar slot is Oefenen (Automatisch), so Oefenen is one tap at 390; someone who
+    // mostly opens the Scene gets the Scene there instead, and anyone can swap with one tap under Meer (lid-bar-swap).
     // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
     J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Oefenen → the ring "Jij: … afgevinkt" beside Oefenronde',
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
@@ -1045,8 +1045,8 @@ export const JOURNEYS = c => {
       prep: c.cafeUnread, steps: [nav('scene'), tap(`#scForum a[href$="/scene/onderwerp/${c.cafePost}"]`)],
       alts: [[nav('overleg'), tap(`#talkIndex a.unread[href$="/scene/onderwerp/${c.cafePost}"]`)]],
       goal: { in: '#vScene', sel: '#tConv .cvm', t: 'Wie gaat er mee deze week' } }),
-    J('lid-bar-swap', 'lid', 'rare', 'phone', 'Put Oefenen in the bar instead of the Scene (SC16)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Meer → Oefenen in de balk zetten (phone), or Ik → Instellingen → Weergave → In de balk op je telefoon', act: true,
-      steps: inst('weergave', 'f-bar3'), goal: '[data-set=bar3][data-v=oefenen]' }), // Meer's one tap is checked in phonebar.mjs
+    J('lid-bar-swap', 'lid', 'rare', 'phone', 'Put the Scene in the bar instead of Oefenen (SC16, E51)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Meer → Scene in de balk zetten (phone), or Ik → Instellingen → Weergave → In de balk op je telefoon', act: true,
+      steps: inst('weergave', 'f-bar3'), goal: '[data-set=bar3][data-v=scene]' }), // Meer's one tap and Automatisch are checked in phonebar.mjs
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Prikbord → Plaatsen', act: true,
       steps: [nav('scene'), T('^Prikbord$', { sel: '[data-tab=prikbord]' })], goal: '#pkPlace' }),
     // K50: Bericht on a bandmate's card opens (or resumes) the one-on-one: no channel, no name, no form.

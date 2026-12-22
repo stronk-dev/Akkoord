@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The phone bar's third slot defaults to *Automatisch* (UX §3): Oefenen,
+  or the Scene for someone who opened it on most days of the last four weeks.
+  Two new keys in the synced settings document, `bar3Days` (the days each was
+  opened, pruned to four weeks) and `bar3Shown`; `bar3: ""` now means
+  Automatisch. No migration.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

@@ -804,14 +804,26 @@ and also browsable on its own.
   it replaced U50's bar by daily use). A lid, the leader and an invaller get
   Vandaag, Liedjes, a third slot, **Agenda** and Overleg, then Meer with
   Terugluisteren (Opnames, Sessies), the other of Scene and Oefenen, and Band.
-  The third slot is **Scene or Oefenen, per account** (SC16, band leader's
-  decision, 20 Dec 2026): Scene by default for a lid and the leader (the
-  café is read daily), Oefenen for an invaller (the leerlijst is their daily
-  work, with the count of songs to go on the tab, or a dot on Meer when
-  Oefenen sits there). One tap under Meer (*Oefenen in de balk zetten* /
-  *Scene in de balk zetten*) or Ik → Instellingen → Weergave (*In de balk op
-  je telefoon*) swaps them; the choice follows the account to every device,
-  and the desktop rail keeps both. Aanhang get Vandaag, Agenda, Opnames,
+  The third slot is **Oefenen or Scene, and it follows the person** (SC16,
+  band leader's decisions, 20 and 22 Dec 2026, E51). By default it is
+  *Automatisch*: **Oefenen** for a lid, the leader and an invaller, whose
+  daily loop is practise and takes (the invaller's leerlijst count on the
+  tab, or a dot on Meer when Oefenen sits there), and the **Scene** for
+  someone who opened the Scene on at least four days of the last four weeks
+  and on at least twice as many days as Oefenen. Days are counted on the
+  account (which day each was opened, kept four weeks, nothing else), so it
+  is the same on every device; today's opens never count, so the bar never
+  moves while someone uses it. When Automatisch moves it on a phone, a line
+  says once what is in the bar now and where the other went; a lid who used
+  the Scene before this default changed is told once that it is under Meer.
+  A choice always wins: one tap under Meer (*Scene in de balk zetten* /
+  *Oefenen in de balk zetten*) or Ik → Instellingen → Weergave (*In de balk
+  op je telefoon*: Automatisch, Oefenen, Scene, the row saying what
+  Automatisch is now) swaps them; the choice follows the account to every
+  device, and the desktop rail keeps both. Nobody maintains this: with no
+  choice the app derives it, and a choice is never overwritten. The night's
+  recording is reached from Agenda → Geweest (or the catch-up row on
+  Vandaag); the Opnames library stays under Meer. Aanhang get Vandaag, Agenda, Opnames,
   Overleg and Scene, without Meer; zonder band, oud-lid and wacht keep their
   own bars.
   **The top bar on a phone** keeps everything (SC16): logo with the mascot,
