@@ -473,7 +473,7 @@ async function showEvent(main: HTMLElement, id: number) {
         ${e.series ? `<div id="scSeries">${uiText('uiScene.vasteAvond')} ${esc(monthlyLabel(e.series))}. ${p.acting ? uiText('uiScene.wijzigingenGeldenAlleenVoorDeze') : uiText('uiScene.meldJePerDatumAan')} ${seriesButton(e, p.host)}</div>` : ''}
         <div id="scWhere">${e.address ? `${icon('flag')} <b>${uiText('uiScene.adres')}</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} ${uiText('uiScene.regio')} <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">${uiText('uiScene.hetAdresZieJeAls')}</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>` : ''}</div>`}
+        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda/${e.id}" target="_blank" rel="noopener">uitagenda</a></span> <button class="sm" data-share-night>${icon('share')} ${uiText('night.share')}</button>` : ''}</div>`}
       </div>
       ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
@@ -505,6 +505,13 @@ async function showEvent(main: HTMLElement, id: number) {
   }
   wrap.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(id, redraw));
   if (firstVisit && p.announcement && new URLSearchParams(location.search).has('aankondigen')) void gigSheet(id, redraw);
+  // The night's own public page (P0-40): the link a host shares in a group chat or a story.
+  const shareNight = wrap.querySelector<HTMLButtonElement>('[data-share-night]');
+  if (shareNight) shareNight.onclick = async () => {
+    const url = location.origin + '/uitagenda/' + e.id;
+    if (navigator.share) { try { await navigator.share({ url }); return } catch (err) { if ((err as Error).name === 'AbortError') return } }
+    toast(await copy(url) ? uiText('context.copied') : url);
+  };
   const visibility = wrap.querySelector<HTMLButtonElement>('[data-to-host]');
   if (visibility) visibility.onclick = () => {
     wrap.querySelector('#scHostSec')?.scrollIntoView({block:'start'});

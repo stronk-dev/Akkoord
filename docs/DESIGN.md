@@ -790,7 +790,8 @@ feeds), the tick in `web/src/app/scene.ts`.
     offered when the server's agenda is on, the basis plan allows public pages (the plan a
     personal stream uses, docs/LIVE.md) and the host is out of probation and not frozen.
     Shown with the host's name where a band's would be (no band page, so no link), kind, region
-    and the text; never the venue name, the city or the address. It is listed only while its
+    and the text; never the venue name or the address, and the town only on the night's own
+    page (below; band leader's decision, 22 Dec 2026, P0-40). It is listed only while its
     host is out of probation and not frozen, checked on every read (`store.openbaar`): when
     nobody keeps the host's standing up, a frozen or new host's night drops off by itself and
     comes back when that lapses; the stored tick never claims it is public meanwhile (the
@@ -812,9 +813,36 @@ feeds), the tick in `web/src/app/scene.ts`.
   something on, plus the chosen one; an unknown value is ignored). Title, description and
   OpenGraph follow the region and the count. `noindex, nofollow` (the band page's *vindbaar*
   choice is per band; this page mixes bands). `Cache-Control: no-cache, no-transform`, as every
-  HTML page.
+  HTML page. Each card links the night's own page; a jam or open rehearsal on the scene says
+  *Ik wil meespelen* (to that page's `#meespelen`), a scene gig keeps *Aanmelden* → `/scene/{id}`.
+- **A page per night** (band leader's decision, 22 Dec 2026, P0-40; `internal/server/publicnight.go`,
+  `store.PublicNight`): `/uitagenda/{id}`, the link a host shares in a group chat or a story. The
+  same rule as the agenda, checked on every read: while the night is not (or no longer) Openbaar,
+  or the agenda is off, it is a 404 that points to `/uitagenda`. It shows the kind, the host (band
+  linking to `/p/{slug}`, or the person), the day and time, the town of a person's night and the
+  region, the text, the instruments the host asks for that still have a place (counts are never
+  shown), *Komende stream* / *Nu live* / *Terugkijken* to the watch page (§7.0.6, publicwatch.go)
+  and *In je agenda zetten*; a cancelled night says *Afgelast* and a past one *Geweest*, neither
+  takes sign-ups. Never the venue, the address, the planner place or note, the house rules or who
+  comes. The preview card `/uitagenda/{id}/og.jpg` is the release card (1200×630 JPEG,
+  `releaseCardJPEG`) around the band's logo, or its own artwork for a night without one; cached
+  per logo version only. The page speaks the visitor's language (Accept-Language, the `night.`
+  keys) and varies on it and the cookie.
+  **Ik wil meespelen.** Signed in, it opens `/scene/{id}`. Signed out it opens *Erbij vragen*
+  (`/aanvragen?muzikant=1&avond={id}`, §6.4) with the night attached: the form shows the night,
+  asks which of its open instruments (at a jam with a list), shows the house rules with a required
+  tick and preselects the night's region; the request stores the night, the instrument and the
+  tick (migration `0202_night_requests`). The server refuses a night that takes no sign-ups (409
+  `night`), unticked rules (`rules`) or an instrument the host does not ask for
+  (`night_instrument`). The admin sees the night beside the request. Nobody is told before the
+  account exists (a stranger's form never reaches a host). When the account is made from the
+  approved request, it signs up to play there as a person, waiting for the host like any new
+  account in probation (SOCIAL §4), and the host gets the usual *scene-request* notice; the new
+  account lands on the night. When the night was cancelled, is over or stopped being Openbaar by
+  then, the account is made without the sign-up and the person finds the night as anyone does.
+  `GET /api/uitagenda/{id}` gives the form the same fields (no address) plus the house rules.
 - **Feeds.** `/uitagenda.ics[?regio=]` and `/uitagenda.rss[?regio=]`, plus `/uitagenda.ics?id=N`
-  for one event. iCal: `UID:agenda-<id>@<host>` (not the band feed's `event-<id>`, so both can sit
+  for one event; the iCal `URL` and the RSS `link` are the night's own page. iCal: `UID:agenda-<id>@<host>` (not the band feed's `event-<id>`, so both can sit
   in one calendar), `SEQUENCE` = planner rev − 1 (a move or cancel raises it), `DTSTAMP` = the
   latest change, `STATUS:CONFIRMED | CANCELLED`, `LOCATION:Regio <name>`, floating local time like
   the band feed. A deleted event drops out (subscribed calendars remove it on the next refresh).
