@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -224,6 +225,15 @@ func nlDate(day string) string {
 	return fmt.Sprintf("%s %d %s %d", nlDays[d.Weekday()], d.Day(), nlMonths[d.Month()-1], d.Year())
 }
 
+// nlShortDate: "di 22 dec", for a button that must stay on one line.
+func nlShortDate(day string) string {
+	d, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return day
+	}
+	return fmt.Sprintf("%s %d %s", nlDays[d.Weekday()], d.Day(), nlMon[d.Month()-1])
+}
+
 func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	ws, p, ok := s.publicBand(w, r)
 	if !ok {
@@ -251,7 +261,10 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			if row.Date != "" {
 				row.Date = nlDate(row.Date)
 			}
-			v.Replays = append(v.Replays, row)
+			// One button per night: its watch link shows the newest replay.
+			if !slices.ContainsFunc(v.Replays, func(o publicLiveRow) bool { return o.Href() == row.Href() }) {
+				v.Replays = append(v.Replays, row)
+			}
 		} else {
 			v.Streams = append(v.Streams, row)
 		}

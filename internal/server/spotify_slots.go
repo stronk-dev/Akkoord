@@ -22,6 +22,10 @@ func (s *server) requestSpotifySlot(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if c.business() {
+		writeErr(w, 409, "no place needed") // Business: anyone may link
+		return
+	}
 	if _, ready := s.spotifyApp(ctx); !ready {
 		http.NotFound(w, r)
 		return
@@ -119,7 +123,7 @@ func (s *server) adminSpotifySlotReady(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := s.spotifyConfig(r.Context())
-	if !c.On || s.spotifySeatsUsed(r.Context()) >= c.Seats {
+	if !c.On || c.full(s.spotifySeatsUsed(r.Context())) {
 		writeErr(w, 409, "no free seat")
 		return
 	}

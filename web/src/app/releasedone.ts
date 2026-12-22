@@ -9,11 +9,11 @@ const moment = (at: number) => new Date(at).toLocaleString(locale(), {
   weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 });
 
-export function releaseStatus(x: Release, withPlays = true) {
+// No play count (E17): see cijfers.ts.
+export function releaseStatus(x: Release) {
   if (!x.mine || !x.released_at) return '';
   const parts = [t('released.since', { when: moment(x.released_at) })];
   if (x.told_count !== undefined) parts.push(tn('released.notices', x.told_count));
-  if (withPlays) parts.push(x.week_plays ? t('plays.thisWeek', { total: tn('plays.total', x.week_plays) }) : t('plays.quiet'));
   return `<span class="small" data-release-status>${esc(parts.join(' · '))}</span>`;
 }
 

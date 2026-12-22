@@ -154,10 +154,12 @@ func (s *Store) CompleteArchive(ctx context.Context, b LiveStream) error {
 		}
 		// The owner can withdraw a replay while placement is in flight.
 		// Read its current term inside the write transaction.
+		// A kijklink that lets its holders watch back keeps the recording
+		// until it ends (ReleaseKijkHolds); the live object goes as before.
 		_, err = tx.ExecContext(ctx, `UPDATE fw_objects SET state='deleting',due=0 WHERE state!='gone'
-    AND EXISTS (SELECT 1 FROM live_streams WHERE id=? AND replay='none')
-    AND (id IN (SELECT object_id FROM live_recordings WHERE stream_id=?)
-    OR (id=? AND NOT ?))`, b.ID, b.ID, b.Object.ID, b.Encoder && b.Event == 0)
+    AND EXISTS (SELECT 1 FROM live_streams WHERE id=?1 AND replay='none')
+    AND ((id IN (SELECT object_id FROM live_recordings WHERE stream_id=?1) AND NOT `+kijkHeld("?1", "?4")+`)
+    OR (id=?2 AND NOT ?3))`, b.ID, b.Object.ID, b.Encoder && b.Event == 0, s.clock())
 		return err
 	})
 }

@@ -29,16 +29,17 @@ import { t as uiText } from './i18n.ts';
 //     (Opnames), the other of Scene and Oefenen, and Band; aanhang
 //     Vandaag, Agenda, Opnames, Overleg and Scene, without Meer. The third
 //     slot is the account's choice (settings.bar3, under Meer "… in de balk
-//     zetten" or Ik → Instellingen), by default Scene, and Oefenen for an
-//     invaller. Ik is the avatar, Grepen is reached from the song and from
+//     zetten" or Ik → Instellingen), by default Automatisch (E51): Oefenen,
+//     or the Scene for someone who opens it on most days (bar3pure.ts). Ik is the avatar, Grepen is reached from the song and from
 //     Oefenen. Meer gets a dot when a tab inside it has a badge, and an
 //     invaller's Oefenen counts the leerlijst songs to go (a dot on Meer when
 //     Oefenen sits there);
 //   - a badge counts only what needs you (open answers in the planner),
 //     never changes since your last visit;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, here, may, on, tier, toast, bar3, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, here, may, on, tier, toast, bar3, settings, account, setSetting, type Me, type Tier } from './core.ts';
 import { showGeweest } from './sessies.ts';
+import { settingsReady } from './prefs.ts';
 import { deMaat, maatRange, positionMaat } from './demaat.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
@@ -155,6 +156,8 @@ async function showBandAgenda(tick?: Set<string>) {
   const me = app.me?.id ?? 0;
   const own = (r.j.availability ?? []).filter(a => a.member === me && a.day >= today && !a.auto); // an automatic answer follows the other band
   const mine = new Map((r.j.availability ?? []).filter(a => a.member === me).map(a => [a.day + ' ' + a.part, a.answer]));
+  // A bandmate filled my answer in (E12): "Jij: kan · via Sam".
+  const via = new Map((r.j.availability ?? []).filter(a => a.member === me && a.by && !a.auto).map(a => [a.day + ' ' + a.part, a.by_name || '']));
   // Klopt nog (band leader, 20 Dec 2026; UX §4at): an answer goes stale after stale_days without a re-confirm.
   const conf = new Map(own.map(a => [a.day + ' ' + a.part, a.confirmed_at ?? 0]));
   const nowSec = r.j.now / 1000;
@@ -218,7 +221,7 @@ async function showBandAgenda(tick?: Set<string>) {
     const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}#prLearnG` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
     const k = e.day + ' ' + e.part, hand = conf.has(k), old = hand && isOld(k);
     const needsAnswer = !ans && asking.has(k);
-    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
+    const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${via.has(k) ? ` · <span class="agvia">${esc(t('avfor.via', { name: via.get(k) || t('firstday.theBand') }))}</span>` : ''}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';
     const answer = `<a class="btn sm aganswer${needsAnswer ? ' agopen' : ''}" href="${answerPath(e.day,e.id)}" aria-label="${esc(t('agenda.answerLink') + ' ' + when)}">${needsAnswer ? icon('open') : icon('calendar')} ${esc(t(needsAnswer ? 'agenda.yourAnswer' : 'agenda.answerLink'))}</a>`;
     const still = ans && hand ? `<button type="button" class="sm agstill${old ? ' pri' : ''}" data-still="${e.day}|${e.part}|${ans}" aria-label="${esc(t('agenda.stillAria', { what: `${longDay(e.day)}, ${answerWord(ans)}` }))}">${icon('check')} ${esc(t('agenda.still'))}</button>` : '';
     // Bevestigen in sight (band leader, 20 Dec 2026): an open date is confirmed here in one tap; a confirmed one says by whom.
@@ -337,12 +340,12 @@ export async function showAgenda() {
 /** The waiting screen: in the band, but a second lid has not approved yet. */
 export async function showWait() {
   document.title = t('wait.docTitle');
-  if (tier() === 'geen') { // signed in, in no band: Ik, and how to get back
+  if (tier() === 'geen') { // signed in, in no band: Vandaag, Ik, and how to get back
     $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
       <h2 id="waitTitle" data-none>${t('wait.noneTitle')}</h2>
       <p>${t('wait.noneBody')}</p>
       <p class="small" id="waitBack">${t('wait.noneBack')}</p>
-      <p><a class="btn pri" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
+      <p><a class="btn pri" href="/" id="waitHome">${uiText('rail.vandaag')}</a> <a class="btn" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
     return;
   }
   const r = await api<{ tier: Tier; asker?: string; via?: string }[]>('GET', '/api/approvals');
@@ -416,6 +419,21 @@ function moreDot() {
   on('settings', () => requestAnimationFrame(() => { draw(); more.classList.toggle('on', moreTabs().some(a => a.classList.contains('on'))) }));
 }
 
+/** Automatisch moved the phone bar's third slot (E51): say so once, on a phone, with where the other went.
+ *  Before E51 a lid's slot was the Scene: someone who used the Scene then is told it moved under Meer;
+ *  someone who never opened it has nothing to look for, and nothing is said. */
+const SCENE_MEMO = ['sceneWelcome', 'prikView', 'prikFilter', 'agendaView', 'agendaFilter', 'listeningFilter', 'topicMine', 'sceneEverywhere', 'musiciansView', 'bandsView'];
+async function sayBar3Moved() {
+  if (!app.me || settings.bar3 || !['lid', 'invaller'].includes(tier()) || !matchMedia('(max-width:700px)').matches) return;
+  await settingsReady(); // on a new device: the account's days first, not this device's empty ones
+  if (!app.me || settings.bar3) return;
+  // What the bar showed last: recorded once something was said, else Oefenen, or the Scene for a lid who used it before E51.
+  const now = bar3(), was = settings.bar3Shown || (tier() === 'lid' && SCENE_MEMO.some(k => k in account) ? 'scene' : 'oefenen');
+  if (now === was) return;
+  setSetting('bar3Shown', now);
+  toast(t('rail.autoMoved', { name: t('rail.' + now), other: t('rail.' + was) }), 8000, 'nod');
+}
+
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
 async function recheck() {
   const was = app.me?.tier;
@@ -429,9 +447,10 @@ export function initTiers() {
     document.body.dataset.tier = app.me ? tier() : '';
     document.body.toggleAttribute('data-home', !!app.me?.home);
     document.body.dataset.bar3 = bar3();
+    sayBar3Moved();
     learnBadge();
   });
-  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3() });
+  on('settings', () => { if (document.body.dataset.bar3 !== bar3()) document.body.dataset.bar3 = bar3(); sayBar3Moved() });
   moreDot();
   onLive(e => {
     if (e.type !== 'changed') return;

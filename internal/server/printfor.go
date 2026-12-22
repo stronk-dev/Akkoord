@@ -8,8 +8,8 @@ import (
 )
 
 // getPrintFor: what a bandmate needs to print for member {id} (Voor wie,
-// docs/UX.md §4b4 (d)): their name, part, key and capo per song, and their
-// paper. A lid or an invaller asks, for another lid or invaller of the same
+// docs/UX.md §4b4 (d)): their name, part, key and capo per song, their
+// paper, and their interface language for the cover and labels. A lid or an invaller asks, for another lid or invaller of the same
 // band; only print settings leave the account's document.
 func (s *server) getPrintFor(w http.ResponseWriter, r *http.Request) {
 	me := member(r)
