@@ -809,9 +809,10 @@ function drawLayPrefs() {
 let paperFor: PrintPerson | null = null, setFor: PrintPerson | null = null;
 const whoOf = (root: Element) => root.closest('dialog') ? setFor : paperFor;
 type WhoMember = { id: number; name: string; tier?: string; memoriam?: boolean };
-let whoList: Promise<WhoMember[]> | null = null;
-/** The band's lids and invallers but me, for the Voor wie choice (once per page load; a failed load tries again). */
+let whoList: Promise<WhoMember[]> | null = null, whoAt = 0;
+/** The band's lids and invallers but me, for the Voor wie choice (fetched again after a minute, so a new bandmate shows; a failed load tries again). */
 function whoMembers(): Promise<WhoMember[]> {
+  if (Date.now() - whoAt > 60000) { whoList = null; whoAt = Date.now() }
   return whoList ??= api<WhoMember[]>('GET', '/api/members', undefined, true).then(r => {
     if (!r.ok) { whoList = null; return [] }
     return r.j.filter(m => m.id !== app.me?.id && (m.tier === 'lid' || m.tier === 'invaller') && !m.memoriam);
