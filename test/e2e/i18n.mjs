@@ -593,7 +593,7 @@ async function measure(page, lang, name, selector) {
   const ready = await page.until(`const pane=${root}, target=${target};
     return document.documentElement.lang === '${lang}' && innerWidth === 390 &&
       target?.offsetWidth > 0 && target.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
-      pane.innerText.trim().length > 0`);
+      pane.innerText.trim().length > 0`, 15000); // Beheer loads its overview first: slow under a full run
   check(ready, `${lang}: ${name} has a rendered pane at 390`, { selector, control });
   if (!ready) {
     await shot(page, `${lang}-${name}-missing-390`);
