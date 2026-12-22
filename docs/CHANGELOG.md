@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Release plays are no longer counted or returned. `GET /api/band/numbers`
+  and `GET /api/me/numbers` answer `{followers}` only; `week_plays` is gone
+  from `GET /api/band/overzicht` and from the release view. The audio routes
+  count nothing and `release_plays` (0128) stays in the schema, unwritten and
+  unread, until a count of one real listen per person is built (DESIGN §7.0.5).
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
