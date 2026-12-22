@@ -326,7 +326,7 @@ export function initTourMock(route: () => Promise<void> | void) {
   install();
   // The engine (tour.ts): a chapter's examples begin with it and end with it, however it stops.
   hooks.begin.push(c => { if (c.mock?.length) startExamples(c.mock) });
-  hooks.end.push(c => { if (c.mock?.length) void endExamples() });
+  hooks.end.push(c => c.mock?.length ? endExamples() : undefined);
   // Signed out or another member in this tab: the examples go at once.
   on('me', () => { if (examplesOn() && (!app.me || owner() !== who)) void endExamples() });
   addEventListener('pagehide', () => endQuiet());

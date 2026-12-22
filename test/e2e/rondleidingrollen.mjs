@@ -174,7 +174,7 @@ try {
   await shot(J, 'fan-390-2');
   await next(J);
   s = await step(J, 'aanhang', 2);
-  check(/\/overleg/.test(s.path) && s.count === count('tour.chAanhang', 3, 3), '17.3: their channel, 3 of 3', s);
+  check(/\/overleg/.test(s.path) && s.count === count('tour.chAanhang', 3, 3), '17.3: Overleg (their channel, else their Inbox), 3 of 3', s);
   await next(J);
   check(await J.until(`return !document.querySelector('#appTour')`) && await J.until(`return !document.querySelector('.vbchip')`), '17: Klaar, and the example is gone');
 
