@@ -221,5 +221,37 @@ try {
   check(await T.until(`return document.getElementById('mailPage')?.dataset.state==='off'`, 8000), 'one tap switches it off');
   const after = (await call(L, 'GET', '/api/mail')).j;
   check(!after.kinds.includes('talk') && after.kinds.includes('events'), 'only Overleg is off', after.kinds);
+
+  // ---------- aanhang: their own address and mail choices too ----------
+  // Joris now follows the band as aanhang; his way back in by mail stays his.
+  const jorisId = (await call(J, 'GET', '/api/me')).j.id;
+  check((await call(A, 'PUT', `/api/members/${jorisId}/tier`, { tier: 'aanhang' })).status === 200, 'Joris becomes aanhang');
+  // His open page reloads for the new tier; then he opens Ik → Account.
+  check(await J.until(`return (await (await fetch('/api/me')).json()).tier==='aanhang'`, 9000), 'aanhang: Joris');
+  await sleep(1500);
+  await J.size(390, 844);
+  await J.go('/ik/account');
+  check(await J.until(`return (await fetch('/api/mail')).status===200`), 'aanhang: the e-mail settings answer');
+  check(await J.until(`return !!document.getElementById('mailAddr')`), 'aanhang: Ik → Account → E-mailadres offers a field');
+  await J.ev(`document.getElementById('mailAddr').value='joris@voorbeeld.nl';document.getElementById('mailForm').requestSubmit()`);
+  check(await J.until(`return /Wacht op bevestiging/.test(document.getElementById('aMail').textContent)`), 'aanhang: pending, Wacht op bevestiging');
+  const jv = linkIn(await mailTo('joris@voorbeeld.nl', m => !!linkIn(m, '/m/v/')), '/m/v/');
+  check(!!jv, 'aanhang: the confirm link comes by mail');
+  const JT = await J.newTab();
+  check(await open(JT, jv) === 'ask', 'aanhang: the link asks first');
+  await JT.ev(`document.querySelector('#mailPage button').click()`);
+  check(await JT.until(`return document.getElementById('mailPage')?.dataset.state==='verified'`, 8000), 'aanhang: Bevestigd');
+  await J.send('Page.bringToFront', {});
+  check(await J.until(`return /Bevestigd/.test(document.getElementById('aMail')?.textContent||'')&&/Via e-mail/.test(document.getElementById('aMail').textContent)`, 8000), 'aanhang: Ik → Account shows the confirmed address and the way back in');
+  check(await J.ev(`return document.documentElement.scrollWidth<=390`), 'aanhang: Ik → Account fits at 390 px');
+  if (SHOTS) { await J.ev(`document.getElementById('aMail').scrollIntoView()`); await J.shot(join(SHOTS, 'mail-aanhang-account-390.png')) }
+  await J.go('/ik/instellingen');
+  check(await J.until(`return !!document.querySelector('#ntGrid [data-mailkind=events]')`), 'aanhang: Meldingen per e-mail has its kinds');
+  const jOn = (await call(J, 'GET', '/api/mail')).j.kinds.includes('events');
+  await J.ev(`const c=document.querySelector('#ntGrid [data-mailkind=events]');c.checked=${!jOn};c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await J.until(`const m=await (await fetch('/api/mail')).json();return m.verified&&m.kinds.includes('events')===${!jOn}`), 'aanhang: a mail choice saves', jOn);
+  const lAfter = (await call(L, 'GET', '/api/mail')).j;
+  check(lAfter.address === 'lars@voorbeeld.nl' && lAfter.verified, 'aanhang: only his own address changed; Lars keeps his');
+  check((await call(J, 'GET', '/api/songs')).status === 403, 'aanhang: the songs stay closed');
   finish();
 } catch (e) { finish(e) }
