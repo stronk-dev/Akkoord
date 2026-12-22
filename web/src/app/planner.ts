@@ -237,7 +237,7 @@ button.pname.plfor:hover,button.pname.plfor:focus-visible{background:var(--hover
 .plfaces button.pname.plfor{min-width:44px;margin:0;padding:2px}
 .plvia{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.plvia .ic{width:12px;height:12px}
 .plforhint{margin:4px 0 0}
-.plkvia,.plviamine{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}.plkvia .ic,.plviamine .ic{width:14px;height:14px}
+.plkvia,.plviamine{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}.plkvia .ic,.plviamine .ic{width:14px;height:14px;vertical-align:-2px}.plkvia>span,.plviamine>span{flex:1 1 200px}
 .plkvia button,.plviamine button{min-height:40px}
 /* From 701 px management stays inline on the day (the ⋯ and its Bevestigen are the phone's). */
 @media (min-width:701px){#inspB .plkh .plkmore,#inspB .plkconf,#inspB .plkc [data-remind]{display:none}}
@@ -566,7 +566,7 @@ async function answerFor(day: string, part: Part, m: PMember, a: Answer | undefi
 function viaMine(day: string, part: Part, cls: string) {
   const by = vias.get(key(me(), day, part)), mine = answers.get(key(me(), day, part));
   if (!by || !mine) return '';
-  return `<p class="small ${cls}">${icon('people')} <span>${esc(tr('avfor.mine', { name: by }))} ${esc(tr('avfor.mineHint'))}</span> <button type="button" class="sm" data-viaok="${part}" data-ans-of="${mine}">${icon('check')} ${tr('avfor.confirm')}</button></p>`;
+  return `<p class="small ${cls}"><span>${icon('people')} ${esc(tr('avfor.mine', { name: by }))} ${esc(tr('avfor.mineHint'))}</span> <button type="button" class="sm" data-viaok="${part}" data-ans-of="${mine}">${icon('check')} ${tr('avfor.confirm')}</button></p>`;
 }
 /** "Leren voor dit optreden · 2 te gaan": my leerlijst's songs for this
  *  event (the list was made for it) or in its setlist, to Mijn leerlijst. */
