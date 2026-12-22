@@ -377,7 +377,7 @@ function css() {
 .vbframe ul{margin:0;padding:0;list-style:none}
 #vbStrip{position:sticky;top:0;z-index:30;padding:8px 14px;background:var(--card);border-bottom:1px dashed var(--mut);color:var(--ink);font-size:14px;line-height:1.35}
 /* On a desk the shell is a grid (rail and page): the strip floats over the page's foot instead of taking a cell of the rail. */
-@media(min-width:701px){#vbStrip{position:fixed;top:auto;left:100px;bottom:12px;max-width:min(440px,calc(100vw - 120px));z-index:960;border:1px dashed var(--mut);border-radius:10px;box-shadow:0 6px 20px #0002}}
+@media(min-width:701px){#vbStrip{position:fixed;top:auto;left:100px;bottom:12px;max-width:min(440px,calc(100vw - 120px));z-index:960;border:1px dashed var(--mut);border-radius:10px;box-shadow:0 6px 20px #0002;pointer-events:none}body:has(#stage:not([hidden])) #vbStrip{display:none}}
 `;
   document.head.append(s);
 }
