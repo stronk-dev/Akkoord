@@ -1,0 +1,172 @@
+// The kladblok of an evening (UX §4kb, DESIGN §10.17): loose typed lines
+// during a rehearsal, at a loose evening and afterwards at the evening's page.
+// A line starts as Alleen ik, Band is one tap and holds for the evening; band
+// lines reach the other member live; a line typed offline waits on the device;
+// an invaller reads band lines, aanhang reads nothing; the panel is a sheet on
+// a phone and a side panel on a desktop, beside Samen and Podium.
+import { execFileSync } from 'node:child_process';
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, one, two, three, db] = process.argv.slice(2);
+const pad2 = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+// The evening's day (until 04:00 the evening before), as the app counts it.
+const evening = () => { const d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return iso(d) };
+const later = n => { const d = new Date(evening() + 'T12:00'); d.setDate(d.getDate() + n); return iso(d) };
+const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+  body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});const t=await r.text();return {ok:r.ok,status:r.status,j:t?JSON.parse(t):null}`);
+const shot = async (p, name) => { if (process.env.E2E_SHOTS) await p.shot(`${process.env.E2E_SHOTS}/kladblok-${name}.png`) };
+const sql = q => execFileSync('sqlite3', [db, q]);
+const key = (p, k) => p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: 'Key' + k.toUpperCase(), text: k }).then(() => p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: 'Key' + k.toUpperCase() }));
+const write = async (p, text) => { await p.type('#padIn', text); await p.ev(`document.querySelector('#pad .padF').requestSubmit()`) };
+const lineWith = text => `[...document.querySelectorAll('#pad .padLines li')].find(l=>l.textContent.includes(${JSON.stringify(text)}))`;
+const network = (p, offline) => p.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+try {
+  const A = await page(base), B = await page(base), C = await page(base);
+  await A.join(one, 'Anna'); await B.join(two, 'Pim');
+  const now = new Date(), start = `${pad2(now.getHours() < 4 ? 23 : now.getHours())}:${pad2(now.getHours() < 4 ? 0 : now.getMinutes())}`;
+  const reh = (await api(A, 'POST', '/api/planner/events', { day: evening(), part: 'avond', kind: 'repetitie', state: 'bevestigd', start, place: 'De Ruif' })).j;
+  const next = (await api(A, 'POST', '/api/planner/events', { day: later(7), part: 'avond', kind: 'repetitie', state: 'bevestigd', start: '19:30', place: 'De Ruif' })).j;
+  const song = (await api(A, 'POST', '/api/songs', { body: 'Title: Zomerregen\n\n[Refrein]\nAm G\n' })).j.id;
+  const set = (await api(A, 'POST', '/api/setlists', { name: 'Vanavond', items: [{ song }] })).j.id;
+  check(reh?.id && next?.id && song && set, 'setup: a rehearsal now, the next one in a week, a song and a set', { reh, next });
+  const night = (await api(A, 'GET', `/api/pad/today?day=${evening()}`)).j.events.find(e => e.event === reh.id)?.key;
+  check(!!night, 'today lists the rehearsal with its evening key', night);
+
+  // ---- desktop: the header button, the side panel, Alleen ik first ----
+  await A.size(1440, 900); await B.size(1440, 900);
+  await A.go('/');
+  check(await A.until(`return document.getElementById('padBtn')?.offsetWidth>0`), '1440: Kladblok in the header during the rehearsal');
+  await A.click('#padBtn');
+  check(await A.until(`const p=document.getElementById('pad'),r=p.getBoundingClientRect();return !p.hidden&&Math.round(r.width)===400&&Math.round(r.right)===innerWidth&&document.activeElement?.id==='padIn'`),
+    '1440: a 400px panel on the right, the field focused');
+  check(await A.ev(`return document.querySelector('#pad .padEv').textContent.includes('Repetitie')&&document.querySelector('#pad .padEv').textContent.includes('De Ruif')`), 'the chip names the rehearsal');
+  check(await A.ev(`return document.querySelector('#pad [data-scope=me]').getAttribute('aria-pressed')==='true'&&padIn.placeholder==='Voor jezelf…'`), 'a line starts as Alleen ik');
+  check(await A.ev(`return document.querySelector('#pad .padHint').textContent.includes('Alleen jij ziet deze regel.')`), 'the hint says who reads it');
+  await write(A, 'drummer sneller bij de brug');
+  check(await A.until(`const l=${lineWith('drummer sneller')};return !!l&&l.textContent.includes('alleen jij')&&!l.textContent.includes('nog niet verstuurd')`), 'the line is saved as alleen jij');
+  check(await A.ev(`return document.activeElement?.id==='padIn'&&padIn.value===''`), 'Enter keeps the field open for the next line');
+  const bSees = async text => (await api(B, 'GET', '/api/pad/night/' + night)).j.lines.some(l => l.body.includes(text));
+  check(!(await bSees('drummer sneller')), 'Pim does not get the private line');
+
+  // ---- Band in one tap, held for the evening, live at the other member ----
+  await B.go('/');
+  await B.until(`return document.getElementById('padBtn')?.offsetWidth>0`);
+  await key(B, 'k');
+  check(await B.until(`return !document.getElementById('pad').hidden`), 'K opens the kladblok');
+  await A.click('#pad [data-scope=band]');
+  check(await A.ev(`return padIn.placeholder==='Voor de band…'&&document.querySelector('#pad .padHint').textContent.includes('Leden en invallers')`), 'Band: the hint names leden and invallers');
+  await write(A, 'Volgende keer met de ballad beginnen');
+  check(await B.until(`const l=[...document.querySelectorAll('#pad .padLines li')].find(l=>l.textContent.includes('met de ballad'));return !!l&&l.textContent.includes('Anna')`, 8000), 'the band line reaches Pim live, with the name');
+  check(await B.ev(`return !document.querySelector('#pad').textContent.includes('drummer sneller')`), 'Pim never sees the private line');
+  await shot(A, 'panel-1440');
+  await A.go('/liedjes');
+  await A.click('#padBtn');
+  check(await A.until(`return !document.getElementById('pad').hidden&&document.querySelector('#pad [data-scope=band]').getAttribute('aria-pressed')==='true'`), 'the Band choice holds for the evening');
+  await A.ev(`document.getElementById('pad').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  check(await A.until(`return document.getElementById('pad').hidden&&!document.body.classList.contains('padOpen')`), 'Escape closes the panel');
+
+  // ---- the actions of a line ----
+  await A.click('#padBtn');
+  await A.until(`return !!${lineWith('drummer sneller')}`);
+  await A.ev(`${lineWith('drummer sneller')}.querySelector('.padT').click()`);
+  check(await A.until(`const l=${lineWith('drummer sneller')};return ['flip','edit','agenda','werk','overleg','del'].every(a=>l.querySelector('[data-act='+a+']'))`), 'own line: Naar Band, Bewerken, three forwards, Verwijderen');
+  await A.ev(`${lineWith('drummer sneller')}.querySelector('[data-act=agenda]').click()`);
+  check(await A.until(`return document.body.textContent.includes('Op de agenda van')`), 'Op de volgende repetitie: put on its agenda');
+  check((await api(A, 'GET', '/api/pad/night/' + night)).j.lines.some(l => l.body.includes('drummer sneller')), 'the line stays in the kladblok');
+  await A.ev(`${lineWith('drummer sneller')}.querySelector('.padT').click()`);
+  await A.until(`return !!${lineWith('drummer sneller')}.querySelector('[data-act=flip]')`);
+  await A.ev(`${lineWith('drummer sneller')}.querySelector('[data-act=flip]').click()`);
+  check(await B.until(`return document.querySelector('#pad').textContent.includes('drummer sneller')`, 8000), 'Naar Band: Pim sees it live');
+  await B.ev(`[...document.querySelectorAll('#pad .padLines li')].find(l=>l.textContent.includes('drummer sneller')).querySelector('.padT').click()`);
+  check(await B.until(`const l=[...document.querySelectorAll('#pad .padLines li')].find(l=>l.textContent.includes('drummer sneller'));return !!l.querySelector('[data-act=agenda]')&&!l.querySelector('[data-act=edit],[data-act=del],[data-act=flip]')`), "another's line: only the forwards");
+  await A.ev(`${lineWith('drummer sneller')}.querySelector('.padT').click()`);
+  await A.until(`return !!${lineWith('drummer sneller')}.querySelector('[data-act=edit]')`);
+  await A.ev(`${lineWith('drummer sneller')}.querySelector('[data-act=edit]').click()`);
+  await A.until(`return !!document.querySelector('#pad .padEdit input')`);
+  await A.ev(`const i=document.querySelector('#pad .padEdit input');i.value='drummer rustiger bij de brug';i.form.requestSubmit()`);
+  check(await B.until(`return document.querySelector('#pad').textContent.includes('drummer rustiger')`, 8000), 'Bewerken: the edit reaches Pim');
+
+  // ---- offline: the line waits on the device ----
+  await network(A, true);
+  await write(A, 'kabel van de bas vervangen');
+  check(await A.until(`const l=${lineWith('kabel van de bas')};return !!l&&l.textContent.includes('nog niet verstuurd')&&!document.querySelector('#pad .padOff').hidden`), 'offline: nog niet verstuurd, and the bar says it stays on this device');
+  await A.go('/');
+  await A.click('#padBtn');
+  check(await A.until(`return !!${lineWith('kabel van de bas')}`), 'offline: the line survives a reload');
+  await network(A, false);
+  check(await A.until(`const l=${lineWith('kabel van de bas')};return !!l&&!l.textContent.includes('nog niet verstuurd')`, 10000), 'online again: the line is sent');
+  check(await bSees('kabel van de bas'), 'and is saved on the server once');
+  check((await api(A, 'GET', '/api/pad/night/' + night)).j.lines.filter(l => l.body.includes('kabel van de bas')).length === 1, 'never twice');
+
+  // ---- the evening's page: Bandkladblok and Mijn kladblok, apart ----
+  await A.ev(`document.querySelector('#pad [data-scope=me]').click()`);
+  await write(A, 'eigen briefje: capo 2');
+  await A.until(`return !!${lineWith('capo 2')}`);
+  await A.go(`/afspraak/${reh.id}?fase=dag`);
+  check(await A.until(`const b=document.querySelector('#vAfspraak [data-b=kladblok]');return !!b&&b.textContent.includes('Bandkladblok')&&b.textContent.includes('Mijn kladblok')&&b.textContent.includes('capo 2')`), 'the day page: both kladblokken, apart');
+  await B.go(`/afspraak/${reh.id}?fase=dag`);
+  check(await B.until(`const b=document.querySelector('#vAfspraak [data-b=kladblok]');return !!b&&b.textContent.includes('met de ballad')&&!b.textContent.includes('capo 2')`), "Pim's page: the band lines, never Anna's own");
+  await A.go(`/afspraak/${reh.id}?fase=erna`);
+  check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=afronden] [data-pad-jump]')&&!!document.querySelector('#vAfspraak [data-b=kladblok] .padNoTask')`), 'Erna: Afronden links to the kladblok, no task and no counter');
+
+  // ---- the invaller reads band lines; aanhang reads nothing ----
+  await C.join(three, 'Jesse');
+  sql("UPDATE members SET tier='invaller' WHERE display_name='Jesse'");
+  const asInvaller = (await api(C, 'GET', '/api/pad/night/' + night)).j;
+  check(asInvaller?.lines.some(l => l.body.includes('met de ballad')) && !asInvaller.lines.some(l => l.body.includes('capo 2')), 'invaller: the band lines, not the private ones');
+  sql("UPDATE members SET tier='aanhang' WHERE display_name='Jesse'");
+  check((await api(C, 'GET', '/api/pad/night/' + night)).status === 403, 'aanhang: no kladblok');
+  await C.go('/');
+  await sleep(600);
+  check(await C.ev(`return !document.getElementById('padBtn')||document.getElementById('padBtn').hidden`), 'aanhang: no Kladblok button');
+
+  // ---- Samen: the first item of its menu; following goes on ----
+  await A.go('/liedjes/' + song);
+  await A.until(`return document.getElementById('samen')?.offsetWidth>0`);
+  await A.click('#samen');
+  if (await A.until(`return document.getElementById('samen').dataset.mode==='lead'`, 3000)) await A.click('#samen');
+  check(await A.until(`const i=[...document.querySelectorAll('.pop [role=menuitem]')];return i.length>0&&i[0].textContent.includes('Kladblok van vanavond')`), 'Samen: Kladblok van vanavond comes first');
+  await A.ev(`[...document.querySelectorAll('.pop [role=menuitem]')][0].click()`);
+  check(await A.until(`return !document.getElementById('pad').hidden&&document.getElementById('samen').dataset.mode==='lead'`), 'Samen keeps leading while the kladblok is open');
+  await A.ev(`document.querySelector('#pad .padX').click()`);
+
+  // ---- Podium: its own button; the song stays ----
+  await A.go('/setlijsten/' + set);
+  await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
+  await A.click('#lMain [data-a=playall]');
+  check(await A.until(`return !stage.hidden&&document.getElementById('stagePad')?.offsetWidth>0`), 'Podium: Kladblok in its bar');
+  await A.click('#stagePad');
+  check(await A.until(`const p=document.getElementById('pad');return !p.hidden&&!stage.hidden&&stage.getBoundingClientRect().right<=p.getBoundingClientRect().left+1`), '1440 Podium: the panel beside the stage, the song visible');
+  await shot(A, 'podium-1440');
+  await A.ev(`document.querySelector('#pad .padX').click()`);
+
+  // ---- phone: a sheet over the lower half, a loose evening ----
+  await B.size(390, 844);
+  await B.go('/');
+  await B.until(`return document.getElementById('padBtn')?.offsetWidth>0`);
+  await B.click('#padBtn');
+  check(await B.until(`const p=document.getElementById('pad'),r=p.getBoundingClientRect();return !p.hidden&&Math.round(r.bottom)>=innerHeight-1&&r.height<innerHeight*0.62&&r.height>innerHeight*0.4&&Math.round(r.width)===innerWidth`), '390: a sheet over the lower half');
+  check(await B.ev(`const p=document.getElementById('pad');return p.scrollWidth<=p.clientWidth+1&&[...p.querySelectorAll('button')].filter(b=>b.offsetWidth).every(b=>b.getBoundingClientRect().height>=32)`), '390: nothing sideways, tap targets fit');
+  await shot(B, 'sheet-390');
+  await B.click('#pad [data-pad-switch]');
+  await B.until(`return [...document.querySelectorAll('.pop [role=menuitem]')].some(i=>i.textContent.includes('Losse avond'))`);
+  await B.ev(`[...document.querySelectorAll('.pop [role=menuitem]')].find(i=>i.textContent.includes('Losse avond')).click()`);
+  check(await B.until(`return document.querySelector('#pad .padEv').textContent.includes('Losse avond')&&!!document.querySelector('#pad [data-pad-link]')`), 'a loose evening, with Bij een afspraak zetten');
+  await B.click('#pad [data-scope=band]');
+  await write(B, 'jam: die groove van Pim onthouden');
+  await B.until(`const l=[...document.querySelectorAll('#pad .padLines li')].find(l=>l.textContent.includes('die groove'));return !!l&&!l.textContent.includes('nog niet verstuurd')`);
+  const loose = `n${evening()}__0`;
+  check((await api(A, 'GET', '/api/pad/night/' + loose)).j.lines.some(l => l.body.includes('die groove')), 'the loose evening keeps its band line');
+  await B.ev(`document.getElementById('padScrim').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);
+  check(await B.until(`return document.getElementById('pad').hidden`), '390: a tap on the sheet above folds it away');
+  await B.go('/opnames/sessie/' + loose);
+  check(await B.until(`const s=document.querySelector('#kladblok');return !!s&&s.textContent.includes('die groove')`), 'the loose evening has its own page with the kladblok');
+  await shot(B, 'loose-390');
+
+  // ---- anonymous: nothing ----
+  const anon = await page(base);
+  await anon.go('/');
+  check((await api(anon, 'GET', '/api/pad/night/' + night)).status === 401, 'without an account: nothing');
+  finish();
+} catch (e) { finish(e) }

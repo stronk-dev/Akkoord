@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0201 adds `pad_lines`, the kladblok of an evening (DESIGN §10.17),
+  with `GET /api/pad/today`, `GET/POST /api/pad/night/{key}`,
+  `PUT/DELETE /api/pad/lines/{id}` and `POST /api/pad/lines/{id}/agenda`.
+  Private lines are in the member's own export only; the band export has band
+  lines. Live topic `pad`.
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

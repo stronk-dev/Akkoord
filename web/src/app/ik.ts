@@ -22,6 +22,7 @@ import { sectionHome } from './sectionlinks.ts';
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
 import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { padMenuItem } from './kladblok.ts';
 import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -157,13 +158,15 @@ async function loadAgendaSum() {
 // The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is
 // at the bottom of the Ik page (and /over).
 export function whoItems(): CtxItem[] {
-  const me = app.me, news = hasNews();
+  const me = app.me, news = hasNews(), pad = padMenuItem();
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row reopens the chosen section.
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: here().startsWith('/ik'), run: () => nav(sectionHome('/ik')) },
     { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
+    // The evening's kladblok, also outside an evening (a loose evening of today).
+    ...(pad ? ['-' as const, pad] : []),
     '-',
     { label: t('account.signOut'), icon: 'logout', run: logout },
   ] : [

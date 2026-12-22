@@ -2048,3 +2048,22 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# The evening's kladblok (E81, UX §4kb)
+web/src/app/kladblok.ts                  kladblok afspraak sessionpage reach
+web/src/app/padnight.ts                  kladblok
+web/src/app/padnight.test.ts             NONE
+internal/server/pad.go                   kladblok
+internal/store/pad.go                    kladblok sessies
+internal/server/pad_test.go              NONE
+internal/db/migrations/0201_pad_lines.sql kladblok sessies datarights
+web/src/app/afspraak.ts                  kladblok
+web/src/app/sessionpage.ts               kladblok
+web/src/app/sessies.ts                   kladblok
+web/src/app/bandsession.ts               kladblok
+web/src/app/account.ts                   kladblok
+web/src/app/objectpage.ts                kladblok
+internal/store/nightlink.go              kladblok
+internal/store/nightindex.go             kladblok
+internal/store/datarights.go             kladblok
+test/e2e/kladblok.mjs                    kladblok
