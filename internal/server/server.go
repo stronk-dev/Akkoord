@@ -119,6 +119,7 @@ type server struct {
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff    bool
 	previewCards releaseCardCache
+	watchCards   watchCards
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
 	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)

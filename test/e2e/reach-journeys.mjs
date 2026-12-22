@@ -1009,6 +1009,17 @@ export const JOURNEYS = c => {
       // From Vandaag the Kijken link; from the bell its row (a button that opens /live/{id}).
       steps:[],goal:{ t:'^Kijken$|De Demoband.*nu live', sel:`.view.active a[href="/live/${c.bandLiveId}"], #insp .ntl button[data-n]` },
       trigger:{ kind:'bell (De Demoband is nu live)', path:'/liedjes', steps:[tap('#noticeBtn')] } }),
+    // E24 (P0-32): one watch link per night. The leader posts it in the band's
+    // group app from the night's Live block; a fan opens it before the night.
+    J('leider-live-delen', 'leider', 'monthly', 'phone', 'Post the link to tonight’s stream in the group app', {
+      liveNow:true,act:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:3,
+      home:'Vandaag → tonight → Live → Link delen',
+      steps:[tap('#tStraks a.tmain')],goal:'#vAfspraak .bc-event [data-watch-share]',
+      trigger:{ kind:'the night open', path:`/afspraak/${c.bandNightId}`, steps:[] } }),
+    J('fan-kijklink-vooraf', 'bezoeker', 'rare', 'phone', 'Open the stream link from WhatsApp before the gig', {
+      liveNow:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:1,
+      home:'/kijken/{key} → Komend with the countdown and Herinner me',
+      start:c.watchLink, steps:[], goal:'[data-countdown]' }),
     J('lid-premiere-video', 'lid', 'monthly', 'phone', 'Join a video première at the shared position', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
       home:'Video première notification → Meekijken', prep:c.premiereVideo,

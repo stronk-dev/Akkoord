@@ -5,7 +5,7 @@ import {eventName} from './firstday.ts';
 import {meterHtml,watchMeter} from './miccheck.ts';
 import {recordBroadcast} from './recrecord.ts';
 import {icon} from './icons.ts';
-import {txt,base,path,sheet,audience,type Status} from './broadcastcontrols.ts';
+import {txt,base,path,sheet,audience,shareButton,wireShare,type Status} from './broadcastcontrols.ts';
 import {personalAudio} from './broadcastpersonal.ts';
 import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
@@ -21,6 +21,7 @@ type Options={
   // A night hosted by a person: the host names a co-host among who is going
   // (by answer id); the co-host only starts the stream.
   cohosts?:{id:number;name:string}[];cohost?:number;is_cohost?:boolean;
+  watch?:string;
 };
 const tick=(key:string,checked=false)=>`<label class="bc-tick"><input type="checkbox" name="${key}"${checked?' checked':''}>${txt(key)}</label>`;
 const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
@@ -33,7 +34,8 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   if(!el.isConnected)return;
   const active=all.ok&&all.j.find(s=>s.event===e.id);
   if(active){
-    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>`;
+    el.innerHTML=`<a class="btn pri" href="/live/${active.id}">${icon('play')} ${txt('live.watch')}</a>${shareButton(opt?.ok?opt.j.watch:undefined)}`;
+    wireShare(el,eventName(e.kind));
     el.hidden=false;
     return;
   }
@@ -43,7 +45,9 @@ export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true
   // A co-host starts the stream the host set up; only the host changes it.
   if(o.is_cohost&&!enabled){el.hidden=true;return}
   el.innerHTML=`${o.window&&enabled?`<button class="pri" data-bc="open">${icon('video')} ${txt('live.go')}</button>`:enabled?`<span>${txt('live.upcoming')}</span>`:''}
-    ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}`;
+    ${o.is_cohost?`<span class="small" data-cohost-note>${txt('live.cohostYou')}</span>`:`<button class="sm" data-bc="settings">${txt('live.settings')}</button>`}
+    ${enabled?shareButton(o.watch):''}`;
+  wireShare(el,eventName(e.kind));
   const settings=el.querySelector<HTMLButtonElement>('[data-bc=settings]');
   if(settings)settings.onclick=()=>setup(e,o,true,()=>void mountLive(el,e));
   const open=el.querySelector<HTMLButtonElement>('[data-bc=open]');

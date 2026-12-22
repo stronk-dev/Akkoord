@@ -1727,6 +1727,15 @@ own slot. Only the publisher can retrieve a new ingest key or see a
 viewer count. Neither is stored. The live scheduler collects protected
 recording parts separately from video transfers.
 
+**One watch link per night and per card** (leader 22 Dec 2026, P0-32;
+LIVE.md *One watch link per night and per card*). Switching Live on for a
+night, or showing a musician card, makes one `/kijken/{key}` that the band
+shares with *Link delen* (the Live block, the streamer screen, the after
+page) and the public pages link. Nobody maintains its state: every request
+derives Komend, Nu live, Terugkijken or Afgelopen from the night's streams
+and repeats the audience check, so a link posted weeks ago never shows a
+stale state; a night that is not public asks to sign in and names nobody.
+
 Pausing stops remote work without removing content. Manual *Controleren*
 compares the inventory with the local registry. Confirmed disconnect first
 refuses any sole copy, then includes orphaned objects bearing the exact

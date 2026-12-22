@@ -6,6 +6,17 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- One watch link per night and per musician card (`/kijken/{key}`), made
+  when Live is switched on or the card is shown (migration 0202,
+  `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the
+  current streams and audience, with OpenGraph and Twitter tags and a card
+  image at `/kijken/kaart/{key}`; `GET /api/kijken/{key}/status` returns
+  `{state, path}`; the viewer API accepts the watch key. `GET
+  /api/live/options` adds `watch`, `GET /api/live/streams/{id}` adds `link`.
+  `/kijken/agenda/{event}` redirects to the night's link. Public band pages
+  and `/uitagenda` link one button per night; nights hosted by a person get
+  the Komend poster and follow the host's card.
+
 - Browser test `buiten` checks what a person receives outside the app: link
   previews as chat crawlers fetch them, share lines, `.ics` entries (RFC 5545
   lint), notice mails and their unsubscribe headers, brief and lesson links

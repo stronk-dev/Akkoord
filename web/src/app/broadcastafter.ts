@@ -5,7 +5,7 @@ import {icon} from './icons.ts';
 import {openLightbox,type MItem} from './media.ts';
 import {publicArchive} from './archivepublic.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
-import {txt,path,sheet,audience,type Status} from './broadcastcontrols.ts';
+import {txt,path,sheet,audience,shareButton,wireShare,type Status} from './broadcastcontrols.ts';
 import {clock} from './broadcastpure.ts';
 import type {Publisher} from './broadcastonair.ts';
 
@@ -42,6 +42,7 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
     <section data-audio hidden>${icon('mic')}<div><b>${txt(device?'after.device':'rail.opnames')}</b>
       <p class="small" data-audio-state role="status"></p></div><span data-take></span></section>
     <section data-clips hidden>${icon('flag')}<div><b></b><p class="small">${txt('after.private')}</p></div></section>
+    <section data-link hidden>${icon('share')}<div><b>${txt('live.share')}</b><p class="small">${txt('live.shareNote')}</p></div><span data-link-share></span></section>
     <section data-replay hidden>${icon('globe')}<div><b>${txt('livepub.replay')}</b><p></p></div>
       <button data-after="replay" hidden>${txt('set.change')}</button></section>
     <div class="row"><p class="small" data-chat-state></p><button data-after="chat" aria-expanded="false">${txt('live.chat')}</button></div>
@@ -63,6 +64,14 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
   d.addEventListener('click',e=>{if((e.target as Element).closest('a[data-after]'))d.close()});
   d.addEventListener('close',()=>{clearTimeout(timer);clearTimeout(local);chat?.()},{once:true});
 
+  // Link delen: the same watch link now shows Afgelopen or Terugkijken.
+  const linkShare=(link?:string)=>{
+    const slot=get('[data-link-share]');
+    if(!link||pub.trial||slot.firstChild)return;
+    slot.innerHTML=shareButton(link);wireShare(slot,dest.title);
+    get('[data-link]').hidden=false;
+  };
+  linkShare(status?.link);
   let replay=dest.replay,enabled=status?.chat??pub.chat;
   function showReplay(item?:MItem){
     const show=pub.record&&pub.audience==='public';
@@ -119,6 +128,7 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
     if(!current())return;
     const r=await api<End>('GET',path(pub.id),undefined,true);
     if(!current())return;
+    if(r.ok)linkShare(r.j.link);
     if(r.ok&&r.j.owner){
       if(r.j.started&&r.j.stopped)get('h2').textContent=headline(r.j.stopped-r.j.started);
       enabled=r.j.chat;replay=r.j.replay;
