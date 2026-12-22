@@ -121,3 +121,31 @@ export class Interp {
 export function lostOutput(track:string, device:string, poll:{active:boolean;track?:string;device?:string}){
   return !poll.active || !!poll.track && poll.track!==track || !!device && device!==poll.device;
 }
+
+/** One of the member's open Spotify apps, as GET /api/spotify/player/devices lists it (live, never stored). */
+export interface SpDevice { id: string; name: string; type: string; active: boolean; restricted: boolean }
+export type DeviceKind = 'computer' | 'smartphone' | 'tablet' | 'speaker' | 'tv' | 'other';
+
+/** Spotify's device type, as the few kinds the picker names. */
+export function deviceKind(type: string): DeviceKind {
+  const t = type.toLowerCase();
+  if (t === 'computer' || t === 'smartphone' || t === 'tablet' || t === 'speaker') return t;
+  if (t === 'tv' || t === 'stb' || t === 'castvideo' || t === 'gameconsole') return 'tv';
+  if (t === 'avr' || t === 'audiodongle' || t === 'castaudio') return 'speaker';
+  return 'other';
+}
+
+/** The picker's order: what plays now first, then the ones Akkoord can control, in Spotify's order. */
+export function orderDevices(list: SpDevice[]): SpDevice[] {
+  const rank = (d: SpDevice) => d.active ? 0 : d.restricted ? 2 : 1;
+  return list.map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map(x => x.d);
+}
+
+/**
+ * The member's pick, checked against a poll: kept while that device plays
+ * (or nothing is known yet), dropped once Spotify plays somewhere else, so a
+ * stale pick is never shown or sent as if it were still true.
+ */
+export function keepPick(pick: { id: string; name: string } | null, poll: { active: boolean; device?: string }): boolean {
+  return !!pick && (!poll.active || !poll.device || poll.device === pick.name);
+}
