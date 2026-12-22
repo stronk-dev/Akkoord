@@ -817,6 +817,23 @@ try {
     await A.click('#lMain [data-a=playall]');
     check(await A.until(`const s=document.getElementById('stageSrc');return !stage.hidden&&stageQ.textContent.startsWith('1/3')&&s&&!s.hidden`, 10000), `Podium ${w}: Zonnebloem with its source on the stage bar`, await text(A, '#stageSrc'));
     check((await fake(A)).playing === false, `Podium ${w}: nothing asked of Spotify before the member plays`);
+    if (w === 1440) {
+      // The member last played the band's Origineel of Zonnebloem (Toon en
+      // mix, above): Podium offers that own pick first and asks Spotify
+      // nothing. Choosing the Spotify track in the player once makes it this
+      // run's source and this song's pick.
+      check(await A.until(`return document.getElementById('stageSrc').textContent.includes('Origineel')`, 6000), `Podium ${w}: the member's own pick, the Origineel, comes first`, await text(A, '#stageSrc'));
+      await A.click('#stageSrc [data-ss=name]');
+      await A.until(`return !document.querySelector('#recNow.np-along').classList.contains('np-folded')`, 6000);
+      await A.ev(`if(document.getElementById('dkSrc')?.hidden)document.querySelector('#recNow.np-along [data-a=sources]')?.click()`);
+      check(await A.until(`return !!document.querySelector('#dkSrc [data-src=m0]')`, 6000), `Podium ${w}: the player lists Zonnebloem's Spotify track`, await A.ev(`return document.getElementById('dkSrc')?.innerHTML.slice(0,300)`));
+      await A.click('#dkSrc [data-src=m0]');
+      check(await A.until(`return !!document.querySelector('#dkMedia [data-sp-via=connect]')&&document.getElementById('stageSrc').textContent.includes('Spotify')`, 10000), `Podium ${w}: picking Spotify readies the whole song on the member's device`, await text(A, '#dkMedia'));
+      check((await fake(A)).playing === false, `Podium ${w}: the pick itself plays nothing`);
+      await A.click('#stageSrc [data-ss=name]');
+    } else {
+      check(await A.until(`return document.getElementById('stageSrc').textContent.includes('Spotify')`, 6000), `Podium ${w}: Zonnebloem's pick is now its Spotify track`, await text(A, '#stageSrc'));
+    }
     await A.click('#stageSrc [data-ss=play]');
     check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 12000), `Podium ${w}: one tap plays Zonnebloem whole`, await fake(A));
     await turn('ArrowRight');
@@ -832,6 +849,25 @@ try {
     await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
     await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`);
   }
+  // O29 with E41: a whole Spotify song that ends on Podium leaves the page
+  // where it is; the member turns to the next song, as with every other
+  // page turn on Spotify.
+  await A.size(1440, 900);
+  await fake(A, '?cmd=reset');
+  await fake(A, '?wake=Testtelefoon');
+  await fake(A, '?cmd=length&ms=5000');
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 10000);
+  await A.click('#lMain [data-a=playall]');
+  await A.until(`return !stage.hidden&&stageQ.textContent.startsWith('1/3')&&document.getElementById('stageSrc').textContent.includes('Spotify')`, 10000);
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.until(`const f=await (await fetch('/fake-spotify/player')).json();return f.playing&&f.track==='1111111111AAAAAAAAAAAA'`, 12000), 'Podium: a short whole Zonnebloem plays', await fake(A));
+  check(await A.until(`return !(await (await fetch('/fake-spotify/player')).json()).playing`, 12000), 'Podium: Zonnebloem ends by itself', await fake(A));
+  await sleep(2500);
+  check(await A.ev(`return stageQ.textContent.startsWith('1/3')`) && (await fake(A)).playing === false,
+    'Podium: the ended Spotify song does not turn the page by itself (O29)', await A.ev(`return stageQ.textContent`));
+  await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
+  await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`);
   await A.size(1440, 900);
   await fake(A, '?cmd=reset');
 
