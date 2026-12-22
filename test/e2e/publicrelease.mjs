@@ -176,10 +176,30 @@ try {
   await V.click('#listen button');
   check(await V.until(`return player.currentTime>0 && Number(document.querySelector('#listen input')?.value)>0`),'the public waveform advances with playback');
   await V.click('#listen button');
+  // E83: one real listen, once per browser. A moment and a seek to the end
+  // are no listen; the whole (short) release is one; the browser remembers
+  // it sent one and a second listen sends nothing.
+  const listens = () => Number(sql1(`SELECT coalesce(sum(people),0) FROM release_listens WHERE release_id=${rel.id}`));
+  check(listens() === 0, 'a moment of playback and the file requests count nothing', listens());
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o)};player.currentTime=Math.max(0,player.duration-.4);await player.play();return 1`);
+  await V.until(`return player.ended||player.paused`, 8000);
+  await sleep(500);
+  check(listens() === 0 && await V.ev(`return __listens.length===0`), 'a seek to the end is no listen', listens());
+  await V.ev(`player.currentTime=0;return 1`);
+  await V.click('#listen button');
+  check(await V.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 1 && await V.ev(`return __listens.length===1&&__listens[0]===${JSON.stringify(pub + '/listen')}`), 'listening through the release on the public page counts one person', [listens(), await V.ev(`return __listens`)]);
+  await V.until(`return player.ended||player.paused`, 8000);
+  await plain(V, pub);
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o)};player.currentTime=0;await player.play();return 1`);
+  await V.until(`return player.ended||player.paused&&player.currentTime>3`, 10000);
+  await sleep(500);
+  check(listens() === 1 && await V.ev(`return __listens.length===0`), 'the same browser listening again sends nothing and counts nothing', listens());
   const B=await newPage(BASE);await B.join(OTHER,'Nova');
   sql1("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Nova')");
   await plain(B,pub);await B.click('button#follow');
   check(await B.until(`return document.querySelector('button#follow')?.getAttribute('aria-pressed')==='true'`),'a signed-in listener follows in one tap');
+  await B.click('#listen button');
+  check(await B.until(`return localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 2, 'a signed-in musician of another band listening on the public page counts as a second person', listens());
   await B.go(rel.page);
   await B.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
   await B.click('#relPage [data-rel-share]');
@@ -209,7 +229,24 @@ try {
   check(child.endsWith(pub + '/embed'), 'another page frames the player', child);
   await plain(V, pub + '/embed');
   check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&!!document.getElementById('player')`), 'the embed: title and player');
+  // E83: the embed has the same listen report; this browser already counted
+  // on the page, so it sends nothing. Without that memory it reports one,
+  // which the server takes once per address per hour.
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o).then(r=>{__listens.push(r.status);return r})};player.currentTime=0;await player.play();return 1`);
+  await V.until(`return player.ended||player.paused&&player.currentTime>3`, 10000);
+  await sleep(400);
+  check(await V.ev(`return __listens.length===0`) && listens() === 2, 'the embed in a browser that already listened sends nothing', await V.ev(`return __listens`));
+  await V.ev(`localStorage.removeItem('ak-listened:${pub}');location.reload();return 1`);
+  await sleep(400);
+  await V.until(`return document.readyState==='complete'&&!!document.getElementById('player')`);
+  await V.ev(`window.__listens=[];const f=window.fetch;window.fetch=(u,o)=>{if(String(u).endsWith('/listen'))__listens.push(String(u));return f(u,o).then(r=>{__listens.push(r.status);return r})};player.currentTime=0;await player.play();return 1`);
+  check(await V.until(`return __listens.length===2&&__listens[0]===${JSON.stringify(pub + '/listen')}&&__listens[1]===204&&localStorage.getItem('ak-listened:${pub}')==='1'`, 15000) && listens() === 2,
+    'the embed reports a listen; the same address within the hour is not counted twice', [await V.ev(`return __listens`), listens()]);
   if (SHOTS) { await V.size(560, 152); await sleep(200); await V.shot(`${SHOTS}/publicrelease-embed.png`); await V.size(1280, 900) }
+
+  await A.send('Page.bringToFront');
+  await A.go(`/scene/bands/1/r/${rel.id}`);
+  check(await A.until(`const s=document.querySelector('#relPage [data-release-status]');return s?.dataset.listened==='2'&&s.textContent.includes('2 mensen luisterden 30 s of langer')`, 8000), "the lid's release page counts the visitor and the signed-in musician: 2 people", await A.ev(`return document.querySelector('#relPage [data-release-status]')?.textContent`));
 
   // ----- Melden without an account -----
   await plain(V, pub);

@@ -47,6 +47,8 @@ func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/cover", lim.wrap(s.pubReleaseCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/upcoming-cover", lim.wrap(s.publicUpcomingCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/embed", lim.wrap(s.pubReleaseEmbed))
+	mux.HandleFunc("POST /p/{slug}/r/{rid}/listen", lim.wrap(s.pubReleaseListen))
+	mux.HandleFunc("POST /muzikant/{slug}/r/{rid}/listen", lim.wrap(s.pubMusicianListen))
 	mux.HandleFunc("GET /p/{slug}/feed.rss", lim.wrap(s.pubFeed))
 	mux.HandleFunc("GET /p/{slug}/bericht/{pid}", lim.wrap(s.pubPostPage))
 	s.noticeRoutes(mux, lim) // Melden without an account (publicnotice.go); the post page is publicpost.go
@@ -171,7 +173,7 @@ func (s *server) pubReleaseAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")
-	s.servePlay(w, r, c, 0) // counts a play (numbers.go)
+	s.servePlay(w, r, c, 0)
 }
 
 func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {
@@ -238,6 +240,8 @@ func (s *server) serveAnnouncementCover(w http.ResponseWriter, r *http.Request, 
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
+	ListenJS                                                                                                  template.JS // the listen report (releaselisten.js): the detail page and the embed
+	Listen                                                                                                    string      // where it reports (numbers.go)
 	Script                                                                                                    template.JS
 	Following, Ask                                                                                            bool
 	Login, FollowPath                                                                                         string
@@ -273,7 +277,7 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 	base := s.baseURL(r)
 	v := pubReleaseView{Wave: releaseWave(c), Links: s.st.ReleaseLinks(ctx, c.x.ID), Credits: s.st.Credits(ctx, c.x.ID, 0, false), OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
 		URL: base + path, Indexable: indexable, Feed: pathBase + "/feed.rss", Melden: "/melden?u=" + path,
-		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev}
+		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev, Listen: path + "/listen"}
 	if s.recDir != "" || c.video.ID != 0 {
 		v.Audio = s.relURL(slug, owner, c.x.ID, "a")
 		if c.x.Download {
@@ -360,8 +364,9 @@ func (s *server) pubReleaseEmbed(w http.ResponseWriter, r *http.Request) {
 	h.Del("X-Frame-Options")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
-	h.Set("Content-Security-Policy", publicCSP("*"))
+	h.Set("Content-Security-Policy", releaseEmbedPolicy)
 	h.Set("X-Robots-Tag", "noindex, nofollow")
+	v.ListenJS = template.JS(releaseListenJS) // a fixed embedded asset
 	if err := pubEmbedTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -549,7 +554,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 {{if .Premiere}}<p class="badge">Nu in première</p>{{end}}
 {{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">{{if .Premiere}}Meekijken{{else}}Video bekijken{{end}}</a></p>{{end}}
 {{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
-{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}" data-listen="{{.Listen}}"></audio>
 <div id="listen" hidden><button type="button" aria-label="Afspelen">▶</button>
 <label>{{if .Wave}}<svg viewBox="0 0 480 60" width="100%" height="52" preserveAspectRatio="none" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
 <input type="range" min="0" max="1000" value="0" aria-label="Positie"></label><span>0:00</span></div>{{end}}
@@ -563,7 +568,7 @@ button{color:inherit;background:none;font:inherit;cursor:pointer}
 {{with .Follow}}{{template "follow" .}}{{end}}
 </div></article>
 <footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a>{{template "door" .Door}}<a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
-</main><script>{{.Script}}</script></body></html>
+</main><script>{{.Script}}</script>{{if .ListenJS}}<script>{{.ListenJS}}</script>{{end}}</body></html>
 ` + doorTmpl))
 
 var pubEmbedTmpl = template.Must(template.New("e").Parse(`<!DOCTYPE html>
@@ -585,6 +590,6 @@ body{background:transparent}
 {{if .Cover}}<img class="cov" src="{{.Cover}}" alt="" width="104" height="104">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
 <div class="in"><a class="t" href="{{.URL}}" target="_blank" rel="noopener" id="title">{{.Title}}</a>
 <span class="small"><span>{{.Band}} · {{.Date}}</span><a href="{{.URL}}" target="_blank" rel="noopener">Op Akkoord</a><a href="{{.Melden}}" target="_blank" rel="noopener nofollow">Melden</a></span>
-{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}</div>
-</div></body></html>
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}" data-listen="{{.Listen}}"></audio>{{end}}</div>
+</div>{{if .ListenJS}}<script>{{.ListenJS}}</script>{{end}}</body></html>
 `))

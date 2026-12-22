@@ -103,7 +103,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("fotos-en-videos.json", x.Docs["media"])
 	o.json("eigen-opnames.json", x.Docs["card_recordings"])
 	o.json("muzikantkaart.json", x.Docs["musician_card"])
-	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "vermeldingen": x.Docs["release_credits"]})
+	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "geluisterd": x.Docs["release_listened"], "vermeldingen": x.Docs["release_credits"]})
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])

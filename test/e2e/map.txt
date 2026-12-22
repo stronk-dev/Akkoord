@@ -1539,6 +1539,12 @@ internal/server/releases.go      cijfers
 internal/server/publicrelease.go cijfers
 internal/server/bandoverzicht.go cijfers
 internal/db/migrations/0128_release_plays.sql cijfers
+internal/db/migrations/0229_release_listens.sql cijfers release publicrelease luisteren
+web/src/app/listencount.ts       cijfers release publicrelease luisteren
+web/src/app/listenclock.ts       cijfers release luisteren
+web/src/app/listenclock.test.ts  NONE
+internal/server/releaselisten.js publicrelease muzikantpagina
+web/src/app/ikopnames.ts         luisteren muzikantpagina
 test/e2e/cijfers.mjs             SELF
 # ---- following tells you (DESIGN §7.0.5, P2) ----------------------------------
 web/src/app/volgen.ts            volgen release

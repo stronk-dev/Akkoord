@@ -4,17 +4,20 @@ import { icon } from './icons.ts';
 import { coverHtml, type Release } from './releases.ts';
 import { shareRelease } from './releaseinfo.ts';
 import { previewLinks } from './releasesecret.ts';
+import { listensLine } from './cijfers.ts';
 
 const moment = (at: number) => new Date(at).toLocaleString(locale(), {
   weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 });
 
-// No play count (E17): see cijfers.ts.
-export function releaseStatus(x: Release) {
+// The owner's status line: since when, the notices sent and the people who
+// listened (E83, cijfers.ts). listens false: a list that shows no count.
+export function releaseStatus(x: Release, listens = true) {
   if (!x.mine || !x.released_at) return '';
   const parts = [t('released.since', { when: moment(x.released_at) })];
   if (x.told_count !== undefined) parts.push(tn('released.notices', x.told_count));
-  return `<span class="small" data-release-status>${esc(parts.join(' · '))}</span>`;
+  if (listens && x.listened !== undefined) parts.push(listensLine(x));
+  return `<span class="small" data-release-status${x.listened !== undefined && listens ? ` data-listened="${x.listened}"` : ''}>${esc(parts.join(' · '))}</span>`;
 }
 
 function confirmation(x: Release) {
