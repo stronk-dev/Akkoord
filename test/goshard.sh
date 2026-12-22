@@ -5,8 +5,8 @@
 # are listed with -test.list, and every listed test runs exactly once in a
 # fresh process from the package directory, so no test can lean on another's
 # leftovers and none may share state across processes. The run fails when a
-# test fails, when a listed test reports no PASS line of its own, or when
-# the number of passed tests differs from the number listed.
+# test fails, when a listed test reports no PASS or SKIP line of its own, or
+# when passed plus skipped differs from the number listed.
 #   test/goshard.sh ./internal/server 12 [20m]
 set -euo pipefail
 pkg=${1:?package, e.g. ./internal/server}
@@ -16,6 +16,8 @@ timeout=${3:-20m}
 root=$(pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/goshard.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# Interrupted: stop the test processes too, then clean up.
+trap 'pkill -f "$work/pkg.test" 2>/dev/null; exit 130' INT TERM
 mkdir "$work/log" "$work/rc"
 start=$(date +%s)
 go test -c -o "$work/pkg.test" "$pkg"
@@ -35,14 +37,20 @@ run_one() {
 }
 export -f run_one
 export GOSHARD_BIN="$work/pkg.test" GOSHARD_WORK="$work" GOSHARD_TIMEOUT="$timeout"
-xargs -P "$jobs" -n 1 bash -c 'run_one "$1"' _ <"$work/list"
+xargs -P "$jobs" -n 1 bash -c 'run_one "$1"' _ <"$work/list" &
+wait $! || :
 
-failed=() passed=0
+failed=() passed=0 skipped=0
 while IFS= read -r name; do
   read -r rc secs <"$work/rc/$name" 2>/dev/null || rc=missing
-  if [[ "$rc" == 0 ]] && grep -q "^--- PASS: $name (" "$work/log/$name" && ! grep -q '^testing: warning: no tests to run' "$work/log/$name"; then
+  if [[ "$rc" != 0 ]] || grep -q '^testing: warning: no tests to run' "$work/log/$name"; then
+    failed+=("$name")
+  elif grep -q "^--- PASS: $name (" "$work/log/$name"; then
     passed=$((passed + 1))
     echo "$secs $name" >>"$work/times"
+  elif grep -q "^--- SKIP: $name (" "$work/log/$name"; then
+    # Opt-in tests (a real ffmpeg, the audit matrix) skip as under go test.
+    skipped=$((skipped + 1))
   else
     failed+=("$name")
   fi
@@ -56,8 +64,8 @@ done
 wall=$(($(date +%s) - start))
 [[ -z "${GOSHARD_TIMES-}" ]] || sort -rn "$work/times" >"$GOSHARD_TIMES" 2>/dev/null || :
 echo "goshard: $pkg slowest: $(sort -rn "$work/times" 2>/dev/null | head -5 | awk '{printf "%s %ss, ", $2, $1}')"
-if ((${#failed[@]} || passed != total)); then
-  echo "FAIL	$pkg	${wall}s	($passed of $total tests passed in $jobs processes; failed: ${failed[*]-none})"
+if ((${#failed[@]} || passed + skipped != total)); then
+  echo "FAIL	$pkg	${wall}s	($passed passed, $skipped skipped of $total tests in $jobs processes; failed: ${failed[*]-none})"
   exit 1
 fi
-echo "ok  	$pkg	${wall}s	($passed of $total tests passed in $jobs processes)"
+echo "ok  	$pkg	${wall}s	($passed passed, $skipped skipped of $total tests in $jobs processes)"
