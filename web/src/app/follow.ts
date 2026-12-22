@@ -468,7 +468,7 @@ function sync(s = shownSource()): boolean {
       if (s.song===refFor && media?.setRate) {
         const video=media.videoRates;
         media.setRate(video ? choice.rate(context,video.rates()) : rate);
-        if (dock) { drawSpeed($<HTMLSelectElement>('dkRate'),media,rate); redrawMixSheet() }
+        if (dock) { drawSpeed($<HTMLSelectElement>('dkRate'),media,rate,speedAlt(media)); redrawMixSheet() }
       }
     }
   }
@@ -810,6 +810,7 @@ function practicePitch(shown?: PlayKey | null) {
     context: stage != null ? 'podium' : transpose != null ? 'setlist' : 'song',
     source: media.kind !== 'audio' ? media.kind : track?.kind === 'stems' ? 'stems' : recording ? 'audio' : 'local',
     setKey: canEdit ? value => { undoMatch = undefined; hooks.playerKey(value); practicePitch(shownSource()) } : undefined,
+    alt: external ? altSource() : undefined,
     matching: !!undoMatch,
     match: canEdit && external ? () => {
       if (undoMatch) leaveMatchedKey();
@@ -828,6 +829,18 @@ function practicePitch(shown?: PlayKey | null) {
     }),
   });
 }
+/** Where an embed's dead end leads (E42): the band's take of this song, else
+ *  its own uploaded track (Origineel first), else a file from this device. */
+function altSource(): { id: string; label: string; run(): void } {
+  for (const id of Object.keys(aliases)) {
+    const t = takeFor(takes, id);
+    if (t) return { id, label: takeLabel(id, t), run: () => void choose(id, true) };
+  }
+  const tr = tracks.find(x => x.kind !== 'stems') ?? tracks[0];
+  if (tr) return { id: tr.id, label: tr.label, run: () => void choose(tr.id, true) };
+  return { id: 'file', label: '', run: () => void choose('file', true) };
+}
+const speedAlt = (src: typeof media) => src?.kind === 'spotify' ? altSource() : undefined;
 /** Practising: loop, slow-down, the stem mixer, Meezingen and the Origineel as the clock. */
 function drawPractice() {
   if (!dock) return;
@@ -839,7 +852,7 @@ function drawPractice() {
   $('dkTakeInfo').textContent = activeTake ? takeDescription(activeTake) : '';
   $('dkPartLabel').hidden = !(activeTake?.parts_ready || readyTrack());
   $<HTMLSelectElement>('dkTakePart').value = takePart;
-  drawSpeed($<HTMLSelectElement>('dkRate'), media, rate);
+  drawSpeed($<HTMLSelectElement>('dkRate'), media, rate, speedAlt(media));
   drawRepeat(live);
   const orig = tracks.find(t => t.kind === 'original'), ob = $('dkOrig');
   ob.hidden = !orig || mediaId === orig.id;
@@ -1126,7 +1139,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
         if (practiceContext==='song') rate=prefs().rate('song',audioRates);
         requestedRate=undefined;
       }
-      drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport(); redrawMixSheet();
+      drawSpeed($<HTMLSelectElement>('dkRate'), src, rate, speedAlt(src)); updateTransport(); redrawMixSheet();
     });
     if (src.videoRates) {
       const initial=prefs().rate(practiceContext,src.videoRates.rates());

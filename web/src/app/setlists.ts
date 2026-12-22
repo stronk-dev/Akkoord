@@ -1,5 +1,5 @@
 import { t as msg, tn, locale } from './i18n.ts';
-import { openSpotifyPlaylist } from './spotify.ts';
+import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared } from './spotify.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { setSongPath, setPracticePath } from './afspraakpure.ts';
@@ -368,6 +368,7 @@ function drawMain() {
       </div>
       ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
       <p class="small">${tn('setlist.songs', count)}${total ? ` · ${msg('setlist.durationMin',{n:Math.round(total/60)})}${known < count ? ` (${msg('setlist.known',{n:known})})` : ''}` : ''} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
+      ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     <div id="lRoles"></div>
     <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0, fromEvent)).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
@@ -380,6 +381,7 @@ function drawMain() {
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? msg('setlist.last',{day:fmtDate(f.last)}) : msg('setlist.never'))}">${icon('plus')} ${esc(f.title || msg('songs.untitled'))} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">${msg('setlist.addAll')}</button>` : `<span class="small">${msg('setlist.nothing')}</span>`}<button class="sm" data-a="fillx" aria-label="${esc(msg('setlist.close'))}">${icon('x')}</button></div>` : ''}
     <p id="lMoveHelp" hidden>${msg('setlist.moveHint')}</p>`;
   fitCurve();
+  if (c.id) fillShared(document.getElementById('lSpotify'), c.id);
   drawPoint();
   head();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);

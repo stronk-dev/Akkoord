@@ -27,6 +27,10 @@ interface Target extends PlayKey {
   title: string;
   controls(): MixControls;
   setKey?(n: number): void;
+  /** When the source cannot slow down or shift (an embed, a player elsewhere): the
+   *  song's own recording to play instead (a take or a track id), or 'file' when
+   *  the band has none (E42). */
+  alt?: { id: string; label: string; run(): void };
   match?(): void;
   matching?: boolean;
   recording: number;

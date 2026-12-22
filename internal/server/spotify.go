@@ -263,6 +263,8 @@ func (s *server) spotifyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/oauth/spotify/callback", s.spotifyCallback)
 	mux.Handle("GET /api/spotify/playlist", s.auth(s.spotifyPlaylistPreview))
 	mux.Handle("POST /api/spotify/playlist", s.auth(s.spotifyPlaylistSave))
+	mux.Handle("POST /api/spotify/playlist/share", s.auth(s.spotifyPlaylistShare))
+	mux.Handle("GET /api/spotify/playlist/shared", s.auth(s.spotifyPlaylistShared))
 	s.spotifyPlayRoutes(mux)
 	mux.Handle("GET /api/admin/spotify", s.adminOnly(s.adminSpotify))
 	mux.Handle("PUT /api/admin/spotify", s.adminOnly(s.adminSpotify))
