@@ -5177,11 +5177,11 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 #pad .padOff[hidden]{display:none}
 #pad .padLines{flex:1;overflow:auto;overscroll-behavior:contain}
 .padLines{list-style:none;margin:0;padding:6px 14px}
-.padLines li{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line);font-size:15px}
-.padLines li>.ic{width:14px;height:14px;margin-top:4px;flex:none}
+.padLines li{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;padding:2px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.padLines li>.ic{width:14px;height:14px;margin-top:9px;flex:none}
 .padLines li.me>.ic{color:var(--sup,#1f45c7)}.padLines li.bd>.ic{color:var(--accent-text)}
-.padLines .padTm{font-size:12px;color:var(--mut);width:40px;flex:none;padding-top:2px;font-variant-numeric:tabular-nums}
-.padLines .padT{all:unset;flex:1;min-width:0;cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap}
+.padLines .padTm{font-size:12px;color:var(--mut);width:40px;flex:none;padding-top:7px;font-variant-numeric:tabular-nums}
+.padLines .padT{all:unset;flex:1;min-width:0;min-height:32px;padding:5px 0;box-sizing:border-box;cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap}
 .padLines .padT:focus-visible{outline:2px solid var(--sup,#1f45c7);outline-offset:2px}
 .padLines .padW{font-size:12px;color:var(--mut);font-weight:600}
 .padLines .padQ{font-size:11px;color:var(--accent-text);font-weight:700}
