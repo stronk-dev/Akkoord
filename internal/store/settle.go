@@ -296,7 +296,7 @@ func (s *Store) Verrekenen(ctx context.Context, m Member, shown []pot.Transfer) 
 	for _, x := range open {
 		for _, side := range []int64{x.From, x.To} {
 			if side != pot.PotKey && side != m.ID {
-				s.settleNotice(ctx, side, "verrekenen", m.Workspace.Name, x.Amount)
+				s.settleNotice(ctx, side, "verrekenen", m.Workspace, x.Amount)
 			}
 		}
 	}
@@ -354,7 +354,7 @@ func (s *Store) PaySettlement(ctx context.Context, m Member, id int64) (Settleme
 		return Settlement{}, ErrNotFound
 	}
 	if from != pot.PotKey && from != m.ID {
-		s.settleNotice(ctx, from, "betaald", m.Workspace.Name, amount)
+		s.settleNotice(ctx, from, "betaald", m.Workspace, amount)
 	}
 	names, err := s.potNames(ctx, ws)
 	if err != nil {
@@ -382,10 +382,14 @@ func (s *Store) DeleteSettlement(ctx context.Context, ws, id int64) error {
 // settleNotice: a bell notice (kind wbw) for the person behind member:
 // what is verrekenen (a transfer with you was sent) or betaald (your
 // transfer was marked Betaald); about is the amount, never a name or note.
-func (s *Store) settleNotice(ctx context.Context, member int64, what, band string, amount int64) {
+// The band rides along (workspace_id) so the bell, push and mail open its Pot.
+func (s *Store) settleNotice(ctx context.Context, member int64, what string, band Workspace, amount int64) {
 	var acct int64
 	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ? AND removed_at IS NULL`, member).Scan(&acct); err != nil || acct == 0 {
 		return
 	}
-	s.wbwNotice(ctx, acct, what, band, "€ "+euros(amount), 0, 0)
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, workspace_id, band_name, day, what, count, created_at) VALUES (?,?,?,?,?,?,0,?)`,
+		acct, "wbw", band.ID, band.Name, "€ "+euros(amount), what, nowMS()); err == nil {
+		s.noticed(acct, 0, 0)
+	}
 }

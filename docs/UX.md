@@ -2079,7 +2079,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   - An invaller sees only her own transfers ("Noor maakt € 60,00 aan je over", *Betaald*), no suggestion and no Intrekken.
   - Square, nothing open: the card shows only *Eerder betaald* (who, to whom, when, marked by whom), or nothing.
   - No payment link and no bank details: the transfer itself happens outside the app (E53 adds an optional own account number).
-  - The bell: "{band} verrekent: er staat een overboeking met jou klaar: € 52,80" for both sides, and "{band} zette je overboeking op Betaald" for the payer.
+  - The bell: "{band} verrekent: er staat een overboeking met jou klaar: € 52,80" for both sides, and "{band} zette je overboeking op Betaald" for the payer; a tap opens that band's Pot. Push and mail (when on for *Wie betaalde wat*) say the same under the title *Verrekenen*, in the person's language and without the amount, and open the same Pot.
 - **Regels {jaar}.** Newest first. Each line shows the date, kind, gig, who paid or received, the split, and the share per person. A year picker sits in the header.
 - **Jaaroverzicht.** Income, costs per category, result, km driven, and each person's share of the result. It has *Afdrukken* (only the summary prints) and the line "Geen belastingadvies" with a link to the Belastingdienst page *Bron van inkomen*.
 - **CSV {jaar}.** Every line of the year, with semicolons and decimal commas, ready for a Dutch spreadsheet.

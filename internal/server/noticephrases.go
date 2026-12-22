@@ -187,8 +187,16 @@ var noticePhrases = map[string][4]string{
 	},
 	"klopt":      {"zegt dat je Betaling klopt", "confirmed your payment", "hat deine Zahlung bestätigt", "a confirmé ton paiement"},
 	"klopt_niet": {"zegt dat je Betaling niet klopt", "disputed your payment", "hat deiner Zahlung widersprochen", "a contesté ton paiement"},
-	"board":      {"Prikbord", "Noticeboard", "Pinnwand", "Tableau"},
-	"reaction":   {"Nieuwe reactie op jullie bericht", "New reply to your post", "Neue Antwort auf euren Beitrag", "Nouvelle réponse à votre publication"},
+	"settle":     {"Verrekenen", "Settle up", "Abrechnen", "Régler les comptes"},
+	"settle.verrekenen": {
+		"verrekent: er staat een overboeking met jou klaar",
+		"is settling up: a transfer with you is ready",
+		"rechnet ab: eine Überweisung mit dir steht bereit",
+		"règle les comptes : un virement avec toi est prêt",
+	},
+	"settle.betaald": {"zette je overboeking op Betaald", "marked your transfer Paid", "hat deine Überweisung auf Bezahlt gesetzt", "a marqué ton virement Payé"},
+	"board":          {"Prikbord", "Noticeboard", "Pinnwand", "Tableau"},
+	"reaction":       {"Nieuwe reactie op jullie bericht", "New reply to your post", "Neue Antwort auf euren Beitrag", "Nouvelle réponse à votre publication"},
 	"interest": {
 		"Een band heeft interesse in je bericht",
 		"A band is interested in your post",

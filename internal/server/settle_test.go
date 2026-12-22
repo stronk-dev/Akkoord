@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,10 @@ func TestVerrekenen(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("Vera: %d notices", n)
 	}
+	// Push and mail carry their own fixed line in the recipient's language,
+	// open the band's Pot and never the amount (the bell shows it).
+	settleAlert(t, vc, "verrekenen", "De Wolven verrekent: er staat een overboeking met jou klaar")
+	setNoticeLanguage(t, nc, "en")
 	// Open transfers do not move a balance yet.
 	want(t, nc.do("GET", "/api/pot?year="+year, nil, freshPot(&p)), 200)
 	if balances(p)[vera] != 6000 || len(p.Money.Open) != 3 || p.Money.Stale {
@@ -127,6 +132,7 @@ func TestVerrekenen(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("Noor: %d betaald notices", n)
 	}
+	settleAlert(t, nc, "betaald", "De Wolven marked your transfer Paid")
 
 	// Something new after sending: the rest is stale until a lid verrekent again.
 	want(t, bc.do("POST", "/api/wbw/expenses", map[string]any{"description": "Snaren", "amount": 1000, "payer": bram, "mode": "weights", "parts": parts(bram, 2, sanne, 2)}, nil), 201)
@@ -198,6 +204,24 @@ func TestVerrekenenThePot(t *testing.T) {
 	if b := balances(p); b[noor] != 1500 || b[0] != -1500 || p.Kas != 0 || len(p.Money.Suggestion) != 0 || p.Money.Stale {
 		t.Fatalf("the rest runs on: %v kas %d %+v", b, p.Kas, p.Money)
 	}
+}
+
+// settleAlert: c's bell has the Verrekenen notice what, with its push and
+// mail line body, the band's slug and a path to that band's Pot.
+func settleAlert(t *testing.T, c *client, what, body string) {
+	t.Helper()
+	var ns []alertNotice
+	want(t, c.do("GET", "/api/notices", nil, &ns), 200)
+	for _, n := range ns {
+		if n.Kind != "scene-wbw" || n.What != what {
+			continue
+		}
+		if n.HomeSlug != "de-wolven" || n.Alert == nil || n.Alert.Kind != "wbw" || n.Alert.Body != body || n.Alert.Path != "/b/de-wolven/band/pot" || strings.Contains(n.Alert.Body+n.Alert.Title, "€") {
+			t.Fatalf("%s notice = %+v alert %+v", what, n.BandNotice, n.Alert)
+		}
+		return
+	}
+	t.Fatalf("no %s notice in %+v", what, ns)
 }
 
 func freshPot(p *store.Pot) *store.Pot { *p = store.Pot{}; return p }

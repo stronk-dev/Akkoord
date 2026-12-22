@@ -2510,8 +2510,13 @@ day part in the planner, and a lid adjusts that.
   (`POST /api/pot/settlements/{id}/paid`; for the pot any lid); the payer
   and others get 404. Only a `betaald` row moves the balance. A lid
   withdraws an open row (`DELETE`); a paid row stays. Bell notices (kind
-  wbw): `verrekenen` to both sides when sent, `betaald` to the payer; the
-  line carries the band and the amount, never a note.
+  wbw, `scene_notices.workspace_id` the band): `verrekenen` to both sides
+  when sent, `betaald` to the payer; the bell line carries the band and the
+  amount, never a note, and opens that band's Pot. Push and mail (kind
+  *Wie betaalde wat*) have their own fixed lines in the recipient's
+  language, titled *Verrekenen*: "{band} verrekent: er staat een
+  overboeking met jou klaar" and "{band} zette je overboeking op Betaald",
+  without the amount; they open `/b/{slug}/band/pot`.
 - **When nobody keeps it up.** The balance is derived, so it is never out
   of date. An open transfer nobody marks stays "wacht tot … Betaald zet"
   and the debt stays in the balance: an unconfirmed transfer is never shown
