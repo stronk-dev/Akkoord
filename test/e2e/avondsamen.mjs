@@ -155,7 +155,6 @@ try {
 
   // ---- 8. one listing: "De Wolven + gast" until Zoutwater allows its name ----
   const ev = (await call(L, 'GET', `/api/planner/events/${gig.id}`)).j;
-  shown = (await call(L, 'GET', `/api/scene/events/${gig.id}`)).j;
   const pub = await call(L, 'PUT', `/api/scene/events/${gig.id}/announce`, { rev: ev.rev, scene_rev: shown.scene_rev, scene: true, public: true, region: 'utrecht', support: false });
   check(pub.status === 200, 'De Wolven make the gig public', pub);
   const uit = await (await fetch(BASE + '/uitagenda')).text();
@@ -174,7 +173,7 @@ try {
 
   // ---- 10. streaming per set, as each band chose ----
   t = await cardText(L);
-  check(/Zoutwater\s+20:30–21:15 · Leden en aanhang/.test(t) && /De Wolven\s+21:35–22:35 · Nee/.test(t), 'Uitzenden: each set with its own consent', t.match(/Uitzenden[\s\S]{0,300}/)?.[0]);
+  check(/Zoutwater\s+20:30–21:15\s+·\s+Leden en aanhang/.test(t) && /De Wolven\s+21:35–22:35\s+·\s+Nee/.test(t), 'Uitzenden: each set with its own consent', t.match(/Uitzenden[\s\S]{0,300}/)?.[0]);
   const live = (await call(L, 'GET', `/api/samen/${(await call(L, 'GET', `/api/samen?event=${gig.id}`)).j.id}/live`)).j;
   check(live.sets?.length === 2 && live.sets[0].live === 'leden' && live.sets[1].live === 'nee', 'the stream reads the consent per set', live);
 

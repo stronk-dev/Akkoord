@@ -160,6 +160,16 @@ func TestDoubleBillJourney(t *testing.T) {
 	if len(listed) != 1 || listed[0] != "De Wolven + gast" {
 		t.Fatalf("public listing = %q", listed)
 	}
+	// Once Zoutwater has its own public page, the listing names it.
+	if _, err := st.DB.Exec(`INSERT INTO band_pages(workspace_id, public_on, public_slug, updated_at) VALUES (?, 1, 'zoutwater-test', 1) ON CONFLICT(workspace_id) DO UPDATE SET public_on = 1, public_slug = 'zoutwater-test'`, zout); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _ = st.PublicEvents(ctx, time.Now().Format(time.DateOnly)); len(evs) != 1 || evs[0].BandName != "De Wolven + Zoutwater" {
+		t.Fatalf("named listing = %+v", evs)
+	}
+	if _, err := st.DB.Exec(`UPDATE band_pages SET public_on = 0 WHERE workspace_id = ?`, zout); err != nil {
+		t.Fatal(err)
+	}
 
 	// The venue link: the running order and both bands, nothing private.
 	var made billOut
