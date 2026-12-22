@@ -6,6 +6,84 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Batches 61 and 63 migrations are 0210 `playlist_shared` and 0211 `settlements`.
+- Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
+  Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a
+  fixed line, no amount, description or name; the link opens the Pot). Its server runs with `-fake-spotify`.
+- Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
+  machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
+  machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed
+  timers, and the reach fixture refreshes its admin's sign-in before connecting Frameworks.
+- Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
+  (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
+  crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
+  surface as each role, including a signed-out join-ticket holder and a real waiting member.
+- Machine load checks count every veto: a machine short of memory or with a CUDA device no longer starts CPU derivations while its CPU is busy. The machine status carries `vetoes` (every reason that applies) beside `reason` (the first); older readers ignore it.
+- Batch 58 migrations are 0207 `backup_folder`, 0208 `backup_recovery` and 0209 `media_digests`.
+- Batch 57 migrations are 0201 `availability_via`, 0202 `answer_links`, 0203 `date_ask_default`,
+  0204 `brief_person`, 0205 `crew_guests` and 0206 `personal_invites`.
+- Outer-ring journeys (O09, test only): reach measures `crew-link`, `org-geen-bemiddelaar`, `fam-kijken` and `docent-binnen` from the link as it arrives in a chat. A journey whose outcome is not built yet carries `gap: '<item>: …'`: measured without a retry, printed as `GAP … (open: <item>)`, listed under `gaps` in `reach.json`, and a FAIL once it passes (`REACH_STRICT=1` fails every gap). `noMediator: true` runs a journey with the mediator role off. `buiten.mjs` §7 checks the same artefacts: the crew link's preview, page and calendar entry (`crewbuiten.mjs`), `/avond` on a server without a mediator, a band-only stream link opened signed out, and the lesson link.
+- Release plays are no longer counted or returned. `GET /api/band/numbers`
+  and `GET /api/me/numbers` answer `{followers}` only; `week_plays` is gone
+  from `GET /api/band/overzicht` and from the release view. The audio routes
+  count nothing and `release_plays` (0128) stays in the schema, unwritten and
+  unread, until a count of one real listen per person is built (DESIGN §7.0.5).
+- Spotify access tier: `PUT /api/admin/spotify` takes `tier` (`""` Persoonlijk, `business`); `GET` returns `tier`, `tier_at`, `refused` (name, reason, date) and `owner_lapsed_at`. Business lifts the seat cap, `GET /api/spotify` answers `tier` instead of `seats`, `POST /api/spotify/slot` answers 409, and choosing it completes open place requests. Refusals are kept as `server_settings` keys `spotify_refused:<account>` and `spotify_owner_lapsed`; no migration.
+- Spotify Connect device picker: `GET /api/spotify/player/devices` lists the member's own open Spotify apps live (`{devices: [{id, name, type, active, restricted}]}`, nothing stored) and `PUT /api/spotify/player/transfer {device_id, play}` moves playback there (Transfer Playback). Both need the whole-songs consent already granted; no new scope. A picked device that went away (`Device not found`) answers `409 {device}` like no active device. `-fake-spotify` gains `POST /fake-spotify/player?devices=id:name:Type,…` and `?cmd=broken&n=` (500s) for test instances.
+- Deel met de band: migration 0210 `playlist_shared` adds `provider_playlists.shared_at`. `POST /api/spotify/playlist/share {id, shared}` puts the member's own set playlist on the set or takes it off (no Spotify call; `409 {none}` without a saved playlist); `GET /api/spotify/playlist/shared?id=N` lists the playlists current members shared on the set for every member, linked or not, with `stale` derived from the set's tracks now. The share goes with the playlist row (unlink, ended link, deletion, feature off). The data export lists `shared_at`.
+- Spotify link check: only a 200 links. `GET /api/oauth/spotify/callback` now redirects with `?spotify=plek|weigert|eigenaar|premium|scope|fout` for each refusal (Spotify's plain-text user-list refusal was linked before) and stores nothing; a user-list or bare refusal removes an earlier link and frees its seat. Member calls answer `403 {refused}` or `403 {owner}` for a bare 403 or the app owner's lapsed Premium instead of `502 {down}`, and a later user-list refusal removes the link. `-fake-spotify` gains `POST /fake-spotify/player?cmd=refuse&as=<kind>[&scope=drop]` for test instances.
+- The phone bar's third slot defaults to *Automatisch* (UX §3): Oefenen,
+  or the Scene for someone who opened it on most days of the last four weeks.
+  Two new keys in the synced settings document, `bar3Days` (the days each was
+  opened, pruned to four weeks) and `bar3Shown`; `bar3: ""` now means
+  Automatisch. No migration.
+- `GET /api/start`: an admin's `roles[]` line is always present (`calm` when
+  nothing waits) and carries `counts` per kind for the client's language.
+  Begin hier has two newcomer rows, `begin_add` and `begin_propose`, for a lid
+  in a band with fewer than five songs; `/liedjes?voorstel=1` opens the
+  proposal form.
+- Verrekenen in Band → Pot: one running balance per person per band (the
+  pot's ledger, the band's own Wie betaalde wat and transfers marked
+  Betaald), the fewest transfers, and Betaald by the receiver. Migration
+  `0211_settlements`; routes `POST /api/pot/verrekenen`,
+  `POST /api/pot/settlements/{id}/paid`, `DELETE /api/pot/settlements/{id}`;
+  `GET /api/pot` adds `money` and the `wbw`/`paid` parts of each balance;
+  `GET /api/wbw` adds `bands` and leaves the band's own costs out of the
+  pairwise balances. No payment link, no payment processing. The
+  `verrekenen` and `betaald` notices (kind wbw) store the band in
+  `scene_notices.workspace_id`, carry its `home_slug`, and have their own
+  push and mail lines (no amount) that open `/b/{slug}/band/pot`.
+- On a phone the object header's ⋯ sheet (`objectpage.ts`) now also holds
+  Meldingen with its count, the band chip's menu as a submenu and Zoeken, and
+  ⋯ shows the unread count while the top bar is hidden. No route or migration.
+- Ik → Instellingen has four tabs (`/ik/instellingen#apparaat`, `#muzikant`,
+  `#veilig`, `#ingrijpend`); every group address (`#meldingen`, `#gegevens`,
+  `/ik/account`, …) still works and opens its tab. *Weergave en muziek* is
+  split into *Weergave* (`#weergave`) and *Grepen en akkoorden* (`#muziek`);
+  *Dit apparaat* is the group *App en offline* (`#dit-apparaat`). The avatar
+  menu lists every Ik tab and the four settings tabs. No migration, no API
+  change.
+- `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
+  current configuration when the machine has not received it yet, so a retry
+  right after choosing the machine starts the dataset instead of answering 503.
+- Answer a date ask from the notice (E13, band leader's decision, 22 Dec 2026; DESIGN §10.8, §10.15). An availability reminder's alert carries `answer` (`api`, `day`, `part`, `actions` kan/niet, `done`, `other`); `web/sw.js` shows the two as notification actions and answers with `PUT /api/b/{band}/planner/availability` on the device's own session, falling back to opening the day. A date ask in a notice mail carries two single-use links, `GET /m/a/{token}` (the question, one button; changes nothing) and `POST /m/a/{token}` (same origin: records the member's own answer, offers *Toch anders*), bound to the member, day part and answer, expiring at the appointment, never a sign-in, rate-limited like the other link pages. Migration `0202_answer_links.sql` (`answer_links`, hashes only; swept a day after expiry). New notice kind `datum` for push and mail (a date ask), on by default for new devices and addresses; migration `0203_date_ask_default.sql` adds it to mail addresses and push subscriptions still at the old default. Creating an appointment (`POST /api/planner/events`; a weekly series: its first date) now sends the date ask itself through `store.Remind`, which counts as that day's Herinner. Date asks from one sender in one band within 10 minutes of each other go out as one push and one mail ("N nieuwe datums: kun je?", `askbundle.go`); the mail lists each date with its own answer links.
+- An answer filled in for a bandmate tells them in the bell, and may fill over a weekly answer for one date (E12, band leader's decisions, 22 Dec 2026; UX §4ay, DESIGN §7.0.1). New notice kind `invullen` (the notices CHECK widens with migration `0201_availability_via`): "Sam vulde voor je in: kan, do 14 jan avond", one per date and day part, only for the member, never pushed or mailed, gone once the answer is theirs; it opens their Kom je?. `SetAvailabilityFor` now accepts a date whose row came from a weekly answer (weekly=1), for that date only; clearing it restores the weekly answer, and an own dated answer still returns 409. Go `TestAvailabilityForNoticeAndWeekly`; e2e `availability.mjs`, `compleet.mjs`.
+- `PUT /api/planner/availability` takes an optional `for` (a member id): a
+  lid records the answer another lid or invaller of the same band gave
+  elsewhere, one day part with an appointment that goes ahead, from
+  yesterday on (400 otherwise; 403 for aanhang and invallers,
+  404 for anyone outside the band, 409 when that member answered themselves).
+  Migration `0201_availability_via` adds `availability.answered_by` and
+  `planner_changes.by_member`; the planner returns `by` and `by_name` on such
+  answers and changes. The member's own tap, *Klopt nog* or confirming all
+  makes the answer their own.
+- Every app page carries a link preview card for chat crawlers: OpenGraph and
+  Twitter tags naming only the kind of page (a date, a set, a werklijst, a
+  take) in the crawler's Accept-Language, and one generic 1200×630 image at
+  `GET /og/akkoord.jpg`. No band, title, day, name or lyrics reach the card.
+  Delen on a date, a set, a werklijst and a take hands the OS share sheet (or
+  the clipboard) one line and a deep link; `?kom=1` on `/afspraak/{id}` puts
+  Kom je? on top.
 - One watch link per night and per musician card (`/kijken/{key}`), made
   when Live is switched on or the card is shown (migration 0202,
   `watch_links`). It shows Komend, Nu live, Terugkijken or Afgelopen by the
@@ -22,6 +100,129 @@ What bands see in the app is not listed here.
   lint), notice mails and their unsubscribe headers, brief and lesson links
   without lyrics, and a public stream in an in-app browser. Known gaps print
   `GAP` with the item that closes them (`test/e2e/buiten-lib.mjs`).
+- One gig link for crew and the room (E15, DESIGN §13): `/optreden/{token}`
+  also serves a crew task's invite link and stage plot links;
+  `GET /podiumplan/{token}` now answers 308 to `/optreden/{token}`, and new
+  stage plot links are made at `/optreden/`. A task's link shows the gig and
+  the task without an account and takes a name through the new
+  `POST /optreden/{token}` (`action=claim|withdraw`, same-origin form);
+  `GET /optreden/{token}/agenda.ics` works for it too. `POST /api/crew`
+  gains `action: unguest`; task people carry `guest`. Migration 0205 adds
+  `crew_guests`.
+- Personal gig briefs (E14, DESIGN §13): `POST /api/planner/events/{id}/briefs`
+  takes an optional `person {member, name, role, fee}` and makes one
+  person's own `/optreden/{token}` page (their part from the line-up, times,
+  place, contact, the set with keys and tempos as scat, the band's reference
+  takes, their own fee only); a new link for the same person replaces the old.
+  `GET` adds `fees`, `songs`, `refs` and `cut`. New public routes
+  `GET /optreden/{token}/agenda.ics` and
+  `GET /optreden/{token}/referentie/{song}`. Personal links are swept once
+  they stop working. Migration 0204 adds `member_id`, `person`, `role`,
+  `fee` and `answer` to `event_brief_links`.
+  `POST /optreden/{token}/antwoord` (`answer=ja|nee`, a plain form) records
+  the person's *Ik speel mee* / *Toch niet*; a confirmed outsider fills the
+  part in the planner's `subs`.
+- Personal band invites (DESIGN §6.1): `POST /api/invites` accepts `for`
+  (the one person's name, at most 40 characters) and makes a single-use link,
+  valid for 7 days, that admits on use, without the number check; four eyes, invite review,
+  the join pause and band growth limits still apply. The band's lids get an
+  `aanvraag` notice (push and mail kind `requests`) and may refuse for 24
+  hours: `GET /api/personal-joins`, `POST /api/personal-joins/{id}/refuse`
+  (lids only). `GET /api/invites/{code}` returns `for`; Links lists the kind
+  `personal`. Migration 0206 adds `invites.personal_for` and
+  `members.personal_for`, `refuse_until`, `refused_by`, `refused_at`.
+- `GET /api/mail`, `PUT`/`DELETE /api/mail/address`, `POST /api/mail/resend`
+  and `PUT /api/mail/prefs` now answer for aanhang, a former member and
+  someone waiting (and for a lid of a read-only band), on their own account
+  only; a former member's `GET /api/convs/counts` answers with their own
+  Gesprekken instead of 403.
+- Restore into place: `akkoord admin backup restore -dir FOLDER (-key FILE |
+  -code CODE) -in-place -data PATH [-recordings DIR] [-media DIR]` restores a
+  backup folder into the server's own place (database, key files, recordings
+  and media in their folders), checked in a staging folder first; it refuses a
+  place with a band, account, machine or files, and moves a first start's
+  files into `replaced-<time>/`. A fresh server (no band, account or machine)
+  logs a one-time code and offers the restore-only first start page
+  `/herstel` (no band or admin creation); *Terugzetten* moves the copy in and
+  starts the program again in the same process. After the machine listener
+  moved, Beheer → Machines lists the machines that have not reached it yet
+  with one command, `akkoord machine repoint -state DIR -code AKP1-…` (new
+  listener addresses and the CA fingerprint, no secret; also in the join
+  file); `akkoord admin machine repoint-code` prints the code. New settings
+  `machines_listen_known`, `machines_moved` and `backups_restored_pause`: a
+  restored server makes no folder or machine backup until an admin taps *Dit
+  is nu de server* on the Back-up card (`POST /api/admin/backups/restored`).
+  `AKKOORD_MACHINE_CODE` with an AKP1 code re-points a linked machine at
+  start. The restart after `/herstel` hands its listening socket over
+  (`AKKOORD_LISTEN_FD`). No migration.
+- One backup scope for a folder and a machine: the machine with
+  `class:backups` now keeps what a backup folder keeps, in the same format
+  (the database snapshot, the key files and every recordings and media file,
+  each sealed under `backup.key`, objects `ako-<id>` beside the `akb-`
+  snapshots, incremental through `backup_files`/`backup_objects` keyed by the
+  machine's id). `POST /api/admin/backups/run` and `/drill` now start in the
+  background and answer 202; `GET /api/admin/backups` gains `files`,
+  `file_bytes`, `classes`, `checking`, `progress` and `check` (the last
+  Hersteltest, stored in `server_settings.backup_machine_check`) in place of
+  `drill`. *Hersteltest* on a folder or a machine also runs check-recordings
+  on the restored copy and names each missing or wrong original with its
+  band (`check.recordings`, reason `recordings_bad`). `akkoord admin backup
+  restore -dir` also restores from a copy of a machine's `backups/` folder.
+  The machine duty is now called *Back-ups*. No migration.
+- Originals kept elsewhere are backed up too: a recording, Partijen bundle,
+  musician's own recording or photo/video original whose only copy is on the
+  `class:recordings` machine, in S3 or (video) at Frameworks is read over the
+  existing link or client, checked against its recorded SHA-256 and sealed
+  into the folder or machine backup under its local name. Hersteltest
+  expects every original (and checks placed photo, video and card copies by
+  their digest). A run that cannot read one still makes its snapshot and
+  reports `originals_away`. A photo or video original without a placed copy
+  gets its SHA-256 recorded just before the first backup's snapshot
+  (migration 0209, `media_digests`), so Hersteltest checks it from that
+  first backup on. The backup engine now works on slots (one run
+  state, check and manifest per destination) and object-store targets, so
+  more destinations (S3, more copies) are configuration later.
+- The recovery sheet: once a backup is set up, the Back-up card offers the
+  key files outside the database (`backup.key`, `provider.key`, storage
+  settings and keys, `media/.urlkey`) as one bundle, a printable A4 sheet
+  with `backup.key` as a recovery code and a text file with every key. The
+  admin types the sheet's check code back; only then does the backup count in
+  Basis, Overzicht (*Herstelblad nog niet bewaard*), the hand-over check and
+  stopping the server (after a day also an operator notice `backup_sheet`), and the server never serves that key's sheet again.
+  Migration 0208 (`backup_recovery`). Routes `GET` (fresh session, 410 once
+  confirmed) and `POST /api/admin/backups/recovery`; `GET /api/admin/backups`
+  gains `recovery` and `own`, `/api/admin/health` `backup.recovery`, `/api/admin`
+  `attention.no_sheet`. Every backup now carries `media/.urlkey`, so a restored
+  server keeps accepting signed media links (a backup made from now on is not
+  readable by an older binary). CLI `restore -dir` and `-from` take a recovery
+  file as `-key` and `restore -dir` the typed `-code`, and write `backup.key`
+  into the restore folder; new `akkoord admin backup recovery` and
+  `restore-keys`.
+- Backups to a folder on this server: the Back-up card in Beheer → Bewaken
+  (and Basis's backup step) picks a folder on a second disk, USB disk or NAS
+  share; every interval the server seals a database snapshot and every new or
+  changed recordings and media file there under `backup.key`, reads each
+  object back, checks a restore weekly (*Hersteltest*) and reports an
+  unmounted, missing or full disk without writing. It counts as the backup in
+  Basis, Overzicht, the notices and the hand-over check. Migration 0207
+  (`backup_files`, `backup_objects`; folder snapshots are `db_backups` rows
+  with `machine_id` `folder`). Routes `PUT`/`DELETE /api/admin/backups/folder`,
+  `POST /api/admin/backups/folder/run` and `/check`; `GET /api/admin/backups`
+  gains `folder` and `machines_on`. CLI `akkoord admin backup folder`,
+  `list -dir` and `restore -dir … -key … -to …` (database, keys, recordings
+  and media, without a running server). The backup loop now runs on every
+  server, not only with `-machines-listen`.
+- Beheer → Overzicht → *Server inrichten* opens with a **Basis** card (public
+  address, HTTPS, reverse proxy, contact, backup) that folds shut when green;
+  mail, Frameworks and the Partijen machine no longer keep it open. New admin
+  routes `GET /api/admin/basics`, `GET /api/admin/basics/stream` and
+  `POST /api/admin/basics/check` (the browser's proxy test; result in
+  `server_settings.basics_check`), and `advanced` in `GET /api/admin`. The
+  Machines tab and the Video card stay hidden on one box until machines, S3 or
+  Frameworks are set up. `akkoord -h` no longer lists the `-fake-*` test
+  flags. SELFHOST.md is split into *Eenvoudig* and *Uitgebreid*, with new
+  sections for e-mail (SMTP), song lookup keys and Spotify, and S3. No
+  migration.
 - A band's live stream now also notifies the host band's lids and invallers
   without a follow, once per person, under the `events` push and mail kind
   (`own_band` on the notice); `GET /api/me/start` adds the `live` widget
@@ -47,26 +248,19 @@ What bands see in the app is not listed here.
   The signed-in audience preview and public page proposal endpoints use the
   same eligibility rules as publication. Preview links and public assets check
   the current release and source on each request.
-
 - Migration 0194 restores legacy backing vocals on standing and event line-ups. A required vocal part can be selected explicitly for a particular song.
 - Public streams and replays expose read-only chat to visitors. Posting requires an account. Recording visibility remains independent of release scheduling and publication.
-
 - `akkoord preview-band [-sha256 HEX] bundle.zip` checks experimental v2 transfer fixtures offline. The current band download is a readable export and lacks the transfer manifest. The preview opens no target database and cannot import data.
-
 - Optional [verified updates](../deploy/UPDATES.md) use operator-pinned artifacts, a designated administrator, quiet windows and per-role recovery. The installed `admin update` command records permissions and receipts. No new public listener or automatic download.
 - Migration 0193 adds standing crew access. Each gig requires an explicit grant for the stage plan and aggregate equipment counts. Confirmed tasks still govern contacts and selected media.
-
 - Lesson links preserve recording positions after removal and recheck the recording origin and lesson consent at playback.
 - Member notices, push and account mail follow the recipient’s explicit language setting. Automatic, unknown and unset preferences fall back to Dutch for delivery. The band chronicle now includes display arguments alongside its original fallback text.
-
 - Migration 0190 adds revocable organiser agreements on direct bookings. Only signed-in band members can prepare the title and composer list.
 - Migration 0191 links an optional stand-in fee to the invitation. Choosing a player prepares a proposal for the band fund.
 - Migration 0192 adds private room choices and a single cost reference per rehearsal. Only test fixtures populate the empty pilot table.
-
 - Band exports include room needs and the band’s default needs profile in `index.json`.
 - `make release-prepare` stages the version for review. `make release-reviewed` checks the approved master commit, its sign-off and tag collisions before creating a local annotated tag.
 - Main navigation recalls section choices on the device per account and membership. Explicit routes retain their own destination. Legacy band-prefixed musician links now redirect to the public page, subject to its normal visibility checks.
-
 - Landing page and README: *Geen diensten van buiten nodig* says the app works on one server, and *Groeit mee als je wilt* names the scaling path (own machines, any S3 store, FrameWorks for video and live, each self-hosted or as a service). Rule 5 separates services of others from infrastructure the operator chooses.
 - Migration 0187 preserves the plan list order. After the grace period, a band moves to the preceding plan. Review the order under Beheer → Plannen before the next expiration.
 - Migration 0188 retains active crew assignments on a rescheduled gig and notifies the helpers. Cancellation, conversion and expiry still end access.

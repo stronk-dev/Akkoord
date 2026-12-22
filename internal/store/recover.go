@@ -402,6 +402,7 @@ func wipeTx(ctx context.Context, tx *sql.Tx, acct int64) error {
 		"DELETE FROM invites WHERE member_id IN (SELECT id FROM members WHERE account_id=?)",
 		"DELETE FROM join_requests WHERE approved_by IN (SELECT id FROM members WHERE account_id=?)",
 		`DELETE FROM spotify_slots WHERE account_id = ?`,
+		`DELETE FROM server_settings WHERE key = 'spotify_refused:' || ?`,
 		"DELETE FROM provider_links WHERE account_id=?",
 		"DELETE FROM provider_playlists WHERE account_id=?",
 		"DELETE FROM mail_tokens WHERE account_id=?",

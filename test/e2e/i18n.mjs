@@ -48,7 +48,7 @@ const fits = (p, sel) => p.ev(`const box=document.querySelector(${JSON.stringify
   if(document.documentElement.scrollWidth>innerWidth+1)return 'page '+document.documentElement.scrollWidth;
   if(box.scrollWidth>box.clientWidth+1)return 'box '+box.scrollWidth+'>'+box.clientWidth;
   const r=box.getBoundingClientRect();if(r.right>innerWidth+1||r.left<-1)return 'offscreen';
-  const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30));
+  const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30)+' <'+e.tagName.toLowerCase()+'.'+String(e.className).slice(0,20)+' in '+(e.closest('[data-row]')?.dataset.row||e.parentElement?.className||'?')+' '+e.scrollWidth+'>'+e.clientWidth+'>');
   return bad.length?bad:true`);
 
 /** The element's own text (not its icons or badges), as the shell translates it. */
@@ -71,7 +71,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave en muziek','Grepen','Blad','Akkoorden','Podium en app','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','Dit apparaat','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))`), 'Dutch member: Instellingen in ten groups, Weergave with its four blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Pen','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','App en offline','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Dit apparaat|Ik als muzikant|Account en veiligheid|Ingrijpend'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
@@ -225,7 +225,7 @@ try {
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
     check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
-    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.stageApp'], c['set.gWeergave'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.device'], c['set.gIngrijpend']];
+    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.gWeergave'], c['set.gMuziek'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.gApp'], c['set.gIngrijpend']];
     check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
       await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
     check(await P.ev(`return document.getElementById('ikFilter')?.placeholder===${JSON.stringify(c['set.filter'])}&&document.querySelector('[data-row=notify] .srlab')?.textContent===${JSON.stringify(c['set.notifyRow'])}`), `${lang}: the filter and the rows in ${lang}`);
@@ -236,7 +236,7 @@ try {
     await P.click('#srchBtn');
     await P.until(`return !document.getElementById('srch').hidden`);
     await P.ev(typeQ(c['set.stageLight']));
-    const path = [c['rail.ik'], c['menu.settings'], c['set.gWeergave'], c['set.stageApp']].join(' → ');
+    const path = [c['rail.ik'], c['menu.settings'], c['set.gWeergave']].join(' → ');
     check(await P.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.querySelector('b')?.textContent===${JSON.stringify(c['set.stageLight'])});return document.querySelector('#srch h3')?.textContent===${JSON.stringify(c['search.places'])}&&o?.querySelector('.small')?.textContent===${JSON.stringify(path)}`), `${lang}: the search finds "${c['set.stageLight']}" at ${path}`,
       await P.ev(`return document.getElementById('srList')?.textContent`));
     await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
@@ -575,6 +575,11 @@ async function measure(page, lang, name, selector) {
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
   const composed = {};
   if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
+  if (name === 'settings') {
+    // Dit apparaat shows the notification grid at 390 (P0-30): its default line and foot are composed.
+    composed.ntDefault = `${c['uiIk.apparaatAllesBehalve']} ${c['set.ntReminders']} ${c['uiBeheer.en']} ${c['set.ntFollow']}.`;
+    composed.ntFoot = `${c['uiIk.deBelInAkkoordToont']} ${c['uiIk.ditApparaatStaatUitJe']}`;
+  }
   if (name === 'today') {
     // The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.
@@ -632,11 +637,12 @@ async function localizedSections(p,lang,section) {
     // On the phone a missing recovery method can lead straight into
     // account settings. Also check the full list reached via Settings.
     if(phone && !band) await p.go('/ik/instellingen');
+    // Ik's Instellingen has four tabs (P0-30): every tab label must fit, the last one included.
     const expected=band ? ['rail.band','bandset.access','bandset.plan','bandset.data','set.gIngrijpend'] :
-      ['set.gWeergave','set.gLuisteren','set.gMeldingen','ik.tabPrivacy','menu.account','set.gApparaten','set.device','set.gGegevens','set.gIngrijpend'];
-    const titles='#'+root+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span');
+      ['set.device','set.tabMusician','set.tabSecurity','set.gIngrijpend'];
+    const titles=band?'#b'+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span'):'#ikSetTabs a';
     check(await p.until(`const labels=[...document.querySelectorAll('${titles}')].filter(a=>a.offsetWidth);
-      const names=labels.map(a=>a.textContent), expected=${JSON.stringify(expected.map(k=>c[k]))};
+      const names=labels.map(a=>a.textContent.trim()), expected=${JSON.stringify(expected.map(k=>c[k]))};
       return names.at(-1)===expected.at(-1) && expected.every(label=>names.includes(label)) &&
         labels.every(a=>{const r=a.getBoundingClientRect(), b=a.parentElement.getBoundingClientRect();
           return r.left>=Math.max(0,b.left)-1 && r.right<=Math.min(b.right,innerWidth)+1 &&

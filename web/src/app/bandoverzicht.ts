@@ -11,7 +11,6 @@ import { type Tile } from './tiles.ts';
 import { eventPath } from './destinations.ts';
 import { bytes } from './units.ts';
 import { euro, balanceText } from './potmoney.ts';
-import { weekTileLine } from './cijfers.ts';
 
 export interface Readiness {
   event: { id: number; day: string; part: string; kind: string; state: string; start?: string; place?: string; setlist?: number; setlist_name?: string };
@@ -25,7 +24,7 @@ export interface BandOverzicht {
   ready?: Readiness;
   year: { year: number; gigs: number; sessions: number; songs: number; top?: string; top_n?: number };
   waiting?: number;
-  releases?: { live: number; public: number; week_plays?: number };
+  releases?: { live: number; public: number };
   plan?: { label: string; storage: number; storage_max: number; members: number; max_members: number };
 }
 
@@ -122,12 +121,12 @@ export function yearTile(y: BandOverzicht['year']): Tile {
   };
 }
 
-/** *Releases* (lid): what the band released and whether there was activity this week. */
+/** *Releases* (lid): what the band released and how much of it is public. No play count (E17). */
 export function releasesTile(x: NonNullable<BandOverzicht['releases']>): Tile {
   return {
     id: 'bRelTile', title: pubText('firstchannel.releases'), href: '/band/bandpagina#uitgaven',
     value: x.live ? tn('publish.total', x.live) : uiText('uiBand.nogNietsUitgebracht'),
-    lines: [x.live ? (x.public ? `${x.public} openbaar` : uiText('uiBand.nietsOpenbaar')) : uiText('uiBand.brengEenTakeUitVoor'), weekTileLine(x.week_plays)].filter(Boolean),
+    lines: [x.live ? (x.public ? `${x.public} openbaar` : uiText('uiBand.nietsOpenbaar')) : uiText('uiBand.brengEenTakeUitVoor')],
   };
 }
 
@@ -186,8 +185,7 @@ export function gearSum(items: { retired: boolean; loans: { state: string }[] | 
 /** Bandpagina: what others see, from the releases the lid's Overzicht counts. */
 export function paginaSum(r: BandOverzicht['releases'] | undefined): string {
   if (!r?.live) return uiText('uiBand.watAnderenVanDeBand');
-  // The Releases tile steps aside on a phone, so this line carries the activity indicator (U29).
-  return [tn('publish.total', r.live), r.public ? uiText('uiReview.public',{n:r.public}) : uiText('uiBand.nietsOpenbaar'), weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
+  return [tn('publish.total', r.live), r.public ? uiText('uiReview.public',{n:r.public}) : uiText('uiBand.nietsOpenbaar')].join(' · ');
 }
 
 /** Bandinstellingen: the plan and storage for a lid, else what the tab holds. */
