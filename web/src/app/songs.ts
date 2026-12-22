@@ -2753,7 +2753,8 @@ function pageActions(): CtxItem[] {
         if (!cur || cur !== c) return;
         if (cur.kind === 'band') {
           const id = cur.id, r = await api('DELETE', `/api/songs/${id}`);
-          if (!r.ok) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return }
+          // 404: already gone (another tab, a bandmate) or not this band's: drop it here too.
+          if (!r.ok && r.status !== 404) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return }
           band = band.filter(s => s.id !== id); removeStored(LS_DRAFT() + id);
         } else { const lid = cur.lid; local = local.filter(s => s.lid !== lid); saveLocal() }
         cur = null; dirty = false; closeInspector(); showSong(false); history.pushState(null, '', '/liedjes');

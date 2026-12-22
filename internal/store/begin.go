@@ -119,9 +119,16 @@ func (s *Store) Begin(ctx context.Context, ws, member, acct int64, today string)
 	return f, nil
 }
 
-// MarkSetlistSeen records that the member opened the setlist (its first time stays).
+// MarkSetlistSeen records that the member opened the setlist (its first time
+// stays); ErrNotFound when the band has no such setlist.
 func (s *Store) MarkSetlistSeen(ctx context.Context, m Member, id int64) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO setlist_seen(member_id, setlist_id, seen_at)
-		SELECT ?, id, ? FROM setlists WHERE id = ? AND workspace_id = ?`, m.ID, time.Now().Unix(), id, m.Workspace.ID)
+	var ok bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM setlists WHERE id = ? AND workspace_id = ?)`, id, m.Workspace.ID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO setlist_seen(member_id, setlist_id, seen_at) VALUES (?, ?, ?)`, m.ID, id, time.Now().Unix())
 	return err
 }

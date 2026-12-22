@@ -454,7 +454,8 @@ function sheetItems(): CtxItem[] {
   return out;
 }
 async function removeSet(c: SetDoc) {
-  if (!(await api('DELETE', `/api/setlists/${c.id}`)).ok) { toast(msg('setlist.fail')); return }
+  const r = await api('DELETE', `/api/setlists/${c.id}`);
+  if (!r.ok && r.status !== 404) { toast(msg('setlist.fail')); return } // 404: already gone
   removeStored(draftKey(c.id)); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast(msg('setlist.deleted'));
 }
 async function confirmRemove(c: SetDoc) {

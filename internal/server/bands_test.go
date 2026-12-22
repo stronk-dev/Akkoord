@@ -206,9 +206,6 @@ func TestNoCrossBandThroughPrefix(t *testing.T) {
 		{"POST", "/convs/" + itoa(cid) + "/messages", map[string]any{"text": "hoi"}},
 	} {
 		code, body, _ := a.raw(q.method, b1+q.path, jsonBody(q.body), map[string]string{"Content-Type": "application/json"})
-		if q.method == "DELETE" && code == 204 { // "already gone" (idempotent); checked below that nothing went
-			continue
-		}
 		if code != 404 || strings.Contains(string(body), "geheime") {
 			t.Fatalf("%s %s through band 1 = %d %s", q.method, q.path, code, body)
 		}
@@ -220,7 +217,7 @@ func TestNoCrossBandThroughPrefix(t *testing.T) {
 			t.Fatalf("list %s through band 1 shows band 2: %s", p, body)
 		}
 	}
-	// Still there for band 2 (the DELETEs above did nothing).
+	// Still there for band 2 (the DELETEs above were refused).
 	if code := a.do("GET", b2+"/songs/"+itoa(sd.ID), nil, nil); code != 200 {
 		t.Fatalf("band 2 song after foreign delete = %d", code)
 	}

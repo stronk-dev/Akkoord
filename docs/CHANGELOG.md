@@ -111,6 +111,13 @@ What bands see in the app is not listed here.
   answers with a plain 404 (the song or sheet left the band) together with the
   edits on its temporary item, replays the rest and tells the member once,
   instead of keeping it and retrying on every page.
+- One 404 for an id that is gone, never existed or is another band's:
+  `DELETE /api/songs/{id}`, `/api/setlists/{id}`, `/api/sheets/{id}` and
+  `/api/leerlijsten/{id}`, `POST /api/setlists/{id}/seen`,
+  `GET /api/songs/{id}/files` and `GET /api/planner/events/{id}/venue` no longer
+  answer 2xx for such ids, and `/m/avond-stop/{token}` answers the expired page
+  with 404 for a token that names no address. The app treats a 404 on delete as
+  already gone. The permission matrix baseline (`audit_known.tsv`) is empty.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

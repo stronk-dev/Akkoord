@@ -452,7 +452,7 @@ func (s *server) deleteLeerlijst(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.DeleteLearnList(r.Context(), member(r).Workspace.ID, id); err != nil {
-		serverErr(w, err)
+		storeErr(w, err) // no list for that member in this band: 404, and no change to announce
 		return
 	}
 	s.lineupChanged(r)
