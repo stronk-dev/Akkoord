@@ -122,6 +122,7 @@ type server struct {
 	publicOff    bool
 	previewCards releaseCardCache
 	watchCards   watchCards
+	bandCards    releaseCardCache // band page link previews (bandcard.go), by band
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
 	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)

@@ -12763,6 +12763,7 @@
   "socialMsg.onBehalf": "Au nom de {name}",
   "socialMsg.cancelled": "a été annulé",
   "socialMsg.moved": "a été déplacé",
+  "socialMsg.movedTo": "a été déplacé au {day}",
   "socialMsg.someone": "Quelqu’un",
   "socialMsg.messages": "{n} messages",
   "socialMsg.takesPart": "a rejoint",

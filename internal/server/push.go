@@ -234,13 +234,25 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		}
 		// The day itself (UX §4ad): ?event= below opens the event's day
 		// sheet; a deleted event (no id left) opens the day it was on.
-		a.Kind, a.Path = "events", "/planner/"+n.Day[:min(7, len(n.Day))]
+		day := n.Day
+		if n.What == "moved" && n.NewDay != "" {
+			day = n.NewDay // the month the event is in now
+		}
+		a.Kind, a.Path = "events", "/planner/"+day[:min(7, len(day))]
 		if n.Event == 0 && n.Day != "" {
 			a.Path += "?dag=" + n.Day
 		}
 		a.Body = l.line(key, l.day(n.Day))
 		switch n.What {
-		case "cancelled", "moved":
+		case "moved":
+			// Say where it is now (outside the app the reader has no planner
+			// at hand): the new day, the time or day part, and the place.
+			if n.NewDay != "" {
+				a.Body = l.line("movedTo", a.Body, l.when(n.NewDay, n.NewStart, n.NewPart, n.NewPlace))
+			} else {
+				a.Body = l.line(n.What, a.Body)
+			}
+		case "cancelled":
 			a.Body = l.line(n.What, a.Body)
 		case "changed":
 			a.Body = l.line("change", a.Body)

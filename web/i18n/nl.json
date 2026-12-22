@@ -12686,6 +12686,7 @@
   "socialMsg.onBehalf": "Namens {name}",
   "socialMsg.cancelled": "is afgelast",
   "socialMsg.moved": "is verplaatst",
+  "socialMsg.movedTo": "is verplaatst naar {day}",
   "socialMsg.someone": "Iemand",
   "socialMsg.messages": "{n} berichten",
   "socialMsg.takesPart": "doet mee in",

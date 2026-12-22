@@ -56,6 +56,12 @@ type Notice struct {
 	Event      int64    `json:"event,omitempty"`      // scene notices (social.go): the event
 	What       string   `json:"what,omitempty"`       // scene notices: what happened (going, waitlist, moved, cancelled…); event: moved | cancelled
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
+	// A moved event (kind event, what moved): where it is now, read from the
+	// event itself, so the bell, push and mail say the new day, time and place.
+	NewDay   string `json:"new_day,omitempty"`
+	NewPart  string `json:"new_part,omitempty"`
+	NewStart string `json:"new_start,omitempty"`
+	NewPlace string `json:"new_place,omitempty"`
 	Post       int64    `json:"post,omitempty"`       // scene notices of the prikbord: the post
 	PlanLabel  string   `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
 	Page       string   `json:"page,omitempty"`       // release: the release's page
@@ -325,11 +331,12 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
 		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0),
-		coalesce(n.event_id, 0), n.day, n.what
+		coalesce(n.event_id, 0), n.day, n.what, coalesce(ev.day, ''), coalesce(ev.part, ''), coalesce(ev.start, ''), coalesce(ev.place, '')
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
+		LEFT JOIN events ev ON ev.id = n.event_id AND n.kind = 'event' AND ev.workspace_id = ?
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
 		LEFT JOIN band_connections bc ON bc.id = n.connection_id LEFT JOIN workspaces fw ON fw.id = bc.from_ws
-		WHERE n.member_id = ?`+filter+` ORDER BY n.id DESC LIMIT 60`, m.ID)
+		WHERE n.member_id = ?`+filter+` ORDER BY n.id DESC LIMIT 60`, m.Workspace.ID, m.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -340,7 +347,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		var from string
 		var atMS sql.NullFloat64
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.By, &n.Band, &n.Conv, &n.Space, &n.SpaceName, &n.Message, &n.Excerpt, &del,
-			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What); err != nil {
+			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What, &n.NewDay, &n.NewPart, &n.NewStart, &n.NewPlace); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -357,6 +364,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			n.What, n.EventKind, _ = strings.Cut(n.What, ":")
 			if n.What == "playing" || n.What == "notplaying" { // a personal brief's answer: the name typed on the link
 				n.EventKind, n.Subject, _ = strings.Cut(n.EventKind, ":")
+			}
+			if n.What != "moved" {
+				n.NewDay, n.NewPart, n.NewStart, n.NewPlace = "", "", "", ""
 			}
 		}
 		if atMS.Valid && n.Kind == "comment" {

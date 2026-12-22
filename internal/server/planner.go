@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -945,7 +946,17 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `inline; filename="akkoord.ics"`)
-	w.Write([]byte(ics(ws.Name, r.Host, evs, time.Now())))
+	base, slug := s.baseURL(r), ws.Slug
+	w.Write([]byte(ics(ws.Name, r.Host, evs, func(e store.Event) string { return base + bandPath(slug, "/afspraak/"+strconv.FormatInt(e.ID, 10)) })))
+}
+
+// bandPath: an in-app path inside a band (/b/{slug}/…), or the bare path
+// when the band has no URL name.
+func bandPath(slug, path string) string {
+	if slug == "" {
+		return path
+	}
+	return "/b/" + slug + path
 }
 
 var kindName = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden", "studio": "Studiodag"}
@@ -971,15 +982,54 @@ func fold(line string) string {
 	return b.String() + "\r\n"
 }
 
-// ics renders events in floating local time (the band's own time zone); a
-// day part without a start time becomes an all-day entry.
-func ics(band, host string, evs []store.Event, now time.Time) string {
-	return icsCalendar(band, host, []store.FeedBand{{Name: band, Events: evs}})
+// The planner's times are wall-clock times of the band (the zone push and
+// mail use too). A calendar entry names the zone, so a phone set to another
+// zone shows the right hour; floating times would shift.
+const icsZone = "Europe/Amsterdam"
+
+// icsVTimezone: the zone's rules since 1996 (EU summer time), enough for
+// every calendar app to resolve TZID=Europe/Amsterdam by itself.
+var icsVTimezone = []string{
+	"BEGIN:VTIMEZONE", "TZID:" + icsZone, "X-LIC-LOCATION:" + icsZone,
+	"BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+	"BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+	"END:VTIMEZONE",
+}
+
+// icsTimed writes DTSTART and DTEND in the band's zone: the end is the set's
+// end when known (past midnight is the next day), else three hours later.
+func icsTimed(add func(string), day, start, end string) bool {
+	from, err := time.Parse("2006-01-02 15:04", day+" "+start)
+	if err != nil {
+		return false
+	}
+	to := from.Add(3 * time.Hour)
+	if startRe.MatchString(end) && end != start {
+		if t, err := time.Parse("2006-01-02 15:04", day+" "+end); err == nil {
+			if t.Before(from) {
+				t = t.AddDate(0, 0, 1)
+			}
+			to = t
+		}
+	}
+	add("DTSTART;TZID=" + icsZone + ":" + from.Format("20060102T150405"))
+	add("DTEND;TZID=" + icsZone + ":" + to.Format("20060102T150405"))
+	return true
+}
+
+// ics renders one band's events in its own zone; a day part without a start
+// time becomes an all-day entry. link gives each entry's URL back to its page.
+func ics(band, host string, evs []store.Event, link func(store.Event) string) string {
+	var each func(store.FeedBand, store.Event) string
+	if link != nil {
+		each = func(_ store.FeedBand, e store.Event) string { return link(e) }
+	}
+	return icsCalendar(band, host, []store.FeedBand{{Name: band, Events: evs}}, each)
 }
 
 // icsCalendar renders one calendar from the events of one or more bands
 // (the personal feed, agendafeed.go), each summary naming its band.
-func icsCalendar(name, host string, bands []store.FeedBand) string {
+func icsCalendar(name, host string, bands []store.FeedBand, link func(store.FeedBand, store.Event) string) string {
 	var b strings.Builder
 	add := func(l string) { b.WriteString(fold(l)) }
 	add("BEGIN:VCALENDAR")
@@ -988,7 +1038,11 @@ func icsCalendar(name, host string, bands []store.FeedBand) string {
 	add("CALSCALE:GREGORIAN")
 	add("METHOD:PUBLISH")
 	add("X-WR-CALNAME:" + icsText(name))
+	add("X-WR-TIMEZONE:" + icsZone)
 	add("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
+	for _, l := range icsVTimezone {
+		add(l)
+	}
 	if host == "" {
 		host = "akkoord"
 	}
@@ -1015,18 +1069,11 @@ func icsCalendar(name, host string, bands []store.FeedBand) string {
 				kind = fb.Label
 			}
 			title := kind + " (" + e.Part + ")"
-			if e.Start != "" {
-				start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
-				add("DTSTART:" + start.Format("20060102T150405"))
-				if e.Details != nil && startRe.MatchString(e.Details.SetEnd) && e.Details.SetEnd != e.Start {
-					end, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Details.SetEnd)
-					if end.Before(start) {
-						end = end.AddDate(0, 0, 1)
-					}
-					add("DTEND:" + end.Format("20060102T150405"))
-				} else {
-					add("DURATION:PT3H")
-				}
+			end := ""
+			if e.Details != nil {
+				end = e.Details.SetEnd
+			}
+			if e.Start != "" && icsTimed(add, e.Day, e.Start, end) {
 				title = kind
 			} else {
 				add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
@@ -1060,6 +1107,11 @@ func icsCalendar(name, host string, bands []store.FeedBand) string {
 			}
 			if desc != "" {
 				add("DESCRIPTION:" + icsText(desc))
+			}
+			if link != nil {
+				if u := link(fb, e); u != "" {
+					add("URL:" + u)
+				}
 			}
 			add("END:VEVENT")
 		}

@@ -12686,6 +12686,7 @@
   "socialMsg.onBehalf": "Für {name}",
   "socialMsg.cancelled": "wurde abgesagt",
   "socialMsg.moved": "wurde verschoben",
+  "socialMsg.movedTo": "wurde verlegt auf {day}",
   "socialMsg.someone": "Jemand",
   "socialMsg.messages": "{n} Nachrichten",
   "socialMsg.takesPart": "ist jetzt dabei in",
