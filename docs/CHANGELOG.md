@@ -21,6 +21,12 @@ What bands see in the app is not listed here.
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.
 
+- `GET /api/mail`, `PUT`/`DELETE /api/mail/address`, `POST /api/mail/resend`
+  and `PUT /api/mail/prefs` now answer for aanhang, a former member and
+  someone waiting (and for a lid of a read-only band), on their own account
+  only; a former member's `GET /api/convs/counts` answers with their own
+  Gesprekken instead of 403.
+
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

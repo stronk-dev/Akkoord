@@ -3461,7 +3461,7 @@ mails and overviews per person per day (default 12). `akkoord admin set mail
 off` (or the switch in the box) stops everything and keeps addresses and
 choices. *Server inrichten* has an *E-mail* journey.
 
-**Addresses.** One per person: Ik → Instellingen → Account (`/ik/instellingen#account`) → *E-mailadres*. A link
+**Addresses.** One per person, in every tier (lid, invaller, aanhang, oud-lid, wacht and in no band; `personalRoutes` and `bandlessRoutes` in `tiers.go`): the routes act only on the signed-in account. Ik → Instellingen → Account (`/ik/instellingen#account`) → *E-mailadres*. A link
 (24 hours, single use) confirms it; the link's page shows a button and only
 the POST confirms (mail scanners fetch GETs). Adding an address that is
 confirmed on another account answers the same in the app; that mailbox gets
