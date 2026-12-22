@@ -769,7 +769,7 @@ internal/store/social.go        jam notify samenspelen prikbord invaller
 internal/server/samen.go        samenspelen
 internal/store/samen.go         samenspelen repertoire
 web/src/app/samen.ts            samenspelen jam profile invaller repertoire
-internal/server/walkins.go      jam samenspelen trust signin
+internal/server/walkins.go      jam samenspelen trust signin buiten
 internal/server/walkins_test.go NONE
 internal/store/walkins.go       jam samenspelen trust
 internal/db/migrations/0203_night_walkins.sql jam samenspelen trust
