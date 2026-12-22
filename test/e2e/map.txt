@@ -159,6 +159,7 @@ test/e2e/gallery.mjs            NONE
 test/e2e/pngdiff.mjs            NONE
 test/e2e/pngdiff.test.mjs       NONE
 test/e2e/release.test.mjs       NONE
+test/e2e/imagetags.test.mjs     NONE
 
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
@@ -243,6 +244,7 @@ internal/server/recfiles.go     bestanden
 internal/server/recfiles_test.go NONE
 internal/server/admin_pages.go  jobs admin datarights plans backups
 internal/version/worker.go      jobs
+internal/version/adminnotes.*   updates admin
 web/src/app/tiers.ts            tiers about lineup i18n
 internal/server/account.go      bands signin admin band i18n
 internal/store/account.go       bands signin admin band datarights i18n
