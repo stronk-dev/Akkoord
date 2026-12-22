@@ -68,6 +68,7 @@ try {
   await A.until(`return !!document.getElementById('admPlein')`);
   check(await A.ev(`return !document.querySelector('#admPlein [name=aud]')&&!document.querySelector('[data-paud]')`), 'beheer: no "Voor wie" choice (the forum is for musicians only)');
   check(await A.ev(`const s=document.getElementById('admStarter');return !!s&&s.open&&/Gitaar/.test(s.textContent)&&/Oefenruimtes/.test(s.textContent)&&!!s.querySelector('[name=owner]')`), 'first day: Beheer opens the starter set of instrument and topic pleinen', await A.ev(`return document.getElementById('admStarter')?.outerHTML??'none'`));
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 900); await A.ev(`document.getElementById('admStarter').scrollIntoView({block:'start'})`); await sleep(150); await A.shot(`${SHOTS}/pleinen-starter-${w}.png`) }
   const seed = async (title, kind, region = '') => {
     await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.requestSubmit()`);
     return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
