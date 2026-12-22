@@ -377,6 +377,9 @@ try {
   // A date ask: the quiet member answers from the mail (the ask, the date, Kan and Kan niet).
   // The gig above asked the band earlier (its own ask, not part of this date's run).
   sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`);
+  // Earlier asks from Anna stay their own: a new date within ten minutes of an unread one
+  // would join it as a run (askbundle.go) under that ask's tag, which was mailed already.
+  sql(`UPDATE notices SET created_at = created_at - 3600000 WHERE kind = 'reminder'`);
   const askEv = (await call(A, 'POST', '/api/planner/events', { day: ASK, part: 'avond', kind: 'repetitie', start: '19:30', place: 'Oefenhok Noord', state: 'voorstel' })).j;
   // E11: a date ask shares as a question, Kun je?, with the same day, time, place and link.
   await A.go(`/afspraak/${askEv?.id}`);

@@ -56,7 +56,8 @@ const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x
 const hidePal = () => p.ev(`const e=document.getElementById('penPal');if(e)e.hidden=true`);
 const palUp = `const e=document.getElementById('penPal');return !!e&&!e.hidden&&!e.classList.contains('fade')`;
 // Words on the palette's buttons that do not fit ("Mijn laag" cut to "Mijn laa"): their text, empty when all fit.
-const palClipped = () => p.ev(`return [...document.querySelectorAll('#penPal button')].filter(b=>b.getClientRects().length&&b.textContent.trim()&&b.scrollWidth>b.clientWidth+1).map(b=>({text:b.textContent.trim(),scroll:b.scrollWidth,client:b.clientWidth}))`);
+// The palette's layer buttons (E85) show icons only; their words are a hidden label, not text on the button.
+const palClipped = () => p.ev(`return [...document.querySelectorAll('#penPal button:not([data-target])')].filter(b=>b.getClientRects().length&&b.textContent.trim()&&b.scrollWidth>b.clientWidth+1).map(b=>({text:b.textContent.trim(),scroll:b.scrollWidth,client:b.clientWidth}))`);
 // Keep the initial aim. Re-measuring to choose the tap point after hover
 // would hide a sheet refit caused by the palette appearing.
 const sheetTap = async (target, dx) => {

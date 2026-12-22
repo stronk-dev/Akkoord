@@ -30,6 +30,7 @@ import { afspraakPath } from './afspraakpure.ts';
 import { isoLocal } from './quorum.ts';
 import { bandSongs } from './played.ts';
 import { changeWork } from './workqueue.ts';
+import { loaded as playerLoaded } from './recplayer.ts';
 import { setPadHooks, objectPad } from './objectpage.ts';
 
 type Scope = 'me' | 'band';
@@ -519,8 +520,9 @@ export function initKladblok() {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'k' && e.key !== 'K')) return;
     const el = e.target as HTMLElement;
     if (el.closest('input,textarea,select,[contenteditable=""],[contenteditable=true],dialog,#vRec,[role=listbox],[role=menu]')) return;
-    // In Opnames K is the player's shuttle (J K L): the pad stays in the menu there.
-    if (document.getElementById('vRec')?.classList.contains('active')) return;
+    // K is the player's pause wherever something plays (J K L), and the shuttle in Opnames:
+    // the pad stays in the menu then.
+    if (playerLoaded() || document.getElementById('vRec')?.classList.contains('active')) return;
     if (!app.me || !full()) return;
     e.preventDefault();
     void openPad();
