@@ -10813,7 +10813,7 @@
   "uiBeheer.advertiseGedeeld": "That is a Tailscale IPv4 address (shared address space, not private). Use your tailnet’s IPv6 address (fd7a:115c:a1e0::…) or a LAN or WireGuard address.",
   "uiBeheer.advertiseOngeldig": "Enter a private, loopback or link-local IP address, optionally with :port. A public address or a name is not possible.",
   "uiBeheer.advertiseLuktNiet": "Saving failed. Please try again.",
-  "uiBeheer.advertiseOpgeslagen": "Address for machines saved. New join codes carry it.",
+  "uiBeheer.advertiseOpgeslagen": "Address for machines saved. Linked machines get the new address by themselves; only a machine that was off needs a new code.",
   "uiBeheer.advertiseGewist": "Address for machines cleared. New join codes carry the listener’s own address again.",
   "uiBeheer.reachDoorgegeven": "address for machines",
   "uiBeheer.reachDoorgegevenNiet": "The address for machines does not answer from this server itself. From inside a container that is normal; the test on that machine tells whether it reaches it. The listener itself binds {bound}.",

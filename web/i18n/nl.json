@@ -10813,7 +10813,7 @@
   "uiBeheer.advertiseGedeeld": "Dat is een Tailscale-IPv4-adres (gedeelde adresruimte, niet privé). Gebruik het IPv6-adres van je tailnet (fd7a:115c:a1e0::…) of een LAN- of WireGuard-adres.",
   "uiBeheer.advertiseOngeldig": "Vul een privé-, loopback- of link-local-IP-adres in, eventueel met :poort. Een openbaar adres of een naam kan niet.",
   "uiBeheer.advertiseLuktNiet": "Opslaan lukte niet. Probeer het opnieuw.",
-  "uiBeheer.advertiseOpgeslagen": "Adres voor machines opgeslagen. Nieuwe koppelcodes geven het door.",
+  "uiBeheer.advertiseOpgeslagen": "Adres voor machines opgeslagen. Gekoppelde machines krijgen het nieuwe adres vanzelf; alleen een machine die uit stond heeft een nieuwe code nodig.",
   "uiBeheer.advertiseGewist": "Adres voor machines gewist. Nieuwe koppelcodes geven weer het adres van de koppelpoort door.",
   "uiBeheer.reachDoorgegeven": "adres voor machines",
   "uiBeheer.reachDoorgegevenNiet": "Het adres voor machines antwoordt niet vanaf deze server zelf. Vanuit een container is dat normaal; de test op die machine zegt of hij het bereikt. De koppelpoort zelf luistert op {bound}.",
