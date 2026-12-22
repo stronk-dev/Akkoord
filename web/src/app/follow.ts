@@ -1857,7 +1857,8 @@ function carryTick(t: number) {
   if (on) { carry = true; clearTimeout(carryGrace); carryGrace = 0 }
   else if (carryWas && carryMedia === media && media) {
     const d = media.duration() || 0;
-    if (d > 0 && t >= d - 0.75) { carryWas = false; carryMedia = null; setTimeout(() => hooks.stageEnded?.()); return }
+    // O29: a Spotify track that ends never turns the stage; the member does.
+    if (d > 0 && t >= d - 0.75 && media.kind !== 'spotify') { carryWas = false; carryMedia = null; setTimeout(() => hooks.stageEnded?.()); return }
     if (!busy && !wantPlay) carry = false;
   }
   carryWas = on; carryMedia = media;
