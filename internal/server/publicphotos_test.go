@@ -492,3 +492,67 @@ func TestPublicPhotosEarlierNights(t *testing.T) {
 		t.Fatal("an older night lost its page")
 	}
 }
+
+// Acceptance 9: a public replay of the night shows a strip of the night's
+// public photos, linking to its page; it follows a takedown and the block's
+// switch, and the watch page stays without script.
+func TestPublicPhotosReplayStrip(t *testing.T) {
+	f, p, key := publicJam(t)
+	ctx := t.Context()
+	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
+	f.s.fwTick(ctx)
+	var day, part string
+	if err := f.st.DB.QueryRow("SELECT day, part FROM events WHERE id=?", f.event).Scan(&day, &part); err != nil {
+		t.Fatal(err)
+	}
+	night := store.NightKey(day, part, f.event)
+	var ids []int64
+	for i := 0; i < 2; i++ {
+		it := upload(t, f.host, night, "r"+strconv.Itoa(i), photoJPEG(t, 320+i, 200, 1), nil)
+		ids = append(ids, it.ID)
+	}
+	want(t, f.host.do("POST", "/api/media/share", map[string]any{"ids": ids}, nil), 200)
+	watch := f.ts.URL + "/kijken/" + key
+	strip := func() string {
+		t.Helper()
+		code, html, _ := pubGet(t, watch, nil)
+		// The watch page's only script is its own player bundle; the strip adds none.
+		if code != 200 || strings.Count(html, "<script") != 1 || !regexp.MustCompile(`<script defer src="/assets/watch[^"]*\.js"></script>`).MatchString(html) {
+			t.Fatalf("watch page %d: %s", code, html)
+		}
+		i := strings.Index(html, `id="replayPhotos"`)
+		if i < 0 {
+			return ""
+		}
+		s := html[i:min(len(html), i+strings.Index(html[i:], "</section>"))]
+		if strings.Contains(s, "<script") || strings.Contains(s, " on") && regexp.MustCompile(` on[a-z]+=`).MatchString(s) {
+			t.Fatalf("script in the strip: %s", s)
+		}
+		return s
+	}
+	if s := strip(); s != "" {
+		t.Fatalf("a strip before any photo is public: %s", s)
+	}
+	var pg photoPage
+	want(t, f.host.do("PUT", "/api/media/pagina?night="+night, map[string]any{"items": []map[string]any{{"id": ids[0], "basis": "band"}, {"id": ids[1], "basis": "band"}}, "rights": true, "rev": 0}, &pg), 200)
+	s := strip()
+	if strings.Count(s, "<img") != 2 || !strings.Contains(s, `href="`+pg.URL+`"`) || !strings.Contains(s, pg.URL+"/1.t.jpg") {
+		t.Fatalf("strip with two photos: %s", s)
+	}
+	want(t, f.member.do("DELETE", "/api/media/pagina/foto/"+itoa(ids[0]), nil, nil), 204)
+	if s := strip(); strings.Count(s, "<img") != 1 || strings.Contains(s, pg.URL+"/1.t.jpg") {
+		t.Fatalf("taken down, still in the strip: %s", s)
+	}
+	want(t, f.member.do("DELETE", "/api/media/pagina/foto/"+itoa(ids[1]), nil, nil), 204)
+	if s := strip(); s != "" {
+		t.Fatalf("every photo down, strip stays: %s", s)
+	}
+	want(t, f.member.do("PUT", "/api/media/pagina/foto/"+itoa(ids[1]), nil, nil), 204)
+	if strip() == "" {
+		t.Fatal("put back, no strip")
+	}
+	want(t, f.host.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "gigs": true, "takes": true, "photos": false}}, nil), 200)
+	if s := strip(); s != "" {
+		t.Fatalf("block off, strip stays: %s", s)
+	}
+}
