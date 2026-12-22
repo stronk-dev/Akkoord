@@ -173,8 +173,10 @@ func (s *Store) InviteLanding(ctx context.Context, acct int64) string {
 	return ""
 }
 
-// PurgeWalkIns drops walk-ins WalkInKeepDays after their night.
+// PurgeWalkIns drops walk-ins, and the board's places, WalkInKeepDays after their night.
 func (s *Store) PurgeWalkIns(ctx context.Context) {
 	last := time.Unix(s.clock(), 0).AddDate(0, 0, -WalkInKeepDays).Format(time.DateOnly)
 	s.DB.ExecContext(ctx, `DELETE FROM event_walkins WHERE event_id IN (SELECT id FROM events WHERE day < ?)`, last)
+	// The board's places (nightplaces.go) go with them.
+	s.DB.ExecContext(ctx, `DELETE FROM event_places WHERE event_id IN (SELECT id FROM events WHERE day < ?)`, last)
 }
