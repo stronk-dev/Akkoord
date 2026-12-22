@@ -461,9 +461,14 @@ try {
     await sources(A);
     await A.until(`return !!document.querySelector('#sourceLinks a.srcchip')`, 8000);
     await A.click('#sourceLinks a.srcchip');
-    await A.until(`return document.querySelector('#recNow.np-along [data-src=m0]')?.getAttribute('aria-pressed')==='true'`, 8000);
-    await A.click('#dkPrac [data-pitch]');
-    await A.until(`return !!document.querySelector('#pitchDialog[open]')`, 6000);
+    const dock = `return JSON.stringify({src:document.getElementById('dkSrc')?.innerHTML.slice(0,300),prac:document.getElementById('dkPrac')?.outerHTML.slice(0,400),media:document.getElementById('dkMedia')?.innerHTML.slice(0,200),now:document.getElementById('recNow')?.className})`;
+    check(await A.until(`return document.querySelector('#recNow.np-along [data-src=m0]')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#dkPrac:not([hidden]) [data-pitch]:not([hidden])')`, 8000),
+      'Meespelen plays Zonnebloem from Spotify, with Toon en mix', await A.ev(dock));
+    await A.ev(`document.querySelector('#dkPrac [data-pitch]').click()`);
+    if (!await A.until(`return !!document.querySelector('#pitchDialog[open]')`, 6000)) {
+      check(false, 'Toon en mix opens', await A.ev(dock));
+      if (shots) await A.shot(`${shots}/spotify-mix-fail.png`);
+    }
   };
   await mixSheet();
   check(await A.until(`const b=pitchDialog.querySelector('[data-tm-alt]');return pitchDialog.textContent.includes('Spotify laat het tempo niet aanpassen')&&b?.dataset.tmAlt==='file'&&b.textContent.includes('Bestand')`),
