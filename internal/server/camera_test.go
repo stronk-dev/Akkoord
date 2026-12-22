@@ -345,3 +345,16 @@ func TestCameraLinkPostNeedsHeader(t *testing.T) {
 		t.Fatal("pair without X-Akkoord", res.StatusCode)
 	}
 }
+
+// A chat app's preview crawler sends no language or "*": the page and its
+// preview speak Dutch then, and the browser's own language otherwise.
+func TestCameraPageLanguage(t *testing.T) {
+	for _, c := range []struct{ header, want string }{
+		{"", "nl"}, {"*", "nl"}, {"nl-NL,nl;q=0.9", "nl"}, {"en-GB,en;q=0.8", "en"},
+		{"de-DE", "de"}, {"fr", "fr"}, {"ja,*;q=0.5", "nl"},
+	} {
+		if lang := cameraLang(c.header); lang != c.want {
+			t.Errorf("Accept-Language %q: %s, want %s", c.header, lang, c.want)
+		}
+	}
+}
