@@ -1,15 +1,5 @@
 [
   {
-    "id": "2026-12-22-backups-alles",
-    "date": "2026-12-22",
-    "title": "De back-up bewaart alles, ook op een machine",
-    "items": [
-      "Een back-upmachine bewaart nu hetzelfde als een back-upmap: de database, de sleutels en alle opnames, foto's en video's, versleuteld met de back-upsleutel. Alleen nieuwe en veranderde bestanden gaan over de lijn.",
-      "Staat een origineel alleen op een andere machine of in S3, dan haalt de back-up het daar op en bewaart een tweede kopie.",
-      "De hersteltest controleert ook de opnames: elk origineel uit de herstelde database moet heel in de back-up staan. Ontbreekt er een, dan zie je welke en van welke band."
-      ]
-    },
-    {
     "id": "2026-12-22-persoonlijk",
     "date": "2026-12-22",
     "title": "Een persoonlijke uitnodiging: meteen binnen",
