@@ -202,6 +202,51 @@ try {
   const ask = await mailTo('lars@', m => m.name > (moved?.name || '') && !/verplaatst/.test(m.subject), 5000);
   G(ask && mailLinks(ask, BASE).filter(u => !/\/m\/u\/|\/ik\//.test(u)).length >= 2, 'a date ask reaches the member by mail with the ask and two answer links', 'E13', ask?.subject ?? 'no mail');
 
+  // Volgen per e-mail (E64): a fan without an account follows from the band
+  // page; what reaches the inbox: a confirm mail, then the news with RFC 8058
+  // headers, links that open without an account, never lyrics or band data.
+  const mcfg = (await call(A, 'GET', '/api/admin/mail')).j;
+  check((await call(A, 'PUT', '/api/admin/mail', { rev: mcfg?.rev, fans: true })).j?.fans === true, 'fans may follow bands by mail');
+  const fol = await fetch(BASE + '/p/' + slug + '/volgen', { method: 'POST', redirect: 'manual', body: 'address=fan%40voorbeeld.nl',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', 'Accept-Language': 'nl' } });
+  check(fol.status === 303 && /volgen=verstuurd/.test(fol.headers.get('location') || ''), 'the follow form answers: check your mail', fol.status);
+  const fc = await mailTo('fan@', m => mailLinks(m, BASE).some(u => u.includes('/m/volg/')));
+  check(!!fc && /Wolvenband/.test(fc.subject) && !fc.hdr('List-Unsubscribe') && !leaks(fc.text + fc.html, [...LYRIC, ...PRIVATE]).length, 'the confirm mail names the band, asks to confirm, no lyrics or member names', fc?.subject);
+  const fcURL = fc && mailLinks(fc, BASE).find(u => u.includes('/m/volg/'));
+  const fcOK = fcURL && await fetch(fcURL, { method: 'POST', headers: { Origin: new URL(BASE).origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'soort=ja' });
+  check(fcOK?.ok && /data-state="volgt"/.test(await fcOK.text()), 'the fan confirms from the mail');
+  // New: a second release and a public gig.
+  const rec2 = await A.ev(`${MAKE_WAV}
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie twee',day:'${REH}',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json())`);
+  const ready2 = await A.until(`const r=await (await fetch('/api/recordings/${rec2.id}')).json();return r.duration>11&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')&&r`, 30000);
+  const draft2 = await call(A, 'PUT', `/api/recordings/${rec2.id}`, { name: 'Repetitie twee', day: REH, part: 'avond', state: 'draft', duration: ready2?.duration ?? 12, rev: ready2?.rev ?? 0, chapters: [{ start: 1, end: 9, title: 'Havenlicht', song: song.id }], skips: [] });
+  await call(A, 'POST', `/api/recordings/${rec2.id}/publish`, { rev: draft2.j?.rev ?? 0 });
+  const take2 = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state==='published'&&r.id!==${take?.id ?? 0})`, 30000);
+  const rel2 = (await call(A, 'POST', '/api/band/releases', { recording: take2?.id, title: 'Havenlicht', kind: 'studio', audience: 'public', own_work: true, download: false, rights: true })).j;
+  const gig2 = (await call(A, 'POST', '/api/planner/events', { day: ymd(new Date(Date.now() + 26 * 864e5)), part: 'avond', kind: 'optreden', start: '21:00', place: 'Zaal West', note: 'Geheimpje van de band' })).j;
+  check(rel2?.public_url && (await call(A, 'PUT', `/api/band/page/gigs/${gig2?.id}`, { public: true })).status === 204, 'a new public release and a new public gig');
+  let fanNews = [];
+  for (const end = Date.now() + 30000; Date.now() < end; await sleep(500)) {
+    fanNews = mails().filter(m => m.to.toLowerCase().includes('fan@') && /\/m\/volg-stop\//.test(m.text));
+    const all = fanNews.map(m => m.text).join('\n');
+    if (/Havenlicht/.test(all) && /Zaal West/.test(all)) break;
+  }
+  const newsText = fanNews.map(m => m.text).join('\n');
+  check(/Havenlicht/.test(newsText) && /Zaal West/.test(newsText) && !/Kadelicht|De Kroeg/.test(newsText), 'the fan gets the new release and the new gig, nothing from before', fanNews.map(m => m.subject));
+  for (const m of fanNews) {
+    check(!mailHeaderProblems(m, BASE).length, 'a fan mail has a subject, a text part with a link and one-click List-Unsubscribe', mailHeaderProblems(m, BASE));
+    check(!leaks(m.subject + m.text + m.html, [...LYRIC, ...PRIVATE, 'Joost', 'Markt', 'Winterset']).length, 'a fan mail has no lyrics, member names, notes, address, contact or set', leaks(m.text + m.html, [...LYRIC, ...PRIVATE]));
+    for (const u of mailLinks(m, BASE).filter(u => !u.includes('/m/volg-stop/'))) {
+      const r = await fetchAs(BASE, new URL(u).pathname, 'Mozilla/5.0');
+      check(r.status === 200, 'a link in the fan mail opens without an account: ' + new URL(u).pathname, r.status);
+    }
+  }
+  const fstop = fanNews[0]?.hdr('List-Unsubscribe').slice(1, -1);
+  const fone = fstop && await fetch(fstop, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+  check(fone?.ok && sql("SELECT count(*) FROM mail_follows WHERE lower(address) LIKE 'fan@%'") === '0', 'one click from the mail program deletes the fan address', fone?.status);
+
   // ---------- 5. brief and lesson links: the set without lyrics ----------
   const brief = (await call(A, 'POST', `/api/planner/events/${gig.id}/briefs`, { contact: true, setlist: true })).j;
   const b = await fetchAs(BASE, brief?.path || '/optreden/none', 'Mozilla/5.0');

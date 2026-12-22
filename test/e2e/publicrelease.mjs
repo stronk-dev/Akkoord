@@ -9,12 +9,15 @@
 // script: a timed form, a reference code); the admin hides it in Beheer →
 // Meldingen with a reason; the code page shows the decision and the
 // release is gone. Screenshots at 1440 and 390.
-// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db> <second invite>
+// Volgen per e-mail: no form on the release page while the server has no
+// mail; once the admin switches it on, a listener follows from the release
+// page and gets the confirm mail.
+// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db> <second invite> <mail dir>
 import { clip, releaseClip } from './video-standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
-const [BASE, INV, BIN, DB, OTHER] = process.argv.slice(2);
+const [BASE, INV, BIN, DB, OTHER, MAILDIR] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
 const CHORDS = 'Cmaj7/G    F#m7b5    Bbsus4';
@@ -232,6 +235,23 @@ try {
 
   // ----- Beheer → Meldingen: the admin hides it -----
   cli('grant', '-account', sql1(`SELECT account_id FROM members WHERE display_name = 'Anna'`));
+  // ----- Volgen per e-mail on the release page -----
+  check(!(await (await get(pub)).text()).includes('id="volgForm"'), 'no Volg per e-mail on the release page while the server has no mail');
+  let relay = (await A.ev(req('GET', '/api/admin/mail'))).j;
+  await A.ev(req('PUT', '/api/admin/mail', { rev: relay?.rev ?? 0, host: 'smtp.voorbeeld.nl', port: 587, mode: 'starttls', user: 'akkoord', password: 'e2e-geheim', from: 'akkoord@voorbeeld.nl', from_name: 'Akkoord' }));
+  check((await A.ev(req('POST', '/api/admin/mail/test', { to: 'beheer@voorbeeld.nl' }))).j?.ok, 'a mail relay with a passed test mail');
+  relay = (await A.ev(req('GET', '/api/admin/mail'))).j;
+  check((await A.ev(req('PUT', '/api/admin/mail', { rev: relay?.rev, fans: true }))).j?.fans === true, 'the admin switches Volgen per e-mail on');
+  await plain(V, pub);
+  check(await V.until(`const f=document.getElementById('volgForm');return !!f&&f.getAttribute('action')===${JSON.stringify(`/p/${slug}/volgen?r=${rel?.id}`)}`), 'the release page offers Volg per e-mail');
+  await shot(V, 'follow-release');
+  await V.ev(`document.getElementById('volgAddr').value='luisteraar@voorbeeld.nl';document.getElementById('volgForm').requestSubmit()`);
+  check(await V.until(`return location.pathname===${JSON.stringify(pub)}&&!!document.getElementById('volgSent')`, 8000), 'sent from the release page: back on the release, asked to confirm from the mail');
+  let confirmMail = '';
+  for (const end = Date.now() + 15000; !confirmMail && Date.now() < end; await sleep(250)) {
+    try { for (const n of (await import('node:fs')).readdirSync(MAILDIR)) { const t = (await import('node:fs')).readFileSync(MAILDIR + '/' + n, 'utf8'); if (/luisteraar@voorbeeld\.nl/.test(t) && /\/m\/volg\//.test(t)) confirmMail = t } } catch { }
+  }
+  check(!!confirmMail && /Openband|Lantaarn|volgen/i.test(confirmMail), 'the listener gets a confirm mail');
   // The host can list public releases together. A visitor uses either the
   // signed player or the feed, then both lose the item after moderation.
   check((await get('/luisteren')).status === 404 && (await get('/luisteren/feed.rss')).status === 404, 'public discovery starts off');
