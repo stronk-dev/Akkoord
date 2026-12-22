@@ -6,9 +6,11 @@
 //   - Sanne (lid), Noor (lid and server admin), Vera (invaller), Joris
 //     (aanhang, with one take shared for aanhang), Femke (a former member),
 //     Puck (in no band, a musician invited by a lid) and Daan (in no band,
-//     with a crew seat of the band);
+//     with a crew seat of the band) and Wim (joined, waiting for a second
+//     lid's OK: tier wacht);
 //   - on Vandaag, Opnames (the list, a recording, a session and a song),
-//     every Ik page and Overleg, at 1440 and 390;
+//     every Ik page and Overleg, at 1440 and 390; Wim also through an old
+//     link to a song (no /b/: which band has it?);
 //   - the server has no ffmpeg (-ffmpeg none), so recordings carry no server
 //     waveform levels: "no levels" is an answer, not an error.
 // usage: node test/e2e/achtergrond.mjs <baseURL> <newDemo> <bin> <db>   (see runner.mjs)
@@ -46,7 +48,8 @@ try {
   for (const n of ['Jules', 'Finn']) await demo.pages[n].closeTab();
   // The tiers: Vera invaller, Joris aanhang, Femke leaves (oud-lid).
   const P = { Sanne: S, Noor: N };
-  for (const n of ['Vera', 'Joris', 'Femke']) P[n] = await person(n, direct());
+  for (const n of ['Vera', 'Joris', 'Femke', 'Wim']) P[n] = await person(n, direct());
+  sql(`UPDATE members SET tier='wacht' WHERE display_name='Wim' AND workspace_id=1`); // waits for a second lid (UX J8)
   await must(S, 'PUT', `/api/members/${memberId('Vera')}/tier`, { tier: 'invaller' });
   await must(S, 'PUT', `/api/members/${memberId('Joris')}/tier`, { tier: 'aanhang' });
   const dep = await must(P.Femke, 'POST', '/api/departures', {});
@@ -73,7 +76,7 @@ try {
   sql(`UPDATE accounts SET probation_off=unixepoch(), created_at=created_at-30*86400`);
   sql(`UPDATE members SET planner_seen_at=coalesce(planner_seen_at, created_at*1000), created_at=created_at-30*86400`);
   const tiers = Object.fromEntries(await Promise.all(Object.entries(P).map(async ([n, p]) => [n, (await call(p, 'GET', '/api/me')).j?.tier])));
-  check(tiers.Sanne === 'lid' && tiers.Noor === 'lid' && tiers.Vera === 'invaller' && tiers.Joris === 'aanhang' && tiers.Femke === 'oud-lid' && tiers.Puck === 'geen' && tiers.Daan === 'geen', 'fixture: lid, admin, invaller, aanhang, oud-lid and two in no band', tiers);
+  check(tiers.Sanne === 'lid' && tiers.Noor === 'lid' && tiers.Vera === 'invaller' && tiers.Joris === 'aanhang' && tiers.Femke === 'oud-lid' && tiers.Puck === 'geen' && tiers.Daan === 'geen' && tiers.Wim === 'wacht', 'fixture: lid, admin, invaller, aanhang, oud-lid, two in no band and one waiting', tiers);
   check((await call(N, 'GET', '/api/admin/badge')).status === 200, 'fixture: Noor runs the server');
   check(!(await call(S, 'GET', `/api/recordings/${demo.recording}`)).j?.peak_rate, 'fixture: no server waveform levels without ffmpeg');
 
@@ -82,9 +85,10 @@ try {
   const pages = {
     Sanne: band, Noor: band, Vera: band,
     Joris: ['/vandaag', '/opnames', `/opnames/${take.id}`, `/opnames/liedje/${demo.song}`, ...IK, '/overleg'],
+    Wim: ['/vandaag', ...IK, '/overleg', `/liedjes/${demo.song}`],
     Femke: ['/vandaag', ...IK, '/overleg'], Puck: ['/vandaag', ...IK, '/overleg'], Daan: ['/vandaag', ...IK, '/overleg'],
   };
-  const role = { Sanne: 'lid', Noor: 'admin', Vera: 'invaller', Joris: 'aanhang', Femke: 'oud-lid', Puck: 'geen', Daan: 'geen (crew)' };
+  const role = { Sanne: 'lid', Noor: 'admin', Vera: 'invaller', Joris: 'aanhang', Femke: 'oud-lid', Puck: 'geen', Daan: 'geen (crew)', Wim: 'wacht' };
   for (const [n, list] of Object.entries(pages)) {
     const p = P[n];
     await p.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
