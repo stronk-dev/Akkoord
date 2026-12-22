@@ -1,6 +1,5 @@
 import { t as msg, tn, locale } from './i18n.ts';
-import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared, spotifyStatus, playGranted } from './spotify.ts';
-import { listenOptions, type ListenFrom, type ListenOption } from './listenrun.ts';
+import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared } from './spotify.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { setSongPath, setPracticePath } from './afspraakpure.ts';
@@ -13,7 +12,7 @@ import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, openMenu, settings, type CtxItem, may } from './core.ts';
+import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem, may } from './core.ts';
 import { openBulkSources } from './bulkbronnen.ts';
 import { openLesbrief } from './lesbrief.ts';
 import { delen, shareButton } from './delen.ts';
@@ -24,7 +23,7 @@ import { icon } from './icons.ts';
 import { agendaTabs } from './tiers.ts';
 import { avatarStack, type AvMember } from './avatar.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry, type GigTimes } from './songs.ts';
-import { listenSet, playSetLink, embedsAllowed, type Shown } from './follow.ts';
+import { listenSet, playSetLink, type Shown } from './follow.ts';
 import { linkSources } from './sources.ts';
 import { assignSong } from './prepare.ts';
 import { following, onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
@@ -119,52 +118,6 @@ function listenStep(){
   emit('setcue');
 }
 
-/** The index of the song's Spotify track link (whole songs play tracks only), else -1. */
-function spotifyTrack(it: Item) {
-  const d = it.song ? docs.get(it.version || it.song) : undefined;
-  return linkSources(d && parseSong(d.body).meta.link).findIndex(l => l.m.kind === 'spotify' && l.m.type === 'track');
-}
-/** Whole songs can play in this browser: linked, switched on, granted, players allowed, online (DESIGN §7.0c). */
-async function wholeSongs() {
-  if (app.me?.spotify !== 'linked' || !settings.spPlay || !embedsAllowed() || !navigator.onLine) return false;
-  const s = await spotifyStatus();
-  return s?.state === 'linked' && playGranted(s);
-}
-/** Luisteren with Spotify tracks in the set: how to hear it, one tap each (E41). */
-function listenMenu(b: HTMLElement, ways: ListenOption[], pick: (o: ListenOption) => void) {
-  const label = (o: ListenOption) => !o.takes ? msg('listenRun.allSpotify') : !o.spotify ? msg('listenRun.takes')
-    : o.way === 'fill' ? msg('listenRun.fill') : msg('listenRun.spotifyFirst');
-  const hint = (o: ListenOption) => [o.takes ? tn('listenRun.nTakes', o.takes) : '', o.spotify ? tn('listenRun.nSpotify', o.spotify) : '',
-    o.gaps ? tn('listenRun.nGaps', o.gaps) : ''].filter(Boolean).join(' · ');
-  const items: CtxItem[] = ways.map(o => ({ label: label(o), hint: hint(o), icon: o.spotify ? 'listen' : 'play', action: 'listen-' + o.way, run: () => pick(o) }));
-  openMenu(items, { anchor: b }, msg('listenRun.title'));
-}
-/** The queue: per set song its take, its Spotify track, or nothing (a gap). */
-function startListen(c: SetDoc, entries: Item[], r: NonNullable<Awaited<ReturnType<typeof listenSongs>>>, order: ListenFrom[]) {
-  const items: QItem[] = [], rows: SetPoint[] = [], run: Shown[] = [];
-  const index = new Map(entries.map((it, i) => [it, c.items.indexOf(it)]));
-  listening = new Map(entries.map((it, i) => [it, order[i] === 'spotify' ? msg('listenRun.via') : order[i] === 'take' ? r.via[i] : '']));
-  entries.forEach((it, i) => {
-    const take = order[i] === 'take' ? r.items.find(x => x.occurrence === String(i)) : undefined;
-    const item: QItem | undefined = take ?? (order[i] === 'spotify' ? { id: -(i + 1), name: titleOf(it), day: '', duration: 0, chapters: [], skips: [],
-      link: 'spotify', song: it.song, gig: it.transpose ?? 0, occurrence: String(i), via: msg('listenRun.via') } : undefined);
-    if (!item) return;
-    const at = index.get(it)!, doc = docs.get(it.version || it.song!);
-    items.push(item); rows.push({ id: c.id, rev: c.rev, index: at });
-    run.push({ key: 'b' + it.song, song: it.song, version: it.version, body: doc?.body ?? '', rev: doc?.rev, bpm: it.bpm,
-      occurrence: `${c.id}:${c.rev}:${at}`, editable: false, transpose: it.transpose ?? 0 });
-  });
-  linkCue = undefined;
-  listenPlan = rows.length ? { items, rows, at: -1 } : undefined;
-  localRow = undefined;
-  listenSet(run, items);
-  listenStep();
-  drawMain();
-  const takes = order.filter(x => x === 'take').length, whole = order.filter(x => x === 'spotify').length, gaps = order.filter(x => !x).length;
-  if (!whole) toast(takes ? tn('setlist.queuedTakes', takes, { gap: gaps ? ' · ' + msg('setlist.gap', { n: gaps }) : '' }) : msg('setlist.noTakes'), 5500, takes ? 'nod' : undefined);
-  else toast(msg('listenRun.queued', { what: [takes ? tn('listenRun.nTakes', takes) : '', tn('listenRun.nSpotify', whole)].filter(Boolean).join(' · '),
-    gap: gaps ? ' · ' + tn('listenRun.nGaps', gaps) : '' }), 5500, 'nod');
-}
 function listenLine(it: Item) {
   if (!it.song || !listening.has(it)) return '';
   const d = docs.get(it.version || it.song);
@@ -897,13 +850,21 @@ function bind() {
         const current = () => request === listenRequest && c === cur && rev === serial && $('vSets').classList.contains('active');
         const r = await listenSongs(entries.map(it => it.song!), entries.map(it => it.transpose ?? 0), current);
         if (!r || !current()) break;
-        const took = entries.map((_, i) => r.items.some(x => x.occurrence === String(i)));
-        // Whole songs through the member's own Spotify (E41): only when it can
-        // play them here, and only as the member's own choice for this run.
-        const ways = await wholeSongs() ? listenOptions(took, entries.map(it => spotifyTrack(it) >= 0)) : [];
-        if (!current()) break;
-        if (!ways.length) { startListen(c, entries, r, took.map(t => t ? 'take' : '')); break }
-        listenMenu(b, ways, o => { if (current()) startListen(c, entries, r, o.order) });
+        listening = new Map(entries.map((it,i) => [it, r.via[i]]));
+        const rows=c.items.flatMap((it,index)=>listening.get(it)?[{id:c.id,rev:c.rev,index}]:[]);
+        const run = rows.map(({ index }): Shown => {
+          const it = c.items[index], doc = docs.get(it.version || it.song!);
+          const occurrence = `${c.id}:${c.rev}:${index}`;
+          return { key:'b'+it.song, song:it.song, version:it.version, body:doc?.body ?? '', rev:doc?.rev, bpm:it.bpm,
+            occurrence, editable:false, transpose:it.transpose ?? 0 };
+        });
+        linkCue=undefined;
+        listenPlan=rows.length?{items:r.items,rows,at:-1}:undefined;
+        localRow=undefined;
+        listenSet(run, r.items);
+        listenStep();
+        drawMain();
+        toast(r.n ? tn('setlist.queuedTakes', r.n, {gap:r.missing ? ' · '+msg('setlist.gap',{n:r.missing}) : ''}) : msg('setlist.noTakes'), 5500, r.n ? 'nod' : undefined);
         break;
       }
       case 'lesbrief': void openLesbrief(c); break;

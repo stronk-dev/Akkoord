@@ -106,19 +106,3 @@ test('the Connect device picker: kinds, order, and a pick that went stale', () =
   assert.equal(keepPick(pick, { active: true, device: 'Werklaptop' }), false, 'moved in the Spotify app: the pick is not shown as fact');
   assert.equal(keepPick(null, { active: true, device: 'Woonkamer' }), false);
 });
-
-test('EndWatch: a song that stops at its end counts once; a pause or an early stop never', async () => {
-  const { EndWatch } = await import('./spotifyplay.ts');
-  const w = new EndWatch();
-  assert.equal(w.see(0, null, true), false);
-  assert.equal(w.see(210, 215, true), false);
-  assert.equal(w.see(214.2, 215, true), false);
-  assert.equal(w.see(0, 215, false), true, 'Spotify reports 0 after the end');
-  assert.equal(w.see(0, 215, false), false, 'only once');
-  w.see(100, 215, true);
-  assert.equal(w.see(100, 215, false), false, 'stopped halfway: not the end');
-  w.see(213, 215, true); w.reset();
-  assert.equal(w.see(213, 215, false), false, 'the member paused');
-  w.see(5, null, true);
-  assert.equal(w.see(5, null, false), false, 'length unknown');
-});
