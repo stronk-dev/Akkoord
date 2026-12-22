@@ -681,6 +681,43 @@ try {
       // The pen bar shows the colours as they come out on this stage, each with a ring against the bar.
       const sw = await p.ev(`return [...document.querySelectorAll('#inkBar .sw')].map(b=>({bg:getComputedStyle(b).backgroundColor, ring:getComputedStyle(b).boxShadow!=='none'}))`);
       check(m && m.drawn && sw.length === 4 && sw.every(x => x.ring && m.drawn.includes(x.bg)), `E31 Podium ${vw} ${light}: the pen bar shows the colours as drawn, each visible on the bar`, { sw, drawn: m && m.drawn });
+      // E84: writing that cue at night puts no light panel in the singer's eyes. The pen bar, its
+      // Lagen panel and the palette at the pen's tip take the stage's dark surface; text and icons
+      // are in the light's hue at 4.5:1; the active tool stands out from the others at 3:1.
+      const surface = id => p.ev(`const rgb=v=>(v.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);
+        const lum=c=>c.reduce((sum,v,i)=>{const x=v/255;return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},0);
+        const ratio=(a,b)=>+((Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05)).toFixed(2);
+        const bgOf=e=>{for(let x=e;x;x=x.parentElement){const c=getComputedStyle(x).backgroundColor;if(!/rgba\\(.*, 0\\)|transparent/.test(c))return rgb(c)}return [255,255,255]};
+        const hue=c=>{const [r,g,b]=c;return '${light}'==='red'?r>=2*g&&r>=2*b:'${light}'==='amber'?r>g&&g>b&&b<.7*g:Math.max(r,g,b)-Math.min(r,g,b)<40};
+        const bar=document.getElementById('${id}');if(!bar||bar.hidden||bar.classList.contains('fade'))return {id:'${id}',shown:false};
+        const bg=bgOf(bar), btns=[...bar.querySelectorAll('button:not(.sw):not(:disabled)')].filter(b=>b.getClientRects().length);
+        const off=btns.filter(b=>!b.classList.contains('on')), on=btns.filter(b=>b.classList.contains('on'));
+        const fg=b=>rgb(getComputedStyle(b).color), pop=bar.querySelector('details[open]>div');
+        return {id:'${id}', shown:true, bg, dark:lum(bg)<.03, offFg:off.slice(0,2).map(fg), onBg:on.map(bgOf),
+          text:Math.min(...off.map(b=>ratio(fg(b),bgOf(b)))), hue:off.every(b=>hue(fg(b))),
+          onText:Math.min(...on.map(b=>ratio(fg(b),bgOf(b)))), onVsOff:Math.min(...on.map(b=>ratio(bgOf(b),off.length?bgOf(off[0]):bg))), on:on.length,
+          pop:pop?{bg:bgOf(pop), dark:lum(bgOf(pop))<.03, text:Math.min(...[...pop.querySelectorAll('label,.small')].map(x=>ratio(fg(x),bgOf(pop)))), hue:[...pop.querySelectorAll('label')].every(x=>hue(fg(x)))}:null}`);
+      const judge = s => {
+        check(s.shown && s.dark && s.text >= 4.5 && s.hue, `E84 Podium ${vw} ${light}: #${s.id} is a dark surface with text and icons in the light's hue at 4.5:1`, s);
+        check(s.on >= 1 && s.onText >= 4.5 && s.onVsOff >= 3, `E84 Podium ${vw} ${light}: the active tool on #${s.id} stands out at 3:1`, s);
+      };
+      await p.ev(`document.querySelector('#inkBar details.layers')?.setAttribute('open','')`);
+      const sb = await surface('inkBar');
+      judge(sb);
+      check(sb.pop && sb.pop.dark && sb.pop.text >= 4.5 && sb.pop.hue, `E84 Podium ${vw} ${light}: the Lagen panel of the pen bar is dark too`, sb.pop);
+      await shot(`e84-bar-${light}-${vw}`);
+      await p.ev(`document.querySelector('#inkBar details.layers')?.removeAttribute('open')`);
+      // Outside Tekenen the palette comes at the hovering pen's tip.
+      await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
+      await sleep(150);
+      await pen('mouseMoved', ln.x + 20, ln.y, { hover: true });
+      const palShown = await p.until(palUp, 2000);
+      check(palShown, `E84 Podium ${vw} ${light}: the palette comes at the pen's tip`);
+      if (palShown) judge(await surface('penPal'));
+      await shot(`e84-pal-${light}-${vw}`);
+      await hidePal();
+      await p.click('#stageInk');
+      await p.until(`return !document.getElementById('inkBar').hidden`, 2000);
       await shot(`e31-${light}-${vw}`);
     }
     await p.ev(`document.querySelector('#inkBar [data-a=close]')?.click()`);
