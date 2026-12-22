@@ -319,7 +319,9 @@ export const watchLocation=(f:(push:boolean)=>void)=>{locationChanged=f};
 function moved() { doing.delete('edit'); seenAt = Date.now(); changed(); drawPresence() }
 
 export function initLive() {
-  on('me', ()=>{roster.clear();join()});
+  // Let in after waiting: the same member (same stream), now with a band list.
+  let tier = app.me?.tier;
+  on('me', ()=>{const was=tier;tier=app.me?.tier;roster.clear();join();if(was==='wacht'&&tier!=='wacht')loadMembers()});
   on('profile', drawPresence);
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {

@@ -72,6 +72,9 @@ try{
   const clients=[host,mod,viewer];
   for(const p of clients)await p.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
   await host.join(invite,'Noor');await mod.join(second,'Ari');await viewer.join(third,'Tess');
+  // Every lid of the band moderates its streams (AGENTS rule 5); Ari and Tess
+  // play along as invallers, so they start as ordinary viewers.
+  sql("UPDATE members SET tier='invaller' WHERE display_name IN ('Ari','Tess')");
   await guest.go('/');
   execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
   check((await post(host,'/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'in-process broadcast transport connected');
@@ -115,7 +118,8 @@ try{
           const grid=keys.getBoundingClientRect(),r=stop.getBoundingClientRect();
           return {buttons:[...keys.children].filter(b=>b.offsetWidth).length,width:r.width,available:grid.width,
             hit:stop.contains(document.elementFromPoint(r.left+r.width*.75,r.top+r.height/2))}`);
-        check(row.buttons===3&&row.width>=row.available-1&&row.hit,'390: with three visible controls, Stoppen fills the last row and accepts a tap on its right half',row);
+        // Markeren, Knippen and Alleen geluid, plus the Kijklinks cell on a stream that is not Openbaar (E79).
+        check(row.buttons===4&&row.width>=row.available-1&&row.hit,'390: with four visible controls, Stoppen fills the last row and accepts a tap on its right half',row);
       }
       if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/livechat-${role}-${w}.png`);
     }
@@ -169,6 +173,21 @@ try{
   const put=(url,value)=>host.ev(`return (await fetch('${url}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(value)})})).ok`);
   check(gig.status===201&&await put('/api/band/page',{region:'utrecht',public:{on:true,gigs:true}})&&
     await put('/api/band/page/gigs/'+gig.j.id,{public:true})&&await put('/api/live/events/'+gig.j.id,{enabled:true,audience:'public'}),'concert listed for public viewing');
+  // Before the show the band picks who looks after the chat: someone who is
+  // not on stage. The pick holds from the stream's first second.
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await front(host);await host.size(w,h);await host.go('/afspraak/'+gig.j.id);
+    await visible(host,'[data-bc=settings]');await host.click('[data-bc=settings]');
+    check(await visible(host,'.bc [data-mods] [data-mod-list] label'),w+' Live instellen offers moderators before the show');
+    const names=await host.ev(`return [...document.querySelectorAll('.bc [data-mods] [data-mod-list] label')].map(l=>l.innerText)`);
+    check(names.some(n=>n.startsWith('Ari'))&&names.some(n=>n.startsWith('Tess'))&&await host.ev(`return document.querySelector('.bc [data-mod-status]').innerText.includes('Nog geen moderatoren')||document.querySelector('.bc [data-mod-status]').innerText.includes('Ari')`),w+' band members are candidates and the empty state is said',names);
+    check(await host.ev(`const d=document.querySelector('dialog.bc[open]');return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll('[data-mods] label')].every(l=>l.getBoundingClientRect().height>=44)`),w+' the picker fits and every row is a full touch target');
+    await host.ev(`const l=[...document.querySelectorAll('.bc [data-mods] label')].find(l=>l.innerText.startsWith('Ari'));if(!l.querySelector('input').checked)l.querySelector('input').click()`);
+    check(await host.until(`return document.querySelector('.bc [data-mod-status]').innerText.includes('Moderatoren: Ari')`,8000),w+(w===390?' the pick is saved at once and named':' the pick is still there when the settings open again'));
+    if(process.env.E2E_SHOTS)await host.shot(`${process.env.E2E_SHOTS}/livechat-premods-${w}.png`);
+    await host.ev(`document.querySelector('dialog.bc[open]').close()`);
+  }
+  check(sql(`SELECT group_concat(m.display_name) FROM live_event_moderators l JOIN members m ON m.id=l.member_id WHERE l.event_id=${gig.j.id}`)==='Ari','exactly Ari is picked for the concert');
   const concert=await post(host,'/api/live/streams',{event:gig.j.id,audience:'public',chat:true,notice:true,rights:true});
   if(!concert.j?.id)throw Error('concert setup '+concert.status);
   const api='/api/live/streams/'+concert.j.id;
@@ -180,11 +199,21 @@ try{
   check(await visible(guest,'#watch'),'guest reaches the public concert');
   await mod.go('/live/'+concert.j.id);
   check(await mod.until(`return document.querySelector('.liveChat .lc-public')?.innerText.includes('Deze chat is openbaar te lezen')`),'writer sees the public audience before posting');
+  check(sql(`SELECT count(*) FROM live_rooms WHERE owner_kind='stream' AND owner_id=${concert.j.id}`)==='0'&&await visible(mod,'.liveChat [data-controls-chat]'),'the picked moderator has the chat controls from the first second, before anyone wrote');
+  await controls(mod,'slow');
+  check(await mod.until(`return document.querySelector('.liveChat [data-slow]')?.textContent==='Langzaam'`,10000),'the picked moderator slows the chat without being appointed in it');
+  await controls(mod,'slow');
+  await mod.until(`return !document.querySelector('.liveChat [data-slow]').textContent`,10000);
   const line=await message(mod,'Een mooie avond');
   await front(guest);
   check(await guest.until(`const log=document.querySelector('[role=log]');return log?.innerText.includes('Ari')&&log.innerText.includes('Een mooie avond')`,8000),'signed-out visitor reads the new line with its name');
   for(const action of ['post','remove','mute'])check((await post(guest,api+'/chat',{action,id:Number(line),body:'Gast'})).status===401,'signed out cannot '+action);
   check((await post(host,api+'/chat',{action:'remove',id:Number(line)})).status===200,'host removes the public message');
   check(await guest.until(`const log=document.querySelector('[role=log]');return log&&!log.textContent.includes('Een mooie avond')`,8000),'removed messages disappear for visitors');
+  // A lid of the band moderates without being picked or appointed.
+  sql("UPDATE members SET tier='lid' WHERE display_name='Tess'");sql('DELETE FROM live_chat_blocks');
+  await front(viewer);await viewer.go('/live/'+concert.j.id);
+  check(await visible(viewer,'.liveChat [data-controls-chat]')&&(await post(viewer,api+'/chat',{action:'slow'})).status===200,'a lid of the band moderates the stream on top of the picked moderator');
+  check((await post(viewer,api+'/chat',{action:'disable'})).status===403,'a lid moderates but does not switch the chat off');
   finish();
 }catch(e){finish(e)}

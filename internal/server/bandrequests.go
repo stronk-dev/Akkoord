@@ -158,6 +158,10 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		Contact   string `json:"contact"`
 		Website   string `json:"website"` // the honeypot: people never see it
 		Age16     bool   `json:"age16"`   // "Ik ben 16 of ouder" (required, U12)
+		// "Ik wil meespelen" on a night's public page (publicnight.go).
+		Night           int64  `json:"night"`
+		NightInstrument string `json:"night_instrument"`
+		NightRules      bool   `json:"night_rules"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if !readJSON(w, r, &req) {
@@ -197,6 +201,9 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		if regionName(q.Region) == "" || len(q.Instruments) == 0 || utf8.RuneCountInString(q.Note) < 40 {
 			writeErr(w, http.StatusBadRequest, "instrument, region and introduction required")
+			return
+		}
+		if !s.nightForRequest(w, r, &q, req.Night, req.NightInstrument, req.NightRules) {
 			return
 		}
 	}
@@ -311,7 +318,11 @@ func (s *server) startRequestedBand(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "name, instrument and region required")
 			return
 		}
-		tok, err = s.st.StartRequestedMusician(r.Context(), req.Code, in)
+		var ask store.NightAsk
+		tok, ask, err = s.st.StartRequestedMusician(r.Context(), req.Code, in)
+		if err == nil {
+			s.signUpFromRequest(r, ask, in.Instruments)
+		}
 	} else {
 		tok, m, err = s.st.StartRequestedBand(r.Context(), req.Code, acct, req.Age16)
 	}

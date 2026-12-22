@@ -1,7 +1,11 @@
 import { regularCrew } from './crewstanding.mjs';
 // An outside musician uses an assignment link. Nothing changes in either
 // membership, and losing the assignment closes access on an open device.
+// The link is the one gig link (/optreden/{token}, E15): someone without an
+// account sees the gig and takes the task by name; an account holder signs
+// up in the app from the same page.
 import { page, check, finish, sleep } from './cdp.mjs';
+import { checkCrewLinkOutside } from './crewbuiten.mjs';
 const shots=process.env.E2E_SHOTS || process.env.SHOTS;
 const [base, hostInvite, guestInvite] = process.argv.slice(2);
 const action = a => '[data-crew="'+a+'"]';
@@ -59,12 +63,35 @@ try {
   await press(h,'save');
   await press(h,'invite');
   await wait(h,'#crewLink');
-  const link=await h.ev("return document.querySelector('#crewLink').value");
-  check(link.startsWith(base+'/ik#crew='),'link uses only a fragment');
+  let link=await h.ev("return document.querySelector('#crewLink').value");
+  check(link.startsWith(base+'/optreden/'),'the task link is the gig link, not a login',link);
+  check((await h.text('#crewDialog')).includes('zonder account'),'the share line says it works without an account');
+  // Someone without an account: the gig, the task, a name, done.
   const signedOut=await page(base);
-  await signedOut.go(link.slice(base.length));
-  check(await signedOut.ev("return !!document.querySelector('#loginCard[open] #loginScene') && !document.body.innerText.includes('De Kelder') && !document.querySelector('#crewDialog')"), 'signed out sees login only');
+  await checkCrewLinkOutside(signedOut, link, { name:'Sanne', role:'Geluid', place:'De Kelder', brief:'zijingang', contact:'Daan bij de bar',
+    never:['Andere persoon','05990000','Noor'] }, shots, 'crewlink');
+  await h.go(planner);
+  await wait(h,btn); await h.click(btn);
+  await wait(h,action('unguest'));
+  const named=await h.text('#crewDialog');
+  check(named.includes('Sanne')&&named.includes('via de link, zonder account'),'the band sees the name taken on the link',named);
+  await capture(h,'guest');
+  await press(h,'unguest');
+  check(await h.until("const t=document.querySelector('dialog.dlg[open]:not(#crewDialog)')?.textContent||'';return t.includes('Sanne')&&t.includes('link')"),'freeing the task asks and says the link ends');
+  await h.ev("document.querySelector('dialog.dlg[open]:not(#crewDialog) .pri').click()");
+  check(await h.until("return document.getElementById('crewMessage')?.textContent.includes('weer open')"),'the task is open again');
+  await signedOut.send('Page.navigate',{url:link}); await sleep(800);
+  check(/werkt niet meer/.test(await signedOut.ev('return document.body.innerText')),'the freed task\'s link no longer works');
   await signedOut.closeTab();
+  // An account holder gets a new link and signs up in the app from the page.
+  await press(h,'invite');
+  await wait(h,'#crewLink');
+  link=await h.ev("return document.querySelector('#crewLink').value");
+  await g.send('Page.bringToFront');
+  await g.send('Page.navigate',{url:link}); await sleep(800);
+  const app=await g.ev("return document.querySelector('a[href^=\"/ik#crew=\"]')?.getAttribute('href')");
+  check(!!app,'the gig link offers Meld je aan in de app',app);
+  link=base+app;
   await g.go(link.slice(base.length));
   await wait(g,action('apply'));
   check(await g.ev("return !location.hash && !document.body.innerText.includes('Daan bij de bar')"),'preview removes the fragment and withholds contact');

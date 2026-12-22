@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -47,6 +48,14 @@ const placementTTL = 2 * time.Second
 
 func (s *server) placementLoad() (map[string][]string, map[string]string, map[string]bool) {
 	c := &s.placement
+	// A duty changed elsewhere (the CLI): tell the backup loop once the
+	// cache is unlocked.
+	changed := false
+	defer func() {
+		if changed {
+			s.backupDutiesChanged()
+		}
+	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.duties != nil && time.Since(c.at) < placementTTL {
@@ -73,6 +82,7 @@ func (s *server) placementLoad() (map[string][]string, map[string]string, map[st
 	if paused == nil {
 		paused = map[string]bool{}
 	}
+	changed = c.duties != nil && !maps.EqualFunc(c.duties, d, slices.Equal)
 	c.duties, c.modes, c.paused, c.at = d, modes, paused, time.Now()
 	return d, modes, paused
 }
@@ -104,6 +114,7 @@ func (s *server) placementChanged() {
 	s.placement.mu.Lock()
 	s.placement.duties = nil
 	s.placement.mu.Unlock()
+	s.backupDutiesChanged()
 }
 
 // machineNames maps machine ids (and runner ids) to names for the console.
@@ -157,7 +168,7 @@ func holdsData(ds []string) bool {
 func (l *machineLink) objects(w http.ResponseWriter, r *http.Request, m store.Machine) {
 	ds := l.s.duties()[m.ID]
 	holds := slices.Contains(ds, "class:recordings")
-	if !holdsData(ds) {
+	if !holdsData(ds) && l.s.moveTarget() != m.ID {
 		l.dropHub(m.ID)
 		writeErr(w, http.StatusForbidden, "no storage duty")
 		return
@@ -225,6 +236,14 @@ func (s *server) controlDuties(id string) ([]string, string, string) {
 	ds := slices.Clone(s.duties()[id])
 	if ds == nil {
 		ds = []string{}
+	}
+	// The machine an open move copies to opens the folders of the data
+	// classes it takes over; it holds nothing for the app until each
+	// switch.
+	for _, c := range s.moveClasses(id) {
+		if id != "" && !slices.Contains(ds, c) {
+			ds = append(ds, c)
+		}
 	}
 	vault := ""
 	if slices.Contains(ds, "class:recordings") && s.vault != nil && s.vault.storage != nil {
@@ -313,6 +332,10 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if in.On && !OffersDuty(m.Offers, in.Subject) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this machine does not offer that", "reason": "offer"})
+		return
+	}
+	if in.Subject == "class:recordings" && s.moveTarget() != "" || s.moveInvolves(m.ID) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a replacement is open", "reason": "replacing"})
 		return
 	}
 	if in.On && in.Subject == "class:recordings" && (s.vault == nil || s.vault.storage == nil) {

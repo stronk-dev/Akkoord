@@ -81,6 +81,24 @@ func (l noticeLanguage) day(d string) string {
 	return num + " " + noticeMonths[l][t.Month()-1]
 }
 
+// when: "do 8 januari, 19:30, Oefenhok Noord" (the weekday, the day, the
+// start or else the day part, and the place when there is one).
+func (l noticeLanguage) when(d, start, part, place string) string {
+	out := l.day(d)
+	if t, err := time.Parse(time.DateOnly, d); err == nil {
+		out = noticeWeekdays[l][t.Weekday()] + " " + out
+	}
+	if start != "" {
+		out += ", " + start
+	} else if part != "" {
+		out += ", " + l.part(part)
+	}
+	if place != "" {
+		out += ", " + place
+	}
+	return out
+}
+
 func (l noticeLanguage) date(d string) string {
 	t, err := time.Parse(time.DateOnly, d)
 	if err != nil {

@@ -77,6 +77,8 @@ var tierRules = []tierRule{
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 			"POST /api/approvals/{id}",
+			// Personal invites (DESIGN §6.1): who came in, and Toch weigeren within 24 hours.
+			"GET /api/personal-joins", "POST /api/personal-joins/{id}/refuse",
 			"PUT /api/planner/lineup",  // the standing line-up (eventlineup.go); a date's own line-up follows MayManageEvent
 			"PUT /api/band/repertoire", // Repertoire-overlap tonen (repertoire.go)
 			"PUT /api/directory/profile", "POST /api/connections", "POST /api/connections/{id}", "POST /api/blocks", "DELETE /api/blocks/{id}",
@@ -101,6 +103,9 @@ var tierRules = []tierRule{
 			// The pot (pot.go): an invaller only reads their own lines (store.PotView)
 			// and books room slots; money is a lid's call.
 			"POST /api/pot/entries", "PUT /api/pot/entries/{id}", "DELETE /api/pot/entries/{id}", "GET /api/pot/export",
+			// Verrekenen: a lid sends the transfers and withdraws them; the receiver
+			// (an invaller too) marks their own Betaald (POST …/paid, open to both).
+			"POST /api/pot/verrekenen", "DELETE /api/pot/settlements/{id}",
 			"GET /api/shared-costs", "GET /api/shared-costs/candidates", "POST /api/shared-costs", "POST /api/shared-costs/{id}/accept",
 			"POST /api/shared-costs/{id}/decline", "DELETE /api/shared-costs/{id}",
 			"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",

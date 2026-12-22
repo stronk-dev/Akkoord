@@ -122,3 +122,17 @@ test('reject malformed or remote paint in a relayed stroke', () => {
   for (const bad of [{p:[['x',4]]}, {color:'url(https://example.com)'}, {w:Infinity}, {p:[]}, {o:-1}, {p:Array(513).fill([0,1])}])
     assert.equal(validPreview({...st,...bad}),false);
 });
+
+test('E31: every pen colour has a dark-stage counterpart, the stored colour is the fallback', async () => {
+  const { inkKey, inkPaint, PEN_COLORS } = await import('./inkpen.ts');
+  assert.deepEqual(PEN_COLORS.map(c => inkKey('pen', c)), ['0', '1', '2', '3']);
+  assert.equal(inkKey('pen', '#1D1A17'), '0');
+  assert.equal(inkKey('pen'), '1');
+  assert.equal(inkKey('hl', '#f5c400'), 'hl');
+  assert.equal(inkKey('pen', '#20409a'), '2', 'a dark blue from elsewhere takes the blue pen');
+  assert.equal(inkKey('pen', '#ffe080'), '', 'a light colour reads as it is');
+  assert.equal(inkKey('pen', 'red'), '');
+  assert.equal(inkPaint('pen', '#2e8b57'), 'var(--ak-ink-3,#2e8b57)');
+  assert.equal(inkPaint('hl'), 'var(--ak-ink-hl,#f5c400)');
+  assert.equal(inkPaint('pen', '#ffe080'), '#ffe080');
+});

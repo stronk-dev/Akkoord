@@ -82,6 +82,15 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 	}
 	s.st.PurgePublicNotices(ctx) // the notifier's contact, 6 months after the decision (publicnotice.go)
 	s.st.PurgeBandQuestions(ctx) // a visitor's question from the public band page, after 90 days (bandquestions.go)
+	// a personal brief link's name and fee, once the link stopped working (store/brief.go)
+	if err := s.st.SweepBriefLinks(ctx, time.Now().Format("2006-01-02")); err != nil && ctx.Err() == nil {
+		slog.Error("brief link sweep", "err", err)
+	}
+	// a camera link's helper name and device, the day after the night (camera.go)
+	if err := s.st.SweepCameras(ctx, time.Now().Format("2006-01-02")); err != nil && ctx.Err() == nil {
+		slog.Error("camera link sweep", "err", err)
+	}
+	s.st.PurgeWalkIns(ctx)       // a night's walk-ins, WalkInKeepDays after it (walkins.go)
 	// an evening request's organiser details, EveningKeepDays after the evening (mediation.go)
 	if bands, err := s.st.PurgeEveningRequests(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("evening request purge", "err", err)
@@ -99,6 +108,10 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 		slog.Error("join request reminders", "err", err)
 	} else if len(told) > 0 {
 		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+	}
+	// Own notes of a membership that ended by a path that did not hand them over itself.
+	if _, err := s.st.SweepOwnNotes(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("own notes sweep", "err", err)
 	}
 	if told, err := s.st.RemindInvallerEnds(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("invaller reminders", "err", err)

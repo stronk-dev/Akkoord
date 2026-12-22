@@ -41,6 +41,9 @@ type Store struct {
 	// BroadcastVisible rechecks the full player gate before delivering a
 	// live notice. BroadcastChanged updates the account's open tabs.
 	BroadcastVisible func(ctx context.Context, id, account int64) bool
+	// ReplayVisible rechecks a "Terugkijken klaar" notice (livereplay.go):
+	// the person may still watch the band's stream back and it is ready.
+	ReplayVisible    func(ctx context.Context, id, account int64) bool
 	BroadcastChanged func(account int64)
 	// TierChanged, when set, hears that member's tier changed without a
 	// request of theirs (an invaller's end date passed, invallerend.go).
@@ -328,8 +331,16 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.removeMemberTx(ctx, tx, workspaceID, memberID, signOut); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// removeMemberTx is removeMember inside the caller's transaction.
+func (s *Store) removeMemberTx(ctx context.Context, tx *sql.Tx, workspaceID, memberID int64, signOut bool) error {
 	var acct sql.NullInt64
-	err = tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
+	err := tx.QueryRowContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash=NULL WHERE id = ? AND workspace_id = ? AND removed_at IS NULL RETURNING account_id`, now(), memberID, workspaceID).Scan(&acct)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -337,6 +348,10 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 		return err
 	}
 	if err := detachOwnTx(ctx, tx, workspaceID, memberID); err != nil {
+		return err
+	}
+	// Their own notes go to their own export, then leave the band.
+	if _, err := s.leaveOwnNotesTx(ctx, tx, memberID); err != nil {
 		return err
 	}
 	// The person keeps their other bands; with none left, their devices are
@@ -348,8 +363,6 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, s
 	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ? OR created_by = ?`, memberID, memberID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id = ?`, memberID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.ExecContext(ctx, `DELETE FROM member_avatars WHERE member_id = ?`, memberID)
+	return err
 }

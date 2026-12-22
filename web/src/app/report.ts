@@ -14,7 +14,8 @@ import { icon } from './icons.ts';
 
 /** What the reporter can send along with a message: earlier messages. */
 export interface Earlier { id: number; who: string; text: string }
-export interface ReportOpts { label?: string; earlier?: Earlier[] }
+/** plein: said in a plein, so its moderators get it too (store/pleinreports.go). */
+export interface ReportOpts { label?: string; earlier?: Earlier[]; plein?: boolean }
 
 const categories = (): [string, string, string][] => [
   ['spam', 'Spam of reclame', 'Steeds dezelfde reclame, volgers kopen, links overal.'],
@@ -62,7 +63,7 @@ export function openReport(kind: string, id: number, o: ReportOpts = {}): Promis
     d.className = 'dlg'; d.id = 'reportDlg'; d.setAttribute('aria-labelledby', h);
     const earlier = (o.earlier ?? []).slice(-10);
     d.innerHTML = `<form method="dialog"><h2 id="${h}">${icon('flag')}<span>${o.label ? 'Melden: ' + esc(o.label) : 'Melden'}</span></h2>
-      <p class="small">${uiText('uiShell.jeMeldingGaatNaarDe')}</p>
+      <p class="small">${o.plein ? uiText('modr.dialogPlein') : uiText('uiShell.jeMeldingGaatNaarDe')}</p>
       <fieldset class="rpcats"><legend>${uiText('uiShell.watIsErAanDe')}</legend>${(kind === 'release' ? [COPYRIGHT, ...categories()] : categories()).map(([k, l, hint], i) => `<label class="rpcat"><input type="radio" name="cat" value="${k}"${i === 0 ? ' checked' : ''}> <span><b>${esc(l)}</b><br><span class="small">${esc(hint)}</span></span></label>`).join('')}</fieldset>
       ${earlier.length ? `<fieldset class="rpctx"><legend>${uiText('uiShell.meesturenEerdereBerichtenNietVerplicht')}</legend>${earlier.map(x => `<label class="rpm"><input type="checkbox" name="ctx" value="${x.id}"> <span><b>${esc(x.who)}</b> ${esc(x.text.slice(0, 160))}</span></label>`).join('')}</fieldset>` : ''}
       <label class="dlgf"><span>${uiText('uiOpnames.toelichtingNietVerplicht')}</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
@@ -80,10 +81,10 @@ export function openReport(kind: string, id: number, o: ReportOpts = {}): Promis
       const note = (f.elements.namedItem('note') as HTMLTextAreaElement).value;
       const btn = f.querySelector<HTMLButtonElement>('#reportSend')!;
       btn.disabled = true;
-      const r = await api('POST', '/api/reports', { kind, id, category, note, context });
+      const r = await api<{ moderators?: boolean }>('POST', '/api/reports', { kind, id, category, note, context });
       btn.disabled = false;
       if (!r.ok) { toast(r.status === 400 ? uiText('uiShell.ditKunJeNietMelden') : r.status === 404 ? uiText('uiShell.ditBestaatNietMeer') : uiText('uiShell.meldenLukteNiet'), 5000, 'shake'); return }
-      toast(uiText('uiShell.gemeldBeheerKijktErnaarJe'), 6000, 'nod');
+      toast(r.j?.moderators ? uiText('modr.sentPlein') : uiText('uiShell.gemeldBeheerKijktErnaarJe'), 6000, 'nod');
       end(true);
     };
     showForm();
