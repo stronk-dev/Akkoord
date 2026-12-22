@@ -6,7 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `pad_lines`, 0216 `personal_series`, 0217 `plein_reports`, 0218 `public_photos`, 0219 `night_requests`, 0220 `watch_links`, 0221 `live_cameras`, 0222 `live_event_moderators`, 0223 `live_members_replay`, 0224 `night_walkins`, 0225 `kijklinks`, 0226 `musician_questions` and 0227 `machine_moves`.
+- This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `pad_lines`, 0216 `personal_series`, 0217 `plein_reports`, 0218 `public_photos`, 0219 `night_requests`, 0220 `watch_links`, 0221 `live_cameras`, 0222 `live_event_moderators`, 0223 `live_members_replay`, 0224 `night_walkins`, 0225 `kijklinks`, 0226 `musician_questions`, 0227 `machine_moves` and 0228 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a
   fixed line, no amount, description or name; the link opens the Pot). Its server runs with `-fake-spotify`.
@@ -101,8 +101,8 @@ What bands see in the app is not listed here.
   {fields: {key: {value, was}}}` (409 `stale`, 400 `secret` for a value that looks like a password,
   key, token or recovery code) and `POST /api/admin/card/check`. The hand-over checks gain `card`
   (checked in the last 180 days, no new admin or machine since, complete), also in `akkoord admin
-  handover-check`. Kaart downloaden saves the card as text. Migration 0210 (`admin_card`,
-  `admin_card_checks`; provisional number). Audit `admin_card` (field names only), `admin_card_check`.
+  handover-check`. Kaart downloaden saves the card as text. Migration 0228 (`admin_card`,
+  `admin_card_checks`). Audit `admin_card` (field names only), `admin_card_check`.
 - Context menus: a row's menu stays open when a panel above it finishes loading and the browser keeps
   the row in place by scrolling; a scroll by the person still closes it (Band → Leden, every `onCtx` list).
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
