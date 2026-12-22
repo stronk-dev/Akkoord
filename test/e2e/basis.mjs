@@ -22,7 +22,7 @@ import { page, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, BIN, DB, ADDR] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/basis-${name}.png`) };
+const shot = async (p, name) => { if (!SHOTS) return; await p.ev(`document.getElementById('admSetup')?.scrollIntoView({block:'start'})`); await sleep(150); await p.shot(`${SHOTS}/basis-${name}.png`) };
 const [host, port] = ADDR.split(':');
 
 // A reverse proxy on this machine, as Caddy or nginx would be. good: sends
