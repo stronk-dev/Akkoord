@@ -217,6 +217,14 @@ What bands see in the app is not listed here.
   and 390). The hatched *optie* chips use dark stripes so white words keep AA
   on every stripe; the probe now measures text over a repeating gradient
   (each stop, worst decides) instead of skipping it.
+- A control that cannot be used now but explains why in its tip (an
+  invaller's Openbaar switches and take audience on Bandpagina, the
+  Iedereen view before the page is public, a taken or already-confirmed
+  invaller role, someone else's choices when a member leaves, a locked step
+  of a take's audience ladder, Greep kiezen across rows, a locked section
+  panel tile) stays a Tab stop: `aria-disabled` with the tip on focus
+  (`offTip` in core.ts); a click, Enter or Space shows the tip and does
+  nothing else. The keyboard walk reports a disabled control with a tip.
 
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry

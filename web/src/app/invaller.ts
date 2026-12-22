@@ -20,7 +20,7 @@ import { formDialog, revealRequest, may } from './core.ts';
 // never learns who was busy, how many were asked, or which band anyone is
 // in (internal/server/invaller.go). This file only draws and sends.
 
-import { esc, api, toast, arm, app, tier, nav, uid, owner } from './core.ts';
+import { esc, api, toast, arm, app, tier, nav, uid, owner, offTip } from './core.ts';
 import { instOptions, storedInstrument } from './instpick.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -375,7 +375,7 @@ function formHtml(id: number, res: BandRes) {
   return `<form class="ivform${lm ? ' lm' : ''}" data-ivform="${id}">
     ${lm ? `<p class="ivnote ivwarn">${icon('warn')}<span><b>${tx('firstsub.line')}</b>: ${tx('firstsub.soon')}</span></p>` : ''}
     <fieldset><legend>${tx('firstsub.which')}</legend>
-      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ` disabled data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(storedInstrument(x))}</button>`).join('')}
+      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? `${offTip(true)} data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(storedInstrument(x))}</button>`).join('')}
         <select data-iv="more" aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(res.instruments.filter(x => !pills.includes(x)))}</select></div>
     </fieldset>
     <label class="f"><span>${tx('firstsub.region')}</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -532,7 +532,7 @@ export function jamCallHtml(insts: JamInst[], callable: string[] | undefined, ca
   const done = new Set(calls.map(c => c.instrument));
   const offer = insts.filter(i => callable.includes(i.instrument));
   const btn = (i: JamInst) => done.has(i.instrument)
-    ? `<button class="sm" disabled data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(storedInstrument(i.instrument)) })}</button>`
+    ? `<button class="sm"${offTip(true)} data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(storedInstrument(i.instrument)) })}</button>`
     : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} ${tx('firstsub.callLabel', { instrument: esc(storedInstrument(i.instrument)) })}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
   return `<section class="scsec" id="scCall"><h3>${icon('people')} ${tx('firstsub.calls')}</h3>
     <p class="small">${tx('firstsub.jamHow')}${limits ? tx('firstsub.counts', { max: limits.dates_max }) : tx('firstsub.limit')}.</p>

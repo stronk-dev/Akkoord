@@ -22,7 +22,7 @@ import { previewHtml } from './preview.ts';
 //     other lid); the person's own devices can undo it for 30 days.
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
-import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
+import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may, offTip } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, OTHER } from './instpick.ts';
 import { sparkBars, monthName } from './minibars.ts';
@@ -117,7 +117,7 @@ export async function openDeparture(id: number) {
     <p class="small">${uiText('uiAgenda.eenBewaardeLaagHeetDan')} ${esc(d.name)}${d.part ? ' (' + esc(d.part) + ')' : ''}”.</p>
     ${d.items.length ? `<ul class="depitems">${d.items.map(it => `<li data-song="${it.song}"><b>${esc(it.title)}</b> <span class="small">${it.strokes} ${it.strokes === 1 ? 'streek' : 'streken'}</span>
       <span class="seg" role="radiogroup" aria-label="${esc(it.title)}">${CHOICES.map(([c, l, hint]) =>
-        `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${me ? '' : ' disabled'}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
+        `<button type="button" data-choice="${c}" role="radio" aria-checked="${it.choice === c}" class="${it.choice === c ? 'on' : ''}" data-tip="${esc(hint)}"${offTip(!me)}>${l}</button>`).join('')}</span></li>`).join('')}</ul>`
       : `<p class="small">${uiText('uiAgenda.geenInktInDeLiedjes')}</p>`}
     ${me ? `<div class="row"><a class="btn" id="depTake" href="${bp(`/api/departures/${d.id}/takeaway`)}" download>${icon('download')} ${uiText('uiAgenda.meenemenDownloaden')}</a></div>
       <p class="small">${uiText('uiAgenda.jeDownloadBevatJeInkt')}</p>

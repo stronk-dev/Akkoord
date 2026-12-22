@@ -41,6 +41,14 @@ for(const e of document.querySelectorAll('a[href],button,input,select,textarea,s
   if(e.closest('[role=tablist],[role=menu],[role=menubar],[role=radiogroup],[role=listbox],[role=toolbar],[role=grid],[role=tree],[aria-hidden=true],dialog:not([open])'))continue;
   out.push({k:'',d:desc(e)+' (tabindex -1)',inScope:scope.contains(e),untabbable:true});
 }
+// A disabled control whose data-tip explains it: disabled takes it out of
+// Tab, so a keyboard or screen-reader user never reads why (aria-disabled
+// with the tip on focus keeps it reachable).
+for(const e of document.querySelectorAll('button:disabled,input:disabled,select:disabled,textarea:disabled')){
+  if(e.type==='hidden'||!shown(e)||e.closest('fieldset:disabled'))continue;
+  const tip=e.closest('[data-tip]');if(!tip||(tip!==e&&tip.tagName!=='LABEL'))continue;
+  out.push({k:'',d:desc(e)+' (disabled, tip "'+tip.dataset.tip.slice(0,40)+'")',inScope:scope.contains(e),hiddenTip:true});
+}
 return out;`;
 
 const FOCUSED = String.raw`
@@ -61,12 +69,14 @@ const key = async (p, k, code, vk, shift) => {
 //   missed:   those it never reached, described
 //   untabbable: controls in the scope that tabindex=-1 keeps out of Tab
 //             outside a widget with arrow keys (a tablist, a menu, …)
+//   hiddenTips: disabled controls whose data-tip says why, out of Tab's reach
 //   stops:    distinct elements focused, inner: repeats inside one control
 //   end:      'wrapped' (focus came back), 'cap' (still moving) or 'lost'
 export async function tabWalk(p, opts = {}) {
   const expected = await p.ev(KEYWALK_EXPECT(opts.scope));
-  const want = expected.filter(e => e.inScope && !e.untabbable);
+  const want = expected.filter(e => e.inScope && !e.untabbable && !e.hiddenTip);
   const untabbable = expected.filter(e => e.inScope && e.untabbable).map(e => e.d);
+  const hiddenTips = expected.filter(e => e.inScope && e.hiddenTip).map(e => e.d);
   await p.ev(`document.activeElement?.blur();window.scrollTo(0,0)`).catch(() => {});
   const seen = new Set(), order = []; let prev = '', inner = 0, run = 0, nulls = 0, ring = 0, end = 'cap';
   const cap = Math.min(400, expected.length * 2 + 30);
@@ -82,5 +92,5 @@ export async function tabWalk(p, opts = {}) {
   }
   const hit = e => e.keys ? e.keys.some(k => seen.has(k)) : seen.has(e.k);
   const missed = want.filter(e => !hit(e)).map(e => e.d);
-  return { expected: want.length, reached: want.length - missed.length, missed, untabbable, stops: seen.size, inner, ring, end, order };
+  return { expected: want.length, reached: want.length - missed.length, missed, untabbable, hiddenTips, stops: seen.size, inner, ring, end, order };
 }
