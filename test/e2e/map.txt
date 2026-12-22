@@ -2052,3 +2052,14 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+# What each tier's pages ask in the background (achtergrond).
+test/e2e/demo-band.mjs              achtergrond
+web/src/app/profile.ts              achtergrond
+web/src/app/wbw.ts                  achtergrond
+web/src/app/prikbord.ts             achtergrond
+web/src/app/muzikant.ts             achtergrond
+web/src/app/recordings.ts           achtergrond
+web/src/app/recpeaks.ts             achtergrond
+web/src/app/gone.ts                 achtergrond
+internal/server/recjobs.go          achtergrond
+internal/server/tiers.go            achtergrond
