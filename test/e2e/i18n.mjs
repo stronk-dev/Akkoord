@@ -48,7 +48,7 @@ const fits = (p, sel) => p.ev(`const box=document.querySelector(${JSON.stringify
   if(document.documentElement.scrollWidth>innerWidth+1)return 'page '+document.documentElement.scrollWidth;
   if(box.scrollWidth>box.clientWidth+1)return 'box '+box.scrollWidth+'>'+box.clientWidth;
   const r=box.getBoundingClientRect();if(r.right>innerWidth+1||r.left<-1)return 'offscreen';
-  const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30));
+  const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30)+' <'+e.tagName.toLowerCase()+'.'+String(e.className).slice(0,20)+' in '+(e.closest('[data-row]')?.dataset.row||e.parentElement?.className||'?')+' '+e.scrollWidth+'>'+e.clientWidth+'>');
   return bad.length?bad:true`);
 
 /** The element's own text (not its icons or badges), as the shell translates it. */
@@ -637,7 +637,7 @@ async function localizedSections(p,lang,section) {
       ['set.device','set.tabMusician','set.tabSecurity','set.gIngrijpend'];
     const titles=band?'#b'+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span'):'#ikSetTabs a';
     check(await p.until(`const labels=[...document.querySelectorAll('${titles}')].filter(a=>a.offsetWidth);
-      const names=labels.map(a=>a.textContent), expected=${JSON.stringify(expected.map(k=>c[k]))};
+      const names=labels.map(a=>a.textContent.trim()), expected=${JSON.stringify(expected.map(k=>c[k]))};
       return names.at(-1)===expected.at(-1) && expected.every(label=>names.includes(label)) &&
         labels.every(a=>{const r=a.getBoundingClientRect(), b=a.parentElement.getBoundingClientRect();
           return r.left>=Math.max(0,b.left)-1 && r.right<=Math.min(b.right,innerWidth)+1 &&

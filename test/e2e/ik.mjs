@@ -54,7 +54,7 @@ try {
   check(await A.until(inTab.replace('return ', 'const v=(()=>{return ') + `})();return v==='ingrijpend'`), 'Ingrijpend: only its own group');
   await A.go('/b/de-wolven/liedjes');
   await A.go('/b/de-wolven/ik/instellingen#gegevens');
-  check(await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.querySelector('[data-group=gegevens]').offsetWidth>0`), 'an old group address opens the tab that holds it');
+  check(await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='veilig'&&document.querySelector('#ikGroups [data-group=gegevens]').offsetWidth>0`), 'an old group address opens the tab that holds it');
   await A.go('/b/de-wolven/ik/instellingen#apparaat');
   await A.until(`return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'`);
   const tabs = await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`);
@@ -74,7 +74,7 @@ try {
   await A.click('#ikSetTabs a[data-settab=muzikant]');
   await A.until(`return document.getElementById('ikProfile')?.offsetWidth>0`);
   check(await A.ev(`const p=document.querySelector('#ikProfile > .small');return p?.textContent.includes('In Koperkapel heb je een eigen naam, foto en rollen')&&!!p.querySelector('a[href="/b/koperkapel/ik/instellingen#jij"]')`), 'Jij in De Wolven: points to the own profile in Koperkapel');
-  check(await A.ev(`return document.querySelector('[data-group=jij]').getBoundingClientRect().top<document.querySelector('[data-group=muziek]').getBoundingClientRect().top`), 'Jij in De Wolven comes first in Ik als muzikant');
+  check(await A.ev(`return document.querySelector('#ikGroups [data-group=jij]').getBoundingClientRect().top<document.querySelector('#ikGroups [data-group=muziek]').getBoundingClientRect().top`), 'Jij in De Wolven comes first in Ik als muzikant');
   check(await fits(A), '1440: no sideways scroll');
   await shot(A, 'instellingen-1440');
 
@@ -120,7 +120,7 @@ try {
   await A.click('#noticeBtn');
   check(await A.until(`const settings=document.getElementById('ntSettings');return settings?.textContent.trim()==='Meldingen instellen' && settings.getAttribute('href')==='/ik/instellingen#meldingen'`), 'bell: Meldingen instellen at its foot');
   await A.click('#ntSettings');
-  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&location.hash==='#meldingen'&&!document.getElementById('ikSettings').hidden&&document.getElementById('insp').hidden&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'&&document.querySelector('[data-group=meldingen]').offsetWidth>0`), 'bell → Ik → Instellingen → Dit apparaat → Meldingen');
+  check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&location.hash==='#meldingen'&&!document.getElementById('ikSettings').hidden&&document.getElementById('insp').hidden&&document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'&&document.querySelector('#ikGroups [data-group=meldingen]').offsetWidth>0`), 'bell → Ik → Instellingen → Dit apparaat → Meldingen');
 
   // ---------- old URLs open their groups ----------
   await A.go('/b/de-wolven/ik/privacy');
@@ -152,11 +152,11 @@ try {
   check(await fits(A), '390: no sideways scroll');
   await shot(A, 'apparaat-390');
   await A.click('#ikSetTabs a[data-settab=veilig]');
-  check(await A.until(`return location.hash==='#veilig'&&document.getElementById('aExport')?.offsetWidth>0&&document.querySelector('[data-group=account]').offsetWidth>0`), '390: Account en veiligheid with Downloaden');
+  check(await A.until(`return location.hash==='#veilig'&&document.getElementById('aExport')?.offsetWidth>0&&document.querySelector('#ikGroups [data-group=account]').offsetWidth>0`), '390: Account en veiligheid with Downloaden');
   check(await fits(A), '390: Account en veiligheid fits');
   await shot(A, 'veilig-390');
   await A.go('/b/de-wolven/ik/instellingen#meldingen');
-  check(await A.until(`const r=document.querySelector('[data-group=meldingen]')?.getBoundingClientRect();return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'&&r&&r.top>=-2&&r.top<240`), '390: #meldingen opens Dit apparaat at Meldingen');
+  check(await A.until(`const r=document.querySelector('#ikGroups [data-group=meldingen]')?.getBoundingClientRect();return document.querySelector('#ikSetTabs a.on')?.dataset.settab==='apparaat'&&r&&r.top>=-2&&r.top<240`), '390: #meldingen opens Dit apparaat at Meldingen');
   check(await fits(A), '390: Meldingen fits');
   await shot(A, 'meldingen-390');
   await A.ev(typeFilter('thema'));
