@@ -3794,6 +3794,19 @@ file instead of sending it, with waits of seconds and no quiet hours
 (`test/e2e/mail.mjs`, `mailrecover.mjs`; `eml.mjs` reads the MIME parts and
 renders the HTML part in a page).
 
+### 10.17 The kladblok of an evening (built Dec 2026)
+
+A free typed notepad per evening, not tied to a song: loose lines during a rehearsal, a gig, a studio day or a jam, read back afterwards at that evening. It is not the pen, not a kanttekening and not a werklijst item: a line has no song, no section, no status and no counter.
+
+- **Storage.** One table of its own, `pad_lines` (migration 0201), chosen over a `pad` conversation kind: band, the evening (day, part, event or none), author (member, account and a frozen name), `scope` (`me` or `band`), the text (1–2000 characters), a client id for idempotent resends, the time it was typed (`taken_at`, clamped to the server's now) and an edit time. Lines are deliberately not conversation messages, although the first design had them so: everything that reads messages (Overleg, unread counts, mentions, notices, push, e-mail, exports) would have to learn to hide private lines, and a missed reader would leak them.
+- **The evening.** Keyed like the night pages (`n<day>_<part>_<event>`). A loose evening, with no appointment, is `n<day>__0`; *Bij een afspraak zetten* links it like a Losse opname, and `LinkNight` moves its lines to the event. `GET /api/pad/today?day=` lists today's appointments (not cancelled) so the client picks the running one (an hour before its start until three hours after) or a loose evening.
+- **Who reads.** `me` lines only their author; `band` lines every lid and invaller of the band (`store.Full`). Aanhang, share links and the public never reach `/api/pad` (403, 401). A private line is not counted, searched or listed anywhere for anyone else: the Geweest index counts only lines the member may read.
+- **Routes.** `GET/POST /api/pad/night/{key}`, `PUT/DELETE /api/pad/lines/{id}` (author only: text and scope), `POST /api/pad/lines/{id}/agenda` (onto the agenda of the next rehearsal or studio day, 404 `{none:true}` when there is none). Forwarding to Overleg (`POST /api/convs`) and to the werklijst (a song picked first) uses the existing routes; the line stays.
+- **Live.** A band line is pinged to the band (topic `pad`, the night path); a private one only to its author's other devices.
+- **Offline.** The client keeps every typed line in a per-band, per-account queue in local storage and sends it in order with its client id; a resend answers 200 with the same line. Signing out with lines still queued asks first.
+- **Data rights.** The member's own export has all their lines; the band export only band lines. Deleting an account deletes its private lines; its band lines stay with the frozen name, like messages.
+- **Nobody maintains it.** Nothing in it asks for attention: no badge, no notice, no due date. Unread lines are simply there at the evening; an old evening's kladblok stays as written until its author deletes a line.
+
 ### 10.2b Band transitions (built Dec 2026)
 
 Line-up changes and the end (and return) of a band. Migration 0039

@@ -376,6 +376,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
 	mux.Handle("GET /api/sessions", s.auth(s.nightIndex))
 	mux.Handle("POST /api/sessions/link", s.auth(s.linkNight))
+	s.padRoutes(mux)
 	mux.Handle("GET /api/sessions/resolve", s.auth(s.resolveNight))
 	mux.Handle("GET /api/planner/events/{id}", s.auth(s.getPlannerEvent))
 	mux.Handle("POST /api/planner/events", s.auth(s.createEvent))
