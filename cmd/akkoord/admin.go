@@ -169,7 +169,7 @@ func admin(args []string) error {
 	parts := fs.String("parts", "", "auto, request, off or inherit")
 	video := fs.String("video", "", "true, false or inherit")
 	alignment := fs.String("alignment", "", "true, false or inherit")
-	live := fs.String("live", "", "true, false or inherit (reserved, server disabled)")
+	live := fs.String("live", "", "true, false or inherit: go live through Frameworks (only while a tenant is connected in Video en live)")
 	rev := fs.Int64("rev", -1, "expected plan or band revision")
 	mayInvite := fs.Bool("invite", true, "bands on this plan may invite")
 	n := fs.Int("n", 50, "entries")

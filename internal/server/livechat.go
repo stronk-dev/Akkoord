@@ -130,6 +130,7 @@ func (s *server) chatRoom(ctx context.Context, kind string, id, viewer int64) (s
 		}
 		room.Organiser = event.HostAccount
 		room.Manager = event.HostAccount == viewer
+		room.Event, room.Band = b.Event, event.Band
 	}
 	return room, nil
 }

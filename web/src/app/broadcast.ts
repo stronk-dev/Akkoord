@@ -22,7 +22,11 @@ type Options={
   // (by answer id); the co-host only starts the stream.
   cohosts?:{id:number;name:string}[];cohost?:number;is_cohost?:boolean;
   watch?:string;
+  moderators?:Candidate[];
 };
+type Candidate={member:number;name:string;band?:string;role:string;sees:string;picked?:boolean;self?:boolean};
+const rank=(a:string)=>({band:1,aanhang:2,hub:3,public:4} as Record<string,number>)[a]||3;
+const roles:Record<string,string>={lid:'live.roleLid',invaller:'live.roleInvaller',aanhang:'live.roleAanhang',komt:'live.roleKomt'};
 const tick=(key:string,checked=false)=>`<label class="bc-tick"><input type="checkbox" name="${key}"${checked?' checked':''}>${txt(key)}</label>`;
 const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
 const stopTracks=(s?:MediaStream)=>s?.getTracks().forEach(t=>t.stop());
@@ -113,6 +117,10 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
           ${o.cohosts.map(c=>`<option value="${c.id}"${c.id===o.cohost?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label><p class="small">${txt('live.cohostNote')}</p>`:''}
         ${!edit&&o.notice_required?tick('notice'):''}
       </fieldset>
+      ${o.moderators?`<fieldset data-mods><legend>${txt('live.mods')}</legend>
+        <p class="small">${txt('live.modsNote')}</p><div data-mod-list></div>
+        <p class="small">${txt(bandEvent?'live.modsBand':'live.modsNight')}</p><p class="small" data-mod-status role="status"></p>
+      </fieldset>`:''}
       ${edit?'':`<button data-mode>${txt('live.encoder')}</button><p class="small">${txt('live.stay')}</p>`}
     </div>
   </div>
@@ -204,7 +212,41 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     trial.onclick=()=>void send(true);
   }
   start.onclick=()=>void send(false);
+  moderators();
   update();
+
+  // Picked moderators are saved at once, apart from the settings: a change
+  // never stops a running stream and holds from the stream's first second.
+  function moderators(){
+    const box=d.querySelector<HTMLFieldSetElement>('[data-mods]');
+    if(!box||!o.moderators)return;
+    let list=o.moderators,saving=false;
+    const out=el('[data-mod-status]');
+    const draw=()=>{
+      const aud=field('audience').value||s.audience,picked=list.filter(c=>c.picked).length;
+      el('[data-mod-list]').innerHTML=list.length?list.map(c=>{
+        const blind=rank(aud)<rank(c.sees);
+        const note=[c.band,txt(roles[c.role]||c.role),c.self?txt('live.modsYou'):'',blind?txt('live.modsCant',{audience:audience(aud)}):''].filter(Boolean).join(' · ');
+        return `<label class="bc-tick" data-mod="${c.member}"><input type="checkbox" value="${c.member}"${c.picked?' checked':''}${saving||!c.picked&&(picked>=3||blind)?' disabled':''}>
+          <span>${esc(c.name)} <small class="small">${esc(note)}</small></span></label>`;
+      }).join(''):`<p class="small">${txt('live.modsEmpty')}</p>`;
+      if(!saving)out.textContent=picked>=3?txt('live.modsFull'):picked?txt('live.modsList',{names:list.filter(c=>c.picked).map(c=>c.name).join(', ')}):txt('live.modsNone');
+    };
+    box.addEventListener('change',async ev=>{
+      ev.stopPropagation();
+      const input=ev.target as HTMLInputElement;
+      if(saving||!input.value)return;
+      const want=list.filter(c=>c.picked&&c.member!==+input.value).map(c=>c.member);
+      if(input.checked)want.push(+input.value);
+      saving=true;out.textContent=txt('live.connecting');draw();
+      const res=await api<{moderators:Candidate[]}>('PUT','/api/live/events/'+e.id+'/moderators',{members:want},true);
+      saving=false;
+      if(res.ok){list=o.moderators=res.j.moderators;draw()}
+      else{draw();out.textContent=txt(res.status===409?'live.modsFull':'live.down')}
+    });
+    field('audience').addEventListener('change',draw,{signal:session.signal});
+    draw();
+  }
 
   async function pollSignal(){
     if(!prepared||!d.open)return;

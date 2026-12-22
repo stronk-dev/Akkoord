@@ -9,7 +9,7 @@
 2.2	Erbij halen	leider-invite leider-requests leider-links wacht-status wacht-remind leider-remind-waiting nieuw-lid-persoonlijk
 2.3	Wie speelt wat	leider-tier leider-band-lineup lid-members lid-roles leider-leerlijst inv-until leider-until
 2.4	Plannen	leider-rehearsal-repeat lid-weekly-answer lid-availability-range lid-next lid-answer lid-day-who lid-which inv-answer inv-which inv-begin-answer inv-plan inv-own-edit leider-who-open leider-complete lid-date-page leider-date-prep lid-wie-speelt leider-date-lineup leider-score leider-invite-date leider-remind leider-confirm leider-confirm-date lid-still-right lid-plan lid-gear lid-bring inv-room leider-room leider-venue passief-antwoord-push stil-antwoord-mail leider-answer-for leider-delen-groepsapp
-2.5	Optreden regelen	lid-gigpack inv-gig leider-ready-day leider-crew aan-crew lid-crewtasks leider-findsub engineer-inputs leider-plot-gig leider-podiumplan leider-direct-terms lid-organiser-set inv-podiumplan leider-podiumfill leider-ready geluid-first geluid-often inv-one-gig leider-player-brief inv-confirm-gig lid-gig-gear crew-link leider-delen-optreden
+2.5	Optreden regelen	lid-gigpack inv-gig leider-ready-day leider-crew aan-crew lid-crewtasks leider-findsub engineer-inputs leider-plot-gig leider-podiumplan leider-direct-terms lid-organiser-set inv-podiumplan leider-podiumfill leider-ready geluid-first geluid-often inv-one-gig leider-player-brief inv-confirm-gig lid-gig-gear leider-live-mods crew-link leider-delen-optreden
 2.6	Geld	lid-pot lid-pot-glance lid-fund-en leider-fund-de leider-pot-behind lid-pot-owe inv-fee lid-wbw-add lid-gigkosten lid-pot-kosten-check lid-balance
 2.7	Terugkijken	lid-stats lid-kroniek
 2.8	Bijhouden	leider-name leider-plan leider-export
@@ -39,7 +39,7 @@
 6.5	De ruimte vragen	zaal-first
 7.1	Opzetten	adm-setup beheer-eerste-dag beheer-backup-map
 7.2	Toelaten	adm-admission adm-requests adm-request adm-recover adm-chain adm-plan adm-mediator adm-call-request nabestaand-often
-7.3	Bewaken	adm-attention adm-frameworks adm-spotify adm-no-band adm-health adm-backup adm-machines adm-machine-folders adm-video-placement adm-video-delivery adm-move-review adm-storage adm-failed-jobs lid-report adm-call-backup adm-call-disk adm-call-machine machine-first
+7.3	Bewaken	adm-attention adm-frameworks adm-live-plan adm-spotify adm-no-band adm-health adm-backup adm-machines adm-machine-folders adm-video-placement adm-video-delivery adm-move-review adm-storage adm-failed-jobs lid-report adm-call-backup adm-call-disk adm-call-machine machine-first
 7.4	Modereren	adm-reports adm-plein adm-call-report minder-report
 7.5	Iedereen iets zeggen	adm-agenda adm-policy-hosts adm-broadcast
 7.6	Stoppen	adm-stop
