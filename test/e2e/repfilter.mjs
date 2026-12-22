@@ -24,7 +24,7 @@ const fx = Array.from({ length: N }, (_, i) => ({
   title: `Lied ${String(i).padStart(3, '0')}`, key: KEYS[i % 12],
   tempo: i % 10 === 0 ? 0 : 60 + (i * 13) % 100,
   duration: i % 7 === 0 ? 0 : 150 + (i * 17) % 240,
-  tags: [...(i % 3 === 0 ? ['vloervuller'] : []), ...(i % 5 === 1 ? ['rustig'] : [])],
+  tags: [...((i * 7) % 10 < 4 ? ['vloervuller'] : []), ...(i % 5 === 1 ? ['rustig'] : [])],
 }));
 const body = s => `Title: ${s.title}\nArtist: De Kermisband\nKey: ${s.key}\n${s.tempo ? `Tempo: ${s.tempo}\n` : ''}${s.duration ? `Duur: ${Math.floor(s.duration / 60)}:${String(s.duration % 60).padStart(2, '0')}\n` : ''}\n[Couplet]\n${s.key}\nla la\n`;
 const titles = pred => fx.filter(pred).map(s => s.title).sort();
@@ -49,13 +49,14 @@ try {
   check(ids.length === N && ids.every(Boolean), 'setup: 300 songs', ids.length);
   const revs = Object.fromEntries(((await call(A, 'GET', '/api/songs?all=1')).j ?? []).map(s => [s.id, s.rev]));
   const vloer = await call(A, 'POST', '/api/songs/tags', { tag: 'vloervuller', add: ids.filter((_, i) => fx[i].tags.includes('vloervuller')) });
-  check(vloer.status === 204, 'setup: vloervuller on 100 songs in one call', vloer);
+  const nVloer = fx.filter(s => s.tags.includes('vloervuller')).length;
+  check(vloer.status === 204, `setup: vloervuller on ${nVloer} songs in one call`, vloer);
   const rustig = await call(A, 'POST', '/api/songs/tags', { tag: 'rustig', add: ids.filter((_, i) => fx[i].tags.includes('rustig')) });
-  check(rustig.status === 204, 'setup: rustig on 60 songs', rustig);
+  check(rustig.status === 204, 'setup: rustig on 60 songs in one call', rustig);
   const list = (await call(A, 'GET', '/api/songs?all=1')).j ?? [];
   check(list.length === N && list.every(s => s.rev === revs[s.id]), 'labels make no revision');
   const s128 = list.find(s => s.title === fx[4].title);
-  check(s128?.tempo === fx[4].tempo && s128?.duration === fx[4].duration && same(s128?.tags, ['vloervuller'].filter(t => fx[4].tags.includes(t))),
+  check(s128?.tempo === fx[4].tempo && s128?.duration === fx[4].duration && same(s128?.tags ?? [], fx[4].tags),
     'the list carries tempo, length and labels', s128);
 
   // ---- Sanne, phone, rehearsal: up-tempo in E that fills the floor ----
@@ -154,7 +155,7 @@ try {
   // Labels beheren: a new label for many songs at once, then renamed.
   await B.click('#sfPanel [data-fa=manage]');
   check(await B.until(`return !!document.querySelector('#tagMgr #tagMgrNew')`), 'Labels beheren opens');
-  check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&/100/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')`), 'each label with its count');
+  check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&new RegExp('\\b'+${nVloer}+' liedjes').test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')`), 'each label with its count');
   await B.type('#tagMgrNew', 'jaren 80');
   await B.ev(`document.getElementById('tagMgrNew').form.requestSubmit()`);
   check(await B.until(`return !!document.querySelector('#tagMgr #tagFind')`), 'a new label opens its song checklist');
@@ -172,9 +173,11 @@ try {
   check(await A.until(`return !!document.querySelector('#sList .sl-tags')&&[...document.querySelectorAll('#sList .sl-tags')].some(t=>t.textContent.includes('Jaren tachtig'))`, 9000), "Sanne's list shows the renamed label live");
 
   // The status chip still combines with the filters (Klaar AND the panel).
-  await call(B, 'PATCH', `/api/songs/${ids[4]}`, { status: 'klaar' });
+  const hit = fx.findIndex(s => s.key === 'E' && s.tempo >= 120 && s.tags.includes('vloervuller'));
+  await call(B, 'PATCH', `/api/songs/${ids[hit]}`, { status: 'klaar' });
+  await call(B, 'PATCH', `/api/songs/${ids[0]}`, { status: 'klaar' });
   await B.ev(`document.querySelector('#sFilter [data-f="klaar"]').click()`);
-  check(await B.until(`return document.querySelectorAll('#sList button[data-k^="b"]').length===${fx[4].tempo >= 120 && fx[4].tags.includes('vloervuller') ? 1 : 0}`), 'status and filters combine');
+  check(await B.until(`return document.querySelectorAll('#sList button[data-k^="b"]').length===1`) && same(await rows(B), [fx[hit].title]), 'status and filters combine: one Klaar song passes');
   await B.ev(`document.querySelector('#sFilter [data-f=""]').click()`);
 
   // ---- the panel in English, German and French ----
