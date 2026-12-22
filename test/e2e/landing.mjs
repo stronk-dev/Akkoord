@@ -6,7 +6,8 @@
 // requested from another origin, nothing overflows sideways. Server facts:
 // the next public gigs appear with a seeded public gig and the block goes
 // away without one; Band aanvragen follows the requests pause; the operator's
-// name shows once set. The musician door leads to the musician-invite explanation;
+// name shows once set. The FAQ names the groups Akkoord does not serve yet and
+// invites them to talk only when the operator set a contact. The musician door leads to the musician-invite explanation;
 // the fan door to the public pages, with the place's name (P0-45).
 // Motion only without prefers-reduced-motion.
 // usage: node test/e2e/landing.mjs <baseURL> <invite> <bin> <db>   (see runner.mjs)
@@ -75,6 +76,12 @@ try {
       check(await L.until(`return !document.querySelector('#vLanding [data-sec].on')`, 3000), `${tag}: back at the top, no chip is lit`);
       const over = await L.ev(`const v=document.getElementById('vLanding');const wide=[...v.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1&&!e.closest('.chips,.chipsM,.term')}).slice(0,5).map(e=>e.className||e.tagName);return {doc:document.documentElement.scrollWidth-innerWidth,view:v.scrollWidth-v.clientWidth,wide}`);
       check(over.doc <= 1 && over.view <= 1 && over.wide.length === 0, `${tag}: no horizontal overflow`, over);
+      // Groups not served yet (E99): said plainly, a small group may start as a band, no route without a contact.
+      const groups = `const d=document.getElementById('lnd-q-groepen');if(!d)return 'missing';d.open=true;d.scrollIntoView({block:'center',behavior:'instant'});
+        const t=d.textContent,r=d.getBoundingClientRect(),talk=document.getElementById('lndGroupsTalk'),q=d.querySelector('summary').textContent;
+        const out={inFaq:!!d.closest('#lnd-vragen .faq'),q,miss:['akkoorden boven de tekst','harmonie','fanfare','orkest','koren','rooster','klanten','dweilorkest'].filter(x=>!t.includes(x)),talk:talk?talk.hidden:'none',fit:r.left>=0&&r.right<=innerWidth+1&&d.scrollWidth<=d.clientWidth+1};d.open=false;return out`;
+      const g = await L.ev(groups);
+      check(g.inFaq && /koor/.test(g.q) && g.miss.length === 0 && g.talk === true && g.fit, `${tag}: the FAQ says which groups Akkoord does not serve yet, without a route while no contact is set`, g);
       if (SHOTS) {
         for (const s of ['top', 'lnd-doet', 'lnd-erbij', 'lnd-afspraken']) {
           await L.ev(`const v=document.getElementById('vLanding');${s === 'top' ? "v.scrollTo({top:0,behavior:'instant'})" : `document.getElementById('${s}').scrollIntoView({block:'start',behavior:'instant'})`}`);
@@ -219,6 +226,17 @@ try {
   await landing(L); await settled(L);
   check(await L.until(`return document.getElementById('lndOp')?.textContent.includes('Kees Beheer')&&!document.getElementById('lndOp').hidden&&document.getElementById('lndOpErbij').textContent.includes('Kees Beheer')`), 'the operator\'s name in the footer and at Erbij komen');
   check(await L.ev(shown('lndAanvraag')), 'requests open again: Band aanvragen is back');
+  // The groups entry (E99): a name alone gives no route; a contact does, linked like on Over Akkoord; cleared, gone.
+  const talk = `const d=document.getElementById('lnd-q-groepen');d.open=true;const e=document.getElementById('lndGroupsTalk'),a=e?.querySelector('a');return {shown:!!e&&!e.hidden&&e.getClientRects().length>0,text:e?.textContent,href:a?.getAttribute('href'),blank:a?.target==='_blank'&&/noopener/.test(a.rel),inside:!!e&&d.contains(e),fit:d.scrollWidth<=d.clientWidth+1}`;
+  check(!(await L.ev(talk)).shown, 'groups entry: the operator\'s name alone offers no route');
+  check((await call(A, 'PUT', '/api/admin/about', { ...about, operator_name: 'Kees Beheer', operator_contact: 'Mail of bel via https://kelder.example/contact' })).status < 300, 'setup: the admin sets a contact');
+  await landing(L); await settled(L);
+  const tk = await L.until(`const r=(()=>{${talk}})();return r.shown&&r`);
+  check(tk && tk.inside && /beheerder/.test(tk.text) && tk.text.includes('Mail of bel via') && tk.href === 'https://kelder.example/contact' && tk.blank && tk.fit, 'groups entry: with a contact, the invitation to talk and the linked contact', tk || await L.ev(talk));
+  if (SHOTS) for (const w of [390, 1440]) { await L.size(w, w === 390 ? 844 : 900); await L.ev(`const d=document.getElementById('lnd-q-groepen');d.open=true;d.scrollIntoView({block:'start',behavior:'instant'})`); await sleep(300); await L.shot(`${SHOTS}/landing-${w}-groepen.png`) }
+  check((await call(A, 'PUT', '/api/admin/about', { ...about, operator_name: 'Kees Beheer', operator_contact: '' })).status < 300, 'setup: the contact is cleared');
+  await landing(L); await settled(L);
+  check(!(await L.ev(talk)).shown, 'groups entry: contact cleared, the route goes with it');
 
   // ---------- server facts: the next public gigs ----------
   check(!(await L.ev(shown('lndGigs'))), 'no public gigs: no gigs block (never an empty list)');

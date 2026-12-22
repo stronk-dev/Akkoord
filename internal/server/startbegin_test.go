@@ -300,6 +300,10 @@ func TestStartBegin(t *testing.T) {
 	if v, raw := startOf(t, kees, slug); beginOf(t, v) != "lid_few 2/4:roles,recovery,+begin_add,+begin_planner" {
 		t.Fatalf("after proposing and answering: %s (%s)", beginOf(t, v), raw)
 	}
+	// Muziek maken is on Band → Overzicht (P0-24): Zo staat de band ervoor tells a newcomer without roles how the band stands.
+	if v.BandState == nil || strings.Contains(raw, `"id":"loop"`) {
+		t.Fatalf("newcomer: Zo staat de band ervoor, no loop on Vandaag = %s", raw)
+	}
 	if v, _ := startOf(t, sanne, slug); beginOf(t, v) != "founder 3/6:begin_songs,roles,begin_record,+begin_invite,+begin_plan,+begin_setlist" {
 		t.Fatalf("someone joined: %s", beginOf(t, v))
 	}

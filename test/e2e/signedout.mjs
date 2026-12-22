@@ -6,6 +6,7 @@
 // usage: node test/e2e/signedout.mjs <baseURL> <invite>   (see runner.mjs)
 import { songAction } from './song-actions.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { readFileSync } from 'node:fs';
 const [BASE, INV] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
 const bare = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -56,6 +57,32 @@ try {
   await L.size(390, 844);
   await L.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   check(await L.until(`const bg=getComputedStyle(document.body).backgroundColor.match(/\\d+/g).map(Number);return bg[0]<60&&document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('lndInvite').getBoundingClientRect().right<=innerWidth`), 'landing: dark and on a phone, nothing overflows');
+
+  // ---------- one language across the app and the public pages (P0-45) ----------
+  {
+    const G = await page();
+    await G.send('Emulation.setUserAgentOverride', { userAgent: await G.ev('return navigator.userAgent'), acceptLanguage: 'de-DE,de' });
+    await G.send('Page.navigate', { url: BASE + '/uitagenda' }); await sleep(700);
+    check(await G.until(`return document.documentElement.lang==='de'&&document.querySelector('#pubLangs [aria-current]')?.textContent==='Deutsch'`), 'a German browser: the public agenda in German, the switch in the footer',
+      await G.ev(`return [document.documentElement.lang,document.querySelector('#pubLangs')?.innerText]`));
+    await G.go('/avond');
+    check(await G.until(`return document.documentElement.lang==='de'&&document.getElementById('avLangSel')?.value==='de'&&!!document.querySelector('#avLangSel option[value=fr]')`), '/avond: in German, with the language choice below the request',
+      await G.ev(`return [document.documentElement.lang,document.getElementById('avLangSel')?.outerHTML?.slice(0,200)]`));
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await G.size(w, h);
+      check(await G.ev(`const s=document.getElementById('avLangSel').getBoundingClientRect(),f=document.querySelector('#avWrap>section,#avWrap>form,#avWrap>*:not(:empty)')?.getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&s.height>=44&&s.right<=innerWidth&&!!f&&s.bottom<=f.top+1&&s.right<=f.right+17`), `/avond: the language choice fits at ${w}, above the request and aligned with it`);
+      if (process.env.E2E_SHOTS) await G.shot(`${process.env.E2E_SHOTS}/avond-lang-${w}.png`);
+    }
+    check(await G.until(`const t=document.getElementById('avWrap')?.innerText||'';return (!document.getElementById('avForm')||t.includes(${JSON.stringify(JSON.parse(readFileSync(new URL('../../web/i18n/de.json', import.meta.url), 'utf8'))['avond.kindFeest'])}))&&!!t.trim()&&!/Iemand voor het geluid|Bruiloft of bedrijfsfeest/.test(t)`), '/avond in German: the kinds of evening and what is there are German too', await G.ev(`const t=document.getElementById('avWrap')?.innerText||'';return [document.documentElement.lang,(t.match(/.{0,40}(Iemand voor het geluid|Bruiloft of bedrijfsfeest).{0,40}/)||[''])[0],t.slice(0,160)]`));
+    await G.ev(`const s=document.getElementById('avLangSel');s.value='fr';s.dispatchEvent(new Event('change'))`);
+    check(await G.until(`return document.documentElement.lang==='fr'&&/(?:^|; )ak_lang=fr/.test(document.cookie)`, 8000), '/avond: Français reloads the page in French and keeps it for the public pages');
+    await G.send('Page.navigate', { url: BASE + '/uitagenda' }); await sleep(700);
+    check(await G.until(`return document.documentElement.lang==='fr'&&document.querySelector('#pubLangs [aria-current]')?.textContent==='Français'`), 'the public agenda follows the choice made in the app');
+    await G.ev(`[...document.querySelectorAll('#pubLangs a')].find(a=>a.lang==='en').click()`);
+    await G.until(`return document.documentElement.lang==='en'`);
+    await G.go('/avond');
+    check(await G.until(`return document.documentElement.lang==='en'&&${JSON.stringify((en => [en['landing.d4Btn'], en['door.h']])(JSON.parse(readFileSync(new URL('../../web/i18n/en.json', import.meta.url), 'utf8'))))}.some(x=>document.title.startsWith(x))`), "the app follows the choice made on a public page's switch", await G.ev(`return [document.documentElement.lang,document.title,document.cookie]`));
+  }
 
   // ---------- signed out on /liedjes: skeleton + modal ----------
   const P = await page();

@@ -79,6 +79,7 @@ export function todoText(row: Todo): { title:string; hint?:string } {
     case 'mededeling': return { title:t('firstday.announcement', { name:d.name ?? '', title:d.title ?? '' }), hint:row.hint };
     case 'mail': return { title:t('firstday.mail'), hint:t('firstday.mailHint', { address:d.name ?? '' }) };
     case 'needs': return { title:t('firstday.equipment', { day }), hint:t('firstday.equipmentHint', { n:d.n ?? 0 }) };
+    case 'samen': return { title:t('bill.todoTitle', { day }), hint:t(d.state === 'moved' ? 'bill.todoMoved' : 'bill.todoHint', { band:d.name ?? '' }) };
     case 'invaller': return { title:t('firstday.subAsk', { band:d.name ?? '', day, part:d.part ?? '' }), hint:t('firstday.subHint') };
     case 'rsvp': return { title:t('firstday.attend', { day }), hint:row.hint };
   }

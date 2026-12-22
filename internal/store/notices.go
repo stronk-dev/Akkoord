@@ -22,7 +22,7 @@ import (
 type Notice struct {
 	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen | fotos
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag | invullen | fotos | stil
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -47,6 +47,7 @@ type Notice struct {
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
 	Subject    string   `json:"subject,omitempty"`    // approval: who would get the tier
+	SubjectID  int64    `json:"subject_id,omitempty"` // stil (drift.go): the quiet member, whose card the notice opens
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
@@ -58,15 +59,15 @@ type Notice struct {
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
 	// A moved event (kind event, what moved): where it is now, read from the
 	// event itself, so the bell, push and mail say the new day, time and place.
-	NewDay   string `json:"new_day,omitempty"`
-	NewPart  string `json:"new_part,omitempty"`
-	NewStart string `json:"new_start,omitempty"`
-	NewPlace string `json:"new_place,omitempty"`
-	Post       int64    `json:"post,omitempty"`       // scene notices of the prikbord: the post
-	PlanLabel  string   `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
-	Page       string   `json:"page,omitempty"`       // release: the release's page
-	Plein      int64    `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
-	PleinTitle string   `json:"plein_title,omitempty"`
+	NewDay     string `json:"new_day,omitempty"`
+	NewPart    string `json:"new_part,omitempty"`
+	NewStart   string `json:"new_start,omitempty"`
+	NewPlace   string `json:"new_place,omitempty"`
+	Post       int64  `json:"post,omitempty"`       // scene notices of the prikbord: the post
+	PlanLabel  string `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
+	Page       string `json:"page,omitempty"`       // release: the release's page
+	Plein      int64  `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
+	PleinTitle string `json:"plein_title,omitempty"`
 	// Follow notices (scene-release, scene-post; following.go): the owner
 	// to stop following (a band, or a Muzikantkaart's id) and whether the
 	// person still follows it. The digest: Nieuw van wie je volgt.
@@ -397,6 +398,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "invaller" && !s.currentInvallerNotice(ctx, m, tier, &n) {
 			continue
+		}
+		if n.Kind == "stil" && !s.currentQuietNotice(ctx, m, tier, &n) {
+			continue // a bandmate quiet for six weeks, while still true (drift.go)
 		}
 		if n.Kind == "invullen" && (!Full(tier) || !s.currentFillNotice(ctx, m, &n)) {
 			continue // an answer a bandmate filled in for you (availabilityfor.go)

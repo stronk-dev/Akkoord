@@ -288,7 +288,7 @@ export function notifyGridHtml(): string {
   const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ${uiText('common.yes').toLowerCase()}</span>`
     : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : uiText('set.mailRow').toLowerCase()}">${uiText('uiIk.herstel')}</button>`;
   const cell = (attr: string, k: string, l: string, on: boolean, can: boolean, where: string) =>
-    `<td><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></td>`;
+    `<td><label class="ntcell"><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></label></td>`;
   return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
     <thead><tr><th scope="col" class="ntk"><span class="small">${uiText('firstday.type')}</span></th><th scope="col">${uiText('set.device')}<br>${devHead}</th>${m ? `<th scope="col">E-mail<br>${mailHead}</th>` : ''}</tr></thead>
     <tbody><tr class="ntdef"><th scope="row" class="ntk">${uiText('uiIk.zoalsStandaard')}<span class="small">${uiText('uiIk.apparaatAllesBehalve')} ${short.reminders} ${uiText('uiBeheer.en')} ${short.volgen}.${m ? ` ${uiText('uiIk.eMailVerplaatstEnVragen')}` : ''}</span></th>
@@ -326,6 +326,7 @@ export function wireNotify(root: HTMLElement, redraw: () => void, refreshDevices
 .ntgrid .ntk{text-align:left;font-weight:500;width:auto;padding-left:0}
 .ntgrid .ntk .small{display:block;font-weight:400;margin-top:2px}
 .ntgrid input{width:22px;height:22px;margin:0}
+.ntgrid .ntcell{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
 .ntgrid .ntdef{background:color-mix(in srgb,var(--line) 35%,transparent)}.ntgrid .ntdef .ntk{padding-left:6px}
 .ntgrid .ntstd{display:inline-flex;gap:3px;align-items:center;color:var(--mut);font-size:13px}
 .ntgrid .ntaddr{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}

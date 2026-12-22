@@ -88,6 +88,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 		"spotify": first(x.Docs["spotify"]), "spotify_playlists": x.Docs["spotify_playlists"],
 		// The personal agenda feed: when the link was made; never the link.
 		"agenda_feed": first(x.Docs["agenda_feed"]),
+		// The own account number (E53), when the person added one; only here, never in a band export.
+		"rekeningnummer": first(x.Docs["bank_account"]),
 	})
 	o.json("bands.json", x.Docs["memberships"])
 	o.json("liedjes.json", songs)
@@ -103,7 +105,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("fotos-en-videos.json", x.Docs["media"])
 	o.json("eigen-opnames.json", x.Docs["card_recordings"])
 	o.json("muzikantkaart.json", x.Docs["musician_card"])
-	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "vermeldingen": x.Docs["release_credits"]})
+	o.json("muzikantpagina.json", map[string]any{"instellingen": first(x.Docs["musician_page"]), "uitgaven": x.Docs["card_releases"], "berichten": x.Docs["card_posts"], "gevolgd": x.Docs["card_follows"], "bewaard": x.Docs["release_saves"], "geluisterd": x.Docs["release_listened"], "vermeldingen": x.Docs["release_credits"]})
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
@@ -125,7 +127,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        (alleen naam en datums), je apparaten (alleen het
                        soort browser en datums) en je instellingen.
   bands.json           je bands: naam, soort (lid, invaller, aanhang),
-                       instrument, rollen, wanneer je erbij kwam of wegging.
+                       instrument, rollen, wanneer je erbij kwam of wegging,
+                       wanneer je de band laatst opende en op welke dagen
+                       de andere leden een melding kregen dat je stil was
+                       geworden (niet wie).
   liedjes.json         elke versie van een liedje die jij opsloeg, met het
                        bestand onder liedjes/<band>/<titel>/<versie>.txt.
   berichten.json       de berichten die jij schreef in Overleg.
@@ -489,22 +494,27 @@ const backupStale = 36 * time.Hour
 // server?" (DESIGN §9, One backup truth). Beheer → Server, the attention
 // list on Overzicht, Basis in Server inrichten, the operator's notices and
 // the hand-over check all read it. The backups Akkoord makes itself count:
-// a folder on this server (backupfolder.go) and a machine with the duty
-// Backups (class:backups); with both, each must be recent. Without either,
-// the operator's stamp file (-backup-stamp) speaks for their own backup job.
+// every chosen target (a folder on this server, the S3 bucket, each
+// machine with the duty Backups) must be recent, and one that cannot be
+// reached counts as stale at once (Backups as a policy). Without any, the
+// operator's stamp file (-backup-stamp) speaks for their own backup job.
 // Whichever it is, the backup counts only once an admin confirmed the
 // recovery sheet: without the keys outside the database no backup opens.
 type backupTruth struct {
-	Configured bool   // a folder or machine holds backups, or a stamp file is set
-	OnMachine  bool   // the machine with class:backups is a source
-	Machine    string // that machine's name
+	Configured bool   // a target is chosen, or a stamp file is set
+	OnMachine  bool   // a machine with class:backups is a target
+	Machine    string // those machines' names
 	Folder     string // the backup folder on this server, when set
+	S3         string // the bucket and prefix, when S3 is a target
+	Copies     int    // how many targets are chosen
+	Away       string // the first target that cannot be reached now (its name)
+	AwayKind   string // and its kind: folder, s3 or machine
 	At, Age    int64  // the last good backup (unix s) and its age (s); 0: none
-	Stale      bool   // older than StaleAfter, or never, or the folder unreachable
+	Stale      bool   // a target older than StaleAfter, never, or unreachable
 	Missing    bool   // no backup at all yet (no snapshot, no stamp file)
 	StaleAfter int64  // seconds
 	Bytes      int64  // the last snapshot's size
-	Error      string // the last error code (machine first, then folder)
+	Error      string // an unreachable target's code first, then any error
 	Sheet      bool   // the recovery sheet of the current backup.key is confirmed (recovery.go)
 }
 
@@ -532,38 +542,48 @@ func (s *server) backupTruth(ctx context.Context) backupTruth {
 }
 
 func (s *server) backupSources(ctx context.Context) backupTruth {
-	machine := s.backups != nil && s.classHolder("backups") != ""
 	var b backupStatus
 	if s.backups != nil {
 		b = s.backupState(ctx)
 	}
-	if folder := b.Folder; machine || folder != nil {
-		out := backupTruth{Configured: true, StaleAfter: b.StaleAfter}
-		var goods []int64
-		if machine {
-			out.OnMachine, out.Machine, out.Error = true, b.Name, b.Error
-			out.Stale = out.Stale || b.Stale
-			goods = append(goods, b.Good)
-			if b.Last != nil {
-				out.Bytes = b.Last.Bytes
+	var targets []targetStatus
+	if b.Folder != nil {
+		targets = append(targets, *b.Folder)
+	}
+	if b.S3 != nil {
+		targets = append(targets, *b.S3)
+	}
+	targets = append(targets, b.Machines...)
+	if len(targets) > 0 {
+		out := backupTruth{Configured: true, StaleAfter: b.StaleAfter, Copies: len(targets)}
+		var names []string
+		var lastAt int64
+		for _, t := range targets {
+			name := t.Name
+			switch t.Kind {
+			case kindFolder:
+				out.Folder, name = t.Path, t.Path
+			case kindS3:
+				out.S3, name = t.Where, "S3"
+			default:
+				out.OnMachine = true
+				names = append(names, t.Name)
 			}
-		}
-		if folder != nil {
-			out.Folder = folder.Path
-			out.Stale = out.Stale || folder.Stale
+			out.Stale = out.Stale || t.Stale
+			if unreachable(t.Error) && out.Away == "" {
+				out.Away, out.AwayKind, out.Error = name, t.Kind, t.Error
+			}
 			if out.Error == "" {
-				out.Error = folder.Error
+				out.Error = t.Error
 			}
-			goods = append(goods, folder.Good)
-			if folder.Last != nil && (out.Bytes == 0 || folder.Good >= b.Good) {
-				out.Bytes = folder.Last.Bytes
+			// The last good backup is the newest of any target; it is
+			// missing only when no target has one.
+			out.At = max(out.At, t.Good)
+			if t.Last != nil && t.Good >= lastAt {
+				out.Bytes, lastAt = t.Last.Bytes, t.Good
 			}
 		}
-		// The last good backup is the newest of any source; it is missing
-		// only when no source has one.
-		for _, g := range goods {
-			out.At = max(out.At, g)
-		}
+		out.Machine = strings.Join(names, ", ")
 		if out.At == 0 {
 			out.Missing, out.Stale = true, true
 		} else {
@@ -587,13 +607,19 @@ func (s *server) backupSources(ctx context.Context) backupTruth {
 func (s *server) backupHealth(ctx context.Context) map[string]any {
 	b := s.backupTruth(ctx)
 	out := map[string]any{"configured": b.Configured, "stale_after": b.StaleAfter, "recovery": b.Sheet}
-	if b.OnMachine || b.Folder != "" {
-		out["stale"], out["error"] = b.Stale, b.Error
+	if b.Copies > 0 {
+		out["stale"], out["error"], out["copies"] = b.Stale, b.Error, b.Copies
 		if b.OnMachine {
 			out["machine"] = b.Machine
 		}
 		if b.Folder != "" {
 			out["folder"] = b.Folder
+		}
+		if b.S3 != "" {
+			out["s3"] = b.S3
+		}
+		if b.Away != "" {
+			out["away"], out["away_kind"] = b.Away, b.AwayKind
 		}
 		if b.Bytes > 0 {
 			out["bytes"] = b.Bytes

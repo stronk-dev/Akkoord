@@ -31,7 +31,7 @@ export function phaseOf(day: string, today: string, asked?: string | null): Phas
 
 /** The blocks of the page. What each one shows already exists elsewhere today
  *  (the day sheet, the session's plan, the Draaiboek, Opnames, Overleg). */
-export type Block = 'kom' | 'draaiboek' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'studio' | 'takes' | 'afronden' | 'overleg';
+export type Block = 'kom' | 'draaiboek' | 'set' | 'agenda' | 'needs' | 'opnemen' | 'strook' | 'studio' | 'takes' | 'afronden' | 'kladblok' | 'overleg';
 
 /** Which blocks a phase shows, in reading order, for a rehearsal, a gig or a
  *  studio day. A studio day is planned like a rehearsal (who comes, its
@@ -51,12 +51,13 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
     if (gig) out.push('draaiboek', 'opnemen', 'kom');
     else out.push('agenda', 'opnemen', 'kom');
     if (gig || kind === 'repetitie') out.push('needs');
-    out.push('takes');
+    // The evening's kladblok (kladblok.ts): its lines so far, and the way in.
+    out.push('takes', 'kladblok');
   } else {
     // K27: the evening as a strip (songs as blocks, talk hatched) on top, then its takes and the one Afronden.
     out.push('strook');
     if (studio) out.push('studio');
-    out.push('takes', 'afronden');
+    out.push('takes', 'afronden', 'kladblok');
     if (!gig) out.push('agenda');
   }
   out.push('overleg');

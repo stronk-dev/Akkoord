@@ -77,24 +77,28 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
-	Announce         *bool          `json:"announce,omitempty"`
-	Listeners        *releaseCounts `json:"listeners,omitempty"`
-	ToldCount        *int           `json:"told_count,omitempty"`
-	ToldAt           int64          `json:"told_at,omitempty"`
-	ReleasedAt       int64          `json:"released_at,omitempty"`
-	IncludeFollowers bool           `json:"include_followers,omitempty"`
-	Work             string         `json:"work"`
-	SongID           int64          `json:"song_id,omitempty"`
-	Makers           string         `json:"makers,omitempty"`
-	VideoLocked      bool           `json:"video_locked,omitempty"`
-	MediaID          int64          `json:"media_id,omitempty"`
-	Video            string         `json:"video,omitempty"`
-	LowVideo         string         `json:"low_video,omitempty"`
-	Premiere         bool           `json:"premiere,omitempty"`
-	PremiereStart    int64          `json:"premiere_start,omitempty"`
-	PremiereUntil    int64          `json:"premiere_until,omitempty"`
-	ServerNow        int64          `json:"server_now,omitempty"`
-	CommentMode      string         `json:"comment_mode,omitempty"`
+	Announce   *bool          `json:"announce,omitempty"`
+	Listeners  *releaseCounts `json:"listeners,omitempty"`
+	ToldCount  *int           `json:"told_count,omitempty"`
+	ToldAt     int64          `json:"told_at,omitempty"`
+	ReleasedAt int64          `json:"released_at,omitempty"`
+	// The owner's own count (numbers.go, E83): people who listened, since
+	// listen_since (unix ms) when counting began after the release.
+	Listened         *int   `json:"listened,omitempty"`
+	ListenSince      int64  `json:"listen_since,omitempty"`
+	IncludeFollowers bool   `json:"include_followers,omitempty"`
+	Work             string `json:"work"`
+	SongID           int64  `json:"song_id,omitempty"`
+	Makers           string `json:"makers,omitempty"`
+	VideoLocked      bool   `json:"video_locked,omitempty"`
+	MediaID          int64  `json:"media_id,omitempty"`
+	Video            string `json:"video,omitempty"`
+	LowVideo         string `json:"low_video,omitempty"`
+	Premiere         bool   `json:"premiere,omitempty"`
+	PremiereStart    int64  `json:"premiere_start,omitempty"`
+	PremiereUntil    int64  `json:"premiere_until,omitempty"`
+	ServerNow        int64  `json:"server_now,omitempty"`
+	CommentMode      string `json:"comment_mode,omitempty"`
 
 	ReleaseAt     int64            `json:"release_at,omitempty"`
 	Recs          []store.Rec      `json:"recs,omitempty"`
@@ -266,6 +270,11 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 		}
 		if x.ReleaseAt == 0 && c.live() {
 			v.ReleasedAt = x.CreatedAt
+			n, since := s.st.Listens(ctx, x.ID)
+			v.Listened = &n
+			if since > x.CreatedAt {
+				v.ListenSince = since
+			}
 			if x.ToldAt != 0 {
 				v.ToldCount, v.ToldAt = &x.ToldCount, x.ToldAt
 			}
@@ -940,7 +949,7 @@ func (s *server) releaseAudio(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.servePlay(w, r, c, member(r).Account) // counts a play (numbers.go)
+	s.servePlay(w, r, c, member(r).Account)
 }
 
 func (s *server) releaseDownload(w http.ResponseWriter, r *http.Request) {

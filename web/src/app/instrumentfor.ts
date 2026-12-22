@@ -8,8 +8,9 @@ import { byId, instOf, meets, partWord, type Inst } from '../music/instruments.t
 /** A part of a song's Bezetting as /api/songroles sends it. */
 export interface PartLite { label: string; instrument: string; state: string; players: { id: number; offer?: boolean }[] }
 /** The member's profile: this band's instrument (Ik → Instellingen, an id),
- *  their usual roles in this band (Ik → Profiel) and the account's instrument. */
-export interface InstProfile { band?: string; usual?: readonly string[]; account?: string }
+ *  their usual roles in this band (Jij in {band}), the instruments on their
+ *  Muzikantkaart (the answer of someone in no band) and the account's instrument. */
+export interface InstProfile { band?: string; usual?: readonly string[]; card?: readonly string[]; account?: string }
 export interface Playing {
   /** The instrument (undefined: nothing known, the sheet keeps the account's grips). */
   inst?: Inst;
@@ -26,7 +27,7 @@ export function profileInstruments(p: InstProfile): string[] {
   const suggested = new Set<string>();
   const band = pick(p.band);
   if (band) suggested.add(partWord(band.word));
-  for (const role of p.usual ?? []) {
+  for (const role of [...p.usual ?? [], ...p.card ?? []]) {
     const inst = instOf(role);
     if (inst) suggested.add(partWord(inst.word));
   }
@@ -42,12 +43,31 @@ function refine(part: Inst, own: (Inst | undefined)[]): Inst {
   return own.find(o => o && o.id !== part.id && meets(part.word, o.word) && o.family === part.family) ?? part;
 }
 
+/** The best instrument among words someone plays (roles or a card): one with grips first. */
+function fromWords(words?: readonly string[]): Inst | undefined {
+  const insts = (words ?? []).map(r => instOf(r)).filter((i): i is Inst => !!i);
+  // bas: the bass's grips; a singer's role alone hides no grips: the song's part or a chosen instrument does.
+  return insts.find(i => i.grip) ?? insts.find(i => i.written);
+}
+
+/** Where the instrument outside a song comes from (P0-30, asked once): a choice
+ *  made for this band overrides; else the usual roles in this band; else the
+ *  Muzikantkaart; else an earlier own choice of the account; else nothing yet. */
+export type OwnSource = 'chosen' | 'roles' | 'card' | 'account' | 'none';
+export function ownInstrument(p: InstProfile): { inst?: Inst; source: OwnSource } {
+  const band = pick(p.band);
+  if (band) return { inst: band, source: 'chosen' };
+  const roles = fromWords(p.usual);
+  if (roles) return { inst: roles, source: 'roles' };
+  const card = fromWords(p.card);
+  if (card) return { inst: card, source: 'card' };
+  const account = pick(p.account);
+  return account ? { inst: account, source: 'account' } : { source: 'none' };
+}
+
 export function instrumentFor(member: number, parts: readonly PartLite[] | null | undefined, p: InstProfile): Playing {
   const band = pick(p.band), account = pick(p.account);
-  const usual = (p.usual ?? []).map(r => instOf(r)).filter((i): i is Inst => !!i);
-  // The usual roles pick among instruments with grips (bas: the bass's); a
-  // singer's role alone hides no grips: the song's part or a chosen instrument does.
-  const roles = usual.find(i => i.grip) ?? usual.find(i => i.written);
+  const roles = fromWords(p.usual) ?? fromWords(p.card);
   const mine = (parts ?? []).filter(x => x.state === 'assigned' && x.players.some(a => a.id === member && !a.offer));
   const names = mine.map(x => x.label || x.instrument).filter(Boolean);
   const insts = mine.map(x => pick(x.instrument) ?? instOf(x.label)).filter((i): i is Inst => !!i);

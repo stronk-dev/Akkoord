@@ -794,18 +794,3 @@ func loopAllDone(l *startLoop) *loopCalm {
 	}
 	return &loopCalm{Details: &startDetails{Kind: "done"}, Key: "Jouw volgende stap", Title: "Niets dat op je wacht"}
 }
-
-// keepLoops: the loops a page shows. A band with songs always; the empty
-// ghost line only when that band is the member's only band, or one they just
-// founded. The tab's band first; the others go behind its band switcher, so
-// a member of two bands gets one tile, never two tall ones.
-func keepLoops(loops []*startLoop, tab string, bands int) []*startLoop {
-	var out []*startLoop
-	for _, l := range loops {
-		if l.Mode != "ghost" || bands <= 1 || l.founded {
-			out = append(out, l)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Slug == tab && out[j].Slug != tab })
-	return out
-}

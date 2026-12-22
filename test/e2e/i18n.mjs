@@ -108,6 +108,7 @@ try {
       await P.ev(`return [document.documentElement.lang,document.getElementById('lndH')?.textContent]`));
     if (lang === 'en') check(await P.ev(`const v=document.getElementById('vLanding');return v.textContent.includes('Band fund')&&!/kitty|if this server turns it on/i.test(v.textContent)`), 'en: plain language for shared expenses and platform features');
     check(await P.ev(`return document.title===${JSON.stringify(c['landing.docTitle'])}&&document.getElementById('lndLang')?.value===${JSON.stringify(lang)}&&document.getElementById('vLanding').textContent.includes(${JSON.stringify(c['landing.promiseAds'])})`), `${lang}: title, promises and the language picker`);
+    check(await P.ev(`return document.querySelector('#lnd-q-groepen summary')?.textContent===${JSON.stringify(plain(c['landing.qGroups'] ?? 'missing'))}`), `${lang}: the FAQ entry for groups not served yet`, await P.ev(`return document.querySelector('#lnd-q-groepen summary')?.textContent`));
     check(await P.ev(`return document.querySelector('.lndSheet')?.getAttribute('translate')==='no'&&document.querySelector('.lndSheet .c').textContent.includes('Em')`), `${lang}: chord names stay as written (translate=no)`);
     await P.size(390, 844);
     await measure(P, lang, 'landing', '#vLanding');
@@ -220,8 +221,12 @@ try {
     await B.click('[data-lang="de"]');
     check(await B.until(`return document.documentElement.lang==='de'&&document.getElementById('langH')?.textContent==='Sprache'&&document.querySelector('[data-lang="de"]')?.classList.contains('on')`, 12000), 'choosing Deutsch reloads in German');
     check(await B.until(`const s=await (await fetch('/api/me/settings')).json();return s.settings?.lang==='de'`, 9000), 'the choice is saved in the account');
+    // The public pages (P0-45) speak it too: the same browser, an English Accept-Language.
+    const pub = async () => B.ev(`const r=await fetch('/uitagenda');const h=await r.text();return {lang:r.headers.get('content-language'),cur:/aria-current="true">([^<]+)</.exec(h)?.[1]}`);
+    check((await pub()).lang === 'de' && /(?:^|; )ak_lang=de/.test(await B.ev('return document.cookie')), 'the public pages follow the choice (signed in and in this browser)', await pub());
     await B.click('[data-lang=""]');
     check(await B.until(`return document.documentElement.lang==='en'&&document.getElementById('langH')?.textContent==='Language'`, 12000), 'back to automatic: English from the browser');
+    check(!/ak_lang=/.test(await B.ev('return document.cookie')) && await B.until(`const r=await fetch('/uitagenda');return r.headers.get('content-language')==='en'`, 9000), 'automatic forgets the public pages\' choice too: English from the browser', await pub());
   }
 
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Ochtendzon', items: [{song:song.id, note:'Stilte na het refrein'}] })).j;
@@ -251,7 +256,7 @@ try {
     check(grips.every(g => g !== nl['copy.resizeList'] && g !== nl['copy.resizePane'] && g !== nl['uiOpnames.sleepOmDeBibliotheekBreder']), `${lang}: no grip keeps its Dutch label`, grips);
     await P.go('/avond');
     const form = await P.until(`const f=document.getElementById('avForm');return f&&[[...f.querySelectorAll('.avchecks label')].map(l=>l.textContent.trim()),[...f.querySelectorAll('#avKind option')].map(o=>o.textContent.trim())]`, 8000);
-    check(form && form[0].includes(c['uiAgenda.geluidPA']) && form[0].includes(c['uiAgenda.stroomVoorEenBand']) && form[1].includes(c['uiAgenda.kindBruiloft']) && !form[0].includes(nl['uiAgenda.geluidPA']),
+    check(form && form[0].includes(c['uiAgenda.geluidPA']) && form[0].includes(c['uiAgenda.stroomVoorEenBand']) && form[1].includes(c['avond.kindBruiloft']) && !form[0].includes(nl['uiAgenda.geluidPA']),
       `${lang}: Avond aanvragen lists what is there and the kinds of evening in ${lang}`, form);
     const avondLeft = await dutchLeft(P, lang);
     check(!avondLeft.length, `${lang}: nothing Dutch left on Avond aanvragen`, avondLeft);
@@ -643,7 +648,9 @@ async function measure(page, lang, name, selector) {
   if (name === 'today') {
     // Begin hier's heading names the role: "Begin hier · lid" (F16).
     for (const r of ['roleFounder', 'roleLid', 'roleInvaller', 'roleAanhang']) translated['begin_' + r] = c['begin.title'].replace('{role}', c['begin.' + r]);
-    // The test band has exactly one song, still in Arranging. The zero
+  }
+  if (name === 'band') {
+    // Muziek maken sits on Band → Overzicht (P0-24). The test band has exactly one song, still in Arranging. The zero
     // learning count uses the singular form in French.
     const practice = c['rail.oefenen'], learning = c['songs.stOefenen'];
     const count = c[lang === 'fr' ? 'firstday.song_one' : 'firstday.song_other'].replace('{n}', '0');

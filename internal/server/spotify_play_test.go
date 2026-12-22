@@ -101,6 +101,14 @@ func TestSpotifyPlay(t *testing.T) {
 	if ps["active"] != true || ps["playing"] != true || ps["device"] != "Testtelefoon" || ps["track"] != "1111111111AAAAAAAAAAAA" || ps["position_ms"].(float64) < 12000 || ps["duration_ms"].(float64) != 215000 {
 		t.Fatal(ps)
 	}
+	// Spotify's attribution: the track as Spotify names it, for the dock
+	// only; no cover art (its image host is not one Akkoord may ask).
+	if ps["name"] != "Stand-in" || fmt.Sprint(ps["artists"]) != "[De Testers Gast]" {
+		t.Fatalf("player state names the track for the attribution: %v", ps)
+	}
+	if b, _ := json.Marshal(ps); strings.Contains(string(b), "scdn") || strings.Contains(string(b), "Proefopnamen") || strings.Contains(string(b), "image") {
+		t.Fatalf("no cover art or album passed on: %s", b)
+	}
 	want(t, a.do("PUT", "/api/spotify/player/seek", map[string]any{"position_ms": 30000}, nil), 204)
 	want(t, a.do("PUT", "/api/spotify/player/pause", map[string]any{}, nil), 204)
 	want(t, a.do("PUT", "/api/spotify/player/resume", map[string]any{"device_id": "sdkdevice01"}, nil), 204)

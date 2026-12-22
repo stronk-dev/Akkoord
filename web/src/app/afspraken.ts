@@ -32,8 +32,8 @@ export interface EveningCard {
   own_only?: boolean;
 }
 
-export const KIND: Record<string, string> = uiTable(() => ({ cafe: uiText('uiAgenda.kindCafe'), feest: uiText('uiAgenda.kindFeest'), buurtfeest: uiText('uiAgenda.kindBuurtfeest'), studentenfeest: uiText('uiAgenda.kindStudentenfeest'), bruiloft: uiText('uiAgenda.kindBruiloft'), anders: uiText('uiAgenda.anders') }));
-export const PRESENT: Record<string, string> = uiTable(() => ({ pa: uiText('uiAgenda.geluidPA'), technicus: uiText('uiAgenda.iemandVoorHetGeluid'), podium: uiText('songs.stage'), licht: uiText('chart.light'), stroom: uiText('uiAgenda.stroomVoorEenBand'), backline: 'Backline' }));
+export const KIND: Record<string, string> = uiTable(() => ({ cafe: uiText('avond.kindCafe'), feest: uiText('avond.kindFeest'), buurtfeest: uiText('avond.kindBuurtfeest'), studentenfeest: uiText('avond.kindStudentenfeest'), bruiloft: uiText('avond.kindBruiloft'), anders: uiText('uiAgenda.anders') }));
+export const PRESENT: Record<string, string> = uiTable(() => ({ pa: uiText('uiAgenda.geluidPA'), technicus: uiText('uiAgenda.iemandVoorHetGeluid'), podium: uiText('songs.stage'), licht: uiText('chart.light'), stroom: uiText('uiAgenda.stroomVoorEenBand'), backline: uiText('avond.backline') }));
 /** A server list of [key, Dutch label] in the reader's language: the label from table, the server's only for a key the app does not know yet. */
 export const labelled = (list: [string, string][], table: Record<string, string>): [string, string][] => list.map(([k, l]) => [k, table[k] ?? l]);
 

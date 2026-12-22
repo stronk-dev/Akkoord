@@ -44,7 +44,7 @@ const replayLinks=(list:Archive[])=>{
 };
 
 export async function mountLive(el:HTMLElement,e:Target&{state:string},host=true){
-  if(e.state!=='bevestigd')return;
+  if(e.state!=='bevestigd'||app.me?.live_off)return;
   const [all,opt,past]=await Promise.all([api<Status[]>('GET',base,undefined,true),host?api<Options>('GET','/api/live/options?event='+e.id,undefined,true):undefined,
     api<Archive[]>('GET','/api/live/events/'+e.id+'/replays',undefined,true)]);
   if(!el.isConnected)return;
@@ -394,7 +394,7 @@ function watchLive(slot:HTMLElement,render:(streams:Status[])=>void){
 export function mountCardLive(slot:HTMLElement,mine:boolean,card?:number,visible=true){
   mounts.delete(slot);
   slot.hidden=true;slot.replaceChildren();
-  if(!visible)return;
+  if(!visible||app.me?.live_off)return;
   const refresh=()=>{if(slot.isConnected&&mounts.get(slot)===token)mountCardLive(slot,mine,card)};
   let button:HTMLButtonElement|undefined,current=0;
   if(mine){

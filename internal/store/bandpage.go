@@ -182,6 +182,8 @@ type PageGig struct {
 	Place    string `json:"place,omitempty"`
 	Shared   bool   `json:"shared"`
 	Public   bool   `json:"public"`
+	// With: the other band of a shared evening, as the public listing names it.
+	With string `json:"with,omitempty"`
 }
 
 // PageGigs lists the band's upcoming confirmed gigs (today on), with what was
@@ -249,7 +251,11 @@ func (s *Store) PageGigs(ctx context.Context, ws int64, onlyShared, onlyPublic b
 		if (onlyShared && !shared) || (onlyPublic && !pub) {
 			continue
 		}
-		out = append(out, PageGig{Audience: level, Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub})
+		g := PageGig{Audience: level, Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub}
+		if e.Bill != nil && e.Bill.State != "afgezegd" && e.Bill.State != "afgelast" {
+			g.With = e.Bill.Listed
+		}
+		out = append(out, g)
 	}
 	return out, nil
 }

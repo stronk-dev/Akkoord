@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -132,13 +131,13 @@ func (s *server) pubPostPage(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("pid"), 10, 64)
 	if err != nil {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	ctx := r.Context()
 	p, ok := s.publicPost(ctx, ws, id)
 	if !ok {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	b, err := s.st.Band(ctx, ws)
@@ -148,8 +147,9 @@ func (s *server) pubPostPage(w http.ResponseWriter, r *http.Request) {
 	}
 	names, _ := s.st.PublicNames(ctx, ws)
 	slug, base := page.Public.Slug, s.baseURL(r)
+	t := s.publicText(w, r)
 	path := "/p/" + slug + "/bericht/" + strconv.FormatInt(p.ID, 10)
-	v := pubPostView{Band: b.Name, Slug: slug, Author: postAuthor(p, b.Name, names), Date: nlDate(msDay(p.At)), Body: p.Body, Initials: bandInitials(b.Name),
+	v := pubPostView{Band: b.Name, Slug: slug, Author: postAuthor(p, b.Name, names), Date: t.Long(msDay(p.At)), Body: p.Body, Initials: bandInitials(b.Name),
 		URL: base + path, Feed: "/p/" + slug + "/feed.rss", Melden: "/melden?u=" + path, Edited: p.Edited > 0, Indexable: page.Public.Indexable,
 		Logo: page.Public.Logo && b.Logo != 0, Desc: clipRunes(p.Body, 200), Image: base + "/brand/icon-512.png"}
 	if v.Logo {
@@ -167,22 +167,22 @@ func (s *server) pubPostPage(w http.ResponseWriter, r *http.Request) {
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
-	v.Door = s.publicDoor(r, "")
-	if err := pubPostTmpl.Execute(w, v); err != nil {
+	v.Door = s.publicDoor(r, "", t)
+	if err := pubPostTmpl.Execute(w, t, v); err != nil {
 		serverErr(w, err)
 	}
 }
 
-var pubPostTmpl = template.Must(template.New("b").Parse(`<!DOCTYPE html>
-<html lang="nl"><head><meta charset="utf-8">
+var pubPostTmpl = newPubTemplate("b", `<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bericht van {{.Band}} · Akkoord</title>
+<title>{{t "pub.m.postOf" "name" .Band}} · Akkoord</title>
 {{if not .Indexable}}<meta name="robots" content="noindex, nofollow">{{end}}
 <meta name="description" content="{{.Desc}}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Akkoord">
-<meta property="og:locale" content="nl_NL">
-<meta property="og:title" content="Bericht van {{.Band}}">
+<meta property="og:locale" content="{{locale}}">
+<meta property="og:title" content="{{t "pub.m.postOf" "name" .Band}}">
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
@@ -190,7 +190,7 @@ var pubPostTmpl = template.Must(template.New("b").Parse(`<!DOCTYPE html>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="{{.Band}}" href="{{.Feed}}">
-<style>` + pubReleaseStyle + `
+<style>`+pubReleaseStyle+`
 .wrap{max-width:720px;margin:auto;padding:clamp(20px,5vw,56px)}
 .who{display:flex;gap:14px;align-items:center;margin-bottom:22px}
 .who .cov{width:56px;flex:none;border-radius:50%;font-size:18px}
@@ -203,15 +203,15 @@ var pubPostTmpl = template.Must(template.New("b").Parse(`<!DOCTYPE html>
 .note{margin-top:22px;color:#4d5e59;font-size:14px}
 .foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;border-top:1px solid var(--line);padding-top:14px;font-size:14px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}
-</style></head>
+`+langCSS+`</style></head>
 <body><main class="wrap">
 <article id="post">
 <header class="who">{{if .Logo}}<img class="cov" src="/p/{{.Slug}}/logo" alt="" width="56" height="56">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
-<div><h1 class="by" id="author">{{.Author}}</h1><p class="kicker"><a href="/p/{{.Slug}}">{{.Band}}</a> · <span id="date">{{.Date}}</span>{{if .Edited}} · bewerkt{{end}}</p></div></header>
+<div><h1 class="by" id="author">{{.Author}}</h1><p class="kicker"><a href="/p/{{.Slug}}">{{.Band}}</a> · <span id="date">{{.Date}}</span>{{if .Edited}} · {{t "pub.b.edited"}}{{end}}</p></div></header>
 <p class="body" id="body">{{.Body}}</p>
-{{if .Release}}<p class="rel"><a class="btn pri" id="release" href="{{.Release}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4v16l13-8z"/></svg>Luister naar {{.ReleaseTitle}}</a></p>{{end}}
-<p class="note">Reageren kan in Akkoord, voor wie een account heeft.</p>
+{{if .Release}}<p class="rel"><a class="btn pri" id="release" href="{{.Release}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4v16l13-8z"/></svg>{{t "pub.listenTo" "name" .ReleaseTitle}}</a></p>{{end}}
+<p class="note">{{t "pub.b.reply"}}</p>
 </article>
-<footer class="foot"><a href="/p/{{.Slug}}" id="more">Meer van {{.Band}}</a>{{template "door" .Door}}<a href="{{.Feed}}" id="feed">Volgen in je RSS-lezer</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+<footer class="foot"><a href="/p/{{.Slug}}" id="more">{{t "pub.r.more" "name" .Band}}</a>{{template "door" .Door}}<a href="{{.Feed}}" id="feed">{{t "pub.p.followRSS"}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">{{t "pub.report"}}</a><a href="/privacy">{{t "pub.privacy"}}</a><a href="/" id="login">{{t "pub.musicianLogin"}}</a></footer>
 </main></body></html>
-` + doorTmpl))
+`+doorTmpl)

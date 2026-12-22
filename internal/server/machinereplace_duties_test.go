@@ -37,7 +37,7 @@ func TestMachineReplaceBackups(t *testing.T) {
 	rec := x.recording(wav(32 << 10))
 	x.until("kelder offers backups", func() bool { return strings.Contains(string(x.machine(x.kelder).Offers), `"backups"`) })
 	x.duty(x.kelder, "class:backups", true, 200)
-	x.until("backups pool connected", func() bool { return s.backupState(ctx).Connected })
+	x.until("backups pool connected", func() bool { m := s.backupState(ctx).Machines; return len(m) > 0 && m[0].Connected })
 	var keys []string
 	for range 3 {
 		var k string
@@ -152,7 +152,7 @@ func TestMachineReplaceBackups(t *testing.T) {
 		t.Fatalf("left behind: %+v", left)
 	}
 	// The next backup and a restore drill use nas.
-	x.until("nas backups pool", func() bool { return s.backupState(ctx).Connected })
+	x.until("nas backups pool", func() bool { m := s.backupState(ctx).Machines; return len(m) > 0 && m[0].Connected })
 	var next string
 	x.until("a backup on nas", func() bool {
 		var err error

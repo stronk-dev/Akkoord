@@ -32,6 +32,8 @@ type S3 struct {
 	cfg    Config
 	client *http.Client
 	ID     string // stable across credential rotation, never across different buckets
+	// pfx: the key prefix in the bucket ("" for the originals' prefix).
+	pfx string
 }
 
 var simple = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
@@ -48,7 +50,7 @@ func NewS3(c Config) (*S3, error) {
 	tr.DisableCompression = true
 	tr.ResponseHeaderTimeout = 45 * time.Second
 	client := &http.Client{Transport: tr, Timeout: 2 * time.Hour, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &S3{c, client, hash(c.Endpoint + "/" + c.Bucket + "/" + c.Region)}, nil
+	return &S3{cfg: c, client: client, ID: hash(c.Endpoint + "/" + c.Bucket + "/" + c.Region)}, nil
 }
 func hash(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
 func mac(key []byte, s string) []byte {
@@ -70,7 +72,33 @@ func sign(r *http.Request, c Config, now time.Time, digest string) {
 	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+c.Access+"/"+scope+", SignedHeaders="+signed+", Signature="+sig)
 }
 
-const prefix = "akkoord/originals/"
+const (
+	prefix = "akkoord/originals/"
+	// backupsPrefix holds sealed backups (Backups), never listed with the
+	// originals and never mixed with them.
+	backupsPrefix = "akkoord/backups/"
+)
+
+// Backups is the same bucket under a prefix of its own for sealed backups
+// (DESIGN §9, One backup scope): the same endpoint and credentials, a
+// different ID, so its manifest never mixes with the originals'.
+func (s *S3) Backups() *S3 {
+	c := *s
+	c.pfx = backupsPrefix
+	c.ID = hash(s.ID + "/" + backupsPrefix)
+	return &c
+}
+
+// Where names the bucket and the prefix for Beheer: never the endpoint's
+// credentials.
+func (s *S3) Where() string { return s.cfg.Bucket + "/" + s.prefix() }
+
+func (s *S3) prefix() string {
+	if s.pfx != "" {
+		return s.pfx
+	}
+	return prefix
+}
 
 func (s *S3) request(ctx context.Context, method, key string, q url.Values, r io.Reader, n int64, digest, span string) (*http.Response, error) {
 	target := s.cfg.Endpoint + "/" + s.cfg.Bucket
@@ -78,7 +106,7 @@ func (s *S3) request(ctx context.Context, method, key string, q url.Values, r io
 		if !simple.MatchString(key) {
 			return nil, os.ErrInvalid
 		}
-		target += "/" + prefix + key
+		target += "/" + s.prefix() + key
 	} else if q == nil {
 		return nil, os.ErrInvalid
 	}
@@ -149,7 +177,7 @@ func (s *S3) Delete(ctx context.Context, k string) error {
 }
 func (s *S3) List(ctx context.Context) ([]string, error) {
 	var out []string
-	q := url.Values{"list-type": {"2"}, "prefix": {prefix}}
+	q := url.Values{"list-type": {"2"}, "prefix": {s.prefix()}}
 	for {
 		resp, err := s.request(ctx, http.MethodGet, "", q, nil, 0, "", "")
 		if err != nil {
@@ -166,7 +194,7 @@ func (s *S3) List(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		for _, k := range page.Keys {
-			if name, ok := strings.CutPrefix(k, prefix); ok && simple.MatchString(name) {
+			if name, ok := strings.CutPrefix(k, s.prefix()); ok && simple.MatchString(name) {
 				out = append(out, name)
 			}
 		}

@@ -14,7 +14,7 @@ import (
 // the same 90 days. A musician has no band channel, so the question lands in
 // Ik → Muzikantkaart with a notice in their own bell (scene_notices kind
 // 'vraag'); only that person sees it. Nothing else of the visitor is kept.
-// Migration 0207 (provisional number).
+// Migration 0225.
 
 // MusicianQuestionsPerDay: questions per musician a day.
 const MusicianQuestionsPerDay = BandQuestionsPerDay

@@ -19,12 +19,12 @@ func (s *server) nightIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	p := r.URL.Query()
 	now := time.Now()
-	q := store.NightIndexQuery{Today: p.Get("today"), Hour: now.Hour(), Limit: 20, Open: p.Get("open") == "1"}
+	q := store.NightIndexQuery{Today: p.Get("today"), Hour: now.Hour(), Limit: 20}
 	if q.Today == "" {
 		q.Today = now.Format(time.DateOnly)
 	}
-	if !validDay(q.Today) || (p.Get("open") != "" && p.Get("open") != "0" && !q.Open) {
-		writeErr(w, http.StatusBadRequest, "bad day or open filter")
+	if !validDay(q.Today) {
+		writeErr(w, http.StatusBadRequest, "bad day")
 		return
 	}
 	for _, param := range []struct {

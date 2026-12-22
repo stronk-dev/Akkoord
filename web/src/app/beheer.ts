@@ -33,6 +33,7 @@ import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './ad
 import { drawUpdate, updateCSS } from './adminupdate.ts';
 import { versionNotesHtml, versionNotesCSS, type VersionNotes, versionCheckHtml, versionCheckCSS, drawVersionCheck, type VersionCheck } from './adminversion.ts';
 import { drawBackup } from './adminbackup.ts';
+import { drawHosting, hostingCSS } from './adminhosting.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; public_discover: boolean; secret_caps: {days:number;plays:number}; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
@@ -109,6 +110,7 @@ ${linkedCSS}
 ${runsCSS}
 ${partPolicyCSS}
 ${lifecycleCSS}
+${hostingCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
 @media(min-width:901px){#vAdmin{scrollbar-gutter:stable}}
@@ -471,8 +473,8 @@ async function drawTab() {
       break;
     }
     case 'toelaten': {
-      const links=[['admAccess','Toegang en limieten'],['admPauses','Pauzes'],['admAdmissions','Aanvragen ('+ov.open_requests+')'],
-        ['admChecks','Uitnodigingen ('+ov.held_invites+')'],['admAllowed','Toegangslijst']];
+      const links=[['admAccess',uiText('adm.jumpAccess')],['admPauses',uiText('adm.jumpPauses')],['admAdmissions',uiText('adm.jumpRequests',{n:ov.open_requests})],
+        ['admChecks',uiText('adm.jumpInvites',{n:ov.held_invites})],['admAllowed',uiText('adm.jumpAllowed')]];
       panel.innerHTML=`<div class="admrow">${links.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
         <div class="admsettings"><div id="admAccess"></div><div id="admEmergency"></div></div>
         <section id="admAdmissions"></section><section id="admChecks"></section><section id="admAllowed"></section>`;
@@ -638,8 +640,10 @@ function drawPlans(body:HTMLElement,focus='') {
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         ${esc(planText('plans.order'))}</p>
       ${ov!.ceilings.live?'':`<p class="small" data-live-later>${uiText('uiBeheer.liveViaFrameWorksStaatUit')} <a href="/beheer?tab=inrichten&amp;view=video">${uiText('uiBeheer.videoEnLive')}</a> ${uiText('uiBeheer.voorDeVerbinding')}</p>`}
-      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
+      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>
+    <section class="admcard" id="admHosting" tabindex="-1"></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
+  void drawHosting(body.querySelector<HTMLElement>('#admHosting')!, adm);
   const defaults=body.querySelector<HTMLFormElement>('#admPlanDefaults')!;
   defaults.onsubmit=async e=>{
     e.preventDefault();
@@ -810,9 +814,9 @@ async function drawRequests(body: HTMLElement) {
     ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">${uiText('uiBeheer.kentHierAlIemand')} ${esc(x.known)}</p>` : ''}` : ''}
     ${x.night ? `<p class="small" data-req-night="${x.night.id}">${uiText('night.adminFrom', { night: esc(nightLabel(x.night) + (x.night.instrument ? ' · ' + showInst(x.night.instrument) : '')) })}</p>` : ''}
     <p>${esc(x.note)}</p>${x.contact ? `<p class="small">${uiText('uiLanding.contact')} ${esc(x.contact)}</p>` : ''}
-    <p class="small">${uiText('uiBeheer.verstuurd')} ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : uiText('uiBeheer.deEnigeVanafDitNetwerk')}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
+    <p class="small">${uiText('uiBeheer.verstuurd')} ${day(x.created)} · ${x.same_client > 1 ? `<b>${uiText('adm.sameNetwork', { n: x.same_client })}</b> ${uiText('adm.days30')}` : uiText('uiBeheer.deEnigeVanafDitNetwerk')}${x.state === 'open' ? ` · ${uiText('adm.expires', { day: day(x.expires) })}` : ''}</p>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}${x.decision_note ? ': “' + esc(x.decision_note) + '”' : ''}</p>` : ''}
-    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? 'Toelaten…' : 'Goedkeuren'}</button><button class="sm" data-reject="${x.id}">${uiText('uiBeheer.afwijzen2')}</button></div>` : ''}</div>`;
+    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? uiText('adm.admitDots') : uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-reject="${x.id}">${uiText('uiBeheer.afwijzen2')}</button></div>` : ''}</div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.deAanvragerZietJeBesluit')}</p>
     <div class="admgrid" id="admReqs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
@@ -1250,7 +1254,7 @@ function recoverDialog(a: Acct, done: () => void) {
     note.disabled = true; go.hidden = true; surface.clean();
     d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">${uiText('uiBeheer.geefDezeCodeZelfAan')} ${esc(a.name)} ${uiText('uiBeheer.nietViaEenKanaalWaar')} ${rcvWhen(r.j.code_until)}.</p>
       <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">${uiText('gigsub.copy')}</button>`;
-    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? uiText('adminMsg.copied') : 'Kopieer de code hierboven.');
+    d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? uiText('copy.codeDone') : uiText('copy.codeAbove'));
   };
   const surface = show();
   note.focus();

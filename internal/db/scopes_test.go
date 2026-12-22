@@ -29,10 +29,10 @@ plan_requests plans plein_held plein_joins plein_log forum_moderators plein_pref
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists spotify_slots
 live_cameras live_settings live_settings_history live_time watch_links kijklinks live_streams live_recordings live_moments
 live_rooms live_chat live_moderators live_mutes live_chat_blocks live_event_moderators
-fw_connector fw_objects problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_credits release_drafts release_links release_links_secret release_secret_streams release_recs release_plays release_reminders release_saves releases reports
+fw_connector fw_objects problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_credits release_drafts release_links release_links_secret release_secret_streams release_recs release_listens release_listeners release_reminders release_saves releases reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
-topic_follows shared_costs scene_people social_events space_bands space_invites space_items spaces tunebook
+topic_follows shared_costs double_bills scene_people social_events space_bands space_invites space_items spaces tunebook
 take_file_unattributed tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
 webauthn_challenges
 `
@@ -40,7 +40,7 @@ webauthn_challenges
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
 venue_pilot
-agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
+agendas archived_nights availability pad_lines weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs crew_seats departures event_needs event_series
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries settlements practice_log publish_batches recording_parts recording_policies recording_takes
@@ -85,6 +85,7 @@ var bandChildren = map[string]bandKey{
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
 	"judge_progress":        {"member_id", "members", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
+	"quiet_told":            {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
 	"member_brings":         {"member_id", "members", "id"},
 	"notices":               {"member_id", "members", "id"},

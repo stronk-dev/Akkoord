@@ -87,13 +87,13 @@ export async function refreshAccess() {
     box.hidden = !qs.length;
     changed(box, qs.length ? `<h3>${title}</h3><p class="small">${uiText('uiShell.vergelijkHetNummerMetDe')}</p>` + qs.map(q =>
       `<div class="grant"><div><b>${q.device ? uiText('uiShell.jeEigenApparaatKoppelen') : esc(q.name) + (q.tier && q.tier !== 'lid' ? ` ${uiText('uiShell.wilErbijAls')} ${TIER_NAME[q.tier].toLowerCase()}` : ` ${uiText('uiShell.wilMeespelen')}`)}</b>
-        <span class="small" data-asked>${q.expires ? uiText('kijk.term') + ' ' + time(q.expires) : (q.asked ? 'Gevraagd ' + time(q.asked) + ' · ' : '') + uiText('uiShell.wachtTotIemandBeslist')}</span></div><strong class="plate">${esc(q.check)}</strong>
-        <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? uiText('invite.link') : 'Toelaten'}</button>
+        <span class="small" data-asked>${q.expires ? uiText('kijk.term') + ' ' + time(q.expires) : (q.asked ? uiText('links.askedAt', { time: time(q.asked) }) + ' · ' : '') + uiText('uiShell.wachtTotIemandBeslist')}</span></div><strong class="plate">${esc(q.check)}</strong>
+        <div class="row"><button class="pri" data-allow="${q.id}">${q.device ? uiText('invite.link') : uiText('links.admit')}</button>
         <button data-deny="${q.id}">${uiText('uiBeheer.weigeren')}</button></div></div>`).join('') : '');
   };
   if (mine()) render(document.getElementById('devRequests'), dev, uiText('account.approve'));
   if (!open()) return;
-  render(document.getElementById('requests'), join, 'Aanvragen');
+  render(document.getElementById('requests'), join, uiText('links.requests'));
   renderApprovals(document.getElementById('approvals'));
   if (who.tier === 'lid') {
     const pj = await api<Joined[]>('GET', '/api/personal-joins');
@@ -117,7 +117,7 @@ export async function refreshAccess() {
   changed(list, links.j.map(l => `<div class="grant" data-link="${esc(l.ref)}">
     <div><b>${types[l.kind]}${l.name ? ' · ' + esc(l.name) : ''}</b>
     <span class="small">${esc(l.creator || uiText('landing.rAdmH'))} · ${time(l.created)} · ${esc(l.ref.slice(0, 4))}</span>
-    <span class="small">${l.expires ? `${uiText('venue.until')} ` + time(l.expires) : uiText('uiBand.geenEinddatum')}${l.kind === 'invite' ? ' · ' + l.uses + '× gebruikt' : ''}</span></div>
+    <span class="small">${l.expires ? `${uiText('venue.until')} ` + time(l.expires) : uiText('uiBand.geenEinddatum')}${l.kind === 'invite' ? ' · ' + uiText('links.used', { n: l.uses }) : ''}</span></div>
     <button class="sm" data-revoke="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></div>`).join('') || `<span class="small">${uiText('uiShell.geenActieveLinks')}</span>`);
 }
 
@@ -147,9 +147,9 @@ function renderApprovals(box: HTMLElement | null) {
   changed(box, qs.length ? `<h3>${uiText('wait.title')}</h3>
     ${raised ? `<p class="small">${uiText('uiShell.invallerOfLidWordenVraagt')}</p>` : ''}
     ${page ? `<p class="small">${uiText('uiShell.viaDeBandpaginaVroegenMensen')}</p>` : ''}` + qs.map(q =>
-    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? uiText('uiShell.wilAanhangWorden') : `${q.joining ? uiText('uiShell.wilErbijAls') : 'van ' + esc(TIER_NAME[q.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[q.tier].toLowerCase())}`}</b>
+    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? uiText('uiShell.wilAanhangWorden') : q.joining ? `${uiText('uiShell.wilErbijAls')} ${esc(TIER_NAME[q.tier].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[q.from].toLowerCase()), to: esc(TIER_NAME[q.tier].toLowerCase()) })}</b>
       ${q.via === 'page' && q.note ? `<span class="small fannote">“${esc(q.note)}”</span>` : ''}
-      <span class="small">${q.via === 'page' ? `${uiText('uiShell.gevraagdViaDeBandpagina')} ` : q.asker ? `${uiText('uiShell.gevraagdDoor')} ` + (q.mine ? 'jou' : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
+      <span class="small">${q.via === 'page' ? `${uiText('uiShell.gevraagdViaDeBandpagina')} ` : q.asker ? `${uiText('uiShell.gevraagdDoor')} ` + (q.mine ? uiText('links.you') : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">${uiText('uiBeheer.goedkeuren')}</button><button data-treject="${q.id}">${uiText('uiBeheer.afwijzen')}</button>`
         : q.mine ? `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span><button data-treject="${q.id}">${uiText('firstchannel.withdraw')}</button>` : `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span>`}</div></div>`).join('') : '');
 }
@@ -160,10 +160,10 @@ function renderOneLid(box: HTMLElement | null) {
   const q = approvalList.find(a => a.kind === 'one_lid');
   const pending = approvalList.filter(a => a.kind !== 'one_lid');
   box.hidden = !q;
-  changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? uiText('uiShell.jeVroeg') : esc(q.name) + ' vraagt'} ${uiText('uiShell.omTerugTeGaanNaar')}</b>
+  changed(box, q ? `<div class="grant" data-approval="${q.id}"><div><b>${q.mine ? uiText('uiShell.jeVroeg') : uiText('links.asks', { name: esc(q.name) })} ${uiText('uiShell.omTerugTeGaanNaar')}</b>
       <span class="small">${q.mine ? uiText('uiShell.eenAnderLidMoetDat') : uiText('uiShell.keurJeHetGoedDan')}</span>
       ${pending.length ? `<div class="small" data-pending-tiers>${uiText('uiShell.naGoedkeuringOokMeteenActief')}<ul>${pending.map(a =>
-        `<li>${esc(a.name)} · ${a.joining ? uiText('uiShell.nieuwAls') : 'van ' + esc(TIER_NAME[a.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[a.tier].toLowerCase())}</li>`).join('')}</ul></div>` : ''}</div>
+        `<li>${esc(a.name)} · ${a.joining ? `${uiText('uiShell.nieuwAls')} ${esc(TIER_NAME[a.tier].toLowerCase())}` : uiText('links.fromTo', { from: esc(TIER_NAME[a.from].toLowerCase()), to: esc(TIER_NAME[a.tier].toLowerCase()) })}</li>`).join('')}</ul></div>` : ''}</div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">${uiText('uiBeheer.goedkeuren')}</button><button data-treject="${q.id}">${uiText('uiBeheer.afwijzen')}</button>`
         : q.mine ? `<button data-treject="${q.id}">${uiText('firstchannel.withdraw')}</button>` : `<span class="small">${uiText('uiShell.wachtOpEenAnderLid')}</span>`}</div></div>` : '');
 }
@@ -205,7 +205,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
     <div class="row"><button class="sm" data-copy-link>${copied ? uiText('live.camCopied') : uiText('context.copyLink')}</button>
     <span class="small">${uiText('uiShell.kenmerk')} ${esc(r.j.ref.slice(0, 4))}</span></div>`;
   holder.querySelector('button')!.onclick = async () => {
-    toast(await copy(url) ? uiText('context.copied') : 'Kopieer de link hierboven.');
+    toast(await copy(url) ? uiText('context.copied') : uiText('copy.linkAbove'));
   };
   holder.dataset.ref = r.j.ref;
   if (forField && r.j.for) forField.value = ''; // one person per personal link

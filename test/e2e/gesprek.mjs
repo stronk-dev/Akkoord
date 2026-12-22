@@ -60,6 +60,9 @@ try {
   check(await A.until(`return document.querySelector('#vTalk .tkmain h2')?.textContent==='Kees · Kraaien'&&!!document.querySelector('.tkdirect')&&document.body.textContent.includes('samen te jammen')`), 'the header names "Kees · Kraaien", "Alleen jullie twee", and the request is the first message', await A.ev(`return location.pathname+' | '+(document.querySelector('#vTalk .tkmain')?.innerHTML||'').slice(0,400)`));
   check(await A.until(`const h=[...document.querySelectorAll('#vTalk .tkside h4')].find(x=>x.textContent==='Privé');return !!h&&document.querySelector('#vTalk .tkside [data-direct="${conv}"]')?.textContent.includes('Kees · Kraaien')`), 'side list: a "Privé" section with "Kees · Kraaien"');
   check(await A.ev(`return !document.querySelector('.cvf [data-a=share]')`), 'composer: no "Delen…" (text only)');
+  // J08: no photos, files or voice messages in a 1-on-1 (the other is outside the band).
+  check(await A.ev(`return !document.querySelector('.cvf [data-a=attpic],.cvf [data-a=attfile],.cvf [data-a=voice]')`), 'composer: no photo, file or voice message in a 1-on-1');
+  check((await call(A, 'POST', `/api/convs/${conv}/attachments`, { name: 'x.jpg', size: 10, client_key: 'g1' })).status === 400, 'privacy: the server refuses an attachment in a 1-on-1');
   await shots(A, 'conversation');
   for (const [w,h] of [[1280,900],[390,844]]) {
     await A.size(w,h);

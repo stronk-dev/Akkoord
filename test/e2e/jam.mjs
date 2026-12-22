@@ -275,7 +275,7 @@ try {
     await L.go(`/b/${W}/scene/${ev.id}`);
     await L.click('#scNight summary');
     check(await L.until(`${guitar} return names.join('|')==='Sanne|Kees' && document.querySelector('.nightpair strong').textContent==='Waterweg'`),`${w}: current and next player follow votes and fair rotation`);
-    check(await L.ev(`const n=document.querySelector('#scNight');return n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('summary,button')].every(x=>x.getBoundingClientRect().height>=48)`),`${w}: the host can use the night list one-handed`);
+    check(await L.ev(`const n=document.querySelector('#scNight');return n.scrollWidth<=n.clientWidth+1&&[...n.querySelectorAll('summary,button')].every(x=>x.getBoundingClientRect().height>=48)`),`${w}: the host can use the night list one-handed`, await L.ev(`const n=document.querySelector('#scNight');return [n.scrollWidth,n.clientWidth,[...n.querySelectorAll('summary,button')].filter(x=>x.getBoundingClientRect().height<48).map(x=>(x.className||x.tagName)+':'+Math.round(x.getBoundingClientRect().height)+':'+x.textContent.trim().slice(0,20))]`));
     if (tileShots) await L.shot(`${tileShots}/jam-night-${w}.png`);
     await L.click('#scNight [data-step="1"]');
     check(await L.ev(`${guitar} return names.join('|')==='Kees|—' && document.querySelector('#scNight [data-step="1"]').disabled`),`${w}: next stops at the last song`);

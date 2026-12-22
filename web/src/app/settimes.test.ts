@@ -72,3 +72,8 @@ test('the gig\'s clock times in the reader\'s locale', () => {
   assert.equal(localClock('', 'nl-NL'), '');
   assert.equal(localClock('25:00', 'nl-NL'), '');
 });
+
+test('a shared evening: the other band sorts into the timeline (E80)', () => {
+  assert.deepEqual(dayLines({ load_in: '18:00', doors: '20:00', set_start: '21:30', curfew: '23:00' }, null, { name: 'Zoutwater', set: '20:30–21:15' }).map(l => [l.at, l.what, l.sub ?? '']),
+    [['18:00', 'Laden', ''], ['20:00', 'Deuren open', ''], ['20:30', 'Zoutwater', '20:30–21:15'], ['21:30', 'Aanvang', ''], ['23:00', 'Uiterlijk klaar', '']]);
+});

@@ -78,6 +78,8 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 var personalRoutes = []string{
 	"DELETE /api/me/live-blocks/{id}",
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The own account number (iban.go): the person's own, shown only to whoever owes them.
+	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
@@ -207,7 +209,7 @@ var homeRoutes = []string{
 	"GET /api/scene/luisteren/offline", "PUT /api/releases/{id}/offline", "GET /api/releases/{id}/offline",
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
 	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
-	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
+	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "POST /api/releases/{id}/listen", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
 	// A band's channel (posts.go): reading a post as the person. Replying
 	// goes through POST /api/convs/{id}/messages from a band the person is in.
@@ -261,7 +263,7 @@ var aanhangRoutes = []string{
 	"GET /api/scene/luisteren/offline", "PUT /api/releases/{id}/offline", "GET /api/releases/{id}/offline",
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
 	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
-	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
+	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "POST /api/releases/{id}/listen", "GET /api/releases/{id}/video", "GET /api/releases/{id}/play", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
@@ -401,6 +403,7 @@ var bandlessRoutes = []string{
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",
 	"POST /api/account/recoveries/{id}/stop", "POST /api/account/return", "POST /api/account/return/options", "POST /api/account/return/passkey",
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
+	"GET /api/me/rekening", "PUT /api/me/rekening",
 	// The recovery code (Herstelcode maken), linking accounts and approving a
 	// device: all on the account.
 	"POST /api/account/preview", "POST /api/account/activate",

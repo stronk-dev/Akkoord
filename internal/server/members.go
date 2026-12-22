@@ -252,6 +252,12 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands, "band_start": bandStartRoute(bands),
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
 		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
+	s.addCardInstruments(r, m.Account, out)
+	// live_off: no Frameworks tenant on this server, so the app asks no live
+	// endpoint (they answer 404 then) and shows no live controls.
+	if c, err := s.st.Frameworks(r.Context()); err != nil || !c.On || c.Disconnecting {
+		out["live_off"] = true
+	}
 	// Admin status only ever reaches the admin themself (admin.go).
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
@@ -287,6 +293,15 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	return out
 }
 
+// addCardInstruments adds what the person plays according to their own
+// Muzikantkaart, saved and shown or not, to their own /api/me: someone in no
+// band answers "what do I play" there once, and the grips follow it (P0-30).
+func (s *server) addCardInstruments(r *http.Request, acct int64, out map[string]any) {
+	if c, err := s.st.Card(r.Context(), acct); err == nil && len(c.Instruments) > 0 {
+		out["card_instruments"] = c.Instruments
+	}
+}
+
 // bandlessMe is /api/me for an account in no band (store.TierNone): no
 // member, no band, the account's own flags only. home: it was ever let in
 // and keeps the whole home (tiers.go homeRoutes, ownership step 4).
@@ -294,6 +309,7 @@ func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone, "band_start": bandStartRoute(nil)}
 	if s.st.HasHome(r.Context(), m.Account) {
 		out["home"] = true
+		s.addCardInstruments(r, m.Account, out)
 		if s.st.Musician(r.Context(), m.Account) {
 			out["can_coffee"] = s.mayReach(r.Context(), m.Account, 0, "contact") == nil
 			out["musician"] = true // the pleinen as the person (store.PleinReader)

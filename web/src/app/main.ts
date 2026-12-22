@@ -34,6 +34,7 @@ import { enteringView, initNowPlaying, leaveSheet } from './nowplaying.ts';
 import { initSamen } from './bandsession.ts';
 import { initBottom } from './bottom.ts';
 import { initListen } from './listen.ts';
+import { initListenCount } from './listencount.ts';
 import { initMedia } from './media.ts';
 import { initVideos } from './videos.ts';
 import { clean, dec2 } from '../music/share.ts';
@@ -59,6 +60,7 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
+import { initKladblok } from './kladblok.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
 import { afspraakPath } from './afspraakpure.ts';
@@ -454,6 +456,7 @@ function start() {
   initTips();
   // The listening volume: before the views, so its slider keys come before their key handlers.
   initListen();
+  initListenCount();
   initOffline();
   initTravel();
   initLive();
@@ -495,6 +498,7 @@ function start() {
   initAbout();
   initReport();
   initVolgen(); // Volgen buttons anywhere (volgen.ts)
+  initKladblok(); // the evening's kladblok (kladblok.ts): after Samen and the stage exist
   // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
   initNowPlaying();
   initSamen(route);

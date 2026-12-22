@@ -461,6 +461,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_drift.sql") {
+		// Stil geworden: a bandmate quiet for six weeks, in the other lids' bell (store/drift.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'invullen', 'fotos')`, `'invullen', 'fotos', 'stil')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_roles.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},
@@ -507,6 +515,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		// queue. The migration limits NULL to that subject and its job kinds.
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"jobs", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_conv_attachments.sql") {
+		// A voice message and a file sent in a conversation (J08).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"media", `CHECK (kind IN ('', 'photo', 'video'))`, `CHECK (kind IN ('', 'photo', 'video', 'voice', 'file'))`},
 		}); err != nil {
 			return err
 		}

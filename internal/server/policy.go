@@ -56,8 +56,10 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Bewerkingen van opnames** (sporen, golfvorm, luisterkopie) kunnen op een tweede machine van de beheerder draaien, ook voor een privé-ronde. Die machine krijgt alleen het geluid, nooit namen, titels of wie het mag zien, en bewaart het niet langer dan de bewerking nodig heeft.
 - **Je beschikbaarheid in de agenda**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
+- **Je rekeningnummer (IBAN)**, alleen als je het zelf invult onder Ik → Instellingen → Jij: zodat wie jou geld schuldig is het kan overmaken. Alleen die persoon ziet het, bij die ene overboeking in Verrekenen of Wie betaalde wat. Nooit openbaar, niet in de export van de band of van een ander. Akkoord betaalt en int zelf niets. Grondslag: je toestemming. Bewaard tot je het weghaalt of je account verwijdert.
 - **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat.
 - **Accounts die lang niet gebruikt zijn**: niets verdwijnt vanzelf. Is een account {{maanden}} maanden niet gebruikt (geen bezoek en geen inlog), dan ziet de beheerder het in een lijst en beslist per account of het weg kan. Verwijderen gaat net als *Account verwijderen*: wat je voor een band maakte blijft bij die band, onder je naam.
+- **Wanneer je je band voor het laatst opende**: per band één datum, hooguit eens per dag bijgewerkt. Heb je in een band zes weken niets geopend of beantwoord terwijl de band Akkoord gebruikt, dan krijgen de andere leden van die band één melding, zodat iemand kan vragen hoe het gaat. Rust de hele band, dan telt die tijd niet mee. Er is geen lijst of telling, en er verandert niets vanzelf. In je gegevensdownload zie je op welke dag zo'n melding over jou ging, niet wie hem kreeg. Bewaard zolang je lid bent.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Ingelogd op*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 {{device}}
 {{email}}
@@ -68,11 +70,12 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.
 - **Een avond aanvragen zonder account** (/avond): je naam, organisatie en telefoonnummer, je wensen, de naam van de plek, hoe je van ons hoorde en een grof deel van je IP-adres, zodat de bemiddelaar je kan bellen. Alleen de bemiddelaar ziet naam en telefoon, de bands nooit. Kies je voor nieuws per e-mail, dan ziet de bemiddelaar ook je bevestigde adres. We wissen je adres na 24 uur zonder bevestiging, anders bij afmelden, overdracht, afwijzing of afzegging en uiterlijk 30 dagen na de avond. Bij overdracht krijgt je opvolger je aanvragen, zonder je contactgegevens. Je oude code en maillinks vervallen dan. Voor de overige gegevens geldt de normale termijn. Weg {{avonddagen}} dagen na de avond (zonder datum na het verlopen of de laatste activiteit), of meteen met *Aanvraag verwijderen*. De datum, het soort avond en de plaats blijven, zodat bands hun optreden en gage houden.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
+- **Luisteren naar een release**: als je ingelogd minstens 30 seconden naar een release luistert (of het hele nummer, als het korter is), onthouden we dat je bij die release meetelde, zodat je er één keer telt. De band of muzikant ziet alleen hoeveel mensen luisterden, nooit wie. Het staat in je eigen export en gaat weg met je account. Zonder account onthoudt alleen je eigen browser het.
 
 ## Wat we niet verzamelen
 - geen telefoonnummer en geen e-mailadres, tenzij je dat zelf toevoegt of bij een vraag aan een band of een avondaanvraag achterlaat
 - geen locatie
-- geen statistieken, analytics of tracking
+- geen analytics of tracking; de enige telling is hoeveel mensen een release beluisterden, als aantal voor de band of muzikant zelf
 - geen advertenties, en we verkopen niets door
 - je liedjes worden niet gebruikt om AI te trainen
 
@@ -130,9 +133,11 @@ Akkoord gebruikt geen tracking. Daarom vragen we niets en tonen we geen cookieba
 
 ## Wat er op je apparaat staat
 - **Eén cookie** (ak_s): je sessie, zodat je ingelogd blijft. Alleen voor deze server, niet leesbaar voor scripts, 400 dagen geldig of tot je uitlogt.
+- **De taal die je koos** (ak_lang), alleen als je onderaan een openbare pagina of in de app een taal kiest. Alleen voor deze server, 400 dagen geldig; kies je *Automatisch*, dan verdwijnt hij.
 - **Lokale opslag** (localStorage) met dingen als de band die je het laatst gebruikte, hints die je al zag en concepten van liedjes die nog niet verstuurd zijn.
+- **Op een openbare releasepagina of in een ingesloten speler**: na 30 seconden luisteren één notitie in de lokale opslag dat je die release beluisterde, zodat je maar één keer meetelt. Er gaat geen cookie of id mee.
 - **Een offline-kopie** (service worker): de app zelf, en als je *Offline bewaren* kiest de liedjes van je band, zodat ze ook zonder verbinding werken. Uitloggen haalt de bandkopieën weg.
-Dit is allemaal nodig om de app te laten werken (functioneel); daar is geen toestemming voor nodig, wel uitleg (Telecommunicatiewet artikel 11.7a).
+Dit is nodig om de app te laten werken (functioneel), of telt alleen een aantal zonder te weten wie (de luisternotitie); daar is geen toestemming voor nodig, wel uitleg (Telecommunicatiewet artikel 11.7a).
 
 ## Ingesloten spelers
 Druk je op een ingesloten YouTube- of Spotify-speler, dan kan die speler eigen cookies of opslag zetten. Dat gebeurt pas als jij op afspelen drukt. Je kunt de spelers uitzetten in Ik → Instellingen; de link opent dan in een nieuw tabblad.`

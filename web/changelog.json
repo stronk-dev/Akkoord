@@ -10,6 +10,36 @@
     ]
   },
   {
+    "id": "2026-12-22-een-avond",
+    "date": "2026-12-22",
+    "title": "Eén avond met een andere band",
+    "items": [
+      "Heeft een band op jullie oproep gereageerd? Tik bij die reactie of bij het optreden op ‘Samen één avond maken’. Jullie krijgen één kaart met de volgorde, een regel per band en wat ieder meeneemt.",
+      "Elke band bevestigt alleen de eigen regel. Het optreden staat in beide agenda’s, wie in beide bands speelt staat niet op bezet, en kosten komen als voorstel in de Pot van elke band.",
+      "De zaal krijgt één link met de volgorde en beide podiumplannen. De uitzending pauzeert vanzelf bij een set zonder toestemming."
+    ]
+  },
+  {
+    "id": "2026-12-22-status-vanzelf",
+    "date": "2026-12-22",
+    "title": "De status van een liedje gaat vanzelf",
+    "items": [
+      "Staat een liedje op de set van een komende datum, dan staat het op Instuderen. Hebben jullie het op een optreden gespeeld, dan is het Klaar. Niemand hoeft het bij te houden.",
+      "Zelf een status kiezen kan nog steeds: die blijft staan en krijgt een pennetje. In het statusmenu zie je waar de status vandaan komt en zet je hem weer vanzelf.",
+      "Muziek maken staat nu op Band → Overzicht in plaats van op Vandaag. Afronden na een avond laat alleen zien wat eruit kwam, zonder afvinken; na een optreden hoef je alleen te verrekenen."
+    ]
+  },
+  {
+    "id": "2026-12-22-bijlagen",
+    "date": "2026-12-22",
+    "title": "Foto’s, bestanden en spraakberichten in Overleg",
+    "items": [
+      "In de gesprekken van je band zitten nu een fotoknop, een bestandsknop en een microfoon. Stuur na de repetitie een foto, een pdf of een spraakbericht zonder de groepsapp.",
+      "Alleen wie het gesprek leest, ziet ze. De locatie gaat eerst uit foto’s en video’s; meldingen noemen geen inhoud.",
+      "Geen verbinding? Je bericht wacht en gaat vanzelf zodra je weer online bent."
+    ]
+  },
+  {
     "id": "2026-12-22-beheer-versies",
     "date": "2026-12-22",
     "title": "Voor wie de server beheert: versies, bijwerken en de beheerkaart",
@@ -64,6 +94,16 @@
       "Een nieuwe kanttekening begint als ‘Alleen ik’: alleen jij ziet hem, ook na een wijziging van de band. Kies ‘Band’ om hem in de liedtekst te zetten voor iedereen, ook invallers.",
       "De pen begint op je eigen laag ‘Alleen ik’. Je bandgenoten zien die streken niet, ook niet terwijl je tekent. ‘Band’ is één tik verder.",
       "Staat een kanttekening na een wijziging niet meer op een zekere plek, dan vind je hem in Liedacties → Mijn kanttekeningen bij ‘Nog te plaatsen’."
+    ]
+  },
+  {
+    "id": "2026-12-22-kladblok",
+    "date": "2026-12-22",
+    "title": "Een kladblok voor de avond",
+    "items": [
+      "Tik tijdens een repetitie, optreden of jam op ‘Kladblok’ en typ een losse regel. Een regel is eerst alleen voor jou; met één tik op ‘Band’ lezen de leden en invallers mee, de rest van die avond.",
+      "Het kladblok staat ook in de balk van Podium en bovenaan het Samen-menu. Volgen gaat gewoon door. Zonder verbinding blijven je regels op je toestel tot ze verstuurd zijn.",
+      "Na afloop staan het Bandkladblok en je eigen kladblok bij de avond. Een regel kun je op de volgende repetitie, je werklijst of in Overleg zetten, maar dat hoeft niet."
     ]
   },
   {
@@ -169,7 +209,8 @@
     "title": "Verrekenen in de band",
     "items": [
       "In Band → Pot staat per persoon één lopend saldo: gages, kosten en wat iemand voor de band voorschoot, ook een uitje. Kies Verrekenen voor zo min mogelijk overboekingen, of laat het saldo doorlopen tot een volgende keer.",
-      "Wie geld krijgt, zet de overboeking op Betaald zodra het binnen is. Akkoord betaalt en int zelf niets."
+      "Wie geld krijgt, zet de overboeking op Betaald zodra het binnen is. Akkoord betaalt en int zelf niets.",
+      "Wil je het makkelijk maken? Zet je rekeningnummer in Ik → Instellingen → Jij. Alleen wie jou geld schuldig is ziet het, bij die overboeking, met Kopieer."
     ]
   },
   {

@@ -33,12 +33,12 @@ func (s *server) postMusicianQuestion(w http.ResponseWriter, r *http.Request) {
 	ctx, slug := r.Context(), r.PathValue("slug")
 	owner, _, p, ok := s.publicMusician(ctx, slug)
 	if !ok || !p.Ask {
-		notFoundPage(w)
+		notFoundPage(w, r)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Te groot of onleesbaar.", http.StatusBadRequest)
+		http.Error(w, textFor(requestLang(r)).T("pub.tooBig"), http.StatusBadRequest)
 		return
 	}
 	f := r.PostForm
@@ -64,32 +64,32 @@ func (s *server) postMusicianQuestion(w http.ResponseWriter, r *http.Request) {
 	n := utf8.RuneCountInString
 	switch {
 	case a.Name == "":
-		again(http.StatusBadRequest, "Vul je naam in.")
+		again(http.StatusBadRequest, "pub.ask.name")
 		return
 	case !reachable(a.Contact):
-		again(http.StatusBadRequest, "Laat een telefoonnummer of e-mailadres achter, zodat de muzikant je kan bereiken.")
+		again(http.StatusBadRequest, "pub.ask.contactMusician")
 		return
 	case a.Body == "":
-		again(http.StatusBadRequest, "Schrijf je vraag.")
+		again(http.StatusBadRequest, "pub.ask.body")
 		return
 	case n(a.Name) > store.BandQuestionName || n(a.Contact) > store.BandQuestionContact || n(a.Period) > store.BandQuestionPeriod || n(a.Body) > store.BandQuestionBody:
-		again(http.StatusBadRequest, "Dat is te lang. Maak je vraag wat korter.")
+		again(http.StatusBadRequest, "pub.ask.long")
 		return
 	}
 	ip := s.limits.client(r)
 	if ok, rate := s.askGuard.admit(ip, a.Token, time.Now().Unix(), askPerClient); !ok {
 		w.Header().Set("Retry-After", "3600")
 		if rate {
-			again(http.StatusTooManyRequests, "Je stuurde vandaag al een paar vragen. Probeer het morgen opnieuw.")
+			again(http.StatusTooManyRequests, "pub.ask.rate")
 		} else {
-			again(http.StatusBadRequest, "Deze vraag is al verstuurd.")
+			again(http.StatusBadRequest, "pub.ask.dup")
 		}
 		return
 	}
 	err := s.st.AddMusicianQuestion(ctx, owner, store.BandQuestion{Name: a.Name, Contact: a.Contact, Period: a.Period, Body: a.Body})
 	if errors.Is(err, store.ErrQuestionsFull) {
 		w.Header().Set("Retry-After", "3600")
-		again(http.StatusTooManyRequests, "Deze muzikant kreeg vandaag al veel vragen. Probeer het morgen opnieuw.")
+		again(http.StatusTooManyRequests, "pub.ask.fullMusician")
 		return
 	}
 	if err != nil {

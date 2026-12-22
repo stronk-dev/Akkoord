@@ -16,6 +16,7 @@ import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, l
 import { api, bp, esc } from './core.ts';
 import { Interp, lostOutput, reasonOf, stopsWhole, sdkReason, viaLine, deviceKind, orderDevices, keepPick, type Reason, type SpDevice, type DeviceKind } from './spotifyplay.ts';
 import { icon } from './icons.ts';
+import { spotifyDockHtml, spotifyMeta } from './spotifybrand.ts';
 
 export interface Source {
   kind: 'audio' | 'manual' | 'youtube' | 'spotify';
@@ -416,14 +417,16 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
       if (r.ok && r.j.access_token) cb(r.j.access_token); else quit(reasonOf(r.j, r.status));
     },
   });
-  box.innerHTML = `<span class="small sp-via" data-sp-via="sdk">${esc(viaLine('sdk'))}</span>`;
+  box.innerHTML = spotifyDockHtml(track, 'sdk', viaLine('sdk'));
+  const meta = (t: string) => { const e = box.querySelector('[data-sp-meta]'); if (e && e.textContent !== t) e.textContent = t };
   const quit = (r: Reason) => { if (!alive) return; if (ready) stop(r); else fail(r) };
   for (const ev of ['initialization_error', 'authentication_error', 'account_error']) player.addListener(ev, () => quit(sdkReason(ev)));
   player.addListener('playback_error', () => problem({ fatal: false, msg: uiText('uiOpnames.spotifyKonDitNummerHier') }));
   player.addListener('player_state_changed', (st: any) => {
     if (!st || !alive) return;
     const cur = st.track_window?.current_track;
-    if (cur?.id && cur.id !== track) { clock.set(clock.time(), false, 0); return } // something else plays there now
+    if (cur?.id && cur.id !== track) { meta(''); clock.set(clock.time(), false, 0); return } // something else plays there now
+    if (cur?.id) meta(spotifyMeta(cur.name, (cur.artists || []).map((a: any) => a?.name))); // Spotify's attribution, live only
     if (st.duration) dur = st.duration / 1000;
     clock.poll(st.position / 1000, !st.paused && !st.loading, performance.now());
   });
@@ -505,11 +508,13 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
   let started = false, alive = true, timer = 0, dur: number | null = null, device = picked?.name ?? '';
   let pickerOpen = false, playAfterPick = false, listed = 0, settling = 0;
   const show = () => {
-    box.innerHTML = `<div class="sp-line"><span class="small sp-via" data-sp-via="connect">${esc(viaLine('connect', device))}</span>`
+    box.innerHTML = `<div class="sp-line">${spotifyDockHtml(track, 'connect', viaLine('connect', device))}`
       + ` <button type="button" class="sm" data-a="sp-devs" aria-expanded="${pickerOpen}" aria-controls="spDevs">${icon('device')} ${uiText('spDevices.pick')}</button></div>`
       + `<div id="spDevs" class="sp-devs" role="group" aria-label="${esc(uiText('spDevices.title'))}"${pickerOpen ? '' : ' hidden'}></div>`;
     box.querySelector<HTMLButtonElement>('[data-a=sp-devs]')!.onclick = () => { if (pickerOpen) closePicker(); else void openPicker(false) };
   };
+  /** Spotify's attribution for the playing track (spotifybrand.ts), live only. */
+  const meta = (t: string) => { const e = box.querySelector('[data-sp-meta]'); if (e && e.textContent !== t) e.textContent = t };
   /** Rename the device in the line without touching an open list. */
   const relabel = () => { const v = box.querySelector<HTMLElement>('[data-sp-via]'); if (v) v.textContent = viaLine('connect', device); else show() };
   const pane = () => box.querySelector<HTMLElement>('#spDevs');
@@ -576,7 +581,7 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     if (!alive) return;
     const request=++generation;
     const sent = performance.now();
-    const r = await api<{ active: boolean; playing?: boolean; position_ms?: number; duration_ms?: number; track?: string; device?: string }>('GET', bp('/api/spotify/player'), undefined, true);
+    const r = await api<{ active: boolean; playing?: boolean; position_ms?: number; duration_ms?: number; track?: string; device?: string; name?: string; artists?: string[] }>('GET', bp('/api/spotify/player'), undefined, true);
     if (!alive || request!==generation) return;
     if (r.ok && performance.now() < settling && (r.j.device ?? '') !== device) { timer = window.setTimeout(poll, 500); return }
     // The device can change outside this page. Never send a compensating
@@ -588,8 +593,9 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     }
     if (r.ok) {
       const j = r.j;
-      if (!j.active || (j.track && j.track !== track)) clock.poll(clock.time(), false, sent); // stopped, or something else plays there now
+      if (!j.active || (j.track && j.track !== track)) { meta(''); clock.poll(clock.time(), false, sent) } // stopped, or something else plays there now
       else {
+        if (j.track === track) meta(spotifyMeta(j.name, j.artists)); // Spotify's attribution, live only
         if (j.duration_ms) dur = j.duration_ms / 1000;
         clock.poll((j.position_ms ?? 0) / 1000, !!j.playing, sent);
       }

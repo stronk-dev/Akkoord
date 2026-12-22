@@ -56,6 +56,8 @@ import { bandLineupPane } from './lineupedit.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
 import { messageBandmate } from './gesprek.ts';
+import { spoor } from './spoor.ts';
+import { motion } from './staff.ts';
 import { overviewTiles, readyTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tile, tiles, style as tileStyle } from './tiles.ts';
 
@@ -136,10 +138,13 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
     // it again in the freshly loaded roster, including after a band switch.
     const url = new URL(location.href), id = Number(url.searchParams.get('lid'));
     if (id > 0) {
-      url.searchParams.delete('lid');
+      const since = url.searchParams.get('stil') ?? '';
+      url.searchParams.delete('lid'); url.searchParams.delete('stil');
       history.replaceState(history.state, '', url);
       const profile = members.find(m => m.id === id);
-      if (profile) memberPanel(profile);
+      // From a Stil geworden notice (store/drift.go): the card says so and offers what a lid can do.
+      quietOf = profile && /^\d{4}-\d{2}-\d{2}$/.test(since) ? { id, since } : null;
+      if (profile) memberPanel(profile, quietOf ? '[data-quiet-ask]' : undefined);
     }
   }
   const release = tt === 'bandpagina' && /^release-(\d+)$/.exec(hash);
@@ -439,7 +444,9 @@ async function openChannel(write: boolean) {
 function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
-  return `${may('beheer')?`<button type="button" class="sm" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}<div id="otherSeats" aria-live="polite" hidden></div>` + tiles(overviewTiles(full() ? ov : null, {
+  // Muziek maken: the band's song loop (moved from Vandaag, P0-24), under *Klaar voor …?*.
+  const loop = full() && ov?.loop ? `<div class="tgrid bloop" data-motion="${motion()}" style="grid-template-columns:1fr;margin-bottom:14px">${spoor(ov.loop)}</div>` : '';
+  return `${may('beheer')?`<button type="button" class="sm" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}<div id="otherSeats" aria-live="polite" hidden></div>` + loop + tiles(overviewTiles(full() ? ov : null, {
     gallery: gallery(me.id), lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), online: members.filter(m => on.has(m.id)).length,
   }));
 }
@@ -731,6 +738,8 @@ function bandCss() {
 #inspB .mcardp .macts{display:grid;gap:6px;margin-top:16px}
 #inspB .mcardp .macts .btn{justify-content:flex-start;gap:8px;min-height:42px}
 #inspB .mcardp .macts .mrm{color:light-dark(#a11e18,#ff9789)}
+#inspB .mcardp .mquiet{display:grid;gap:6px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}#inspB .mcardp .mquiet h3,#inspB .mcardp .mquiet p{margin:0}
+#inspB .mcardp .mquietacts{display:grid;gap:6px}#inspB .mcardp .mquietacts .btn{justify-content:flex-start;gap:8px;min-height:42px}
 #bBand .lnblock{display:grid;gap:6px;margin:6px 0 16px}
 #bBand .lnblock > h4{margin:6px 0 0}
 #bBand .babout{display:flex;gap:14px;align-items:flex-start}
@@ -779,14 +788,46 @@ function memberActions(m: Member): CtxItem[] {
 }
 const canRemove = (m: Member) => m.id !== app.me?.id && may('beheer');
 
+// ---------- Stil geworden (store/drift.go): a lid opened the card from the quiet notice ----------
+let quietOf: { id: number; since: string } | null = null;
+
+/** The card's Stil geworden box: only for a lid, never on the member's own card, only from the notice.
+ *  Three ways on: ask how it goes (a Bericht), a lower tier, an end date. */
+function quietBox(m: Member) {
+  const t = m.tier ?? 'lid';
+  if (!quietOf || quietOf.id !== m.id || m.id === app.me?.id || !may('beheer') || m.memoriam || (t !== 'lid' && t !== 'invaller')) return '';
+  const day = new Date(quietOf.since + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: quietOf.since.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' });
+  const lower: Tier = t === 'lid' ? 'invaller' : 'aanhang';
+  return `<section class="mquiet" data-quiet="${m.id}" aria-labelledby="mQuietH"><h3 id="mQuietH">${uiText('drift.head')}</h3>
+    <p>${esc(uiText('drift.body', { name: m.name, day }))}</p>
+    <p class="small">${esc(uiText('drift.private', { name: m.name }))}</p>
+    <div class="row mquietacts"><button type="button" class="btn pri" data-quiet-ask>${icon('chat')} ${uiText('drift.askBtn')}</button>
+      <button type="button" class="btn" data-quiet-lower="${lower}">${icon('users')} ${uiText(lower === 'invaller' ? 'drift.toInvaller' : 'drift.toAanhang')}</button>
+      <button type="button" class="btn" data-quiet-until>${icon('calendar')} ${uiText('drift.until')}</button></div></section>`;
+}
+
+/** Een einddatum from the quiet box: an invaller gets the date form; a lid first becomes invaller (a second lid may need to agree). */
+async function quietUntil(m: Member) {
+  if ((m.tier ?? 'lid') === 'lid') {
+    const r = await api('PUT', `/api/members/${m.id}/tier`, { tier: 'invaller' });
+    if (!r.ok) { toast(r.j?.pending ? uiText('drift.pending') : uiText('firstchannel.saveError'), 6000, 'shake'); return }
+    if (r.status === 202) { toast(uiText('drift.pending'), 6000, 'nod'); return }
+    m.tier = 'invaller';
+  }
+  untilOpen = m.id;
+  memberPanel(m, '#untilDate');
+  void refreshMembers(true);
+}
+
 function memberPanel(m: Member, focus?: string) {
-  const keep = untilOpen; // inspector() closes the previous card first, which resets it
-  const b = inspector(m.name, () => { cardOf = 0; untilOpen = 0 });
-  cardOf = m.id; untilOpen = keep;
+  const keep = untilOpen, quiet = quietOf; // inspector() closes the previous card first, which resets them
+  const b = inspector(m.name, () => { cardOf = 0; untilOpen = 0; quietOf = null });
+  cardOf = m.id; untilOpen = keep; quietOf = quiet?.id === m.id ? quiet : null;
   const on = online().has(m.id), acts = memberActions(m);
   const btn = (it: CtxItem, i: number) => it === '-' ? '' : `<button type="button" class="btn" data-ci="${i}"${it.hint ? ` data-tip="${esc(it.hint)}"` : ''}>${it.icon ? icon(it.icon) : ''} ${esc(it.label)}</button>`;
   b.innerHTML = `<div class="prof mcardp" data-card="${m.id}"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
     <span class="small">${on ? uiText('uiBand.heeftAkkoordNuOpen2') : uiText('uiBand.nuNietOnline')}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${m.memoriam ? memoriamMark : tierPill(m.tier, true)}</div>
+    ${quietBox(m)}
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
     <h3>${uiText('set.roles')}</h3><p>${roleText(m)}</p>
     ${tierControl(m)}
@@ -797,6 +838,10 @@ function memberPanel(m: Member, focus?: string) {
     const t = e.target as HTMLElement;
     const ci = t.closest<HTMLElement>('[data-ci]');
     if (ci) { const it = acts[+ci.dataset.ci!]; if (it !== '-' && it?.run && !it.off) { closeInspector(); it.run() } return }
+    if (t.closest('[data-quiet-ask]')) { closeInspector(); void messageBandmate(m.id); return }
+    const ql = t.closest<HTMLElement>('[data-quiet-lower]');
+    if (ql) { void setTier(m.id, ql.dataset.quietLower as Tier); return }
+    if (t.closest('[data-quiet-until]')) { void quietUntil(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }
     const ts = t.closest<HTMLElement>('[data-tier-seg] [data-tier]');

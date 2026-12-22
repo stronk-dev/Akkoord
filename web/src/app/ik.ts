@@ -26,7 +26,8 @@ import { locale, localizeLabel, t as uiText, tn } from './i18n.ts';
 import { sectionHome } from './sectionlinks.ts';
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
-import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, ownInstrumentNow, may, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { padMenuItem } from './kladblok.ts';
 import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -178,7 +179,7 @@ function adminItem(): CtxItem {
   return { label: t('firstday.admin'), icon: 'lock', hint: n ? tn('menu.adminWaiting', n) : t('menu.adminHint'), badge: n > 99 ? '99+' : n || undefined, on: here().startsWith('/beheer'), run: () => nav(sectionHome('/beheer')) };
 }
 export function whoItems(): CtxItem[] {
-  const me = app.me, news = hasNews();
+  const me = app.me, news = hasNews(), pad = padMenuItem();
   const path = here(), inSettings = /^\/ik\/(instellingen|profiel|account|privacy)\/?$/.test(path);
   const onTab = inSettings ? (document.getElementById('ikSet')?.dataset.tab ?? '') : '';
   const paneItems: CtxItem[] = (['agenda', 'wiebetaaldwat', 'muzikantkaart', 'uitnodigen'] as Pane[]).filter(allowed).map(p => ({
@@ -194,6 +195,8 @@ export function whoItems(): CtxItem[] {
     '-',
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
+    // The evening's kladblok, also outside an evening (a loose evening of today).
+    ...(pad ? ['-' as const, pad] : []),
     '-',
     { label: t('account.signOut'), icon: 'logout', run: logout },
   ] : [
@@ -312,7 +315,7 @@ function summary(id: GroupId): string {
   const me = app.me;
   if (id === 'jij' && me) return esc([me.name, ...(me.usual ?? [])].join(' · '));
   if (id === 'weergave') return esc(settings.theme === 'auto' ? '' : settings.theme === 'dark' ? t('set.dark') : t('set.light'));
-  if (id === 'muziek') return esc(byId(settings.instrument) ? instName(byId(settings.instrument)!) : '');
+  if (id === 'muziek') return esc(app.me ? ownInstrumentText().name : byId(settings.instrument) ? instName(byId(settings.instrument)!) : '');
   if (id === 'meldingen' && me) return t('set.browserIs', { v: notifySummary().toLowerCase() });
   return '';
 }
@@ -391,8 +394,37 @@ const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.
   action: `<a class="sm btn" href="/liedjes?opmaak=scherm" data-blad>${t('set.sheetRowOpen')} ›</a>` });
 let SHEET_WORDS: string;
 localizeLabel(() => { SHEET_WORDS = uiText('uiIk.bladPodiumZoomScrollenTekstgrootte') });
+/** What I play outside a song, in words, and where the app took it from (P0-30: asked once). */
+function ownInstrumentText() {
+  const own = ownInstrumentNow(), b = bandName();
+  const name = instName(own.inst ?? byId('guitar')!); // nothing said yet: the grips stay the guitar's
+  const from = { chosen: t('set.instChosen', { band: b }), roles: t('set.instFromRoles'), card: t('set.instFromCard'), account: t('set.instEarlier'), none: t('set.instDefault') }[own.source];
+  return { own, name, from };
+}
+/** Grepen → Instrument for someone signed in: it follows the one answer to "what do I play"
+ *  (the usual roles in Jij in {band}, else the Muzikantkaart); a choice here overrides it for
+ *  this band only, and Weer volgen drops that choice. Nothing is shown as chosen when it was not. */
+function instrumentRow(label: string): string {
+  const { own, name, from } = ownInstrumentText(), inBand = state() === 'band', b = bandName();
+  const where = inBand && (may('beheer') || tier() === 'invaller')
+    ? `<a href="/ik/profiel#prRoles" data-inst-answer>${t('set.instToRoles', { band: b })}</a>`
+    : app.me?.home || state() === 'none' ? `<a href="/ik/muzikantkaart" data-inst-answer>${t('set.instToCard')}</a>` : '';
+  let line: string;
+  if (own.source === 'chosen') {
+    const base = ownInstrumentNow(false);
+    const follow = instName(base.inst ?? byId('guitar')!);
+    line = `${t('set.instChosenLine', { band: b })} <button type="button" class="sm" id="ikInstFollow">${t('set.instFollowAgain', { instrument: esc(follow) })}</button>`;
+  } else if (own.source === 'roles') line = t('set.instRolesLine', { band: b });
+  else if (own.source === 'card') line = t('set.instCardLine');
+  else line = inBand ? t('set.instAskLine', { band: b }) : t('set.instAskCard');
+  const control = instSelect({ name: 'instrument', as: 'id', value: own.source === 'chosen' ? own.inst!.id : '', other: false, label, cls: 'ikinst', empty: t('set.instFollow') });
+  return row({ id: 'f-instrument', label, value: `${esc(name)} <span class="small" id="ikInstFrom">· ${from}</span>`, attrs: 'data-field="instrument"',
+    words: `${t('set.instrumentHint')} instrument grepen rollen muzikantkaart`,
+    editor: `<p class="small" id="ikInstLine">${line} ${where}</p>${control}<span class="small">${t('set.instrumentHint')}</span>` });
+}
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
+  if (k === 'instrument' && app.me && !(k in device)) return instrumentRow(label);
   const local = k in device, v = settings[k];
   // The bar's slot (E51): Automatisch says what it is now.
   const value = (typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '') + (k === 'bar3' && !v ? ` (${t('rail.' + bar3())})` : '');
@@ -627,12 +659,14 @@ export function initIk() {
     if (c) { setDeviceOnly(c.dataset.devonly as keyof Settings, c.checked); toast(t(c.checked ? 'set.nowDeviceOnly' : 'set.followsAccount'), 3000) }
     if ((e.target as HTMLElement).matches('[data-range]')) (e.target as HTMLElement).blur();
     const ins = (e.target as HTMLElement).closest<HTMLSelectElement>('.ikinst select');
-    if (ins?.value) setSetting('instrument', ins.value);
+    // Empty: Volgt wat je speelt (drops this band's own choice; signed in only).
+    if (ins && (ins.value || app.me && !('instrument' in device))) setSetting('instrument', ins.value);
   });
   root.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
     const u = el.closest<HTMLElement>('[data-unfold]');
     if (u) { toggleRow(u); return }
+    if (el.closest('#ikInstFollow')) { setSetting('instrument', ''); toast(t('set.instFollowing'), 3000, 'nod'); return }
     const st = el.closest<HTMLAnchorElement>('.iksettabs a[data-settab]');
     if (st && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
