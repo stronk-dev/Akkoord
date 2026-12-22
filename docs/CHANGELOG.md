@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Repertoire filters and band labels (E87, DESIGN §4e, UX §4 Liedjes). Migration `song_tags` (numbered 0228 on this branch; renumbered at integration): table `song_tags`, and `songs.tempo` and `songs.duration` cached from the head text, filled for existing songs by the migration (`internal/songfacts`). `GET /api/songs` adds `tempo`, `duration`, `tags`. New routes `PUT /api/songs/{id}/tags`, `POST /api/songs/tags` (bulk), `POST /api/songs/tags/rename`; lid and invaller. The band export's `songs` gains `labels`. Liedjes: one Filters button and panel (key, tempo, length, labels) replaces the phone-only filter sheet; Labels in the song menus; Labels beheren. New e2e script `repfilter`.
 - This integration's migrations run in order 0210 `playlist_shared`, 0211 `settlements`, 0212 `live_cohost`, 0213 `mail_follows`, 0214 `own_notes`, 0215 `personal_series`, 0216 `plein_reports`, 0217 `public_photos`, 0218 `night_requests`, 0219 `watch_links`, 0220 `live_cameras`, 0221 `live_event_moderators`, 0222 `live_members_replay`, 0223 `night_walkins`, 0224 `kijklinks`, 0225 `musician_questions`, 0226 `machine_moves` and 0227 `admin_card`.
 - Browser test `buiten` (test only) also checks the line Delen hands the group chat for a set's
   Spotify playlist (the playlist's own link, no lyrics or names) and the Verrekenen mail (the band and a

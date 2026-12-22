@@ -242,6 +242,15 @@ readers.
   beside its first line. *Eigen kanttekeningen tonen op dit scherm* hides
   them on this device.
 
+### 4e. Labels and filters (E87, 22 Dec 2026)
+
+A coverband keeps 80 to 300 songs, so the list needs filters on what a song already knows and on the band's own words.
+
+- **Labels** are the band's words for a song ("vloervuller", "rustig", "jaren 80"). They are band data beside the song, like its status, never in the song text (rule 3): setting one makes no revision (rule 4 untouched) and never conflicts with an edit. Table `song_tags(song_id, fold, tag, created_at)` (migration `song_tags`): `fold` is lower case with single spaces and unique per song, `tag` keeps the band's spelling; a label typed in another case joins the band's spelling. At most 30 characters, 12 per song. Lid and invaller set them (rule *muziek*); aanhang reaches no song route. Labels follow a merge (*Samenvoegen*: the old song's labels join the song it now belongs to), stay out of a copy to another band, scat, share codes, public pages, repertoire answers and paper, and are in the band's export (`songs.labels`). A label exists only on songs: when nobody uses it any more it is gone, there is no list to keep up.
+- **Derived facts.** `songs.tempo` (whole bpm) and `songs.duration` (seconds) are cached from the head text like `key` and `capo` (`internal/songfacts`, mirroring `parseTempo` and `parseClock`), 0 when the text has none; the migration fills them for existing songs. `GET /api/songs` returns `tempo`, `duration` and `tags`.
+- **Filters** (`web/src/app/songfilter.ts`, pure; UI `songfilterui.ts`): key (normalised, E and Em apart), tempo (slow < 90, medium 90–119, fast ≥ 120, or a bpm range), length (short < 3:00, medium, long ≥ 5:00) and labels; OR inside a group, AND between groups and with the status chip, *Lang niet gespeeld* and *Zonder bronnen*. A song without a fact never matches a filter on it, and the panel says how many fall outside (rule 7). The filters are the person's, kept on the device per band (`akkoord.songs.filters.<band>`).
+- **Routes.** `PUT /api/songs/{id}/tags {tags}` → `{tags}`; `POST /api/songs/tags {tag, add, remove}` (many songs at once) → 204; `POST /api/songs/tags/rename {from, to}` (`to` empty: off every song) → `{songs}`. All publish the `songs` live topic.
+
 ## 5. Features by surface
 - **Grips** — current app, ported. Voicing sheets replace sets.
 - **Song editor** — text left, live preview right. Tap a chord in preview → grip from the song's voicing sheet (+ embellishments). Transpose and capo that keep each chord on its syllable (anchors; a grown name widens the lyric instead of pushing the next chord off). Chords can be moved by dragging (editor and sheet) or Alt+arrow, with a tick on each chord's character; with *Volgen* on, editing a lyric moves the chords above it along. Chord diagram strip of all chords used.

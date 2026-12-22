@@ -67,7 +67,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#sList button[data-k^="b"] .small')].some(s=>/\\b${fx[4].tempo} bpm\\b/.test(s.textContent))`), 'rows show the tempo next to the key');
   await A.click('#sFilter [data-ff]');
   check(await A.until(`const p=document.getElementById('sfPanel');return p&&!p.hidden&&p.checkVisibility()`), '390: the filter panel opens');
-  check(await A.ev(`return [...document.querySelectorAll('#sfPanel [data-fk]')].map(b=>b.dataset.fk).join()`) === 'C,Am,D,Dm,E,Em,F,F#m,G,A,Bb,B',
+  check(await A.ev(`return [...document.querySelectorAll('#sfPanel [data-fk]')].map(b=>b.dataset.fk).join()`) === 'C,D,Dm,E,Em,F,F#m,G,A,Am,Bb,B',
     'key chips in pitch order, only keys the repertoire has', await A.ev(`return [...document.querySelectorAll('#sfPanel [data-fk]')].map(b=>b.dataset.fk).join()`));
   await shot(A, 'panel-390');
   await A.click('#sfPanel [data-fk="E"]');

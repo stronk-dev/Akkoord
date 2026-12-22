@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/songfacts"
 )
 
 func tagStore(t *testing.T) (*Store, int64, int64) {
@@ -24,6 +25,9 @@ func tagStore(t *testing.T) (*Store, int64, int64) {
 	}
 	b, err := s.CreateWorkspace(t.Context(), "Buren")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO members(id,workspace_id,display_name,tier) VALUES(1,?,'Sanne','lid')`, a); err != nil {
 		t.Fatal(err)
 	}
 	return s, a, b
@@ -181,12 +185,12 @@ func TestSongFactsFollowBandVersion(t *testing.T) {
 
 func TestSongFactParsing(t *testing.T) {
 	for in, want := range map[string]int{"92": 92, "120 achtsten": 120, "♩ = 96": 96, "snel": 0, "12": 0, "400": 0, "92,5": 93} {
-		if got := tempoOf(in); got != want {
+		if got := songfacts.Tempo(in); got != want {
 			t.Errorf("tempo %q = %d, want %d", in, got, want)
 		}
 	}
 	for in, want := range map[string]int{"3:45": 225, "1:02:03": 3723, "245": 245, "3:75": 0, "": 0, "ca 4 min": 0} {
-		if got := durationOf(in); got != want {
+		if got := songfacts.Duration(in); got != want {
 			t.Errorf("duration %q = %d, want %d", in, got, want)
 		}
 	}

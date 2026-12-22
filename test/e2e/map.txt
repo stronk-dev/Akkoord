@@ -2369,6 +2369,7 @@ internal/store/songtags.go         repfilter songs
 internal/store/songtags_test.go    NONE
 internal/server/songtags.go        repfilter songs
 internal/server/songtags_test.go   NONE
+internal/songfacts/**              repfilter songs
 web/src/app/songs.ts               repfilter
 internal/store/songs.go            repfilter
 internal/server/songs.go           repfilter

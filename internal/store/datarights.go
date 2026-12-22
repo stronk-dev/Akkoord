@@ -383,7 +383,8 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
 		m.created_at AS joined, m.removed_at AS left_at FROM members m WHERE m.workspace_id = ? ORDER BY m.id`)
-	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band
+	q("songs", `SELECT id, title, artist, key, capo, status, head_revision_id AS head, created_at, updated_at, archived_at, origin_band,
+		coalesce((SELECT group_concat(t.tag, ', ') FROM song_tags t WHERE t.song_id = songs.id), '') AS labels
 		FROM songs WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY title COLLATE NOCASE, id`)
 	q("revisions", `SELECT r.id, r.song_id AS song, r.parent_id AS parent, coalesce(m.display_name, '') AS author, r.created_at
 		FROM revisions r JOIN songs s ON s.id = r.song_id LEFT JOIN members m ON m.id = r.author_id
