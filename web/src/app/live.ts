@@ -27,6 +27,7 @@ import { t as uiText } from './i18n.ts';
 
 import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
+import { examplesOn } from './tourmock.ts';
 import { t } from './i18n.ts';
 import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Activity, type Spot, type TabState } from './presencepure.ts';
 
@@ -87,7 +88,8 @@ const setRole = (r: Role) => { role = r; document.documentElement.dataset.live =
 
 function myState(): TabState {
   if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
-  const quiet = !app.me || app.me.hide_where || withheld || app.me.tier === 'geen'; // in no band: nobody sees this page
+  // In no band nobody sees this page; during a tour chapter presence says nothing about examples (I20 §6.4).
+  const quiet = !app.me || app.me.hide_where || withheld || app.me.tier === 'geen' || examplesOn();
   return { id: clientId, vis: !document.hidden, since: document.hidden ? hiddenSince : 0, bg: wantBackground(), where: quiet ? '' : path(), doing: quiet ? '' : doingNow(), seen: seenAt, at: Date.now() };
 }
 const device = () => deviceView([myState(), ...tabs.values()], Date.now());
