@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summaryText, cellText, rowStatus, whyText, rowTitle, type OvSummary } from './machinesview.ts';
+import { summaryText, cellText, rowStatus, whyText, rowTitle, poolClasses, poolHolds, type OvSummary } from './machinesview.ts';
 
 const base = (): OvSummary => ({only_app: false, problems: [], waiting: [], does: [], reserve: []});
 
@@ -84,4 +84,13 @@ test('worker failures keep machine names and installation flags while translatin
       assert.equal(jobTimes({state:'failed', ran_ms:3000, since:0, attempt:2},5000).took,dict['journeyAdmin.workerStop'].replace('{time}','3 s'));
     }
   } finally { useLanguage('nl', null) }
+});
+
+test('a machine folder offered without classes holds nothing and breaks nothing', () => {
+  assert.deepEqual(poolClasses({}), []);
+  assert.deepEqual(poolClasses({classes: null}), []);
+  assert.deepEqual(poolClasses({classes: ['recordings']}), ['recordings']);
+  assert.equal(poolHolds([{id: 'p1'}, {classes: ['catalogue']}], 'catalogue'), true);
+  assert.equal(poolHolds([{id: 'p1'}], 'recordings'), false);
+  assert.equal(poolHolds(undefined, 'recordings'), false);
 });

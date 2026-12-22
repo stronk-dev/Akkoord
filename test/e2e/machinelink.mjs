@@ -457,14 +457,20 @@ try {
   check(withFolder.startsWith('sudo install -d -o 65532 -g 65532 -m 0750 /srv/akkoord && docker run ') && withFolder.includes(' -v /srv/akkoord:/srv/akkoord ') && withFolder.endsWith(' -spaces /srv/akkoord') &&
     await p.ev(`return document.querySelector('#admMachineDlg [data-folder-error]').hidden&&document.querySelector('#admMachineDlg [data-copy-text=binary]').textContent.endsWith('-spaces /srv/akkoord')`),
     'a folder: owned by the image user, mounted at the same path and granted', withFolder);
+  // E67: Ook Sporen maken shows from the start; it needs the NVIDIA image, so
+  // ticking it ticks NVIDIA too (one tap for a GPU host that makes Sporen).
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&!d.querySelector('[name=gpu]').checked&&!d.querySelector('[name=parts]').checked&&d.querySelector('[data-models-route]').hidden`),
+    'Ook Sporen maken is offered before NVIDIA is ticked, without a models line');
   await p.click('#admMachineDlg [name=gpu]');
   const gpu = await dockerText();
   check(gpu.includes(' --gpus all ') && /akkoord-machine:(cuda|v[0-9.]+-cuda) -spaces/.test(gpu), 'NVIDIA: the CUDA image with the GPUs', gpu);
   // E67: a GPU host may also make Sporen: the Sporen image with the models
   // volume read-only, and first the one-time line that fetches the models.
   check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[data-parts-choice]').hidden&&d.querySelector('[data-models-route]').hidden`),
-    'with the NVIDIA box: Ook Sporen maken appears, no models line yet');
+    'with the NVIDIA box: Ook Sporen maken stays, no models line yet');
+  await p.click('#admMachineDlg [name=gpu]');
   await p.click('#admMachineDlg [name=parts]');
+  check(await p.ev(`return document.querySelector('#admMachineDlg [name=gpu]').checked`), 'ticking Ook Sporen maken alone ticks NVIDIA too');
   const partsLine = await dockerText();
   check(partsLine.includes(' --gpus all ') && partsLine.includes(' -v akkoord-models:/opt/akkoord-stems/models:ro ') && /akkoord-machine:(parts|v[0-9.]+-parts) -spaces/.test(partsLine),
     'Ook Sporen maken: the Sporen image, the GPUs and the models read-only', partsLine);
@@ -473,10 +479,9 @@ try {
     'the one-time models line comes first, after the licences', await p.ev(`return document.querySelector('#admMachineDlg [data-copy-text=models]')?.textContent`));
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-parts-${w}.png`) }
   await p.size(1440, 900);
-  await p.click('#admMachineDlg [name=parts]');
   await p.click('#admMachineDlg [name=gpu]');
-  check(await p.ev(`const d=document.getElementById('admMachineDlg');return d.querySelector('[data-parts-choice]').hidden&&d.querySelector('[data-models-route]').hidden`),
-    'without the NVIDIA box the Sporen choice and its models line go away');
+  check(await p.ev(`const d=document.getElementById('admMachineDlg');return !d.querySelector('[name=parts]').checked&&d.querySelector('[data-models-route]').hidden&&!d.querySelector('[data-copy-text=docker]').textContent.includes('--gpus')`),
+    'unticking NVIDIA also unticks Sporen: no models line, no GPUs');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
     await sleep(200);
