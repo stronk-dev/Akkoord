@@ -782,6 +782,15 @@ The chord library is **a picker for (1)–(2)**, opened from a chord in context,
 and also browsable on its own.
 
 ## 3. Shell
+- **Colour and contrast** (WCAG AA, both themes): text reaches 4.5:1 (3:1 when large)
+  against what lies under it. The brand red `--acc` is for the logo, dots, bars
+  and edges; white text sits on `--action`, red text on `--accent-text`, green
+  answers on `--ok` (`--ok-fill` under white text), blue fills under white text
+  on `--sup-fill`, *misschien* on `--maybe`. A quiet, past, hidden or disabled
+  row says so by its ground, edge or the muted ink, never by fading its words
+  with opacity. The chords of the on-screen sheet follow the paper's theme
+  (`--ak-chord-screen`); paper and print keep the score's ink. `contrast.mjs`
+  and the audit crawler measure the same way.
 - **One app**, real URLs: `/liedjes`, `/liedjes/12`, `/setlijsten/3`, `/grepen`,
   `/band`. Old `/`, `/songs`, `/s/…`, `/i/…`, `#ak2…` keep working (redirect/import).
 - **Navigation** groups making music (Liedjes, Setlijsten, Oefenen),

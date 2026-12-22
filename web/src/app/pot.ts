@@ -636,7 +636,7 @@ const CSS = `
 .pmname{background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 6px;font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%}
 .pmbtn{all:unset;box-sizing:border-box;display:grid;grid-template-rows:subgrid;grid-row:1/-1;justify-items:center;align-items:end;gap:4px;width:100%;cursor:pointer;border-radius:8px;padding:2px 0}
 .pmbtn:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.pmbtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.pmbtn[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,transparent)}.pmbtn[aria-pressed=true] .pmname{background:var(--acc);color:#fff}
+.pmbtn[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,transparent)}.pmbtn[aria-pressed=true] .pmname{background:var(--action);color:#fff}
 .potwho{gap:8px;flex-wrap:wrap;align-items:center}.potwhochip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--accent-text);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;font-weight:600}.potwhox{all:unset;cursor:pointer;display:inline-flex;padding:2px}.potwhox .ic{width:14px;height:14px}
 .pmmaster{border-left:1px solid var(--line);padding-left:4px}
 .pmtick{stroke:var(--st-mut);stroke-opacity:.45;stroke-width:1}.pmtick.z{stroke-opacity:.9;stroke-width:1.6}

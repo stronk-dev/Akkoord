@@ -13,7 +13,7 @@ export const BROADCAST_CSS=`
 #archivePublic .check input{width:22px;height:22px;flex-shrink:0}
 :is(#vScene,#vBand) .bc-link{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:52px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;margin:8px 0}
 :is(#vScene,#vBand) .bc-link:is(:hover,:focus-visible){border-color:var(--acc)}
-.bc-link .bc-play{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--acc);color:white}
+.bc-link .bc-play{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--action);color:white}
 #vScene :is(#mpTitle,#tCardName,.mphero .mkn){min-width:0;max-width:100%;overflow-wrap:anywhere}
 .bc-channel>div{min-width:0}
 .bc-link .bc-label{display:grid;gap:3px;overflow-wrap:anywhere;min-width:0;flex:1}

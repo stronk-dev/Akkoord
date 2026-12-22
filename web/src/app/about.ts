@@ -38,25 +38,25 @@ const CSS = `
 .ovlinks{display:flex;gap:8px;flex-wrap:wrap}
 .ovlinks a{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);font-weight:600;min-height:40px;box-sizing:border-box}
 .ovlinks a:hover{border-color:var(--accent-text)}
-.ovlinks a.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.ovlinks a.pri{background:var(--action);border-color:var(--action);color:#fff}
 .ovlist{margin:0;padding-left:20px;display:grid;gap:4px}
 .ovpromises{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .ovpromises li{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}
 .ovpromises li .ic{color:var(--accent-text);margin-top:2px}
 .ovnews article{display:grid;gap:4px;padding:10px 0;border-top:1px solid var(--line)}
 .ovnews article:first-of-type{border-top:0;padding-top:0}
-.ovpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--acc);color:#fff;margin-left:6px;vertical-align:middle}
+.ovpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--action);color:#fff;margin-left:6px;vertical-align:middle}
 #topBars{position:fixed;z-index:58;top:calc(var(--safe-top,0px) + 8px);left:50%;transform:translateX(-50%);display:grid;gap:6px;width:max-content;max-width:min(640px,calc(100vw - 24px));pointer-events:none}
 #topBars>div{pointer-events:auto;display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600;font-size:14px}
 #topBars>div[hidden]{display:none}
 #topBars span{flex:1;min-width:0;overflow-wrap:anywhere}
-#noticeBar{background:var(--acc);color:#fff}
+#noticeBar{background:var(--action);color:#fff}
 #shutdownBar{background:var(--ink);color:var(--bg)}
 #shutdownBar button{background:transparent;color:var(--bg);border-color:transparent;min-height:32px;padding:4px}
-#shutdownBar button.pri{background:var(--acc);border-color:var(--acc);color:#fff;padding:4px 10px}
+#shutdownBar button.pri{background:var(--action);border-color:var(--action);color:#fff;padding:4px 10px}
 #noticeBar button{background:transparent;color:#fff;border-color:transparent;min-height:32px;padding:4px}
 #reloadBar,#newsCard{background:var(--ink);color:var(--bg)}
-#reloadBar button.pri,#newsCard button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#reloadBar button.pri,#newsCard button.pri{background:var(--action);border-color:var(--action);color:#fff}
 #reloadBar button:not(.pri),#newsCard button:not(.pri){background:transparent;color:var(--bg);border-color:transparent}
 .admabout textarea{min-height:150px;font:inherit}
 `;

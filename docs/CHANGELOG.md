@@ -6,6 +6,13 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Text contrast meets WCAG AA in both themes: theme tokens `--ok-fill`,
+  `--sup-fill`, `--maybe` (app.html) and `--action` on the public agenda; white
+  text moves from `--acc` to `--action`, accent text to `--accent-text`, and
+  faded rows lose their opacity. New browser check `contrast` (the audit
+  crawler's probe on the band, public and landing pages, light and dark, 1440
+  and 390).
+
 - `POST /api/admin/catalogue/retry` on a catalogue machine first sends the
   current configuration when the machine has not received it yet, so a retry
   right after choosing the machine starts the dataset instead of answering 503.

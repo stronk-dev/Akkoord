@@ -121,7 +121,7 @@ const CSS = `
   #scPeriods button{font-size:13px}
 }
 
-.scfilter button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.scfilter button[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .sclist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .sclist li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
 .sclist li>a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 12px;color:inherit;text-decoration:none;min-width:0}
@@ -144,7 +144,7 @@ const CSS = `
 }
 @media(max-width:560px){.sclist li{grid-template-columns:1fr}.sctacts{flex-direction:row;justify-content:flex-end;padding:0 12px 10px}}
 .scpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;white-space:nowrap}
-.scpill.going{background:#2f9e44;border-color:#2f9e44;color:#fff}
+.scpill.going{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
 .scfacts{display:grid;gap:4px}
 .scinsts{list-style:none;margin:4px 0;padding:0;display:grid;gap:6px}.scinst{display:grid;grid-template-columns:minmax(0,1fr) 6.5em auto;gap:6px;align-items:center}.scinst input[name=jcap]{min-width:0}
 .scsec{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);display:grid;gap:8px}
@@ -160,7 +160,7 @@ const CSS = `
   .scpool li+li{border-top:1px solid var(--line);margin-top:5px;padding-top:9px}
   .scpool li button{min-height:38px}
 }
-.scvote[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.scvote[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .sclineup{width:100%;border-collapse:collapse;font-size:14px}
 .sclineup td,.sclineup th{border-top:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 .sccancel{background:#c92a2a;color:#fff;border-radius:10px;padding:6px 10px}

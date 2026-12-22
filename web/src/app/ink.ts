@@ -780,7 +780,7 @@ function erase(page: HTMLElement, x: number, y: number, hw = false) {
 const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(7,auto);gap:4px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0003;transition:opacity .35s;touch-action:none}
 #penPal[hidden]{display:none}#penPal.fade{opacity:0;pointer-events:none}
 #penPal button{min-width:34px;min-height:34px;padding:0;display:grid;place-items:center}
-#penPal button.on{background:var(--acc);color:#fff}
+#penPal button.on{background:var(--action);color:#fff}
 #penPal .sw{background:var(--c);border:2px solid transparent;border-radius:50%;width:28px;height:28px;min-width:28px;min-height:28px;justify-self:center}
 #penPal .sw.on{outline:3px solid var(--acc);outline-offset:2px;background:var(--c)}
 #penPal .seg{grid-column:span 3;display:flex}

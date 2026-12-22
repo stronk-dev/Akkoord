@@ -2053,3 +2053,21 @@ web/src/app/releaseupcoming.ts premiere luisteren reach
 web/src/app/releasesheet.ts          release premiere publicrelease muzikantpagina luisteren livearchive videostandalone
 web/src/app/releasestart.ts          release premiere publicrelease muzikantpagina luisteren vandaag
 web/src/music/releaseart.ts          release
+
+# ---- text contrast (O21): the pages contrast.mjs measures --------------------
+web/src/app/tiles.ts               contrast
+web/src/app/planner.ts             contrast
+web/src/app/afspraak.ts            contrast
+web/src/app/bands.ts               contrast
+web/src/app/landing.ts             contrast
+web/src/app/bandpage.ts            contrast
+web/src/app/prikbord.ts            contrast
+web/src/app/about.ts               contrast
+web/src/app/scene.ts               contrast
+web/src/app/convcss.ts             contrast
+web/src/app/talkcss.ts             contrast
+web/src/app/invaller.ts            contrast
+web/src/app/spoor.ts               contrast
+web/src/app/practice.ts            contrast
+web/src/app/judge.ts               contrast
+internal/server/publicagenda.go    contrast

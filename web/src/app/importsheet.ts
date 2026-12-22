@@ -74,7 +74,7 @@ export const IMPORT_SHEET_CSS = `
 #imSheet .imSec{display:grid;gap:1px}
 #imSheet .imPair{display:block;text-align:left;white-space:pre;font:13px/1.3 ui-monospace,Menlo,Consolas,"Courier New",monospace;min-height:0;padding:3px 6px;border-color:transparent;background:transparent;overflow:hidden}
 #imSheet .imPair:hover{border-color:var(--line);background:var(--bg)}
-#imSheet .imPair b{color:var(--acc)}
+#imSheet .imPair b{color:var(--accent-text)}
 #imSheet .imPair b.q{position:relative;text-decoration:underline dashed #b07d00;text-underline-offset:2px}
 #imSheet .imPair b.q::after{content:"?";position:absolute;top:-.45em;right:-.55em;font:700 10px/1 system-ui,sans-serif;color:#8a6200;background:#f5b40040;border-radius:6px;padding:1px 2px}
 #imSheet .imPair.doubt{background:repeating-linear-gradient(135deg,#f5b40014 0 6px,transparent 6px 12px);box-shadow:inset 3px 0 0 #f5b400}
