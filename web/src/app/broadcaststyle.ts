@@ -35,6 +35,10 @@ export const BROADCAST_CSS=`
 .bc :is(select,input:not([type=checkbox])){width:100%;min-width:0;max-width:100%;min-height:40px}
 .bc .bc-tick{display:flex;align-items:center;gap:10px;min-height:36px}
 .bc .bc-tick input{width:22px;height:22px;flex-shrink:0;margin:0}
+.bc [data-mods] .bc-tick{min-height:44px}
+.bc [data-mods] .bc-tick span{min-width:0;overflow-wrap:anywhere}
+.bc [data-mods] .bc-tick small{display:block}
+.bc [data-mods] legend{font-weight:600}
 .bc p,.bc-stage p,.bc h2,.bc-stage h2{margin:0}
 .bc-edit .bc-layout{display:block}
 dialog.bc-edit[open]{--ov-width:580px}

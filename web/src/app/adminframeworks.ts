@@ -51,6 +51,16 @@ function limits(plans:Plan[],rows:Usage[]){
     }).join('')}</tbody></table>`:''}`;
 }
 
+// Live follows a switch per plan (Beheer → Plannen). Say where it is on and
+// lead straight to that switch; a musician's own stream follows basis.
+function livePlans(plans:Plan[]){
+  const on=plans.filter(p=>p.live),basis=plans.find(p=>p.key==='basis');
+  return `<div id="fwLivePlans"><p${on.length?'':' role="status"'}>${on.length?uiText('fw.liveOn',{plans:esc(on.map(p=>p.label||p.key).join(', '))}):`<strong>${uiText('fw.liveNone')}</strong>`}
+    ${uiText('uiBeheer.kiesPerPlanWelkeBands')}</p>
+    ${basis?`<p class="small">${uiText('fw.liveHome',{plan:esc(basis.label||basis.key)})}</p>`:''}
+    <div class="admrow">${plans.map(p=>`<a class="btn sm" data-live-plan="${esc(p.key)}" href="/beheer?tab=plannen&amp;plan=${encodeURIComponent(p.key)}#live">${uiText('fw.livePlan',{plan:esc(p.label||p.key),state:uiText(p.live?'common.on':'firstday.off')})}</a>`).join('')}</div></div>`;
+}
+
 function placement(v:VideoReport){
   const show=(r:VideoReport['default'],recordings:string)=>`${esc(videoLocation(v,r,recordings))} · ${uiText(r.delivery?'uiBeheer.viaFrameWorks':'uiBeheer.viaAkkoord')}${!r.delivery&&v.encoder?' · '+uiText(r.small?'uiBeheer.zuinigeKopie480p':'uiBeheer.zonderZuinigeKopie'):''}`;
   return `<div class="admrow"><h3 class="grow">${uiText('fw.where')}</h3><button data-edit="default">${uiText('set.change')}</button></div>
@@ -124,7 +134,7 @@ export async function drawFrameworks(box:HTMLElement,adm:Admin,plans:Plan[]) {
         ${s.orphans&&!s.disconnecting?`<p>${uiText('copy.orphans', {count: s.orphans, size: bytes(s.orphan_bytes)})}</p>`:''}
       </section></div><div class="fwStack"><section class="admcard">
         ${limits(plans,rows)}
-        <p>${s.ready?uiText('uiBeheer.kiesPerPlanWelkeBands'):uiText('uiBeheer.eenPlanKanLiveToestaan')} <a href="/beheer?tab=plannen">${uiText('uiBeheer.plannenBekijken')}</a></p>
+        ${s.ready?livePlans(plans):`<p>${uiText('uiBeheer.eenPlanKanLiveToestaan')} <a href="/beheer?tab=plannen">${uiText('uiBeheer.plannenBekijken')}</a></p>`}
       </section>
         ${s.connected&&!s.disconnecting?`<details class="admcard" id="fwRemove"><summary>${uiText('uiBeheer.ontkoppelenEnOpruimen')}</summary>
           <p>${uiText('uiBeheer.verwijderAlleExterneBestandenEn')}</p>

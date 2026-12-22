@@ -125,6 +125,7 @@ ${lifecycleCSS}
 .admwrap>section,.admpanel>section,.admcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .admpanel>section:has(.admgrid),.admpanel>section.admplans{background:none;border:0;padding:4px 0}
 .admpanel>details summary{cursor:pointer;padding:8px 0;font-weight:600}
+.admcard.admfocus{border-color:var(--accent,var(--ink));box-shadow:0 0 0 2px var(--accent,var(--ink))}
 .admgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .admgrid>p:only-child{grid-column:1/-1}
 .admgrid>.admcard{display:flex;flex-direction:column;gap:10px}
@@ -474,7 +475,7 @@ async function drawTab() {
       break;
     }
     case 'bands': await (band?drawBand(panel,band):drawBands(panel));break;
-    case 'plannen': drawPlans(panel);break;
+    case 'plannen': drawPlans(panel,params.get('plan')||'');break;
     case 'mensen': await (view==='keten'?drawChain:drawAdmins)(panel);break;
     case 'moderatie': await (view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
     case 'publiek':
@@ -618,7 +619,7 @@ function drawAccess(body:HTMLElement) {
     if (saved(await adm('PUT', '/api/admin/numbers', values))) Object.assign(c, values);
   };
 }
-function drawPlans(body:HTMLElement) {
+function drawPlans(body:HTMLElement,focus='') {
   const c=ov!.config;
   body.innerHTML=`<section class="admcard" id="admPlanReqs" tabindex="-1" hidden></section>
     <section class="admplans"><h3>${icon('layers')} ${uiText('uiBeheer.plannen')}</h3>
@@ -691,6 +692,14 @@ function drawPlans(body:HTMLElement) {
     f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan+'?rev='+f.dataset.rev), 'Plan verwijderd.')) await refreshPlan(f) }));
   }
   plans.querySelectorAll<HTMLFormElement>('form').forEach(bindPlan);
+  // From Video en live: open on that plan's Live switch.
+  const target=focus?[...plans.querySelectorAll<HTMLFormElement>('form[data-plan]')].find(f=>f.dataset.plan===focus):undefined;
+  const live=target?.querySelector<HTMLInputElement>('input[name=live]:not([hidden])');
+  if(target){
+    target.classList.add('admfocus');
+    (live??target).scrollIntoView({block:'center'});
+    live?.focus({preventScroll:true});
+  }
 }
 
 // A period end covers the whole named day: it ends at the next midnight.

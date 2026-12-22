@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 )
 
 // LiveChatRoom is resolved from the current audience on each request. Host and
@@ -11,6 +12,7 @@ import (
 type LiveChatRoom struct {
 	Kind                              string
 	ID, Host, Until, Organiser        int64
+	Event, Band                       int64 // a stream of a night: its event and band (moderators picked before the show)
 	ReleaseUpdatedAt                  int64 // audience snapshot for release writes, milliseconds
 	Manager, Closed, Public, Disabled bool
 }
@@ -42,6 +44,9 @@ type LiveChat struct {
 	Muted      bool              `json:"muted"`
 	Messages   []LiveChatMessage `json:"messages"`
 	Moderators []ChatPerson      `json:"moderators,omitempty"`
+	// Picked before the show in the night's Live settings: changed there,
+	// not from the chat (shown to the manager only).
+	Ahead []ChatPerson `json:"ahead,omitempty"`
 }
 type LiveChatAction struct {
 	Action string `json:"action"`
@@ -61,16 +66,40 @@ func (s *Store) LiveChat(ctx context.Context, r LiveChatRoom, viewer int64) (v L
 	v.Moderate = v.Manager
 	var room, until, last int64
 	var mod bool
+	ahead, err := eventModerators(ctx, s.DB, r.Event, r.Band, r.Organiser)
+	if err != nil {
+		return
+	}
+	// A moderator picked before the show has rights from the first second,
+	// also before anyone wrote and the room exists.
+	_, mod = ahead[viewer]
+	lids, err := bandLids(ctx, s.DB, r.Band)
+	if err != nil {
+		return
+	}
+	mod = mod || lids[viewer]
+	var assigned bool
 	err = s.DB.QueryRowContext(ctx, `SELECT coalesce(r.id,0),coalesce(r.enabled,?5),coalesce(r.slow,0),
  EXISTS(SELECT 1 FROM live_moderators WHERE room=r.id AND account=?1),
  EXISTS(SELECT 1 FROM live_chat_blocks WHERE host=?2 AND account=?1),
  coalesce((SELECT until_at FROM live_mutes WHERE room=r.id AND account=?1),0),
  coalesce((SELECT at FROM live_chat WHERE room=r.id AND account=?1 ORDER BY id DESC LIMIT 1),0)
- FROM (SELECT 1) LEFT JOIN live_rooms r ON r.owner_kind=?3 AND r.owner_id=?4`, viewer, r.Host, r.Kind, r.ID, v.Enabled).Scan(&room, &v.Enabled, &v.Slow, &mod, &v.Blocked, &until, &last)
+ FROM (SELECT 1) LEFT JOIN live_rooms r ON r.owner_kind=?3 AND r.owner_id=?4`, viewer, r.Host, r.Kind, r.ID, v.Enabled).Scan(&room, &v.Enabled, &v.Slow, &assigned, &v.Blocked, &until, &last)
+	mod = mod || assigned
+	v.Moderate = v.Manager || mod && !v.Blocked
+	if v.Manager {
+		v.Ahead = make([]ChatPerson, 0, len(ahead))
+		for _, p := range ahead {
+			v.Ahead = append(v.Ahead, ChatPerson{ID: p.ID, Name: p.Name})
+		}
+		sort.Slice(v.Ahead, func(i, j int) bool { return v.Ahead[i].ID < v.Ahead[j].ID })
+		if len(v.Ahead) == 0 {
+			v.Ahead = nil
+		}
+	}
 	if err != nil || room == 0 {
 		return
 	}
-	v.Moderate = v.Manager || mod && !v.Blocked
 	v.Muted = until > now
 	v.Wait = max(0, until-now)
 	if v.Slow {
@@ -100,6 +129,9 @@ func (s *Store) LiveChat(ctx context.Context, r LiveChatRoom, viewer int64) (v L
 		var x LiveChatMessage
 		if err = rows.Scan(&x.ID, &x.Name, &x.Body, &x.At, &x.Account, &x.Moderator); err != nil {
 			return
+		}
+		if _, ok := ahead[x.Account]; ok || lids[x.Account] {
+			x.Moderator = true
 		}
 		x.Mine = x.Account == viewer
 		x.Host = x.Account == r.Host || x.Account == r.Organiser
@@ -188,6 +220,10 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
 		if err != nil {
 			return err
 		}
+		ahead, err := eventModerators(ctx, tx, r.Event, r.Band, r.Organiser)
+		if err != nil {
+			return err
+		}
 		var room int64
 		var enabled, slow, mod, blocked, muted bool
 		err = tx.QueryRowContext(ctx, `SELECT r.id,r.enabled,r.slow,
@@ -197,6 +233,13 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
  FROM live_rooms r WHERE owner_kind=?3 AND owner_id=?4`, viewer, r.Host, r.Kind, r.ID, now).Scan(&room, &enabled, &slow, &mod, &blocked, &muted)
 		if err != nil {
 			return err
+		}
+		lids, err := bandLids(ctx, tx, r.Band)
+		if err != nil {
+			return err
+		}
+		if _, ok := ahead[viewer]; ok || lids[viewer] {
+			mod = true
 		}
 		manager := viewer == r.Host || r.Manager
 		if blocked || muted {
@@ -259,6 +302,9 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
 			_, err = tx.ExecContext(ctx, `UPDATE live_chat SET body='' WHERE id=? AND room=?`, a.ID, room)
 			return err
 		}
+		if _, ok := ahead[target]; ok || lids[target] {
+			assigned = true
+		}
 		if target == r.Host || target == viewer || assigned {
 			return ErrForbidden
 		}
@@ -268,9 +314,10 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
 				return ErrForbidden
 			}
 			var ok bool
-			err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM live_moderators WHERE room=?1)<3
+			// Picks before the show and appointments share one cap.
+			err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM live_moderators WHERE room=?1)+?5<?6
  AND NOT EXISTS(SELECT 1 FROM live_chat_blocks WHERE host=?2 AND account=?3)
- AND NOT EXISTS(SELECT 1 FROM live_mutes WHERE room=?1 AND account=?3 AND until_at>?4)`, room, r.Host, target, now).Scan(&ok)
+ AND NOT EXISTS(SELECT 1 FROM live_mutes WHERE room=?1 AND account=?3 AND until_at>?4)`, room, r.Host, target, now, len(ahead), MaxModerators).Scan(&ok)
 			if err != nil {
 				return err
 			}
@@ -298,4 +345,26 @@ func (s *Store) PurgeLiveChat(ctx context.Context) error {
  SELECT 1 FROM live_streams s WHERE s.id=owner_id AND s.state='ended' AND s.stopped_at>0 AND s.stopped_at<=?1-604800
  AND NOT EXISTS (SELECT 1 FROM live_recordings p JOIN fw_objects f ON p.object_id=f.id WHERE p.stream_id=s.id AND f.state IN ('pending','ready'))))`, now)
 	return err
+}
+
+// bandLids: at a stream of a band every lid of that band moderates its chat,
+// beside the streamer, the organiser and the moderators (outside their cap).
+func bandLids(ctx context.Context, q queryer, band int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if band <= 0 {
+		return out, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT account_id FROM members WHERE workspace_id=? AND tier='lid' AND removed_at IS NULL AND account_id IS NOT NULL`, band)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a int64
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out[a] = true
+	}
+	return out, rows.Err()
 }
