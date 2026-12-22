@@ -212,7 +212,8 @@ function focusInput() {
 
 /** Open the kladblok of the evening now (or keep it open and focus the field). */
 export async function openPad() {
-  if (!app.me || !full()) return;
+  // A locked Podium stays locked: nothing opens over it.
+  if (!app.me || !full() || document.body.classList.contains('stage-locked')) return;
   const p = ensurePanel();
   isOpen = true;
   p.hidden = false;
