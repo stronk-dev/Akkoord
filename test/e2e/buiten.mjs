@@ -20,7 +20,7 @@
 // later builds that name something outside the app add their case here.
 // usage: node test/e2e/buiten.mjs <baseURL> <new band invite> <direct invite> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { parseEml, brandProblems } from './eml.mjs';
@@ -245,6 +245,9 @@ try {
     }
     G(false, 'the public stream link plays in Firefox as well', 'E82 (no Firefox on the runner)');
   }
-  console.log(`buiten: ${openGaps()} known gaps open`);
+  const gaps = openGaps();
+  console.log(`buiten: ${gaps.length} known gaps open`);
+  // The gaps travel back with REMOTE_SHOTS=1, as evidence for the queue.
+  if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS, { recursive: true }); writeFileSync(join(process.env.E2E_SHOTS, 'buiten-gaps.txt'), gaps.join('\n') + '\n') }
   finish();
 } catch (e) { finish(e) }

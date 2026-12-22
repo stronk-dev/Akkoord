@@ -249,7 +249,7 @@ export function shareLineProblems(line, { locale = 'nl', day, time, place, base,
 
 // ---------- known gaps ----------
 
-let open = 0;
+const open = [];
 /** A check whose failure is a known gap, owned by the item that closes it.
  * Red as GAP (the run stays green) while it fails; once it passes it FAILs
  * until the closing build turns it into check(). BUITEN_STRICT=1 makes every
@@ -257,7 +257,8 @@ let open = 0;
 export function gap(check, ok, msg, owner, extra) {
   if (ok) check(false, `gap closed, turn it into check(): ${msg} (${owner})`);
   else if (process.env.BUITEN_STRICT) check(false, `${msg} (gap, ${owner})`, extra);
-  else { open++; console.log(`GAP  ${msg} (open: ${owner})${extra === undefined ? '' : ' :: ' + JSON.stringify(extra)}`) }
+  else { const l = `GAP  ${msg} (open: ${owner})${extra === undefined ? '' : ' :: ' + JSON.stringify(extra)}`; open.push(l); console.log(l) }
   return ok;
 }
-export const openGaps = () => open;
+/** The GAP lines printed so far. */
+export const openGaps = () => [...open];
