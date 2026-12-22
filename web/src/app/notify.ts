@@ -161,7 +161,7 @@ export async function forgetDevice() {
 
 // ---------- local notifications while a page is open ----------
 const shown = new Set<string>();
-let primed = false, checking = false, resume = 0;
+let primed = false, checking = false, again = false, resume = 0;
 
 /** The page you are looking at: no notification for it. */
 function lookingAt(path: string) {
@@ -194,7 +194,9 @@ async function show(a: Alert) {
 }
 
 async function check() {
-  if (!active() || checking) return;
+  if (!active()) return;
+  // A notice that arrives while the list is on its way is checked right after (two new dates in a row).
+  if (checking) { again = true; return }
   checking = true;
   try {
     const r = await api<Array<{ id: number; read: boolean; alert?: Alert; quiet_ms?: number }>>('GET', '/api/notices', undefined, true);
@@ -213,7 +215,10 @@ async function check() {
       show(a);
     }
     primed = true;
-  } finally { checking = false }
+  } finally {
+    checking = false;
+    if (again) { again = false; void check() }
+  }
 }
 
 export function initNotify() {
