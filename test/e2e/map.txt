@@ -2132,3 +2132,9 @@ internal/server/basics.go         basis admin
 internal/store/basics.go          basis
 internal/server/admin.go          basis machines frameworksadmin
 internal/db/migrations/0211_settlements.sql pot wbw
+# E23: the band's own members hear it is live; Nu live on Vandaag
+internal/store/livefollowers.go live notify
+internal/server/start.go         live
+internal/server/startwidgets.go  live
+web/src/app/today.ts             live
+web/src/app/notify.ts            live

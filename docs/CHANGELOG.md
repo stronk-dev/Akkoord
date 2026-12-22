@@ -212,6 +212,10 @@ What bands see in the app is not listed here.
   flags. SELFHOST.md is split into *Eenvoudig* and *Uitgebreid*, with new
   sections for e-mail (SMTP), song lookup keys and Spotify, and S3. No
   migration.
+- A band's live stream now also notifies the host band's lids and invallers
+  without a follow, once per person, under the `events` push and mail kind
+  (`own_band` on the notice); `GET /api/me/start` adds the `live` widget
+  (Nu live) with the streams the person may watch. No migration.
 - Migrations 0195–0200 add song attribution and restricted master sources,
   automatic entourage follows with per-account opt-out, expiring band and
   personal release drafts, delivery totals, member and guest credits and

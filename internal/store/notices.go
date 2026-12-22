@@ -64,13 +64,16 @@ type Notice struct {
 	// Follow notices (scene-release, scene-post; following.go): the owner
 	// to stop following (a band, or a Muzikantkaart's id) and whether the
 	// person still follows it. The digest: Nieuw van wie je volgt.
-	FollowBand int64        `json:"follow_band,omitempty"`
-	FollowCard int64        `json:"follow_card,omitempty"`
-	Following  bool         `json:"following,omitempty"`
-	Lines      []FollowLine `json:"lines,omitempty"`
-	Release    int64        `json:"-"` // scene-release: its latest live release
-	stream     int64        // private link target, never a playback grant
-	detail     string       // scene-release: the releases it tells of (JSON ids)
+	FollowBand int64 `json:"follow_band,omitempty"`
+	FollowCard int64 `json:"follow_card,omitempty"`
+	Following  bool  `json:"following,omitempty"`
+	// OwnBand: a live notice of the person's own band (lid or invaller):
+	// it falls under "events", on by default, not under "volgen".
+	OwnBand bool         `json:"own_band,omitempty"`
+	Lines   []FollowLine `json:"lines,omitempty"`
+	Release int64        `json:"-"` // scene-release: its latest live release
+	stream  int64        // private link target, never a playback grant
+	detail  string       // scene-release: the releases it tells of (JSON ids)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {

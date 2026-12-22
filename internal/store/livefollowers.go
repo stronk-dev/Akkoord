@@ -43,11 +43,14 @@ func (s *Store) BroadcastChoices(ctx context.Context, acct int64) ([]BroadcastCh
 
 // Band and home broadcasts have independent follow targets. Even when
 // the performer has a card, following the band never reveals that card.
+// The host band's own lids and invallers hear it too, without following
+// (LIVE.md); a member who also follows is one row, so one notice.
 // Narrow recipients before inserting a notice. The player gate runs again
 // for the bell, its unread count, email and delivery to a device.
 const bandLiveFollowers = `
  SELECT l.id AS stream_id, l.workspace_id, f.account_id, w.name
- FROM live_streams l JOIN band_follows f ON f.workspace_id=l.workspace_id
+ FROM live_streams l JOIN (SELECT workspace_id, account_id FROM band_follows
+   UNION SELECT workspace_id, account_id FROM members WHERE removed_at IS NULL AND tier IN ('lid','invaller')) f ON f.workspace_id=l.workspace_id
  JOIN workspaces w ON w.id=l.workspace_id
  JOIN live_settings ls ON ls.event_id=l.event_id AND ls.enabled
  JOIN events e ON e.id=l.event_id AND e.workspace_id=l.workspace_id AND e.state='bevestigd'

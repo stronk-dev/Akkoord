@@ -45,7 +45,8 @@ func TestSceneLiveBand(t *testing.T) {
 	check := func() {
 		t.Helper()
 		ns := liveBell(t, f.member)
-		if len(ns) != 1 || ns[0].Page != "/live/"+itoa(p.ID) || ns[0].FollowBand != f.ws || ns[0].FollowCard != 0 || !ns[0].Following || ns[0].Band != "De Poolster" || ns[0].Alert == nil || ns[0].Alert.Kind != "volgen" {
+		if len(ns) != 1 || ns[0].Page != "/live/"+itoa(p.ID) || ns[0].FollowBand != f.ws || ns[0].FollowCard != 0 || !ns[0].Following || ns[0].Band != "De Poolster" || ns[0].Alert == nil || ns[0].Alert.Kind != "events" {
+			// A lid who also follows: one notice, under "events" (own band).
 			t.Fatal("missing live notice", ns)
 		}
 	}

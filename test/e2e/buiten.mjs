@@ -479,6 +479,20 @@ try {
   check((await call(A, 'PUT', `/api/live/events/${tonight.id}`, { enabled: true, audience: 'public' })).status === 200, 'Live is on for tonight, public');
   const stream = (await call(A, 'POST', '/api/live/streams', { event: tonight.id, audience: 'public', chat: true, record: false, replay: 'none', notice: false, rights: true })).j;
   check(await A.until(`return (await (await fetch('/api/live/streams/${stream?.id}')).json()).state==='live'`, 25000), 'the stream is live');
+  // E23: Lars is not at the gig and follows nobody; his own band going live
+  // reaches him by mail under "events" (bell, push and mail share the notice),
+  // a fixed line and the player's link, never chat or lyrics.
+  const told = await mailTo('lars@', m => /Wolvenband is nu live/.test(m.text), 20000);
+  check(!!told, 'Lars, a lid who does not follow, gets a mail that his band is live', mails().map(m => m.subject));
+  if (told) {
+    check(!mailHeaderProblems(told, BASE).length && !leaks(told.text + told.html, [...LYRIC, 'Geheimpje']).length, 'the live mail has its headers and no lyrics or notes', mailHeaderProblems(told, BASE));
+    const live = mailLinks(told, BASE).find(u => new URL(u).pathname === '/live/' + stream.id);
+    check(!!live, 'the live mail links straight to the player', mailLinks(told, BASE));
+    if (live) {
+      await plain(L, live);
+      check(await L.until(`return location.pathname.endsWith('/live/${stream.id}')&&!!document.querySelector('#vLive')`, 10000), 'signed in, one tap on the mail link opens the player', await L.ev(`return location.pathname`));
+    }
+  }
   const watch = ((await fetchAs(BASE, '/p/' + slug, 'Mozilla/5.0')).text.match(/\/kijken\/[0-9a-f]{16,}/) || [])[0];
   check(!!watch, 'the band page links the live stream', watch);
   if (watch) {

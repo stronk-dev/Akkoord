@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -198,6 +199,15 @@ type startOut struct {
 	chats      []startChat      // unread senders and message counts before channel folding
 	attention  bool             // the server needs its admin now
 	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
+	live       []startLive      // Nu live: band streams running now that the person may watch
+}
+
+// startLive: one band stream running now (LIVE.md, The band's own members).
+type startLive struct {
+	ID      int64  `json:"id"`
+	Band    string `json:"band"`
+	Started int64  `json:"started"` // unix seconds
+	Path    string `json:"path"`
 }
 type startHome struct {
 	Card *struct {
@@ -388,6 +398,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 		}})
 	}
+	ps = append(ps, provider{"live", func(o *startOut) { s.startLive(rc, me.Account, append(append([]store.MyBand{}, full...), fans...), o) }})
 	if out.Shape == "home" {
 		ps = append(ps, provider{"home", func(o *startOut) { s.startHome(rc, tab, oudLid, o) }})
 	}
@@ -501,6 +512,51 @@ func (o *startOut) merge(p *startOut) {
 	o.chatRows = append(o.chatRows, p.chatRows...)
 	o.chats = append(o.chats, p.chats...)
 	o.attention = o.attention || p.attention
+	o.live = append(o.live, p.live...)
+}
+
+// startLive: the band streams running now, of the bands the person belongs
+// to (lid, invaller, aanhang) or follows, through the player's own audience
+// check; never the person's own stream. Derived from the stream's state
+// only: it goes when the stream stops, nothing to keep up to date.
+func (s *server) startLive(r *http.Request, acct int64, bands []store.MyBand, out *startOut) {
+	ctx := r.Context()
+	c, err := s.st.Frameworks(ctx)
+	if err != nil || !c.Ready() {
+		return
+	}
+	seen := map[int64]bool{}
+	var ids []int64
+	for _, b := range bands {
+		if !seen[b.ID] {
+			seen[b.ID] = true
+			ids = append(ids, b.ID)
+		}
+	}
+	follows, _ := s.st.Follows(ctx, acct)
+	for ws := range follows {
+		if !seen[ws] {
+			seen[ws] = true
+			ids = append(ids, ws)
+		}
+	}
+	slices.Sort(ids)
+	for _, ws := range ids {
+		list, err := s.st.SceneBroadcasts(ctx, store.SceneLiveScope{Band: ws, Now: true})
+		if err != nil {
+			continue
+		}
+		for _, v := range list {
+			if v.ID == 0 || v.Host == acct || v.State != "live" && v.State != "interrupted" {
+				continue
+			}
+			b, err := s.st.LiveStream(ctx, v.ID)
+			if err != nil || b.Trial || !s.mayWatch(ctx, c, b, acct) {
+				continue
+			}
+			out.live = append(out.live, startLive{ID: v.ID, Band: v.Title, Started: v.Started, Path: "/live/" + strconv.FormatInt(v.ID, 10)})
+		}
+	}
 }
 
 // adminWait: one kind of thing that waits for an admin, and how many.

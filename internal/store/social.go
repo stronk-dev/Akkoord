@@ -1155,6 +1155,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), coalesce(n.stream_id,0), n.detail,
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
 			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account),
+		n.stream_id IS NOT NULL AND EXISTS (SELECT 1 FROM members m WHERE m.workspace_id = n.workspace_id AND m.account_id = n.account_id AND m.removed_at IS NULL AND m.tier IN ('lid','invaller')),
 		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
 		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0),
         coalesce(crew_w.name,''),coalesce(crew_e.day,''),coalesce(crew_e.part,''),coalesce(crew_e.start,'')
@@ -1178,9 +1179,9 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		var n Notice
 		var home, slug, detail, crewBand, crewDay, crewPart, crewStart string
 		var release int64
-		var following, gone bool
+		var following, ownBand, gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart); err != nil {
+			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &ownBand, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -1211,7 +1212,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			out = append(out, BandNotice{Notice: n})
 			continue
 		case "aanhang", "live", "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
-			n.Following, n.Release, n.detail = following, release, detail
+			n.Following, n.Release, n.detail, n.OwnBand = following, release, detail, ownBand
 		case "digest":
 			if detail != "" {
 				json.Unmarshal([]byte(detail), &n.Lines)
