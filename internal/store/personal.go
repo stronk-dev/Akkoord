@@ -1,0 +1,158 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Personal invites (DESIGN §6.1). A lid makes a single-use link for one
+// named person; it admits on use, without the number comparison. The band's
+// lids get one notice (kind 'aanvraag', what "m<member id>") and may still
+// refuse the newcomer for PersonalRefuseWindow: Toch weigeren removes the
+// member and keeps the row as the trail. Multi-use links keep the request
+// and the number comparison. With "Een tweede lid keurt goed" on, an
+// invaller or lid from a personal link waits for a second lid as before
+// (placeTier), and there is nothing to refuse.
+
+// PersonalRefuseWindow: how long the lids may still refuse someone a
+// personal invite let in.
+const PersonalRefuseWindow = 24 * time.Hour
+
+// ErrRefuseClosed: the window passed, the member was refused already, or
+// they did not come in with a personal invite.
+var ErrRefuseClosed = errors.New("refusing is no longer possible")
+
+// personalNotice is the notice's what for a member let in by a personal invite.
+func personalNotice(member int64) string { return "m" + strconv.FormatInt(member, 10) }
+
+// admitPersonal records that member id came in with a personal invite made
+// for name, opens the refusal window and tells the band's other lids. A
+// member waiting for a second lid (four eyes) gets no window: the approval
+// notice already asks the lids.
+func admitPersonal(ctx context.Context, tx *sql.Tx, ws, id, creator int64, name string) error {
+	if name == "" {
+		return nil
+	}
+	var tier string
+	if err := tx.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ?`, id).Scan(&tier); err != nil {
+		return err
+	}
+	var until any
+	if tier != TierWacht {
+		until = now() + int64(PersonalRefuseWindow/time.Second)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE members SET personal_for = ?, refuse_until = ? WHERE id = ?`, name, until, id); err != nil {
+		return err
+	}
+	if until == nil {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id, kind, what, by_member, created_at)
+ SELECT id, 'aanvraag', ?, ?, ? FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' AND id <> ?`,
+		personalNotice(id), nullable(creator), nowMS(), ws, id)
+	return err
+}
+
+// PersonalJoin is someone a personal invite let in, while the lids may
+// still refuse them.
+type PersonalJoin struct {
+	Member int64  `json:"member"`
+	Name   string `json:"name"` // the name they gave
+	For    string `json:"for"`  // the name on the link
+	Tier   string `json:"tier"`
+	By     string `json:"by,omitempty"` // the lid who made the link
+	At     int64  `json:"at"`           // unix s, when they came in
+	Until  int64  `json:"until"`        // unix s, the end of Toch weigeren
+}
+
+// PersonalJoins lists the band's members whose refusal window is open, for
+// a lid (Band → Leden → Wacht op jullie).
+func (s *Store) PersonalJoins(ctx context.Context, m Member) ([]PersonalJoin, error) {
+	list := []PersonalJoin{}
+	if t, err := s.MemberTier(ctx, m); err != nil || t != TierLid {
+		return list, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, m.personal_for, m.tier, coalesce(c.display_name, ''), m.created_at, m.refuse_until
+ FROM members m LEFT JOIN members c ON c.id = m.invited_by
+ WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.refuse_until > ? AND m.id <> ? ORDER BY m.created_at, m.id`, m.Workspace.ID, now(), m.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var j PersonalJoin
+		if err := rows.Scan(&j.Member, &j.Name, &j.For, &j.Tier, &j.By, &j.At, &j.Until); err != nil {
+			return nil, err
+		}
+		list = append(list, j)
+	}
+	return list, rows.Err()
+}
+
+// RefusePersonal is Toch weigeren: a lid removes a member a personal invite
+// let in, within the window. The member row stays with who refused and
+// when (the trail); the person's devices are signed out when this was
+// their only band, as when a lid removes a member.
+func (s *Store) RefusePersonal(ctx context.Context, m Member, id int64) error {
+	if id == m.ID {
+		return ErrRefuseClosed
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	t := now()
+	// Only a current lid of this band refuses, checked in the same write.
+	res, err := tx.ExecContext(ctx, `UPDATE members SET refused_by = ?, refused_at = ?, refuse_until = NULL
+ WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND refuse_until > ?
+ AND EXISTS (SELECT 1 FROM members l WHERE l.id = ? AND l.workspace_id = ? AND l.removed_at IS NULL AND l.tier = 'lid')`,
+		m.ID, t, id, m.Workspace.ID, t, m.ID, m.Workspace.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrRefuseClosed
+	}
+	if err := removeMemberTx(ctx, tx, m.Workspace.ID, id, true); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.noticed(0, 0, m.Workspace.ID)
+	return nil
+}
+
+// currentPersonalNotice fills an 'aanvraag' notice about a member a personal
+// invite let in: who, as what, the name on the link, and whether the lids
+// may still refuse (What "binnen", Until), someone refused (What
+// "geweigerd", By), or the window passed (What "binnen", no Until).
+func (s *Store) currentPersonalNotice(ctx context.Context, m Member, tier string, n *Notice) bool {
+	id, err := strconv.ParseInt(strings.TrimPrefix(n.What, "m"), 10, 64)
+	if err != nil || tier != TierLid || !strings.HasPrefix(n.What, "m") {
+		return false
+	}
+	var until, refusedAt sql.NullInt64
+	var refuser string
+	var joined int64
+	err = s.DB.QueryRowContext(ctx, `SELECT m.display_name, m.personal_for, m.tier, m.created_at, m.refuse_until, m.refused_at, coalesce(r.display_name, '')
+ FROM members m LEFT JOIN members r ON r.id = m.refused_by
+ WHERE m.id = ? AND m.workspace_id = ? AND m.personal_for <> ''`, id, m.Workspace.ID).Scan(&n.Subject, &n.For, &n.Tier, &joined, &until, &refusedAt, &refuser)
+	if err != nil {
+		return false
+	}
+	n.Request, n.Joining, n.What = id, true, "binnen"
+	n.Day = time.Unix(joined, 0).Format(time.DateOnly)
+	switch {
+	case refusedAt.Valid:
+		n.What, n.Refuser = "geweigerd", refuser
+	case until.Valid && until.Int64 > now():
+		n.Until = until.Int64
+	}
+	return true
+}

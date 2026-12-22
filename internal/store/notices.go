@@ -50,6 +50,9 @@ type Notice struct {
 	Tier       string   `json:"tier,omitempty"`       // approval: which tier
 	Joining    bool     `json:"joining,omitempty"`    // approval: a new member waiting to get in
 	OneLid     bool     `json:"one_lid,omitempty"`    // approval: Subject asks to switch "Een tweede lid keurt goed" off
+	For        string   `json:"for,omitempty"`        // aanvraag (personal.go): the name on the personal invite
+	Until      int64    `json:"until,omitempty"`      // aanvraag: Toch weigeren is possible until (unix s)
+	Refuser    string   `json:"refuser,omitempty"`    // aanvraag: the lid who refused (What "geweigerd")
 	Event      int64    `json:"event,omitempty"`      // scene notices (social.go): the event
 	What       string   `json:"what,omitempty"`       // scene notices: what happened (going, waitlist, moved, cancelled…); event: moved | cancelled
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
