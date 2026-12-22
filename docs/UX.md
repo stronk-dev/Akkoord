@@ -224,7 +224,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 - **3.2 Bespreken** · `lid-topic`, `lid-change-deadline`, `lid-wat-is-open`, `lid-vote`
 - **3.3 Bijblijven** · `lid-first`, `lid-waits`, `lid-missed`, `lid-missed-topic`, `lid-missed-take`,
   `lid-gone`, `lid-inbox`, `lid-search`, `lid-search-phone`, `lid-mute-channel`, `lid-scene-open`, `nob-voorjou`,
-  `inv-voorjou`, `leider-voorjou`, `nob-day1`, `lid-prikbord-replies`
+  `inv-voorjou`, `leider-voorjou`, `nob-day1`, `lid-prikbord-replies`, `lid-notice-on-song`
 - **3.4 Eén op één** · `lid-dm`, `lid-ask-bandmate`, `inv-dm-notice`
 - **3.5 Tussen bands** · `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-plein`,
   `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `nob-firstpost`, `lid-space`, `buur-first`,
@@ -6647,8 +6647,18 @@ wide nothing changes: the top bar, the page's own header and its links stay.
   - **Title** on one line, **sub** (the meta line) under it.
   - **⋯** (44 px) calls `more()` and opens its items as a bottom sheet
     (core.ts `menu(…, { sheet: true })`, `CtxItem` headings for groups).
-    When band search is available, this sheet also opens the existing
-    search dialog. With neither page actions nor search, ⋯ stays hidden.
+    After the page's actions the sheet holds the rest of the hidden top bar
+    (P0-22, band leader's decision 22 Dec 2026), so a musician
+    on stage or in a rehearsal room never leaves the song or set to reach
+    them: **Meldingen** with its count (opens the same notices panel as the
+    bell), **the band** with its logo and the unread count of your other
+    bands (a submenu with the band chip's own menu: switch band, Agenda van
+    al je bands, join or start a band, leave or withdraw) and **Zoeken**
+    (the existing search dialog). ⋯ carries the bell's number, or a dot
+    when only another band has news; its label says so. Nothing is kept by
+    hand: the badge follows the bell and the chip, which keep updating while
+    the top bar is hidden. With no page actions and none of these, ⋯ stays
+    hidden.
   - **Status** uses the second line of the title while offline or in a
     shared session. A follower can tap the session for controls or
     *Weer volgen* to catch up directly after a pause. The status survives
