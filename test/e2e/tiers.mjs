@@ -199,6 +199,9 @@ try {
   await sleep(2500);
   const waitAsks = await forbidden(V);
   check(!waitAsks.length, 'invaller waiting: Vandaag asks the band for nothing it refuses', waitAsks);
+  // Back to Liedjes: an open Vandaag would take the welcome at approval.
+  await V.go('/liedjes');
+  await V.until(`return document.getElementById('vWait').classList.contains('active')`);
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
   check(await A.until(`const g=document.querySelector('#approvals [data-approval]');return g&&g.textContent.includes('Vera')&&!g.querySelector('[data-tapprove]')&&!!g.querySelector('[data-treject]')`), 'approval: the asker cannot approve, only withdraw');
