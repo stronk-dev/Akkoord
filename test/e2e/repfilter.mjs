@@ -68,6 +68,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#sList button[data-k^="b"] .small')].some(s=>/\\b${fx[4].tempo} bpm\\b/.test(s.textContent))`), 'rows show the tempo next to the key');
   await A.click('#sFilter [data-ff]');
   check(await A.until(`const p=document.getElementById('sfPanel');return p&&!p.hidden&&p.checkVisibility()`), '390: the filter panel opens');
+  check(await A.ev(`return !document.getElementById('sfPanel').classList.contains('sfPop')`), '390: the panel sits in the list, not over it');
   check(await A.ev(`return [...document.querySelectorAll('#sfPanel [data-fk]')].map(b=>b.dataset.fk).join()`) === 'C,D,Dm,E,Em,F,F#m,G,A,Am,Bb,B',
     'key chips in pitch order, only keys the repertoire has', await A.ev(`return [...document.querySelectorAll('#sfPanel [data-fk]')].map(b=>b.dataset.fk).join()`));
   await shot(A, 'panel-390');
@@ -150,12 +151,15 @@ try {
   await B.click('#sfPanel [data-fg="vloervuller"]');
   check(await B.until(`return document.querySelectorAll('#sList button[data-k^="b"]').length===${want1.length}`) && same(await rows(B), want1), '1440: up-tempo floor-fillers in E in one step');
   check(await B.ev(`return !document.getElementById('sfPanel').hidden`), '1440: the panel stays open beside the list');
+  const beside = await B.ev(`const p=document.getElementById('sfPanel').getBoundingClientRect(),l=document.getElementById('sList').getBoundingClientRect(),r=document.querySelector('#sList button[data-k^="b"]').getBoundingClientRect();
+    return {pop:document.getElementById('sfPanel').classList.contains('sfPop'),apart:p.left>=l.right-1,rowInView:r.top>=0&&r.bottom<=innerHeight,right:p.right<=innerWidth}`);
+  check(beside.pop && beside.apart && beside.rowInView && beside.right, '1440: the panel floats beside the list column and the first result stays in view', beside);
   await shot(B, 'panel-1440');
 
   // Labels beheren: a new label for many songs at once, then renamed.
   await B.click('#sfPanel [data-fa=manage]');
   check(await B.until(`return !!document.querySelector('#tagMgr #tagMgrNew')`), 'Labels beheren opens');
-  check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'').includes('${nVloer} liedjes')`), 'each label with its count');
+  check(await B.ev(`return /vloervuller/.test(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'')&&(document.querySelector('#tagMgr [data-tm="vloervuller"]')?.textContent||'').includes('${nVloer} liedjes')`), 'each label with its count', await B.ev(`return document.getElementById('tagMgr')?.innerText.slice(0,300)`));
   await B.type('#tagMgrNew', 'jaren 80');
   await B.ev(`document.getElementById('tagMgrNew').form.requestSubmit()`);
   check(await B.until(`return !!document.querySelector('#tagMgr #tagFind')`), 'a new label opens its song checklist');

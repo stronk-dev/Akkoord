@@ -32,6 +32,7 @@ const STYLE = `
 #sfPanel .sfFoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;background:var(--card);padding-top:4px}
 #sfPanel .sfFoot .pri{flex:1 1 auto;justify-content:center}
 #sfPanel .sfPlayed{display:none}
+#sfPanel.sfPop{position:fixed;z-index:30;overflow:auto;overscroll-behavior:contain;margin:0;box-shadow:0 12px 32px #0003}
 #sfActive{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 6px;font-size:12.5px}
 #sfActive [data-fx]{min-height:28px;padding:0 6px 0 10px;border-radius:999px;font-size:12.5px;gap:2px;background:color-mix(in srgb,var(--sup) 12%,var(--bg));border-color:color-mix(in srgb,var(--sup) 40%,var(--line))}
 #sfActive [data-fx] .ic{width:14px;height:14px;color:var(--mut)}
@@ -115,6 +116,7 @@ export function mountFilters(opts: { redraw: () => void; played: () => string; m
     const b: [number, number] = [v('sfBpmMin'), v('sfBpmMax')];
     f = { ...f, bpm: b[0] || b[1] ? b : null }; save();
   };
+  panel.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setOpen(false) } });
   panel.addEventListener('input', e => { if ((e.target as HTMLElement).matches('#sfBpmMin,#sfBpmMax')) bpm() });
   panel.addEventListener('click', e => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>('button');
@@ -152,12 +154,28 @@ function clearAll() { f = NONE; clearExtra(); save() }
 export const clearFilters = () => clearAll();
 
 export function toggleOpen() { setOpen(!open) }
+export function closeFilters() { if (open) setOpen(false) }
+/** On the desk the list column is narrow and a song is usually open beside it: the panel floats to the
+ *  right of the column, over the song, so the list stays in view and follows every tap. Without room
+ *  (a phone, or a list as wide as the window) it sits inline in the column. */
+function place(p: HTMLElement) {
+  const btn = document.querySelector<HTMLElement>('#sFilter [data-ff]'), col = document.getElementById('sFilter')?.parentElement;
+  const room = col ? innerWidth - col.getBoundingClientRect().right : 0;
+  const pop = open && innerWidth > 700 && !!btn && room >= 336;
+  p.classList.toggle('sfPop', pop);
+  if (!pop) { p.style.cssText = ''; return }
+  const c = col!.getBoundingClientRect(), b = btn!.getBoundingClientRect();
+  const top = Math.max(8, Math.min(b.top, innerHeight - 320)), w = Math.min(380, room - 24);
+  p.style.cssText = `left:${Math.round(c.right + 12)}px;top:${Math.round(top)}px;width:${Math.round(w)}px;max-height:${Math.round(innerHeight - top - 12)}px`;
+}
+addEventListener('resize', () => { const p = document.getElementById('sfPanel'); if (p && open) place(p) });
 function setOpen(v: boolean) {
   open = v;
   const p = document.getElementById('sfPanel');
   if (!p) return;
   p.hidden = !v;
   o?.redraw();
+  place(p);
   if (v) requestAnimationFrame(() => p.querySelector<HTMLElement>('button[aria-pressed], [data-fa=show]')?.focus({ preventScroll: true }));
   else document.querySelector<HTMLElement>('#sFilter [data-ff]')?.focus({ preventScroll: true });
 }
@@ -169,6 +187,7 @@ export function drawFilters(base: readonly Filterable[], shown: number) {
   const panel = document.getElementById('sfPanel'), active = document.getElementById('sfActive');
   if (!panel || !active) return;
   panel.hidden = !open;
+  place(panel);
   const n = activeCount(f);
   // The active line: each filter with ×, then Wis filters.
   const parts: string[] = [

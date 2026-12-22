@@ -75,7 +75,7 @@ import { lessonFrom, practicePart } from '../music/workplay.ts';
 import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
-import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, onClear, labelHit } from './songfilterui.ts';
+import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, closeFilters, onClear, labelHit } from './songfilterui.ts';
 import { openSongTags, openTagManager } from './songtags.ts';
 import { shareCard } from './spaceshare.ts';
 import { listenInto, recSong, songTakeCounts } from './recordings.ts';
@@ -4367,6 +4367,7 @@ function bind() {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
     if (!b) return;
     const k = b.dataset.k!;
+    closeFilters(); // a song picked from the filtered list: the panel folds away
     if (k[0] === 'b') openBand(+k.slice(1)); else openLocal(k.slice(1));
   });
   $('sFilter').addEventListener('click', e => {
