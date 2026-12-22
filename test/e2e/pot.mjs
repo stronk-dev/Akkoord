@@ -218,9 +218,21 @@ try {
   check((await call(E, 'PUT', '/api/me/rekening', { iban: 'NL91ABNA0417164301' })).status === 400, 'E53 the server refuses it too (mod 97)');
   await E.type('#prIbanNr', 'nl91abna0417164300');
   check(await E.until(`return document.getElementById('prIbanMsg').textContent.trim()==='Klopt.'`), 'E53 the right number: Klopt');
+  // Sanne has her Pot open while Eva saves: it follows without a reload (the live channel tells only who pays Eva).
+  await S.size(1440, 900);
+  await openPot(S);
+  const evaLi = `[...document.querySelectorAll('#potOpen li')].find(l=>l.textContent.includes('aan Eva'))`;
+  check(await S.until(`return !!${evaLi}?.querySelector('.paynone')`, 10000), 'E53 live: Sanne\'s open Pot says Eva has no number yet');
+  await S.ev(`window.__e53live=1`);
   await E.type('#prIbanName', 'E. Jansen');
   await E.ev(`document.getElementById('prIban').requestSubmit()`);
   check(await E.until(`return document.getElementById('prIbanVal')?.textContent.includes('${EVA_IBAN}')&&document.getElementById('prIbanVal').textContent.includes('E. Jansen')`), 'E53 saved: the row shows the number grouped, with the name');
+  check(await S.until(`return window.__e53live===1&&${evaLi}?.querySelector('.paybox')?.textContent.includes('${EVA_IBAN}')`, 10000), 'E53 live: Eva adds her number, Sanne\'s open Pot shows it without a reload');
+  const OTHER_IBAN = 'DE89 3704 0044 0532 0130 00';
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: OTHER_IBAN, name: 'E. Jansen' })).status === 200, 'E53 live: Eva changes her number');
+  check(await S.until(`const b=${evaLi}?.querySelector('.paybox')?.textContent??'';return window.__e53live===1&&b.includes('${OTHER_IBAN}')&&!b.includes('${EVA_IBAN}')`, 10000), 'E53 live: Sanne\'s open Pot shows the changed number without a reload');
+  check((await call(E, 'PUT', '/api/me/rekening', { iban: EVA_IBAN, name: 'E. Jansen' })).status === 200, 'E53 live: Eva puts the first number back');
+  check(await S.until(`return window.__e53live===1&&${evaLi}?.querySelector('.paybox')?.textContent.includes('${EVA_IBAN}')`, 10000), 'E53 live: and Sanne\'s Pot follows again');
   // Sanne pays: the number, the holder, the amount and the description, each with Kopieer.
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await S.size(w, h);

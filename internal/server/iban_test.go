@@ -196,3 +196,92 @@ func TestOwnIBANOnlyForTheDebtor(t *testing.T) {
 		t.Fatalf("%d numbers left", left)
 	}
 }
+
+// An open Pot follows the receiver's number live (E53 follow-up): when the
+// receiver adds, changes or removes it, a "pot changed" event goes to the
+// payers of their open transfers (every lid when the pot pays) and to the
+// receiver, and to nobody else: not a lid who is not paying, an invaller
+// who is not paying, or another band. The event carries no number; each page
+// reads its Pot again through PotPayTo.
+func TestOwnIBANRefreshesAnOpenPot(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	koper, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	nc, bc, vc, sc := joined(t, ts, st, ws, "Noor"), joined(t, ts, st, ws, "Bram"), joined(t, ts, st, ws, "Vera"), joined(t, ts, st, ws, "Sanne")
+	kc := joined(t, ts, st, koper, "Kees")
+	st.DB.Exec(`UPDATE members SET tier = 'invaller' WHERE display_name = 'Vera'`)
+	noor, vera, sanne := meID(nc), meID(vc), meID(sc)
+	now := time.Now().UnixMilli()
+	// Open: Noor pays Sanne, the pot pays Sanne, Noor pays Vera's fee.
+	for _, x := range [][2]int64{{noor, sanne}, {0, sanne}, {noor, vera}} {
+		if _, err := st.DB.Exec(`INSERT INTO settlements (workspace_id, from_member, to_member, amount, created_by, created_at) VALUES (?, ?, ?, 500, ?, ?)`, ws, x[0], x[1], noor, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := []string{"Noor", "Bram", "Vera", "Sanne", "Kees"}
+	chs := map[string]<-chan liveEvent{}
+	for i, c := range []*client{nc, bc, vc, sc, kc} {
+		ch, done := stream(t, c, "page"+names[i])
+		defer done()
+		chs[names[i]] = ch
+	}
+	time.Sleep(100 * time.Millisecond)
+	potEv := func(ch <-chan liveEvent, wait time.Duration) bool {
+		end := time.After(wait)
+		for {
+			select {
+			case ev, ok := <-ch:
+				if !ok {
+					return false
+				}
+				if ev.Type == "changed" && ev.Topic == "pot" {
+					if strings.Contains(mustJSON(ev), "NL91") || strings.Contains(mustJSON(ev), "BE68") {
+						t.Fatalf("the event carries a number: %+v", ev)
+					}
+					return true
+				}
+			case <-end:
+				return false
+			}
+		}
+	}
+	expect := func(what string, yes ...string) {
+		t.Helper()
+		in := map[string]bool{}
+		for _, n := range yes {
+			in[n] = true
+			if !potEv(chs[n], time.Second) {
+				t.Fatalf("%s: %s's open Pot is not told", what, n)
+			}
+		}
+		for _, n := range names {
+			if !in[n] && potEv(chs[n], 300*time.Millisecond) {
+				t.Fatalf("%s: %s is told, but owes nothing to them", what, n)
+			}
+		}
+	}
+
+	// Sanne adds hers: Noor pays her, the pot pays her (every lid: Bram),
+	// Sanne's own Pot drops the ask; Vera (invaller) and Kees are not told.
+	want(t, sc.do("PUT", "/api/me/rekening", map[string]any{"iban": "NL91 ABNA 0417 1643 00"}, nil), 200)
+	expect("Sanne adds", "Noor", "Bram", "Sanne")
+	// Vera changes hers (adds, then changes): only Noor, who pays her, and Vera.
+	want(t, vc.do("PUT", "/api/me/rekening", map[string]any{"iban": "BE68 5390 0754 7034"}, nil), 200)
+	expect("Vera adds", "Noor", "Vera")
+	want(t, vc.do("PUT", "/api/me/rekening", map[string]any{"iban": "BE68 5390 0754 7034", "name": "V. de Vries"}, nil), 200)
+	expect("Vera changes the name", "Noor", "Vera")
+	// Removing it is a change too.
+	want(t, sc.do("PUT", "/api/me/rekening", map[string]any{"iban": ""}, nil), 200)
+	expect("Sanne removes", "Noor", "Bram", "Sanne")
+	// Bram is owed nothing: only his own pages.
+	want(t, bc.do("PUT", "/api/me/rekening", map[string]any{"iban": "NL91 ABNA 0417 1643 00"}, nil), 200)
+	expect("Bram adds", "Bram")
+	// A refused number changes nothing and tells nobody.
+	want(t, vc.do("PUT", "/api/me/rekening", map[string]any{"iban": "NL91 ABNA 0417 1643 01"}, nil), 400)
+	expect("a refused number")
+	// Once Vera's transfer is Betaald, her change reaches only her.
+	st.DB.Exec(`UPDATE settlements SET state = 'betaald' WHERE to_member = ?`, vera)
+	want(t, vc.do("PUT", "/api/me/rekening", map[string]any{"iban": ""}, nil), 200)
+	expect("Vera after Betaald", "Vera")
+}
