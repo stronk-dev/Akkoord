@@ -221,7 +221,9 @@ const JOBS = {
   machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // Vervangen door: two real machines; the originals move from one to the other.
   machinereplace: { est: 40, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Vervangband'), c.bin, c.db] },
-  updates:        { est: 9, setup: c => [c.newBand('De Schakel'), c.bin, c.db] },
+  // The last part stops this server and runs the app in a disposable Docker
+  // engine (fakedocker.mjs) with the Compose update helper (E47).
+  updates:        { est: 200, timeout: 900, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('De Schakel'), c.bin, c.db, c.addr] },
   // A real `akkoord machine -store` holds database backups (M04).
   backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).

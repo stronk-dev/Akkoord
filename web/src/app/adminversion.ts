@@ -32,6 +32,11 @@ function body(n:AdminNote) {
   return `<p class="admnotetext" lang="${l}">${esc(text)}</p>`;
 }
 
+/** One version's note as a list item: version, date and markers, then the text. */
+export function noteItem(n:AdminNote):string {
+  return `<li data-version="${esc(n.version||'')}"><div class="admnotehead"><b>${esc(n.version||'')}</b>${n.date?`<span class="small">${esc(noteDate(n.date))}</span>`:''}${markers(n)}</div>${body(n)}</li>`;
+}
+
 /** The note block below the running version: its own note (or why there is none) and the earlier ones. */
 export function versionNotesHtml(notes:VersionNotes|undefined, release:boolean):string {
   if (!notes) return '';
@@ -47,7 +52,7 @@ export function versionNotesHtml(notes:VersionNotes|undefined, release:boolean):
   const counts=[flagged('action')?`${flagged('action')}× ${t('adminNote.action')}`:'', flagged('security')?`${flagged('security')}× ${t('adminNote.security')}`:''].filter(Boolean).join(' · ');
   const list=earlier.length?`<details id="admNotesEarlier"><summary>${esc(tn('adminNote.earlier', earlier.length))}${counts?` <span class="small">· ${esc(counts)}</span>`:''}</summary>
     <p class="small">${esc(t('adminNote.earlierHelp'))}</p>
-    <ul>${earlier.map(n=>`<li data-version="${esc(n.version||'')}"><div class="admnotehead"><b>${esc(n.version||'')}</b>${n.date?`<span class="small">${esc(noteDate(n.date))}</span>`:''}${markers(n)}</div>${body(n)}</li>`).join('')}</ul></details>`:'';
+    <ul>${earlier.map(noteItem).join('')}</ul></details>`:'';
   return `<div id="admVersionNote" tabindex="-1" data-state="${state}">${ownHtml}${list}</div>`;
 }
 

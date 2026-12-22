@@ -230,6 +230,8 @@ compose.yaml has HTTPS with Caddy and database backups with Litestream ready to 
 
 Linking a [machine](deploy/machine/README.md) on another host to the app in Docker needs no host network: publish the machine listener's port on a private address of the host and set that address as the address for machines (Beheer → Machines, or `AKKOORD_MACHINES_ADVERTISE`). [SELFHOST.md](SELFHOST.md#linking-machines-to-an-app-in-docker) has the lines.
 
+On one box, the optional update helper in compose.yaml lets an admin update from Beheer: it pulls the image from the registry your compose file names, only for a version the admin asks for there or you pin, never on its own, takes a backup first and puts the previous version back if the new one does not start well ([SELFHOST.md](SELFHOST.md#updating-from-beheer-on-one-box)).
+
 **Run it for your band:** [SELFHOST.md](SELFHOST.md) covers the reverse proxy and HTTPS, passkeys, backups (Litestream plus the recordings and media folders), upgrades, the optional ffmpeg, and Docker.
 
 ## Documentation

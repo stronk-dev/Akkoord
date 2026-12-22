@@ -45,6 +45,43 @@ What bands see in the app is not listed here.
   image for a GPU host, and the download, checkout and join-file routes under
   *Zonder Docker* (deploy/machine/README.md).
 - Faster full verify (test tooling): `make test-go GO_SHARDS=N` runs `./internal/server` as N parallel test processes beside the other packages (`test/goshard.sh`: every listed test exactly once, counts checked); the wide remote slot uses 20 and runs `go vet` alongside. `INTEGRATOR=1` lets an integrator's `make e2e-remote` selection take the wide slot when it is free, else a small slot.
+- Update from Beheer on one box: `akkoord updater`, an optional Compose
+  service with the Docker socket and the data volume (commented out in
+  compose.yaml; SELFHOST.md "Updating from Beheer on one box"). It fetches
+  only a release pinned with `-pin`/`AKKOORD_UPDATE_PIN` or asked for by the
+  designated admin, never polls, offers it with the admin notes since the
+  running release, and switches through the existing decision (approval or
+  automatic, window, quiet server): a backup first (new
+  `akkoord admin backup before-update`, folder else machine), a copy of the
+  stopped database, the new container, its health; on failure the previous
+  container and the database copy come back. `akkoord -admin-note` prints a
+  release's notes as JSON. `admin update` gains the actions `request`
+  (`version`, also from Beheer for the designated admin) and `helper` (CLI
+  only; kept outside the decision's revision); `GET /api/admin/update` adds
+  `admin_notes`, `request` and `helper`. Offers may omit `commit`. The
+  verified bundle is format 2 with `admin.json` (format 1 still verifies);
+  `deploy/update.mjs` offers its notes since the installed release. No
+  migration. While the helper is connected and nobody is designated, the
+  only admin may designate themselves in Beheer: `POST /api/admin/update`
+  action `claim` (fresh session, else 403 `reauth`; audit `update_claim`);
+  with more admins `GET` answers `claim: "cli"` and only `admin update
+  designate` chooses. `GET /api/admin/update` adds `backup` (`ok`, `stale`,
+  `none`, the server's backup state), which the card's backup hint follows
+  instead of the Back-up card's attributes; Beheer refreshes the update and
+  backup cards on an admin change while an offer is open.
+
+- Admin notes: one short note per release for operators, in
+  `internal/version/adminnotes.md` (Dutch required; English, German, French
+  optional; markers `action` and `security`), embedded in the binary.
+  `GET /api/admin/health` adds `notes` (`own`, the running version's note,
+  and `earlier`), and its `version` is now the stamped release version, as
+  `/healthz`, instead of the VCS revision. Beheer → Bewaken shows them under
+  the running version. `make release` refuses a version without a Dutch note
+  and dates the note with the tag; a reviewed release commit changes the
+  changelog and the notes. The image workflow moves `:latest` and `:slim`
+  only for the newest release tag; a late push of an older tag publishes its
+  own name only.
+
 - Full-run stability (test only): `AKKOORD_TEST_CPU_BUSY` (51-101) moves the host CPU level from which a
   machine's derivations, Partijen and software video wait, for a test host loaded by other suites; a real
   machine keeps 50 %. The browser checks wait for re-rendered targets and scroll paints instead of fixed

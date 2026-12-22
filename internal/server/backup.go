@@ -223,7 +223,13 @@ func (s *server) backupPass(ctx context.Context) {
 		var detail string
 		switch req.Kind {
 		case "run":
-			detail, err = s.destNow(ctx, kindMachine)
+			// A run request without a snapshot is `akkoord admin backup run`
+			// (the machine); "before-update" is the Compose helper's.
+			if req.Snapshot == BeforeUpdate {
+				detail, err = s.backupBeforeUpdate(ctx)
+			} else {
+				detail, err = s.destNow(ctx, kindMachine)
+			}
 		case "fetch":
 			detail, err = s.backupFetch(ctx, req.Snapshot)
 		}
@@ -562,4 +568,21 @@ func (s *server) adminBackupPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminChanged()
 	writeJSON(w, http.StatusOK, s.backupState(r.Context()))
+}
+
+// BeforeUpdate marks the run request of `akkoord admin backup before-update`.
+const BeforeUpdate = "before-update"
+
+// backupBeforeUpdate takes the backup the Compose helper asks for right
+// before it switches the app to another release: to the folder on this
+// server when one is set, else to the machine with the backups duty. Without
+// either there is no backup, and the helper does not update.
+func (s *server) backupBeforeUpdate(ctx context.Context) (string, error) {
+	if s.st.BackupFolder(ctx).Path != "" {
+		return s.destNow(ctx, kindFolder)
+	}
+	if s.classHolder("backups") != "" {
+		return s.destNow(ctx, kindMachine)
+	}
+	return "", errors.New("no_backup")
 }

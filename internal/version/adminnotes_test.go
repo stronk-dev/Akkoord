@@ -170,3 +170,32 @@ func TestNotesFor(t *testing.T) {
 		t.Error("release order")
 	}
 }
+
+func TestReleaseNotesSince(t *testing.T) {
+	if !Newer("v2031.01.02", "v2031.01.01") || Newer("v2031.01.01", "v2031.01.01") || !Newer("v2031.01.01.10", "v2031.01.01.9") || Newer("dev", "v2031.01.01") {
+		t.Fatal("Newer orders release tags")
+	}
+	r := ReleaseNotes{Version: "v2031.01.03", Notes: []AdminNote{
+		{Version: "v2031.01.03", Text: map[string]string{"nl": "drie"}},
+		{Version: "v2031.01.02", Action: true, Text: map[string]string{"nl": "twee"}},
+		{Version: "v2031.01.01", Text: map[string]string{"nl": "een"}},
+	}}
+	got := func(running string) (vs []string) {
+		for _, n := range r.Since(running) {
+			vs = append(vs, n.Version)
+		}
+		return
+	}
+	if v := got("v2031.01.01"); len(v) != 2 || v[0] != "v2031.01.03" || v[1] != "v2031.01.02" {
+		t.Fatalf("an admin who skips a version reads both notes, newest first: %v", v)
+	}
+	if v := got("v2031.01.02"); len(v) != 1 || v[0] != "v2031.01.03" {
+		t.Fatalf("one step: one note: %v", v)
+	}
+	if v := got("dev"); len(v) != 1 || v[0] != "v2031.01.03" {
+		t.Fatalf("from a build that is not a release: the offered note only: %v", v)
+	}
+	if v := got("v2031.01.03"); len(v) != 0 {
+		t.Fatalf("nothing for the running version itself: %v", v)
+	}
+}

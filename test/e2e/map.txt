@@ -126,6 +126,9 @@ internal/store/update.go        updates
 internal/store/updatequiet.go   updates
 internal/server/update.go       updates
 cmd/akkoord/update.go           updates
+cmd/akkoord/updater.go          updates
+internal/updater/*              updates
+test/e2e/fakedocker.mjs         updates
 test/e2e/fakemachine.mjs        jobs machines
 internal/server/machines.go     machinelink machines backups
 internal/server/machinefolders.go machinelink machines catworker backups
