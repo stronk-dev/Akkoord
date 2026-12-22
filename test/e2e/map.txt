@@ -2461,3 +2461,10 @@ internal/store/learngig.go      invallerend leren lineup practice
 internal/server/lineup.go       invallerend
 web/src/app/practice.ts         invallerend
 web/src/app/afspraak.ts         invallerend
+# Invalwerk (E92): a dep's own ledger under Ik.
+web/src/app/invalwerk.ts          invaller ik pot reach
+web/src/app/invalwerkpure.ts      invaller ik pot
+internal/store/invalwerk.go       invaller ik pot datarights reach
+internal/server/invalwerk.go      invaller ik pot datarights reach
+internal/server/overzicht.go      ik invaller
+web/src/app/ikoverzicht.ts        ik invaller

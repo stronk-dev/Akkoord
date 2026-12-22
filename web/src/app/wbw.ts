@@ -7,7 +7,8 @@ import { locale, t as uiText, uiAttribute } from './i18n.ts';
 //     across events and bands, the red flag with the fewest payments, the
 //     Betalingen (klopt / klopt niet) and the expenses I am in, and the same
 //     Uitgave form (slot 0) for a cost at no event or at one of the band's
-//     recent evenings, picked in the form.
+//     recent evenings, picked in the form. Its last line points to
+//     Ik → Invalwerk (invalwerk.ts), a dep's own jobs with fee and paid.
 // A ledger only: Akkoord moves no money and links no payment service. The
 // server decides who may see and tick whom (internal/store/wbw.go).
 
@@ -431,7 +432,8 @@ function drawIk() {
       ${o.expenses.length ? `<ul class="wbwlist">${o.expenses.map(x => expenseHtml(x, false, true)).join('')}</ul>` : `<p class="small">${uiText('uiBand.nogGeenUitgavenMetJou')}</p>`}</section>
     ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>${uiText('uiBand.rodeVlagVoor')} ${esc(o.band)}: vanaf ${euro(o.threshold)}</summary>
       <form id="wbwRedForm" class="row"><label class="small">${uiText('uiBand.vanaf')} <input name="cents" inputmode="decimal" value="${plain(o.threshold)}" size="8"></label><button class="sm">${uiText('firstday.save')}</button>
-      <span class="small">${uiText('uiBand.ledenVan')} ${esc(o.band)} ${uiText('uiBand.zienEenRodeVlagAls')}</span></form></details>` : ''}`;
+      <span class="small">${uiText('uiBand.ledenVan')} ${esc(o.band)} ${uiText('uiBand.zienEenRodeVlagAls')}</span></form></details>` : ''}
+    <p class="small wbwwide" id="wbwDeps">${icon('card')} ${uiText('dep.fromWbw')} <a href="/ik/invalwerk">${uiText('dep.title')} ›</a></p>`;
   fillCosts(el);
 }
 
