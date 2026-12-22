@@ -136,6 +136,15 @@ What bands see in the app is not listed here.
 - Agenda → Geweest drops the *Open punten* filter and the labels of what is left per evening; a row
   shows the facts and the date's own state. `GET /api/sessions` no longer takes `open`.
 
+- Stil geworden (DESIGN §10.2f): a lid or invaller with no sign of life in their band for six weeks
+  gives the band's other active lids one quiet bell notice (kind `stil`; never pushed or mailed, never to
+  the member), once per quiet spell, from the minute sweep. Migration 0232 adds
+  `members.opened_at` (stamped at most daily when a session resolves the member, backfilled from the
+  account's newest device visit), `members.drift_noticed_at`, `workspaces.used_at` and `used_since`
+  (the six weeks count only while the band is in use: an opening after two weeks without anyone
+  opening the band starts the clock again) and the table `quiet_told`. The data export lists
+  `last_opened` and `quiet_notices` (the days a quiet notice went out about the member, not to whom)
+  per membership; the privacy template names both.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every

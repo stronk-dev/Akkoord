@@ -41,7 +41,7 @@ export function commitmentLabel(e: Commitment) {
 
 interface Destination {
   kind: string; band?: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
-  one_lid?: boolean; page?: string; follow_band?: number; space?: number; plein?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
+  one_lid?: boolean; subject_id?: number; page?: string; follow_band?: number; space?: number; plein?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
 }
 /** An operator notice (server/opsnotices.go, opsAlert): the place in Beheer that answers it. */
 export function opsPath(what?: string, label?: string): string {
@@ -88,6 +88,8 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'roles') return '/band/leden#bezetting';
   if (n.kind === 'invaller') return '/band/leden';
+  // Stil geworden (drift.go): that member's card in Leden, with what a lid can do.
+  if (n.kind === 'stil') return n.subject_id ? '/band/leden?lid=' + n.subject_id + '&stil=' + encodeURIComponent(n.day ?? '') : '/band/leden';
   if (n.kind === 'aanvraag') return n.what === 'binnen' ? '/band/leden#wacht' : '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/(?:bands|muzikanten)\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   // A plein lives in the Scene (Pleinen tab): a mention or reply there opens it at the message.

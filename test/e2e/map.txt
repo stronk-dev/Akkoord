@@ -2376,3 +2376,8 @@ internal/server/publicagenda.go    contrast
 # ---- derived song status (P0-24, DESIGN §4e) ----------------------------------
 internal/store/songstatus.go    played band vandaag songs kiezen repertoire reach
 web/src/app/songstatus.ts       played songs reach
+# ---- Stil geworden: a bandmate quiet for six weeks (DESIGN §10.2f, E72) ----
+internal/db/migrations/0232_drift.sql inactive notify reach
+internal/store/drift.go inactive notify reach
+internal/store/drift_test.go NONE
+internal/server/drift_test.go NONE

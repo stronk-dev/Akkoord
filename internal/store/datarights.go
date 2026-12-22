@@ -156,7 +156,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
-		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at,
+		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at, m.opened_at AS last_opened,
+		coalesce((SELECT group_concat(day, ', ') FROM (SELECT day FROM quiet_told q WHERE q.member_id = m.id ORDER BY day)), '') AS quiet_notices,
 		m.minor AS marked_under_16
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
 	// What I made is found by my account, not by my band members: it
@@ -642,6 +643,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
+			// The days a quiet spell of mine was told (drift.go): mine only.
+			`DELETE FROM quiet_told WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
 			// The personal agenda feed (agendafeed.go): its link stops.
 			`DELETE FROM account_feeds WHERE account_id = ?`,

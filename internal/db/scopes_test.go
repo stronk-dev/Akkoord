@@ -84,6 +84,7 @@ var bandChildren = map[string]bandKey{
 	"join_requests":         {"invite_hash", "invites", "token_hash"},
 	"judge_progress":        {"member_id", "members", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
+	"quiet_told":            {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
 	"member_brings":         {"member_id", "members", "id"},
 	"notices":               {"member_id", "members", "id"},
