@@ -2334,7 +2334,8 @@ together. Neither layout rewrites the song text.
   the page number and title move to the outer corner. Every song starts on a
   new sheet (a blank back where needed), so a song can be moved in the
   binder. Single-sided, the holes are always left. The running order prints
-  first, unless *Setlijst* is off.
+  first, unless *Setlijst* is off. With *Pen* on, every song carries its pen
+  marks in the same frame (§4c *Print*).
 - **(c) Someone prints one song single-sided.** *Afdrukken* is in the
   desktop row and the phone menu. *Opmaak → Papier* shows the preview
   with the holes drawn in the margin and has its own *Afdrukken*.
@@ -2502,7 +2503,13 @@ The first part (E1) as built. Each change says for whom it is.
   live pointer that fades after a few seconds and is never saved.
 - **Layers.** One layer per member plus a shared band layer; each viewer switches
   layers on/off per device.
-- **Print.** Optional, off by default.
+- **Print.** Optional, off by default: one choice per device, *Meeprinten* under
+  Lagen in the pen bar and *Pen* in Opmaak → Papier and the set print dialog. It
+  prints the layers shown on this device, at their anchors in the paper frame
+  (holes and gutter included). A set prints each song with that song's ink, also
+  a song not opened on this device (its ink is fetched first; when that fails the
+  song prints without). Derived from the saved layers, so nothing to keep up: a
+  mark whose line is gone does not print, as on the sheet (E32).
 - **Dark pages.** On Podium Donker, Amber and Rood, and on the screen sheet in
   the dark theme, each pen colour is drawn in a counterpart that reads at 4.5:1 or
   more on the dark page (in the light's own hues on Amber and Rood), and the

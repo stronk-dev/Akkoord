@@ -2425,6 +2425,7 @@
   "chart.assigned": "{key} ist jetzt zugewiesen: {action}.",
   "chart.setPrint": "Setliste drucken",
   "chart.paperNote": "Deine Einstellungen auf allen Geräten, auch unter Opmaak → Papier bei jedem Song.",
+  "chart.inkPrint": "die Ebenen, die du zeigst, auf diesem Gerät",
   "chart.nextDelay": "Nächster Song in {n} s. Pedal oder → startet sofort.",
   "chart.autoPages": "Automatisch: ganze Seiten auf jedem Bildschirm.",
   "chart.pagesHint": "Seiten: bildschirmfüllend. Tippen oder Pfeiltasten zum Blättern.",

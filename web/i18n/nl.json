@@ -2425,6 +2425,7 @@
   "chart.assigned": "{key} is nu: {action}.",
   "chart.setPrint": "Setlijst afdrukken",
   "chart.paperNote": "Voor jou, op al je apparaten; ook bij Opmaak → Papier van elk liedje.",
+  "chart.inkPrint": "de lagen die je toont, op dit apparaat",
   "chart.nextDelay": "Volgende liedje begint over {n} s. Pedaal of → start het nu.",
   "chart.autoPages": "Automatisch: bladeren op elk scherm, het scherm vol.",
   "chart.pagesHint": "Pagina’s: het scherm vol, bladeren met pijltjes of tikken.",
