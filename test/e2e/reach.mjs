@@ -272,6 +272,27 @@ async function stageEvidence(p, kind, out) {
     const end = await p.until(running+'return audio.currentTime>'+ (start.seconds+0.15) +'&&audio.currentTime');
     if (!end) throw Error('the band recording did not advance');
     evidence.audioSeconds = [start.seconds,end];
+  } else if (kind==='setdoor') {
+    // E34: the first song's recording plays to its end; the next song comes up
+    // and, after the wait, its own recording starts with the count-in. The
+    // page counts every pointer and key in between: zero.
+    await p.ev(`window.__doorInputs=0;for(const t of ['pointerdown','keydown'])addEventListener(t,()=>window.__doorInputs++,true)`);
+    await p.ev(`window.__doorFirst=document.querySelector('#plAudio')`);
+    // The take is the demo night's chapter: skip to its last two seconds (a
+    // seek of the element, no input) so the end comes without a long wait.
+    // Nu speelt's clock reads chapter time "m:ss / m:ss".
+    await p.until(`const a=document.querySelector('#plAudio'),parts=(document.getElementById('dkTime')?.textContent||'').split(' / ');
+      if(!a||a.paused||parts.length!==2)return;const [t,L]=parts.map(x=>x.split(':').reduce((n,v)=>n*60+parseFloat(v),0));
+      if(!(L>0))return;if(L-t>3)a.currentTime+=L-t-2;return true`, 8000);
+    const next = await p.until(`return stageQ.textContent.startsWith('2/')&&stageQ.textContent`, 30000);
+    if (!next) throw Error('the set did not move on when the recording ended');
+    const counted = await p.until(`const a=document.querySelector('#plAudio');return !!a&&a.paused&&dkPlay.dataset.on==='true'&&a!==window.__doorFirst`, 14000);
+    const running = `const a=document.querySelector('#plAudio');return !!a&&!a.paused&&a.currentTime>0.15&&a.currentSrc.includes('/recordings/')&&a!==window.__doorFirst&&stageQ.textContent.startsWith('2/')&&a.currentTime`;
+    const started = await p.until(running, 6000);
+    evidence.next = next; evidence.countIn = !!counted; evidence.nextAudioSeconds = started;
+    evidence.betweenSongs = await p.ev('return window.__doorInputs');
+    if (!started) throw Error('the next song\'s recording did not start with it');
+    if (evidence.betweenSongs) throw Error('input between songs: '+evidence.betweenSongs);
   } else if (kind==='clock') {
     // This samples the opening of the existing estimated section clock.
     // It cannot tell whether the band is playing at the estimated pace.

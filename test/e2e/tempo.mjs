@@ -173,5 +173,76 @@ try {
   }`);
   await p.click('.dlg .pri');
   check(await p.until("return !document.getElementById('conflict').hidden")&&!!await saved(body+'Am F\n',rev),'stale review preserves the intervening edit and shows a conflict');
+
+  // Bladeren and the set's audio start together (E34). A singer-guitarist runs
+  // the set with the band's recordings: both hands on the guitar after the
+  // first play. When a recording ends, the next song comes up; after the wait
+  // its ready recording starts with the count-in. A song whose music is still
+  // loading, or has none, says so and the sheet goes on. No tap between songs.
+  await p.go('/liedjes');
+  const tone=async (name,seconds)=>p.ev(`const rate=8000,n=rate*${seconds},b=new Uint8Array(44+2*n),v=new DataView(b.buffer);
+    const u32=(i,x)=>v.setUint32(i,x,true),tag=(i,t)=>[...t].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)));
+    tag(0,'RIFF');u32(4,b.length-8);tag(8,'WAVEfmt ');u32(16,16);u32(20,65537);u32(24,rate);u32(28,rate*2);u32(32,1048578);tag(36,'data');u32(40,n*2);
+    for(let i=0;i<n;i++)v.setInt16(44+2*i,9000*Math.sin(i*440*2*Math.PI/rate),true);
+    const H={'X-Akkoord':'1','Content-Type':'application/json'};
+    const {id}=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-12-10',type:'audio/wav',size:b.length})})).json();
+    await fetch('/api/recordings/'+id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    await fetch('/api/recordings/'+id+'/complete',{method:'POST',headers:H});
+    return id`);
+  const ff=await p.ev(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg`);
+  const door=[];
+  for(const t of ['Kade','Brug','Sluis','Dijk']) door.push((await post('songs',{body:`Title: ${t}\nTempo: 240\nTime: 4/4\n\n[Intro]\n| C | G | Am | F |\n| C | G | Am | F |\n`})).id);
+  const recs={};
+  for(const [i,name] of [[0,'Kade doorloop'],[1,'Brug doorloop'],[2,'Sluis doorloop']]){
+    const id=await tone(name,3);
+    const ready=await p.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state!=='uploading'&&(!${!!ff}||r.probed)&&r`,30000);
+    const put=await p.ev(`const r=await fetch('/api/recordings/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-12-10',rev:${ready.rev},state:'draft',duration:3,chapters:[{start:0,end:3,song:${door[i]}}],skips:[]})});
+      const d=await r.json(),sh=await fetch('/api/recordings/${id}/share',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({band:true,rev:d.rev})});
+      const f=await fetch('/api/recordings/refs',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({song:${door[i]},recording:${id}})});return r.ok&&sh.ok&&f.ok||[r.status,sh.status,f.status,await f.text()]`);
+    check(put===true,'setup: '+name+' is shared and the reference of its song',put);
+    recs[i]=id;
+  }
+  const doorSet=await post('setlists',{name:'Doorlopen',items:door.map(song=>({song}))});
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await p.size(w,h);
+    // Bladeren is chosen on this device (J40) and the count-in is on (the default).
+    await p.ev("localStorage.setItem('akkoord.stage.auto','true');localStorage.setItem('akkoord.play.countin','true')");
+    await p.go('/setlijsten/'+doorSet.id);
+    await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
+    await p.click('#lMain [data-a=playall]');
+    check(await p.until("return !stage.hidden&&stageQ.textContent.startsWith('1/4')&&stagePlay.getAttribute('aria-pressed')==='true'&&document.querySelector('#plAudio')?.readyState>=2&&plAudio.paused",10000),
+      'Podium with Bladeren on prepares the first recording paused at '+w);
+    // The one tap: the first song's play. Everything after it is hands-free.
+    await p.click('#stageSrc [data-ss=play]');
+    check(await p.until("return !plAudio.paused&&plAudio.currentTime>.1"),'the first recording plays at '+w);
+    // Watch the run from inside the page: song changes, count-in and play, and every input the test would make.
+    await p.ev(`window.__door=[];window.__inputs=0;
+      for(const t of ['pointerdown','keydown'])addEventListener(t,()=>window.__inputs++,true);
+      let last='';window.__doorT=setInterval(()=>{const a=document.querySelector('#plAudio'),d=document.getElementById('dkPlay');
+        const s=[stageQ.textContent.split(' ')[0],a?a.currentSrc.match(/recordings\\/(\\d+)/)?.[1]:'',a?(a.paused?'paused':'playing'):'none',d?.dataset.on,!stageBar.hidden,(document.getElementById('toast')?.textContent||'').slice(0,60)].join('|');
+        if(s!==last){last=s;window.__door.push([Math.round(performance.now()),s])}},50)`);
+    const next=await p.until("return stageQ.textContent.startsWith('2/4')&&toast.textContent",9000);
+    check(!!next&&next.includes('de muziek telt af'),'when the recording ends the next song comes up and says its music counts in at '+w,next);
+    const counted=await p.until(`const a=document.querySelector('#plAudio');return a&&a.currentSrc.includes('/recordings/${recs[1]}')&&a.paused&&dkPlay.dataset.on==='true'`,12000);
+    check(!!counted,'after the wait the next recording counts in at '+w,await p.ev('return window.__door.slice(-6)'));
+    check(await p.until(`return stageQ.textContent.startsWith('2/4')&&!plAudio.paused&&plAudio.currentTime>.1&&plAudio.currentSrc.includes('/recordings/${recs[1]}')`,4000),
+      'and then plays, without a tap at '+w);
+    check(await p.until("return stage.querySelector('.ak-now')?.dataset.seq==='0'"),'the sheet marks the song\'s first section with the music at '+w);
+    // The third song's recording is still loading when its turn comes (held at the network).
+    await p.send('Fetch.enable',{patterns:[{urlPattern:`*/api/recordings/${recs[2]}/*`}]});
+    const late=await p.until("return stageQ.textContent.startsWith('3/4')&&!stageBar.hidden&&!!stage.querySelector('.ak-now')&&toast.textContent.includes('nog niet klaar')&&toast.textContent",22000);
+    check(!!late,'a recording that is not ready says so and the sheet runs on its own clock at '+w,await p.ev('return window.__door.slice(-8)'));
+    check(await p.ev("const a=document.querySelector('#plAudio');return !a||a.paused"),'the late recording does not start in the middle of the song at '+w);
+    await p.send('Fetch.disable');
+    // The fourth song has no recording or link: it says so and goes on.
+    const none=await p.until("return stageQ.textContent.startsWith('4/4')&&!stageBar.hidden&&!!stage.querySelector('.ak-now')&&toast.textContent.includes('Geen opname of link')&&toast.textContent",22000);
+    check(!!none,'a song without music says so and the sheet goes on at '+w,await p.ev('return window.__door.slice(-8)'));
+    const run=await p.ev('clearInterval(window.__doorT);return {inputs:window.__inputs,steps:window.__door}');
+    check(run.inputs===0,'zero taps between songs at '+w,run);
+    console.log('set door '+w,JSON.stringify(run.steps));
+    if(shots)await p.shot(shots+'/set-door-'+w+'.png');
+    await p.ev("stage.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+  }
+  await p.ev("localStorage.removeItem('akkoord.stage.auto')");
   finish();
 } catch(e){finish(e)}
