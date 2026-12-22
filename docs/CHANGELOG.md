@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The persona catalogue is rewritten (`docs/PERSONAS.md`): primary, secondary and role personas with IDs R1–R22, modifiers and states M1–M4, statuses checked against master, and a table from the old numbers 2.1–2.25. The UX workflow map, the reach journeys' `who` labels and `test/audit/inventory.py` use the new IDs.
 - Access audit tooling (test only): `internal/server/audit_*_test.go` checks every API route per role
   (`AKKOORD_AUDIT=strict` fails on findings beyond `testdata/audit_known.tsv`), and the browser
   crawler `auditcrawl` (`test/e2e/audit-crawl.mjs`, surfaces in `audit-surfaces.mjs`) visits every
