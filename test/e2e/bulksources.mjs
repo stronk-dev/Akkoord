@@ -8,6 +8,7 @@
 // run picks it up. The repertoire filter "Zonder bronnen" opens the same run.
 // usage: node test/e2e/bulksources.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
+import { spotifyAttributed } from './spotify-attr.mjs';
 const [BASE, INV, SHOTS_ARG] = process.argv.slice(2);
 const SHOTS = SHOTS_ARG || process.env.E2E_SHOTS || '';
 const SPOTIFY = 'https://open.spotify.com/track/0123456789012345678901';
@@ -137,6 +138,21 @@ try {
   check(await A.until(`return document.getElementById('bsWhat')?.textContent.includes('Zonder bronnen · 1 liedje') && ${row(s4)}==='wacht'`), 'the filter opens the same run for those songs');
   await sleep(200);
   check(await A.ev(`return calls.length===0`), 'and asks nothing until Start');
+  // Spotify finds Havenlicht: the cell shows Spotify's result with the Spotify
+  // logo and Openen in Spotify (E87, Developer Policy II.4.1, II.5).
+  await A.ev(`const f=window.fetch;window.fetch=async (url,opt)=>{if(url==='/api/song-lookup'&&opt?.method==='POST'&&JSON.parse(opt.body).service==='spotify')
+    return Response.json({results:[{title:'Havenlicht',artist:'Voorbeeld',album:'Kades',duration:190,source:'Spotify',spotify:'https://open.spotify.com/track/7777777777DDDDDDDDDDDD'}]});return f(url,opt)}`);
+  await A.click('#bulkSources [data-start]');
+  check(await A.until(`return document.querySelector('#bulkSources [data-count]')?.textContent==='1 van 1 klaar' && !!document.querySelector('#bulkSources .bs-row[data-song="${s4}"] [data-col=spotify] input')`, 20000), 'Spotify suggests a track for Havenlicht',
+    await A.ev(`return document.getElementById('bulkSources').innerText`));
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h); await sleep(250);
+    await A.ev(`document.querySelector('#bulkSources .bs-row[data-song="${s4}"] [data-col=spotify]')?.scrollIntoView({block:'center',inline:'center'})`); await sleep(100);
+    const attr = await spotifyAttributed(A, `#bulkSources .bs-row[data-song="${s4}"] [data-col=spotify]`, 'https://open.spotify.com/track/7777777777DDDDDDDDDDDD');
+    check(attr === true, `${w}: the Spotify suggestion carries Spotify's logo and Openen in Spotify`, attr);
+    if (SHOTS) await A.shot(`${SHOTS}/bulksources-spotify-${w}.png`);
+  }
+  await A.size(1440, 900);
   await A.click('#bsClose');
   finish();
 } catch (e) { finish(e) }

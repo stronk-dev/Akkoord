@@ -14,8 +14,13 @@
 // this browser; Op mijn Spotify-app without an open Spotify says so with
 // Spotify openen, then plays on the woken device; no Premium falls back to the
 // embed with one line why.
+// Spotify's attribution (E87, Developer Policy II.4.1, II.5): the saved
+// playlist, a Spotify search in Bronnen and the dock while whole songs play
+// carry the official logo (self-hosted) and Openen in Spotify; while a track
+// plays the dock also names it as Spotify does. No new host is asked.
 // usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db> <direct invite>   (see runner.mjs)
 import { sources } from './song-actions.mjs';
+import { spotifyAttributed, spotifyLogosServed } from './spotify-attr.mjs';
 import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep, listeners } from './cdp.mjs';
 const [BASE, INV, BIN, DB, INV2] = process.argv.slice(2);
@@ -39,7 +44,7 @@ const SDK_STUB = `(function(){
   Player.prototype.connect=function(){ var self=this; return new Promise(function(res){ self.o.getOAuthToken(function(t){ log.token=t; res(true);
     setTimeout(function(){ self.emit('ready',{device_id:self.dev}); self.iv=setInterval(function(){ self.sync() },250) },30) }) }) };
   Player.prototype.sync=function(){ var self=this; fetch('/fake-spotify/player').then(function(r){ return r.json() }).then(function(p){ if(p.device!==self.dev) return;
-    self.emit('player_state_changed',{paused:!p.playing,loading:false,position:p.position_ms,duration:p.duration_ms,track_window:{current_track:{id:p.track}}}) }) };
+    self.emit('player_state_changed',{paused:!p.playing,loading:false,position:p.position_ms,duration:p.duration_ms,track_window:{current_track:{id:p.track,name:'Stand-in',artists:[{name:'De Testers'},{name:'Gast'}]}}}) }) };
   Player.prototype.cmd=function(q){ log.calls.push(q); return fetch('/fake-spotify/player?'+q,{method:'POST'}).then(function(){}) };
   Player.prototype.pause=function(){ return this.cmd('cmd=pause') };
   Player.prototype.resume=function(){ return this.cmd('cmd=resume') };
@@ -205,6 +210,8 @@ try {
       const visibility = await text(A, 'dialog.spdlg [data-sp-result] [data-sp-vis]');
       check(['Niet op je profiel', 'te openen met de link', 'Spotify', '⋯ → Privé maken'].every(part => visibility.includes(part)),
         `${w} ${step}: the result distinguishes profile visibility, link access and the privacy action in Spotify`, visibility);
+      const attr = await spotifyAttributed(A, 'dialog.spdlg [data-sp-result]');
+      check(attr === true, `${w} ${step}: the saved playlist carries Spotify's logo with Openen in Spotify`, attr);
       const href = await A.ev(`return document.querySelector('dialog.spdlg [data-sp-open]').href`);
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');
@@ -241,6 +248,28 @@ try {
     check(await A.until(`return !!document.querySelector('[data-sp-state=none]')`, 6000), `${w}: unlinked, the card says Niet gekoppeld`);
     const after = await call(A, 'GET', '/api/spotify/playlist?kind=setlist&id=' + set.id);
     check(after.j.state === 'none' && after.j.playlist === null, `${w}: the playlist id is forgotten`, after.j);
+  }
+
+  // ---- Bronnen: a Spotify search shows Spotify's results attributed ----
+  check(await spotifyLogosServed(A) === true, 'the Spotify logos are served by this server as plain SVG', await spotifyLogosServed(A));
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/liedjes/' + jam);
+    await A.until(`return document.body.dataset.ready==='1'&&!!document.querySelector('#vSongs.active.has-song .song:not([inert]):not([aria-busy=true])')`, 8000);
+    await A.ev(`window.spAsks=[];const f=window.fetch;window.fetch=async (url,opt)=>{if(url==='/api/song-lookup'&&opt?.method==='POST'){const q=JSON.parse(opt.body);spAsks.push(q);
+      if(q.service==='spotify')return Response.json({results:[{title:'Pauze-jam',artist:'De Testers',album:'Pauzes',year:2024,duration:183,source:'Spotify',spotify:'https://open.spotify.com/track/3333333333CCCCCCCCCCCC'}]})}
+      return f(url,opt)}`);
+    await sources(A);
+    await A.until(`return !!document.querySelector('#inspB .bron[data-slot=spotify] [data-act=search]')`, 8000);
+    await A.click('#inspB .bron[data-slot=spotify] [data-act=search]');
+    await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-q]')`, 8000);
+    await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-q]').requestSubmit()`);
+    check(await A.until(`return !!document.querySelector('#inspB [data-sheet=spotify] [data-pick]')&&spAsks.some(q=>q.service==='spotify')`, 8000), `${w}: Bronnen searches Spotify and lists its result`, await text(A, '#inspB'));
+    await A.ev(`document.querySelector('#inspB [data-sheet=spotify] [data-pick]')?.scrollIntoView({block:'center'})`); await sleep(150);
+    const found = await spotifyAttributed(A, '#inspB [data-sheet=spotify]', 'https://open.spotify.com/track/3333333333CCCCCCCCCCCC');
+    check(found === true, `${w}: Spotify's results carry the Spotify logo and Openen in Spotify for each track`, found);
+    check(await A.ev(`const li=document.querySelector('#inspB [data-sheet=spotify] [data-hits] li');return !!li.querySelector('a[data-sp-open][href="https://open.spotify.com/track/3333333333CCCCCCCCCCCC"]')`), `${w}: the result's own row links back to the track on Spotify`);
+    if (shots) await A.shot(`${shots}/spotify-bronnen-search-${w}.png`);
   }
 
   // ---- whole songs (U68) ----
@@ -288,6 +317,9 @@ try {
   for (let i = 0; i < 40 && !(fp?.playing && fp.position_ms > 1500); i++) { await sleep(150); fp = await fake(A) }
   check(fp?.device === 'sdkdev1' && fp.track === '1111111111AAAAAAAAAAAA' && fp.playing, 'SDK: Spotify plays the song\'s track on this browser\'s device', fp);
   check(await A.ev(`return window.__sdk.calls.includes('activate')`), 'SDK: the tap lets the browser play sound (activateElement)');
+  const sdkAttr = await spotifyAttributed(A, '#dkMedia [data-sp-attr]', 'https://open.spotify.com/track/1111111111AAAAAAAAAAAA');
+  check(sdkAttr === true, 'SDK: while it plays, the dock shows Spotify\'s logo and Openen in Spotify for the track', sdkAttr);
+  check(await A.until(`const t=document.querySelector('#dkMedia [data-sp-meta]')?.textContent||'';return t.includes('Stand-in')&&t.includes('De Testers, Gast')`, 6000), 'SDK: the dock names the track and artists as Spotify gives them', await text(A, '#dkMedia'));
   if (shots) await A.shot(`${shots}/spotify-whole-sdk.png`);
   await A.click('#dkPlay');
   check(await A.until(`return window.__sdk.calls.includes('cmd=pause')&&document.getElementById('dkPlay').dataset.on==='false'`), 'SDK: pause through the player');
@@ -317,8 +349,18 @@ try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h); await sleep(300);
     check(await A.ev(`const e=document.querySelector('#dkMedia [data-sp-via]');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1`), `${w}: the dock's Speelt via line fits`);
+    const conAttr = await spotifyAttributed(A, '#dkMedia [data-sp-attr]', 'https://open.spotify.com/track/1111111111AAAAAAAAAAAA');
+    check(conAttr === true, `${w}: Connect: the dock shows Spotify's logo and Openen in Spotify while the phone plays`, conAttr);
+    check(await A.until(`const t=document.querySelector('#dkMedia [data-sp-meta]')?.textContent||'';return t.includes('Stand-in')&&t.includes('De Testers')`, 6000), `${w}: Connect: the dock names the track and artist from Spotify`, await text(A, '#dkMedia'));
+    check(await fits(A, '#dkMedia [data-sp-attr]'), `${w}: the attribution fits in the dock`);
     if (shots) await A.shot(`${shots}/spotify-whole-connect-${w}.png`);
   }
+  // On a dark page the logo turns white (Spotify's own variant for dark backgrounds).
+  await A.ev(`document.documentElement.dataset.theme='dark'`); await sleep(100);
+  const darkAttr = await spotifyAttributed(A, '#dkMedia [data-sp-attr]');
+  check(darkAttr === true, 'dark: the dock shows the white Spotify logo', darkAttr);
+  if (shots) await A.shot(`${shots}/spotify-whole-connect-dark.png`);
+  await A.ev(`delete document.documentElement.dataset.theme`);
   await A.click('#dkPlay');
   await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`, 6000);
   for (let i = 0; i < 20 && (fp = await fake(A)).playing; i++) await sleep(150);
@@ -376,6 +418,8 @@ try {
   check(await A.until(`const n=document.getElementById('dkNote');return !!document.querySelector('#dkMedia iframe.sp-stub')&&!n.hidden&&n.textContent.includes('Premium')`, 10000), 'no Premium: the embed plays, the dock says why', await text(A, '#dkNote'));
   await A.click('#recNow.np-along [data-a=close]');
   await fake(A, '?cmd=reset');
+
+  check(hits.every(u => u.startsWith('https://sdk.scdn.co/spotify-player.js') || u.startsWith('https://open.spotify.com/embed/')), 'the attribution asks no other Spotify host (no cover art, no CDN)', hits);
 
   // Unlinked: no token any more.
   check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');
