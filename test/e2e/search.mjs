@@ -89,7 +89,7 @@ try {
   const named = (await call(A, 'POST', '/api/songs', { body: `Title: ${title}\n\n[Intro]\nG Em\n` })).j;
   await A.click('#srchBtn');
   await A.ev(typeQ(title));
-  check(await A.until(`return !!document.querySelector('#srch .sropt[href^="/ik/instellingen"]') && !!document.querySelector('#srch .sropt[aria-selected=true][href="/liedjes/${named.id}"]')`), 'an exact title is selected ahead of a setting keyword');
+  check(await A.until(`return !!document.querySelector('#srch .sropt[href^="/ik/instellingen"]') && !!document.querySelector('#srch .sropt[aria-selected=true][href="/liedjes/${named.id}"]')`), 'an exact title is selected ahead of a setting keyword', await A.ev(`return [...document.querySelectorAll('#srch .sropt')].slice(0,8).map(o=>(o.getAttribute('aria-selected')==='true'?'*':'')+o.getAttribute('href'))`));
   await A.ev(`${typeQ(title)};${key('Enter')}`);
   check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.endsWith('/liedjes/${named.id}')`), 'fast Enter opens the exact title ahead of settings');
 
