@@ -365,8 +365,10 @@ function updateNavigation() {
   for (const [k] of tabRoutes) {
     const label=adminTab(k);
     const n=count(ov,k);
-    root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
-    root.querySelector('option[value="'+k+'"]')!.textContent=label+(n?' ('+n+')':'');
+    const button=root.querySelector('#admTab-'+k), option=root.querySelector('option[value="'+k+'"]');
+    if (!button || !option) continue; // Machines, out of sight on one box
+    button.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
+    option.textContent=label+(n?' ('+n+')':'');
   }
 }
 
