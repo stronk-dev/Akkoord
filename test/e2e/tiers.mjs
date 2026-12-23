@@ -322,7 +322,7 @@ try {
         'S93 coach: Ik → Agenda lists the dates without Nog jouw antwoord or a clash', await C.ev(`return document.getElementById('ikAgenda')?.innerText.slice(0,400)`));
       await looks(C, 'coach-agenda');
       await C.go(`/planner/${gig.day.slice(0, 7)}`);
-      check(await C.until(`return !!document.querySelector('.pday[data-day="${gig.day}"]')`) && await C.ev(`return !document.querySelector('.plrow.asks,#plAsk:not([hidden]) a')`), 'S93 coach: the planner asks him nothing');
+      check(await C.until(`return !!document.querySelector('.pday[data-day="${gig.day}"]')`) && await C.ev(`return !document.querySelector('.plrow.asks,#plAsk:not([hidden]) a,#plHead [data-a=confirmAll],#plHead [data-a=range]')`), 'S93 coach: the planner asks him nothing (no Alles klopt nog or Meerdere dagen)');
       await looks(C, 'coach-planner');
       await C.size(390, 844);
     }
