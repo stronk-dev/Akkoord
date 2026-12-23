@@ -6835,8 +6835,23 @@ which place: `helppure.ts`).
   place the explanation is open; the account remembers it (`help_seen`), so
   another device does not show it again. Accounts that existed before it
   landed have the setting off and see only the button.
-- **Then only *Hoe werkt dit?*** (44 px, right-aligned under the place's
-  head) opens it again; *Begrepen* folds it.
+- **Then only *Hoe werkt dit?*** opens it again; *Begrepen* folds it. Where
+  the closed button stands is one rule for every place (F22, 23 Dec 2026):
+  1. **In the place's head**, as the last item of its head row: an icon-only
+     44 × 44 px button (the info line icon, the name as its label and tip),
+     the same at every width and in both themes.
+  2. **Only when it fits there**: the head's title stays on one line, no
+     control moves to a new line, the head grows no taller and the button
+     overlaps nothing. Measured on the real page per width (`help.ts`
+     `fits()`); a failing fit removes it again.
+  3. **Otherwise in the place's ⋯ / Meer menu** (`.objhead .objmore`, the
+     object pages), as its last item.
+  4. **Otherwise not on the page**: never a row of its own between the head
+     and the content, never wedged between unrelated controls. The place's
+     explanation is still in Hulp, and an empty place keeps its short card.
+  The open explanation (first visit, or after the tap) is the full card under
+  the head, as before. `uitlegkijk.mjs` checks the rule at 390 and 1440 in
+  light and dark for every place.
 - **An empty place** keeps a short card in place of the thin empty line:
   the top line, the real first action (*+ Liedje*, *Nieuwe setlijst*, *Kies
   een liedje*, the first message in Overleg) and *Meer uitleg*. *Laat het
