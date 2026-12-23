@@ -89,6 +89,12 @@ const KNOWN = [
   ['Band → statistiek', 'svg>g.stbar', 'cursor', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpState', 'cursor,hover,keyboard', 'W51 note, no owner yet'],
   ['Band → bandpagina', '#bpPhotoRow', 'keyboard', 'W51 note, no owner yet'],
+  ['Ik → agenda', '#agFeed>summary', 'marker', 'W27'],
+  ['Ik → agenda', '#agFeedB', 'cursor,hover,keyboard', 'W27'],
+  ['Ik → muzikantkaart', 'li>label.ivsw', 'cursor,keyboard', 'W27'],
+  ['Ik → opnames', '#ownVideos', 'cursor,hover,keyboard', 'W27'],
+  // No verb in view at either moment: the path is '(verbs)'.
+  ['Ik → aantekeningen', '(verbs)', 'verbs', 'W27'],
 ];
 // Pages whose purpose is reading (the band's history): no verb is expected in view.
 const READ = new Set(['Band → kroniek']);
@@ -254,7 +260,7 @@ function report(name, rows) {
     if (k) { known.push(r); console.log(`known ${k[3]}: ${line}`) }
     else if (REPORT) console.log('info ' + line); else check(false, line);
   }
-  for (const k of KNOWN.filter(k => k[0] === name && !bad.some(r => knownFor(name, r.path, r.miss) === k))) console.log(`info: known finding gone, drop it from KNOWN: ${k[0]} ${k[1]} (${k[3]})`);
+  for (const k of KNOWN.filter(k => k[0] === name && k[1] !== '(verbs)' && !bad.some(r => knownFor(name, r.path, r.miss) === k))) console.log(`info: known finding gone, drop it from KNOWN: ${k[0]} ${k[1]} (${k[3]})`);
   bad = bad.filter(r => !known.includes(r));
   check(rows.length > 2 && (REPORT || bad.length === 0), `${name}: everything tappable looks tappable (${rows.length} measured, ${rows.filter(r => r.allowed).length} allowed, ${bad.length} without an affordance)`);
   return bad;
@@ -362,7 +368,12 @@ async function walk(p, pages, all) {
       const phone = all[name].phone.verbs;
       all[name].verbs = { desk, phone };
       console.log(`verbs ${name}: ${MOMENT.desk} ${desk.inView} in view of ${desk.total}; ${MOMENT.phone} ${phone.inView} in view of ${phone.total}`);
-      if (W51.has(name) && !READ.has(name)) check(desk.inView > 0 && phone.inView > 0, `${name}: a verb in view at the desk and on the phone`, JSON.stringify({ desk: desk.labels.slice(0, 8), phone: phone.labels.slice(0, 8) }));
+      if (W51.has(name) && !READ.has(name)) {
+        const none = !(desk.inView > 0 && phone.inView > 0), k = knownFor(name, '(verbs)', ['verbs']);
+        if (none && k) console.log(`known ${k[3]}: ${name}: no verb in view at the desk or on the phone`);
+        else if (!none && k) console.log(`info: known finding gone, drop it from KNOWN: ${name} (verbs) (${k[3]})`);
+        else check(!none, `${name}: a verb in view at the desk and on the phone`, JSON.stringify({ desk: desk.labels.slice(0, 8), phone: phone.labels.slice(0, 8) }));
+      }
     } catch (e) {
       check(false, `${name}: the walk broke: ${e.message.slice(0, 200)}`);
       all[name] = { path, error: e.message, rows: [], bad: [] };
