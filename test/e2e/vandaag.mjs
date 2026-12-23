@@ -58,6 +58,7 @@ async function tiling(p, name) {
       const solid=ts.filter(t=>t.bg==='rgb(195, 54, 32)');
       return {n:ts.length,over,master:m?.w,first:first?.w,solid:solid.map(t=>t.w),ok:!over&&m&&first&&m.w===first.w&&solid.every(t=>t.m&&t.u==='1')&&solid.length<=1}`);
     check(r?.ok, `${name}: tiles at ${w}: no overlap, the master first, at most one solid tile`, r);
+    if (w === 1440) { const t = await tallLists(p); check(t.length === 0, `${name}: at 1440 no list tile leaves a tall empty area (S37)`, t) }
     // What waits for you comes first (UX §4af, J44): in view without scrolling; on a phone every
     // tile of yours above every other one but Nu; at 1440 nothing quiet above one of yours; a line
     // whose step waits shows that step.
@@ -74,6 +75,12 @@ async function tiling(p, name) {
   }
   await p.size(1280, 900); await sleep(200);
 }
+/** S37: a list tile (Te doen, Voor jou) at 1440 leaves at most one grid row
+ * (96 px) empty under its last row; the tiling gives it the rows it fills. */
+const tallLists = p => p.ev(`return [...document.querySelectorAll('#jdTiles>.tlist[data-w]')].filter(e=>e.getClientRects().length).map(e=>{
+  const r=e.getBoundingClientRect(),pb=parseFloat(getComputedStyle(e).paddingBottom)||0;
+  const last=Math.max(...[...e.children].filter(c=>c.getClientRects().length&&!c.classList.contains('tmenu')).map(c=>c.getBoundingClientRect().bottom));
+  return {w:e.dataset.w,h:Math.round(r.height),empty:Math.round(r.bottom-pb-last)}}).filter(t=>t.empty>96)`);
 /** A stranger asks to join with a lid invite of band (slug): a Beslissen row for its lids. */
 async function ask(by, slug, name) {
   const link = (await call(by, 'POST', `/api/b/${slug}/invites`)).j;
@@ -295,6 +302,7 @@ try {
     for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) {
       await B.size(w, h); await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(250);
       const ms = await tileMenus();
+      if (w === 1440 && !dark) { const t = await tallLists(B); check(t.length === 0, 'tiles: at 1440 Te doen and Voor jou leave no tall empty area (S37)', t) }
       check(ms.length >= 3 && ms.every(m => m.menu === hide.has(m.w)), `tiles: a ⋯ on every hideable tile and on no other at ${w}`, ms.map(m => m.w + (m.menu ? '⋯' : '')));
       check(ms.filter(m => m.menu).every(m => m.popup === 'menu' && /^Meer bij /.test(m.label) && (m.inside || !m.shown)), `tiles: each ⋯ names its tile, opens a menu and sits inside the tile at ${w} ${dark ? 'dark' : 'light'}`, ms.filter(m => m.menu));
       // Two views: the first tile with a ⋯ at the top, then the last one (Snel or Voor jou near the page's end).
