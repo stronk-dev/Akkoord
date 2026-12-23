@@ -339,6 +339,27 @@ try {
   // J4/Q5/Q6: a comment on the take reaches its uploader; the take's talk is a topic; its card counts comments.
   const tc = await B.ev(`return (await fetch('/api/recordings/${take.id}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({at:1,body:'Mooie overgang'})})).status`);
   check(tc === 201 && await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='comment'&&n.recording===${take.id}&&n.by==='Bas')`), 'Q6: the uploader is told about a comment on her take');
+  // S81: the bell opens the take at that comment, marked; a reply or mention link to the take's
+  // conversation (/overleg/{conv}#m…, forwarded to the take) lands on it the same way.
+  const cn = await A.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='comment'&&n.recording===${take.id})`);
+  await A.go('/liedjes');
+  await A.click('#noticeBtn');
+  await A.until(`return !!document.querySelector('#inspB [data-n="${cn.id}"]')`);
+  await A.click(`#inspB [data-n="${cn.id}"]`);
+  check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}')&&location.hash==='#m${cn.message}'&&!!document.querySelector('#rCms [data-cmi="${cn.message}"].on')`, 10000), 'S81: the comment notice opens the take with that comment marked', await A.ev(`return location.href+' '+(document.querySelector('#rCms')?.outerHTML.slice(0,300)??'')`));
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/liedjes'); await A.go(`/opnames/${take.id}#m${cn.message}`);
+    check(await A.until(`const c=document.querySelector('#rCms [data-cmi="${cn.message}"].on');if(!c)return false;const r=c.getBoundingClientRect(),bar=document.querySelector('nav.rail')?.getBoundingClientRect();const foot=bar&&bar.top>innerHeight/2?bar.top:innerHeight;return r.top>=0&&r.bottom<=foot`, 10000), `S81 ${w}: the landed comment is whole in view`, await A.ev(`const c=document.querySelector('#rCms [data-cmi="${cn.message}"]');return c&&[c.getBoundingClientRect().top,c.getBoundingClientRect().bottom,innerHeight]`));
+  }
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [1440, 900]]) for (const dark of [false, true]) {
+    await A.size(w, h); await A.ev(`document.documentElement.dataset.theme=${JSON.stringify(dark ? 'dark' : 'light')}`); await sleep(300);
+    await A.shot(`${process.env.E2E_SHOTS}/s81-comment-${w}-${dark ? 'dark' : 'light'}.png`);
+  }
+  await A.ev(`delete document.documentElement.dataset.theme`); await A.size(1280, 900);
+  await A.go('/liedjes');
+  await A.go(`/overleg/${cn.conv}#m${cn.message}`);
+  check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}')&&!!document.querySelector('#rCms [data-cmi="${cn.message}"].on')`, 10000), 'S81: a #m link to the take\'s conversation lands on that comment', await A.ev(`return location.href`));
   await A.go('/overleg/onderwerpen');
   check(await A.until(`return [...document.querySelectorAll('.tkrow')].some(r=>r.textContent.includes('Opname:')&&r.textContent.includes(${JSON.stringify(take.name)}))`), 'Q5: the take\'s conversation is listed under Onderwerpen');
   await A.go('/overleg/' + alg);

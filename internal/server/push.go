@@ -462,8 +462,12 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 	} else if n.Kind == "scene-inval" && n.Request > 0 && n.What != "kan" {
 		a.Path += "?vraag=" + strconv.FormatInt(n.Request, 10)
 	}
-	if n.Kind == "approval" && n.Request > 0 {
-		a.Path += "?vraag=" + strconv.FormatInt(n.Request, 10)
+	if n.Kind == "approval" && n.Request > 0 { // the query goes before an anchor (#toegang), or the page never sees it
+		path, frag, _ := strings.Cut(a.Path, "#")
+		a.Path = path + "?vraag=" + strconv.FormatInt(n.Request, 10)
+		if frag != "" {
+			a.Path += "#" + frag
+		}
 	}
 	if n.HomeSlug != "" && n.ID > 0 {
 		a.Path = "/b/" + n.HomeSlug + a.Path
