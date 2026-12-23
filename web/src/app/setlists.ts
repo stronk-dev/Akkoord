@@ -981,7 +981,7 @@ function focusPosition(id: number, pos: string) {
 
 export async function showSets(id: number | null, following?:()=>boolean) {
   // Agenda on a phone (U85): Komend, Maand and Setlijsten switch above the list.
-  if (!document.querySelector('#vSets .slist .agseg')) $('lNew').insertAdjacentHTML('beforebegin', agendaTabs('sets'));
+  if (!document.querySelector('#vSets .slist .agseg')) document.querySelector('#vSets .slist > .set-create')!.insertAdjacentHTML('beforebegin', agendaTabs('sets'));
   await refresh();
   if(following && !following())return;
   openRows.clear();

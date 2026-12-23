@@ -48,7 +48,9 @@ const look = p => p.ev(`const d=document.querySelector('#appTour');if(!d)return 
     own:own.map(desc),last:d.querySelector('[data-next]')?.dataset.fw==='done',
     // F23: the ring never runs into the app's header (a control under the header keeps its ring below it).
     head:(()=>{const h=document.querySelector('header.top')?.getBoundingClientRect();return h&&h.height&&h.bottom>0?Math.round(h.bottom):0})(),
-    ringTop:r?Math.round(r.top):null,chrome:!!hit?.closest('header.top,nav.rail'),
+    // A ringed control of the app bar or the rail itself (kijk steps make the page inert, so hit testing finds
+    // nothing there): the ring's centre lies in the header or the rail.
+    ringTop:r?Math.round(r.top):null,chrome:!!r&&[...document.querySelectorAll('header.top,nav.rail')].some(e=>{const k=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return k.width&&x>=k.left&&x<=k.right&&y>=k.top&&y<=k.bottom}),
     // F23: nothing of the card is cut off: every button it shows is inside the card, its scroll box and the screen.
     cut:[...d.querySelectorAll('.tourCard button')].filter(b=>b.getClientRects().length&&!b.closest('[hidden]')&&getComputedStyle(b).visibility!=='hidden').filter(b=>{
       const k=b.getBoundingClientRect(),box=[b.closest('.tcBody'),b.closest('.tourCard')].filter(Boolean).map(e=>e.getBoundingClientRect());
@@ -56,7 +58,8 @@ const look = p => p.ev(`const d=document.querySelector('#appTour');if(!d)return 
     // F23: Wat komt waar on a phone: the column's name on one line, not squeezed over three.
     ntHead:(()=>{const th=document.querySelector('.view.active #ntGrid thead th:nth-child(2)');if(!th)return null;const n=th.firstChild;if(!n||n.nodeType!==3)return null;
       const rg=document.createRange();rg.selectNodeContents(n);return new Set([...rg.getClientRects()].filter(x=>x.width>1).map(x=>Math.round(x.top))).size})(),
-    inAdd:!!hit?.closest('#sAdd')}`);
+    inAdd:(()=>{const a=document.querySelector('.view.active #sAdd')?.getBoundingClientRect();if(!r||!a||!a.width)return false;const x=a.left+a.width/2,y=a.top+a.height/2;
+      return x>r.left&&x<r.right&&y>r.top&&y<r.bottom&&r.width*r.height<4*(a.width+12)*(a.height+12)})()}`);
 
 async function open(p, id) {
   await p.go('/hulp');
