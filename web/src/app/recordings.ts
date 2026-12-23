@@ -44,6 +44,8 @@ import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
 import type { CtxItem } from './core.ts';
+import { bandMoving, bandReadonly, bandWritable } from './bandgate.ts';
+
 import { transport } from './playercontrols.ts';
 import { speedPicker } from './speed.ts';
 import { initParts, partsSlot, partsNote, partsProgress } from './recparts.ts';
@@ -1199,7 +1201,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="${uiAttribute('uiLiedjes.herhalen')}" data-tip="${uiAttribute('uiOpnames.ditHoofdstukHerhalenOmMee')}">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="${uiAttribute('context.playFrom')}">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">${uiText('uiOpnames.timing')}</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="${uiAttribute('uiOpnames.naarDeTakeMetSporen')}" data-tip="${uiAttribute('uiOpnames.sporenBeschikbaarInDeTake')}">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">${uiText('setlist.song')}</a>${verTag(c.song, c.version)}` : c.song ? ` <span class="small">${uiText('uiOpnames.verwijderdLiedje')}</span>` : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&!bandReadonly()&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">${uiText('uiOpnames.timing')}</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="${uiAttribute('uiOpnames.naarDeTakeMetSporen')}" data-tip="${uiAttribute('uiOpnames.sporenBeschikbaarInDeTake')}">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">${uiText('setlist.song')}</a>${verTag(c.song, c.version)}` : c.song ? ` <span class="small">${uiText('uiOpnames.verwijderdLiedje')}</span>` : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}${c.song && !cur!.take && cur!.visibility === 'band' ? `<span data-jchapter="${esc(c.id)}">${ratingLine(judged(cur!.id, c.id))}</span>` : ''}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -1999,7 +2001,7 @@ function setupCanvas() {
   if (!cv) return;
   const lane = document.getElementById('rCl')!;
   lane.onclick = e => {
-    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur()) return;
+    if ((e.target as HTMLElement).closest('[data-cm],[data-mm]') || !cur || !dur() || bandMoving()) return;
     compose(tOf(e.offsetX, lane.clientWidth));
   };
   laneKey = '';
@@ -2473,7 +2475,7 @@ export async function studioCard(el: HTMLElement, day: string, event: number) {
   el.innerHTML = `<h3>${icon('layers')} ${uiText('agenda.studio')}${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</h3>
     ${l.length ? `<ul class="afstudio">${l.map(r => `<li class="${r.kind === 'stem' ? 'k-stem' : 'k-mix'}"><button class="sm" data-studio-play="${r.id}" aria-label="${esc((r.song_title || r.name) + ' afspelen')}">${icon('play')}</button>
       <a href="/opnames/${r.id}">${nameHtml(nameOf(r), 'span')}</a><span class="small">${esc([r.kind === 'stem' ? (r.stem_label || 'stem') : 'mix', r.duration ? clock(r.duration) : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`
-      : `<p class="small">${uiText('uiOpnames.naDeStudiodagStaanHier')} <a href="/opnames?dag=${day}&amp;event=${event}">${uiText('firstbook.add')}</a> ${uiText('uiOpnames.enKies')} <b>${uiText('uiOpnames.studio')}</b>.</p>`}`;
+      : bandReadonly() ? '' : `<p class="small">${uiText('uiOpnames.naDeStudiodagStaanHier')} <a href="/opnames?dag=${day}&amp;event=${event}">${uiText('firstbook.add')}</a> ${uiText('uiOpnames.enKies')} <b>${uiText('uiOpnames.studio')}</b>.</p>`}`;
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-studio-play]');
     if (b) { e.preventDefault(); void playIds([+b.dataset.studioPlay!], 0) }
@@ -2784,10 +2786,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   };
   const takeItems = (h: Hit) => {
     const items: CtxItem[] = [];
-    if (h.r.take) items.push({ label: translate('context.trim'), icon: 'scissors', hint: translate('context.trimHint'), run: () => { void openKnip({ id: h.r.id, name: chName(h.c).title || songTitle(songId), day: h.r.day }, { browser: renderTakeInBrowser, done: () => { libChanged(); listAt = 0; draw() } }) } });
+    if (h.r.take && bandWritable()) items.push({ label: translate('context.trim'), icon: 'scissors', hint: translate('context.trimHint'), run: () => { void openKnip({ id: h.r.id, name: chName(h.c).title || songTitle(songId), day: h.r.day }, { browser: renderTakeInBrowser, done: () => { libChanged(); listAt = 0; draw() } }) } });
     items.push({ label: translate('tour.along'), icon: 'metro', run: () => along(h) });
     items.push({ label: translate('context.origin'), icon: 'calendar', run: () => nav(herkomst(h)) });
-    if (canMaster(h)) items.push({ label: h.r.master ? translate('context.unsetMaster') : translate('context.setMaster'), icon: 'flag', run: () => { void setMaster(h) } });
+    if (canMaster(h) && bandWritable()) items.push({ label: h.r.master ? translate('context.unsetMaster') : translate('context.setMaster'), icon: 'flag', run: () => { void setMaster(h) } });
     return items;
   };
   onCtx(box, t => {
@@ -3782,8 +3784,8 @@ export function initRecordings() {
       const dir = e.key === 'ArrowLeft' ? -1 : 1;
       if (e.shiftKey) stepCh(dir); else seek(now() + dir * 5);
     }
-    else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); compose(now()) }
-    else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); startMark() }
+    else if ((e.key === 'c' || e.key === 'C') && !bandMoving()) { e.preventDefault(); compose(now()) }
+    else if ((e.key === 'm' || e.key === 'M') && bandWritable()) { e.preventDefault(); startMark() } // read-only band: no mark (S47)
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleLoop() }
     else if (e.key === 'j' || e.key === 'k' || e.key === 'l') { e.preventDefault(); shuttleKey(e.key) }
     else if (e.key === '[' || e.key === ']') { const k = stepMark(now(), cur.chapters, e.key === ']' ? 1 : -1); if (k !== null) seek(k) }

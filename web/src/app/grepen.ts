@@ -14,13 +14,14 @@ import { objectHead } from './objectpage.ts';
 import { useTuning, TUNINGS } from '../music/tuning.ts';
 import { blankGrip, instById, instOf, instrument } from '../music/instrument.ts';
 import { clean, enc2, dec2 } from '../music/share.ts';
-import { $, esc, api, app, emit, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
+import { type CtxItem, $, esc, api, app, emit, band, uid, look, settings, toast, on, inspector, closeInspector, inspectorOpen, arm, copy, onCtx, nav, full } from './core.ts';
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
 import { findPanel, seedPanel } from './reeks.ts';
 import type { Grip } from '../song/resolve.ts';
 import { verb } from './touch.ts';
+import { bandReadonly } from './bandgate.ts';
 
 // loc: only on this device (signed out, or from before joining). own: a
 // personal collectie, synced to the account but seen by nobody else (docs/
@@ -40,6 +41,11 @@ const cp = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 const STD = [4, 9, 2, 7, 11, 4]; // the sample is guitar, whatever the instrument
 function sample(): Coll { return { id: uid(), name: 'ii–V–I in C', chords: [voicing(2, 1, VO[1][2][2], 0, STD), voicing(7, 0, VO[0][2][1], 0, STD), voicing(0, 1, VO[1][2][0], 0, STD), voicing(9, 0, VO[0][2][1], 0, STD)] } }
 /** Another instrument's grip says so under its diagram. */
+/** Read-only band (S38, S47): a collectie that lives on the server (the band's or
+ *  the member's own, both under this band's /api/sheets) takes no change, the
+ *  server refuses it. One kept only on this device (loc) stays editable. */
+const synced = (c: Coll) => !!app.me && !c.loc;
+const fixed = (c: Coll = cur()) => bandReadonly() && synced(c);
 const instNote = (c: Grip) => instOf(c) === instrument().id ? '' : `<span class="small inst" style="display:block">${esc(instById(c.i).name)}</span>`;
 
 let st: St = (() => {
@@ -82,6 +88,8 @@ function drawLib() {
 function drawColl() {
   $('gSets').innerHTML = st.sets.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || uiText('firstday.untitled'))}${app.me && s.loc ? ` ${uiText('uiLiedjes.alleenHier')}` : app.me && s.own ? ` ${uiText('uiLiedjes.vanMij')}` : ''}</option>`).join('');
   if (document.activeElement !== $('gName')) $<HTMLInputElement>('gName').value = cur().name;
+  $('gColl').toggleAttribute('data-sync', synced(cur())); // bandgate.ts hides its changes while the band is read-only
+  $<HTMLInputElement>('gName').readOnly = fixed();
   const cs = cur().chords;
   $('gCards').innerHTML = cs.length ? cs.map((c, i) => `<div class="cd"><button class="cdb" data-e="${i}" aria-label="${uiAttribute('firstday.open')} ${esc(c.n)}">${dia(c, look())}${instNote(c)}</button>
     <div class="row"><button class="sm" data-m="${i}" data-d="-1" aria-label="${uiAttribute('uiLiedjes.naarLinks')}">${icon('left')}</button><button class="sm" data-m="${i}" data-d="1" aria-label="${uiAttribute('uiLiedjes.naarRechts')}">${icon('right')}</button><button class="sm" data-x="${i}" aria-label="${uiAttribute('uiLiedjes.verwijder')} ${esc(c.n)}">×</button></div></div>`).join('')
@@ -102,13 +110,14 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
   const songs = app.me ? (await loadBandSongs()).slice().sort((a, x) => (a.title || '').localeCompare(x.title || '', 'nl')) : [];
   const draw = () => {
     const where = from.coll !== undefined ? `<p class="small">${uiText('uiLiedjes.akkoord')} ${from.coll + 1} ${uiText('uiLiedjes.uit3')}${esc(cur().name || uiText('firstday.untitled'))}”.</p>` : from.lib !== undefined ? `<p class="small">${esc(items[from.lib].grp)} · ${esc(items[from.lib].cap)}</p>` : `<p class="small">${uiText('uiLiedjes.eigenGreep')}</p>`;
+    const ro = bandReadonly(), into = st.sets.filter(s => !ro || !synced(s)), keep = from.coll !== undefined && fixed();
+    const adds = (into.length ? `<div class="row"><select data-to="coll" aria-label="${uiAttribute('learn.collection')}">${into.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || uiText('firstday.untitled'))}</option>`).join('')}</select><button class="pri" data-a="addcoll">${uiText('uiLiedjes.aanCollectie')}</button></div>` : '') +
+      (songs.length && !ro ? `<div class="row"><select data-to="song" aria-label="${uiAttribute('uiLiedjes.liedje')}">${songs.map(s => `<option value="${s.id}">${esc(s.title || uiText('firstday.untitled'))}</option>`).join('')}</select><button data-a="addsong">${uiText('uiLiedjes.aanLiedje')}</button></div>
+        <p class="small">${uiText('uiLiedjes.inHetLiedjeGeldtHij')}${esc(sel!.n)}”.</p>` : '');
     b.innerHTML = where + `<div class="detail"></div>` +
-      (editing ? `<div class="row acts">${from.coll !== undefined ? `<button class="pri" data-a="savecoll">${uiText('uiLiedjes.opslaanInCollectie')}</button>` : ''}<button data-a="done">${labelText('runband.finish')}</button></div>`
+      (keep ? '' : editing ? `<div class="row acts">${from.coll !== undefined ? `<button class="pri" data-a="savecoll">${uiText('uiLiedjes.opslaanInCollectie')}</button>` : ''}<button data-a="done">${labelText('runband.finish')}</button></div>`
         : `<div class="row acts"><button data-a="edit">${uiText('firstchannel.edit')}</button>${from.coll !== undefined ? `<button data-a="rm">${uiText('uiLiedjes.uitCollectie2')}</button>` : ''}</div>`) +
-      `<h3>${uiText('uiLiedjes.toevoegenAan')}</h3>
-      <div class="row"><select data-to="coll" aria-label="${uiAttribute('learn.collection')}">${st.sets.map(s => `<option value="${s.id}"${s.id === st.cur ? ' selected' : ''}>${esc(s.name || uiText('firstday.untitled'))}</option>`).join('')}</select><button class="pri" data-a="addcoll">${uiText('uiLiedjes.aanCollectie')}</button></div>` +
-      (songs.length ? `<div class="row"><select data-to="song" aria-label="${uiAttribute('uiLiedjes.liedje')}">${songs.map(s => `<option value="${s.id}">${esc(s.title || uiText('firstday.untitled'))}</option>`).join('')}</select><button data-a="addsong">${uiText('uiLiedjes.aanLiedje')}</button></div>
-        <p class="small">${uiText('uiLiedjes.inHetLiedjeGeldtHij')}${esc(sel!.n)}”.</p>` : '') +
+      (adds ? `<h3>${uiText('uiLiedjes.toevoegenAan')}</h3>${adds}` : '') +
       `<details class="lookc"><summary>${uiText('agenda.view')}</summary>${lookControls()}</details>`;
     const det = b.querySelector<HTMLElement>('.detail')!;
     if (editing) editing = new FretEditor(det, sel!, x => { sel = x });
@@ -117,13 +126,14 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
   b.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (!a || !sel) return;
+    if ((a === 'savecoll' || a === 'rm') && fixed() || a === 'addsong' && bandReadonly()) return; // read-only band: drawn without them
     if (a === 'edit') { editing = {} as any; draw() }
     if (a === 'done') { editing = null; draw() }
     if (a === 'savecoll' && from.coll !== undefined) { snap(); cur().chords[from.coll] = cpGrip(sel); persist(); drawColl(); editing = null; draw(); toast('Opgeslagen in de collectie.') }
     if (a === 'rm' && from.coll !== undefined) { snap(); cur().chords.splice(from.coll, 1); persist(); drawColl(); closeInspector() }
     if (a === 'addcoll') {
       const id = b.querySelector<HTMLSelectElement>('[data-to="coll"]')!.value, s = st.sets.find(x => x.id === id);
-      if (!s) return;
+      if (!s || fixed(s)) return;
       snap(); s.chords.push(cpGrip(sel)); persist(); drawColl();
       toast(`${uiText('uiLiedjes.toegevoegdAan')}${s.name || uiText('firstday.untitled')}${uiText('uiLiedjes.nu3')} ${uiText('copy.chordCount', {n: s.chords.length})}`, 5000, 'nod');
     }
@@ -212,6 +222,7 @@ async function onMe() {
     return;
   }
   if (st.ws !== app.me.workspace.id) { for (const s of st.sets) { s.sid = null; s.loc = true } st.revs = {}; st.ws = app.me.workspace.id; saveLS() }
+  drawColl(); // the band may have become read-only (or writable again): the name field follows
   await sync(true);
   pollT = window.setInterval(() => { if (!document.hidden) sync(true) }, 30000);
   if (!liveBound) { liveBound = true; onLive(e => { if (e.type === 'changed' && e.topic === 'sheets' && app.me) sync(true) }) }
@@ -240,7 +251,7 @@ function sharePanel() {
     <h3>${uiText('uiLiedjes.metEenLinkOfCode')}</h3><p class="small">${uiText('uiLiedjes.wieDeLinkOpentKrijgt')}</p>
     <div class="row"><button class="pri" data-a="link">${uiText('uiLiedjes.kopieerDeellink')}</button><button data-a="code">${uiText('uiLiedjes.alleenCode')}</button></div>
     <textarea class="code" aria-label="${uiAttribute('uiLiedjes.deelcode')}" placeholder="${uiAttribute('uiLiedjes.plakHierEenDeellinkOf')}"></textarea>
-    <div class="row"><button data-a="imp">${uiText('uiLiedjes.importeerCode')}</button></div><p class="small msg"></p>`;
+    <div class="row" data-write><button data-a="imp">${uiText('uiLiedjes.importeerCode')}</button></div><p class="small msg"></p>`;
   const msg = (t: string) => { b.querySelector('.msg')!.textContent = t };
   const out = async (t: string, ok: string) => { b.querySelector<HTMLTextAreaElement>('.code')!.value = t; msg(await copy(t) ? ok : uiText('uiLiedjes.staatInHetVakKopieer')) };
   b.onclick = async e => {
@@ -257,7 +268,7 @@ function sharePanel() {
     }
     if (a === 'code') out(await enc2(s), uiText('adminMsg.copied'));
     if (a === 'link') {
-      if (app.me && s.sid && st.revs[s.sid]) {
+      if (app.me && s.sid && st.revs[s.sid] && !bandReadonly()) { // read-only band: the server makes no link, the code link below works
         const r = await api('POST', `/api/sheets/${s.sid}/share`);
         if (!r.ok) { msg(uiText('uiLiedjes.deellinkMakenLukteNietProbeer')); return }
         out(location.origin + r.j.path, `${uiText('uiLiedjes.linkGekopieerdIedereenMetDe')} ${r.j.ref.slice(0, 4)}).`);
@@ -265,7 +276,7 @@ function sharePanel() {
       }
       out(location.origin + '/#' + await enc2(s), uiText('uiLiedjes.linkGekopieerdDezeLokaleKopie'));
     }
-    if (a === 'imp') {
+    if (a === 'imp' && !bandReadonly()) {
       const value = b.querySelector<HTMLTextAreaElement>('.code')!.value;
       const path = codePath(value);
       if (path.startsWith('/s/')) {
@@ -328,10 +339,10 @@ export function initGrepen() {
   });
   $('gBlank').onclick = () => gripPanel(blankGrip(), {});
   $('gSets').onchange = () => { pendingCollection = 0; st.cur = $<HTMLSelectElement>('gSets').value; saveLS(); drawColl(); emit('destination') };
-  $('gName').addEventListener('input', () => { cur().name = $<HTMLInputElement>('gName').value; persist() });
+  $('gName').addEventListener('input', () => { if (fixed()) return; cur().name = $<HTMLInputElement>('gName').value; persist() });
   $('gName').addEventListener('change', drawColl);
-  $('gNew').onclick = () => { snap(); const s: Coll = { id: uid(), name: uiText('uiLiedjes.nieuweCollectie'), chords: [], ...(app.me ? { own: true } : { loc: true }) }; st.sets.push(s); st.cur = s.id; persist(); drawColl(); $<HTMLInputElement>('gName').select() };
-  $('gDel').onclick = () => arm($('gDel'), uiText('setlist.really'), () => {
+  $('gNew').onclick = () => { if (bandReadonly()) return; snap(); const s: Coll = { id: uid(), name: uiText('uiLiedjes.nieuweCollectie'), chords: [], ...(app.me ? { own: true } : { loc: true }) }; st.sets.push(s); st.cur = s.id; persist(); drawColl(); $<HTMLInputElement>('gName').select() };
+  $('gDel').onclick = () => fixed() ? undefined : arm($('gDel'), uiText('setlist.really'), () => {
     const s = cur(); snap();
     st.sets = st.sets.filter(x => x.id !== s.id);
     if (!st.sets.length) st.sets.push({ id: uid(), name: uiText('uiLiedjes.nieuweCollectie'), chords: [] });
@@ -339,12 +350,14 @@ export function initGrepen() {
     toast(`“${s.name || uiText('firstday.untitled')}” is verwijderd. Per ongeluk? ${verb('click')} ${uiText('uiLiedjes.opOngedaanMaken')}`, 8000);
   });
   $('gUndo').onclick = () => {
+    if (bandReadonly() && st.sets.some(synced)) return; // the undo could reach a collectie the server keeps
     const h = undoStack.pop(); if (!h) return;
     const cid = st.cur; st.sets = JSON.parse(h); st.cur = st.sets.some(s => s.id === cid) ? cid : st.sets[0].id; persist(); drawColl();
   };
   $('gShare').onclick = sharePanel;
   $('gOwn').addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (bandReadonly()) return; // both buttons save to the server
     if (t.closest('#gMine')) { cur().loc = false; cur().own = true; persist(); drawColl(); toast(uiText('uiLiedjes.bewaardInJeAccountAlleen')) }
     if (t.closest('#gUp')) {
       const c = cur();
@@ -362,6 +375,7 @@ export function initGrepen() {
     if (!t) return;
     const cs = cur().chords;
     if (t.dataset.e !== undefined) { const i = +t.dataset.e; gripPanel(cs[i], { coll: i }); return }
+    if (fixed()) return;
     snap();
     if (t.dataset.m !== undefined) { const i = +t.dataset.m, j = i + +t.dataset.d!; if (j < 0 || j >= cs.length) { undoStack.pop(); return }[cs[i], cs[j]] = [cs[j], cs[i]] }
     if (t.dataset.x !== undefined) cs.splice(+t.dataset.x, 1);
@@ -371,8 +385,10 @@ export function initGrepen() {
     const b = t.closest<HTMLElement>('.cd'); if (!b) return null;
     const i = +b.querySelector<HTMLElement>('[data-e]')!.dataset.e!, cs = cur().chords;
     const edit = (f: () => void) => () => { snap(); f(); persist(); drawColl() };
-    return [{ label: cs[i].n || uiText('uiLiedjes.greep') },
-      { label: uiText('set.open'), icon: 'open', run: () => gripPanel(cs[i], { coll: i }) },
+    const head: CtxItem[] = [{ label: cs[i].n || uiText('uiLiedjes.greep') },
+      { label: uiText('set.open'), icon: 'open', run: () => gripPanel(cs[i], { coll: i }) }];
+    if (fixed()) return head; // read-only band: open it, nothing that changes the collectie
+    return [...head,
       { label: uiText('copy.duplicate'), icon: 'copy', run: edit(() => cs.splice(i + 1, 0, cpGrip(cs[i]))) },
       { label: uiText('uiLiedjes.naarHetBegin'), icon: 'left', off: i === 0, run: edit(() => cs.unshift(...cs.splice(i, 1))) },
       { label: uiText('uiLiedjes.naarHetEind'), icon: 'right', off: i === cs.length - 1, run: edit(() => cs.push(...cs.splice(i, 1))) },
@@ -381,7 +397,9 @@ export function initGrepen() {
   onCtx($('gGrid'), t => {
     const g = t.closest<HTMLElement>('[data-i]'); if (!g) return null;
     const it = items[+g.dataset.i!];
-    return [{ label: uiText('sheetUI.details'), icon: 'open', run: () => gripPanel(it.c, { lib: +g.dataset.i! }) },
+    const open: CtxItem = { label: uiText('sheetUI.details'), icon: 'open', run: () => gripPanel(it.c, { lib: +g.dataset.i! }) };
+    if (fixed()) return [open];
+    return [open,
       { label: `${uiText('uiLiedjes.toevoegenAan')} ${cur().name || 'collectie'}`, icon: 'plus', run: () => { snap(); cur().chords.push(cpGrip(it.c)); persist(); drawColl(); toast('Toegevoegd.') } }];
   });
   addEventListener('keydown', e => {

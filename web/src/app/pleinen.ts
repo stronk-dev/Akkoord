@@ -1,4 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
+import { bandReadonly } from './bandgate.ts';
 import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Pleinen (/scene/pleinen, /scene/plein/{id}): the Scene's forum, for
 // musicians only (a lid or invaller, or anyone let in with the Muzikantkaart
@@ -435,7 +436,7 @@ function mountDiscussion(p: Plein, topic?: Topic) {
     },
     menu: (m: Msg): CtxItem[] => {
       const out: CtxItem[] = [];
-      if (p.moderator && !m.deleted) out.push(m.hidden
+      if (p.moderator && !bandReadonly() && !m.deleted) out.push(m.hidden
         ? { label: uiText('copy.show'), icon: 'eye', run: () => { hide(p, m, false, '') } }
         : { label: uiText('copy.hide'), icon: 'eye', danger: true, run: () => askHide(p, m) });
       // Melden… (report.ts) comes from conv.ts's menu for every message of someone else.
@@ -447,7 +448,7 @@ function mountDiscussion(p: Plein, topic?: Topic) {
 
 function topicMenu(btn: HTMLElement, p: Plein, t: Topic, refresh: () => void) {
   const items: CtxItem[] = [];
-  if (p.moderator && p.state === 'open' && !t.guide && (!t.locked || t.lock_reason)) {
+  if (p.moderator && !bandReadonly() && p.state === 'open' && !t.guide && (!t.locked || t.lock_reason)) {
     const targets = data?.pleinen.filter(x => x.moderator && x.id !== p.id && x.state === 'open') ?? [];
     const item = (action: string, label: string, icon: string) => items.push({
       label, icon, run: () => changeTopic(p, t, action, label, targets, refresh)
