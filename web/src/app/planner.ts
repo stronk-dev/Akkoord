@@ -82,6 +82,8 @@ let filterOpen = false;
 let goneOpen = false;
 /** An old Week link: the list scrolls to this day's first row once the month is drawn. */
 let listFrom = '';
+/** Filling in for a bandmate (G24, G23 §3.3 entered from a face): the list's buttons record their answers. 0: my own. */
+let forWho = 0;
 const empty = (): Plan => ({ members: [], required: [], lineup: [], lineup_set: false, availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
 let plan: Plan = empty();
 const answers = new Map<string, Answer>(); // "member day part"
@@ -91,7 +93,6 @@ const vias = new Map<string, string>(); // same key -> the bandmate who filled t
 let lastSeen = Number.MAX_SAFE_INTEGER; // previous visit (ms); everything newer by others is "new"
 let unseen: Change[] = []; // kept until "gezien", across month changes
 let chgOpen: boolean | undefined; // the changes list unfolded by hand (undefined: by width)
-let rolesOpen = false; // roles and rooster unfolded by hand (folded by default, at every width)
 let skew = 0; // server clock - our clock (ms)
 let openDay: string | null = null;
 let editing: { ev: Partial<Ev>; } | null = null;
@@ -316,6 +317,9 @@ button.plf{cursor:pointer;min-height:44px}button.plf:hover{background:var(--hove
 .plans button{min-height:42px}
 .plans button.on[data-ans=misschien]{background:#8a6700;border-color:#8a6700;color:#fff}
 .plans button.on[data-ans=niet]{background:#b3321f;border-color:#b3321f;color:#fff}
+.plforstrip{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;padding:6px 6px 6px 12px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600}
+.plforstrip .ic{width:16px;height:16px;vertical-align:-.2em}.plforstrip button{background:#fff;color:#141210;border-color:#fff;min-height:36px}
+.plself{margin:0;align-self:center}
 .plrow.asks .plans button:not(.on){border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
 html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 .plfold{border:1px dashed var(--line);border-radius:12px;padding:4px 12px;margin:10px 0}
@@ -665,7 +669,9 @@ function drawList(f = currentFilter()) {
   const l = listOf(days.filter(d => d >= t).flatMap(d => PARTS.map(p => info(d, p, f))));
   const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary>${rows}</details>`;
   const frow = (x: PInfo, what: string, go: string) => `<button type="button" class="plfrow" data-a="day" data-day="${x.day}" data-part="${x.part}"><span class="d">${esc(rowDate(x.day, x.part))}</span><span class="r">${what}</span><span class="go">${go} ${icon('right')}</span></button>`;
-  el.innerHTML = `<h2 class="plh">${tr('plf.events')} <span class="small">${tr('plf.eventsSub')}</span></h2>
+  const who = forMember();
+  const strip = who ? `<div class="plforstrip" role="status"><span>${icon('pencil')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm" data-a="fordone">${tr('agenda.fillDone')}</button></div>` : '';
+  el.innerHTML = `${strip}<h2 class="plh">${tr('plf.events')} <span class="small">${tr('plf.eventsSub')}</span></h2>
     ${l.events.map(rowHtml).join('') || `<p class="small plempty">${tr('plf.noEvents')}</p>`}
     <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
     ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
@@ -706,22 +712,36 @@ function rowHtml(i: PInfo) {
     no.length ? `<span class="pltag no">${icon('x')} ${esc(tr('plf.cant', { names: no.join(', ') }))}</span>` : '',
   ].join('');
   const faces = facesOf(plan.members, answerOf(day, part)).map(x => faceHtml(day, part, x.member, x.answer)).join('');
-  const btns = member ? `<div class="plkans plans" role="group" aria-label="${esc(`${fmtDay(day)}, ${tr('firstday.yourReply', { part: partName(part).toLowerCase() })}`)}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>` : '';
-  return `<article class="plrow${ask ? ' asks' : ''}${e ? ' isev' : ''}" data-day="${day}" data-part="${part}">
+  const who = forMember(), theirs = who ? answers.get(key(who.id, day, part)) : mine;
+  const label = who ? `${fmtDay(day)}, ${tr('avfor.fillFor', { name: who.name })}` : `${fmtDay(day)}, ${tr('firstday.yourReply', { part: partName(part).toLowerCase() })}`;
+  const buttons = `<div class="plkans plans" role="group" aria-label="${esc(label)}"${who ? ` data-for="${who.id}"` : ''}>${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${theirs === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${theirs === a}"${theirs === a ? ` data-tip="${esc(tr('firstday.tapClear'))}"` : ''}>${icon(ANSWER_IC[a])} ${answerLabels()[a]}</button>`).join('')}</div>`;
+  // Their own word wins: where they answered themselves, it reads "Noor zelf: kan" and takes no tap.
+  const btns = who ? (mayAnswerFor(who.id, day, part) ? buttons : `<p class="plself small">${esc(tr('agenda.ownAnswer', { name: who.name }))} <b>${esc(theirs ? answerLabels()[theirs].toLowerCase() : tr('plf.notYet'))}</b></p>`) : member ? buttons : '';
+  return `<article class="plrow${ask && !who ? ' asks' : ''}${e ? ' isev' : ''}" data-day="${day}" data-part="${part}">
     <div class="plrh"><button type="button" class="pld" data-a="day" data-tip="${esc(tr('firstday.openDay'))}">${esc(rowDate(day, part))}</button>${tags}<span class="plst2 small">${everyone ? '' : esc(tr('plf.ofCan', { n: c.can, total: c.total }))}</span></div>
-    ${ask ? `<p class="plask2 small">${icon('open')} ${e ? tr('plf.askEvent') : tr('plf.askMissing')}</p>` : ''}
+    ${ask && !who ? `<p class="plask2 small">${icon('open')} ${e ? tr('plf.askEvent') : tr('plf.askMissing')}</p>` : ''}
     <div class="plfaces2">${faces}</div>${btns}</article>`;
 }
-/** A face in a row: what they said (a lid fills it in, E12), and Herinner where the day sheet offers it. */
+/** The bandmate the list fills in for, while they are still in the band and I am a lid. */
+function forMember() {
+  const m = forWho && tier() === 'lid' ? plan.members.find(x => x.id === forWho && x.id !== me()) : undefined;
+  if (!m) forWho = 0;
+  return m;
+}
+/** Invullen voor Noor: the list's buttons become hers until Klaar; the keyboard stays on the row it came from. */
+function fillFor(id: number, day: string, part: Part) {
+  forWho = id;
+  drawList();
+  const at = document.querySelector<HTMLElement>(`#plList .plrow[data-day="${day}"][data-part="${part}"] .plans [data-ans]`) ?? document.querySelector<HTMLElement>('#plList .plforstrip button');
+  at?.focus({ preventScroll: true });
+  at?.closest('.plrow')?.scrollIntoView({ block: 'nearest' });
+}
+/** A face in a row: Invullen voor them (a lid, E12; G23's mode, entered from the face), and Herinner where the day sheet offers it. */
 function faceMenu(at: HTMLElement, day: string, part: Part, id: number) {
   const m = plan.members.find(x => x.id === id);
   if (!m) return;
   const items: CtxItem[] = [];
-  if (mayAnswerFor(id, day, part)) {
-    const now = answers.get(key(id, day, part));
-    items.push({ label: tr('avfor.head', { name: m.name }) }, ...(['kan', 'misschien', 'niet'] as Answer[]).map((a): CtxItem => ({ label: answerLabels()[a], icon: ANSWER_IC[a], on: now === a, run: () => void answerFor(day, part, m, a) })));
-    if (now && vias.has(key(id, day, part))) items.push({ label: tr('avfor.clear'), icon: 'x', run: () => void answerFor(day, part, m, undefined) });
-  }
+  if (mayAnswerFor(id, day, part)) items.push({ label: tr('avfor.fillFor', { name: m.name }), icon: 'edit', run: () => fillFor(id, day, part) });
   const e = liveEvent(day, part);
   if (e && !answers.has(key(id, day, part)) && remindable(day, part)) {
     if (items.length) items.push('-');
@@ -1473,7 +1493,6 @@ export function initPlanner() {
   $('plHead').addEventListener('toggle', e => {
     const d = e.target as HTMLDetailsElement;
     if (d.matches?.('details.plchg')) chgOpen = d.open;
-    if (d.matches?.('details.plrolesd')) rolesOpen = d.open;
   }, true);
   $('plHead').addEventListener('click', e => {
     const t = e.target as HTMLElement;
@@ -1517,9 +1536,12 @@ export function initPlanner() {
   // for or remind, a date or a folded line to open the day on its part.
   $('plList').addEventListener('click', e => {
     const t = e.target as HTMLElement, row = t.closest<HTMLElement>('[data-day][data-part]');
+    if (t.closest('[data-a=fordone]')) { forWho = 0; drawList(); document.querySelector<HTMLElement>('#plList .plrow .plans [data-ans]')?.focus({ preventScroll: true }); return }
     if (!row) return;
     const day = row.dataset.day!, part = row.dataset.part as Part;
     const ans = t.closest<HTMLElement>('.plans [data-ans]');
+    const who = ans?.closest<HTMLElement>('[data-for]') ? forMember() : undefined;
+    if (ans && who) { const a = ans.dataset.ans as Answer; void answerFor(day, part, who, answers.get(key(who.id, day, part)) === a ? undefined : a); return }
     if (ans) { const a = ans.dataset.ans as Answer; void answerUndo(day, [part], answers.get(key(me(), day, part)) === a ? undefined : a); return }
     const face = t.closest<HTMLElement>('[data-face]');
     if (face) { faceMenu(face, day, part, +face.dataset.face!); return }
