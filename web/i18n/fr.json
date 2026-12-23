@@ -16654,5 +16654,6 @@
   "adminCalls.mineTitle": "Tes signalements",
   "adminCalls.mineOpen": "Ouvert",
   "adminCalls.mineDone": "Traité",
-  "adminCalls.mineAnswer": "Réponse de l’administration"
+  "adminCalls.mineAnswer": "Réponse de l’administration",
+  "adminCalls.madeLid": "Tu es maintenant membre de {band}"
 }

@@ -16492,5 +16492,6 @@
   "adminCalls.mineTitle": "Your reports",
   "adminCalls.mineOpen": "Open",
   "adminCalls.mineDone": "Handled",
-  "adminCalls.mineAnswer": "Answer from the admin"
+  "adminCalls.mineAnswer": "Answer from the admin",
+  "adminCalls.madeLid": "You are now a member of {band}"
 }

@@ -101,6 +101,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'roles') return '/band/leden#bezetting';
+  if (n.kind === 'lid') return '/band';
   if (n.kind === 'invaller') return '/band/leden';
   // Stil geworden (drift.go): that member's card in Leden, with what a lid can do.
   if (n.kind === 'stil') return n.subject_id ? '/band/leden?lid=' + n.subject_id + '&stil=' + encodeURIComponent(n.day ?? '') : '/band/leden';

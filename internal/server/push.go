@@ -325,6 +325,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// A visitor's question from the public band page (bandquestions.go):
 		// only that one came in, never the visitor's name or text.
 		a.Kind, a.Body, a.Path = "requests", l.line("question"), conv
+	case "lid":
+		// Lid aanwijzen in Beheer (store/admincalls.go): a fixed line, the band
+		// as title; it opens Band.
+		a.Kind, a.Body, a.Path = "requests", l.line("madeLid", n.Home), "/band"
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.

@@ -104,6 +104,12 @@ func (s *Store) AppointLid(ctx context.Context, a Actor, ws, member int64) (reop
 			}
 			reopened = true
 		}
+		// The new lid is told in the bell (band leader's decision, 23 Dec
+		// 2026): a fixed line that leads to Band; push and mail follow their
+		// own choices under requests (server/push.go, kind "lid").
+		if _, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id, kind, created_at) VALUES (?, 'lid', ?)`, member, nowMS()); err != nil {
+			return err
+		}
 		detail := fmt.Sprintf("%s (lid %d) is lid", name, member)
 		if reopened {
 			detail += "; de band staat weer open"
@@ -111,7 +117,7 @@ func (s *Store) AppointLid(ctx context.Context, a Actor, ws, member int64) (reop
 		return s.logTx(ctx, tx, a, "band_lid_appointed", fmt.Sprintf("%s (band %d)", band, ws), detail)
 	})
 	if err == nil {
-		s.noticed(0, 0, ws)
+		s.noticed(0, member, ws)
 	}
 	return reopened, err
 }

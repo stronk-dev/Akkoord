@@ -151,6 +151,18 @@ try {
   check(await A.until(`return !document.getElementById('admNoLid')`, 10000) && sql(`SELECT tier FROM members WHERE id=${dirk}`) === 'lid' && sql(`SELECT status FROM workspaces WHERE id=${kr}`) === 'active',
     'admin: Dirk is lid, Kraaien is open again and the card is gone');
   check(sql(`SELECT count(*) FROM admin_log WHERE action='band_lid_appointed' AND target LIKE 'Kraaien%' AND detail LIKE 'Dirk%'`) === '1', 'the log records who made whom lid of which band');
+  // Dirk is told in his bell (band leader's decision, 23 Dec 2026) and it opens Band.
+  const ln = await waitNotice(D, n => n.kind === 'lid' && !n.read);
+  check(ln?.home === 'Kraaien' && ln.alert?.kind === 'requests' && ln.alert.body === 'Je bent nu lid van Kraaien' && /\/band$/.test(ln.alert.path || ''),
+    'Dirk: the bell says he is lid of Kraaien now; push and mail follow his own choices under Aanvragen', ln);
+  await D.go('/liedjes');
+  await D.until(`return !document.getElementById('noticeBtn')?.hidden`);
+  await D.click('#noticeBtn');
+  check(await D.until(`return [...document.querySelectorAll('#insp .ntl [data-n]')].some(b=>b.textContent.includes('Je bent nu lid van Kraaien'))`), 'Dirk: the bell names the band');
+  await shots(D, 'bell');
+  if (!await D.until(`return !!document.querySelector('#insp .ntl [data-n]')`, 2000)) await D.click('#noticeBtn');
+  await D.ev(`[...document.querySelectorAll('#insp .ntl [data-n]')].find(b=>b.textContent.includes('Je bent nu lid van Kraaien'))?.click()`);
+  check(await D.until(`return location.pathname.endsWith('/band')`, 10000), 'Dirk: the notice opens Band', await D.ev('return location.pathname'));
   await D.go('/band/leden');
   check(await D.until(`return !!document.querySelector('[data-b=inv]')`, 10000), 'Dirk can run the band again (invite)');
 

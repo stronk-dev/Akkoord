@@ -16492,5 +16492,6 @@
   "adminCalls.mineTitle": "Jouw meldingen",
   "adminCalls.mineOpen": "Open",
   "adminCalls.mineDone": "Afgehandeld",
-  "adminCalls.mineAnswer": "Antwoord van beheer"
+  "adminCalls.mineAnswer": "Antwoord van beheer",
+  "adminCalls.madeLid": "Je bent nu lid van {band}"
 }

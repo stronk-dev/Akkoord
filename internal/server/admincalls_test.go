@@ -249,6 +249,31 @@ func TestAppointLid(t *testing.T) {
 	if len(log) == 0 || log[0].Action != "band_lid_appointed" || !strings.Contains(log[0].Target, "Wolven") || !strings.Contains(log[0].Detail, "Bram") || log[0].Actor != "Anna" {
 		t.Fatalf("log: %+v", log)
 	}
+	// Bram is told in his bell (band leader's decision, 23 Dec 2026): a fixed
+	// line that he is lid of the band now, leading to Band.
+	var ns []struct {
+		Kind  string `json:"kind"`
+		Home  string `json:"home"`
+		Read  bool   `json:"read"`
+		Alert *Alert `json:"alert"`
+	}
+	want(t, bram.do("GET", "/api/notices", nil, &ns), 200)
+	var told int
+	for _, n := range ns {
+		if n.Kind != "lid" {
+			continue
+		}
+		told++
+		if n.Read || n.Home != "Wolven" || n.Alert == nil || n.Alert.Kind != "requests" || n.Alert.Body != "Je bent nu lid van Wolven" || !strings.HasSuffix(n.Alert.Path, "/band") {
+			t.Fatalf("lid notice: %+v alert %+v", n, n.Alert)
+		}
+	}
+	if told != 1 {
+		t.Fatalf("%d lid notices in Bram's bell: %+v", told, ns)
+	}
+	if en := noticeEN.alertOf(store.BandNotice{Notice: store.Notice{Kind: "lid"}, Home: "Wolven"}); en == nil || en.Body != "You are now a member of Wolven" {
+		t.Fatalf("English line: %+v", en)
+	}
 	// Now the band has a lid again: no second appointment.
 	want(t, anna.do("POST", path, map[string]any{"member": bramID}, nil), 409)
 }

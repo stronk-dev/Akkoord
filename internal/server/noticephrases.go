@@ -313,6 +313,12 @@ var noticePhrases = map[string][4]string{
 	"held":        {"%d uitnodigingen wachten op je goedkeuring", "%d invites are waiting for your approval", "%d Einladungen warten auf deine Freigabe", "%d invitations attendent ton accord"},
 	"jobsOne":     {"1 taak is mislukt", "One job failed", "Eine Aufgabe ist fehlgeschlagen", "Une tâche a échoué"},
 	"jobs":        {"%d taken zijn mislukt", "%d jobs failed", "%d Aufgaben sind fehlgeschlagen", "%d tâches ont échoué"},
+	"madeLid": {
+		"Je bent nu lid van %s",
+		"You are now a member of %s",
+		"Du bist jetzt Mitglied von %s",
+		"Tu es maintenant membre de %s",
+	},
 	"problemReply": {
 		"Beheer heeft je probleemmelding beantwoord",
 		"The admin answered your problem report",

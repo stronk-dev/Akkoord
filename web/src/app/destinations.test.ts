@@ -50,6 +50,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-server',what:'jobs',count:1}), '/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns');
   assert.equal(noticePath({kind:'scene-problem',page:'/hulp?melding=5'}), '/hulp?melding=5');
   assert.equal(noticePath({kind:'scene-problem',page:'https://elders'}), '/hulp');
+  assert.equal(noticePath({kind:'lid'}), '/band');
   assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=bewaken&focus=admBackup');
   assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=bewaken&focus=admDisk-recordings');
   assert.equal(noticePath({kind:'scene-server',what:'machine',band:'NAS'}), '/beheer?tab=machines&focus=admMachSummary');

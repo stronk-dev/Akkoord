@@ -381,6 +381,8 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		// An admin's answer to a problem report in the reporter's bell (store/datarights.go).
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"scene_notices", `'aanhang', 'vraag')`, `'aanhang', 'vraag', 'problem')`},
+			// Lid aanwijzen tells the member they are lid now (store/admincalls.go).
+			{"notices", `'fotos', 'stil')`, `'fotos', 'stil', 'lid')`},
 		}); err != nil {
 			return err
 		}
