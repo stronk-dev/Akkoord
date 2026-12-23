@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-opmerking-stuk",
+    "date": "2026-12-23",
+    "title": "Een opmerking over een stuk van een take",
+    "items": [
+      "Onder elke take staat nu altijd een regel om iets te zeggen, met de tijd erbij: Opmerking bij 1:12…. Zodra je typt, blijft die tijd staan.",
+      "Over een heel stuk ('deze 2e stem hier'): sleep aan een groot scherm langs de strook onder de golfvorm, of tik op de telefoon Van als het stuk begint en Tot als het eindigt. Met de grepen en de knoppen − en + schuif je het begin en eind een halve seconde.",
+      "Tik je op zo'n stuk, dan herhaalt het tot je nog eens tikt of op pauze drukt. Na Plaatsen blijft alles staan waar het was; Bekijken toont je opmerking in de lijst."
+    ]
+  },
+  {
     "id": "2026-12-23-antwoord-beheer",
     "date": "2026-12-23",
     "title": "Antwoord op je probleemmelding",

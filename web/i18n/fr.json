@@ -7192,7 +7192,6 @@
   "uiOpnames.bewarenDezeOpnameGaatNooit": "Enregistrer : cet enregistrement ne va jamais à l'archive",
   "uiOpnames.eenIngekorteVersieZonderDe2": "Télécharger une version abrégée (sans les morceaux dérobés) de tout ou un chapitre",
   "uiOpnames.golfvorm": "Forme d’onde.",
-  "uiOpnames.hierOmEenOpmerkingOp": "ici pour commenter ce passage",
   "uiOpnames.priveBron": "Source privée",
   "uiOpnames.voorAanhang": "Pour l’entourage",
   "uiOpnames.staatOpDeBandpaginaBand": "Est sur la page du groupe (Groupe, Profil",
@@ -17094,5 +17093,19 @@
   "adminCalls.mineOpen": "Ouvert",
   "adminCalls.mineDone": "Traité",
   "adminCalls.mineAnswer": "Réponse de l’administration",
-  "adminCalls.madeLid": "Tu es maintenant membre de {band}"
+  "adminCalls.madeLid": "Tu es maintenant membre de {band}",
+  "rcbar.at": "Remarque à {t}…",
+  "rcbar.vanOpen": "De {t}, laisse jouer et touche À",
+  "rcbar.van": "De",
+  "rcbar.tot": "À",
+  "rcbar.vanTip": "Touche au début du passage, pendant la lecture",
+  "rcbar.totTip": "Touche à la fin du passage",
+  "rcbar.atEarlier": "Début 0,5 s plus tôt",
+  "rcbar.atLater": "Début 0,5 s plus tard",
+  "rcbar.endEarlier": "Fin 0,5 s plus tôt",
+  "rcbar.endLater": "Fin 0,5 s plus tard",
+  "rcbar.repeat": "répète ce passage jusqu’à ce que tu arrêtes",
+  "rcbar.repeating": "Répète {t} jusqu’à ce que tu arrêtes",
+  "rcbar.posted": "Publié · {t}",
+  "rcbar.view": "Voir"
 }

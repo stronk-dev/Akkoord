@@ -7119,7 +7119,6 @@
   "uiOpnames.bewarenDezeOpnameGaatNooit": "Bewaren: deze opname gaat nooit naar het archief",
   "uiOpnames.eenIngekorteVersieZonderDe2": "Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk",
   "uiOpnames.golfvorm": "Golfvorm.",
-  "uiOpnames.hierOmEenOpmerkingOp": "hier om een opmerking op dat moment te plaatsen",
   "uiOpnames.priveBron": "Privé bron",
   "uiOpnames.voorAanhang": "Voor aanhang",
   "uiOpnames.staatOpDeBandpaginaBand": "Staat op de bandpagina (Band, Profiel)",
@@ -16930,5 +16929,19 @@
   "adminCalls.mineOpen": "Open",
   "adminCalls.mineDone": "Afgehandeld",
   "adminCalls.mineAnswer": "Antwoord van beheer",
-  "adminCalls.madeLid": "Je bent nu lid van {band}"
+  "adminCalls.madeLid": "Je bent nu lid van {band}",
+  "rcbar.at": "Opmerking bij {t}…",
+  "rcbar.vanOpen": "Van {t}, speel door en tik Tot",
+  "rcbar.van": "Van",
+  "rcbar.tot": "Tot",
+  "rcbar.vanTip": "Tik bij het begin van het stuk, terwijl het speelt",
+  "rcbar.totTip": "Tik bij het eind van het stuk",
+  "rcbar.atEarlier": "Begin 0,5 s eerder",
+  "rcbar.atLater": "Begin 0,5 s later",
+  "rcbar.endEarlier": "Eind 0,5 s eerder",
+  "rcbar.endLater": "Eind 0,5 s later",
+  "rcbar.repeat": "herhaalt dit stuk tot je stopt",
+  "rcbar.repeating": "Herhaalt {t} tot je stopt",
+  "rcbar.posted": "Geplaatst · {t}",
+  "rcbar.view": "Bekijken"
 }
