@@ -78,7 +78,7 @@ export const WRITE_CONTROLS: readonly string[] = [
  *  name): they stay visible as a display but take no tap. A month cell is
  *  not one: its tap only opens the day (G23). */
 export const INERT_CONTROLS: readonly string[] = [
-  '#sState', '#sList .stw', '#plGrid .plwans [data-ans]', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
+  '#sState', '#plGrid .plwans [data-ans]', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
   '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]',
 ];
 

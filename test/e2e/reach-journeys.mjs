@@ -240,9 +240,9 @@ export const JOURNEYS = c => {
     // U96 (the Spoor): a glance at the band's loop on opening Akkoord; the next step is one tap away.
     J('lid-loop-next', 'lid', 'weekly', 'phone', "Where is the band in its loop, and what is my next step? (U96; on Band → Overzicht since P0-24)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → Muziek maken → Jouw volgende stap', act: true,
       steps: [nav('band')], goal: '#wLoop .lpcall .lpgo' }),
-    J('lid-status-why', 'lid', 'weekly', 'phone', 'Why is this song on Klaar, and was that set by hand? (P0-24: the status works itself out)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the row\'s status word → the line under the choices',
-      steps: [...songs, tap('#sList .sl-meta .stw')], goal: { t: '^(Vanzelf|Met de hand)', in: '.pop', sel: '.ctxi' },
-      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap('#sList .sl-meta .stw')] } }),
+    J('lid-status-why', 'lid', 'weekly', 'phone', 'Why is this song on Klaar, and was that set by hand? (P0-24: the status works itself out)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the row\'s ⋯ (Status first) → the line under the choices',
+      steps: [...songs, tap('#sList [data-song-menu]')], goal: { t: '^(Vanzelf|Met de hand)', in: '.pop', sel: '.ctxi' },
+      trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap('#sList [data-song-menu]')] } }),
     J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → the largest tile (master)',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
     // J44: what waits for you comes first (UX §4af): a tile of his (a vote, his next step) in view on opening.
@@ -984,10 +984,11 @@ export const JOURNEYS = c => {
       goal: '#inspB ul.hist [data-r]' }),
     J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState,.view.active .objhead [data-objchip]' }),
-    // U93: the status word on a Liedjes row opens the status choice (a sheet on a phone), without opening the song.
-    J('lid-songstatus-row', 'lid', 'weekly', 'phone', 'Set a song\'s status from the list (U93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the status word on the row', act: true,
-      steps: [...songs, tap('#sList button[data-k] .stw')], goal: { t: '^Klaar', in: '.pop', sel: '[role=menuitem]' },
-      trigger: { kind: 'Liedjes (already open)', path: '/liedjes', steps: [tap('#sList button[data-k] .stw')] } }),
+    // U93: the status choice from a Liedjes row, without opening the song. Since S53 the row's ⋯ (Status
+    // first): the status word on the row is a quiet label, as the status works itself out (P0-24).
+    J('lid-songstatus-row', 'lid', 'weekly', 'phone', 'Set a song\'s status from the list (U93)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Liedjes → the row\'s ⋯ → Status', act: true,
+      steps: [...songs, tap('#sList [data-song-menu]')], goal: { t: '^Klaar', in: '.pop', sel: '[role=menuitem]' },
+      trigger: { kind: 'Liedjes (already open)', path: '/liedjes', steps: [tap('#sList [data-song-menu]')] } }),
     // U77: Finn plays drums (Ik → Profiel). From the list, the row menu starts with the status (one tap) and
     // leads with playing; grips and the tuner fold under Meer for him.
     J('drummer-status', 'moderator', 'weekly', 'phone', 'A drummer sets a song to Suggestie from the list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Song row menu → Status (song page: the status chip)', act: true,

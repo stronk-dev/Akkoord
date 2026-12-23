@@ -138,10 +138,11 @@ try {
   // not played: still Uitzoeken. Nothing marks them as set by hand.
   check(await B.until(`return ${['Een','Drie'].map(t=>`(${row(t).replace('return ', '')}).includes('Klaar')`).join('&&')}&&(${row('Twee').replace('return ', '')}).includes('Uitzoeken')&&!document.querySelector('#sList .stw[data-manual]')`),
     'derived status: Een and Drie Klaar (played at the gig), Twee Uitzoeken (on the set, not played); none marked as by hand', await B.ev(`return [${['Een','Twee','Drie'].map(t=>row(t).replace('return ', '')).join(',')}]`));
-  const stw = `#sList [data-k="b${een}"] .stw`;
+  // The status changes from the row's ⋯ (Status first); the word on the row is a quiet label (S53).
+  const stw = `#sList [data-k="b${een}"] .stw`, rowMenu = `#sList [data-song-menu="${een}"]`;
   const menuLine = `return document.querySelector('.pop .ctxi .mi-l')?.textContent||''`;
   const closeMenu = () => B.ev(`(document.querySelector('.pop')||document).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  await B.click(stw);
+  await B.click(rowMenu);
   check(/^Vanzelf: gespeeld op za 12 dec/.test(await B.until(menuLine)) && !(await B.ev(`return !!document.querySelector('.pop [data-a=status-auto]')`)), 'the status menu says where Klaar comes from, and offers no way back (it is not by hand)', await B.ev(menuLine));
   // A choice by hand overrides the facts and shows as manual; Weer vanzelf hands it back.
   await B.ev(`[...document.querySelectorAll('.pop [role=menuitemradio],.pop [role=menuitem]')].find(b=>b.dataset.status==='uitzoeken'||/^Uitzoeken/.test(b.textContent)).click()`);
@@ -152,7 +153,7 @@ try {
     await B.size(w, h); await sleep(300);
     if (w === 390 && await B.ev(`return !!document.querySelector('#vSongs .objback')?.offsetWidth`)) await B.click('#vSongs .objback');
     await B.until(`return !!document.querySelector('${stw}')?.checkVisibility()`);
-    await B.click(stw);
+    await B.click(rowMenu);
     const m = await B.until(`const l=document.querySelector('.pop .ctxi .mi-l')?.textContent||'',a=document.querySelector('.pop [data-a=status-auto]');if(!a)return false;const r=a.getBoundingClientRect();return {line:l,auto:a.textContent,fits:r.width>0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}`);
     check(m && /^Met de hand gezet door Bas/.test(m.line) && /Weer vanzelf laten gaan/.test(m.auto) && /Wordt Klaar: gespeeld op za 12 dec/.test(m.auto) && m.fits, `the menu at ${w}: by hand, by whom, and Weer vanzelf with what it gives`, m);
     if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/played-status-manual-' + w + '.png');
