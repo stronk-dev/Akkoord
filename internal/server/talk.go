@@ -52,6 +52,7 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	s.pleinRoutes(mux)
 	s.pleinReportRoutes(mux)
 	s.announceRoutes(mux)
+	s.songRemarkRoutes(mux)
 }
 
 // ---------- live pings, to the conversation's audience only ----------

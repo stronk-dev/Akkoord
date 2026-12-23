@@ -319,10 +319,12 @@ var resolveRoutes = []string{"GET /api/bands/resolve"}
 // talkGate: what a read-only band still takes so it keeps talking (leader's
 // decision, 23 Dec 2026, S47): messages (also replies to a band post and a
 // recording's comments, with the thread they open), reactions, editing and
-// deleting your own message, marking as read, and Melden. Never during a move
+// deleting your own message, marking as read, and Melden; opmerkingen on a
+// song and their Klaar (G25 B4). Never during a move
 // (server.go): the band is writable on one server at a time.
 var talkGate = gateMux([]string{"POST /api/convs/{id}/messages", "PUT /api/messages/{id}", "DELETE /api/messages/{id}",
-	"POST /api/messages/{id}/reactions", "POST /api/convs/{id}/seen", "POST /api/convs/seen", "POST /api/recordings/{id}/conv", "POST /api/reports"})
+	"POST /api/messages/{id}/reactions", "POST /api/convs/{id}/seen", "POST /api/convs/seen", "POST /api/recordings/{id}/conv", "POST /api/reports",
+	"POST /api/songs/{id}/comments", "POST /api/comments/{id}/done"})
 
 var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	"POST /api/band/opheffen", "DELETE /api/band/opheffen", "POST /api/pleinen/{id}/handover"})
