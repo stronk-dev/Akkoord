@@ -138,7 +138,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#tConv .cvday')].some(d=>d.textContent==='Vandaag')`), 'day separator: Vandaag');
   // :shortcode: autocomplete, and the emoji picker with Dutch search.
   await A.type(ta, 'Mooi :gita');
-  check(await A.until(`return document.querySelector('#tConv .mfpick:not([hidden]) [data-mfpick]')?.textContent.includes('🎸')`), 'shortcode: ":gita" offers 🎸');
+  check(await A.until(`return document.querySelector('#tConv .cvac:not([hidden]) [data-acpick]')?.textContent.includes('🎸')`), 'shortcode: ":gita" offers 🎸');
   await key(A, 'Enter');
   check(await A.ev(`return document.querySelector('${ta}').value`) === 'Mooi 🎸 ', 'shortcode: Enter puts the emoji in');
   await A.click('#tConv [data-a=emoji]');
