@@ -2198,6 +2198,8 @@ function drawPanes() {
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   }
+  // The window narrowed or widened, or the sheet pane went: the grip panel leaves the dock or takes the sheet's place again.
+  if (chordRedraw && inspectorOpen()) dockInsp(true);
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
   if (!showEdit || tab !== 'text') tools?.off();
