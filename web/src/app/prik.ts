@@ -22,7 +22,7 @@ export interface Round {
   id: number; kind: string; title: string; start?: string; place?: string; deadline: string; state: string; closed: boolean;
   options: ROption[]; members: { id: number; name: string }[]; cells: RCell[]; link: string;
 }
-interface PMember { id: number; name: string; roles: string[]; tier?: string }
+interface PMember { id: number; name: string; roles: string[]; all_roles?: string[]; tier?: string }
 interface PlanData { members: PMember[]; availability: { member: number; day: string; part: Part; answer: Answer }[]; events: { day: string; part: Part; kind: string; state: string; start?: string; place?: string }[] }
 
 let rounds: Round[] = [];
@@ -142,13 +142,14 @@ async function shareText(text: string, title: string) {
 // ---------- the share form ----------
 
 /** Datum prikken: the filters, the resulting dates, the deadline, then the text for the group app. */
-export async function openPrik(month: string, refresh: () => void) {
+/** start: the planner's filter in view (G24), so Delen begins where the person already narrowed the dates. */
+export async function openPrik(month: string, refresh: () => void, start?: { min: number; roles: string[]; parts: Part[] }) {
   style();
   refreshPlanner = refresh;
   const first = month + '-01' < today() ? today() : month + '-01';
   const [y, m] = month.split('-').map(Number);
   const last = isoLocal(new Date(y, m, 0));
-  const f: PrikFilter = { from: first, to: last < first ? first : last, parts: ['middag', 'avond'], min: 0, roles: [] };
+  const f: PrikFilter = { from: first, to: last < first ? first : last, parts: start?.parts.length ? [...start.parts] : ['middag', 'avond'], min: start?.min ?? 0, roles: [] };
   let plan: PlanData | null = null, fetched = '', left = new Set<string>(), saving = false;
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg prikform';
@@ -173,7 +174,8 @@ export async function openPrik(month: string, refresh: () => void) {
   const form = d.querySelector('form')!;
   const q = <T extends HTMLElement>(s: string) => form.querySelector<T>(s)!;
   const keyOf = (x: { day: string; part: string }) => `${x.day} ${x.part}`;
-  const lids = () => (plan?.members ?? []).filter(x => x.tier !== 'invaller');
+  // Every role a lid plays counts (G24: a role is covered when anyone who plays it can).
+  const lids = () => (plan?.members ?? []).filter(x => x.tier !== 'invaller').map(x => ({ ...x, roles: x.all_roles ?? x.roles }));
   const answers = () => { const mp = new Map<string, Answer>(); for (const a of plan?.availability ?? []) mp.set(`${a.member} ${a.day} ${a.part}`, a.answer); return mp };
   const dates = () => {
     if (!plan) return [];
@@ -209,6 +211,9 @@ export async function openPrik(month: string, refresh: () => void) {
       const roles = [...new Set(lids().flatMap(x => x.roles))].sort();
       q('[data-rolesbox]').hidden = !roles.length;
       q('[data-roles]').innerHTML = roles.map(x => `<button type="button" data-role="${esc(x)}" aria-pressed="false">${esc(x)}</button>`).join('');
+      const low = (r: string) => r.trim().toLocaleLowerCase('nl');
+      f.roles = roles.filter(r => start?.roles.some(x => low(x) === low(r)));
+      f.min = Math.min(f.min, lids().length);
     }
     draw();
   }

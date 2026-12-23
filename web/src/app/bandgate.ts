@@ -48,9 +48,9 @@ export const WRITE_CONTROLS: readonly string[] = [
   '[data-a=announce]:not(.cvannb)', '.mshot',
   // Datum prikken (G18): Delen in the planner head starts a round; a round card's Invullen, Kiezen, its share and ⋯ change or reopen it.
   '#plHead [data-a=prik]', '.prikcard .acts',
-  // Week (G23): filling in for a bandmate (the strip and the name buttons of who has not answered);
-  // of my own answer buttons only the pressed one stays (as a display, below), and no "your answer is asked".
-  '#plGrid .plwfor', '#plGrid [data-forwho]', '#plGrid .plwans [data-ans]:not(.on)', '#plGrid .plwask',
+  // The list beside the month (G24): of my own answer buttons only the pressed one stays (as a display,
+  // below), no "your answer is still missing"; a face fills in or reminds, so it takes no tap (below).
+  '#plList .plans [data-ans]:not(.on)', '#plList .plask2',
   // The day panel: Hele dag, the weekly answer, the fill-in hint, more days, adding or editing the night's recording;
   // of my answer per part only the chosen one stays (no segment at all while I have none).
   '#inspB .plday :is(.plallday,.plweekly,.plforhint,.plrangeday)', '#plRecs :is(.rday.add,[data-wedit])',
@@ -78,7 +78,7 @@ export const WRITE_CONTROLS: readonly string[] = [
  *  name): they stay visible as a display but take no tap. A month cell is
  *  not one: its tap only opens the day (G23). */
 export const INERT_CONTROLS: readonly string[] = [
-  '#sState', '#sList .stw', '#plGrid .plwans [data-ans]', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
+  '#sState', '#sList .stw', '#plList .plans [data-ans]', '#plList [data-face]', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
   '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]',
 ];
 

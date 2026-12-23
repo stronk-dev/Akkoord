@@ -1,4 +1,4 @@
-// The Agenda's week view (G23): pure date helpers, Monday-first like Maand.
+// Pure, Monday-first date helpers (G23): the date rounds and old /planner/week links (G24 opens Maand on that week).
 import { isoUTC } from './quorum.ts';
 
 const valid = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && isoUTC(new Date(day + 'T00:00Z')) === day;
