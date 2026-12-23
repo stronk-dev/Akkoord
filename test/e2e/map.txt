@@ -2117,6 +2117,12 @@ web/src/app/recsongs.ts          recfind
 web/src/app/growth.ts            recfind
 web/src/app/reclib.ts            recfind
 web/src/app/afspraak.ts          recfind
+# S88 (A1 proposal 1G): Archief (n) with Terughalen and Verder werken in Opnames → Liedjes
+test/e2e/reclib.mjs              SELF
+web/src/app/reclib.ts            reclib
+web/src/app/recsongs.ts          reclib
+internal/store/library.go        reclib
+internal/server/library.go       reclib
 web/src/app/toonmix.ts          pitch pitchnofx player playerfull gig embed tracksplay partijen reach
 web/src/app/playstate.ts        pitch pitchnofx gig play tracksplay followset
 web/src/app/pitch.ts            pitch pitchnofx tracksplay
