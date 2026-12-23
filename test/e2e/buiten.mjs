@@ -987,7 +987,7 @@ try {
       const h = (await act(BASE, key, 'link', { kind: 'helpen' })).j.tokens.helpen, d = (await act(BASE, key, 'link', { kind: 'draaiboek' })).j.tokens.draaiboek;
       const P = await newPage(BASE);
       await checkProgrammeOutside(P, BASE, { plek, helpen: '/avond/helpen/' + h, draaiboek: '/avond/draaiboek/' + d },
-        { title: 'Buurtfeest Lindeplein', town: 'Zwolle', task: 'Bar', band: 'De Fietsers', name: 'Bert', helper: 'Femke', money: ['350'], never: ['06 3333 4444', 'Lindeplein 4', ...LYRIC, ...PRIVATE] }, process.env.E2E_SHOTS, 'programma');
+        { title: 'Buurtfeest Lindeplein', town: 'Zwolle', task: 'Bar', band: 'De Fietsers', name: 'Bert', helper: 'Femke', money: ['350'], never: ['06 3333 4444', 'Lindeplein 4', ...LYRIC, ...PRIVATE] }, process.env.E2E_SHOTS, 'buiten-programma');
     }
   }
 
