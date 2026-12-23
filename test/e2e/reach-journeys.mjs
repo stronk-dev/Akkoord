@@ -190,7 +190,8 @@ export const JOURNEYS = c => {
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const chooseInstrument = [tap('.songRoles [data-role=add]'), tap('.songRoles .srExtra summary'),
     pick('.songRoles .srExtra[open] select[name=instrument]', 'zang')];
-  const addPart = [tap('#sRoles'), ...chooseInstrument];
+  // The chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on.
+  const addPart = [tap('#sRoles'), tap('#ownPart[open] [data-own=lineup]'), ...chooseInstrument];
   const importLyrics = [...songMore, tap('.pop [data-a=lyrics]'), tap('#fillPane [data-card=lyrics] [data-card-tab=paste]')];
   const startStage = tap('[data-a=playall]', { pre: true, wait: 8000 });
   const nextSong = [startStage, tap('#stagePlay', { pre: true, opt: true }),
@@ -1231,10 +1232,17 @@ export const JOURNEYS = c => {
     J('lid-song-rhythm', 'lid', 'weekly', 'phone', 'See which songs the band played recently while preparing a set', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Liedjes → played rhythm on each row',
       steps: [...songs], goal: '#sList [data-k] .sl-rhythm', trigger: { kind: 'song list', path: '/liedjes', steps: [] } }),
+    // G25 B9: the chip opens Jouw partij in {song}: what I play there and my own lines, per section.
     J('lid-mijn-partij-tik', 'lid', 'weekly', 'phone', 'Open my assigned part from the song', {
-      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → Jij → Bezetting',
-      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), T('Jij: Drums', {sel:'#sRoles'})], goal: '.songRoles .srLine [data-role=more]',
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → Jij: … → Jouw partij',
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), T('Jij: Drums', {sel:'#sRoles'})], goal: '#ownPart[open] [data-own=write]',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [T('Jij: Drums', {sel:'#sRoles'})] } }),
+    // G25 B9 (leader 23 Dec: someone tried to add a part for sax and could not find it): an
+    // instrument the band never had is in Jouw partij's one list, two taps from the song.
+    J('lid-eigen-partij-sax', 'lid', 'monthly', 'desk', 'Add my own part on an instrument the band never had (sax) to a song', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Jij: … → Wat je speelt',
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), tap('#sRoles'), pick('#ownPart[open] #opInst', 'altsaxofoon')], goal: '#ownPart[open] [data-own=join]',
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [tap('#sRoles'), pick('#ownPart[open] #opInst', 'altsaxofoon')] } }),
     // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
@@ -1328,13 +1336,14 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), T('Jules', { sel: '[data-person]' })], alts: [[nav('band'), T('Jules', { in: '#bGallery', sel: '.mcard' })]], goal: '[data-tier-seg] [data-tier]' }),
     // J49: setting the band up once at the desk: per part who normally plays it, each part's role
     // chosen from what the members play (no free text), the people who play it offered first.
-    // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
+    // J57: the leader gives a song's part its instrument from the one list (Bezetting: Iemand of een rol toevoegen → Instrument).
+    // G25 B9: the song's chip opens Jouw partij first; the whole Bezetting is one tap on (one more tap than before).
     // Arrange from the chart, independent of the previous task's saved
     // editor mode. On phones the full-screen editor hides the chart header.
     // The leader is arranging at a desk. Count choosing the instrument
     // separately from the decision to add another part to this song.
     // Instrument and cue are optional under Meer. Count that disclosure and both taps of the instrument picker. A singer must really be selected.
-    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Meer → Instrument',
+    J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Song → Jij: … → Hele bezetting → Iemand of een rol toevoegen → Meer → Instrument',
       prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles .srExtra[open] select[name=instrument]:has(option[value=zang]:checked)',
       alts: [[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`), menu('^Bezetting'), ...chooseInstrument]],
       trigger: { kind: 'arranging from the open chart', path: `/liedjes/${c.ids.zomerregen}`, steps: addPart } }),

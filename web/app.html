@@ -2337,11 +2337,14 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #sFacts #sTranspose button:hover{background:var(--bg)}
 #sFacts [data-fact=gegevens] [data-fact=duur]{background:none;border:none;padding:0;min-height:0}
 #sFacts #sRoles{overflow:hidden;text-overflow:ellipsis;max-width:20ch;font-size:13px}
+#sFacts #sRoles{display:inline-flex;align-items:center;gap:4px}
+#sFacts #sRoles>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#sFacts #sRoles>.ic{flex:none}
 #pLpScreen .panes{flex-wrap:wrap}
 #pLpScreen .panes button{min-height:36px}
 @container song (max-width:1120px){
   #songButtons button,#sFacts .fchip,#sFacts #sRoles{font-size:13px;padding:0 6px}
-  #songButtons :is(#pEdit,#pPrev,#pLay,#pInk,#sLinks,#sTalk) .ic,#sRoles .ic,.bpm-unit{display:none}
+  #songButtons :is(#pEdit,#pPrev,#pLay,#pInk,#sLinks,#sTalk) .ic,#sRoles .ic:not(:last-child),.bpm-unit{display:none}
   #songButtons,#sFacts,#scoreTime{gap:4px}
 }
 @container song (max-width:890px){
@@ -2351,7 +2354,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 }
 @container song (max-width:735px){
   #songButtons button,#sFacts .fchip,#sFacts #sRoles{padding-inline:3px}
-  #sFacts #sRoles{max-width:12ch}
+  #sFacts #sRoles{max-width:19ch}
   #sFacts #sTranspose button{min-width:32px}
 }
 @media(max-width:700px){
@@ -2374,7 +2377,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #sFacts #sRoles{min-width:44px}
   #vSongs .objrow .objchip{min-height:44px;border-radius:22px}
   #vSongs .objrow .objchip::before{inset:0}
-  #vSongs #sFacts #sRoles{flex:1}
+  #vSongs #sFacts #sRoles{flex:1;max-width:none}
   #vSongs #sFacts #sTranspose{flex:none}
   #vSongs #sFacts [data-fact=duur]{border:none;background:none;padding:0}
   #vSongs #sFacts .bpm-on{display:none}

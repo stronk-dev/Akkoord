@@ -413,6 +413,13 @@ internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant pen
 web/src/app/kantbar.ts          kant songs editview
+test/e2e/eigenpartij.mjs        SELF
+web/src/app/ownpart.ts          eigenpartij songroles
+web/src/app/ownpartpure.ts      eigenpartij songroles
+web/src/app/songroles.ts        eigenpartij instruments
+web/src/app/songs.ts            eigenpartij
+web/src/app/editor.ts           eigenpartij
+web/src/app/secbar.ts           eigenpartij
 web/src/app/secbar.ts           kant songs editview aanvullen aanvullentools practice reeks align pen reach
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import

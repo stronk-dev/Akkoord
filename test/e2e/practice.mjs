@@ -501,6 +501,7 @@ try {
   check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);
   await A.click('#sFacts #sRoles');
+  await A.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await A.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"],.songRoles[open] [data-role="more"]')`);
   if(!await A.ev(`return !!document.querySelector('.songRoles[open] [data-role="practice"]')`))
     await A.click('.songRoles[open] [data-role="more"]');
