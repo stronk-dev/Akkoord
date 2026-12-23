@@ -506,10 +506,14 @@ try {
   // (planner/open), the Agenda's open asks (me/agenda?open), Herinner, and Klaar voor on Straks.
   const asksNow = async () => {
     const band = (await call(B, 'GET', `/api/b/de-wolven/planner/open?today=${today}`)).j, mine = (await call(B, 'GET', `/api/me/agenda?open=${today}`)).j;
+    const count = (await call(B, 'GET', `/api/planner/open?today=${today}`)).j.count; // the tab's band, as the badge reads it
     const shown = `const b=[...document.querySelectorAll('#gigBadge,#planBadge')].find(x=>x.parentElement?.getClientRects().length);return b?(b.hidden?0:+b.textContent):null`;
-    const badge = (await B.until(`const v=(()=>{${shown}})();return v===${band.count}&&{v}`, 4000))?.v ?? await B.ev(shown);
-    return { band: band.asks.some(a => a.event === gig.id), count: band.count, mine: mine.some(a => a.id === gig.id), badge };
+    const badge = (await B.until(`const v=(()=>{${shown}})();return v===${count}&&{v}`, 4000))?.v ?? await B.ev(shown);
+    return { band: band.asks.some(a => a.event === gig.id), count, mine: mine.some(a => a.id === gig.id), badge };
   };
+  // Bram is De Wolven's only lid, and the band's only lid is never asked (E95): Joris is a lid for
+  // these checks, so the gig asks Bram before its start.
+  sql(`UPDATE members SET tier = 'lid' WHERE display_name = 'Joris'`);
   if (begun) {
     await B.go('/'); await ready(B); await B.until(`return !!document.querySelector('#tStraks')`);
     await B.size(1440, 900); await sleep(300);
@@ -549,6 +553,7 @@ try {
       }
     }
   }
+  sql(`UPDATE members SET tier = 'aanhang' WHERE display_name = 'Joris'`);
   if (SHOTS) await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   if (!begun || !over) console.log(`S60: ${clock} on the runner, under way ${!!begun}, over ${!!over}`);
   await B.size(1280, 900);
