@@ -1,4 +1,5 @@
 import { lastAttachText } from './convattach.ts';
+import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
 import { helpDetails } from './help.ts';
 import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
@@ -1141,7 +1142,7 @@ export function initTalk() {
     const items = contextLink(row, tr('context.openChat'), 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
-    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    if (channel && !channel.archived_at && !bandReadonly()) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
     return items;
   }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {
