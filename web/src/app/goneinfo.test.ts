@@ -40,6 +40,8 @@ test('bare links: every object route maps to a kind the server resolves', () => 
   assert.deepEqual(bareObject('/songs/12'), { kind: 'song', id: 12 });
   assert.deepEqual(bareObject('/setlijsten/4'), { kind: 'setlist', id: 4 });
   assert.deepEqual(bareObject('/repetitie/7'), { kind: 'event', id: 7 });
+  assert.deepEqual(bareObject('/opnames/liedje/12'), { kind: 'song', id: 12 });
+  assert.deepEqual(bareObject('/opnames/liedje/12/', '?take=3:4'), { kind: 'song', id: 12 });
   assert.deepEqual(bareObject('/opnames/31'), { kind: 'recording', id: 31 });
   assert.deepEqual(bareObject('/opnames/31/bewerken'), { kind: 'recording', id: 31 });
   assert.deepEqual(bareObject('/opnames/sessie/5'), { kind: 'batch', id: 5 });
