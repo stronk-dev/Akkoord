@@ -16136,5 +16136,10 @@
   "uiBand.kitSaved": "Press kit updated.",
   "uiBand.kitIsOn": "The press kit is on. Tick what may go in.",
   "uiBand.kitIsOff": "The press kit is off.",
-  "uiBand.kitSaveContact": "Save contact"
+  "uiBand.kitSaveContact": "Save contact",
+  "mention.button": "Mention someone",
+  "mention.caption": "Mention someone · they get a notice",
+  "mention.captionEdit": "Mention someone · an edit sends no notice",
+  "mention.none": "Nobody here is called “{q}”",
+  "mention.who": "You mention {names}"
 }

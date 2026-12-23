@@ -16282,5 +16282,10 @@
   "uiBand.kitSaved": "Dossier de presse mis à jour.",
   "uiBand.kitIsOn": "Le dossier de presse est activé. Cochez ce qui peut y figurer.",
   "uiBand.kitIsOff": "Le dossier de presse est désactivé.",
-  "uiBand.kitSaveContact": "Enregistrer le contact"
+  "uiBand.kitSaveContact": "Enregistrer le contact",
+  "mention.button": "Mentionner quelqu’un",
+  "mention.caption": "Mentionner quelqu’un · reçoit une notification",
+  "mention.captionEdit": "Mentionner quelqu’un · une modification n’envoie pas de notification",
+  "mention.none": "Personne ici ne s’appelle « {q} »",
+  "mention.who": "Vous mentionnez {names}"
 }
