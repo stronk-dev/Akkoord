@@ -131,7 +131,7 @@ try {
   check(await M.until(`const r=document.querySelector('.ntl [data-n="${fresh?.id}"]');return !!r&&/Bemiddeling: Nieuwe aanvraag voor/.test(r.textContent)`, 8000), 'the bell: Bemiddeling: Nieuwe aanvraag voor …', await M.ev(`return document.querySelector('.ntl')?.textContent.slice(0,300)`));
   await both(M, 'bell-new', '.ntl', 'Marit\'s bell');
   await M.click(`.ntl [data-n="${fresh?.id}"]`);
-  check(await M.until(`return location.pathname==='/bemiddeling'&&new URLSearchParams(location.search).get('aanvraag')==='${fresh?.request}'&&!!document.getElementById('medBands')`, 8000), 'one tap: Bemiddeling opens on that request');
+  check(await M.until(`return /^(\\/b\\/[a-z0-9-]+)?\\/bemiddeling$/.test(location.pathname)&&new URLSearchParams(location.search).get('aanvraag')==='${fresh?.request}'&&!!document.getElementById('medBands')`, 8000), 'one tap: Bemiddeling opens on that request');
   check(await M.until(`const a=document.getElementById('medOrgTel');return !!a&&a.getAttribute('href')==='tel:0612345678'&&a.textContent==='06 1234 5678'`), 'the organiser\'s number is a tel: link, one tap to call');
 
   await M.go('/bemiddeling');
@@ -183,7 +183,7 @@ try {
   // ---------- Marit: the proposal ----------
   await M.go('/bemiddeling');
   check(await M.until(`return !!document.getElementById('medCompose')`, 8000), 'Voorstel: compose from the Interesse bands');
-  check(await M.ev(`const rows=[...document.querySelectorAll('#medBands [data-ask]')];return rows.some(r=>r.textContent.includes('De Kraaien')&&r.querySelector('.medFree')?.textContent==='1 van 1 leden kunnen')&&rows.some(r=>r.textContent.includes('Bluesbus')&&r.querySelector('.medFree')?.textContent==='0 van 1 leden kunnen')&&!rows.some(r=>/Kees/.test(r.textContent))`), 'interest shows counts for the requested slot without member names');
+  check(await M.ev(`const rows=[...document.querySelectorAll('#medBands [data-ask]')];return rows.some(r=>r.textContent.includes('De Kraaien')&&r.querySelector('.medFree')?.textContent==='1 van 1 leden kunnen')&&rows.some(r=>r.textContent.includes('Bluesbus')&&r.querySelector('.medFree')?.textContent==='0 van 1 leden kunnen')&&!rows.some(r=>{const c=r.cloneNode(true);c.querySelector('.medcontact')?.remove();return /Kees/.test(c.textContent)})`), 'interest shows counts for the requested slot without member names (only the Boekbaar contact the band named, S85)');
   check(await M.ev(`return document.getElementById('medBands').textContent.includes('“Graag!”')`), 'the Interesse note comes back');
   await M.ev(`const c=document.querySelector('[data-comp] [data-use]');const el=c.closest('[data-comp]');if(!el.textContent.includes('De Kraaien'))throw 'order';c.checked=true;
     el.querySelector('[data-k=set_start]').value='22:15';el.querySelector('[data-k=set_end]').value='23:15';el.querySelector('[data-k=fee]').value='400';el.querySelector('[data-k=fee_note]').value='4 × €100';
