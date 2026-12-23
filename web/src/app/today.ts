@@ -440,10 +440,11 @@ function offFoot(): string {
 const widgetsOf = (s: Start): Widget[] => (s.widgets ?? []).filter(w => !(w.hideable && w.u !== 1 && offList().includes(w.id)));
 /** Switch a widget off or back on ('' = all back on), for this person on every device; the page draws again once
  *  the server has it. */
-async function switchWidget(id: string, off: boolean) {
+async function switchWidget(id: string, off: boolean, nu = false) {
   const now = id ? offList().filter(x => x !== id) : [];
   setSetting('start', { ...settings.start, hidden: off ? [...now, id] : now });
-  toast(id ? tr(off ? 'firstday.tileOffToast' : 'firstday.tileOnToast', { name: tileName(id) }) : tr('firstday.allOnToast'), 5000, 'nod');
+  // A tile at Nu stays until it is past (the composer's rule), so the toast says that instead of where it went.
+  toast(id ? tr(off ? (nu ? 'firstday.tileOffNuToast' : 'firstday.tileOffToast') : 'firstday.tileOnToast', { name: tileName(id) }) : tr('firstday.allOnToast'), 5000, 'nod');
   await syncSettings();
   void showToday();
 }
@@ -640,10 +641,10 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
   // Every hideable tile is each person's choice (E70, F24): Uitzetten in its ⋯ menu; a tile switched off that is
   // back because it is Nu offers Weer aanzetten there.
   root.querySelectorAll<HTMLButtonElement>('#jdTiles [data-tmenu]').forEach(b => b.addEventListener('click', () => {
-    const id = b.dataset.tmenu!;
+    const id = b.dataset.tmenu!, nu = b.closest<HTMLElement>('[data-w]')?.dataset.u === '1';
     menu(b, [offList().includes(id)
       ? { label: tr('firstday.tileOn'), icon: 'bell', run: () => void switchWidget(id, false) }
-      : { label: tr('firstday.tileOff'), hint: (OFF_HINT[id] ?? (() => tr('firstday.tileOffHint')))(), icon: 'belloff', run: () => void switchWidget(id, true) }], tileName(id), 'end');
+      : { label: tr('firstday.tileOff'), hint: (OFF_HINT[id] ?? (() => tr('firstday.tileOffHint')))(), icon: 'belloff', run: () => void switchWidget(id, true, nu) }], tileName(id), 'end');
   }));
   root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide]')?.addEventListener('click', e => void switchWidget((e.currentTarget as HTMLElement).dataset.unhide!, false));
   root.querySelector<HTMLButtonElement>('#jdHidden [data-unhide-menu]')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [

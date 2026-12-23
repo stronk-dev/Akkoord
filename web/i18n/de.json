@@ -3341,6 +3341,7 @@
   "firstday.allOn": "Alle wieder einschalten",
   "firstday.allOnToast": "Auf Heute ist alles wieder an.",
   "firstday.tileOffToast": "{name} ist aus. Unten auf Heute schaltest du es wieder ein.",
+  "firstday.tileOffNuToast": "{name} ist aus, bleibt aber, solange es dringend ist.",
   "firstday.tileOnToast": "{name} ist wieder an.",
   "firstday.wasOff": "Du hattest das ausgeschaltet; jetzt ist es dringend.",
   "firstday.jubilee": "Jubiläum",

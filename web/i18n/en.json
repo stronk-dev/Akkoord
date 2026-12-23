@@ -3222,6 +3222,7 @@
   "firstday.allOn": "Switch all back on",
   "firstday.allOnToast": "Everything is back on Today.",
   "firstday.tileOffToast": "{name} is off. Switch it back on at the bottom of Today.",
+  "firstday.tileOffNuToast": "{name} is off, but stays while it is urgent.",
   "firstday.tileOnToast": "{name} is back on.",
   "firstday.wasOff": "You had switched this off; it is urgent now.",
   "firstday.jubilee": "Anniversary",

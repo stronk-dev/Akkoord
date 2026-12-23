@@ -3341,6 +3341,7 @@
   "firstday.allOn": "Alles weer aanzetten",
   "firstday.allOnToast": "Alles staat weer aan op Vandaag.",
   "firstday.tileOffToast": "{name} staat uit. Onderaan Vandaag zet je hem weer aan.",
+  "firstday.tileOffNuToast": "{name} staat uit, maar blijft staan zolang het dringend is.",
   "firstday.tileOnToast": "{name} staat weer aan.",
   "firstday.wasOff": "Je had dit uitgezet; het is nu dringend.",
   "firstday.jubilee": "Jubileum",

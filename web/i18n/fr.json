@@ -3257,6 +3257,7 @@
   "firstday.allOn": "Tout réactiver",
   "firstday.allOnToast": "Tout est réactivé sur Aujourd’hui.",
   "firstday.tileOffToast": "{name} est désactivé. Réactivez-le en bas d’Aujourd’hui.",
+  "firstday.tileOffNuToast": "{name} est désactivé, mais reste tant que c’est urgent.",
   "firstday.tileOnToast": "{name} est réactivé.",
   "firstday.wasOff": "Tu l’avais désactivé ; c’est urgent maintenant.",
   "firstday.jubilee": "Anniversaire",
