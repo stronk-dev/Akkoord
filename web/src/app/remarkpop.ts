@@ -1,0 +1,387 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
+// Talking at the words (G25 B5, DESIGN §4f, UX §4bc): select a word or a few
+// in the render and a small bar offers Opmerking (and Kanttekening); the mark
+// is drawn dashed at once and a popover beside it takes the remark. Tapping a
+// mark's written line opens the same popover with the thread: replies, a
+// one-line Reageer, Speel hier (a take's stretch loops until stopped, Q4),
+// Klaar with Ongedaan maken, and Op het blad zetten (the band's agreement as a
+// kanttekening over its lines, one revision, which closes the remark). On
+// Podium the popover is read only. The head's Opmerkingen list finds every
+// remark: open on the sheet, without a place (a take's time, Plek kwijt), and
+// Klaar. Posting never moves the reader's place (G25 §4.4): nothing scrolls,
+// except on a phone just enough to show a popover beside its line.
+
+import { $, api, app, esc, menu, toast, undoToast, type CtxItem } from './core.ts';
+import { icon } from './icons.ts';
+import { loopTake } from './recordings.ts';
+import { addKant, sectionRange, sheetLineCount } from '../song/kant.ts';
+import { kantRows, placeOf, type Place, type RemarkAnchor, type TextAnchor } from '../song/remarkanchor.ts';
+import { colAt, forMe, layerOf, lineText, loadRemarks, onRemarks, placeOn, remarkDraft, remarkInk, setDraft, settleRemark, surfaceOf, wholeWords, type Remark, type RemarkCtx } from './remarkmarks.ts';
+
+export interface RemarkHost {
+  /** The rendered sheet of the song page. */
+  box: HTMLElement;
+  /** The song page as a surface; null when nothing can be said on it (no band song, an old version). */
+  ctx(): RemarkCtx | null;
+  /** '' when a kanttekening may be written into the band's text now, else why not. */
+  kantLock(): string;
+  /** Write the band's text and save it now: the new revision, or null when it did not save. */
+  promote(next: string): Promise<number | null>;
+  /** Start a kanttekening on the line at row (kantbar.ts). */
+  kant(row: number): void;
+  /** Busy with the pen, an editor tool or a menu: no selection bar. */
+  busy(): boolean;
+}
+
+const CSS = `
+#rmSel{position:fixed;z-index:61;display:flex;gap:2px;padding:4px;border-radius:12px;background:var(--ink,#141210);color:var(--bg,#fff);box-shadow:0 4px 14px #0004}
+#rmSel[hidden]{display:none}
+#rmSel button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:inherit;font:600 14px/1 Inter,system-ui,sans-serif}
+#rmSel button:hover,#rmSel button:focus-visible{background:color-mix(in srgb,var(--bg,#fff) 16%,transparent)}
+#rmSel svg{width:16px;height:16px}
+#rmPop{position:fixed;z-index:62;width:320px;max-width:calc(100vw - 16px);max-height:min(70vh,520px);overflow:auto;padding:10px 12px 12px;border-radius:12px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid var(--line);box-shadow:0 8px 24px #0003;font:14px/1.4 Inter,system-ui,sans-serif}
+#rmPop[hidden]{display:none}
+#rmPop .rp-x{position:absolute;right:4px;top:4px;min-height:36px;min-width:36px;padding:0;border:0;background:none;color:var(--mut)}
+#rmPop .rp-who{display:flex;align-items:center;gap:6px;font-weight:600;padding-right:36px;flex-wrap:wrap}
+#rmPop .rp-role{font:600 11px/18px Inter,system-ui,sans-serif;padding:0 8px;border-radius:999px;color:#fff;background:var(--rmc)}
+#rmPop .rp-anc{font-size:12.5px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+#rmPop .rp-body{margin:6px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#rmPop .rp-reps{list-style:none;margin:6px 0 0;padding:0}
+#rmPop .rp-reps li{border-top:1px solid var(--line);padding:6px 0 0;margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
+#rmPop form{display:flex;gap:6px;margin-top:8px}
+#rmPop form input{flex:1;min-width:0;min-height:40px}
+#rmPop .rp-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#rmPop .rp-acts button{display:inline-flex;align-items:center;gap:5px;min-height:40px}
+#rmPop .rp-acts svg{width:15px;height:15px}
+#rmPop .rp-done{color:var(--mut);font-size:12.5px;margin-top:6px}
+@media print{#rmSel,#rmPop{display:none!important}}
+`;
+function css() { if (!document.getElementById('rmPopCss')) { const s = document.createElement('style'); s.id = 'rmPopCss'; s.textContent = CSS; document.head.append(s) } }
+
+let host: RemarkHost | null = null;
+const sel = document.createElement('div');
+const pop = document.createElement('div');
+/** What the popover shows: a remark (id) on a surface, or the draft. */
+let shown: { id: number | 'draft'; root: HTMLElement; song: number; read: boolean; at?: DOMRect } | null = null;
+let picked: { song: number; anchor: TextAnchor; row: number } | null = null;
+
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+const linesOf = (src: string) => src.replace(/\r\n?/g, '\n').split('\n');
+
+/** Where a remark is, in words: "Refrein · regel 2 · ‘zout’", "Opname · 0:48–1:04". */
+export function anchorWords(a: RemarkAnchor | undefined, place: Place | null, src: string, lost = false): string {
+  if (!a) return uiText('remark.wholeSong');
+  if (a.kind === 'take') return typeof a.at === 'number' ? `${uiText('remark.take')} · ${clock(a.at)}${a.end !== undefined && a.end > a.at ? '–' + clock(a.end) : ''}` : uiText('remark.take');
+  if (a.kind === 'ref') return `${a.link.startsWith('sp:') ? 'Spotify' : 'YouTube'} · ${clock(a.at)}${a.end !== undefined && a.end > a.at ? '–' + clock(a.end) : ''}`;
+  if (lost || !place) return uiText('remark.lost');
+  const row = place.spans[0].row, sec = sectionRange(src, row), bits: string[] = [];
+  if (sec?.name) bits.push(sec.name);
+  if (place.shape === 'section') return bits.join(' · ') || uiText('remark.section');
+  if (place.shape === 'bracket' && a.kind === 'bars') bits.push(a.bar === a.bar2 ? uiText('remark.bar', { n: a.bar }) : uiText('remark.bars', { a: a.bar, b: a.bar2 }));
+  else {
+    if (sec?.first !== undefined) bits.push(uiText('remark.line', { n: Math.max(1, sheetLineCount(src, sec.first, row)) }));
+    const sp = place.spans[0], words = Array.from(linesOf(src)[sp.row] ?? '').slice(sp.from, sp.to).join('').trim();
+    if (words && place.spans.length === 1 && words.length <= 40) bits.push(`‘${words}’`);
+  }
+  return bits.join(' · ');
+}
+
+function itemOf(song: number, id: number): Remark | undefined { return layerOf(song)?.items.find(r => r.id === id) }
+
+// ---------- the popover ----------
+async function repliesOf(r: Remark): Promise<{ author_name: string; body: string; id: number }[]> {
+  const g = await api<{ messages: { id: number; parent?: number; author_name: string; body: string; deleted?: boolean }[] }>('GET', `/api/convs/${r.conv}/messages?all=1`, undefined, true);
+  return g.ok ? (g.j.messages ?? []).filter(m => m.parent === r.id && !m.deleted) : [];
+}
+function close() {
+  shown = null; pop.hidden = true; pop.innerHTML = '';
+  document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
+  if (remarkDraft()) setDraft(null);
+}
+/** The mark's box and its written line on the surface, in client px. */
+function markBox(root: HTMLElement, id: number | 'draft'): { mark: DOMRect; note: DOMRect | null } | null {
+  const els = [...root.querySelectorAll<SVGElement | HTMLElement>(`.ak-rmk [data-remark="${id}"]`)];
+  if (!els.length) return null;
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, note: DOMRect | null = null;
+  for (const e of els) {
+    const x = e.getBoundingClientRect();
+    if (e.matches('.ak-rmn')) note = x;
+    l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom);
+  }
+  return { mark: new DOMRect(l, t, r - l, b - t), note };
+}
+const phone = () => innerWidth <= 700;
+/** Place the popover: beside every written line in view at a desk, under (or over) the line on a phone. */
+function place(scroll = false) {
+  if (!shown) return;
+  const m = markBox(shown.root, shown.id), at = m?.mark ?? shown.at;
+  if (!at) { close(); return }
+  const vh = visualViewport?.height ?? innerHeight, pane = (shown.root.id === 'stage' ? shown.root : host?.box ?? shown.root).getBoundingClientRect();
+  if (phone()) {
+    const w = Math.min(innerWidth - 16, Math.max(260, pane.width - 16));
+    pop.style.width = `${w}px`;
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, pane.left + (pane.width - w) / 2))}px`;
+    const h = pop.offsetHeight, top = Math.max(at.top, m?.note?.top ?? at.top), bottom = Math.max(at.bottom, m?.note?.bottom ?? at.bottom);
+    let y = bottom + 8;
+    if (y + h > vh - 8 && top - h - 8 >= Math.max(8, pane.top)) y = top - h - 8;
+    else if (y + h > vh - 8 && scroll && shown.root === host?.box) {
+      // Only as far as needed to show the line and the popover together.
+      const need = Math.min(y + h - (vh - 8), Math.max(0, top - pane.top - 8));
+      if (need > 0) { host.box.scrollTop += need; requestAnimationFrame(() => place()); }
+      y -= need;
+    }
+    pop.style.top = `${Math.max(8, Math.min(y, vh - h - 8))}px`;
+  } else {
+    pop.style.width = '320px';
+    const pg = (shown.root.querySelector(`.ak-rmk [data-remark="${shown.id}"]`) as HTMLElement | null)?.closest('.ak-page');
+    const far = Math.max(m?.note?.right ?? at.right, ...[...(pg ?? shown.root).querySelectorAll<HTMLElement>('.ak-rmn,.ak-kt')].map(e => e.getBoundingClientRect())
+      .filter(r => r.bottom > at.top - 200 && r.top < at.bottom + 200).map(r => r.right));
+    let x = far + 16;
+    if (x + 330 > innerWidth) x = at.left - 336 >= 8 ? at.left - 336 : Math.max(8, innerWidth - 336);
+    const h = pop.offsetHeight;
+    const y = Math.max(8, Math.min(at.top - 10, vh - h - 8));
+    pop.style.left = `${x}px`; pop.style.top = `${y}px`;
+  }
+}
+function who(name: string, role?: string): string {
+  const ink = remarkInk(role);
+  return `<div class="rp-who" style="--rmc:${ink.stored}"><span class="av" aria-hidden="true" style="--s:22px;--av:${ink.stored};font-size:10px">${esc((Array.from(name.trim())[0] ?? '?').toUpperCase())}</span>${esc(name)}${role ? ` <span class="rp-role">${esc(role)}</span>` : ''}</div>`;
+}
+async function open(root: HTMLElement, song: number, id: number | 'draft', opts: { read?: boolean; at?: DOMRect; scroll?: boolean } = {}) {
+  css();
+  const c = root === host?.box ? host.ctx() : surfaceOf(root);
+  shown = { id, root, song, read: !!opts.read, at: opts.at };
+  document.querySelectorAll('.ak-rmn.lit').forEach(e => e.classList.remove('lit'));
+  root.querySelector(`.ak-rmn[data-remark="${id}"]`)?.classList.add('lit');
+  const src = c?.text ?? '';
+  const x = `<button type="button" class="rp-x" data-rp="x" aria-label="${uiAttribute('common.close')}">${icon('x')}</button>`;
+  if (id === 'draft') {
+    const d = remarkDraft();
+    if (!d) return;
+    pop.innerHTML = `${x}${who(app.me?.name ?? '')}<div class="rp-anc">${esc(anchorWords(d.anchor, d.place, src))}</div>
+      <form data-rp-form="new"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.placeholder')}" aria-label="${uiAttribute('remark.label')}"><button class="pri" type="submit">${uiText('remark.post')}</button></form>`;
+    pop.setAttribute('aria-label', uiText('remark.label'));
+    pop.hidden = false; place(opts.scroll ?? true);
+    pop.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    return;
+  }
+  const r = itemOf(song, id);
+  if (!r) { close(); return }
+  const l = layerOf(song)!, pl = c ? placeOn(r, c, l) : r.place ?? null;
+  const done = r.state === 'done';
+  const acts: string[] = [];
+  if (!opts.read && !done) {
+    if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number')
+      acts.push(`<button type="button" data-rp="play">${icon('repeat')}${uiText(r.anchor.end !== undefined && r.anchor.end > r.anchor.at ? 'remark.playLoop' : 'remark.playHere')}</button>`);
+    acts.push(`<button type="button" data-rp="done">${icon('check')}${uiText('remark.done')}</button>`);
+    if (pl && (pl.shape !== 'dotted') && c && !c.stage && root === host?.box && !host.kantLock()) acts.push(`<button type="button" data-rp="sheet">${icon('pencil')}${uiText('remark.toSheet')}</button>`);
+  }
+  pop.innerHTML = `${x}${who(r.author_name, r.role)}<div class="rp-anc">${esc(anchorWords(r.anchor, pl, src, r.lost))}</div><p class="rp-body"></p>
+    ${opts.read ? '' : '<ul class="rp-reps"></ul>'}
+    ${done ? `<p class="rp-done">${r.promoted ? uiText('remark.doneOnSheet') : uiText('remark.doneState')}</p>` : ''}
+    ${opts.read || done ? '' : `<form data-rp-form="reply"><input name="t" maxlength="4000" autocomplete="off" placeholder="${uiAttribute('remark.replyPlaceholder')}" aria-label="${uiAttribute('remark.reply')}"><button type="submit">${uiText('remark.post')}</button></form>`}
+    ${acts.length ? `<div class="rp-acts">${acts.join('')}</div>` : ''}`;
+  pop.querySelector('.rp-body')!.textContent = r.body;
+  pop.setAttribute('aria-label', uiText('remark.label'));
+  pop.hidden = false; place(opts.scroll);
+  if (!opts.read && (r.replies ?? 0) > 0) {
+    const reps = await repliesOf(r);
+    if (shown?.id !== id) return;
+    const ul = pop.querySelector('.rp-reps');
+    if (ul) ul.innerHTML = reps.map(m => `<li><b>${esc(m.author_name)}</b> ${esc(m.body)}</li>`).join('');
+    place();
+  }
+}
+/** Open the remark on the song page (the head list, a notice later): its mark when drawn, else beside the trigger. */
+export function openRemark(song: number, id: number, trigger?: HTMLElement) {
+  if (!host) return;
+  const note = host.box.querySelector<HTMLElement>(`.ak-rmn[data-remark="${id}"]`);
+  if (note) {
+    const r = note.getBoundingClientRect(), b = host.box.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) note.scrollIntoView({ block: 'center' });
+    void open(host.box, song, id);
+    return;
+  }
+  void open(host.box, song, id, { at: trigger?.getBoundingClientRect() ?? host.box.getBoundingClientRect() });
+}
+
+async function post(form: HTMLFormElement) {
+  if (!shown) return;
+  const input = form.querySelector<HTMLInputElement>('input')!, text = input.value.trim();
+  if (!text) { input.focus(); return }
+  const song = shown.song, btn = form.querySelector<HTMLButtonElement>('button')!;
+  btn.disabled = true;
+  if (form.dataset.rpForm === 'new') {
+    const d = remarkDraft();
+    if (!d) return;
+    const res = await api<Remark>('POST', `/api/songs/${song}/comments`, { text, anchor: d.anchor });
+    btn.disabled = false;
+    if (!res.ok) { toast(res.status === 0 ? uiText('remark.offline') : uiText('remark.failed'), 6000, 'shake'); return }
+    const r: Remark = { ...res.j, anchor: d.anchor, state: 'open', place: d.place, replies: 0 };
+    const l = layerOf(song);
+    if (l && l.rev !== d.anchor.rev) void loadRemarks(song, true);
+    shown = null; pop.hidden = true; setDraft(null);
+    settleRemark(song, r);
+    return;
+  }
+  const r = itemOf(song, shown.id as number);
+  if (!r) return;
+  const res = await api<{ id: number }>('POST', `/api/songs/${song}/comments`, { text, parent: r.id });
+  btn.disabled = false;
+  if (!res.ok) { toast(res.status === 0 ? uiText('remark.offline') : uiText('remark.failed'), 6000, 'shake'); return }
+  r.replies = (r.replies ?? 0) + 1;
+  input.value = '';
+  pop.querySelector('.rp-reps')?.insertAdjacentHTML('beforeend', `<li><b>${esc(app.me?.name ?? '')}</b> ${esc(text)}</li>`);
+  settleRemark(song, r);
+  place();
+}
+async function setDone(song: number, r: Remark, done: boolean) {
+  const res = await api<Remark>('POST', `/api/comments/${r.id}/done`, { done });
+  if (!res.ok) { toast(uiText('remark.failed'), 5000, 'shake'); return false }
+  if (done) { r.state = 'done'; r.done_at = Date.now(); settleRemark(song, r) }
+  else await loadRemarks(song, true);
+  return true;
+}
+async function toSheet(song: number, r: Remark) {
+  if (!host) return;
+  const c = host.ctx(), why = host.kantLock();
+  if (why || !c) { toast(why || uiText('remark.failed'), 6000); return }
+  const l = layerOf(song), pl = l ? placeOn(r, c, l) : null, rows = pl ? kantRows(c.text, pl) : null;
+  const next = rows ? addKant(c.text, rows.from, rows.to, r.body.replace(/\s+/g, ' ').trim().slice(0, 200)) : null;
+  if (!next) { toast(uiText('remark.failed'), 5000, 'shake'); return }
+  close();
+  const rev = await host.promote(next.text);
+  if (!rev) return;
+  const res = await api<{ promoted?: number }>('POST', `/api/messages/${r.id}/promoted`, { rev });
+  if (!res.ok) { toast(uiText('remark.failed'), 5000, 'shake'); return }
+  r.promoted = rev; r.state = 'done'; r.done_at = Date.now();
+  settleRemark(song, r);
+  toast(uiText('remark.onSheet'), 4000, 'nod');
+}
+
+pop.addEventListener('submit', e => { e.preventDefault(); void post(e.target as HTMLFormElement) });
+pop.addEventListener('click', e => {
+  const a = (e.target as HTMLElement).closest<HTMLElement>('[data-rp]')?.dataset.rp;
+  if (!a || !shown) return;
+  if (a === 'x') { close(); return }
+  const song = shown.song, r = typeof shown.id === 'number' ? itemOf(song, shown.id) : undefined;
+  if (!r) return;
+  if (a === 'play' && r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end);
+  if (a === 'done') {
+    close();
+    void setDone(song, r, true).then(ok => ok && undoToast(uiText('remark.doneToast'), () => setDone(song, r, false)));
+  }
+  if (a === 'sheet') void toSheet(song, r);
+});
+pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close() } });
+
+// ---------- the selection bar ----------
+function hideSel() { sel.hidden = true; picked = null }
+/** The selection on the song page's sheet as a text anchor on its saved revision, or null. */
+function selectionAnchor(): { song: number; anchor: TextAnchor; rect: DOMRect } | null {
+  if (!host || host.busy()) return null;
+  const s = getSelection();
+  if (!s || s.isCollapsed || !s.rangeCount) return null;
+  const rg = s.getRangeAt(0);
+  if (!host.box.contains(rg.commonAncestorContainer) || !(rg.commonAncestorContainer.nodeType === 3 ? rg.commonAncestorContainer.parentElement : rg.commonAncestorContainer as HTMLElement)?.closest('.ak-page')) return null;
+  const c = host.ctx();
+  if (!c) return null;
+  const lines = linesOf(c.text);
+  const a = colAt(lines, rg.startContainer, rg.startOffset, false), b = colAt(lines, rg.endContainer, rg.endOffset, true);
+  if (!a || !b || b.row < a.row || (b.row === a.row && b.col <= a.col)) return null;
+  const w = wholeWords(lines, a.row, a.col, b.row, b.col);
+  const anchor: TextAnchor = { kind: 'text', rev: c.rev, row: w.row, col: w.col, row2: w.row2, col2: w.col2 };
+  if (!placeOf(anchor, c.text)) return null;
+  return { song: c.song, anchor, rect: rg.getBoundingClientRect() };
+}
+let selT = 0;
+function onSelection() {
+  clearTimeout(selT);
+  selT = window.setTimeout(() => {
+    const x = selectionAnchor();
+    if (!x) { hideSel(); return }
+    css();
+    picked = { song: x.song, anchor: x.anchor, row: x.anchor.row };
+    sel.innerHTML = `<button type="button" data-rs="remark">${icon('chat')}${uiText('remark.makeShort')}</button><button type="button" data-rs="kant">${icon('pencil')}${uiText('uiLiedjes.kanttekening')}</button>`;
+    sel.hidden = false;
+    const w = sel.offsetWidth, h = sel.offsetHeight, coarse = matchMedia('(pointer:coarse)').matches;
+    // On a touch screen the phone's own copy menu sits above a selection: the bar goes below it.
+    let y = coarse ? x.rect.bottom + 10 : x.rect.top - h - 8;
+    if (y < 8) y = x.rect.bottom + 10;
+    if (y + h > (visualViewport?.height ?? innerHeight) - 8) y = Math.max(8, x.rect.top - h - 8);
+    sel.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x.rect.left + x.rect.width / 2 - w / 2))}px`;
+    sel.style.top = `${y}px`;
+  }, 150);
+}
+sel.addEventListener('pointerdown', e => e.preventDefault()); // keep the selection while the bar is used
+sel.addEventListener('click', e => {
+  const a = (e.target as HTMLElement).closest<HTMLElement>('[data-rs]')?.dataset.rs;
+  if (!a || !picked || !host) return;
+  const p = picked, c = host.ctx();
+  hideSel(); getSelection()?.removeAllRanges();
+  if (a === 'kant') { host.kant(p.row); return }
+  if (!c || c.song !== p.song) return;
+  if (!c.saved) { toast(uiText('remark.saveFirst'), 6000, 'shake'); return }
+  const place = placeOf(p.anchor, c.text);
+  if (!place) return;
+  setDraft({ song: p.song, anchor: p.anchor, place });
+  void open(host.box, p.song, 'draft');
+});
+
+// ---------- the head list ----------
+/** Open remarks for me on the song (on the sheet or without a place): the chip's count. */
+export function openCount(song: number): number {
+  return (layerOf(song)?.items ?? []).filter(r => (r.state === 'open' || r.state === 'noplace') && !r.deleted && forMe(r)).length;
+}
+export function remarkList(trigger: HTMLElement, song: number) {
+  if (!host) return;
+  const l = layerOf(song), c = host.ctx();
+  if (!l) return;
+  const mine = l.items.filter(r => !r.deleted && r.state !== 'talk' && forMe(r));
+  const row = (r: Remark, hint: string, run: () => void): CtxItem => ({ label: `${r.author_name} · ${lineText(r)}`, hint, run, badge: r.replies || undefined });
+  const items: CtxItem[] = [];
+  const onSheet = mine.filter(r => r.state === 'open' && c && placeOn(r, c, l));
+  const noPlace = mine.filter(r => r.state === 'noplace' || (r.state === 'open' && !(c && placeOn(r, c, l))));
+  const done = mine.filter(r => r.state === 'done');
+  if (onSheet.length) items.push({ label: uiText('remark.listOpen') }, ...onSheet.map(r => row(r, anchorWords(r.anchor, c ? placeOn(r, c, l) : null, c?.text ?? ''), () => openRemark(song, r.id, trigger))));
+  if (noPlace.length) items.push(...(items.length ? ['-' as CtxItem] : []), { label: uiText('remark.listNoPlace') }, ...noPlace.map(r => row(r, anchorWords(r.anchor, null, c?.text ?? '', !!r.lost || r.anchor?.kind === 'text' || r.anchor?.kind === 'bars' || r.anchor?.kind === 'section'),
+    () => { if (r.anchor?.kind === 'take' && r.rec && typeof r.anchor.at === 'number') void loopTake(r.rec, r.anchor.at, r.anchor.end); openRemark(song, r.id, trigger) })));
+  if (done.length) items.push(...(items.length ? ['-' as CtxItem] : []), { label: uiText('remark.listDone') }, ...done.map(r => row(r, r.promoted ? uiText('remark.doneOnSheet') : uiText('remark.doneState'), () => openRemark(song, r.id, trigger))));
+  if (!items.length) items.push({ label: uiText('remark.none') });
+  menu(trigger, items, uiText('remark.listTitle'), 'start');
+}
+
+export function bindRemarks(h: RemarkHost) {
+  host = h;
+  sel.id = 'rmSel'; sel.hidden = true; sel.setAttribute('role', 'toolbar'); sel.setAttribute('aria-label', uiText('remark.selBar'));
+  pop.id = 'rmPop'; pop.hidden = true; pop.setAttribute('role', 'dialog');
+  document.body.append(sel, pop);
+  document.addEventListener('selectionchange', onSelection);
+  // A tap on a written line opens its remark; Podium shows it read only. The tap is the
+  // line's own: it neither turns a page nor reaches the sheet's line and chord taps.
+  const stop = (e: Event) => { if ((e.target as Element | null)?.closest?.('.ak-rmn')) e.stopPropagation() };
+  for (const t of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchend']) document.addEventListener(t, stop, true);
+  document.addEventListener('click', e => {
+    const b = (e.target as Element | null)?.closest?.<HTMLElement>('.ak-rmn');
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    const root = b.closest<HTMLElement>('#stage') ?? host!.box, c = root === host!.box ? host!.ctx() : surfaceOf(root);
+    const id = b.dataset.remark === 'draft' ? 'draft' : +b.dataset.remark!;
+    if (!c) return;
+    if (shown?.id === id && shown.root === root) { close(); return }
+    void open(root, c.song, id, { read: root.id === 'stage' });
+  }, true);
+  // A tap elsewhere closes the popover (the draft's words are kept only while it is open).
+  document.addEventListener('pointerdown', e => {
+    const t = e.target as Element;
+    if (!shown || pop.contains(t) || t.closest?.('.ak-rmn,#rmSel,.pop,#toast')) return;
+    close();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && shown && !pop.contains(e.target as Node)) close() });
+  h.box.addEventListener('scroll', () => { if (shown) place() }, { passive: true });
+  $('stage').addEventListener('scroll', () => { if (shown) place() }, { passive: true });
+  addEventListener('resize', () => { if (shown) place() });
+  onRemarks(() => { if (shown && shown.id !== 'draft' && !markBox(shown.root, shown.id) && !shown.at) close(); else if (shown) place() });
+}
+export const remarkOpen = () => !!shown;
+export const closeRemark = close;

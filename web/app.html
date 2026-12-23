@@ -2341,6 +2341,10 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #sFacts #sRoles{display:inline-flex;align-items:center;gap:4px}
 #sFacts #sRoles>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #sFacts #sRoles>.ic{flex:none}
+#sFacts #sRemarks{display:inline-flex;align-items:center;gap:4px;border-radius:999px;font-size:13px}
+#sFacts #sRemarks[hidden]{display:none}
+#sFacts #sRemarks>.ic{flex:none}
+@container song (max-width:735px){#sFacts #sRemarks .rmw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 #pLpScreen .panes{flex-wrap:wrap}
 #pLpScreen .panes button{min-height:36px}
 @container song (max-width:1120px){
@@ -2770,6 +2774,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
               <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)" data-i18n-tip="songs.downTip" data-i18n-label="songs.downLabel">−½</button><span id="sKeyT" class="fkey"></span><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)" data-i18n-tip="songs.upTip" data-i18n-label="songs.upLabel">+½</button>
             </div>
             <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts" data-i18n="songs.roles"><span data-ic="users"></span> Bezetting</button>
+            <button id="sRemarks" class="sm" hidden aria-haspopup="menu"></button>
             <span id="scoreTime"></span>
           </div>
           <div id="songButtons">
