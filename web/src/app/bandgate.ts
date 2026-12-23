@@ -1,0 +1,100 @@
+// The read-only band gate (S38; DESIGN §6.4, UX §4ab "Refusals say why").
+//
+// A band can be read-only: paused or closed by the admin, resting, being
+// closed, its plan expired, or moving to another server. The server refuses
+// every band change then (server.go), and the read-only bar on every page
+// says why (beheer.ts drawPausedBar). This module keeps the app from offering
+// what the server would refuse: one predicate for code, and one attribute on
+// <html> with one style rule that hides every band create and edit control.
+// Hidden, not greyed: the bar is the one explanation (UX: no disabled
+// controls, a row that cannot change is a sentence saying why).
+//
+// What it never hides: reading, playing, printing, export, the person's own
+// things (settings, own recordings, own notes, leaving) and the controls the
+// server still takes on a read-only band (waking it, undoing Opheffen,
+// asking for another plan: tiers.go restGate).
+import { app } from './core.ts';
+
+/** Is this tab's band read-only (any reason: admin, plan, rustend, opheffen, shutdown, move)? */
+export const bandReadonly = (): boolean => app.me?.band_status?.state === 'readonly';
+/** May this tab's band take a change at all? (Tier rules come on top: may(), full().) */
+export const bandWritable = (): boolean => !bandReadonly();
+
+/** Band create and edit controls, by a stable selector. A dynamic control
+ *  without a stable id gets the attribute data-write instead. Each entry is
+ *  a control whose action is a band change that read-only refuses; see the
+ *  inventory in the S38 notes. */
+export const WRITE_CONTROLS: readonly string[] = [
+  '[data-write]',
+  // Liedjes: a new song, the editor of a band song, drawing, the learn list, history and versions, tags, samples, roles.
+  '#sAdd', '#sLearnOf', '#pInk', '#stageInk', '#sList [data-smp]',
+  '#vSongs[data-src=band] :is(#pEdit,#sApply,#tryApply,#edTools,#mineNote [data-m=apply],#mineNote [data-m=band])',
+  '#histNote :is([data-h=restore],[data-h=apply])',
+  // Samen (a band session) and its share from the song: the server refuses POST /api/live/sessions on a read-only band.
+  '#samenGroup', '.ctx [data-a=samenShare]',
+  // Gespeeld: logging and correcting when a song was played.
+  '#pfAdd', '[data-played] :is([data-a=adopt],[data-a=rm],[data-a=up],[data-a=dn],[data-a=del],[data-a=addplan],[data-a=reset])',
+  ':is([data-va=band],[data-va=del],[data-va=fork],[data-va=merge],[data-va=old],[data-va=rename],[data-va=split],[data-vn=band],[data-vn=merge],[data-vn=nodupe])',
+  '[data-fa=manage]', '#tagForm', '#tagMgrForm', '[data-ta=rename]', '[data-ta=delete]', '#tagRenameForm',
+  '.songRoles :is([data-role=add],[data-role=edit],[data-role=replace],[data-role=take],[data-role=offer],[data-role=set],[data-role=reset],.srDecide)',
+  // Setlijsten: a new set, adding, moving, notes per row, played, delete.
+  '#lNew', '#lAdd', '#lAddRes', '#vSets :is([data-a=brk],.lfill,.lsugg [data-add],[data-a=played],[data-a=del],[data-a=sources],[data-a=theirs],[data-a=mine])',
+  '#lItems :is([data-a=mvup],[data-a=mvdn],[data-a=join],[data-a=rm],[data-a=note],[data-a=ver],[data-a=capo],[data-a=dn],[data-a=up],[data-a=tempo],[data-a=medname],[data-a=medup],[data-a=target])',
+  // Agenda and planner: planning, line-up, confirming, the weekly answer, answering for someone, reminders, the calendar link.
+  '.plweekly [data-weekly]', '[data-restore-weekly]', '.plday [data-for]', '[data-viaok]', ':is(#vPlan,#inspB) [data-a=range]',
+  '#plHead :is([data-a=confirmAll],[data-a=confirmMonth])', '#plConfirm [data-confirm-ev]', '.plkom .plkconf',
+  '.plday :is([data-a=plan],[data-a=edit],[data-a=del],[data-a=state],[data-a=lineup],[data-a=takeover],[data-a=findsub],[data-a=invitedate],[data-a=brief])',
+  '.pldecide [data-a=state]', ':is(#vPlan,.plday) [data-remind]', '#plLegend [data-a=feed]', '#agWrap :is([data-still],[data-still-all],[data-confirm])',
+  '[data-a=announce]:not(.cvannb)', '.mshot',
+  // Opnames: a new take or upload, releasing, sharing and managing a take, the archive.
+  '#rNew', ':is(#vRec,#vBand) [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
+  '#rMain :is([data-a=publish],[data-a=unpublish],[data-a=del],[data-a=keep],[data-a=share],[data-a=unshare],[data-a=xshare],[data-a=lshare],[data-a=ltrack],[data-a=ref],[data-a=fav],[data-a=helpers],[data-a=ladder],[data-a=mark],[data-a=edit],[data-a=bppub],[data-a=bpdel],[data-a=jobretry],[data-a=srcdel],[data-a=export],[data-lad])',
+  // Overleg: new channels, attachments, channel settings, topics and votes, the band's posts. Writing a message stays (the server takes it).
+  '#tNew', '#tNewSpace', '#vTalk a[href^="/overleg/nieuw"]', '#tkInboxAdd', '#tMute', '.cvf :is([data-a=attpic],[data-a=attfile],[data-a=voice])',
+  '#vTalk :is([data-a=chmore],[data-a=thing],[data-a=newspace],[data-a=srename],[data-a=connect],[data-a=decide])',
+  '[data-vote] [data-v]:not([data-switch] *)', '#vTalk [data-new]', '#inspB [data-new]', '#inspB .tk :is([data-a=apply],[data-a=pclose],[data-a=tdel],[data-a=rename],[data-a=remind])', '.tkquick',
+  '#knCompose', '#knReplies', '#knPost :is([data-a=edit],[data-a=delete])', '#knReplyList :is([data-a=hide],[data-a=unhide])',
+  // Oefenen, Repetitie, Kladblok: the own work list, the rehearsal agenda, the night's pad.
+  '#prAdd', '#prLearnShare', '#vPrac :is([data-move],[data-del],[data-note])',
+  '#rAdd', '#rAddRes', '#rTopicF', '.rwrap :is(form.rnote,.rnedit,.rctl,[data-a=done],[data-a=now],[data-a=configure],[data-a=up],[data-a=down],[data-a=del],[data-a=work],[data-a=assign],[data-a=suggest],[data-a=order],[data-a=from-set],[data-a=next],[data-a=stop],[data-a=reconcile],[data-a=carry],[data-a=takeback],[data-a=promote],[data-a=doprom],[data-a=nedit],[data-a=ndel])',
+  '.padF', '.padActs', '.padEdit',
+  // Band: the band page editor, the invite link, approvals, members' tiers and the band's settings.
+  '#bEdit', '#bpLinks', '#bpKitForm', '.bpedit', '.bplinkadd', '.bpvis [data-show]',
+  ':is([data-bp=edit],[data-bp=logo],[data-bp=photo],[data-bp=rmlogo],[data-bp=rmphoto],[data-bp=takelogo],[data-bp=takephoto],[data-bp=tbands],[data-bp=tpub],[data-bp=tdel],[data-bp=tpick],[data-bp=audience],[data-bp=pubok],[data-bp=pubno],[data-bp=pickno])',
+  '#vBand :is([data-b=inv],[data-tapprove],[data-treject],[data-allow],[data-deny],[data-revoke],[data-refuse])',
+  '#inspB :is([data-tier-seg],[data-rm],[data-until-of],[data-until-clear])',
+];
+
+/** Controls that also show a state (my answer, the song's status, a set's
+ *  name): they stay visible as a display but take no tap. */
+export const INERT_CONTROLS: readonly string[] = [
+  '#sState', '#sList .stw', '#plGrid .pp', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
+  '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]',
+];
+
+/** Controls that hold a place in a grid (the set row's handle): invisible, the columns stay. */
+export const KEEP_PLACE: readonly string[] = ['#lItems [data-a=grab]'];
+
+/** Is this control one the gate hides now? For menus that stand in for a
+ *  page's own controls (a CSS-hidden control is still in the DOM). */
+export const gated = (el: Element): boolean => bandReadonly() && WRITE_CONTROLS.some(x => el.matches(x));
+
+let styled = false;
+function style() {
+  if (styled) return; styled = true;
+  const s = document.createElement('style');
+  s.id = 'bandGateCss';
+  s.textContent = WRITE_CONTROLS.map(x => `html[data-band-ro] ${x}{display:none!important}`).join('\n') + '\n'
+    + INERT_CONTROLS.map(x => `html[data-band-ro] ${x}{pointer-events:none;cursor:default}`).join('\n') + '\n'
+    + KEEP_PLACE.map(x => `html[data-band-ro] ${x}{visibility:hidden}`).join('\n')
+    + '\nhtml[data-band-ro] #lItems>li{-webkit-user-drag:none}' // a set row does not drag
+    // In the header Samen also holds the right-hand group in place (margin-left:auto): keep it, empty.
+    + '\nhtml[data-band-ro] body>.top #samenGroup{display:inline-flex!important;visibility:hidden;width:0;min-width:0;margin-right:0;overflow:hidden}';
+  document.head.append(s);
+}
+
+/** Follow /api/me: called whenever the band's state may have changed (with the bar). */
+export function gateBand() {
+  style();
+  document.documentElement.toggleAttribute('data-band-ro', bandReadonly());
+}
