@@ -268,7 +268,7 @@ async function showInbox(main: HTMLElement) {
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
-      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
+      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" class="caret" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>

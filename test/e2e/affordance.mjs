@@ -33,6 +33,7 @@
 // AFFORD_SHOTS=1) every page is also captured at 390 and 1440, light and dark.
 // usage: node test/e2e/affordance.mjs <baseURL> <newDemoband> <bin> <db>
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { page, check, finish, sleep, listeners, errors } from './cdp.mjs';
@@ -47,7 +48,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 // Each entry: a selector, which checks it skips, and why.
 const ALLOW = [
-  ['.pmonth .pday, .pmonth [data-day], #vPlan .pmgrid [data-day]', 'all', 'the planner month grid is redesigned in G24 (S45 lists it as a finding; G24 owns its affordance)'],
+  ['#plGrid .pday, #plGrid .pday *', 'all', 'the planner month grid is redesigned in G24: its day cells and their event chips are S45 findings that G24 owns (product/S45/README.md)'],
+  ['.rs-gl .gl-dot', 'focus', 'a take\'s dot on a song\'s growth line in Opnames is a mouse shortcut: the keyboard opens the same takes through the row itself (role=button, tabindex 0)'],
   ['#rCanvas, #rCl', 'hover,focus', 'the take\'s waveform and comment lane are scrub surfaces: the pointer answers and a tint would hide the wave; the keyboard seeks with the arrow keys on the take page and adds a comment at the playhead'],
   ['.verloop .vlb', 'hover', 'a block of the set\'s tempo curve: its width is the song\'s length; it answers with a tip, not a tint'],
 ];
@@ -197,8 +199,10 @@ async function shots(p, name, path, ready) {
     await p.shot(join(dir, `${file}-${w}-${theme}.png`));
   }
   await p.size(1440, 900);
-  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await p.send('Emulation.setEmulatedMedia', { features: DESK });
+  await p.go(path); await p.until(ready, 9000);
 }
+const DESK = [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }];
 
 // Mutating requests are blocked while the probe clicks buttons (p.block).
 const blockers = new Map();
@@ -215,19 +219,19 @@ async function walk(p, pages, all) {
   await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }] });
   await p.send('DOM.enable'); await p.send('CSS.enable');
   await p.size(1440, 900);
-  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });
+  await p.send('Emulation.setEmulatedMedia', { features: DESK });
   for (const [name, path, ready, then] of pages) {
     await p.go(path);
     const ok = await p.until(ready, 9000);
     check(ok, `${name}: the page opens at 1440`, await p.ev(`return location.pathname`));
-    if (!ok) continue;
+    if (!ok) { all[name] = { path, open: false, rows: [], bad: [] }; continue }
+    await shots(p, name, path, ready); // before the probe, which may leave the page in another state
     if (then) await then();
     await p.ev(`if(!document.getElementById('s45still')){const s=document.createElement('style');s.id='s45still';s.textContent='*,*::before,*::after{transition:none!important;animation:none!important}';document.head.append(s)}`);
     await sleep(300);
     const rows = await measure(p, name);
     if (!then) { const n = errors.length; p.block = true; await probe(p, name, path, rows, ready); p.block = false; errors.length = n } // a blocked request may log an error: not the page's
     all[name] = { path, rows, bad: report(name, rows) };
-    await shots(p, name, path, ready);
   }
 }
 
@@ -253,11 +257,17 @@ async function run() {
     ['Band', '/band', `return !!document.querySelector('#vBand button, #vBand a')`],
     ['Ik', '/ik', `return !!document.querySelector('#vIk button, #vIk a')`],
     ['Ik → Instellingen', '/ik/instellingen', `return !!document.querySelector('.view.active .srbtn')`],
-    ['Beheer', '/beheer', `return !!document.querySelector('#admWrap [data-tab]')`],
     ['Hulp', '/hulp', active],
   ];
   const all = {};
   await walk(p, pages, all);
+  // Beheer as the server's admin (the demo's first account takes the role here, after the walk above,
+  // so Vandaag still shows the offer to become admin as a new server does).
+  const cli = (...a) => execFileSync(bin, ['admin', ...a, '-data', db], { encoding: 'utf8' }).trim();
+  const sanne = /^(\d+)\s/m.exec(cli('list', '-q', 'Sanne').split('\n').slice(1).find(l => l.includes('Sanne')) ?? '')?.[1];
+  check(sanne, 'setup: Sanne\'s account id for the admin role', sanne);
+  if (sanne) cli('grant', '-account', sanne);
+  await walk(p, [['Beheer', '/beheer', `return !!document.querySelector('#admWrap [data-tab]')`]], all);
 
   await p.ev(`await fetch('/api/band/page',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({public:{on:true,bio:true,takes:true,gigs:true}})})`).catch(() => {});
   const slug = await p.ev(`return (await (await fetch('/api/band/page')).json())?.page?.public?.slug||''`).catch(() => '');

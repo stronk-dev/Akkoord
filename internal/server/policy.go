@@ -244,7 +244,7 @@ func (s *server) policyPage(key string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache, no-transform")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'")
-		fmt.Fprintf(w, policyHTML, policyTitles[key], nav.String(), policyTitles[key], html.EscapeString(stamp), renderPolicy(text))
+		fmt.Fprintf(w, policyHTML, policyTitles[key], tapCSS, nav.String(), policyTitles[key], html.EscapeString(stamp), renderPolicy(text))
 	}
 }
 
@@ -266,6 +266,7 @@ h2{font-size:19px;margin:22px 0 6px}h3{font-size:16px;margin:16px 0 4px}
 li{margin:3px 0}mark{background:#fde68a;color:#2a1d16;border-radius:4px;padding:0 3px}
 footer{color:var(--mut);font-size:13px;margin-top:20px}
 @media(max-width:700px){header a,nav a,nav b{display:inline-flex;align-items:center;min-height:44px}nav{gap:4px 18px}}
+%s
 </style></head><body><main>
 <header><a class="home" href="/">Akkoord.</a><nav>%s</nav></header>
 <h1>%s</h1><p class="stamp" id="stamp">%s</p>
