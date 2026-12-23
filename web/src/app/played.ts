@@ -161,8 +161,9 @@ function drawForm() {
     <div class="pfh"><h3>${uiText('setlist.played')} <span class="small">${d.rows.length} ${uiText('setlist.song')}${d.rows.length === 1 ? '' : 's'}</span></h3>${takes > 1 ? `<button type="button" class="sm" data-a="playall">${icon('play')} ${uiText('firstchannel.play')}</button>` : ''}</div>
     <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}"${r.song ? '' : ' class="los"'}>
       ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} ${uiAttribute('uiAgenda.afspelen')}" data-tip="${uiAttribute('uiAgenda.takeVanDezeAvondAfspelen')}">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
-      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || uiText('firstday.untitled'))}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || uiText('firstday.untitled'))}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="${uiAttribute('uiAgenda.eenLiedjeVanDeBand')}">${icon('plus')} ${uiText('uiAgenda.maakErEenLiedjeVan')}</button>`}</span>
+      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || uiText('firstday.untitled'))}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || uiText('firstday.untitled'))}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}</span>
       <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="${uiAttribute('uiAgenda.detailsVan')} ${i + 1}. ${esc(r.title)}" data-tip="${uiAttribute('uiAgenda.bandnotitieEnOvergang')}">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="${uiAttribute('setlist.up')}"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="${uiAttribute('setlist.down')}"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="${uiAttribute('uiAgenda.nietGespeeld')}">${icon('x')}</button></span>
+      ${r.song ? '' : `<div class="pfadoptw"><button type="button" class="pfadopt" data-a="adopt" data-tip="${uiAttribute('uiAgenda.eenLiedjeVanDeBand')}">${icon('plus')} ${uiText('uiAgenda.maakErEenLiedjeVan')}</button></div>`}
       ${r.performance ? `<div class="pfObservation">${esc(performanceText(r, d.rows[i+1]))}</div>` : ''}</li>`).join('')}</ol>
     ${d.rows.length ? '' : proposal.length
       // K27 (journey C): without a recording, the set as played in one tap; then take out what was skipped.
@@ -575,11 +576,14 @@ const CSS = `
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .pfplay{width:32px;justify-content:center;color:var(--accent-text)}
 .pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit;display:inline-block;vertical-align:middle;line-height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
+.pfbadge{display:inline-block;white-space:nowrap;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}
 .pfitems li.los .pft{white-space:normal}
-.pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--accent-text);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
+/* S57: Maak er een liedje van takes its own line under the title, aligned with it, so the four row
+   buttons never squeeze it; on a phone it is a 44 px target. */
+.pfadoptw{flex-basis:100%;display:flex;padding-left:32px;margin-top:-4px}
+.pfitems .pfadopt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0 6px;min-height:32px;max-width:100%;font-size:13px;color:var(--accent-text);cursor:pointer;white-space:nowrap}.pfadopt .ic{width:14px;height:14px}
 .pfadopt:hover{text-decoration:underline}
 .pfempty{margin:0}
 .pfasset{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.pfasset .small{flex:1 1 200px}
@@ -590,6 +594,7 @@ const CSS = `
 @media(max-width:700px){
   .pfitems button{min-height:36px;min-width:36px}
   .pft{white-space:normal;overflow-wrap:anywhere}
+  .pfitems .pfadopt{min-height:44px}.pfadoptw{margin-top:-6px}
 }
 .pfcount{margin:0}.pfocc ul{margin:6px 0;padding-left:18px}.pfocc li{margin:2px 0}
 .litems>li.lhint{background:none;border:0;padding:0 8px 0 44px;font-size:12px;color:var(--mut);gap:10px}
