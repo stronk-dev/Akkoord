@@ -8,7 +8,7 @@
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
 import { page, check, finish, sleep } from './cdp.mjs';
-import { joined } from './labels.mjs';
+import { joined, clipped } from './labels.mjs';
 const [base, invite, second] = process.argv.slice(2);
 const p = await page(base);
 const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/kant-' + name + '.png') };
@@ -310,6 +310,8 @@ try {
     const rows = async theme => {
       const words = await p.ev(joined('#inspB ul.hist'));
       check(!words.length, `S64 ${w} ${theme}: a history row's date, "(huidig)" and author never run into each other`, words);
+      const cut = await p.ev(clipped('#inspB ul.hist'));
+      check(!cut.length, `S64 ${w} ${theme}: no history row is cut off`, cut);
       const gap = await p.ev(`const s=document.querySelector('#inspB .seg'),r=document.querySelector('#inspB [data-r]');
         return s&&r?Math.round(r.getBoundingClientRect().top-s.getBoundingClientRect().bottom):null`);
       check(gap >= 8, `S64 ${w} ${theme}: at least 8 px between the Versies / Geschiedenis pill and the first row`, gap);
@@ -323,6 +325,7 @@ try {
     await p.ev("document.documentElement.dataset.theme='light'");
     await p.ev("document.querySelector('#insp .ovClose')?.click()");
     await p.until("return document.getElementById('insp').hidden", 3000);
+    await sleep(300); // the sheet widens back first; its resize hides a stale hover button (S62)
     // pointerleave: the button goes when the pointer leaves the sheet.
     check(await plusOn(lyric('Laat maar komen')), `S62 ${w}: the hover shows it again once the panel is closed`);
     await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
