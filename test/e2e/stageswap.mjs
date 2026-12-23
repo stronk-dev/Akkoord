@@ -50,12 +50,13 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   await shot(a, 'panel-1440');
   await dark(a, true); await shot(a, 'panel-1440-dark'); await dark(a, false);
   const rev0 = (await saved(a)).rev;
+  await a.ev(`window.__sess=[];const of=window.fetch;window.fetch=async(u,o)=>{const r=await of(u,o);if(String(u).includes('/live/sessions')&&o?.method==='POST'){const b=JSON.parse(o.body||'{}');window.__sess.push([b.action,b.base,b.target?.view,b.target?.rev,b.target?.index,r.status])}return r}`);
   await a.click(`#stageSwap [data-sw-song="${ids.Nachtbus}"]`);
   check(await a.until("return stageNextTitle.textContent==='Nachtbus'"), 'stage swap: two taps and Nachtbus is next on the leader\'s stage', await nextTitle(a));
   check(await a.until("return !document.getElementById('stageSwap').classList.contains('open')"), 'stage swap: the panel closes after the pick');
   const s1 = await a.until(`const s=await (await fetch('/api/setlists/${set.id}')).json();return s.rev>${rev0}&&s`);
   check(s1 && JSON.stringify(s1.items.map(x => x.break ? 'P' : String(x.song))) === order('Havenlicht', 'Nachtbus', 'Slotlied', 'P', 'Toegift') && !s1.items[1].transpose, 'stage swap: saved for the band as a new revision, the old gig key gone with the old song', s1?.items);
-  check(await b.until("return stageNextTitle.textContent==='Nachtbus'", 8000), 'stage swap: the following phone shows Nachtbus next without a tap', [await nextTitle(b), await b.text('#samen'), await a.text('#toast'), await b.ev(`return JSON.stringify((await (await fetch('/api/live/sessions',{headers:{'X-Akkoord':'1'}})).json()).map(x=>[x.target,x.return]))`), await a.ev(`return JSON.stringify((await (await fetch('/api/setlists/${set.id}')).json()).rev)`), await b.ev(`return JSON.stringify((await (await fetch('/api/setlists/${set.id}')).json()).rev)`), await b.ev(`return document.getElementById('stage').dataset.chunks||''`)]);
+  check(await b.until("return stageNextTitle.textContent==='Nachtbus'", 8000), 'stage swap: the following phone shows Nachtbus next without a tap', [await nextTitle(b), await b.text('#samen'), await a.text('#toast'), await b.ev(`return JSON.stringify((await (await fetch('/api/live/sessions',{headers:{'X-Akkoord':'1'}})).json()).map(x=>[x.target,x.return]))`), await a.ev(`return JSON.stringify((await (await fetch('/api/setlists/${set.id}')).json()).rev)`), await b.ev(`return JSON.stringify((await (await fetch('/api/setlists/${set.id}')).json()).rev)`), await a.ev('return JSON.stringify(window.__sess)'), await a.text('#samen')]);
   await shot(b, 'follower-390');
   await dark(b, true); await shot(b, 'follower-390-dark'); await dark(b, false);
   // The follower has no swap controls.
