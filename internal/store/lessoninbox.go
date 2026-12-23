@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -39,10 +42,13 @@ const (
 )
 
 var (
-	ErrInboxOff       = errors.New("the inbox of this lesbrief is off")
-	ErrPupilDaily     = errors.New("too many takes today")
-	ErrPupilKept      = errors.New("the teacher already has the most takes of this pupil")
-	ErrInboxFull      = errors.New("the inbox is full")
+	ErrInboxOff   = errors.New("the inbox of this lesbrief is off")
+	ErrPupilDaily = errors.New("too many takes today")
+	ErrPupilKept  = errors.New("the teacher already has the most takes of this pupil")
+	ErrInboxFull  = errors.New("the inbox is full")
+	// ErrLinkFull: the link's own caps (takes or bytes) are reached; it is
+	// an ErrInboxFull, and the maker gets one notice (LessonFullNotice).
+	ErrLinkFull       = fmt.Errorf("%w: the link's caps", ErrInboxFull)
 	ErrTooManyPupils  = errors.New("too many new pupils today")
 	ErrPupilBlocked   = errors.New("blocked")
 	ErrNotLinkMaker   = errors.New("only the maker of the link receives takes")
@@ -80,6 +86,13 @@ type PupilTake struct {
 	Age       string  `json:"age,omitempty"`
 	ConsentBy string  `json:"consent_by,omitempty"`
 	ConsentAt int64   `json:"consent_at,omitempty"`
+	// The teacher's side (S98 P5): whether the maker wrote a remark on it,
+	// the link it came through, and the assignment's title (set by the server).
+	Replied   bool   `json:"replied,omitempty"`
+	Ref       string `json:"ref,omitempty"`
+	Setlist   int64  `json:"setlist,omitempty"`
+	TaskTitle string `json:"task_title,omitempty"`
+	Blocked   bool   `json:"blocked,omitempty"` // the pupil's device is blocked
 }
 
 // makerOKSQL: link l's maker is still in the band and may make lesbriefs (a
@@ -193,7 +206,9 @@ func (s *Store) CheckPupilSend(ctx context.Context, p LessonPupil, size int64) e
 		return ErrPupilDaily
 	case kept >= LessonPupilKept:
 		return ErrPupilKept
-	case linkN >= LessonLinkKept, linkBytes+size > LessonLinkBytes, allBytes+size > capMB<<20:
+	case linkN >= LessonLinkKept, linkBytes+size > LessonLinkBytes:
+		return ErrLinkFull
+	case allBytes+size > capMB<<20:
 		return ErrInboxFull
 	}
 	return nil
@@ -241,8 +256,11 @@ func (s *Store) AddPupilTake(ctx context.Context, b LessonBrief, ws int64, p Les
 }
 
 const pupilTakeCols = `t.recording_id, t.pupil_id, p.label, t.n, t.task, r.duration, r.state, r.ext, r.size, r.proxy_ext, t.delete_at, t.created_at, t.seen_at IS NOT NULL,
-	p.age, p.consent_by, p.consent_at
-	FROM lesson_pupil_takes t JOIN lesson_pupils p ON p.id = t.pupil_id JOIN recordings r ON r.id = t.recording_id`
+	p.age, p.consent_by, p.consent_at, t.link_ref, coalesce(lb.setlist_id, 0),
+	EXISTS (SELECT 1 FROM conversations c JOIN messages m ON m.conversation_id = c.id WHERE c.recording_id = r.id AND m.author_id = r.uploaded_by AND m.deleted = 0),
+	p.blocked_at IS NOT NULL
+	FROM lesson_pupil_takes t JOIN lesson_pupils p ON p.id = t.pupil_id JOIN recordings r ON r.id = t.recording_id
+	LEFT JOIN lesson_brief_links lb ON lb.ref = t.link_ref`
 
 func scanPupilTakes(rows *sql.Rows, err error) ([]PupilTake, error) {
 	if err != nil {
@@ -253,7 +271,7 @@ func scanPupilTakes(rows *sql.Rows, err error) ([]PupilTake, error) {
 	for rows.Next() {
 		var x PupilTake
 		if err := rows.Scan(&x.Recording, &x.Pupil, &x.Label, &x.N, &x.Task, &x.Duration, &x.State, &x.Ext, &x.Size, &x.Proxy, &x.DeleteAt, &x.CreatedAt, &x.Seen,
-			&x.Age, &x.ConsentBy, &x.ConsentAt); err != nil {
+			&x.Age, &x.ConsentBy, &x.ConsentAt, &x.Ref, &x.Setlist, &x.Replied, &x.Blocked); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -365,4 +383,60 @@ func (s *Store) countPupilTakes(ctx context.Context) int {
 func (s *Store) PupilTakeTotals(ctx context.Context) (n int, bytes int64, err error) {
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(r.size), 0) FROM lesson_pupil_takes t JOIN recordings r ON r.id = t.recording_id`).Scan(&n, &bytes)
 	return
+}
+
+// LessonTakeNotice tells the link's maker that a pupil's take arrived (bell
+// kind lesinbox, what "take"). The notice points at the recording, so it
+// goes with the take. Push and mail never name the pupil (server/push.go).
+func (s *Store) LessonTakeNotice(ctx context.Context, maker, rec int64) {
+	s.addNoticeWhat(ctx, maker, "lesinbox", "take", map[string]int64{"recording_id": rec})
+}
+
+// LessonFullNotice tells the maker once that link ref is full: not again
+// while an earlier one is unread or younger than a day.
+func (s *Store) LessonFullNotice(ctx context.Context, maker int64, ref string) {
+	var had bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM notices WHERE member_id = ? AND kind = 'lesinbox' AND what = ? AND (read_at IS NULL OR created_at > ?))`,
+		maker, "full:"+ref, nowMS()-86400*1000).Scan(&had)
+	if !had {
+		s.addNoticeWhat(ctx, maker, "lesinbox", "full:"+ref, nil)
+	}
+}
+
+// lessonNotice fills a lesinbox notice for the bell (false: drop it). A
+// take: the pupil's label, for the bell only. Full: the link must still be
+// the member's own, and the notice opens its lesbrief panel.
+func (s *Store) lessonNotice(ctx context.Context, m Member, n *Notice) bool {
+	if ref, ok := strings.CutPrefix(n.What, "full:"); ok {
+		var setlist int64
+		if err := s.DB.QueryRowContext(ctx, `SELECT setlist_id FROM lesson_brief_links WHERE ref = ? AND workspace_id = ? AND created_by = ?`, ref, m.Workspace.ID, m.ID).Scan(&setlist); err != nil {
+			return false
+		}
+		n.What, n.Page = "full", "/setlijsten/"+strconv.FormatInt(setlist, 10)+"?lesbrief=1"
+		return true
+	}
+	if n.Recording == 0 {
+		return false
+	}
+	tk, ok := s.PupilTakeOf(ctx, n.Recording)
+	if !ok {
+		return false
+	}
+	var uploader int64
+	if s.DB.QueryRowContext(ctx, `SELECT uploaded_by FROM recordings WHERE id = ? AND workspace_id = ?`, n.Recording, m.Workspace.ID).Scan(&uploader) != nil || uploader != m.ID {
+		return false
+	}
+	n.Subject = tk.Label
+	return true
+}
+
+func (s *Store) addNoticeWhat(ctx context.Context, member int64, kind, what string, refs map[string]int64) {
+	var rec any
+	if id := refs["recording_id"]; id != 0 {
+		rec = id
+	}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, recording_id, what, created_at) VALUES (?, ?, ?, ?, ?)`,
+		member, kind, rec, what, nowMS()); err == nil {
+		s.noticed(0, member, 0)
+	}
 }

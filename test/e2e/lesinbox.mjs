@@ -1,14 +1,19 @@
 // Browser test of a pupil's take to the teacher through the lesbrief (S98,
-// W53). The teacher switches Opnames van leerlingen ontvangen on for one
-// link (the panel switch comes later; the route is the teacher's). A pupil
+// W53, W58). The teacher switches Opnames van leerlingen ontvangen on for one
+// link in the Lesbrief panel. A pupil
 // without an account, at 390 px, sees Stuur je opname under the assignment,
 // types the name her teacher knows her by, says she is under 16 and hands
 // the phone to a parent, who reads what is kept and ticks consent. Without
 // script she picks a voice memo and sends it: Verstuurd naar je docent,
 // only the teacher hears it, gone on a date, her own link to keep. The
-// teacher answers with a moment; the pupil reads it on Jouw opnames and the
-// lesbrief says 1 met een reactie. Withdrawing erases everything. Every
-// screen is drawn at 390 and 1440, light and dark.
+// teacher's bell says a take came in (never her name in the notification);
+// Ingeleverd lists Mila, the assignment and nieuw; the take page has the
+// pupil's head, none of the band's controls, and a comment bar that says
+// Leerling ziet dit. The teacher answers with a moment; the pupil reads it on
+// Jouw opnames and the lesbrief says 1 met een reactie; Ingeleverd says
+// Beantwoord. Withdrawing erases everything. A second pupil's device is
+// blocked and erased from the panel, and the switch goes off. Every screen is
+// drawn at 390 and 1440, light and dark.
 // usage: node test/e2e/lesinbox.mjs <baseURL> <invite> [screenshot dir]
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +45,28 @@ try {
   const link = (await A.ev(req('POST', `/api/setlists/${set.id}/lesbrief`, { times: 'Dinsdag 15:00', days: 30, for: '', rev: set.rev, practice: [{ item: 0, section: 'Refrein', reps: 4 }] }))).j;
   check(link?.path?.startsWith('/lesbrief/'), 'the teacher has a lesbrief with one assignment', link);
   const inbox = `/api/setlists/${set.id}/lesbrief/${link.ref}/inbox`;
-  check((await A.ev(req('PUT', inbox, { on: true }))).j?.on === true, 'the teacher switches Opnames van leerlingen ontvangen on for this link');
+  // ---------- the teacher's panel: the switch (W58) ----------
+  const tshots = async name => {
+    if (!SHOTS) return;
+    for (const dark of [false, true]) {
+      await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+      for (const [w, h] of [[390, 844], [1440, 900]]) { await A.size(w, h); await sleep(350); await A.shot(`${SHOTS}/lesinbox-t-${name}-${w}${dark ? '-dark' : ''}.png`) }
+    }
+    await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(1440, 900); await sleep(200);
+  };
+  const panel = async () => {
+    await A.go(`/setlijsten/${set.id}?lesbrief=1`);
+    return A.until(`const b=document.querySelector('[data-inbox="${link.ref}"]');return b&&!b.textContent.includes('laden')&&b`, 10000);
+  };
+  const box1 = () => A.ev(`return document.querySelector('[data-inbox="${link.ref}"]')?.innerText||''`);
+  check(await panel(), 'the bell\'s panel link opens the setlist with its Lesbrief panel');
+  const off = await box1();
+  check(/Opnames van leerlingen ontvangen/.test(off) && /Alleen jij hoort hem/.test(off) && /4 maanden/.test(off) && !(await A.ev(`return document.querySelector('[data-inbox-switch]').checked`)), 'the switch is off by default and says who hears it', off);
+  await A.ev(`document.querySelector('[data-inbox="${link.ref}"]').scrollIntoView({block:'center'})`);
+  await tshots('uit');
+  await A.click(`[data-inbox-switch="${link.ref}"]`);
+  check(await A.until(`return (await (await fetch(${JSON.stringify(inbox)})).json()).on===true`), 'the teacher switches Opnames van leerlingen ontvangen on in the panel');
+  check(await A.until(`return /Ingeleverd/.test(document.querySelector('[data-inbox="${link.ref}"]').innerText)&&/Nog niets ontvangen/.test(document.querySelector('[data-inbox="${link.ref}"]').innerText)`), 'Ingeleverd shows, still empty', await box1());
 
   const O = await newPage(BASE); // a fresh browser context: the pupil's phone, signed out
   await O.size(390, 844);
@@ -96,20 +122,46 @@ try {
   check(/\/jij\//.test(receipt), 'the receipt page has its own link', receipt);
   await shots('verstuurd');
 
-  // ---------- the teacher: Ingeleverd, the take walled, a remark ----------
+  // ---------- the teacher: the bell, Ingeleverd, the take walled, a remark ----------
   const box = (await A.ev(req('GET', inbox))).j;
   const take = box?.takes?.[0];
-  check(take?.label === 'Mila' && take.consent_by === 'parent' && take.task === 1, 'Ingeleverd: Mila, assignment 1, parental consent', box);
+  check(take?.label === 'Mila' && take.consent_by === 'parent' && take.task === 1 && take.task_title === 'Kadelicht · Refrein' && !take.seen && !take.replied, 'Ingeleverd: Mila, assignment 1, parental consent', box);
+  const bell = (await A.ev(req('GET', '/api/notices'))).j?.filter(n => n.kind === 'lesinbox') || [];
+  check(bell.length === 1 && bell[0].subject === 'Mila' && bell[0].alert?.body === 'Nieuwe opname via je lesbrief' && !/Mila/.test(JSON.stringify(bell[0].alert)) && bell[0].alert.path.endsWith(`/opnames/${take.recording}`),
+    'the bell: a new take through the lesbrief; the notification never names her', bell);
+  await panel();
+  const listed = await box1();
+  check(/Ingeleverd · 1 nieuw/.test(listed) && /Mila/.test(listed) && /toestemming ouder/.test(listed) && /Kadelicht · Refrein/.test(listed) && /Nog niet beantwoord/.test(listed) && /Weg op /.test(listed), 'the panel: Ingeleverd · 1 nieuw, Mila, the assignment, not replied, gone on a date', listed);
+  await A.ev(`document.querySelector('[data-inbox="${link.ref}"]').scrollIntoView({block:'center'})`);
+  await tshots('ingeleverd');
+  await A.click(`[data-inbox="${link.ref}"] a[data-take="${take.recording}"]`);
+  check(await A.until(`return location.pathname.endsWith('/opnames/${take.recording}')&&!!document.querySelector('.rpupil h2')`, 10000), 'a tap on the take opens its take page');
+  const head = await A.ev(`const h=document.querySelector('.rpupil');return {h2:h.querySelector('h2').innerText,p:h.innerText,acts:[...document.querySelectorAll('#vRec [data-a]')].map(b=>b.dataset.a),sees:document.getElementById('rcSees')?.innerText||'',ta:document.querySelector('#rCf textarea')?.getAttribute('aria-describedby')}`);
+  check(/Mila/.test(head.h2) && /Opname van een leerling/.test(head.h2) && /Kadelicht · Refrein/.test(head.p) && /toestemming ouder/.test(head.p) && /Alleen jij hoort deze opname\. Weg op /.test(head.p), 'the take page head: Mila, a pupil\'s take, the assignment, the consent, gone on a date', head);
+  check(!head.acts.some(a => ['lshare', 'edit', 'export', 'mark', 'xshare', 'ltrack', 'keep', 'publish', 'helpers', 'share', 'assignTake'].includes(a)) && head.acts.includes('del') && head.acts.includes('pupilblock') && head.acts.includes('pupilerase'),
+    'no band controls on a pupil\'s take: no publish, share, Bewerken, markers or download; Wissen and blokkeren are there', head.acts);
+  check(head.sees === 'Leerling ziet dit' && head.ta === 'rcSees' && !(await A.ev(`return !!document.querySelector('#rCf .rolechip,#rCf [data-a=cmrole]')`)), 'the comment bar says Leerling ziet dit, without a role chip', head);
+  await tshots('take');
+  // A remark through the comment bar: typing freezes the playhead's time.
+  await A.ev(`const t=document.querySelector('#rCf textarea');t.focus();t.value='hier sneller';t.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await sleep(200);
+  await A.ev(`document.querySelector('#rCf > form.rcbar').requestSubmit()`);
+  check(await A.until(`const c=await (await fetch('/api/convs?recording=${take.recording}')).json();if(!c.length)return false;return (await (await fetch('/api/convs/'+c[0].id+'/messages?all=1')).json()).messages.some(m=>m.body==='hier sneller'&&m.at!=null)`), 'the teacher marks a moment through the comment bar');
+  check(await A.until(`return [...document.querySelectorAll('#rCms li[data-cmi]')].some(l=>l.innerText.includes('hier sneller'))`) && !(await A.ev(`return !!document.querySelector('#rCms [data-a=cmreply]')`)), 'the remark is listed; a pupil\'s take has no replies');
+  await A.ev(`document.getElementById('rCms').scrollIntoView({block:'center'})`);
+  await tshots('opmerking');
+  await panel();
+  const replied = await box1();
+  check(/Beantwoord/.test(replied) && !/nieuw/.test(replied), 'Ingeleverd now says Beantwoord, nothing new', replied);
   check((await A.ev(req('GET', '/api/recordings'))).j.every(r => r.id !== take.recording), 'not in the band\'s recordings list');
   check((await A.ev(req('POST', `/api/recordings/${take.recording}/share`, { band: true }))).status === 403, 'it can never go to the band');
   const heard = await A.ev(`const r=await fetch('/api/recordings/${take.recording}/audio');const b=new Uint8Array(await r.arrayBuffer());return {s:r.status,n:b.length,tag:new TextDecoder().decode(b).includes('Kerkstraat')}`);
   check(heard.s === 200 && heard.n > 1000 && !heard.tag, 'the teacher hears it, without the memo\'s title tag', heard);
-  check((await A.ev(req('POST', `/api/recordings/${take.recording}/comments`, { at: 1, body: 'hier sneller' }))).status === 201, 'the teacher marks a moment');
 
   // ---------- the pupil reads the answer ----------
   await nav(receipt);
   const answered = await O.ev(`return document.querySelector('.remarks')?.innerText||''`);
-  check(/0:01\s+hier sneller/.test(answered), 'Jouw opnames shows the teacher\'s remark at its time', answered);
+  check(/0:0\d\s+hier sneller/.test(answered), 'Jouw opnames shows the teacher\'s remark at its time', answered);
   // The page allows no fetch (its CSP connects nowhere): the audio address is fetched from here.
   const src = await O.ev(`return document.querySelector('.take audio')?.getAttribute('src')`);
   const mine = src ? await fetch(BASE + src) : null, body = mine ? Buffer.from(await mine.arrayBuffer()) : Buffer.alloc(0);
@@ -131,5 +183,43 @@ try {
   check(((await A.ev(req('GET', inbox))).j?.takes || []).length === 0 && (await A.ev(req('GET', `/api/recordings/${take.recording}`))).status === 404, 'the teacher no longer has it');
   await nav(link.path);
   check(!/Jouw opnames/.test(await O.ev(`return document.getElementById('stuur')?.innerText||''`)), 'the lesbrief forgets her');
+  check(!((await A.ev(req('GET', '/api/notices'))).j || []).some(n => n.kind === 'lesinbox'), 'the bell forgets her take too');
+
+  // ---------- a second pupil: blocked and erased from the panel (W58) ----------
+  const Q = await newPage(BASE);
+  await Q.size(390, 844);
+  const qnav = async path => { await Q.send('Page.navigate', { url: BASE + path }); await sleep(700); await Q.until(`return document.readyState==='complete'`) };
+  const qsubmit = async sel => { await Q.ev(`document.querySelector(${JSON.stringify(sel)}).requestSubmit()`); await sleep(900); await Q.until(`return document.readyState==='complete'`) };
+  const qsend = async () => {
+    await qnav(link.path + '/stuur');
+    const { root: r2 } = await Q.send('DOM.getDocument', { depth: -1 });
+    const { nodeId: n2 } = await Q.send('DOM.querySelector', { nodeId: r2.nodeId, selector: '#lbFile' });
+    await Q.send('DOM.setFileInputFiles', { nodeId: n2, files: [f] });
+    await qsubmit('#lbSend');
+    return Q.ev(`return document.body.innerText`);
+  };
+  await qnav(link.path + '/stuur');
+  await Q.ev(`document.getElementById('lbName').value='Noor';document.querySelector('input[value="16+"]').checked=true`);
+  await qsubmit('main form');
+  await Q.ev(`document.querySelector('#lbConsent input[name=ja]').checked=true`);
+  await qsubmit('#lbConsent');
+  check(/Verstuurd naar je docent/.test(await qsend()), 'a second pupil, 16+, sends a take');
+  await panel();
+  check(/Noor/.test(await box1()) && /16\+/.test(await box1()), 'Ingeleverd lists Noor, 16+', await box1());
+  const blk = `[data-inbox="${link.ref}"] [data-b=pupilblock]`;
+  await A.click(blk); await sleep(150);
+  check(/Echt blokkeren\?/.test(await A.ev(`return document.querySelector(${JSON.stringify(blk)}).textContent`)), 'Dit apparaat blokkeren asks once more');
+  await A.click(blk);
+  check(await A.until(`return (await (await fetch(${JSON.stringify(inbox)})).json()).takes.every(t=>t.blocked)&&/Geblokkeerd/.test(document.querySelector('[data-inbox="${link.ref}"]').innerText)`), 'the device is blocked; the panel says Geblokkeerd');
+  check(/Je docent kan nu even niets meer ontvangen/.test(await qsend()), 'the blocked device hears only the full line');
+  await A.ev(`document.querySelector('[data-inbox="${link.ref}"]').scrollIntoView({block:'center'})`);
+  await tshots('geblokkeerd');
+  const era = `[data-inbox="${link.ref}"] [data-b=pupilerase]`;
+  await A.click(era); await sleep(150); await A.click(era);
+  check(await A.until(`return (await (await fetch(${JSON.stringify(inbox)})).json()).takes.length===0&&/Nog niets ontvangen/.test(document.querySelector('[data-inbox="${link.ref}"]').innerText)`), 'Alles van Noor wissen erases her takes');
+  await A.click(`[data-inbox-switch="${link.ref}"]`);
+  check(await A.until(`return (await (await fetch(${JSON.stringify(inbox)})).json()).on===false`), 'the teacher switches it off again');
+  await nav(link.path);
+  check(!(await O.ev(`return !!document.querySelector('#oefenen .task a.send')`)), 'the lesbrief no longer offers Stuur je opname');
   finish();
 } catch (e) { finish(e) } finally { rmSync(dir, { recursive: true, force: true }) }

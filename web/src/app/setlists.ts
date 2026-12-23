@@ -1344,6 +1344,11 @@ export async function showSets(id: number | null, following?:()=>boolean) {
     await loadDocs(itemDocs(cur.items)); drawList(); drawMain();
   }
   if (id && location.hash.startsWith('#set-')) focusPosition(id, location.hash.slice(5));
+  // The bell's full lesbrief inbox (S98 P5): the setlist with its Lesbrief panel open.
+  if (id && cur?.id === id && new URLSearchParams(location.search).get('lesbrief')==='1') {
+    history.replaceState(null,'','/setlijsten/'+id);
+    void openLesbrief(cur);
+  }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/setlijsten/'+id);
     if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();
