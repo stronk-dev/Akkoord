@@ -7504,7 +7504,7 @@ dialog.dlg.lued{width:min(680px,calc(var(--safe-w) - 16px))}
 .plwql .plwpn{font-weight:600;color:var(--mut)}.plwql .plwmine{display:inline-flex;align-items:center;gap:4px}.plwql .plwmine .ic{width:15px;height:15px}
 .plwql.a-kan .plwmine .ic{color:var(--ok)}.plwql.a-misschien .plwmine .ic{color:var(--maybe)}.plwql.a-niet .plwmine .ic{color:var(--accent-text)}
 .plwql .plwchg{margin-inline-start:auto;min-height:40px}.plwql .plwopen{flex-basis:100%}
-.plheadmore{display:none}.plheadmore.stale{position:relative}.plheadmore.stale::after{content:'';position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--action)}
+#plHead .plnav .plheadmore{display:none}.plheadmore.stale{position:relative}.plheadmore.stale::after{content:'';position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--action)}
 @media (max-width:700px){.plwforhint{display:none}.plwk{gap:6px}.plwd{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.plwdn{flex-direction:row;align-items:baseline;gap:6px;min-height:36px}
   .plwq .plwd{grid-template-columns:76px minmax(0,1fr);gap:0 8px;padding:2px 10px}.plwq .plwd>.plwdn{grid-row:span 2;flex-direction:column;align-items:flex-start;gap:0;align-self:center}.plwq .plwd>.plwp{grid-column:2}
   #plHead .plnav .plconf :is([data-a=range],[data-a=confirmAll]){display:none}
