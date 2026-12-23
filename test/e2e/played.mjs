@@ -117,7 +117,7 @@ try {
   // band song with one tap: the badge stays on one line and the action is whole and a 44 px target.
   const losRow = '#pfItems li.los';
   const losWhole = `const li=document.querySelector('${losRow}'),b=li?.querySelector('.pfbadge'),a=li?.querySelector('[data-a=adopt]');if(!b||!a)return ['no los row'];
-    const out=[],lines=e=>{const r=document.createRange();r.selectNodeContents(e);return new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size};
+    const out=[],lines=e=>{const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),tops=new Set();let n;while((n=w.nextNode())){if(!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);for(const x of r.getClientRects())if(x.width>0)tops.add(Math.round(x.top))}return tops.size};
     if(lines(b)!==1)out.push('badge on '+lines(b)+' lines');
     const t=document.createRange();t.selectNodeContents(a);const tr=t.getBoundingClientRect(),ar=a.getBoundingClientRect(),lr=li.getBoundingClientRect();
     for(let e=a.parentElement;e&&e!==li.parentElement;e=e.parentElement){const r=e.getBoundingClientRect();if(getComputedStyle(e).overflowX!=='visible'&&(tr.right>r.right+1||tr.left<r.left-1))out.push('action cut by '+(e.className||e.tagName)+' ('+Math.round(r.right-tr.left)+' of '+Math.round(tr.width)+' px shown)')}
@@ -130,6 +130,12 @@ try {
     const bad = [...await B.ev(losWhole), ...await B.ev(clipped(losRow)), ...await B.ev(wrapped(losRow)), ...await B.ev(brokenWords(losRow))];
     check(!bad.length, `Gespeeld at ${w}: the los nummer badge on one line, "Maak er een liedje van" whole and 44 px`, bad);
   }
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[390, 844], [360, 780], [1440, 900]]) for (const theme of ['light', 'dark']) {
+    await B.size(w, h); await B.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(350);
+    await B.ev(`document.querySelector('${losRow}')?.scrollIntoView({block:'center'})`); await sleep(150);
+    await B.shot(`${process.env.E2E_SHOTS}/s57-los-${w}-${theme}.png`);
+  }
+  await B.ev(`document.documentElement.dataset.theme='light'`);
   await B.size(1280, 900); await sleep(300);
   check(await B.ev(`return [...document.querySelectorAll('.pfnot li .pft')].map(e=>e.textContent).join('|')==='Vier'`), 'the setlist song not played is shown greyed as niet gespeeld');
   check(await B.ev(`const t=document.querySelector('.pfev')?.textContent||'';return t.includes('Optreden')&&t.includes('Café de Zon')&&t.includes('12 december 2026')&&!document.querySelector('#pfForm input[type=date]')`), 'date, place and kind come from the event');

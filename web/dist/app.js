@@ -2039,8 +2039,9 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
     <div class="pfh"><h3>${n("setlist.played")} <span class="small">${e.rows.length} ${n("setlist.song")}${e.rows.length===1?"":"s"}</span></h3>${r>1?`<button type="button" class="sm" data-a="playall">${k("play")} ${n("firstchannel.play")}</button>`:""}</div>
     <ol class="pfitems" id="pfItems">${e.rows.map((l,d)=>`<li data-i="${d}"${l.song?"":' class="los"'}>
       ${l.take?`<button type="button" class="sm pfplay" data-a="play" aria-label="${p(l.title)} ${z("uiAgenda.afspelen")}" data-tip="${z("uiAgenda.takeVanDezeAvondAfspelen")}">${k("play")}</button>`:`<span class="pfn" aria-hidden="true">${d+1}</span>`}
-      <span class="pft">${l.take?`<a href="/opnames/${l.take}">${p(l.title||n("firstday.untitled"))}</a>`:l.song?`<a href="/liedjes/${l.song}">${p(l.title||n("firstday.untitled"))}</a>`:p(l.title)}${l.song?"":' <span class="pfbadge">los nummer</span>'}${gNe(l)?` <span class="small">${p(gNe(l))}</span>`:""}${l.song?"":`<button type="button" class="pfadopt" data-a="adopt" data-tip="${z("uiAgenda.eenLiedjeVanDeBand")}">${k("plus")} ${n("uiAgenda.maakErEenLiedjeVan")}</button>`}</span>
+      <span class="pft">${l.take?`<a href="/opnames/${l.take}">${p(l.title||n("firstday.untitled"))}</a>`:l.song?`<a href="/liedjes/${l.song}">${p(l.title||n("firstday.untitled"))}</a>`:p(l.title)}${l.song?"":' <span class="pfbadge">los nummer</span>'}${gNe(l)?` <span class="small">${p(gNe(l))}</span>`:""}</span>
       <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="${z("uiAgenda.detailsVan")} ${d+1}. ${p(l.title)}" data-tip="${z("uiAgenda.bandnotitieEnOvergang")}">${k("pencil")}</button><button type="button" class="sm" data-a="up" aria-label="${z("setlist.up")}"${d?"":" disabled"}>${k("up")}</button><button type="button" class="sm" data-a="dn" aria-label="${z("setlist.down")}"${d<e.rows.length-1?"":" disabled"}>${k("down")}</button><button type="button" class="sm" data-a="rm" aria-label="${p(l.title)} weghalen" data-tip="${z("uiAgenda.nietGespeeld")}">${k("x")}</button></span>
+      ${l.song?"":`<div class="pfadoptw"><button type="button" class="pfadopt" data-a="adopt" data-tip="${z("uiAgenda.eenLiedjeVanDeBand")}">${k("plus")} ${n("uiAgenda.maakErEenLiedjeVan")}</button></div>`}
       ${l.performance?`<div class="pfObservation">${p(VC(l,e.rows[d+1]))}</div>`:""}</li>`).join("")}</ol>
     ${e.rows.length?"":i.length?`<div class="pfasset"><button type="button" class="pri" data-a="asset">${k("list")} ${n("uiAgenda.zoalsDeSetlijst")}</button><span class="small">${n("songs.all")} ${i.length} ${n("uiAgenda.liedjesVanDeSetlijstAls")}</span></div>`:`<p class="small pfempty">${n("uiAgenda.nogGeenLiedjesZoekHieronder")}</p>`}
     ${i.length?`<ul class="pfitems pfnot" aria-label="${z("uiAgenda.nietGespeeldVanDeSetlijst")}">${i.map(l=>`<li data-song="${l.song}" data-plan="${e.plan.indexOf(l)}"><span class="pft">${p(l.title)}</span><span class="small">${n("uiAgenda.nietGespeeld2")}</span><button type="button" class="sm" data-a="addplan" aria-label="${p(l.title)} toch gespeeld" data-tip="${z("uiAgenda.tochGespeeld")}">${k("plus")}</button></li>`).join("")}</ul>`:""}
@@ -2096,11 +2097,14 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .pfplay{width:32px;justify-content:center;color:var(--accent-text)}
 .pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit;display:inline-block;vertical-align:middle;line-height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
+.pfbadge{display:inline-block;white-space:nowrap;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}
 .pfitems li.los .pft{white-space:normal}
-.pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--accent-text);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
+/* S57: Maak er een liedje van takes its own line under the title, aligned with it, so the four row
+   buttons never squeeze it; on a phone it is a 44 px target. */
+.pfadoptw{flex-basis:100%;display:flex;padding-left:32px;margin-top:-4px}
+.pfitems .pfadopt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0 6px;min-height:32px;max-width:100%;font-size:13px;color:var(--accent-text);cursor:pointer;white-space:nowrap}.pfadopt .ic{width:14px;height:14px}
 .pfadopt:hover{text-decoration:underline}
 .pfempty{margin:0}
 .pfasset{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.pfasset .small{flex:1 1 200px}
@@ -2111,6 +2115,7 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 @media(max-width:700px){
   .pfitems button{min-height:36px;min-width:36px}
   .pft{white-space:normal;overflow-wrap:anywhere}
+  .pfitems .pfadopt{min-height:44px}.pfadoptw{margin-top:-6px}
 }
 .pfcount{margin:0}.pfocc ul{margin:6px 0;padding-left:18px}.pfocc li{margin:2px 0}
 .litems>li.lhint{background:none;border:0;padding:0 8px 0 44px;font-size:12px;color:var(--mut);gap:10px}
