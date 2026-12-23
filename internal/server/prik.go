@@ -273,6 +273,14 @@ func init() {
 		"prik.empty":     {"nog geen antwoord", "no answer yet", "noch keine Antwort", "pas encore de réponse"},
 		"prik.repetitie": {"Repetitie", "Rehearsal", "Probe", "Répétition"},
 		"prik.optreden":  {"Optreden", "Gig", "Auftritt", "Concert"},
+		// S46: the band is read-only; the link reads, takes no answer, and says why.
+		"prik.pausedTitle":     {"Invullen kan nu even niet", "Answering is paused", "Eintragen geht gerade nicht", "Impossible de répondre pour l’instant"},
+		"prik.paused.move":     {"De band verhuist naar een andere server. Tot dat klaar is, kun je hier alleen kijken.", "The band is moving to another server. Until that is done, you can only look here.", "Die Band zieht auf einen anderen Server um. Bis das erledigt ist, kannst du hier nur schauen.", "Le groupe déménage vers un autre serveur. En attendant, tu peux seulement consulter."},
+		"prik.paused.rustend":  {"De band rust. Je kunt hier alleen kijken.", "The band is resting. You can only look here.", "Die Band pausiert. Du kannst hier nur schauen.", "Le groupe fait une pause. Tu peux seulement consulter."},
+		"prik.paused.opheffen": {"De band wordt opgeheven. Je kunt hier alleen kijken.", "The band is being closed. You can only look here.", "Die Band wird aufgelöst. Du kannst hier nur schauen.", "Le groupe va être dissous. Tu peux seulement consulter."},
+		"prik.paused.shutdown": {"Deze server stopt. Je kunt hier alleen kijken.", "This server is shutting down. You can only look here.", "Dieser Server wird abgeschaltet. Du kannst hier nur schauen.", "Ce serveur va s’arrêter. Tu peux seulement consulter."},
+		"prik.paused.readonly": {"De band is alleen-lezen. Je kunt hier alleen kijken.", "The band is read-only. You can only look here.", "Die Band ist schreibgeschützt. Du kannst hier nur schauen.", "Le groupe est en lecture seule. Tu peux seulement consulter."},
+		"prik.notSaved":        {"Je antwoord is niet opgeslagen.", "Your answer was not saved.", "Deine Antwort wurde nicht gespeichert.", "Ta réponse n’a pas été enregistrée."},
 	} {
 		noticePhrases[k] = v
 	}
@@ -314,6 +322,9 @@ type prikData struct {
 	Nonce, Action                                    string
 	Closed                                           bool
 	ClosedLine                                       string
+	Paused                                           bool   // the band is read-only (S46): a display, no answers
+	PausedTitle, PausedWhy, NotSaved                 string // NotSaved: a refused tap
+	Fixed                                            bool   // Closed or Paused: cells are spans
 	Cols                                             []prikCol
 	Rows                                             []prikRow
 	AllCan                                           string
@@ -340,16 +351,17 @@ button{font:inherit;color:inherit;cursor:pointer}.cell{width:100%;min-width:56px
 .a-kan{background:var(--kanbg);border-color:var(--kan)}.a-kan .m{color:var(--kan)}.a-misschien{background:var(--misbg);border-color:var(--mis)}.a-misschien .m{color:var(--mis)}.a-niet{background:var(--nietbg);border-color:var(--niet)}.a-niet .m{color:var(--niet)}.a- .m{color:var(--soft)}
 .all{margin-top:4px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:13px;font-weight:600;color:var(--acc)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pri{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--acc);background:var(--acc);color:#fff;font-weight:600}.alt{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.paused{border-color:var(--mis);background:var(--misbg)}.paused p{margin:2px 0}.no{color:var(--niet);font-weight:600}
 .link{background:none;border:0;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}.ask{border-color:var(--acc)}.ok{color:var(--kan);font-weight:600}
-</style></head><body><main id="prik" data-closed="{{.Closed}}" data-confirm="{{if .Confirm}}true{{end}}">
+</style></head><body><main id="prik" data-closed="{{.Closed}}" data-paused="{{.Paused}}" data-confirm="{{if .Confirm}}true{{end}}">
 {{if .Gone}}<div class="box"><h1 id="prikGone">{{.GoneTitle}}</h1><p>{{.GoneWhy}}</p></div>{{else}}
 <h1 id="prikTitle">{{.Title}}</h1><p class="soft" id="prikSub">{{.Sub}}</p><p class="soft"><span id="prikCount">{{.Count}}</span> · {{.Silence}}</p>
 <form method="post" action="{{.Action}}" id="prikForm">
 {{if .Confirm}}<div class="box ask" id="prikConfirm"><p><b>{{.Confirm}}</b></p><input type="hidden" name="cel" value="{{.Pending}}"><div class="bar"><button class="pri" name="force" value="1" id="prikYes">{{.Yes}}</button><a class="alt" style="display:inline-flex;align-items:center;text-decoration:none" href="{{.Action}}" id="prikNo">{{.No}}</a></div></div>{{end}}
-{{if .Closed}}<div class="box"><p id="prikClosed"><b>{{.ClosedLine}}</b></p></div>{{else}}<p class="soft">{{.Howto}}</p>{{end}}
+{{if .Closed}}<div class="box"><p id="prikClosed"><b>{{.ClosedLine}}</b></p></div>{{else if .Paused}}<div class="box paused" id="prikPaused" role="status"><p><b>{{.PausedTitle}}</b></p><p>{{.PausedWhy}}</p>{{if .NotSaved}}<p class="no" id="prikNotSaved">{{.NotSaved}}</p>{{end}}</div>{{else}}<p class="soft">{{.Howto}}</p>{{end}}
 <div class="box"><div class="wrap"><table id="prikGrid"><thead><tr><th class="n"></th>{{range .Cols}}<th scope="col" aria-label="{{.Label}}"><span class="l">{{.Letter}}</span>{{.Day}}<br>{{.Month}}<span class="p">{{.Part}}</span></th>{{end}}</tr></thead><tbody>
-{{range .Rows}}<tr data-member="{{.ID}}"{{if .Me}} class="me" id="prikMe"{{end}}><td class="n"><b>{{.Name}}</b>{{if .Note}}<span class="soft">{{.Note}}</span>{{end}}{{if not $.Closed}}<br><button class="all" name="cel" value="{{.AllValue}}">{{$.AllCan}}</button>{{end}}</td>
-{{range .Cells}}<td>{{if $.Closed}}<span class="cell a-{{.Answer}}" aria-label="{{.Aria}}"><span class="m">{{.Mark}}</span><span class="s">{{.Note}}</span></span>{{else}}<button class="cell a-{{.Answer}}" name="cel" value="{{.Value}}" aria-label="{{.Aria}}" data-cel="{{.Value}}"><span class="m" aria-hidden="true">{{.Mark}}</span><span class="s">{{.Note}}</span></button>{{end}}</td>{{end}}</tr>
+{{range .Rows}}<tr data-member="{{.ID}}"{{if .Me}} class="me" id="prikMe"{{end}}><td class="n"><b>{{.Name}}</b>{{if .Note}}<span class="soft">{{.Note}}</span>{{end}}{{if not $.Fixed}}<br><button class="all" name="cel" value="{{.AllValue}}">{{$.AllCan}}</button>{{end}}</td>
+{{range .Cells}}<td>{{if $.Fixed}}<span class="cell a-{{.Answer}}" aria-label="{{.Aria}}"><span class="m">{{.Mark}}</span><span class="s">{{.Note}}</span></span>{{else}}<button class="cell a-{{.Answer}}" name="cel" value="{{.Value}}" aria-label="{{.Aria}}" data-cel="{{.Value}}"><span class="m" aria-hidden="true">{{.Mark}}</span><span class="s">{{.Note}}</span></button>{{end}}</td>{{end}}</tr>
 {{end}}</tbody></table></div></div>
 <p class="ok" id="prikSaved" role="status" aria-live="polite">{{.Saved}}</p>
 </form><p class="soft">{{.Private}}</p>{{end}}
@@ -420,6 +432,10 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, confirm,
 	if g.Person != 0 {
 		d.Howto = l.line("prik.howtoSelf") // a personal link fills in only that row
 	}
+	if why := s.prikPaused(r, ws); why != "" && !g.Closed {
+		d.Paused, d.PausedTitle, d.PausedWhy = true, l.line("prik.pausedTitle"), l.line("prik.paused."+why)
+	}
+	d.Fixed = d.Closed || d.Paused
 	d.Title = g.Title
 	if d.Title == "" {
 		d.Title = l.line("prik." + g.Kind)
@@ -476,7 +492,7 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, confirm,
 			if note != "" {
 				aria += " (" + note + ")"
 			}
-			if !g.Closed {
+			if !d.Fixed {
 				aria += ". " + l.line("prik.next", l.line(label[next]))
 			}
 			row.Cells = append(row.Cells, prikCell{Answer: a, Mark: prikMarks[a], Note: note, Aria: aria,
@@ -504,7 +520,7 @@ func (s *server) prikPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pending, confirm := "", ""
-	if v := r.URL.Query().Get("bevestig"); !g.Closed && validCel(v) {
+	if v := r.URL.Query().Get("bevestig"); !g.Closed && validCel(v) && s.prikPaused(r, ws) == "" {
 		pending = v
 		confirm = s.ownLine(r, g, v)
 	}
@@ -567,6 +583,13 @@ func (s *server) prikTap(w http.ResponseWriter, r *http.Request) {
 		show("", "", "")
 		return
 	}
+	// A read-only band takes no answer from a link either (S46): the same
+	// rule as the app's gate (server.go auth), with the reason on the page.
+	// A band fenced for a move would lose it on this server.
+	if s.prikPaused(r, ws) != "" {
+		s.prikRefused(w, r, g, ws, "")
+		return
+	}
 	// The tapped button comes after a pending tap's hidden field.
 	cel := ""
 	if v := r.PostForm["cel"]; len(v) > 0 {
@@ -600,10 +623,46 @@ func (s *server) prikTap(w http.ResponseWriter, r *http.Request) {
 		show(s.ownLine(r, g, cel), cel, "")
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrRoundClosed):
 		show("", "", "")
+	case store.IsFenced(err): // the fence under every writer (db/fence.go)
+		s.prikRefused(w, r, g, ws, store.ReasonMove)
 	case err != nil:
 		serverErr(w, err)
 	default:
 		s.roundChanged(r, ws)
 		show("", "", l.line("prik.saved"))
 	}
+}
+
+// prikPaused: the read-only reason the link page shows, "" when the band
+// takes answers. Any read-only band (admin, plan, rest, closing, shutdown,
+// move) refuses them, as the app's gate does; the reason picks the line.
+// The admin's note is never shown: the page carries only dates and first
+// names (hard rule 1, G18).
+func (s *server) prikPaused(r *http.Request, ws int64) string {
+	bs := s.st.BandStatusOf(r.Context(), ws)
+	if bs.State != store.BandReadonly {
+		return ""
+	}
+	switch bs.Reason {
+	case store.ReasonMove, store.ReasonRest, store.ReasonClose, store.ReasonShutdown:
+		return bs.Reason
+	}
+	return "readonly"
+}
+
+// prikRefused answers a tap on a read-only band: 403 with the page itself
+// (script or not, so the reason is seen at once), the grid as a display and
+// "Je antwoord is niet opgeslagen". why overrides the band's reason (a
+// fence error before the status says move).
+func (s *server) prikRefused(w http.ResponseWriter, r *http.Request, g store.RoundGrid, ws int64, why string) {
+	l, _ := s.prikLanguage(r)
+	d := s.prikView(r, g, ws, "", "", "")
+	if why != "" || !d.Paused {
+		if why == "" {
+			why = "readonly"
+		}
+		d.Paused, d.Fixed, d.PausedTitle, d.PausedWhy = true, true, l.line("prik.pausedTitle"), l.line("prik.paused."+why)
+	}
+	d.NotSaved = l.line("prik.notSaved")
+	renderPrik(w, http.StatusForbidden, d)
 }

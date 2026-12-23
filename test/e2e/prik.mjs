@@ -14,9 +14,16 @@
 //   for a round with a deadline;
 // - Jo chooses at the card with a start time and place: the date is
 //   planned with them, the result line for the chat, the link ends.
-// usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct>   (see run.sh)
+// - S46: the admin pauses the band: the group link and the personal link
+//   read (count, marks) but offer no answer and say why; a tap from a page
+//   opened before the pause is refused with that reason and saves nothing;
+//   a band fenced for a move says it is moving; active again, taps work.
+// usage: node test/e2e/prik.mjs <baseURL> <newBand> <direct> <direct> <bin> <db>   (see runner.mjs)
+import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
-const [BASE, NEW, DIR1, DIR2] = process.argv.slice(2);
+const [BASE, NEW, DIR1, DIR2, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
 const page = opts => newPage(BASE, opts);
 const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -215,6 +222,44 @@ try {
   const npBefore = await NP.ev(`return document.querySelector('#prikMe td:nth-child(3) .cell').className`);
   await NP.click('#prikMe td:nth-child(3) .cell');
   check(await NP.until(`const c=document.querySelector('#prikMe td:nth-child(3) .cell');return c.className!==${JSON.stringify(npBefore)}&&c.textContent.includes('zelf')&&!document.getElementById('prikWho')`), 'a tap on the personal link is her own answer, no question', npBefore);
+
+  // ---------- S46: a read-only band: the link reads, takes no answer ----------
+  const ws = (await call(J, 'GET', '/api/me')).j.workspace.id;
+  const S = await page(); await visible(S); await S.size(390, 844);
+  check(await open(S, link), 'S46: a page opened before the pause');
+  const pausedPage = async (p, why, tag) => {
+    const t = await p.ev(`const b=document.getElementById('prikPaused');return b?b.innerText:''`);
+    check(t.includes('Invullen kan nu even niet') && t.includes(why), `S46 ${tag}: the notice says answering is paused and why`, t);
+    check(await p.ev(`return !document.querySelector('#prikGrid button')&&!document.body.innerText.includes('Tik op een vakje')&&document.querySelectorAll('#prikGrid .cell').length>0&&/ingevuld/.test(document.getElementById('prikCount').textContent)`), `S46 ${tag}: the grid and count show, no answer button or how-to`);
+    check(!(await p.ev(`return document.body.innerText`)).includes('PAUW'), `S46 ${tag}: the admin's note stays off the link page`);
+  };
+  const before46 = JSON.stringify((await call(J, 'GET', `/api/planner?from=${D(10)}&to=${D(11)}`)).j.availability);
+  cli('band', '-id', String(ws), '-pause', '-note', 'Notitie PAUW');
+  check(await open(V, link), 'S46: the group link opens on a paused band');
+  await pausedPage(V, 'De band is alleen-lezen', 'paused group link');
+  await shots(V, 'paused', [[390, 844], [1440, 900]]);
+  await V.size(390, 844);
+  check(await open(NP, plink), 'S46: the personal link opens on a paused band');
+  await pausedPage(NP, 'De band is alleen-lezen', 'paused personal link');
+  // The stale page still has buttons: its tap is refused, with the reason.
+  await S.click(cell(pimId, 1));
+  check(await S.until(`return document.getElementById('prikNotSaved')?.textContent==='Je antwoord is niet opgeslagen.'&&document.getElementById('prikPaused').innerText.includes('De band is alleen-lezen')`), 'S46: a tap from a page opened before the pause: niet opgeslagen, with the reason');
+  check(await S.ev(`return !document.querySelector('#prikGrid button')&&document.getElementById('prikSaved').textContent===''`), 'S46: after the refused tap the page offers no answers and no Opgeslagen');
+  await shots(S, 'refused', [[390, 844], [1440, 900]]);
+  const after46 = JSON.stringify((await call(J, 'GET', `/api/planner?from=${D(10)}&to=${D(11)}`)).j.availability);
+  check(after46 === before46, 'S46: the refused tap saved nothing', { before46, after46 });
+  // A band fenced for a move (V10): it says the band is moving.
+  cli('band', '-id', String(ws), '-unpause');
+  sql(`UPDATE workspaces SET status='readonly', status_reason='move' WHERE id=${ws}`);
+  sql(`INSERT INTO band_moves(move, role, workspace_id, state, peer_origin) VALUES ('${'c'.repeat(32)}', 'source', ${ws}, 'fenced', 'https://nieuw.example')`);
+  check(await open(V, link), 'S46: the group link opens on a band fenced for a move');
+  await pausedPage(V, 'De band verhuist', 'moving');
+  await shots(V, 'moving', [[390, 844], [1440, 900]]);
+  await V.size(390, 844);
+  sql(`DELETE FROM band_moves WHERE workspace_id=${ws}`);
+  cli('band', '-id', String(ws), '-unpause');
+  check(await open(V, link), 'S46: active again');
+  check(await V.ev(`return !document.getElementById('prikPaused')&&document.querySelectorAll('#prikGrid button').length>0`), 'S46: active again, the link offers answers');
 
   // ---------- the app: grid and Kiezen ----------
   await J.go(`/b/${W}/planner/${MONTH}`);
