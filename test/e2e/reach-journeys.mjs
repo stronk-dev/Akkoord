@@ -1065,7 +1065,7 @@ export const JOURNEYS = c => {
     J('lid-cijfers', 'lid', 'monthly', 'desk', 'Who did our new release reach? (U29, E17, E83)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Releases tile (phone: the Bandpagina row) → Bandpagina → Releases: the follower total, notices sent and the people who listened per release (one real listen, once per person), never who',
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
-      steps: [...who, menu('Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
+      steps: [...who, menu('^Wat is nieuw')], goal: '#ovNews article[data-entry] .ovlist li' }),
     // I20 F18: the chapter list is on Hulp: from the avatar menu (later-hulp) and from Ik's footer, Hulp en rondleiding.
     J('lid-rondleiding', 'lid', 'rare', 'phone', 'Open the tour later: the chapter list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Ik → Hulp en rondleiding',
       steps: [...ik, tap('#ikTour')], goal: '#hulpTour [data-chapter=akkoord]' }),

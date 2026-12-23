@@ -292,7 +292,7 @@ try {
     await A.size(w, w === 390 ? 844 : 900);
     await A.go('/overleg');
     const top = await A.until(`const rs=[...document.querySelectorAll('#talkIndex .jcard > a.tkix')],u=rs.map(x=>x.classList.contains('unread')),a=rs.findIndex(x=>x.getAttribute('href').endsWith('/overleg/${alg}'));return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/inbox'&&rs.length>1&&{first:u[0],prefix:u.indexOf(false)<0||u.lastIndexOf(true)<u.indexOf(false),alg:a>=0&&u[a]}`);
-    check(await A.ev(`const root=document.querySelector('#talkIndex'), h=root.previousElementSibling.querySelector('h2');
+    check(await A.ev(`const root=document.querySelector('#talkIndex'), h=root.parentElement.querySelector(':scope>header h2');
       return h?.checkVisibility() && h.textContent.trim()==='Inbox' && document.title.startsWith('Inbox') &&
         root.querySelector('input[type=search]')?.getAttribute('aria-label')==='Zoeken in Inbox'`),
       `${w}: Inbox title and search name match the destination`);
