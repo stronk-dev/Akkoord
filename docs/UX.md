@@ -2000,7 +2000,7 @@ keeps the author in the conversation when someone answers.
 - **Listening.** Luisteren opens with music from followed bands and musicians. *Alles afspelen* starts the list in Nu speelt, including its Media Session controls and automatic advance. Below it are *Nieuw op deze server* with region, genre and kind filters, *Jouw lijst* (private saves) and, for musicians, *Van jou*. The server checks every release and every audio request against its current audience. No listener or follower counts appear. Voor jou offers up to three recent releases. A musician without a band can select a file on Vandaag with *Iets laten horen*. It stays private until they confirm the release.
 - **Listening offline.** A listener can choose *Bewaren voor onderweg* for *Jouw lijst* or one song from its menu. *Onderweg afspelen* starts those songs in saved order, including covers. Copies last up to 30 days on this device. *Van dit apparaat halen* keeps the song on the private list. The next connection also removes copies that lost their audience. *Zuinig afspelen* in Ik → Instellingen → Luisteren applies to audio and video.
 - **Listening together.** Select *Inplannen voor later* and *Als première* on a band or musician release. Before publication the owner sees a countdown. A follower’s bell opens the release. *Meeluisteren* joins the current point, and *Vanaf het begin* restarts just that listener. The signed-in room closes when the track ends and ordinary playback stays available.
-- **Releasing music.** *Iets uitbrengen* on each Scene tab opens the same picker as Band, Opnames and the song menu. A song puts its own takes first. Pick a finished audio file, a take or a video. A take row and the screen after a stream can skip the picker. On a personal channel the middle choice opens the musician's own recordings. A musician without a band can start from Vandaag.
+- **Releasing music.** *Iets uitbrengen* on each Scene tab opens the same picker as Band and the song menu. Opnames has no entry in its head (band leader's decision, 23 Dec 2026): there a release starts from a take's *Uitbrengen*. A song puts its own takes first. Pick a finished audio file, a take or a video. A take row and the screen after a stream can skip the picker. On a personal channel the middle choice opens the musician's own recordings. A musician without a band can start from Vandaag.
 - **Review and schedule.** Check the source, title and song attribution. A file uploads while the form is open. An unknown song needs an explicit original or cover choice. The audience and notice counts are visible above the fold. Public consent includes the proposed public address when the page is off. Scheduling and premières start with the next Friday at 20:00 local time. Under *Meer*, check credits, external links, the note, download and reply settings and whether to announce a scheduled release. The primary action stays visible. Closing an unfinished form saves a draft. Another band member can finish it without inheriting consent.
 - **After publishing.** The confirmation names the release, the time or the reached audience and the next actions. Open the release to correct it or withdraw it. *Van jou* remains a shortcut to existing releases. A musician can accept a credit from the bell and later withdraw it. Changing a credited role requires fresh permission. External music services remain plain links.
 - **Introducing yourself.** A musician without a band can open Café →
@@ -2433,7 +2433,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   DESIGN §7.0b). Each such link is a **source chip** under the title,
   "YouTube Music ▸" / "Spotify ▸": it opens the dock with the player
   docked in it (beside the controls on a wide screen, above them on a phone),
-  and the transport drives it: play/pause, ±5 s, the position and length,
+  and the transport drives it: play/pause, ±15 s, the position and length,
   tapping a section's name repeats it (see Practising), pausing in the player itself shows in
   the transport, and the timed sections follow its clock.
   - **Several links:** the dock lists every source; the one picked is
@@ -2505,7 +2505,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   button and the source control on stage) opens *Nu speelt* in Meespelen mode with a local file, the
   reference or another permitted take, the embedded YouTube/Spotify players, the metronome and one
   transport
-  (play/pause, ±5 s, position, current section, Aftellen, tempo ± and Tik, click volume).
+  (play/pause, ±15 s, position, current section, Aftellen, tempo ± and Tik, click volume).
   A tilde marks estimated sections. Tapping the sheet seeks the source.
   Leaving the song folds playback into the mini player. Returning to the song
   reopens the same controls. See [§4b4](#4b4-nu-speelt-and-the-bottom-controls-built-dec-2026).
@@ -3391,7 +3391,7 @@ to the conversation. They do not notify people who have yet to vote.
   Alt+PageUp/PageDown selects the previous/next segment, Tab moves between controls, S split, V merge, O skip, N new song, Delete remove, A hear the nearest cut,
   B band playback, M marker, R loop, J/K/L, +/−/0 zoom, F fit, Home/End, Ctrl/Cmd+Z and
   Shift+Ctrl/Cmd+Z, Esc. Right-click (or long-press) a segment for its actions.
-- **Listening.** Play/pause, previous/next chapter, ±5 and ±15 s, speed 0.5–1.5× (pitch kept),
+- **Listening.** Play/pause, previous/next chapter, ±15 s (one skip pair, band leader's decision, 23 Dec 2026; ←/→ keep their 5 s step), speed 0.5–1.5× (pitch kept),
   Toon en mix, volume, *Herhalen*, *Markering* and a comment on the bar. The bar's ⋯ (S54, 23 Dec
   2026) holds what a member practising rarely needs: *Klik* (the click over the take) and
   *Alles afspelen* (do not skip; also plays the full file instead of the band's condensed version;

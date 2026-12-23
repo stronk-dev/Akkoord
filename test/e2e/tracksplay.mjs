@@ -200,10 +200,10 @@ try {
       if(px[(y*c.width+x)*4+3]>140){hits++;break}
     }return hits>c.width/20`;
   if(ff)check(await A.until(realPeaks,8000),'uploaded original paints actual audio peaks on the practice timeline');
-  await tap('#dkAB [data-n=ab]');await tap('#recNow [data-n=f5]');await tap('#dkAB [data-n=ab]');
+  await tap('#dkAB [data-n=ab]');await tap('#recNow [data-n=f15]');await tap('#dkAB [data-n=ab]');
   check(await A.until(`return dkSec.getAttribute('aria-pressed')==='true'&&!recNow.querySelector('.np-loop').hidden`),'A–B loops the selected range on the practice waveform');
   await tap('#dkSec');
-  await tap('#recNow [data-n=b5]');
+  await tap('#recNow [data-n=b15]');
   for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
     await A.size(w,h); await sleep(220);
     check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
