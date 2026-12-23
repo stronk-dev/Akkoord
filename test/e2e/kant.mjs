@@ -377,14 +377,20 @@ try {
     for (const theme of ['light', 'dark']) {
       await p.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(150);
       // S73: both forms, the labelled button on a bare line and the round + on a noted one.
-      await plusOn(lyric('Laat maar komen'));
-      const bare = await plusContrast();
-      check(bare && !bare.lone && bare.glyph >= 3 && bare.edge >= 3 && bare.label >= 4.5, `S73 ${w} ${theme}: "+ Kanttekening" reads at 3:1 against the sheet (glyph and edge) and its label at 4.5:1`, bare);
-      await plusOn(lyric('alles wat er komt'));
+      // The labelled form shows on a line with no note near; at 390 every line
+      // may have one (the pencils sit beside the lines), then only the round + is checked.
+      let bare = null;
+      for (const t of ['Laat maar komen', 'Regen op het dak', 'valt zacht op straat', 'onder de lamp']) {
+        await plusOn(lyric(t)); await sleep(80);
+        const c = await plusContrast();
+        if (c && !c.lone) { bare = { line: t, ...c }; break }
+      }
+      if (w === 1440 || bare) check(bare && bare.glyph >= 3 && bare.edge >= 3 && bare.label >= 4.5, `S73 ${w} ${theme}: "+ Kanttekening" reads at 3:1 against the sheet (glyph and edge) and its label at 4.5:1`, bare);
+      await plusOn(lyric('alles wat er komt')); await sleep(80);
       const lone = await plusContrast();
       check(lone && lone.lone && lone.glyph >= 3 && lone.edge >= 3, `S73 ${w} ${theme}: the round + reads at 3:1 against the sheet, glyph and edge`, lone);
       await shot('plus-noted-' + (theme === 'dark' ? 'dark-' : '') + w);
-      await plusOn(lyric('Laat maar komen'));
+      await plusOn(lyric(bare?.line || 'Laat maar komen')); await sleep(80);
       await shot('plus-bare-' + (theme === 'dark' ? 'dark-' : '') + w);
     }
     await p.ev("document.documentElement.dataset.theme='light'"); await sleep(100);

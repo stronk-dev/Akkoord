@@ -47,16 +47,16 @@ export interface KantHost {
 }
 
 const CSS = `
-#kantPlus{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px dashed #2f5fa7aa;border-radius:13px;background:var(--bg,#fff);color:#2f5fa7;font:500 12.5px/1 Inter,system-ui,sans-serif;cursor:pointer;opacity:.85;touch-action:none;white-space:nowrap}
-#kantPlus:hover,#kantPlus:focus-visible{opacity:1;border-style:solid}
+#kantPlus{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px dashed var(--note);border-radius:13px;background:var(--bg,#fff);color:var(--note);font:500 12.5px/1 Inter,system-ui,sans-serif;cursor:pointer;touch-action:none;white-space:nowrap}
+#kantPlus:hover,#kantPlus:focus-visible{border-style:solid}
 #kantPlus.lone{padding:0;justify-content:center}#kantPlus.lone span{display:none}
 #kantPlus svg,#lineFix svg{width:14px;height:14px}
 #lineFix,#kantPlus.paired{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 2px 8px #0002;color:var(--ink);font:600 13px/1 Inter,system-ui,sans-serif;opacity:1}
-#pages .ak-ksel{background:#2f5fa71a;box-shadow:inset 3px 0 #2f5fa7}
+#pages .ak-ksel{background:color-mix(in srgb,var(--note) 10%,transparent);box-shadow:inset 3px 0 var(--note)}
 #pages.ak-kpick .ak-b>div[data-r],#pages.ak-kpick .ak-cl[data-ln],#pages.ak-kpick .ak-ly,#pages.ak-kpick .ak-sh[data-hr]{cursor:pointer}
-#kantBar{position:fixed;left:var(--safe-center,50%);transform:translateX(-50%);bottom:calc(var(--safe-end) + var(--below,8px));z-index:62;width:min(560px,calc(100vw - 16px));display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid #2f5fa755;box-shadow:0 8px 30px rgba(0,0,0,.22)}
+#kantBar{position:fixed;left:var(--safe-center,50%);transform:translateX(-50%);bottom:calc(var(--safe-end) + var(--below,8px));z-index:62;width:min(560px,calc(100vw - 16px));display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid color-mix(in srgb,var(--note) 33%,transparent);box-shadow:0 8px 30px rgba(0,0,0,.22)}
 #kantBar .kb-h{display:flex;align-items:center;gap:6px;font:600 14px/1.3 Inter,system-ui,sans-serif}
-#kantBar .kb-h svg{width:16px;height:16px;color:#2f5fa7;flex:none}
+#kantBar .kb-h svg{width:16px;height:16px;color:var(--note);flex:none}
 #kantBar .kb-x{margin-left:auto}
 #kantBar form{display:flex;gap:6px}
 #kantBar input{flex:1;min-width:0;min-height:40px}
