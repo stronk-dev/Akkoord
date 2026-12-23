@@ -467,6 +467,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_mediation_notices.sql") {
+		// Mediation tells people: the asked band's lids and the mediator (store/mediation.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'fotos', 'stil')`, `'fotos', 'stil', 'bemiddeling')`},
+			{"scene_notices", `'aanhang', 'vraag')`, `'aanhang', 'vraag', 'bemiddeling')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_drift.sql") {
 		// Stil geworden: a bandmate quiet for six weeks, in the other lids' bell (store/drift.go).
 		if err := widenChecks(ctx, tx, [][3]string{

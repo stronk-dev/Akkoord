@@ -178,6 +178,27 @@ var noticePhrases = map[string][4]string{
 	"forGig":       {" voor het optreden van %s", " for the gig on %s", " für den Auftritt am %s", " pour le concert du %s"},
 	"question":     {"Een vraag via jullie bandpagina", "A question from your band page", "Eine Frage über eure Bandseite", "Une question via la page de votre groupe"},
 	"cardQuestion": {"Een vraag via je muzikantenpagina", "A question from your musician page", "Eine Frage über deine Musikerseite", "Une question via ta page de musicien"},
+	// Mediation (mediation.go): the day only, never the organiser, the place or a reason.
+	"mediation": {"Bemiddeling", "Booking", "Vermittlung", "Programmation"},
+	"medAsk": {
+		"Een bemiddelaar vraagt of jullie %s kunnen spelen",
+		"A coordinator asks whether you can play on %s",
+		"Eine Vermittlung fragt, ob ihr am %s spielen könnt",
+		"Un intermédiaire vous demande si vous pouvez jouer le %s",
+	},
+	"medNew": {"Nieuwe aanvraag voor %s", "New request for %s", "Neue Anfrage für den %s", "Nouvelle demande pour le %s"},
+	"medBandOff": {
+		"%s zegt af voor %s",
+		"%s cancelled for %s",
+		"%s sagt für den %s ab",
+		"%s annule pour le %s",
+	},
+	"medOff": {
+		"De organisator zegt de avond van %s af",
+		"The organiser called off the evening of %s",
+		"Die Veranstaltung am %s wurde abgesagt",
+		"L’organisateur annule la soirée du %s",
+	},
 	"dissolve": {
 		"Opheffen van de band is voorgesteld: ga je akkoord?",
 		"Someone has proposed disbanding the band. Do you agree?",

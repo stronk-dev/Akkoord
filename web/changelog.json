@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-bemiddeling-meldingen",
+    "date": "2026-12-23",
+    "title": "Bemiddeling: je hoort het zonder te bellen",
+    "items": [
+      "Vraagt een bemiddelaar jullie band voor een avond, dan krijgen de leden een melding (in de bel, en als push of mail als je die aan hebt). Eén tik opent de vraag op Vandaag. Na het antwoord van een lid verdwijnt de melding weer.",
+      "Zijn jullie gekozen, dan staat op Vandaag Bevestig jullie regel, met een link naar het optreden waar de afspraken staan. Na het bevestigen gaat hij weg.",
+      "De bemiddelaar krijgt een melding bij een nieuwe aanvraag, als een band afzegt en als de organisator de avond afzegt. Het nummer van de organisator en van de contactpersoon van elke gevraagde band zijn met één tik te bellen."
+    ]
+  },
+  {
     "id": "2026-12-23-proberen",
     "date": "2026-12-23",
     "title": "Eerst proberen, dan voor de band",

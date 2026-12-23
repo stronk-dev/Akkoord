@@ -325,6 +325,25 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// A visitor's question from the public band page (bandquestions.go):
 		// only that one came in, never the visitor's name or text.
 		a.Kind, a.Body, a.Path = "requests", l.line("question"), conv
+	case "bemiddeling":
+		// A mediator asked the band (store/mediation.go): the day only; the
+		// card on Vandaag says the rest. Gone once a lid answered.
+		a.Kind, a.Body, a.Path = "requests", l.line("medAsk", l.day(n.Day)), "/vandaag"
+	case "scene-bemiddeling":
+		// The mediator's own requests (store/mediation.go): new, a band that
+		// cancelled, the organiser calling off. The band and the day, never
+		// the organiser, the place or a reason.
+		a.Kind, a.Title, a.Path = "requests", l.line("mediation"), n.Page
+		switch n.What {
+		case "nieuw":
+			a.Body = l.line("medNew", l.day(n.Day))
+		case "afgezegd":
+			a.Body = l.line("medBandOff", clip(n.Band, 60), l.day(n.Day))
+		case "ingetrokken":
+			a.Body = l.line("medOff", l.day(n.Day))
+		default:
+			return nil
+		}
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.

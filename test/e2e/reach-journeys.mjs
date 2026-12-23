@@ -2228,6 +2228,13 @@ export const JOURNEYS = c => {
     J('leider-stil', 'leider', 'rare', 'phone', 'A bandmate went quiet: ask how it goes, lower the tier or give an end date', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: "the bell → Stil geworden → the member's card in Band → Leden", act: true,
       steps: [tap('#noticeBtn'), T('stil geworden', { in: '#insp' })], goal: '#inspB [data-quiet] [data-quiet-ask]',
       trigger: { kind: 'bell (Stil geworden)', path: '/liedjes', steps: [tap('#noticeBtn'), T('stil geworden', { in: '#insp' })] } }),
+    // S85 (A1 1D): a mediator asks the band for an evening; the lid hears it in the bell and answers on the card.
+    J('bem-band-gevraagd', 'leider', 'monthly', 'phone', 'A mediator asked the band for an evening: am I told, and can I answer?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: 'R1', home: 'the bell → Een bemiddelaar vraagt … → the card on Vandaag', act: true,
+      steps: [tap('#noticeBtn'), T('bemiddelaar vraagt', { in: '#insp' })], goal: '#jdTodo .bkreq [data-answer=interesse]',
+      trigger: { kind: 'bell (a mediator asked the band)', path: '/liedjes', steps: [tap('#noticeBtn'), T('bemiddelaar vraagt', { in: '#insp' })] } }),
+    // S85: chosen for that evening, Vandaag asks a lid to confirm the band's line on the gig's card.
+    J('bem-regel-bevestigen', 'leider', 'monthly', 'phone', 'We were chosen for a mediated evening: confirm our line', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, who: 'R1', home: 'Vandaag → Bevestig jullie regel → the gig\'s card', act: true,
+      steps: [tap('a[data-kind=regel]'), tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
     J('leider-remind-waiting', 'leider', 'monthly', 'phone', 'Someone waits for our yes: remind the other lids', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie',
       noPath: 'Approval is available in Wacht op jullie. There is no separate action there for reminding the other members.' }),
     J('lid-ask-bandmate', 'lid', 'weekly', 'phone', 'Ask one bandmate privately ("neem jij de DI-box mee?")', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Sanne → Bericht',

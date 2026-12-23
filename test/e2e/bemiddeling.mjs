@@ -64,7 +64,7 @@ try {
   await K.click('#bEdit .pri');
   check(await K.until(`return document.querySelector('#bkForm')?.dataset.region==='utrecht'`),'the booking preview follows the profile');
   await K.ev(`const f=document.getElementById('bkForm');f.elements.on.checked=true;for(const k of ['feest','cafe'])f.querySelector('[name=kinds][value='+k+']').checked=true;
-    f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
+    f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.elements.contact_phone.value='06 5555 0101';f.requestSubmit()`);
   check(await toast(K, /boekbaar via bemiddeling/), 'save: "Jullie zijn boekbaar via bemiddeling"');
   const kb = (await call(K, 'GET', '/api/band/boekbaar')).j.boekbaar;
   check(kb.on && kb.region === 'utrecht' && kb.min_fee === 8000 && kb.kinds.slice().sort().join() === 'cafe,feest', 'saved: feest and café, Utrecht, €80 per musician', kb);
@@ -117,6 +117,19 @@ try {
   check(await O.until(`return document.getElementById('avState')?.dataset.state==='nieuw'`), 'status: Ontvangen');
   check(sql(`SELECT count(*) FROM evening_requests`) === '1', 'one request stored');
 
+  // ---------- S85: the new request reaches Marit's bell (A1 1D) ----------
+  const medNotes = async () => ((await call(M, 'GET', '/api/notices')).j ?? []).filter(n => n.kind === 'scene-bemiddeling');
+  const fresh = (await medNotes())[0];
+  check(fresh?.what === 'nieuw' && fresh.alert?.kind === 'requests' && /^\/bemiddeling\?aanvraag=\d+$/.test(fresh.alert.path) && !/Olga|1234|Houten|Hooiberg/.test(JSON.stringify(fresh)),
+    'Marit: a new request in her bell (push and mail under Verzoeken), the day only, never the organiser or the place', fresh);
+  await M.go('/vandaag');
+  await M.click('#noticeBtn');
+  check(await M.until(`const r=document.querySelector('.ntl [data-n="${fresh?.id}"]');return !!r&&/Bemiddeling: Nieuwe aanvraag voor/.test(r.textContent)`, 8000), 'the bell: Bemiddeling: Nieuwe aanvraag voor …', await M.ev(`return document.querySelector('.ntl')?.textContent.slice(0,300)`));
+  await both(M, 'bell-new', '.ntl', 'Marit\'s bell');
+  await M.click(`.ntl [data-n="${fresh?.id}"]`);
+  check(await M.until(`return location.pathname==='/bemiddeling'&&new URLSearchParams(location.search).get('aanvraag')==='${fresh?.request}'&&!!document.getElementById('medBands')`, 8000), 'one tap: Bemiddeling opens on that request');
+  check(await M.until(`const a=document.getElementById('medOrgTel');return !!a&&a.getAttribute('href')==='tel:0612345678'&&a.textContent==='06 1234 5678'`), 'the organiser\'s number is a tel: link, one tap to call');
+
   await M.go('/bemiddeling');
   check(await M.until(`return !document.getElementById('railMed').hidden&&!!document.querySelector('.medq [data-req]')`, 8000), 'the role: Bemiddeling in the rail, the queue');
   await M.until(`return !!document.getElementById('medBands')`);
@@ -133,11 +146,23 @@ try {
   await both(M, 'queue', '#medWrap', 'Bemiddeling');
   await M.ev(`document.getElementById('medAsk').click()`);
   check(await M.until(`return document.querySelectorAll('[data-ask]').length===2`), 'asked: both bands listed as Gevraagd');
+  check(await M.until(`const r=[...document.querySelectorAll('#medBands [data-ask]')].find(r=>r.textContent.includes('De Kraaien'));const a=r?.querySelector('.medcontact a[href^="tel:"]');return !!a&&a.getAttribute('href')==='tel:0655550101'&&r.querySelector('.medcontact').textContent.includes('Contact: Kees')`),
+    'the Kraaien row: their Boekbaar contact Kees with a tel: link', await M.ev(`return document.getElementById('medBands')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  check(!/5555/.test(JSON.stringify((await call(B, 'GET', '/api/band/bemiddeling')).j)), 'another band never sees that phone');
+  await both(M, 'asked', '#medBands', 'Gevraagd with the contact');
+  check((await medNotes()).length === 0, 'called: the new-request notice left Marit\'s bell');
   await O.ev(`document.querySelector('[data-q=again]').click()`);
   check(await O.until(`const s=document.getElementById('avState');return s?.dataset.state==='gebeld'&&s.textContent.includes('Marit')`), 'Olga: In behandeling: Marit (bemiddelaar)');
 
-  // ---------- Kees: the calm request in Vandaag (S3) ----------
-  await K.go('/vandaag');
+  // ---------- Kees: the ask in his bell (S85), then the calm request in Vandaag (S3) ----------
+  const askNotes = async p => ((await call(p, 'GET', '/api/notices')).j ?? []).filter(n => n.kind === 'bemiddeling');
+  const kn = (await askNotes(K))[0];
+  check(kn?.what === 'ask' && kn.alert?.kind === 'requests' && /^\/b\/[a-z0-9-]+\/vandaag$/.test(kn.alert.path) && !/Olga|Houten|Bluesbus/.test(JSON.stringify(kn)), 'Kees: a notice that the band was asked, opening Vandaag; no organiser, place or other band', kn);
+  await K.go('/liedjes');
+  await K.click('#noticeBtn');
+  check(await K.until(`const r=document.querySelector('.ntl [data-n="${kn?.id}"]');return !!r&&/Een bemiddelaar vraagt of jullie .+ kunnen spelen/.test(r.textContent)`, 8000), 'the bell: Een bemiddelaar vraagt of jullie … kunnen spelen', await K.ev(`return document.querySelector('.ntl')?.textContent.slice(0,300)`));
+  await both(K, 'bell-ask', '.ntl', 'Kees\'s bell');
+  await K.click(`.ntl [data-n="${kn?.id}"]`);
   check(await K.until(`return !!document.querySelector('#jdTodo .bkreq')`, 8000), 'Vandaag → Te doen: the request card');
   const card = await K.ev(`return document.querySelector('#jdTodo .bkreq').textContent`);
   check(/Houten/.test(card) && /€\s?405–€\s?495 per muzikant/.test(card) && !/1234|Olga|900|Hooiberg|Bluesbus/.test(card), 'card: town and own fee range; no phone, organiser, budget, place or other band', card);
@@ -147,6 +172,7 @@ try {
   const kp = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events;
   check(kp.length === 1 && kp[0].state === 'voorstel' && kp[0].mediated > 0, 'planner: a voorstel marked Bemiddeling', kp);
   check((await call(B, 'POST', `/api/band/bemiddeling/${kp[0].mediated}`, { answer: 'interesse' })).status === 200, 'Bluesbus: Interesse (API)');
+  check((await askNotes(K)).length === 0, 'answered: the ask notice left Kees\'s bell');
 
   check((await call(K,'PUT','/api/planner/availability',{day:DAY,part:kp[0].part,answer:'kan'})).status===204, 'one musician can make the requested slot');
 
@@ -168,6 +194,12 @@ try {
   check(kev.state === 'optie', 'Kraaien: the gig is an optie', kev.state);
   const bb = (await call(B, 'GET', '/api/band/bemiddeling')).j.asks[0];
   check(bb.state === 'reserve' && !bb.card, 'Bluesbus: Niet gekozen, on the reservelijst, no card', bb);
+
+  // ---------- S85: chosen, Vandaag asks the lid to confirm the band's line ----------
+  await K.go('/vandaag');
+  check(await K.until(`const a=document.querySelector('#jdDecide a[data-kind=regel],#jdTodo a[data-kind=regel],a[data-kind=regel]');return !!a&&a.textContent.includes('Bevestig jullie regel')&&a.getAttribute('href').endsWith('/afspraak/${kev.id}')`, 8000),
+    'Vandaag: Bevestig jullie regel, to the gig where the card is', await K.ev(`return [...document.querySelectorAll('[data-kind]')].map(a=>a.dataset.kind+':'+(a.getAttribute('href')||'')).join(' ')`));
+  await both(K, 'regel', 'a[data-kind=regel]', 'Bevestig jullie regel');
 
   // ---------- Olga: the proposal, Zo is het goed, her line ----------
   await O.ev(`document.querySelector('[data-q=again]').click()`);
@@ -200,6 +232,7 @@ try {
   await both(K, 'card', '#afAgreement .afcard', 'Afspraken van de avond');
   await K.ev(`document.querySelector('#afAgreement .afline.mine [data-confirm]').click()`);
   check(await K.until(`return !!document.querySelector('#afAgreement .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
+  check(!((await call(K, 'GET', '/api/me/start')).j?.todo ?? []).some(t => t.kind === 'regel'), 'confirmed: Bevestig jullie regel leaves Vandaag');
 
   // ---------- Marit: the production line; Rond ----------
   await M.go('/bemiddeling');
@@ -269,6 +302,8 @@ try {
   await O.click('[data-q=delete]');
   await O.click('[data-q=delyes]');
   check(await O.until(`return document.getElementById('avState')?.dataset.state==='verwijderd'`, 8000), 'Verwijderd: the request and the details are gone');
+  const off = (await medNotes())[0];
+  check(off?.what === 'ingetrokken' && off.alert?.path === '/bemiddeling?aanvraag=' + kp[0].mediated && !/Olga|1234/.test(JSON.stringify(off)), 'Marit: the organiser called the evening off, in her bell', off);
   check(await O.ev(`return !localStorage.getItem('akkoord.avond')`) && (await call(O, 'POST', '/api/avond/status', { code })).status === 404, 'the code no longer works, and this browser forgot it');
   check(sql(`SELECT name || '|' || phone || '|' || place || '|' || wishes || '|' || (deleted_at IS NOT NULL) FROM evening_requests`) === '||||1', 'the stored name, phone, place and wishes are blank');
   await K.go('/afspraak/' + kev.id);

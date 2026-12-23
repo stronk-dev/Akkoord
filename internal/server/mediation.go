@@ -295,6 +295,7 @@ func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pending := address != "" && s.startOrganiserMail(r, id, address)
+	s.st.NotifyMediators(r.Context(), id, "nieuw", "") // every mediator's bell (and push, mail per their opt-ins)
 	s.mediatorsChanged()
 	writeJSON(w, http.StatusCreated, map[string]any{"code": store.GroupRequestCode(code), "request": id, "pending": pending})
 }
@@ -448,6 +449,9 @@ func (s *server) eveningAnswer(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
+	if req.Answer == "niet" { // the organiser called the evening off: the mediator hears it
+		s.st.NotifyMediators(r.Context(), id, "ingetrokken", "")
+	}
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
 	s.notifyOrganiser(r, id, false)
@@ -500,10 +504,14 @@ func (s *server) eveningDelete(w http.ResponseWriter, r *http.Request) {
 	if id == 0 {
 		return
 	}
+	ahead := s.st.EveningAhead(r.Context(), id)
 	bands, err := s.st.DeleteEveningRequest(r.Context(), id)
 	if err != nil {
 		mediationErr(w, err)
 		return
+	}
+	if ahead { // deleting an evening still ahead calls it off
+		s.st.NotifyMediators(r.Context(), id, "ingetrokken", "")
 	}
 	s.mediatorsChanged()
 	s.mediationChanged(r, bands...)
@@ -651,6 +659,7 @@ func (s *server) medAsk(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
+	s.st.NotifyAsked(r.Context(), id, req.Bands) // the lids' bells
 	s.medDone(w, r, id, req.Bands...)
 }
 
@@ -801,12 +810,16 @@ func (s *server) medReserve(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
-	var bands []int64
+	var bands, again []int64
 	if v, err := s.st.Evening(r.Context(), id); err == nil {
 		for _, a := range v.Asks {
 			bands = append(bands, a.Band)
+			if a.Again {
+				again = append(again, a.Band)
+			}
 		}
 	}
+	s.st.NotifyAsked(r.Context(), id, again) // Nog steeds vrij?: the reserve bands' lids
 	s.medDone(w, r, id, bands...)
 }
 
@@ -1003,6 +1016,7 @@ func (s *server) bandCancel(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
+	s.st.NotifyMediators(r.Context(), id, "afgezegd", m.Workspace.Name) // the band and the day; the reason stays in Bemiddeling
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
 	s.notifyOrganiser(r, id, strings.HasSuffix(r.URL.Path, "/afzeggen"))
