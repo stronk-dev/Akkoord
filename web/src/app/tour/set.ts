@@ -10,7 +10,7 @@ const set = () => '/setlijsten/' + pick.set;
 register({
   id: 'set',
   name: 'tour.chSet',
-  roles: ['lid', 'invaller'],
+  roles: ['lid', 'invaller', 'coach'],
   mock: ['set', 'songs'],
   steps: [
     { anchor: 'set-row', wayfinder: 'setlijsten', route: '/setlijsten', kind: 'kijk', title: 'tour.set1Title', lead: 'tour.set1Lead', text: 'tour.set1Text' },

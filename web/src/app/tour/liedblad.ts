@@ -14,7 +14,7 @@ let sounded = false;
 register({
   id: 'liedblad',
   name: 'tour.chLiedblad',
-  roles: ['lid', 'invaller'],
+  roles: ['lid', 'invaller', 'coach'],
   mock: ['songs', 'sheet'],
   steps: [
     { anchor: 'sheet-status', route: song, kind: 'kijk', title: 'tour.liedblad1Title', lead: 'tour.liedblad1Lead', text: 'tour.liedblad1Text', vars: () => statusVars() },

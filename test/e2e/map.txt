@@ -1082,15 +1082,17 @@ web/src/app/practice.ts         presence
 # Cross-feature handoffs
 test/e2e/rondleiding.mjs SELF
 test/e2e/rondleidingrollen.mjs SELF
-web/src/app/tour.ts             rondleiding rondleidingbuiten rondleidingrollen keyboard review reach
+# The first time per persona (I20 F19): the link, the second-way sheet, the line on Vandaag, the first chapter.
+test/e2e/eerstekeer.mjs SELF
+web/src/app/tour.ts             rondleiding rondleidingbuiten rondleidingrollen keyboard review reach eerstekeer
 web/src/app/tourbook.ts         rondleiding rondleidingbuiten rondleidingrollen reach
 web/src/app/tourplan.ts         rondleiding review
 web/src/app/tourplan.test.ts    NONE
 web/src/app/tour/overleg.ts     rondleidingbuiten overleg
 web/src/app/tour/buiten.ts      rondleidingbuiten band
 web/src/app/tour/account.ts     rondleidingbuiten
-web/src/app/tour/**             rondleiding rondleidingband rondleidingrollen reach
-internal/server/tour.go         rondleiding rondleidingrollen datarights
+web/src/app/tour/**             rondleiding rondleidingband rondleidingrollen reach eerstekeer
+internal/server/tour.go         rondleiding rondleidingrollen datarights eerstekeer
 internal/server/tour_test.go    NONE
 internal/store/tour.go          rondleiding datarights
 web/src/app/today.ts            rondleiding
@@ -2573,8 +2575,8 @@ test/e2e/uitleg.mjs             SELF
 # ---- Ingangen: the line on Vandaag, Hulp, /hulp (F18, I20 design §5) ----------
 web/src/app/hulp.ts             hulp beginhier search reach
 web/src/app/hulppure.ts         hulp
-web/src/app/tourline.ts         hulp vandaag rondleiding reach
-web/src/app/tourlinepure.ts     hulp vandaag
+web/src/app/tourline.ts         hulp vandaag rondleiding reach eerstekeer
+web/src/app/tourlinepure.ts     hulp vandaag eerstekeer
 web/src/app/today.ts            hulp
 web/src/app/ik.ts               hulp
 web/src/app/places.ts           hulp

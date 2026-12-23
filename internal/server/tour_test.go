@@ -454,3 +454,34 @@ func TestTourLineMigration(t *testing.T) {
 		}
 	}
 }
+
+// TestTourCoach (I20 design §4 P6 and §4.11, after E97): a coach is an
+// invaller with the coach label, but the tour is not Invallen for them (no
+// leerlijst, no gig to stand in for). Voor jou is Coachen, De set en het
+// podium, Opnemen en terugluisteren (the client shows the chapters it has),
+// and the line on Vandaag speaks to the coach.
+func TestTourCoach(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "De Lantaarns")
+	a := joined(t, ts, st, ws, "Anna")
+	d := newClient(t, ts.URL)
+	var link struct{ Token string }
+	want(t, a.do("POST", "/api/invites", map[string]string{"tier": "coach"}, &link), 200)
+	p, path := requestJoin(t, a, d, link.Token, "Dirk")
+	want(t, a.do("POST", path, map[string]bool{"approve": true}, nil), 204)
+	want(t, d.do("POST", "/api/claim", p, nil), 200)
+	var r struct {
+		ForYou []string `json:"for_you"`
+		Line   struct {
+			Persona string `json:"persona"`
+		} `json:"line"`
+	}
+	want(t, d.do("GET", "/api/me/tour", nil, &r), 200)
+	if !slices.Equal(r.ForYou, []string{"coachen", "set", "opnemen"}) || r.Line.Persona != "coach" {
+		t.Fatalf("a coach: Voor jou %v, line %q; want [coachen set opnemen], coach", r.ForYou, r.Line.Persona)
+	}
+	// A stand-in without the label keeps Invallen.
+	if got := tourOrder(tourFacts{Tier: "invaller"}); !slices.Equal(got, []string{"invallen"}) {
+		t.Fatalf("stand-in: %v", got)
+	}
+}

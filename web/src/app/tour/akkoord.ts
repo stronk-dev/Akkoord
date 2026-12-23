@@ -22,7 +22,7 @@ anchors['status'] = () => [...document.querySelectorAll<HTMLElement>('#vSongs.ac
 register({
   id: 'akkoord',
   name: 'tour.chAkkoord',
-  roles: ['lid', 'invaller'],
+  roles: ['lid', 'invaller', 'coach'],
   mock: ['songs'],
   steps: [
     { anchor: 'vandaag-top', route: '/vandaag', kind: 'kijk', title: 'tour.akkoord1Title', lead: 'tour.akkoord1Lead', text: 'tour.akkoord1Text' },

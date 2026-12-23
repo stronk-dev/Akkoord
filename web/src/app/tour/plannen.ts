@@ -5,12 +5,16 @@
 // step and Nu echt answers it for real. Button names are read from the app's
 // own keys, so a renamed button renames the text (builder rule 5).
 import { register, anchors, hooks } from '../tourbook.ts';
-import { nav } from '../core.ts';
+import { closeInspector, nav } from '../core.ts';
 import { t } from '../i18n.ts';
 import { afspraakPath } from '../afspraakpure.ts';
 import { look, example, phone, today, month, shown, first, lid } from './bandlook.ts';
 
 const komDate = () => look.rehearsal ?? look.gig;
+/** Kom je? of date id (I09): the day sheet's answers when it is open on that date, else the page's line that opens it. */
+export const komAnchor = (id: number) => first(`#insp:not([hidden]) #inspB .plkom[data-ev="${id}"] [data-tour~="komje"]`, '#vAfspraak.active [data-b="kom"] .afkomline');
+/** Leaving the step: the day sheet the try opened closes. */
+export const closeKom = () => { if (!document.getElementById('insp')?.hidden) closeInspector() };
 let answered = false;
 addEventListener('akkoord-tour-local', e => { if ((e as CustomEvent).detail?.path === '/api/planner/availability') answered = true });
 
@@ -21,14 +25,16 @@ anchors['plan-date'] = () => {
   return phone() ? shown(document.querySelectorAll(`#vAgenda.active #agList li.agrow[data-gig="${e.id}"]`)).slice(0, 1)
     : shown(document.querySelectorAll(`#vPlan.active #plGrid .pday[data-day="${e.day}"]`));
 };
-// 8.3: Kom je? on the date's own page.
-anchors['plan-kom'] = () => first('#vAfspraak.active [data-b="kom"] [data-tour~="komje"]');
+// 8.3: Kom je? on the date's own page. Its one home is the day sheet (I09): the
+// page's Kom je? line opens it over the page, and the answer is given there.
+// The ring stands on the line, and on the sheet's answers once it is open.
+anchors['plan-kom'] = () => komAnchor(komDate()?.id ?? 0);
 // 8.4: the Repetitieplan and Wat we nodig hebben of the rehearsal.
 anchors['plan-evening'] = () => shown(document.querySelectorAll('#vAfspraak.active [data-b="agenda"], #vAfspraak.active [data-b="needs"]'));
 
 const names = () => ({
   komend: t('agenda.upcoming'), maand: t('agenda.month'), voorstel: t('firstday.proposal'), bevestigd: t('firstday.firm'),
-  plannen: t('firstday.plan'), herinner: t('firstday.remind'), komje: t('agenda.answerLink'), kan: t('agenda.can'),
+  plannen: t('firstday.plan'), herinner: t('firstday.remind'), komje: t('agenda.answerLink'), antwoorden: t('onehome.answer'), kan: t('agenda.can'),
   plan: t('firstday.programme'), nodig: t('daypanel.gear'), meerdere: t('firstday.range'), mijnagenda: t('firstday.myCalendar'), koppel: t('firstday.subscribe'),
 });
 
@@ -44,7 +50,7 @@ register({
     // Kom je? on an example: tap Kan, the example answers in the browser.
     { anchor: 'plan-kom', kind: 'probeer', title: 'tour.plannen3Title', lead: 'tour.plannen3Lead', text: 'tour.plannen3Text', vars: names,
       route: () => afspraakPath(komDate()?.id ?? 0), skipIf: () => !example(komDate()),
-      try: { anchor: 'plan-kom', until: () => answered, say: 'tour.plannen3Say', done: 'tour.plannen3Done' } },
+      try: { anchor: 'plan-kom', until: () => answered, say: 'tour.plannen3Say', done: 'tour.plannen3Done' }, after: closeKom },
     // Kom je? on a real date: look, and answer for real with Nu echt.
     { anchor: 'plan-kom', kind: 'kijk', title: 'tour.plannen3Title', lead: 'tour.plannen3Lead', text: 'tour.plannen3Text', vars: names,
       route: () => afspraakPath(komDate()?.id ?? 0), skipIf: () => !komDate() || example(komDate()) },
