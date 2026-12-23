@@ -364,12 +364,13 @@ function summaryText(ev: L.Evening, count: number) {
   if (ev.sets.length > 1) return [tn('setlist.songs', count), tn('setlist.nSets', ev.sets.length), msg('setlist.music', { len: lenText(ev.music, ev.guessed) }), msg('setlist.evening', { len: lenText(ev.total, ev.guessed) }), est].filter(Boolean).join(' · ');
   return [tn('setlist.songs', count), lenText(ev.music, ev.guessed), est].filter(Boolean).join(' · ');
 }
-/** The line above a set's first song when the breaks split the evening (E89): its length against its own target, the target one tap away. */
+/** The line above a set's first song when the breaks split the evening (E89): its length against its own target, the target one tap away.
+ *  On a phone the read view shows the target as text; it changes in Volgorde aanpassen (S43: a stray tap in the van starts no band edit). */
 function setLineHtml(s: L.SetLen) {
   const v = L.verdict(s), len = lenText(s.sec, s.guessed);
   const word = v.state === 'ok' ? msg('setlist.onTarget') : msg(v.state === 'long' ? 'setlist.tooLong' : 'setlist.tooShort', { n: Math.round(v.diff / 60) });
   const est = s.guessed ? msg('chart.estimated', { n: s.guessed }) : '';
-  return `<li class="lset" data-set="${s.n}" aria-label="${esc([msg('setlist.setN', { n: s.n }), len, msg('setlist.targetOf', { n: s.target }), word, est].filter(Boolean).join(', '))}"><span class="st"><b>${msg('setlist.setN', { n: s.n })}</b><span class="sdur">${esc(len)}</span><button type="button" class="sm starget" data-a="target" data-tip="${esc(msg('setlist.targetHint'))}">${msg('setlist.targetOf', { n: s.target })}</button><span class="sv ${v.state}">${v.state === 'ok' ? icon('check') : ''}${esc(word)}</span>${s.guessed ? `<span class="sg" data-tip="${esc(est)}">${msg('setlist.guessed', { n: s.guessed })}</span>` : ''}</span></li>`;
+  return `<li class="lset" data-set="${s.n}" aria-label="${esc([msg('setlist.setN', { n: s.n }), len, msg('setlist.targetOf', { n: s.target }), word, est].filter(Boolean).join(', '))}"><span class="st"><b>${msg('setlist.setN', { n: s.n })}</b><span class="sdur">${esc(len)}</span><button type="button" class="sm starget" data-a="target" data-tip="${esc(msg('setlist.targetHint'))}">${msg('setlist.targetOf', { n: s.target })}</button><span class="stargt">${msg('setlist.targetOf', { n: s.target })}</span><span class="sv ${v.state}">${v.state === 'ok' ? icon('check') : ''}${esc(word)}</span>${s.guessed ? `<span class="sg" data-tip="${esc(est)}">${msg('setlist.guessed', { n: s.guessed })}</span>` : ''}</span></li>`;
 }
 /** The line above a medley's songs (E88): its number, name, how many songs and the sum of their lengths; rename, move it whole, dissolve. */
 function medleyHtml(c: SetDoc, p: M.Place, n: number) {
@@ -1197,6 +1198,7 @@ const PHONE_CSS = `
 .litems>li.lset .sv:is(.long,.short){color:var(--maybe)}
 .litems>li.lset .sv .ic{width:14px;height:14px}
 .litems>li.lset .sg{font-size:12.5px;color:var(--mut);font-style:italic}
+.litems>li.lset .stargt{display:none;font-size:13px;color:var(--mut)}
 .litems .ljoin[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
 @media(max-width:700px){
@@ -1233,6 +1235,8 @@ const PHONE_CSS = `
   .setl:not(.arrange) .litems>li.lmed .medact{display:none}
   .litems>li.lmed{min-height:44px;padding:6px 8px}
   .litems>li.lset .starget{min-height:40px;padding-inline:10px}
+  .setl:not(.arrange) .litems>li.lset .starget{display:none}
+  .setl:not(.arrange) .litems>li.lset .stargt{display:inline}
   .setl:not(.arrange) .litems>li[data-i]{min-height:52px;padding:6px 8px}
   .setl:not(.arrange) .litems .n{font-size:16px}
   .setl:not(.arrange) .litems .t b{font-size:17px;line-height:22px}

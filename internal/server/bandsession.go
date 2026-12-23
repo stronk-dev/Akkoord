@@ -37,6 +37,27 @@ type destination struct {
 	// Podium in Samen: the current chunk and the shared chunk breaks ("0-9,8-17,...").
 	Chunk  int    `json:"chunk,omitempty"`
 	Chunks string `json:"chunks,omitempty"`
+	// Podium in Samen: set entries skipped for tonight ("2,5", E90/S43); the set itself is not changed.
+	Skip string `json:"skip,omitempty"`
+}
+
+// validSkip accepts ascending entry indices inside a set of n entries.
+func validSkip(s string, n int) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 1000 {
+		return false
+	}
+	prev := -1
+	for _, part := range strings.Split(s, ",") {
+		x, err := strconv.Atoi(part)
+		if err != nil || len(part) > 4 || x <= prev || x >= n || strings.ContainsAny(part, "+- ") {
+			return false
+		}
+		prev = x
+	}
+	return true
 }
 
 // validChunks accepts only the shared break form: ranges of unit indices, in
@@ -170,12 +191,12 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 		out.ID = id
 		if d.View == "slot" || d.Rev != 0 {
 			var b setBody
-			if sl.Rev != d.Rev || json.Unmarshal(sl.Body, &b) != nil || d.Index < 0 || d.Index >= len(b.Items) || d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 || !chunkCue(d) {
+			if sl.Rev != d.Rev || json.Unmarshal(sl.Body, &b) != nil || d.Index < 0 || d.Index >= len(b.Items) || d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 || !chunkCue(d) || (d.View == "slot" && !validSkip(d.Skip, len(b.Items))) {
 				return false
 			}
 			out.Rev, out.Index = d.Rev, d.Index
 			if d.View == "slot" {
-				out.Page, out.Section, out.Chunk, out.Chunks = d.Page, d.Section, d.Chunk, d.Chunks
+				out.Page, out.Section, out.Chunk, out.Chunks, out.Skip = d.Page, d.Section, d.Chunk, d.Chunks, d.Skip
 			}
 		}
 	case "recording":
