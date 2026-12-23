@@ -46,3 +46,9 @@ test('the filter: every typed word, without case or accents', () => {
   assert.ok(!matches('Thema Donker', 'melding'));
   assert.ok(matches('anything', '   '));
 });
+
+test('an always-shown editor is the one control: no Wijzigen beside it (persona audit 23 Dec)', () => {
+  const h = row({ id: 'r9', label: 'Thema', value: 'Licht', editor: '<div class="seg"></div>', always: true });
+  assert.doesNotMatch(h, /data-unfold/);
+  assert.match(h, /<div class="sred" id="sre-r9">/);
+});

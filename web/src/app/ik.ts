@@ -31,7 +31,7 @@ import { sectionHome } from './sectionlinks.ts';
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { helpSwitchHtml, wireHelpSwitch, loadHelpSwitch } from './help.ts';
 import { openPedal } from './stagepack.ts';
-import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, ownInstrumentNow, may, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, ownInstrumentNow, may, type Settings, type CtxItem, type MyBand, SCREEN_KEYS, DEFAULTS } from './core.ts';
 import { padMenuItem } from './kladblok.ts';
 import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
@@ -380,13 +380,14 @@ function drawSettings() {
   const st = state();
   const fill = (id: string, html: string) => { const el = document.getElementById(id); if (el) el.innerHTML = html };
   $('ikJump').innerHTML = jumpList(groupsFor(st).map(groupInfo));
-  showSetTab($('ikSet'), setTab);
+  openTab(setTab);
   markJump(current);
   const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
   const [grepen, blad, akkoorden, podium, penGroup, listen, whole] = settingsList();
   const subs = (list: [string, Field[]][]) => list.map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join('');
   // Dit apparaat → Weergave: the theme first and open (one tap from the avatar menu), the stage light, the bar, the language, the pen.
-  fill('ikWeergave', podium[1].map(fieldRow).join('') + languageHtml() + subs([penGroup]) + penLine());
+  // The Pen rows only once a pen touched this device, or when one was changed (persona audit 23 Dec: R2 with an iPad and a Pencil).
+  fill('ikWeergave', podium[1].map(fieldRow).join('') + languageHtml() + (showPen(penGroup) ? subs([penGroup]) + penLine() : ''));
   fill('ikMuziek', subs([grepen, blad, akkoorden]));
   fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
   if (st !== 'out') {
@@ -404,6 +405,10 @@ function drawSettings() {
 }
 
 const screen = () => new Set<string>(SCREEN_KEYS);
+/** A pen touched this device (main.ts sets the mark on the first pen pointer). */
+const penSeen = () => { try { return localStorage.getItem('akkoord.pen') === '1' } catch { return false } };
+/** The Pen rows only once a pen touched this device, or when one was changed (persona audit 23 Dec: R2 with an iPad and a Pencil). */
+const showPen = (penGroup: [string, Field[]]) => penSeen() || penGroup[1].some(([k]) => k in device || settings[k] !== DEFAULTS[k]);
 /** Under Pen: what iPadOS never tells a web page, so nobody looks for a setting that cannot exist. */
 const penLine = () => `<p class="small" id="penPlatform" data-words="pen stylus apple pencil knijpen dubbeltikken s pen">${icon('info')} ${t('set.penPlatform')}</p>`;
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
@@ -449,8 +454,8 @@ function fieldRow([k, label, opts, hint]: Field): string {
   const control = k === 'instrument' ? instSelect({ name: 'instrument', as: 'id', value: String(v), other: false, label: label, cls: 'ikinst' })
     : typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
     `<button class="${String(v) === String(o) ? 'on' : ''}" data-set="${k}" data-v="${o}">${l}</button>`).join('')}</div>`;
-  // Thema and Hand open at the top of their tab: the two looked for most (lid-theme, lid-lefty).
-  return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, open: k === 'theme' || k === 'lefty', attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
+  // Thema and Hand open at the top of their tab: the two looked for most (lid-theme, lid-lefty); their choice is the one control.
+  return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, always: k === 'theme' || k === 'lefty', attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
     editor: `${control}${hint ? `<span class="small">${hint}</span>` : ''}${screen().has(k) ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}` });
 }
 
@@ -521,6 +526,8 @@ function openTab(x: TabId) {
   setTab = have.includes(x) ? x : have[0] ?? 'apparaat';
   const set = document.getElementById('ikSet');
   if (set) showSetTab(set, setTab);
+  // The one line about where a setting lives belongs to the tabs that hold settings (persona audit 23 Dec).
+  const sync = document.getElementById('ikSync'); if (sync) sync.hidden = setTab !== 'apparaat' && setTab !== 'muzikant';
 }
 const phone = () => matchMedia('(max-width:720px)').matches;
 function markJump(g: GroupId | null) {
@@ -625,7 +632,7 @@ function places(): Place[] {
     ...[grepen, blad, akkoorden].flatMap(x => fields(x, t('set.gMuziek'), 'muziek')),
     // Weergave shows its first rows without a small heading; Pen has one.
     ...fields(podium, t('set.gWeergave'), 'weergave').map(p => ({ ...p, where: P(t('set.gWeergave')) })),
-    ...fields(penGroup, t('set.gWeergave'), 'weergave'),
+    ...(showPen(penGroup) ? fields(penGroup, t('set.gWeergave'), 'weergave') : []),
     { title: t('set.sheetRow'), where: [t('rail.liedjes'), uiText('uiIk.opmaak')].join(' → '), href: '/liedjes?opmaak=scherm', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
@@ -748,6 +755,8 @@ export function initIk() {
     }
   });
   on('settings', redraw);
+  // The first pen on this device (main.ts): the Pen rows appear.
+  addEventListener('akkoord-pen', redraw);
   // A link that only changes the address's group or tab (#meldingen, #veilig) on this page.
   addEventListener('hashchange', () => {
     if (!active() || tab !== 'instellingen') return;

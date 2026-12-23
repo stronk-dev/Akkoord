@@ -48,6 +48,8 @@ export interface Row {
   device?: boolean;
   /** Unfolded on first draw. */
   open?: boolean;
+  /** The editor is always shown and is the row's one control: no *Wijzigen* beside it (Thema, Hand). */
+  always?: boolean;
   /** Extra attributes on the row element (data-field, id, class). */
   attrs?: string;
   cls?: string;
@@ -72,10 +74,10 @@ const plain = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').
 
 /** One settings row. */
 export function row(r: Row): string {
-  const open = !!r.editor && isOpen(r);
+  const open = !!r.editor && (!!r.always || isOpen(r));
   const tag = r.device ? ` <b class="devtag">${icon('device')} ${t('set.deviceTag')}</b>` : '';
   const words = attr([plain(r.label), plain(r.value ?? ''), plain(r.hint ?? ''), r.words ?? ''].join(' '));
-  const btn = r.editor ? `<button type="button" class="sm srbtn" data-unfold="${attr(r.id)}" aria-expanded="${open}" aria-controls="sre-${attr(r.id)}">${r.more ?? t('set.change')}</button>` : r.action ?? '';
+  const btn = r.editor && !r.always ? `<button type="button" class="sm srbtn" data-unfold="${attr(r.id)}" aria-expanded="${open}" aria-controls="sre-${attr(r.id)}">${r.more ?? t('set.change')}</button>` : r.action ?? '';
   return `<div class="srow${r.danger ? ' srdanger' : ''}${r.device ? ' local' : ''}${r.cls ? ' ' + r.cls : ''}" data-row="${attr(r.id)}" data-words="${words}"${r.attrs ? ' ' + r.attrs : ''}>
     <div class="srhead"><span class="srl"><span class="srlab"${r.labelId ? ` id="${r.labelId}"` : ''}>${r.label}</span>${tag}${r.hint ? `<span class="small srhint">${r.hint}</span>` : ''}</span>
       <span class="srv"${r.valueId ? ` id="${r.valueId}"` : ''}>${r.value ?? ''}</span><span class="sra">${btn}</span></div>

@@ -1748,7 +1748,7 @@ holds *Statistiek*, the gallery and the Kroniek.
   Akkoord open (presence), *nieuw* for the first 14 days. Click a card for the
   member's card in the inspector.
 - **Leden** (`/band/leden`): a row of jump buttons (*Wacht op jullie*, *Leden*,
-  *Uitnodigen en zoeken*, *Afspraken*, *Leerlijst*), then *Wacht op jullie*
+  *Links en zoeken*, *Bezetting*, *Afspraken*, *Leerlijst*), then *Wacht op jullie*
   (omitted when empty): departures, In memoriam asks, pending requests (compare the four digits, then
   *Toelaten*; the request names the tier and says *Gevraagd …* · *wacht tot iemand beslist*: a join
   request has no end, J38; after a day each lid gets one reminder in the bell,
@@ -1767,8 +1767,11 @@ holds *Statistiek*, the gallery and the Kroniek.
   Invaller / Coach / Aanhang, each with one line of what it means) and
   *Uitnodigingslink* under *Uitnodigen en zoeken*, with *Actieve links*
   (revoke), *Iemand zoeken* and one line "Wie laat iemand toe: … · Wijzigen"
-  to Instellingen → Toegang; remove (in the card, two taps, lids only). The tab shows the number
-  of open requests and approvals. See §4i.
+  to Instellingen → Toegang; remove (in the card, two taps, lids only). After the members and
+  *Links en zoeken* come *Wie speelt wat* (J96) and, for lids, *Vaste crew* (K80), whose line
+  speaks to the lid ("Een vaste crew ziet jullie optredens…"): a lid opens Leden to see or
+  invite people, so on a phone the members come before the line-up and the crew (persona
+  audit, 23 Dec 2026). The tab shows the number of open requests and approvals. See §4i.
 - **Instellingen** (`/band/instellingen`): the row pattern of Ik → Instellingen
   in five groups: *Band* (the name), *Toegang* (lid), *Plan en gebruik* (lid,
   the pane behind a row "Basis · 3,2 GB van 20 GB · Wijzigen"), *Je gegevens*
@@ -1825,8 +1828,14 @@ few groups with a jump list and one filter over all, one row pattern
 *Jij in {band}* show name, photo and roles and their *Wijzigen* opens
 Profiel. Meldingen instellen links to the device list in Apparaten.
 - Grepen, Blad, Akkoorden, Podium en app (what Band → Weergave was), each
-  screen-dependent one with *Alleen op dit apparaat*; a line says whether the
-  settings are in the account or still waiting for a connection. *Dit
+  screen-dependent one with *Alleen op dit apparaat*; one line, on *Dit apparaat*
+  and *Ik als muzikant* only, says whether the settings are in the account (and
+  so on the other devices, except a row tagged *dit apparaat*) or still waiting
+  for a connection. *Thema* and *Hand* show their choice as the row's one
+  control, without *Wijzigen*. The *Pen* rows (and the iPadOS line) appear once
+  a pen touched this device, or when one of them was changed (persona audit,
+  23 Dec 2026). The phone bar's slot row reads *Oefenen of Scene in de
+  telefoonbalk*. *Dit
   apparaat*: Offline bewaren, standard panel widths.
 - *Meldingen op dit apparaat* (DESIGN §10.8), above *Dit apparaat*: one
   switch, *Meldingen van je browser*, off by default and only for this
@@ -5540,15 +5549,15 @@ each of those is one tap from the menu and one on the setting.
 ```text
 ┌ Ik ─ Overzicht · Agenda · Wie betaalde wat · Muzikantkaart · Uitnodigen · [Instellingen] ─────────────────┐
 │ Instellingen                                      [ Zoek een instelling…            ]                     │
-│ ✓ Bewaard in je account; ook op je andere apparaten.                                                      │
+│ ✓ Bewaard in je account en zo ook op je andere apparaten, behalve een instelling met ‘dit apparaat’ erbij.│
 │ [Dit apparaat] · Ik als muzikant · Account en veiligheid · Ingrijpend                                     │
 │                                                                                                           │
 │  Weergave              │ Weergave                                                                         │
-│  Meldingen instellen   │ Thema, podiumlicht, taal en pen.                                                 │
-│  Luisteren en diensten │  Thema                   Automatisch                                 Wijzigen    │
+│  Meldingen instellen   │ Thema, podiumlicht en taal.                                                      │
+│  Luisteren en diensten │  Thema                   Automatisch                                             │
 │  App en offline        │   [ Automatisch | Licht | Donker ]                                               │
 │                        │  Podiumlicht             Automatisch                                 Wijzigen    │
-│                        │  In de balk op je telefoon  …                                                    │
+│                        │  Oefenen of Scene in de telefoonbalk  …                                          │
 │                        │  Taal                    Nederlands                                  Wijzigen    │
 │                        │  PEN  …                                                                          │
 │                        │ Meldingen instellen                                                              │
@@ -5816,7 +5825,7 @@ job: Vandaag is about now, Ik about you, Band about the band.
 | Te doen, request | "Joris wil aanhang worden" · the request's note in quotes · "Beslissen bij Leden" |
 | Ik → Vandaag line | "4 dingen wachten op je · Vandaag ›" |
 | Kroniek foot | "Hele kroniek ›" |
-| Instellingen sync line | "Bewaard in je account; ook op je andere apparaten." / "Nog niet bewaard: geen verbinding." |
+| Instellingen sync line (Dit apparaat, Ik als muzikant) | "Bewaard in je account en zo ook op je andere apparaten, behalve een instelling met ‘dit apparaat’ erbij." / "Nog niet in je account bewaard. Gaat vanzelf zodra er verbinding is." |
 | Filter, nothing found | "Geen instelling gevonden. Zoek in heel Akkoord ›" |
 | Ingrijpend intro | "Dingen die je niet zomaar terugdraait. Elke stap vraagt nog om bevestiging." |
 | Account verwijderen | "Dit gaat over je hele account, niet over één band." |
@@ -5824,7 +5833,7 @@ job: Vandaag is about now, Ik about you, Band about the band.
 
 Group names and their one-liners:
 - *Jij in De Wolven*: "Zo zien je bandleden je."
-- *Weergave*: "Thema, podiumlicht, taal en pen."
+- *Weergave*: "Thema, podiumlicht en taal." (the Pen rows follow once a pen touched the device)
 - *Grepen en akkoorden*: "Hoe grepen en akkoorden er voor jou uitzien."
 - *Luisteren en diensten*: "Spelers en je eigen Spotify."
 - *Meldingen*: "Wat je hoort, waar en van wie." It opens with *Wat komt waar* (U67), unfolded: the kinds down, the channels across (*Dit apparaat*, *E-mail* while the server sends notice mail), a *Zoals standaard* row on top that resets a column, and *Aanzetten* in the device column while it is off. The bell always lists everything.
