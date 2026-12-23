@@ -232,6 +232,7 @@ try {
     check(t.includes('Invullen kan nu even niet') && t.includes(why), `S46 ${tag}: the notice says answering is paused and why`, t);
     check(await p.ev(`return !document.querySelector('#prikGrid button')&&!document.body.innerText.includes('Tik op een vakje')&&document.querySelectorAll('#prikGrid .cell').length>0&&/ingevuld/.test(document.getElementById('prikCount').textContent)`), `S46 ${tag}: the grid and count show, no answer button or how-to`);
     check(!(await p.ev(`return document.body.innerText`)).includes('PAUW'), `S46 ${tag}: the admin's note stays off the link page`);
+    check(await p.ev(`return [...document.querySelectorAll('#prikGrid span.cell')].every(c=>{const s=getComputedStyle(c);return s.borderTopColor==='rgba(0, 0, 0, 0)'&&s.cursor!=='pointer'})`), `S46 ${tag}: the cells look flat, not tappable (no border, no pointer)`);
   };
   const before46 = JSON.stringify((await call(J, 'GET', `/api/planner?from=${D(10)}&to=${D(11)}`)).j.availability);
   cli('band', '-id', String(ws), '-pause', '-note', 'Notitie PAUW');

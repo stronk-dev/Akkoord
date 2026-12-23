@@ -351,6 +351,7 @@ button{font:inherit;color:inherit;cursor:pointer}.cell{width:100%;min-width:56px
 .a-kan{background:var(--kanbg);border-color:var(--kan)}.a-kan .m{color:var(--kan)}.a-misschien{background:var(--misbg);border-color:var(--mis)}.a-misschien .m{color:var(--mis)}.a-niet{background:var(--nietbg);border-color:var(--niet)}.a-niet .m{color:var(--niet)}.a- .m{color:var(--soft)}
 .all{margin-top:4px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:13px;font-weight:600;color:var(--acc)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pri{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--acc);background:var(--acc);color:#fff;font-weight:600}.alt{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+span.cell{border-color:transparent;cursor:default}span.cell.a-{background:transparent}
 .paused{border-color:var(--mis);background:var(--misbg)}.paused p{margin:2px 0}.no{color:var(--niet);font-weight:600}
 .link{background:none;border:0;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}.ask{border-color:var(--acc)}.ok{color:var(--kan);font-weight:600}
 </style></head><body><main id="prik" data-closed="{{.Closed}}" data-paused="{{.Paused}}" data-confirm="{{if .Confirm}}true{{end}}">
