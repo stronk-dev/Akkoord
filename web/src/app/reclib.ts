@@ -279,9 +279,9 @@ export async function reloadLibrary(keep = false): Promise<void> {
     const my = ++seq;
     const list = root.querySelector<HTMLElement>('#rList');
     list?.setAttribute('aria-busy', 'true');
-    void loadExtras(my); // drawn into their places when they arrive, never holding up the list
     const got = await host.overview({ scope, q, offset, limit: pageSize, current: () => my === seq });
     if (my !== seq) return;
+    void loadExtras(my); // asked after the list, drawn into their places when they arrive
     list?.removeAttribute('aria-busy');
     if (!got) {
       pendingOpen = false;

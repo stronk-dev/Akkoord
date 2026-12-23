@@ -236,6 +236,8 @@ export const RECSONGS_CSS = `
 .rs-drafts>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg) translate(-2px,-2px);transition:transform .16s ease}
 .rs-drafts[open]>summary::after{transform:rotate(225deg)}
 .rs-n{font-weight:400;color:var(--mut)}
+.rs-archive .rs-lnote::first-letter{text-transform:uppercase}
+.rs-xrow .rs-la .btn.sm,.rs-xrow .rs-la .sm{min-height:36px}
 .rs-archt{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-height:36px;cursor:pointer;font:inherit;font-weight:700;color:var(--ink)}
 .rs-archt:focus-visible{outline:2px solid var(--sup);outline-offset:2px;border-radius:6px}
 .rs-archt>.ic:last-child{margin-left:auto;color:var(--mut);transition:transform .16s ease}.rs-archt[aria-expanded=true]>.ic:last-child{transform:rotate(180deg)}

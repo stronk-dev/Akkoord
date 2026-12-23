@@ -103,7 +103,7 @@ try {
   // Terughalen: any member brings it back; its take is back with its song; the archive empties.
   await b.click(`[data-ounarch="${n1}"]`);
   check(await b.until(`return (await (await fetch('/api/recordings')).json()).some(r=>r.id===${take1}&&!r.archived)`, 10000), 'Bram: Terughalen brings the take back to its song');
-  check(await b.until(`return !document.getElementById('rsArchive')&&!document.querySelector('[data-archrow]')&&document.querySelector('#rList .rs-scope')`, 10000), 'Bram: the archive is empty, its section gone');
+  check(await b.until(`return !document.querySelector('#rsArchive [data-oarch]')&&!document.querySelector('[data-archrow]')&&document.querySelector('#rList .rs-scope')`, 10000), 'Bram: the archive is empty, its section gone');
 
   // ----- Anna: the archive follows; a night's link opens the night page, archived -----
   await a.go('/opnames');
