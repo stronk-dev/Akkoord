@@ -57,7 +57,7 @@ import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLin
 import { showGone, isGone } from './gone.ts';
 import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may, offTip } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
-import { inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
+import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrintOn, inkPrintSongs, inkStop, inkTook, refitAfterInk, setInkPrint } from './ink.ts';
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -2923,11 +2923,21 @@ function leaveViewing() {
   rerender();
 }
 
+/** Geschiedenis: the band layer's gummed strokes of others, with Terugzetten (S58). */
+function inkGoneHtml(gone: InkErased[]): string {
+  if (!gone.length) return '';
+  const row = (g: InkErased, i: number) => `<li><span class="vn">${icon('eraser')}<span>${esc(g.name ? tn('inkErase.row', g.n, { name: g.name }) : tn('inkErase.rowUnknown', g.n))}</span></span>` +
+    `<span class="small">${esc(tr('inkErase.by', { by: g.by || '?' }))} · ${esc(revWhen(Math.floor(g.at / 1000)))}</span>` +
+    `<span class="vm"><button class="sm" data-inkback="${i}">${icon('undo')} ${uiText('inkErase.restore')}</button></span></li>`;
+  return `<div class="inkgone"><h3>${uiText('inkErase.history')}</h3><p class="small">${uiText('inkErase.historyNote')}</p><ul class="verlist">${gone.map(row).join('')}</ul></div>`;
+}
+
 async function historyPanel() {
   if (cur?.kind !== 'band') { toast(uiText('uiLiedjes.geschiedenisIsErAlleenVoor')); return }
   if (!await flush()) return;
   const c = cur;
-  const r = await api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`);
+  // Gummed band strokes of others, kept 30 days (S58): Henk's paper needs Bram's marks back.
+  const [r, gone] = await Promise.all([api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`), erasedList(c.id)]);
   if (!r.ok) return;
   const revs = r.j, docs = new Map<number, RevDoc>();
   const fetchRev = async (id: number): Promise<RevDoc | null> => {
@@ -2941,6 +2951,7 @@ async function historyPanel() {
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
   const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''} · ${esc(revWhat(v))}</option>`;
   b.innerHTML = (sv ? `<p class="small">${uiText('uiLiedjes.deGeschiedenisVanDeVersie')} ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}${uiText('uiLiedjes.elkeVersieHeeftZijnEigen')}</p>` : '') +
+    inkGoneHtml(gone) +
     (merges.length ? `<ul class="verlist">${merges.map(m => `<li><span class="vn">${icon('merge')}<span>${esc(m.name)} samengevoegd</span></span><span class="small">${esc(m.by || '?')} · ${esc(revWhen(m.at))}</span><span class="vm"><button class="sm" data-unmerge="${m.id}">${icon('undo')} ${uiText('uiLiedjes.weerApartZetten')}</button></span></li>`).join('')}</ul>` : '') +
     `<ul class="hist">${revs.map((v, i) => `<li><button data-r="${v.id}" data-l="${esc(revWhen(v.created_at) + ' · ' + (v.author || '?'))}" data-kind="${esc(v.kind)}">` +
     `<span>${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
@@ -2959,6 +2970,18 @@ async function historyPanel() {
   };
   $('histTo').onchange = () => void compare();
   b.onclick = async e => {
+    const back = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-inkback]');
+    if (back) {
+      const g = gone[+back.dataset.inkback!];
+      back.disabled = true;
+      if (g && await restoreErased(c.id, g.ids)) {
+        back.closest('li')?.remove();
+        const box = b.querySelector('.inkgone');
+        if (box && !box.querySelector('li')) box.remove();
+        toast(uiText('inkErase.restored'));
+      } else back.disabled = false;
+      return;
+    }
     const um = (e.target as HTMLElement).closest<HTMLElement>('[data-unmerge]');
     if (um) { void undoMerge(+um.dataset.unmerge!); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-r]');

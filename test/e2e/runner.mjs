@@ -136,6 +136,7 @@ const JOBS = {
   aanvullentab:   { est: 30, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 9,  setup: c => [c.newBand('Kantlijnband'), c.direct(1)] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
+  inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },

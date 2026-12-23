@@ -333,6 +333,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
 	mux.Handle("PUT /api/ink/{song}/private", s.auth(s.putPrivateInk))
+	mux.Handle("GET /api/ink/{song}/erased", s.auth(s.getInkErased))
+	mux.Handle("POST /api/ink/{song}/erased/restore", s.auth(s.restoreInkErased))
 	mux.Handle("GET /api/margin/{song}", s.auth(s.getMargin))
 	mux.Handle("POST /api/margin/{song}", s.auth(s.addMargin))
 	mux.Handle("PUT /api/margin/{song}/{id}", s.auth(s.putMargin))

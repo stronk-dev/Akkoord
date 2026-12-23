@@ -24,10 +24,14 @@ import * as P from './inkpen.ts';
 export interface Stroke {
   id: string; tool: 'pen' | 'hl'; color?: string; w: number;
   s: string; o: number; k: string; p: number[][]; t?: number;
+  /** Who drew it, on the band layer (stamped by the server, S58). */
+  a?: number;
 }
+/** One save's gummed band strokes of one drawer (store/inkerased.go). */
+export interface InkErased { author?: number; name: string; by?: string; n: number; ids: string[]; at: number }
 /** part: a former member's kept layer ("Partij van Sanne (drums)", lineup.ts), read-only.
  *  private: the reader's own private layer (layer PRIV), in no one else's response. */
-interface Layer { layer: number; name: string; part?: string; private?: boolean; rev: number; strokes: Stroke[]; updated_by?: string }
+interface Layer { layer: number; name: string; part?: string; private?: boolean; rev: number; strokes: Stroke[]; updated_by?: string; erased?: InkErased[] }
 /** The private layer's number on this page (never a member id, never the band). */
 export const PRIV = -1;
 type Target = 'priv' | 'me' | 'band';
@@ -118,6 +122,7 @@ async function save(id: number, layer: number, tries = 0) {
   const now = layers.get(layer) ?? l; // a reload meanwhile replaced the layer object
   if (r.ok) {
     now.rev = r.j.rev;
+    if (layer === 0 && r.j.erased?.length) erasedToast(id, r.j.erased);
     // Only what this save carried is settled; a stroke drawn while it was on its way stays pending.
     const p = pending.get(layer);
     if (p) { for (const sid of [...p.add]) if (sent.has(sid)) p.add.delete(sid); for (const sid of [...p.del]) if (!sent.has(sid)) p.del.delete(sid); if (!p.add.size && !p.del.size) pending.delete(layer) }
@@ -138,6 +143,7 @@ function addStroke(id: number, layer: number, st: Stroke, record = true) {
   const { layers, undo, redo } = ink(id);
   let l = layers.get(layer);
   if (!l) { l = { layer, name: layer > 0 ? app.me?.name ?? '' : '', rev: 0, strokes: [], ...(layer === PRIV ? { private: true } : {}) }; layers.set(layer, l) }
+  if (l.strokes.some(x => x.id === st.id)) return; // back already (Ongedaan maken, Geschiedenis)
   l.strokes.push(st);
   touched(id, layer).add.add(st.id);
   if (record) { undo.push({ layer, add: st }); redo.length = 0; inkAt = performance.now() }
@@ -172,6 +178,33 @@ function redoInk(id: number): boolean {
   if (u.del) delStroke(id, u.layer, u.del.id, false);
   s.undo.push(u); inkAt = performance.now();
   redrawAll();
+  return true;
+}
+
+// ---------- the band layer's history (S58) ----------
+/** "3 krabbels van Bram weggegumd op de bandlaag." for one save's gummed strokes of others. */
+export function erasedText(gs: InkErased[]): string {
+  const n = gs.reduce((t, g) => t + g.n, 0);
+  return gs.length === 1 && gs[0].name ? tn('inkErase.bandOf', n, { name: gs[0].name }) : tn('inkErase.band', n);
+}
+/** The saver's toast after gumming someone else's band strokes: Ongedaan maken puts them back. */
+function erasedToast(id: number, gs: InkErased[]) {
+  const ids = gs.flatMap(g => g.ids);
+  actToast(erasedText(gs), [{ label: uiText('inkErase.undo'), icon: 'undo', run: () => restoreErased(id, ids) }], 8000, undefined, true); // on Podium too: the gum was the musician's own act
+}
+/** Gummed band strokes of the song, kept 30 days (Geschiedenis). */
+export async function erasedList(id: number): Promise<InkErased[]> {
+  const r = await api<InkErased[]>('GET', `/api/ink/${id}/erased`, undefined, true);
+  return r.ok ? r.j : [];
+}
+/** Put gummed band strokes back on the band layer, each with its drawer. */
+export async function restoreErased(id: number, ids: string[]): Promise<boolean> {
+  const r = await api<Layer>('POST', `/api/ink/${id}/erased/restore`, { ids }, true);
+  if (!r.ok) { toast(uiText('inkErase.undoFailed'), 5000, 'shake'); return false }
+  // The local undo no longer needs to put them back.
+  const s = songs.get(id), back = new Set(ids);
+  if (s) s.undo = s.undo.filter(u => !(u.layer === 0 && u.del && back.has(u.del.id)));
+  if (s) await load(id);
   return true;
 }
 

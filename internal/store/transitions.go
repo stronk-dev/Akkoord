@@ -461,9 +461,12 @@ func giveInk(ctx context.Context, tx *sql.Tx, song, member int64) error {
 	} else if err != nil {
 		return err
 	}
-	var a, b []json.RawMessage
+	var a, b []rawStroke
 	if json.Unmarshal([]byte(band), &a) != nil || json.Unmarshal([]byte(mine), &b) != nil {
 		return errors.New("ink is not a JSON array")
+	}
+	for _, st := range b {
+		setAuthor(st, member) // the part stays theirs on the band layer (S58)
 	}
 	out, _ := json.Marshal(append(a, b...))
 	_, err = tx.ExecContext(ctx, `INSERT INTO ink(song_id, layer, strokes, rev, updated_by, updated_at) VALUES (?,0,?,1,?,?)
