@@ -171,6 +171,17 @@ try {
   check(pk && pk.min === '3' && pk.drums === 'true' && pk.mid === 'false' && pk.eve === 'true', 'Delen: the round starts from the filter (3, drums, avond)', pk);
   await A.ev(`document.querySelector('.prikform [data-close]').click()`);
   await sleep(300);
+  // Opnieuw delen (G19) on an open round starts from the same filter: Cas and
+  // Jules have not answered days 5 and 8, where only two can.
+  const rd = await call(A, 'POST', '/api/planner/rounds', { title: 'Repetitie', options: [{ day: D(5), part: 'avond' }, { day: D(8), part: 'avond' }] });
+  await A.go(`/planner/${MONTH}`);
+  await A.until(`return !!document.querySelector('#plPrik [data-prik=again]')`, 9000);
+  await A.click('#plPrik [data-prik=again]');
+  const ag = await A.until(`const f=document.querySelector('.prikform form');if(!f||!f.querySelector('[data-role=drums]')||!f.querySelector('[data-opt]'))return false;return {min:f.querySelector('[data-minout]').textContent,drums:f.querySelector('[data-role=drums]').getAttribute('aria-pressed'),off:[...f.querySelectorAll('[data-opt]')].every(b=>b.disabled),share:f.querySelector('[data-share]').disabled,text:document.getElementById('prikAgainText').textContent}`, 9000);
+  check(ag && ag.min === '3' && ag.drums === 'true' && ag.off && ag.share, 'Opnieuw delen: starts from the filter (3, drums); days 5 and 8 fall out, so nothing to share', ag);
+  await A.ev(`document.querySelector('.prikform [data-close]').click()`);
+  await call(A, 'POST', `/api/planner/rounds/${rd.j.id}/stop`);
+  await sleep(300);
 
   // The filter bar on a phone, and Wissen.
   check(await open(A, 390), '390: Maand opens with the filter set');

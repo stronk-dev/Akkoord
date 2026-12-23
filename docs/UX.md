@@ -9049,6 +9049,14 @@ The group text (with a deadline the line reads "Graag vóór za 26 dec. Geen ant
 
 **Kiezen.** From ⋯ at any time, and on the card once the deadline passed. The link page turns read-only after the deadline (*De keuze volgt*); the card shows the standing from the given answers (most *kan*, then fewest *kan niet*, then most *misschien*; silence counts nothing) and *Kiezen*: pick a date, the *Begintijd* and *Plek* (filled in from the band's latest rehearsal before those dates, changeable), *Optie* or *Bevestigd*, and the planner plans it as usual (asks and pings included); the round and its link end and *Uitslag voor de groepsapp* gives "Het wordt zo 10 jan, avond. 2 van 3 kunnen.".
 
+**Opnieuw delen** (G19, 23 Dec 2026). The round has been out a few days and some rows are still empty. While a lid's row has no answer on any of the round's dates, the card has *Opnieuw delen*. It opens the share form's filters over the round's own dates and the answers given so far: *Minimaal zoveel mensen kunnen* and *Deze rollen kunnen*, started from the planner's filter (§4ay, G24), each date with its letter and its standing; a date that fails says *valt af door je filter*, a tap leaves one out. Under it the text as it lands in the chat; *Delen* hands it to the share sheet (else the clipboard) and the dates not kept leave the round: the link page, the grid, the standing and *Kiezen* no longer show them, and the dates that stay keep their letters (the chat already says "A en C"). Answers on a date that left stay in the planner. The re-paste names who is still missing by first name and nothing else about them; with nobody missing that line is left out; without a deadline the last line is "Invullen kan ook hier → link":
+
+> Nog 1 te gaan: Noor.
+> Open: A vr 22 jan avond, C zo 24 jan avond.
+> Vóór di 5 jan → https://…/prik/…
+
+Akkoord sends nothing itself; silence still counts for nothing.
+
 **When nobody keeps it up.** A round nobody chooses stays read-only after its deadline, or without a deadline after its last date, and its link dies 14 days later; the card goes with it. Answers given through it are ordinary availability and go stale after six weeks like any other.
 
 **Privacy and rule 5.** The token is derived per round from the server's link secret and stored only as a hash (members re-share the same link; *Stoppen* or *Kiezen* ends it), sent with `Referrer-Policy: no-referrer`, rate-limited like other link pages. The share sheet and clipboard are local; Akkoord contacts no messenger.
@@ -9056,6 +9064,7 @@ The group text (with a deadline the line reads "Graag vóór za 26 dec. Geen ant
 | Journey | Path | Taps |
 |---|---|---|
 | The organiser puts dates in the group chat (`leider-datum-prikken`) | Agenda → Delen → filters → Klaar → Delen | ≤ 6 |
+| The organiser re-shares the open dates naming who is still missing (`leider-herinner-groepsapp`) | the round card → Opnieuw delen → Delen | 2 |
 | The organiser sends one member their own link (`leider-persoonlijke-link`) | the round card → Delen → Persoonlijke link → the name → Delen | 4 |
 | The passive member answers from the chat (`passief-groepslink`) | the link → a cell | 2 |
 | The member answers their personal link (`passief-persoonlijke-link`) | the link → a cell | 2 |

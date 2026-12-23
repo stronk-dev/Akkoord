@@ -16366,5 +16366,14 @@
   "lesbrief.previewFailed": "Die Vorschau ließ sich nicht laden.",
   "lesbrief.setChanged": "Die Setliste hat sich gerade geändert. Prüfe die Aufgaben und versuche es erneut.",
   "lesbrief.saveFailed": "Speichern hat nicht geklappt.",
-  "lesbrief.saved": "Übungsliste gespeichert: das Blatt zeigt sie."
+  "lesbrief.saved": "Übungsliste gespeichert: das Blatt zeigt sie.",
+  "prik.again": "Erneut teilen",
+  "prik.againTip": "Nur die Termine, die noch passen, mit wer noch fehlt",
+  "prik.againIntro": "Was du hier weglässt, fällt aus der Runde. Antworten bleiben im Kalender.",
+  "prik.againCount": "{n} von {of} Terminen gehen mit",
+  "prik.againDrops": "fällt durch deinen Filter weg",
+  "prik.againMissing": "Noch {n} fehlen: {names}.",
+  "prik.againOpen": "Zur Wahl: {dates}.",
+  "prik.againBefore": "Bis {day}",
+  "prik.againFail": "Die Runde wurde nicht geändert. Versuch es noch einmal."
 }
