@@ -962,7 +962,7 @@ try {
     await p.go('/liedjes/' + id);
     await p.until(`return ${has('bram-b1')}`, 6000);
     await p.send('Network.enable');
-    await p.send('Network.setBlockedURLs', { urls: ['*/api/ink/*'] });
+    await p.send('Network.setBlockedURLs', { urls: ['*/ink/*'] }); // /api/b/{band}/ink/…
     await songAction(p, 'ink'); await sleep(200);
     await p.click('#inkBar [data-target=band]'); await sleep(100);
     const ol = await target(lyricN(11));

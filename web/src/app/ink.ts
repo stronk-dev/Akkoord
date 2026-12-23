@@ -131,7 +131,8 @@ function writeWaiting(id: number) {
   const out: Record<number, Waiting> = {};
   for (const [n, p] of s.pending) {
     const l = s.layers.get(n);
-    if (l && (p.add.size || p.del.size)) out[n] = { rev: l.rev, strokes: l.strokes, add: [...p.add], del: [...p.del] };
+    const del = l ? [...p.del].filter(x => !l.strokes.some(st => st.id === x)) : [];
+    if (l && (p.add.size || del.length)) out[n] = { rev: l.rev, strokes: l.strokes, add: [...p.add], del };
   }
   if (Object.keys(out).length) store(waitKey(id), out); else removeStored(waitKey(id));
 }
@@ -214,7 +215,7 @@ function addStroke(id: number, layer: number, st: Stroke, record = true) {
   if (!l) { l = { layer, name: layer > 0 ? app.me?.name ?? '' : '', rev: 0, strokes: [], ...(layer === PRIV ? { private: true } : {}) }; layers.set(layer, l) }
   if (layer === 0 && st.by == null && app.me) st.by = app.me.id;
   l.strokes.push(st);
-  touched(id, layer).add.add(st.id);
+  const t = touched(id, layer); t.add.add(st.id); t.del.delete(st.id); // a redo after an undo is no longer a deletion
   keepWaiting(id);
   if (record) { undo.push({ layer, add: st }); redo.length = 0; inkAt = performance.now() }
   queueSave(id, layer);
