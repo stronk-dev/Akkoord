@@ -183,7 +183,7 @@ function build(): { root: HTMLElement; card: HTMLElement } {
       <div class="tcHead"><span id="tourCount"></span><button type="button" class="sm" data-later>${esc(t('tour.cardLater'))}</button></div>
       <div aria-live="polite" aria-atomic="true"><h2 id="tourTitle" tabindex="-1"></h2><p id="tourText"></p><p id="tourTry" hidden></p></div>
       <div class="tcFoot"><button type="button" data-prev>${esc(t('tour.back'))}</button><button type="button" class="pri" data-next></button></div>
-      <div class="tcEnd" hidden><button type="button" class="pri" data-real hidden></button><button type="button" class="lnk" data-nextch hidden></button></div>
+      <div class="tcEnd" hidden><button type="button" class="pri" data-real hidden></button><button type="button" class="lnk" data-nextch hidden></button><p class="tcStop small" hidden></p><button type="button" class="lnk" data-stop hidden></button></div>
     </div></section>`;
   return { root, card: root.querySelector<HTMLElement>('.tourCard')! };
 }
@@ -313,7 +313,13 @@ function draw() {
   r.next = last ? nextChapter(st.for_you, new Set(mine().map(c => c.id)), new Set(st.chapters.filter(c => c.done_at).map(c => c.chapter)), r.ch.id) : '';
   nextch.hidden = !r.next;
   if (r.next) nextch.textContent = t('tour.cardNextChapter', { chapter: nameOf(r.next) });
-  end.hidden = real.hidden && nextch.hidden;
+  // A new member of a full band, after De set en het podium (design §4 P2, R3): when and what is
+  // known now; one tap ends here, and the line on Vandaag goes. The other chapters stay under Hulp.
+  const stopOn = last && r.ch.id === 'set' && st.for_you[0] === 'plannen' && st.for_you[1] === 'set';
+  const stopText = end.querySelector<HTMLElement>('.tcStop')!, stop = end.querySelector<HTMLButtonElement>('[data-stop]')!;
+  stopText.hidden = stop.hidden = !stopOn;
+  if (stopOn) { stopText.textContent = t('tour.cardStopText', { help: t('menu.help') }); stop.textContent = t('tour.cardStop') }
+  end.hidden = real.hidden && nextch.hidden && !stopOn;
 }
 
 function scrollTo(el: HTMLElement) {
@@ -568,6 +574,7 @@ export function initTour(route: Route) {
       else void show(nextPresent(run.present, run.i, 1), 1);
     } else if (b.hasAttribute('data-real')) leave('real');
     else if (b.hasAttribute('data-nextch')) leave('next');
+    else if (b.hasAttribute('data-stop')) { void hideLine(); leave('done') }
   });
   // Esc is Later verder, unless it closes a menu or dialog first.
   document.addEventListener('keydown', e => {
