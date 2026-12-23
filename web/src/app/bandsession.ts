@@ -548,6 +548,11 @@ async function refresh(renew=false){
   if(mode==='follow'&&candidate&&(candidate.seq!==applied||!candidate.target))await apply(candidate);
 }
 
+/** Podium changes the set it plays (E90): no cue goes out while the new revision is saved, then the next one carries it. */
+export async function holdCues<T>(work:Promise<T>):Promise<T>{
+  const was=returning;returning=true;
+  try{return await work}finally{returning=was;schedule()}
+}
 export function stopStageSession(){
   if(mode==='lead')void send('stop');
 }
