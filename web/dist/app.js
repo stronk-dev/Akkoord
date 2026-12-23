@@ -6271,6 +6271,7 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 1
 .rs-rows.phone .rs-t{grid-area:t}.rs-rows.phone .rs-gl{grid-area:g}
 #vRec.has-rec .rs-row{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "g";row-gap:4px}
 #vRec.has-rec .rs-t{grid-area:t}#vRec.has-rec .rs-gl{grid-area:g;overflow:hidden}
+.rs-card>.rs-row{min-width:0}#vRec.has-rec .rs-rows:not(.phone) .rs-gl{width:auto;max-width:100%}
 #vRec.has-rec .rs-la .sm,#vRec.has-rec .rs-la .btn{padding:0 8px}
 /* A phone keeps the sections short, so the songs stay near: the note folds away, De avond is its icon. */
 @media (max-width:640px){.rs-lrow{grid-template-columns:30px minmax(0,1fr) auto}.rs-lnote{display:none}.rs-la .lbl{display:none}.rs-la .btn,.rs-la .sm{padding:0 10px}.rs-la [data-wedit] .lbl,.rs-la [data-lsong] .lbl{display:inline}}
