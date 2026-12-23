@@ -195,6 +195,13 @@ try {
   const alg = await B.ev(`return (await (await fetch('/api/convs')).json()).find(c=>c.kind==='channel'&&c.title==='Algemeen').id`);
   await B.go('/overleg/' + alg);
   await B.until(`return [...document.querySelectorAll('#tConv .cvcard.k-sessie a.cvctitle')].find(a=>a.getAttribute('href').includes('groep=${b.batch}'))`);
+  // W42 (one word per meaning): the card names the evening, never Sessie.
+  check(await B.ev(`const k=[...document.querySelectorAll('#tConv .cvcard.k-sessie .cvck')];return k.length&&k.every(x=>x.textContent.startsWith('Avond')&&!/sessie/i.test(x.textContent))`), 'the night card in Algemeen reads Avond, no Sessie', await B.ev(`return [...document.querySelectorAll('#tConv .cvcard.k-sessie .cvck')].map(x=>x.textContent)`));
+  if (SHOTS) for (const on of [false, true]) {
+    await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    for (const [w, h] of [[1440, 900], [390, 844]]) { await B.size(w, h); await sleep(350); await B.ev(`document.querySelector('#tConv .cvcard.k-sessie')?.scrollIntoView({block:'center'})`); await sleep(100); await B.shot(`${SHOTS}/w42-avondkaart-${w}-${on ? 'dark' : 'light'}.png`) }
+  }
+  if (SHOTS) { await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await B.size(1440, 900); await sleep(200) }
   await B.ev(`[...document.querySelectorAll('#tConv .cvcard.k-sessie a.cvctitle')].find(a=>a.getAttribute('href').includes('groep=${b.batch}')).click()`);
   check(await onNight(B, b.batch), 'the sessie card in Algemeen lands on the night page, its publisher highlighted', await why(B));
 

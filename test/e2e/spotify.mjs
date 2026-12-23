@@ -571,7 +571,7 @@ try {
     if(['/api/spotify/play/','/api/spotify/player'].some(p=>String(url).includes(p)))playbackRequests.push(String(url));
     return previous(url,options)
   }`);
-  await together(A,'Sessie starten');
+  await together(A,'Samen starten');
   check(await A.until("return samen.dataset.mode==='lead'"),'desktop leads this sheet');
   await B.send('Page.bringToFront');
   check(await B.until("return samen.dataset.mode==='invite'"),'phone can follow without linking Spotify');
@@ -879,7 +879,7 @@ try {
   await A.size(1440, 900);
   await A.go('/setlijsten/' + set.id);
   await A.until(`return !!document.querySelector('#lMain [data-a=playall]')`, 10000);
-  await together(A, 'Sessie starten');
+  await together(A, 'Samen starten');
   check(await A.until("return samen.dataset.mode==='lead'"), 'room: the laptop leads');
   await B.size(390, 844);
   await B.send('Page.bringToFront');

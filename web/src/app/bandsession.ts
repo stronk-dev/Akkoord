@@ -120,7 +120,7 @@ function paint(){
     mode==='lead'?(detail?uiText('object.private'):`${uiText('uiBand.jijLeidt')} `+describe(s?.target)):
     mode==='paused'?uiText('object.resume'):
     mode==='follow'?(unavailable?uiText('object.missing'):uiText('object.following',{name:subject})):
-    sessions.length>1?uiText('object.sessions',{n:sessions.length}):leader?uiText('object.leads',{name:subject}):uiText('setlist.together');
+    sessions.length>1?uiText('object.leaders',{n:sessions.length}):leader?uiText('object.leads',{name:subject}):uiText('setlist.together');
   const resume=mode==='paused'&&online();
   if(mode==='watch'||!online())objectSession();
   else objectSession({
@@ -195,7 +195,7 @@ function openControl(anchor:HTMLElement){
       if(d)items.push({label:uiText('songKey.use'),hint:`${uiText('uiBand.neemHetOverVan')} `+who+' bij '+describe(d),run:()=>void takeOver(l,d)});
     }
     if(!sessions.some(x=>x.leader===app.me?.id))items.push(d?
-      {label:uiText('uiBand.sessieStarten'),hint:describe(d)+` ${uiText('uiBand.ledenEnInvallersKunnenVolgen')}`,run:()=>void send('start')}:
+      {label:uiText('uiBand.samenStarten'),hint:describe(d)+` ${uiText('uiBand.ledenEnInvallersKunnenVolgen')}`,run:()=>void send('start')}:
       {label:uiText('uiBand.startVanafEenGedeeldeBandpagina')});
   }
   const people=presenceItems();
@@ -288,7 +288,7 @@ async function callSong(id:number,song:number):Promise<boolean>{
   returning=true;
   try{
     const entry=await liveSong(song);
-    if(!valid()||!entry||writing){toast(uiText('uiBand.hetLiedjeOfDeSessie'));return false}
+    if(!valid()||!entry||writing){toast(uiText('uiBand.hetLiedjeOfWieLeidt'));return false}
     const requestEpoch=epoch;
     const target:Destination={view:'song',id:song,podium:true};
     writing=true;
@@ -298,7 +298,7 @@ async function callSong(id:number,song:number):Promise<boolean>{
     if(!controls(id))return false;
     const now=r.ok&&r.j.find(x=>x.session===id);
     if(!now||now.target?.id!==song||!now.target.podium){
-      toast(uiText('uiBand.hetLiedjeOfDeSessie2'));void refresh();return false;
+      toast(uiText('uiBand.hetLiedjeOfSamenGestopt'));void refresh();return false;
     }
     ++refreshing;sessions=r.j;
     if(token!==generation||blocked()){schedule();return false}
@@ -329,7 +329,7 @@ async function resumeSet(s:Session,next=false){
     const latest=r.ok&&r.j.find(x=>x.session===selected);
     const i=(d.index??0)+(next?1:0);
     if(!latest||latest.seq!==s.seq||latest.return?.rev!==d.rev||!entries?.[i]){
-      toast(uiText('uiBand.deSetOfSessieIs'));void refresh();return;
+      toast(uiText('uiBand.deSetOfWieLeidt'));void refresh();return;
     }
     privateLook=false;
     playSet(entries,i,anchor,{id:d.id!,rev:d.rev!});
@@ -365,9 +365,9 @@ async function takeOver(l:Session, target:Destination){
   const valid=()=>before===generation&&active()&&online()&&
     sessions.some(x=>x.session===l.session&&x.seq===l.seq)&&
     JSON.stringify(local())===JSON.stringify(target);
-  if(!valid()){toast(uiText('uiBand.deSessieIsVeranderdKijk'));return}
+  if(!valid()){toast(uiText('uiBand.samenIsVeranderdKijk'));return}
   if(playing&&!await playing()){toast(uiText('roomPlay.check'));return}
-  if(!valid()||soundToPause()){toast(uiText('uiBand.deSessieIsVeranderdKijk'));return}
+  if(!valid()||soundToPause()){toast(uiText('uiBand.samenIsVeranderdKijk'));return}
   await send('take',l);
 }
 
@@ -425,8 +425,8 @@ async function send(action:'start'|'beat'|'take'|'stop',previous=current()){
     }else toast(uiText('uiBand.dezePaginaKanNietGedeeld'));
   }else if(r.status===409){
     if(mode==='lead')choose();
-    toast(uiText('uiBand.deSessieIsVeranderdKijk'));void refresh();
-  }else if(action==='stop') {choose();toast(uiText('uiBand.geenVerbindingDeSessieVerloopt'))}
+    toast(uiText('uiBand.samenIsVeranderdKijk'));void refresh();
+  }else if(action==='stop') {choose();toast(uiText('uiBand.geenVerbindingSamenStopt'))}
   paint();
   if(stopRequested&&mode==='lead'){stopRequested=false;void send('stop')}
   else if(again&&mode==='lead'){again=false;schedule()}

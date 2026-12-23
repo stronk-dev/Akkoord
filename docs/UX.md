@@ -4263,7 +4263,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      than point at the wrong song, and the link shows *Controleer
      oefenlijst* in the panel. After the lesson day the page says the list
      was for that lesson and that none is set for the next one yet.
-- **Samen.** Open Agenda and choose *Samen → Sessie starten*. On Podium,
+- **Samen.** Open Agenda and choose *Samen → Samen starten*. On Podium,
   with nobody leading, the button reads *Samen leiden* and its first tap
   starts the session (J40). Even
   without songs, a set or a second member online, *Jij leidt* identifies

@@ -16,11 +16,11 @@ export type Kind = 'session' | 'home' | 'original' | 'backing' | 'karaoke' | 'st
 export interface Kinded { kind?: string; origin?:string; master?:boolean; release_master?:boolean; own_work?: boolean; stem_group?: string; stem_label?: string }
 
 export const KIND_NL: Record<Kind, string> = uiTable(() => ({
-  session: uiText('uiOpnames.sessieRepetitieOptreden'), home: 'Thuisopname', original: 'Origineel',
+  session: uiText('uiOpnames.heleOpnameVanEenAvond'), home: 'Thuisopname', original: 'Origineel',
   backing: 'Instrumentaal', karaoke: 'Karaoke', stem: 'Los spoor',
 }));
 /** Short labels for chips and filters. */
-export const KIND_SHORT: Record<Kind, string> = uiTable(() => ({ session: uiText('uiOpnames.sessie2'), home: 'Thuis', original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', stem: uiText('uiOpnames.stem2') }));
+export const KIND_SHORT: Record<Kind, string> = uiTable(() => ({ session: uiText('uiOpnames.heleOpname'), home: 'Thuis', original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', stem: uiText('uiOpnames.stem2') }));
 export const KIND_TIP: Record<Kind, string> = uiTable(() => ({
   session: uiText('uiOpnames.eenOpnameVanEenAvond'),
   home: uiText('uiOpnames.eenTakeVanOnsThuis'),
