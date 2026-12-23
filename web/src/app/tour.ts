@@ -584,8 +584,4 @@ export function initTour(route: Route) {
   addEventListener('pagehide', () => { if (run && !run.leaving) void PUT(pauseAt(run), true).catch(() => {}) });
   addEventListener('resize', () => place());
   addEventListener('scroll', () => { if (run && !run.busy) place() }, true);
-  // The page moved under the ring without a scroll (a list arrived, a card above it folded):
-  // the ring and the card follow.
-  const main = document.querySelector('main');
-  if (main && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (run && !run.busy) place() }).observe(main);
 }
