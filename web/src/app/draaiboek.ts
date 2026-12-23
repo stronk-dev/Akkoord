@@ -131,7 +131,7 @@ export async function mountDraaiboek(host: HTMLElement, ev: Ev, edit?: () => voi
   if (!host.isConnected || owner() !== who) return;
   const filled = Object.values(ev.details ?? {}).some(Boolean);
   host.innerHTML = `<h3>${icon('list')} ${uiText('firstday.run')}</h3>${body}
-    <div class="row">${edit ? `<button class="sm${filled ? '' : ' pri'}" data-g="edit" aria-haspopup="dialog">${icon('edit')} ${uiText(filled ? 'firstday.editRun' : 'firstday.fillTimes')}</button>` : ''}<button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${ev.kind === 'optreden' ? `<button class="sm" data-g="brief" aria-haspopup="dialog" data-tip="${uiAttribute('onehome.briefTip')}">${icon('link')} ${uiText('onehome.brief')}</button>` : ''}${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
+    <div class="row">${edit ? `<button class="sm${filled ? '' : ' pri'}" data-g="edit" aria-haspopup="dialog">${icon('pencil')} ${uiText(filled ? 'firstday.editRun' : 'firstday.fillTimes')}</button>` : ''}<button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${ev.kind === 'optreden' ? `<button class="sm" data-g="brief" aria-haspopup="dialog" data-tip="${uiAttribute('onehome.briefTip')}">${icon('link')} ${uiText('onehome.brief')}</button>` : ''}${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
   host.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
     if (a === 'edit') edit?.();
