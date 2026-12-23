@@ -359,6 +359,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
+	mux.Handle("POST /api/members/{id}/seat-claim", s.auth(s.createSeatClaim)) // seatclaim.go
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
 	mux.Handle("POST /api/band/leave", s.auth(s.leaveBand))

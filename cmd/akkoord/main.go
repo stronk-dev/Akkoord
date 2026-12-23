@@ -4,6 +4,7 @@
 //	akkoord preview-band [-sha256 HEX] bundle.zip   check a local preview package without opening an installation
 //	akkoord export-band -data db -workspace-id N [-recordings DIR] [-media DIR] -out bundle.zip   write a band bundle of one band (operator-only: it holds the band's song texts)
 //	akkoord import-band -data db -sha256 HEX [-recordings DIR] [-media DIR] bundle.zip   restore a band bundle (songs, sets, seats, shared recordings and media) into a new, isolated band
+//	akkoord claim-seat -data db -workspace-id N [-member M] [-base-url https://host] [-ttl 168h]   list the seats, or print one seat's single-use claim link
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
 //	akkoord -admin-note                   print this version's admin notes as JSON (updater.go)
@@ -20,6 +21,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -51,6 +53,8 @@ func main() {
 		err = transfer.ImportBand(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "claim-seat" {
+		err = claimSeat(os.Args[2:], os.Stdout)
 	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {
 		err = linkAccounts(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "admin" {
@@ -426,6 +430,61 @@ func invite(args []string) error {
 		return err
 	}
 	fmt.Printf("%s/i/%s\n", strings.TrimRight(*baseURL, "/"), tok)
+	return nil
+}
+
+// claimSeat lets one person take over one seat of an imported band (V12,
+// DESIGN §9f): without -member it lists the band's unclaimed seats, with
+// -member it prints that seat's single-use claim link once (an earlier
+// one stops working). This is how the first person gets in; after that a
+// lid hands out the other seats in Band → Leden. Nothing matches a seat by
+// name or e-mail, and the link is printed nowhere else.
+func claimSeat(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("claim-seat", flag.ExitOnError)
+	dataPath := fs.String("data", "akkoord.db", "path to the SQLite database")
+	baseURL := fs.String("base-url", "http://127.0.0.1:8080", "public URL of the app")
+	wsID := fs.Int64("workspace-id", 0, "the imported band (import-band reports its id)")
+	seat := fs.Int64("member", 0, "the seat to hand out (omit to list the unclaimed seats)")
+	ttl := fs.Duration("ttl", store.SeatClaimTTL, "how long the link works")
+	fs.Parse(args)
+	if *wsID == 0 {
+		return errors.New("pass -workspace-id N")
+	}
+	if *ttl <= 0 {
+		return errors.New("-ttl must be positive: a claim link always ends")
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, *dataPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	st := &store.Store{DB: conn}
+	if *seat == 0 {
+		seats, err := st.Seats(ctx, *wsID)
+		if err != nil {
+			return err
+		}
+		if len(seats) == 0 {
+			fmt.Fprintln(out, "no unclaimed seats in this band")
+			return nil
+		}
+		for _, x := range seats {
+			fmt.Fprintf(out, "  %d  %-8s  %s\n", x.ID, x.Tier, x.Name)
+		}
+		if !st.HasClaimedLid(ctx, *wsID) {
+			fmt.Fprintln(out, "nobody is in yet: hand the first lid their seat with -member ID")
+		}
+		return nil
+	}
+	tok, err := st.CreateSeatClaim(ctx, *wsID, 0, *seat, *ttl)
+	if errors.Is(err, store.ErrSeat) {
+		return fmt.Errorf("member %d is not an unclaimed seat of band %d", *seat, *wsID)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s/i/%s\n", strings.TrimRight(*baseURL, "/"), tok)
 	return nil
 }
 
