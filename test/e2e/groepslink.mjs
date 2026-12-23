@@ -11,7 +11,9 @@
 //   erbij? Stem hier → /stemmen/…"; signed out a vote is one tap, the app's
 //   own choices, the tally; Pim votes for Noor (door Pim) and the app shows it;
 // - without JavaScript a vote still saves; a read-only band reads, no taps;
-//   a cancelled date's link says it is off.
+//   a cancelled date's link says it is off;
+// - S89: every link page links to /privacy; a vote via the link reads
+//   (via de groepslink) in the app with Terugdraaien, one tap takes it back.
 // usage: node test/e2e/groepslink.mjs <baseURL> <newBand> <direct> <direct> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -83,6 +85,8 @@ try {
   check(!/Wolven|GIRAF|Lakens|de Vries|Alles kan|Wie vult er in/.test(vt), 'no band name, note, surnames, Alles kan or name question', vt);
   check(await V.ev(`return document.querySelectorAll('#prikList li').length===3&&[...document.querySelectorAll('#prikList li')].every(l=>l.querySelectorAll('.seg button.ch').length===3)`), 'one row per lid, three answers each');
   check(await V.ev(`const l=${row('Noor')};return [...l.querySelectorAll('.seg .ch')].map(b=>b.textContent.trim()).join('|')==='Kan|Misschien|Kan niet'`), 'the planner\'s statuses: Kan, Misschien, Kan niet');
+  const privacy = p => p.ev(`const a=document.getElementById('prikPrivacy');return a?.getAttribute('href')==='/privacy'&&a.textContent==='Privacy'&&a.offsetWidth>0`);
+  check(await privacy(V), 'S89: the date link page links to /privacy');
   check(await noSideways(V), '390: no sideways scroll');
   await shots(V, 'date', [[390, 844], [1440, 900]]);
   await V.size(390, 844);
@@ -132,6 +136,7 @@ try {
   check(/Kadelicht erbij\?/.test(st) && /De Golven/.test(st) && /Open · 0 ja · 0 nee · 0 maakt niet uit/.test(st) && /0 van 3 gestemd/.test(st), 'the proposal, its tally and count', st.slice(0, 300));
   check(!/GEHEIM|WALVIS|Wolven|Lakens/.test(st), 'no link, message, band or surname', st);
   check(/Geen antwoord telt niet mee\./.test(st), 'silence counts nothing on a vote too (band leader, 23 Dec)', st);
+  check(await privacy(V), 'S89: the vote link page links to /privacy');
   check(await V.ev(`return [...${row('Noor')}.querySelectorAll('.seg .ch')].map(b=>b.textContent.trim()).join('|')==='Ja|Nee|Maakt niet uit'`), "the app's own choices");
   await V.ev(`${choice('Noor', 0)}.click()`);
   check(await V.until(`const l=${row('Noor')};return l?.querySelectorAll('.seg .ch')[0].classList.contains('on')&&l.querySelector('.mk')?.textContent==='via de groepslink'&&/Aangenomen · 1 ja · 0 nee/.test(document.body.innerText)&&/1 van 3 gestemd/.test(document.body.innerText)`), 'one tap: Noor ja, via de groepslink; one ja of three carries, as silence counts nothing');
@@ -173,6 +178,20 @@ try {
   const pv = th?.votes?.find(v => v.member === pimId);
   check(pv?.choice === 'neutraal' && pv.by === -1, 'without script: the form post stores Pim\'s vote, via the link', pv);
 
+  // ---------- S89 (band leader, 23 Dec): a vote via the link is visible and one tap undoes it ----------
+  await J.send('Page.bringToFront'); await J.size(390, 844);
+  const undoRow = `[...document.querySelectorAll('#inspB .tkp .tkav')].find(a=>a.textContent.includes('Pim'))`;
+  check(await J.until(`const a=${undoRow};const b=a?.querySelector('[data-undo-vote]');return !!a&&a.textContent.includes('(via de groepslink)')&&b?.offsetHeight>=32&&b.textContent.trim()==='Terugdraaien'&&b.getAttribute('aria-label')==='Stem voor Pim de Vries via de groepslink terugdraaien'`, 10000), "the app's vote list: Pim (via de groepslink) with Terugdraaien");
+  check(await J.ev(`return document.querySelectorAll('#inspB .tkp [data-undo-vote]').length===1`), 'only the vote via the link carries Terugdraaien (not an own vote)');
+  check(await noSideways(J), '390: the vote list with Terugdraaien has no sideways scroll');
+  await shots(J, 'vote-undo', [[390, 844], [1440, 900]]);
+  await J.size(390, 844);
+  await J.ev(`document.querySelector('#inspB .tkp [data-undo-vote]').click()`);
+  check(await J.until(`return !${undoRow}&&!document.querySelector('#inspB .tkp [data-undo-vote]')`, 8000), "one tap: Pim's vote via the link is gone from the list");
+  const th2 = (await call(J, 'GET', `/api/threads/${prop.id}`)).j?.thread;
+  check(th2 && !th2.votes?.some(v => v.member === pimId), 'the server dropped the vote via the link', th2?.votes);
+  check((await call(J, 'DELETE', `/api/threads/${prop.id}/vote/${noorId}`)).status === 404, "Noor's own vote is not undone this way");
+
   // ---------- read-only band, and a cancelled date ----------
   const ws = (await call(J, 'GET', '/api/me')).j.workspace.id;
   cli('band', '-id', String(ws), '-pause');
@@ -188,5 +207,6 @@ try {
   const off = await fetch(BASE + gigLink);
   const offText = await off.text();
   check(off.status === 404 && offText.includes('Deze afspraak gaat niet door.'), 'a cancelled date\'s link says it is off', off.status);
+  check(offText.includes('href="/privacy"'), 'S89: the page of a link that stopped working links to /privacy too');
 } catch (e) { finish(e) }
 finish();

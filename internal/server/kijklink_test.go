@@ -346,3 +346,49 @@ func TestKijklinkHome(t *testing.T) {
 		t.Fatalf("revoked before the start: %s", s)
 	}
 }
+
+// A kijklink names a person only as their public card page does (S89,
+// PERSONAS R9): a home stream whose card has no public page, or a night a
+// person hosts without one, shows a neutral line, never the account's name
+// or the card's name, in the page, its preview card or its calendar entry.
+func TestKijklinkNamesOnlyAPublicPage(t *testing.T) {
+	f := broadcastSetup(t)
+	ctx := t.Context()
+	if _, err := f.st.SaveCard(ctx, account(f.host), store.MusicianCard{Name: "Lichtbaken", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	var k kijkMade
+	want(t, f.host.do("POST", "/api/live/home/kijklinks", map[string]any{"label": "Oma", "term": "7d"}, &k), 201)
+	page := func() string {
+		t.Helper()
+		_, body, _ := pubGet(t, f.ts.URL+k.Path, nil)
+		return body
+	}
+	check := func(when string) {
+		t.Helper()
+		body := page()
+		for _, bad := range []string{"Lichtbaken", "Noor"} {
+			if strings.Contains(body, bad) {
+				t.Fatalf("%s: the kijklink names %q without a public card page", when, bad)
+			}
+		}
+		if !strings.Contains(body, "<h1>Een livestream</h1>") || !strings.Contains(body, `og:title" content="Een livestream · `) {
+			t.Fatalf("%s: no neutral line: %s", when, body)
+		}
+		if strings.Contains(body, "<title>Deze link werkt niet meer") {
+			t.Fatalf("%s: a working link reads as gone", when)
+		}
+	}
+	check("before the stream")
+	p := f.create(map[string]any{"audience": "band", "band": f.ws})
+	f.fake.Signal(true, 1)
+	f.poll(p.ID, "live")
+	check("during the stream")
+	// With the public page on, the card's name is what the page shows.
+	if err := f.st.SetCardPage(ctx, account(f.host), store.CardPage{On: true}); err != nil {
+		t.Fatal(err)
+	}
+	if body := page(); !strings.Contains(body, "<h1>Lichtbaken</h1>") {
+		t.Fatalf("with a public page the kijklink lacks the card name: %s", body)
+	}
+}
