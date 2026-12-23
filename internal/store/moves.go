@@ -279,10 +279,12 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 		// never travel. The queue outlives the band's rows.
 		// The link is the new server's resolver of the band's page: it opens
 		// the public page once the band switched it on there (an imported
-		// band starts with it off), else says it is not public (yet). Only
-		// when the band chose public redirects is the new server named.
+		// band starts with it off), else says it is not public (yet). The
+		// link goes in also without the band's public-redirect tick (the
+		// band leader's decision of 23 Dec 2026, "Wel de link"): the tick
+		// governs only this server's own public pages (the tombstone).
 		link := ""
-		if m.PublicRedirect {
+		if m.PeerOrigin != "" {
 			link = m.PeerOrigin + "/verhuisd/" + r.Move + "/page/0"
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_follow_moved(move, band, address, lookup, lang, link, queued_at)
