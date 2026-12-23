@@ -65,7 +65,7 @@ import { erasedList, restoreErased, type InkErased, inkAttach, inkPrint, inkPrin
 import { ownAttach, ownPrint, ownCount, ownList, ownHidden, setOwnHidden, onOwnChange, ownRemove, css as ownCss, type OwnCtx } from './ownmargin.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip } from './picker.ts';
-import { openOwnPart, type OwnPartCtx } from './ownpart.ts';
+import { openOwnPart, refreshOwnPart, type OwnPartCtx } from './ownpart.ts';
 import { myRows, laneName, ownLanes, type PartRow } from './ownpartpure.ts';
 import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
@@ -395,6 +395,7 @@ export function initSongs() {
       rerender();
       // A quick tap can open the chord before the song's player assignments arrive.
       if (inspectorOpen() && document.querySelector('#inspB #chordLook')) chordRedraw?.();
+      refreshOwnPart(parts as PartRow[] | null);
       if (!$('stage').hidden && !queue) stageRender();
     }
   });

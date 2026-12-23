@@ -60,14 +60,20 @@ dialog.dlg.ownPart{--ov-width:460px;overflow-wrap:anywhere}
 let styled = false;
 let shown: HTMLDialogElement | undefined;
 
+let refresh: ((parts: PartRow[] | null) => void) | undefined;
+
 export const ownPartOpen = () => !!shown?.open;
+/** The song's Bezetting arrived after the sheet opened (a quick tap on a slow
+ *  connection): redraw with it, so *Toevoegen als …* appears without reopening. */
+export function refreshOwnPart(parts: PartRow[] | null) { if (shown?.open) refresh?.(parts) }
 export function closeOwnPart() { shown?.close() }
 
 /** The sheet "Jouw partij in {song}". Re-opening replaces an open one. */
 export function openOwnPart(c: OwnPartCtx) {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; instStyle() }
   shown?.close();
-  const me = app.me?.id ?? 0, rows = myRows(c.parts, me);
+  const me = app.me?.id ?? 0;
+  let rows = myRows(c.parts, me);
   // What I play here: my part in this song, else what the band knows for me; else I choose.
   const first = rows.find(p => exact(p.instrument)?.inst || exact(p.label)?.inst);
   let word = first ? (exact(first.instrument)?.inst?.word ?? exact(first.label)!.inst!.word) : c.known ? (exact(c.known)?.inst?.word ?? c.known) : '';
@@ -86,7 +92,7 @@ export function openOwnPart(c: OwnPartCtx) {
   d.addEventListener('close', () => { d.remove(); if (shown === d) shown = undefined });
   const select = d.querySelector<HTMLSelectElement>('#opInst')!;
   wireInst(d);
-  const canJoin = may('beheer') && !!c.parts; // a song part is added by whoever may change the Bezetting (DESIGN §10.2)
+  let canJoin = may('beheer') && !!c.parts; // a song part is added by whoever may change the Bezetting (DESIGN §10.2)
   function draw() {
     const name = word ? laneName(word, rows) : '';
     const here = word && inBezetting(rows, word);
@@ -118,6 +124,7 @@ export function openOwnPart(c: OwnPartCtx) {
     if (a === 'write' && name) { d.close(); c.write(+b.dataset.row!, name); return }
     if (a === 'lane') { d.close(); c.editLane(+b.dataset.row!, +b.dataset.end!); return }
   });
+  refresh = parts => { c.parts = parts; rows = myRows(parts, me); canJoin = may('beheer') && !!parts; draw() };
   draw();
   show({ head: d.querySelector<HTMLElement>('.opHead')! });
 }
