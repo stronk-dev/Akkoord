@@ -925,8 +925,9 @@ textarea#src:focus-visible{outline:none}
 .pp :is(.plcf,.why){flex-basis:100%;min-width:0}
 .pp.ok{background:color-mix(in srgb,var(--ok-fill) 16%,var(--card));color:var(--ok);font-weight:600}
 .pp.has-ev{background:color-mix(in srgb,var(--sup-fill) 12%,var(--card));color:var(--sup);font-weight:600}
-.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;flex-wrap:nowrap;font-weight:400}
-.pp.s-fade .why{flex-basis:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
+/* The reason is short and whole (S61): beside the part on one line where it fits, on its own line under it where it does not; never cut. */
+.pp.s-fade{background:transparent;border:1px dashed var(--line);min-height:24px;row-gap:0;font-weight:400}
+.pp.s-fade .why{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;hyphens:auto;font-size:10.5px}
 .pp .cnt{display:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}.pp .cnt.show{display:inline}
 .plcf{display:inline-flex;align-items:center;flex-wrap:nowrap;overflow:hidden}
 .plcf>*+*{margin-left:-4px}.plcf .av{box-shadow:0 0 0 1.5px var(--card)}

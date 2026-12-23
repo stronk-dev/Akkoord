@@ -46,7 +46,7 @@ import {
   type Answer, type Part, type QMember, PARTS,
   coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
 import { finePointer } from './touch.ts';
-import { NO_FILTER, bestCan, cleanFilter, facesOf, fadeWhy, filterActive, filterCount, filterRoles, foldedWeeks, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, bestCan, cleanFilter, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, foldedWeeks, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
@@ -334,10 +334,12 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 .plfold{border:1px dashed var(--line);border-radius:12px;padding:4px 12px;margin:10px 0}
 .plfold summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:none}.plfold summary::-webkit-details-marker{display:none}
 .plfold summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}.plfold[open] summary::before{transform:rotate(45deg)}
-.plfrow{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
+/* The fold's rows share one date column (S61), so each reason starts at the same place. */
+.plfrows{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:8px}
+.plfrow{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
 .plfrow:hover .go{text-decoration:underline}
-.plfrow .d{flex:0 0 120px;color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;overflow-wrap:anywhere}
-.plfrow .go{margin-left:auto;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
+.plfrow .d{color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;white-space:normal;overflow-wrap:anywhere}
+.plfrow .go{justify-self:end;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
 .pllegend .plchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;line-height:1.6}.pllegend .plchips>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 @media (min-width:701px){
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
@@ -349,7 +351,6 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plfbar{gap:10px}.plfx{margin-left:0;width:100%}.plfx button{flex:1;justify-content:center;min-height:44px}
   .plchipf{min-height:40px}
   .pllist{padding:0 4px}
-  .plfrow .d{flex-basis:110px}
 }`;
 
 // ---------- data ----------
@@ -601,9 +602,13 @@ function info(day: string, part: Part, f: PlanFilter): PInfo {
   const why = fadeWhy(f, fMembers(), (id, d, p) => answerOf(d, p)(id), day, part);
   return { day, part, c, ev: evs[0], evs, why, state: partState({ day, today: today(), event: !!liveEvent(day, part), why, answered }) };
 }
-/** "2 van 3 kunnen", "geen drums", "dagdeel uit": why a part falls away by the filter. */
-function whyText(w: FadeWhy) {
-  return w.kind === 'part' ? tr('plf.whyPart') : w.kind === 'min' ? tr('plf.whyMin', { can: w.can, min: w.min }) : tr('plf.whyRoles', { roles: w.missing.join(', ') });
+/** Why a part falls away by the filter (S61): short and whole in a desk cell
+ *  ("Finn kan niet", "2 van 3", "geen drums"), the sentence in the list row and
+ *  the cell's tooltip ("Geen drums: Finn kan niet"). */
+function whyText(w: FadeWhy, full = false) {
+  const said = whySaid(w, id => plan.members.find(m => m.id === id)?.name ?? '', xs => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs));
+  const [k, vars] = full ? said.full : said.short;
+  return tr(k, vars);
 }
 /** Faces of who can, then who cannot (grey, a red ×), up to five; more as +n. */
 function cellFaces(c: PInfo['c'], size: number) {
@@ -616,7 +621,7 @@ function partCell(i: PInfo) {
   const { day, part, c, ev, evs, why, state } = i, mine = answers.get(key(me(), day, part));
   const chs = changesOf(day, part), isNew = chs.some(x => x.at > lastSeen), recent = chs.some(x => x.at > nowMs() - 3 * 864e5);
   const old = mine && stale(me(), day, part);
-  const label = `${partWords(day, part)}${why ? `. ${tr('plf.faded')}: ${whyText(why)}` : ''}. ${mouse() ? tr('firstday.click') : tr('firstday.tap')}`;
+  const label = `${partWords(day, part)}${why ? `. ${tr('plf.faded')}: ${whyText(why, true)}` : ''}. ${mouse() ? tr('firstday.click') : tr('firstday.tap')}`;
   const counted = c.can > 0 || c.maybe > 0;
   const green = c.green && state !== 'fade';
   // On a phone the part is a bar inside the day's one target: out of the tab
@@ -627,7 +632,7 @@ function partCell(i: PInfo) {
   const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ' ' + esc(ev.start) : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
   const cnt = counted ? `<span class="cnt${green || (c.by.kan.length + c.by.niet.length) > 5 ? ' show' : ''}">${c.can ? `${c.can}/${c.total}` : ''}${c.maybe ? ` <span>${c.can ? '+' : ''}${c.maybe}?</span>` : ''}</span>` : '';
   const body = state === 'fade' ? `<span class="why">${esc(whyText(why!))}</span>` : `${cellFaces(c, 19)}${cnt}`;
-  return `<button class="pp s-${state}${green ? ' ok' : ''}${counted ? '' : ' quiet'}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%" ${phone ? 'tabindex="-1" aria-hidden="true"' : `aria-label="${esc(label)}"`}>
+  return `<button class="pp s-${state}${green ? ' ok' : ''}${counted ? '' : ' quiet'}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%"${state === 'fade' && !phone ? ` data-tip="${esc(whyText(why, true))}"` : ''} ${phone ? 'tabindex="-1" aria-hidden="true"' : `aria-label="${esc(label)}"`}>
     <span class="pl">${esc(short)}</span>${evb}${body}</button>`;
 }
 /** One day: the whole cell is the target (G24): the date button covers it, the
@@ -680,7 +685,7 @@ function drawList(f = currentFilter()) {
     return;
   }
   const l = listOf(days.filter(d => d >= t).flatMap(d => PARTS.map(p => info(d, p, f))));
-  const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary>${rows}</details>`;
+  const fold = (k: string, head: string, sub: string, rows: string) => `<details class="plfold" data-fold="${k}"${foldOpen.has(k) ? ' open' : ''}><summary><b>${head}</b> <span class="small">${sub}</span></summary><div class="plfrows">${rows}</div></details>`;
   const frow = (x: PInfo, what: string, go: string) => `<button type="button" class="plfrow" data-a="day" data-day="${x.day}" data-part="${x.part}"><span class="d">${esc(rowDate(x.day, x.part))}</span><span class="r">${what}</span><span class="go">${go} ${icon('right')}</span></button>`;
   const who = forMember();
   const strip = who ? `<div class="plforstrip" role="status"><span>${icon('pencil')} ${esc(tr('agenda.fillingFor', { name: who.name }))}</span><button type="button" class="sm" data-a="fordone">${tr('agenda.fillDone')}</button></div>` : '';
@@ -689,7 +694,7 @@ function drawList(f = currentFilter()) {
     <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
     ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
-    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, l.faded.map(x => frow(x, esc(whyText(x.why!)), tr('plf.view'))).join('')) : ''}`;
+    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, l.faded.map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
   if (listFrom) {
     // An old Week link: the list from that week's first row.
