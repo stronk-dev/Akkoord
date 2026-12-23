@@ -7,7 +7,7 @@
 // says which (GET /api/bands/resolve answers only for what you may see), and
 // the page offers to open it there.
 
-import { t as uiText } from './i18n.ts';
+import { t as uiText, locale } from './i18n.ts';
 import { $, esc, api, app, band, here, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { goneCopy, bareObject, type GoneKind } from './goneinfo.ts';
@@ -84,7 +84,7 @@ export function showMoved(m: Moved) {
     ${host ? `<div class="row" id="goneWays"><a class="btn pri" id="movedGo" href="${esc(m.target!)}/" rel="noopener">${icon('newtab')} ${esc(uiText('moved.go', { host }))}</a></div>` : ''}
     ${drafts.length ? `<h3 id="movedDraftsH">${esc(uiText('moved.drafts'))}</h3>
     <p class="small">${esc(uiText('moved.draftsLine'))}</p>
-    <ul id="movedDrafts" class="plain">${drafts.map((d, i) => `<li data-draft="${i}"><span>${esc(d.title || uiText('moved.untitled'))}${d.t ? ` · ${esc(new Date(d.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}` : ''}</span>
+    <ul id="movedDrafts">${drafts.map((d, i) => `<li data-draft="${i}"><span>${esc(d.title || uiText('moved.untitled'))}${d.t ? ` · ${esc(new Date(d.t).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))}` : ''}</span>
       <button type="button" data-copy="${i}">${icon('copy')} ${esc(uiText('moved.copy'))}</button></li>`).join('')}</ul>` : ''}`;
   for (const b of $('goneBox').querySelectorAll<HTMLButtonElement>('[data-copy]')) b.onclick = async () => {
     try { await navigator.clipboard.writeText(drafts[+b.dataset.copy!].body); b.textContent = uiText('moved.copied') } catch { b.textContent = uiText('moved.copyFailed') }

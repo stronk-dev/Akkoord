@@ -243,10 +243,10 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 		if m.State != MoveFenced || m.Offer == "" {
 			return ErrMoveState
 		}
-		var slug string
+		var slug, name string
 		var public sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(w.slug, ''), p.public_slug FROM workspaces w LEFT JOIN band_pages p ON p.workspace_id = w.id WHERE w.id = ?`,
-			m.Workspace).Scan(&slug, &public); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(w.slug, ''), w.name, p.public_slug FROM workspaces w LEFT JOIN band_pages p ON p.workspace_id = w.id WHERE w.id = ?`,
+			m.Workspace).Scan(&slug, &name, &public); err != nil {
 			return ErrNotFound
 		}
 		at := r.ReleasedAt
@@ -264,8 +264,8 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 			if _, err := tx.ExecContext(ctx, `DELETE FROM band_tombstones WHERE slug = ? OR public_slug = ?`, slug, public); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO band_tombstones(slug, move, public_slug, target_origin, public_until, members_until, slug_until) VALUES (?,?,?,?,?,?,?)`,
-				slug, r.Move, public, target, at+int64(MovePublicFor/time.Second), members, members); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO band_tombstones(slug, move, band, public_slug, target_origin, public_until, members_until, slug_until) VALUES (?,?,?,?,?,?,?,?)`,
+				slug, r.Move, name, public, target, at+int64(MovePublicFor/time.Second), members, members); err != nil {
 				return err
 			}
 		}
@@ -497,9 +497,9 @@ func (s *Store) MovedFor(ctx context.Context, slug string, account int64) (Moved
 	if slug == "" || account == 0 {
 		return mv, false
 	}
-	err := s.DB.QueryRowContext(ctx, `SELECT t.move, m.peer_origin FROM band_tombstones t JOIN band_moves m ON m.move = t.move
+	err := s.DB.QueryRowContext(ctx, `SELECT t.move, t.band, m.peer_origin FROM band_tombstones t JOIN band_moves m ON m.move = t.move
 		WHERE t.slug = ? AND t.members_until > ? AND m.state IN ('released', 'wiped')
-		AND EXISTS (SELECT 1 FROM band_move_map x WHERE x.move = t.move AND x.kind = 'account' AND x.row_id = ?)`, slug, s.clock(), account).Scan(&mv.Move, &mv.Target)
+		AND EXISTS (SELECT 1 FROM band_move_map x WHERE x.move = t.move AND x.kind = 'account' AND x.row_id = ?)`, slug, s.clock(), account).Scan(&mv.Move, &mv.Band, &mv.Target)
 	if err != nil {
 		return mv, false
 	}

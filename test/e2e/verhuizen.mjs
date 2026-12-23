@@ -140,7 +140,7 @@ try {
   const moved = await A.until(`const v=document.getElementById('vGone');if(!v?.classList.contains('active')||v.dataset.kind!=='moved')return false;
     return {title:document.getElementById('goneH').textContent.trim(),go:document.getElementById('movedGo')?.getAttribute('href'),
       drafts:[...document.querySelectorAll('#movedDrafts li')].map(l=>l.textContent.trim())}`, 8000);
-  check(moved && moved.title.includes(`is verhuisd naar ${host}:${NEWPORT}`), 'old, moved: the Verhuisd page names the new server', moved);
+  check(moved && moved.title.includes(`De Lantaarns is verhuisd naar ${host}:${NEWPORT}`), 'old, moved: the Verhuisd page names the new server', moved);
   check(moved && moved.go === NEW + '/', 'old, moved: one way there', moved?.go);
   check(moved && moved.drafts.length === 1 && moved.drafts[0].includes('Lantaarnlicht'), 'old, moved: the draft is still on this device', moved?.drafts);
   const gone = await call(A, 'PUT', `/api/b/${slug}/songs/${song.id}`, { body: 'x', base: doc.rev });
@@ -159,8 +159,8 @@ try {
   // ---------- old links ----------
   const P = await page(BASE);
   await P.send('Page.navigate', { url: `${BASE}/podiumplan/${plot}` });
-  const calm = await P.until(`return document.readyState==='complete'&&document.querySelector('h1')?{h:document.querySelector('h1').textContent,body:document.body.textContent}:false`, 8000);
-  check(calm && /verhuisd/i.test(calm.h) && !calm.body.includes(String(NEWPORT)), 'an old stage plan link: the calm moved page, never naming the new server', calm);
+  const calm = await P.until(`return document.readyState==='complete'&&document.querySelector('h1')?{h:document.querySelector('h1').textContent,body:document.body.textContent,brand:!!document.querySelector('img[src="/brand/favicon.svg"]')}:false`, 8000);
+  check(calm && calm.brand && /verhuisd/i.test(calm.h) && !calm.body.includes(String(NEWPORT)), 'an old stage plan link: the calm moved page, never naming the new server', calm);
   if (SHOTS) for (const theme of ['light', 'dark']) for (const [w, h] of [[390, 844], [1440, 900]]) {
     await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await P.size(w, h); await P.send('Page.reload', {}); await sleep(600);

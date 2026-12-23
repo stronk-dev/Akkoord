@@ -407,7 +407,7 @@ func TestMoveBand(t *testing.T) {
 	// the band went and the bundle ids of the song and base they sent.
 	code, body, hdr := p.old.call(t, "PUT", songPath, robin, map[string]any{"body": "Title: Warm\n\n[Refrein]\nC\nmijn trein-versie\n", "base": doc.Rev})
 	mv, _ := body["moved"].(map[string]any)
-	if code != 410 || mv == nil || mv["target"] != newOrigin || mv["move"] != off.Move || mv["resolver"] != "/verhuisd/"+off.Move || hdr.Get("X-Akkoord-Band") != "moved" {
+	if code != 410 || mv == nil || mv["band"] != "River" || mv["target"] != newOrigin || mv["move"] != off.Move || mv["resolver"] != "/verhuisd/"+off.Move || hdr.Get("X-Akkoord-Band") != "moved" {
 		t.Fatalf("a former member's save after the release: %d %v", code, body)
 	}
 	songB, baseB := int64(mv["song"].(float64)), int64(mv["base"].(float64))

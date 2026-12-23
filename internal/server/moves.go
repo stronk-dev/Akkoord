@@ -161,12 +161,15 @@ func (s *server) movedLink(w http.ResponseWriter, r *http.Request, kind string, 
 // movedHTML is the calm page: a heading, a line and, when public, a link.
 func movedHTML(t pubText, head, line, link, linkLabel string) string {
 	e := html.EscapeString
-	out := `<!doctype html><html lang="` + t.Lang + `"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>` +
-		e(head) + `</title><body style="font:16px system-ui;margin:2em;max-width:36em;line-height:1.5"><h1 style="font-size:1.4em">` + e(head) + `</h1><p>` + e(line) + `</p>`
+	out := `<!doctype html><html lang="` + t.Lang + `"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">` +
+		`<meta name="color-scheme" content="light dark"><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><title>` + e(head) + ` · Akkoord</title>` +
+		`<body style="font:16px system-ui;margin:0;line-height:1.5"><main style="max-width:36em;margin:0 auto;padding:1.5em 1.25em">` +
+		`<p style="display:flex;align-items:center;gap:.5em;font-weight:700;margin:0 0 1.5em"><img src="/brand/favicon.svg" alt="" width="32" height="32">Akkoord</p>` +
+		`<h1 style="font-size:1.4em;margin:0 0 .5em">` + e(head) + `</h1><p>` + e(line) + `</p>`
 	if link != "" {
 		out += `<p>` + e(linkLabel) + ` <a href="` + e(link) + `" rel="noreferrer">` + e(link) + `</a></p>`
 	}
-	return out + `</body></html>`
+	return out + `</main></body></html>`
 }
 
 // movedPublicPath: a public path of a band that moved away. While the

@@ -20,7 +20,8 @@
 -- band_tombstones  the source's "Verhuisd naar" for the band's old slug:
 --                  target_origin only when the band chose public redirects
 --                  and the target said its page is public; public_slug is the
---                  band's /p/ name when it had a public page; the dates end
+--                  band's /p/ name when it had a public page; band is its name
+--                  for the former members' page; the dates end
 --                  the public redirect, the members' pages and the slug.
 CREATE TABLE band_moves (
   id            INTEGER PRIMARY KEY,
@@ -61,6 +62,7 @@ CREATE INDEX band_move_map_row ON band_move_map(move, kind, row_id);
 CREATE TABLE band_tombstones (
   slug          TEXT    NOT NULL PRIMARY KEY,
   move          TEXT    NOT NULL UNIQUE REFERENCES band_moves(move) ON DELETE CASCADE,
+  band          TEXT    NOT NULL DEFAULT '', -- the band's name, for its former members' Verhuisd page
   public_slug   TEXT    UNIQUE,
   target_origin TEXT,
   public_until  INTEGER NOT NULL,
