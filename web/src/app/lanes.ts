@@ -77,16 +77,16 @@ interface LaneHooks {
 export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks) {
   let press: { id: number; x0: number; left: number; w: number; moved: boolean } | null = null;
   let grip: { id: number; edge: 'at' | 'end'; left: number; w: number } | null = null;
-  let swallow = false;
+  let swallowUntil = 0;
   const onItem = (e: Event) => !!(e.target as HTMLElement).closest('[data-cm],[data-mm]');
   const x = (e: PointerEvent, left: number, w: number) => clamp(e.clientX - left, 0, w);
-  lane.addEventListener('click', e => { if (swallow) { swallow = false; e.stopImmediatePropagation(); e.preventDefault() } }, true);
+  lane.addEventListener('click', e => { if (performance.now() < swallowUntil) { swallowUntil = 0; e.stopImmediatePropagation(); e.preventDefault() } }, true);
   lane.addEventListener('pointerdown', e => {
     if (e.button !== 0 || onItem(e) || !h.enabled()) return;
     const box = lane.getBoundingClientRect();
     if (!box.width) return;
     press = { id: e.pointerId, x0: e.clientX - box.left, left: box.left, w: box.width, moved: false };
-    swallow = false;
+    swallowUntil = 0;
   });
   lane.addEventListener('pointermove', e => {
     if (press && e.pointerId === press.id) {
@@ -108,7 +108,7 @@ export function bindLane(lane: HTMLElement, over: HTMLElement, h: LaneHooks) {
     if (!press || e.pointerId !== press.id) return;
     const p = press; press = null;
     if (!p.moved) return;
-    swallow = !cancelled; // the click that follows a drag is not a moment
+    if (!cancelled) swallowUntil = performance.now() + 400; // the click that follows a drag is not a moment
     const r = cancelled ? null : rangeOf(h.time(p.x0, p.w), h.time(x(e, p.left, p.w), p.w), h.duration());
     h.preview(null);
     if (r) h.range(r);

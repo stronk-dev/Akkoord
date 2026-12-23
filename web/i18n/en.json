@@ -7027,7 +7027,6 @@
   "uiOpnames.bewarenDezeOpnameGaatNooit": "Save: this recording never goes to the archive",
   "uiOpnames.eenIngekorteVersieZonderDe2": "Download a shortened version (without the skipped pieces) of everything or one chapter",
   "uiOpnames.golfvorm": "Waveform.",
-  "uiOpnames.hierOmEenOpmerkingOp": "here to comment at that point",
   "uiOpnames.priveBron": "Private Source",
   "uiOpnames.voorAanhang": "For the entourage",
   "uiOpnames.staatOpDeBandpaginaBand": "Is on the band page (Band, Profile)",
@@ -16375,5 +16374,19 @@
   "prik.againMissing": "Still {n} to answer: {names}.",
   "prik.againOpen": "Open: {dates}.",
   "prik.againBefore": "Before {day}",
-  "prik.againFail": "The round was not changed. Try again."
+  "prik.againFail": "The round was not changed. Try again.",
+  "rcbar.at": "Comment at {t}…",
+  "rcbar.vanOpen": "From {t}, play on and tap To",
+  "rcbar.van": "From",
+  "rcbar.tot": "To",
+  "rcbar.vanTip": "Tap where the passage starts, while it plays",
+  "rcbar.totTip": "Tap where the passage ends",
+  "rcbar.atEarlier": "Start 0.5 s earlier",
+  "rcbar.atLater": "Start 0.5 s later",
+  "rcbar.endEarlier": "End 0.5 s earlier",
+  "rcbar.endLater": "End 0.5 s later",
+  "rcbar.repeat": "repeats this passage until you stop",
+  "rcbar.repeating": "Repeating {t} until you stop",
+  "rcbar.posted": "Posted · {t}",
+  "rcbar.view": "View"
 }
