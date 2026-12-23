@@ -44,3 +44,21 @@ CREATE TABLE band_move_inbox (
   applied_at  INTEGER,
   UNIQUE (move, kind)
 );
+
+-- Followers' last mail (band leader's decision of 23 Dec 2026; AGENTS.md
+-- rule 5, e-mail): at the release every confirmed follower of the band
+-- moves from mail_follows into this queue (its mail_follows row goes at
+-- once), gets one last mail "{band} is verhuisd" with the band's new public
+-- page when there is one, and the row is deleted once that mail went (or
+-- was refused for good, or after 30 days). Addresses never travel to the
+-- new server. Global: it outlives the band's rows (Meteen wissen).
+CREATE TABLE mail_follow_moved (
+  id         INTEGER PRIMARY KEY,
+  move       TEXT    NOT NULL,
+  band       TEXT    NOT NULL,
+  address    TEXT    NOT NULL,
+  lookup     BLOB    NOT NULL,
+  lang       TEXT    NOT NULL DEFAULT 'nl',
+  link       TEXT    NOT NULL DEFAULT '', -- the new public page ('' when not public there)
+  queued_at  INTEGER NOT NULL
+);

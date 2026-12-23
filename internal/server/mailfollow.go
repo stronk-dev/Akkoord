@@ -28,6 +28,7 @@ import (
 //	POST /p/{slug}/volgen[?r={release}]  {address, website (honeypot)}: a confirm mail; the same answer for every address
 //	GET|POST /m/volg/{token}             confirm (GET shows a button; POST acts)
 //	GET|POST /m/volg-stop/{id36}.{mac}   unsubscribe: deletes the address (POST also from a mail client, RFC 8058)
+//	GET|POST /m/volg-weg/{id36}.{mac}    the same for the last mail of a band that moved
 
 func (s *server) mailFollowRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("POST /p/{slug}/volgen", lim.wrap(s.postFollow))
@@ -35,6 +36,8 @@ func (s *server) mailFollowRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("POST /m/volg/{token}", lim.wrap(s.followConfirm))
 	mux.HandleFunc("GET /m/volg-stop/{token}", lim.wrap(s.followStopPage))
 	mux.HandleFunc("POST /m/volg-stop/{token}", lim.wrap(s.followStop))
+	mux.HandleFunc("GET /m/volg-weg/{token}", lim.wrap(s.movedFollowStop))
+	mux.HandleFunc("POST /m/volg-weg/{token}", lim.wrap(s.movedFollowStop))
 }
 
 // followOn: may a visitor follow bands by mail on this server?
@@ -452,4 +455,77 @@ func (l noticeLanguage) weekdayDay(d string) string {
 		return d
 	}
 	return noticeWeekdays[l][t.Weekday()] + " " + l.day(d)
+}
+
+// ---------- a band that moved: the last mail ----------
+
+// movedFollows sends each follower of a band that moved to another server
+// one last mail (the band leader's decision of 23 Dec 2026; AGENTS.md rule
+// 5, e-mail): "{band} is verhuisd · volg ze opnieuw op het nieuwe adres",
+// with the band's public page on the new server when it is public there,
+// in the follower's language with the one-click unsubscribe. Then the
+// address is deleted; it never travels to the new server. A mail refused
+// for good deletes it too; one that cannot go now waits for the next round
+// (at most store.MovedFollowKeep).
+func (m *mailer) movedFollows(ctx context.Context, st mailSettings) {
+	list, err := m.s.st.MovedFollows(ctx)
+	if err != nil {
+		return
+	}
+	for _, f := range list {
+		err := m.deliver(ctx, st, 0, "follow_moved", f.Address, m.movedFollowMail(ctx, st, f))
+		if err == nil || mail.Class(err) == mail.Recipient || mail.Permanent(err) && !errors.Is(err, errMailLimit) {
+			m.s.st.DropMovedFollow(ctx, f.ID)
+		}
+	}
+}
+
+func (m *mailer) movedFollowStopLink(ctx context.Context, st mailSettings, f store.MovedFollow) string {
+	mac := m.s.st.MailMAC(ctx, fmt.Sprintf("follow-moved|%d|%x", f.ID, f.Lookup))
+	return m.origin(st) + "/m/volg-weg/" + strconv.FormatInt(f.ID, 36) + "." + b64(mac[:16])
+}
+
+func (m *mailer) movedFollowMail(ctx context.Context, st mailSettings, f store.MovedFollow) mail.Message {
+	l := languageOf(f.Lang)
+	subject := l.line("follow.movedSubject", f.Band)
+	line := l.line("follow.movedLine", f.Band)
+	if f.Link == "" {
+		line = l.line("follow.movedNoPage", f.Band)
+	}
+	paras := []string{line, l.line("follow.movedErased")}
+	p := m.page(st, f.Band, subject)
+	p.Lang, p.Paras = noticeCodes[l], paras
+	var b strings.Builder
+	b.WriteString(strings.Join(paras, "\n\n") + "\n\n")
+	if f.Link != "" {
+		p.Action = &mail.Link{Label: l.line("follow.movedButton"), URL: f.Link}
+		b.WriteString(p.Action.Label + ": " + f.Link + "\n\n")
+	}
+	stop := m.movedFollowStopLink(ctx, st, f)
+	p.Reason = l.line("follow.reason", f.Band)
+	p.Links = []mail.Link{{Label: l.line("follow.stopLink", f.Band), URL: stop}}
+	b.WriteString("-- \n" + p.Reason + "\n" + p.Links[0].Label + ": " + stop + "\n")
+	return mail.Message{Subject: subject, Body: b.String(), Unsubscribe: stop, Page: p}
+}
+
+// movedFollowStop: the last mail's unsubscribe (a page or a mail program's
+// one-click POST): the address goes now if it is still queued; the answer
+// is the same either way.
+func (s *server) movedFollowStop(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l := visitorLanguage(r)
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		r.ParseForm()
+		id36, mac, _ := strings.Cut(r.PathValue("token"), ".")
+		if id, err := strconv.ParseInt(id36, 36, 64); err == nil && id > 0 {
+			if f, ok := s.st.MovedFollowOf(ctx, id); ok {
+				want := s.st.MailMAC(ctx, fmt.Sprintf("follow-moved|%d|%x", f.ID, f.Lookup))
+				if b64(want[:16]) == mac {
+					s.st.DropMovedFollow(ctx, f.ID)
+				}
+			}
+		}
+	}
+	renderMailPage(w, 200, mailPageData{Lang: noticeCodes[l], Title: l.line("follow.goneTitle"), State: "off", Lines: []string{l.line("follow.gone")}, Link: "/", LinkText: "Akkoord"})
 }

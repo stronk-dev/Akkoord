@@ -274,6 +274,21 @@ func (s *Store) ReleaseMove(ctx context.Context, r MoveRelease) (BandMoveRec, er
 				return err
 			}
 		}
+		// Followers by e-mail (rule 5, e-mail): one last mail each with the
+		// band's new public page, then the address is deleted; addresses
+		// never travel. The queue outlives the band's rows.
+		link := ""
+		if target != nil {
+			link = m.PeerOrigin + "/verhuisd/" + r.Move + "/page/0"
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_follow_moved(move, band, address, lookup, lang, link, queued_at)
+			SELECT ?, ?, address, lookup, lang, ?, ? FROM mail_follows WHERE workspace_id = ? AND verified_at IS NOT NULL AND failures < 3 ORDER BY id`,
+			r.Move, name, link, at, m.Workspace); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mail_follows WHERE workspace_id = ?`, m.Workspace); err != nil {
+			return err
+		}
 		// Who held a seat: told where the band went, also after the wipe.
 		rows, err := tx.QueryContext(ctx, `SELECT id, account_id FROM members WHERE workspace_id = ? AND account_id IS NOT NULL AND removed_at IS NULL AND tier != 'wacht'`, m.Workspace)
 		if err != nil {

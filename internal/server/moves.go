@@ -355,6 +355,7 @@ func (s *server) sweepMoves() {
 // 30 days after the release, a target copy whose release did not come
 // before the settle deadline, and tombstones after the members' period.
 func (s *server) runMoveSweep(ctx context.Context) {
+	s.st.SweepMovedFollows(ctx) // last mails that could not go: the addresses go anyway
 	wipe, drop, err := s.st.DueMoves(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
