@@ -104,7 +104,11 @@ try {
   await lies.click('#sRoles');
   await lies.until(`return !!document.querySelector('${own}[data-own=write]')`);
   check(await lies.ev(`return document.querySelector('${own}').textContent.includes('Je staat in de bezetting')&&!document.querySelector('${own}[data-own=join]')`), 'in the Bezetting: no Toevoegen');
-  await lies.ev(`[...document.querySelectorAll('${own}[data-own=write]')].find(b=>/(^| )Brug$/.test(b.textContent.trim())).click()`);
+  await shot(lies, 'sheet-joined-1440');
+  const writes = await lies.ev(`return [...document.querySelectorAll('${own}[data-own=write]')].map(b=>b.textContent.trim())`);
+  const at = writes.findIndex(t => t === 'Brug' || t.endsWith(' bij Brug'));
+  check(at >= 0, 'the sheet offers the Brug for a new lane', writes);
+  await lies.ev(`document.querySelectorAll('${own}[data-own=write]')[${at}].click()`);
   const editor = await lies.until(`const d=document.getElementById('tabEdit');return d?.open&&document.getElementById('tgPart')?.value`, 6000);
   check(editor === 'Altsaxofoon', 'the tab editor opens on her part, Altsaxofoon', editor);
   await lies.click('#tabEdit [data-a=ok]');

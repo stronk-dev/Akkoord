@@ -71,7 +71,8 @@ dialog.dlg.songRoles{--ov-width:580px;overflow-wrap:anywhere}
 .srBody{padding:16px 18px calc(18px + var(--safe-b));display:grid;gap:14px}
 .srBody>*,.srSummary,.srSong>span,.srLine>*{min-width:0}
 .srDraft{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
-.songRoles .srBody form{padding:0}
+.songRoles .srBody form{padding:0;align-content:start}
+.songRoles .srBody{align-content:start}
 .songRoles .srBody form label{display:grid;gap:6px;min-width:0}
 .srBody input,.srBody select{width:100%;min-width:0;font-size:16px}
 .srBody .srPeople{display:grid;gap:8px}
@@ -176,7 +177,8 @@ function rolesChip(parts:SongPart[]|null){
   const who=playing(parts), known=who.source==='band'&&who.inst?showInst(who.inst.word):'';
   const names=chipParts(ownRows(parts,app.me?.id??0),known);
   const label=`${uiText('uiLiedjes.jij')} `+(names.length?names.join(', '):uiText('own.chipPick'));
-  b.innerHTML=icon('users')+'<span>'+esc(label)+'</span>'+icon('down');
+  // Part names are the band's words and may end in an ellipsis on a narrow head; kies je partij stays whole.
+  b.innerHTML=icon('users')+`<span${names.length?' data-trunc':''}>`+esc(label)+'</span>'+icon('down');
   b.dataset.known=names.length?'1':'';
   box.dataset.chip=label;
   box.dispatchEvent(new Event('chip'));
