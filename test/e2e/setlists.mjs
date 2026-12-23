@@ -415,6 +415,15 @@ try {
   await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===2`);
   const ph = await A.ev(`const a=document.querySelector('a#lGig');a?.scrollIntoView({block:'center'});const r=a?.getBoundingClientRect(),l=document.querySelector('#lItems li[data-i="1"]').getBoundingClientRect(),hit=r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {shown:!!a&&r.width>0,h:Math.round(r?.height??0),below:!!r&&r.top>=l.bottom-1,hit:!!hit&&a.contains(hit),text:a?.textContent.trim(),sideways:document.documentElement.scrollWidth-innerWidth,sub:document.querySelector('.view.active .objhead .objsub')?.textContent}`);
   check(ph.shown && ph.h >= 44 && ph.below && ph.hit && ph.sideways <= 0 && /De Kelder/.test(ph.text), '390: the appointment as a link under the order, 44 px high, reachable', ph);
+  // S69: the link shows whole: it wraps, if at all, only between its parts (day, time, place), never inside one, and clips nothing.
+  const lines = await A.ev(`const a=document.querySelector('a#lGig'),s=a?.querySelector('span');if(!s)return {none:true};
+    const nodes=[],w=document.createTreeWalker(s,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());)nodes.push(n);
+    const text=nodes.map(n=>n.data).join(''),at=i=>{let k=i;for(const n of nodes){if(k<=n.data.length)return [n,k];k-=n.data.length}return [nodes.at(-1),nodes.at(-1).data.length]};
+    const parts=[];let from=0;for(const p of text.split(' · ')){const r=document.createRange();r.setStart(...at(from));r.setEnd(...at(from+p.length));
+      parts.push({p,lines:new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size});from+=p.length+3}
+    const ar=a.getBoundingClientRect(),sr=s.getBoundingClientRect(),ics=[...a.querySelectorAll(':scope>.ic')].map(i=>i.getBoundingClientRect());
+    return {text,parts,clip:a.scrollWidth>a.clientWidth+1||sr.right>ar.right+1||sr.bottom>ar.bottom+1,ics:ics.map(i=>Math.round(i.right-i.left)),centred:ics.every(i=>i.width>0&&i.top>=ar.top&&i.bottom<=ar.bottom)}`);
+  check(!lines.none && lines.parts.length === 3 && lines.parts.every(x => x.lines === 1) && !lines.clip && lines.centred, '390: the appointment link wraps only between day, time and place, never inside one, and clips nothing', lines);
   check(/21:00 · De Kelder · 2 liedjes/.test(ph.sub) && !/Oud Café/.test(ph.sub), "390: the header line names the appointment's day, time and place", ph.sub);
   await A.ev(`document.querySelector('#vSets .setl').scrollTop=0;scrollTo(0,0)`);
   await both(A, 'gig-390');
