@@ -76,7 +76,7 @@ try {
     await p.size(w, w === 390 ? 844 : 900); await sleep(250);
     await p.go('/liedjes/' + id);
     check(await p.until(onSheet(b1) + `&&!!document.querySelector('#pages svg.ak-ink [data-id="${n1}"]')`, 8000), `${tag}: the band marks are on Noor's sheet`);
-    if (first) { await q.go('/liedjes/' + id); check(await q.until(onSheet(b1), 8000), 'Bram has the song open with his marks'); }
+    if (first) { await q.go('/liedjes/' + id); check(await q.until(onSheet(b1), 8000), 'Bram has the song open with his marks'); await p.send('Page.bringToFront'); await sleep(200) }
 
     // Tekenen on the Band layer; Noor gums her own mark: as before, no toast, nothing kept.
     await songAction(p, 'ink');
