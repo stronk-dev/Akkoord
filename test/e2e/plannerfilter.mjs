@@ -330,7 +330,8 @@ try {
       // Week (S79): every label whole in this language and width, with the filter set.
       if (w !== 1280) {
         check(await openWeek(A, w, D(4)), `${l} ${w}: Week opens`);
-        const wc = await A.ev(clipped('#plGrid .plwk'));
+        // (A face's answer badge sits on its corner on purpose, as in the list.)
+        const wc = (await A.ev(clipped('#plGrid .plwk'))).filter(x => !/^plfp:/.test(x));
         check(!wc.length, `${l} ${w}: every label in Week is whole`, wc.slice(0, 6));
         if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s79-week-${l}-${w}-${t ? 'dark' : 'light'}.png`) }
         if (SHOTS && w < 700) { await A.ev(`[...document.querySelectorAll('#plGrid .plwd')][3].scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s79-week-${l}-${w}-mid-${t ? 'dark' : 'light'}.png`) } }

@@ -103,6 +103,8 @@ let setlists: SetInfo[] = [];
 let learn: Learn | null = null;
 let feedUrl = '';
 let loadSeq = 0;
+/** My own answers on their way to the server: a reload meanwhile would show an older one (quick flips, S79). */
+let saves = 0;
 
 const parts = (): Record<Part, string> => ({ middag: tr('firstday.afternoon'), avond: tr('firstday.evening') });
 const answerLabels = (): Record<Answer | 'geen', string> => ({ kan: tr('agenda.can'), misschien: tr('agenda.maybe'), niet: tr('agenda.cannot'), geen: tr('firstday.openAns') });
@@ -378,7 +380,7 @@ const CSS_S79 = `
 .plwev{white-space:normal;overflow-wrap:anywhere;text-decoration:none;min-height:22px}.plwev>span{white-space:nowrap}
 .plwev.st-geschrapt{background:#6b645c;text-decoration:line-through}
 .plwplace{color:var(--mut);overflow-wrap:anywhere}
-.plwhy{margin:0;color:var(--mut);overflow-wrap:break-word;hyphens:auto}
+.plwhy{margin:0;color:var(--mut);overflow-wrap:break-word}
 .plwp .plask2{margin:0}
 .plwme{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:inherit;font:inherit;font-size:13.5px;font-weight:600;text-align:start;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
 .plwme .ic{width:16px;height:16px;flex:none}
@@ -422,7 +424,8 @@ async function load(visit = false) {
   if (!app.me) return;
   const days = monthGrid(month), seq = ++loadSeq;
   const [r] = await Promise.all([api<Plan>('GET', `/api/planner?from=${days[0]}&to=${days[days.length - 1]}${visit ? '&seen=1' : ''}`), loadRounds()]);
-  if (seq !== loadSeq || !r.ok) return;
+  // A load that raced my own flips brings an answer from before them; the last save reloads.
+  if (seq !== loadSeq || !r.ok || saves) return;
   plan = r.j;
   skew = plan.now - Date.now();
   rememberAvatars(plan.members);
@@ -459,14 +462,15 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   else { answers.delete(k); autos.delete(k) }
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
-  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
+  saves++;
+  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true).finally(() => saves--);
   if (current) {
     if (r.ok) await refreshRound(current);
     current.saving = false;
   }
   // The badge's list also tells Volgende which later months still ask.
   if (r.ok) void askBadge().then(() => { if (openDay === day && !editing) drawDay() });
-  if (r.ok && !editing) { await load(); drawAll(); if (a) void refreshTalk() }
+  if (r.ok && !editing && !saves) { await load(); drawAll(); if (a) void refreshTalk() }
   if (!r.ok) {
     if (before) answers.set(k, before); else answers.delete(k);
     if (beforeC !== undefined) confirmed.set(k, beforeC);
