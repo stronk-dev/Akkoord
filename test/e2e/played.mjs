@@ -8,7 +8,7 @@
 // shows a pen and its menu offers Weer vanzelf laten gaan.
 // usage: node test/e2e/played.mjs <baseURL> <invite1> <invite2> [screenshot dir]
 import { songMenu } from './song-actions.mjs';
-import { brokenWords } from './labels.mjs';
+import { brokenWords, clipped, wrapped } from './labels.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
@@ -113,6 +113,24 @@ try {
   check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Twee|Superstition|Drie'`), 'Gespeeld fills itself from the recording, in recorded order', await B.ev(titles));
   check(await B.ev(`return !!document.querySelector('.pfsrc[data-src=auto]')`), 'marked "Uit de opname"');
   check(await B.ev(`return document.querySelector('#pfItems li:nth-child(3) .pfbadge')?.textContent==='los nummer'&&!!document.querySelector('#pfItems li:nth-child(3) [data-a=adopt]')`), 'the unlinked segment is a los nummer with "Maak er een liedje van"');
+  // S57: after the gig the organiser goes through Gespeeld on the phone and turns the loose cover into a
+  // band song with one tap: the badge stays on one line and the action is whole and a 44 px target.
+  const losRow = '#pfItems li.los';
+  const losWhole = `const li=document.querySelector('${losRow}'),b=li?.querySelector('.pfbadge'),a=li?.querySelector('[data-a=adopt]');if(!b||!a)return ['no los row'];
+    const out=[],lines=e=>{const r=document.createRange();r.selectNodeContents(e);return new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size};
+    if(lines(b)!==1)out.push('badge on '+lines(b)+' lines');
+    const t=document.createRange();t.selectNodeContents(a);const tr=t.getBoundingClientRect(),ar=a.getBoundingClientRect(),lr=li.getBoundingClientRect();
+    for(let e=a.parentElement;e&&e!==li.parentElement;e=e.parentElement){const r=e.getBoundingClientRect();if(getComputedStyle(e).overflowX!=='visible'&&(tr.right>r.right+1||tr.left<r.left-1))out.push('action cut by '+(e.className||e.tagName)+' ('+Math.round(r.right-tr.left)+' of '+Math.round(tr.width)+' px shown)')}
+    if(tr.right>Math.min(ar.right,lr.right,innerWidth)+1)out.push('action text runs past its row ('+Math.round(tr.right)+'>'+Math.round(Math.min(ar.right,lr.right))+')');
+    if(lines(a)!==1)out.push('action on '+lines(a)+' lines');
+    if(ar.height<44-0.5)out.push('action '+Math.round(ar.height)+' px tall');
+    return out`;
+  for (const [w, h] of [[390, 844], [360, 780]]) {
+    await B.size(w, h); await sleep(400);
+    const bad = [...await B.ev(losWhole), ...await B.ev(clipped(losRow)), ...await B.ev(wrapped(losRow)), ...await B.ev(brokenWords(losRow))];
+    check(!bad.length, `Gespeeld at ${w}: the los nummer badge on one line, "Maak er een liedje van" whole and 44 px`, bad);
+  }
+  await B.size(1280, 900); await sleep(300);
   check(await B.ev(`return [...document.querySelectorAll('.pfnot li .pft')].map(e=>e.textContent).join('|')==='Vier'`), 'the setlist song not played is shown greyed as niet gespeeld');
   check(await B.ev(`const t=document.querySelector('.pfev')?.textContent||'';return t.includes('Optreden')&&t.includes('Café de Zon')&&t.includes('12 december 2026')&&!document.querySelector('#pfForm input[type=date]')`), 'date, place and kind come from the event');
   check(!(await B.ev(`return /toegift/i.test(document.getElementById('inspB').innerHTML)`)), 'no Toegift in the form');
