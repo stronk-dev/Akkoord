@@ -212,6 +212,7 @@ function kantLock(): string {
   if (viewing) return uiText('uiLiedjes.jeBekijktEenOudeVersie');
   if (sheetGig()) return uiText('uiLiedjes.jeLeestHetBladUit');
   if (trying) return uiText('uiLiedjes.jeProbeertEenAndereToonsoort');
+  if (bandLocked()) return uiText('uiAgenda.deBandIsAlleenLezen'); // the server refuses band and own notes alike (S47)
   return '';
 }
 /** The song page as a surface for my own kanttekeningen (ownmargin.ts): the version shown,
@@ -1165,7 +1166,7 @@ function factClick(e: MouseEvent) {
     info.innerHTML = `<p>${cur.kind === 'band' ? uiText('rail.band') : uiText('uiLiedjes.liedje')}: <b>${esc(song.meta.key || '')}</b></p>
       <p>${uiText('uiLiedjes.jij')} <b>${esc(c.querySelector('b')?.textContent || '')}</b></p>
       <p class="small">${uiText('uiLiedjes.met12En1')}</p>
-      ${$('sApply').hidden ? '' : `<button data-apply>${esc($('sApply').textContent!)}</button>`}
+      ${$('sApply').hidden || bandLocked() ? '' : `<button data-apply>${esc($('sApply').textContent!)}</button>`}
       ${$('sMine').hidden ? '' : `<button data-reset>${uiText('uiLiedjes.terugNaarDeOorspronkelijkeToonsoort')}</button>`}`;
     info.onclick = e => {
       const t = e.target as HTMLElement;
@@ -1813,6 +1814,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   clearTimeout(saveT);
   if (saving) return saving;
   if (!cur || !dirty || conflict || viewing || trying) return;
+  if (bandLocked()) return; // read-only band: the server refuses it, no retry loop (S47)
   const body = src().value;
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
@@ -1884,6 +1886,7 @@ async function createFromTyping() {
  */
 async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string) {
   if (viewing) { toast(uiText('uiLiedjes.gaEerstTerugNaarDe')); return }
+  if (bandLocked()) { toast(uiText('uiAgenda.deBandIsAlleenLezen')); return } // never a pick on screen the server refused (S47)
   const before = sheet.chords, c0 = cur;
   sheet.chords = change(sheet.chords);
   rerender();
@@ -2273,7 +2276,7 @@ function drawPanes() {
   // Narrow screens show one of editor and sheet at a time: only for display, so a
   // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
-  const showEdit = view.edit && !followedPane;
+  const showEdit = view.edit && !followedPane && !bandLocked(); // a read-only band song: the sheet only, also when the editor was left open (S47)
   if (!showEdit) $('pages').classList.remove('ak-movable');
   $('resolveSong').hidden=!conflict||showEdit||$<HTMLDialogElement>('conflict').open;
   if(!narrow()||!showEdit||previewCaret?.key!==docKey())previewCaret=null;
@@ -4555,7 +4558,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     items.push({ label: g.label });
     items.push(...g.acts.map(row));
     if (g.id === 'status' && info) items.push(...statusExtras(info.status_from, statusName, () => void statusAuto(id)));
-    if (g.id === 'share') items.push(...copyMenu(id));
+    if (g.id === 'share' && !bandReadonly()) items.push(...copyMenu(id)); // a copy into another band is made from this one (S47)
     if (!g.more.length) continue;
     if (wide.has(g.id)) { items.push(...g.more.map(row)); continue }
     const at = items.length;
@@ -4576,12 +4579,16 @@ function statusCtx(id: number): CtxItem[] {
  *  grip choices fold under one Meer: one tap further, never gone. */
 function chordCtx(sym: string, sec: string | null, fold = true): CtxItem[] {
   const items = gripCtx(sym, sec);
+  if (bandLocked()) return items; // read-only band: the one Details row, nothing folded (S47)
   return fold && folded({ needs: 'chords' }, myPlays()) ? [items[0], { label: uiText('firstday.more'), icon: 'dots', hint: uiText('uiLiedjes.greepKiezenVoorGitaar'), sub: items.slice(1) }] : items;
 }
 function gripCtx(sym: string, sec: string | null): CtxItem[] {
   const own = sec && sheet.chords.some(g => g.n === sym && g.s === sec);
   const r = resolve(sym, sec, sheet.chords, song);
-  const items: CtxItem[] = [{ label: showChord(sym, notation()) + (sec ? ` · ${sec}` : '') },
+  const head: CtxItem = { label: showChord(sym, notation()) + (sec ? ` · ${sec}` : '') };
+  // Read-only band (S47): the grip shows on a tap (chordLook); nothing to choose, pin or reset.
+  if (bandLocked()) return [head, { label: uiText('sheetUI.details'), icon: 'chords', run: () => chordLook(sym, sec, false) }];
+  const items: CtxItem[] = [head,
     { label: uiText('uiLiedjes.greepKiezenVoorHetHele'), icon: 'chords', run: () => chordPanel(sym, null) }];
   if (sec) items.push({ label: `${uiText('uiLiedjes.andereGreepAlleenIn')} ${sec}`, icon: 'pencil', run: () => chordPanel(sym, sec, true) });
   if (own) items.push({ label: `${uiText('uiLiedjes.terugNaarHeleLiedje')}`, icon: 'undo', run: () => { saveSheet(c => pick(c, sym, null, sec), `${sym} in ${sec}${uiText('uiLiedjes.weerZoalsInHetHele')}`) } });
@@ -4591,6 +4598,7 @@ function gripCtx(sym: string, sec: string | null): CtxItem[] {
   return items;
 }
 function matrixCtx(t: HTMLElement): CtxItem[] | null {
+  if (bandLocked()) return null;
   const td = t.closest<HTMLElement>('#gm td[data-r]');
   if (!td) return null;
   const r = +td.dataset.r!, c = +td.dataset.c!;
@@ -4777,7 +4785,7 @@ function bind() {
     if (expand && $('vSongs').dataset.prev !== '1') setPanes({ prev: true, ...(narrow() ? { edit: false } : {}) });
     setLayTab('screen');
   };
-  $('sState').onclick = () => statusMenu();
+  $('sState').onclick = () => { if (!bandLocked()) statusMenu() }; // read-only band: a display, also from the keyboard (S47)
   setStatus = async (value: string, undoable = true) => {
     if (cur?.kind !== 'band') return;
     const id = cur.id, prev = band.find(b => b.id === id)?.status;
@@ -4829,7 +4837,7 @@ function bind() {
   const mineHint = () => toast(sheetGig()?uiText('uiLiedjes.jeLeestDitLiedjeIn2'):trying ? uiText('uiLiedjes.jeProbeertEenAndereToonsoort3') : `${uiText('uiLiedjes.jeBekijktJeEigenWeergave2')}${fmtSemis(mine.semis)}${uiText('uiLiedjes.alleenVoorJouGrepenKies')}`, 6000);
   const chordTap = (e: Event) => {
     const c = chordFromEvent(e); if (!c) return;
-    if (!view.edit || followedPane || viewing) { chordLook(c.sym, c.sec, e.currentTarget === $('strip')); return }
+    if (!view.edit || followedPane || viewing || bandLocked()) { chordLook(c.sym, c.sec, e.currentTarget === $('strip')); return }
     if (mineOn() || trying || sheetGig()) { mineHint(); return }
     if ($('vSongs').classList.contains('transformed')) { toast(editShapesHint()); return }
     chordPanel(c.sym, c.sec);
@@ -4869,6 +4877,7 @@ function bind() {
   };
   /** Kanttekening items for a header or line: add, or edit and remove the one it has. Locked: one line that says why. */
   const kantItems = (row: number, head: boolean): CtxItem[] => {
+    if (bandLocked()) return []; // read-only band (S47): no note to add, edit or remove, the bar says why
     const why = kantLock(), has = head ? kant.ofHead(row) : kant.ofLine(row);
     if (why) return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: why, off: true }];
     if (has) return [{ label: uiText('uiLiedjes.kanttekeningBewerken'), icon: 'pencil', hint: has.text, run: () => kant.edit(has.row) },
@@ -4880,7 +4889,8 @@ function bind() {
   });
   const tabItem = (row:number): SecItem => ({label: uiText('copy.tab'), icon:'plus', run:()=>insertTab(row)});
   const readModel = (hr:number, s:string): SecModel => {
-    const [work, drill] = practiceCtx(s) as SecItem[];
+    const [work0, drill] = practiceCtx(s) as SecItem[];
+    const work = bandLocked() ? undefined : work0; // read-only band: the work list takes nothing (S47)
     const current = playing(openParts);
     const part = practicePart(...laneChoices(openParts).mine);
     const practice = sheetGrips(current) && part !== 'no-drums' && part !== 'no-vocals' ? drill : {
@@ -4923,6 +4933,8 @@ function bind() {
   };
   // A line keeps its own menu, including the collection action for its section.
   const lineMenu = (s:string, extra:CtxItem[], kt:CtxItem[]):CtxItem[] => {
+    // Read-only band (S47): reading the section, the drill and its own menu items; no grips to choose, no work list.
+    if (bandLocked()) return [{label:s},...kt,...practiceCtx(s).slice(1),...(extra.length ? ['-' as const, ...extra] : [])];
     const grips: SecItem[] = [
       { label: uiText('uiLiedjes.grepenInDeTabel'), icon: 'layout', hint: uiText('uiLiedjes.perAkkoordEenAndereGreep'), run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } },
       { label: uiText('uiLiedjes.grepenUitCollectie'), icon: 'layers', hint: uiText('uiLiedjes.grepenUitEenEigenCollectie'), run: () => sectionPanel({ title: song.title, song, section: s, write: openSheetWrite() }) },
@@ -4993,7 +5005,7 @@ function bind() {
     const items: CtxItem[] = [{ label: linkName(url) }, { label: uiText('context.newTab'), icon: 'open', run: () => open(url, '_blank', 'noopener') }];
     if (md) items.splice(1, 0, embedsAllowed() ? { label: uiText('uiLiedjes.hierAfspelenMeespelen'), icon: 'play', run: () => listenLink(url) } : { label: uiText('uiLiedjes.externOpenenMetVolgklok'), icon: 'play', run: () => playLink(url) });
     items.push({ label: uiText('context.copyLink'), icon: 'copy', run: () => navigator.clipboard?.writeText(url).then(() => toast(uiText('context.copied'))) });
-    if (!viewing) items.push('-', { label: uiText('uiLiedjes.linkVerwijderen'), icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast(uiText('uiLiedjes.linkVerwijderd')) } });
+    if (!viewing && !bandLocked()) items.push('-', { label: uiText('uiLiedjes.linkVerwijderen'), icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast(uiText('uiLiedjes.linkVerwijderd')) } });
     return items;
   });
   onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null }, tr('songs.actionsTip'), { sheet: true });
@@ -5174,6 +5186,7 @@ function bind() {
     // What is under the tip when the hold fires (the strip may still have been gliding when it began).
     const t = (document.elementFromPoint(at.x, at.y) as HTMLElement | null)?.closest('#stage') ? document.elementFromPoint(at.x, at.y) as HTMLElement : t0;
     if (!app.me || document.body.classList.contains('stage-locked') || document.body.classList.contains('inking')) return null;
+    if (bandReadonly()) return null; // read-only band (S47): Podium fixes save to the band
     if (t.closest('button,a,input,select,.stbar,#inkBar,.ak-chead')) return null;
     if (curEntry()?.kind === 'break' || !t.closest('.ak-page')) return null;
     const el = t.closest<HTMLElement>('.ak-c[data-t]'), cl = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');

@@ -10,6 +10,9 @@
 //   - The planner (G23, G18): Delen in the head, a round card's actions and
 //     filling in Week for a bandmate are not offered; Anna's own answers stay
 //     as a display that takes no tap; a month cell still opens the day.
+//   - S47, the menus: the grip menus (a chord's menu on the sheet, a line's menu, the Grepen collectie's
+//     buttons, its card and library menus), a bandmate's menu in Leden and the song's status chip from
+//     the keyboard offer no change; the collectie still opens and its name reads.
 //   - Reason plan: the same, with the plan's words in the bar.
 //   (Reason move, V10, is covered in verhuizen: the fenced band offers no + Liedje.)
 //   - Active again: the controls are back.
@@ -27,6 +30,14 @@ const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/alleenlezen-
 // Offered: in the layout (not display:none anywhere up the tree).
 const shown = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(sel)});return !!e&&e.getClientRects().length>0`);
 const bar = p => p.ev(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden&&b.dataset.state==='readonly'?b.textContent:''`);
+// The labels of the menu a right click (or long press) on the first match opens; null when none opened.
+const ctxLabels = async (p, sel) => {
+  await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(e){e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+Math.min(8,r.width/2),clientY:r.top+Math.min(8,r.height/2)}))}`);
+  const l = await p.until(`const m=[...document.querySelectorAll('.pop.ctx button[role=menuitem]')].filter(b=>b.getClientRects().length);return m.length?m.map(b=>b.querySelector('.mi-l')?.firstChild?.textContent?.trim()||b.textContent.trim()):null`, 3000);
+  await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(250);
+  return l;
+};
+const has = (l, word) => !!l && l.some(x => x.startsWith(word));
 const dark = (p, on) => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
 
 try {
@@ -36,7 +47,9 @@ try {
   const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Havenlicht\nKey: C\n\n[Couplet]\nC        G\nla la la la\n' })).j;
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: [{ song: song.id }] })).j;
   const alg = (await call(A, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen')?.id;
-  check(song?.id && set?.id && alg, 'setup: a song, a set and Algemeen', { song, set, alg });
+  const grip = n => ({ n, b: 1, f: [-1, 3, 2, 0, 1, 0], g: [0, 3, 2, 0, 1, 0] });
+  const coll = (await call(A, 'POST', '/api/sheets', { name: 'Basis', chords: [grip('C'), grip('C')], personal: false })).j;
+  check(song?.id && set?.id && alg && coll?.id, 'setup: a song, a set, Algemeen and a band collectie', { song, set, alg, coll });
   // A bandmate (so Week offers filling in for someone) and a date round on next week.
   const B = await newPage(BASE);
   await B.join(INV2, 'Bram');
@@ -70,6 +83,39 @@ try {
     check(acts && ro === !acts.some(a => ['del', 'tags', 'setlist', 'lyrics'].includes(a)), `${tag} ${w}: the song's ⋯ ${ro ? 'has no change in it' : 'offers changes'}`, acts);
     if (ro) await shot(A, `${tag}-menu-${w}`);
     await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+    // S47: the grip menus on the song's sheet. A chord: the grip shows, nothing is chosen; a line: no note, no grips to set.
+    const chordMenu = await ctxLabels(A, '#pages .ak-c[data-c]');
+    check(chordMenu && (ro ? !has(chordMenu, 'Greep kiezen') && !has(chordMenu, 'Meer') : has(chordMenu, 'Greep kiezen') || has(chordMenu, 'Meer')), `${tag} ${w}: a chord's menu ${ro ? 'chooses no grip' : 'chooses a grip'}`, chordMenu);
+    const lineMenu = await ctxLabels(A, '#pages .ak-ly');
+    check(lineMenu && (ro ? !has(lineMenu, 'Kanttekening') && !has(lineMenu, 'Grepen in de tabel') && !has(lineMenu, 'Meer') : has(lineMenu, 'Kanttekening')), `${tag} ${w}: a line's menu ${ro ? 'adds no note and sets no grips' : 'adds a note and sets grips'}`, lineMenu);
+    if (ro) {
+      await A.ev(`document.getElementById('sState').focus()`);
+      await A.ev(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));document.activeElement?.click()`); await sleep(300);
+      check(!(await A.ev(`return [...document.querySelectorAll('.pop.ctx')].some(m=>m.getClientRects().length)`)), `${tag} ${w}: the status chip takes no change from the keyboard either`);
+      await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+    }
+    // S47: Grepen, the band's collectie: it opens; new, delete, moving and removing a grip are offered only while the band takes changes.
+    await A.go('/grepen');
+    await A.until(`return !!document.querySelector('[data-gtab=coll]')`);
+    await A.click('[data-gtab=coll]');
+    const picked = await A.until(`const o=[...document.querySelectorAll('#gSets option')].find(o=>o.textContent.startsWith('Basis'));if(!o)return false;const s=document.getElementById('gSets');if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change'))}return document.querySelectorAll('#gCards .cd').length===2`, 9000);
+    check(picked, `${tag} ${w}: the band's collectie opens with its grips`);
+    check(want(await shown(A, '#gNew')) && want(await shown(A, '#gDel')) && want(await shown(A, '#gCards .cd .row')), `${tag} ${w}: Nieuw, Verwijderen and moving a grip ${say}`);
+    check(await A.ev(`return document.getElementById('gName').readOnly`) === ro, `${tag} ${w}: the collectie's name ${ro ? 'reads' : 'is editable'}`);
+    const cardMenu = await ctxLabels(A, '#gCards .cd .cdb');
+    check(cardMenu && has(cardMenu, 'Openen') && ro === !has(cardMenu, 'Dupliceren'), `${tag} ${w}: a grip's menu ${ro ? 'only opens it' : 'duplicates and moves'}`, cardMenu);
+    if (ro) await shot(A, `${tag}-grepen-${w}`);
+    await A.click('[data-gtab=lib]');
+    await A.until(`return !!document.querySelector('#gGrid [data-i]')`, 6000);
+    const libMenu = await ctxLabels(A, '#gGrid [data-i]');
+    check(libMenu && ro === !has(libMenu, 'Toevoegen aan'), `${tag} ${w}: a library grip's menu ${ro ? 'adds it nowhere' : 'adds it to the collectie'}`, libMenu);
+    // S47: a bandmate in Leden: the profile opens; tier, removal and departure are offered only while the band takes changes.
+    await A.go('/band/leden');
+    const mate = await A.until(`const e=[...document.querySelectorAll('#bBand [data-mid]')].find(e=>e.textContent.includes('Bram'));if(!e)return null;e.id='e2eBram';return true`, 9000);
+    if (mate) {
+      const mm = await ctxLabels(A, '#e2eBram');
+      check(mm && ro === !(has(mm, 'Maak') || has(mm, 'Uit de band halen')), `${tag} ${w}: a bandmate's menu ${ro ? 'changes nothing' : 'changes tier or removes'}`, mm);
+    } else check(false, `${tag} ${w}: Bram in Leden`);
     await A.go('/setlijsten');
     await A.until(`return !!document.getElementById('lNew')`);
     check(want(await shown(A, '#lNew')), `${tag} ${w}: Nieuwe setlijst ${say}`);

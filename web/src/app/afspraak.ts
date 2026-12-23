@@ -13,6 +13,7 @@ import { announceButton, gigSheet } from './gigannounce.ts';
 // Management (status, Herinner, Bewerken) stays in the Planner's day sheet.
 
 import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts';
+import { bandReadonly } from './bandgate.ts';
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
 import { mountKom, refreshKom, openKomSheet } from './planner.ts';
@@ -260,7 +261,8 @@ function draw() {
         if (active() && needs.isConnected && location.hash === '#needs') needs.scrollIntoView({ block: 'start' });
       });
     }
-    if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} ${tr('firstday.record')}</h3><p class="small">${tr('firstday.recordTip')}</p>
+    if (b === 'opnemen' && bandReadonly()) el.hidden = true; // read-only band (S47): nothing to record or add; the takes block below still plays
+    else if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} ${tr('firstday.record')}</h3><p class="small">${tr('firstday.recordTip')}</p>
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} ${tr('firstday.record')}</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'studio') void studioCard(el, e.day, e.id);
@@ -472,7 +474,7 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   // I09: this page is the evening. "Alle opnames van de avond" opens its recordings side by side (groups,
   // photos in the private tray), a view of this evening rather than a second home.
   // Photos of the evening are added with its takes; Afronden only says how many came out (C16).
-  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a><button type="button" class="sm" data-erna-media data-tip="${esc(tr('uiAgenda.kiesBestandenVoorJeEigen'))}">${icon('camera')} ${tr('wrap.photos')}</button>` : ''}</div>`);
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-write data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a><button type="button" class="sm" data-write data-erna-media data-tip="${esc(tr('uiAgenda.kiesBestandenVoorJeEigen'))}">${icon('camera')} ${tr('wrap.photos')}</button>` : ''}</div>`);
   el.querySelector('[data-erna-media]')?.addEventListener('click', () => pickFiles(key));
   return ids;
 }
