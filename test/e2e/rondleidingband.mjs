@@ -28,9 +28,13 @@ const click = async (p, sel, ms = 10000) => {
   await p.click(sel);
 };
 const rect = sel => `(()=>{const r=document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();return r&&[r.left,r.top,r.width,r.height].map(Math.round)})()`;
+// A block taller than the room: the ring keeps to the part beside the card (tour.ts place()), so
+// its edge may stop at the top bar or just past the card instead of at the block's own edge.
 const ringAround = (p, sel) => p.until(`const r=document.querySelector('#appTour .tourRing');if(!r||r.hidden)return false;const a=r.getBoundingClientRect();
+  const c=document.querySelector('#appTour .tourCard')?.getBoundingClientRect();
+  const byCard=edge=>!!c&&c.height>0&&Math.abs(edge)<=30;
   const els=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getClientRects().length);
-  return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70)&&(b.bottom<=a.bottom+1||a.height>=60)})`, 6000);
+  return els.length>0&&els.every(e=>{const b=e.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&(b.top>=a.top-1||a.top<=70||byCard(a.top-c.bottom))&&(b.bottom<=a.bottom+1||a.height>=60||byCard(c.top-a.bottom))})`, 6000);
 const NAME = { plannen: 'tour.chPlannen', optreden: 'tour.chOptreden', geld: 'tour.chGeld', band: 'tour.chBand' };
 
 /** Wait until step idx of chapter ch is drawn and placed; the card names the chapter and n of total. */
