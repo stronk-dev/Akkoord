@@ -2777,3 +2777,18 @@ web/src/app/talkview.ts admincalls
 web/src/app/destinations.ts admincalls
 web/src/app/adminupdate.ts admincalls
 internal/db/migrations/*_problem_reply.sql admincalls datarights
+
+# ---- a band switch: drafts kept per band, resume on return (W54, design S99) ----
+test/e2e/bandswitch.mjs         SELF
+web/src/app/reccomments.ts      bandswitch
+web/src/app/recplayer.ts        bandswitch
+web/src/app/follow.ts           bandswitch
+web/src/app/account.ts          bandswitch
+web/src/app/bands.ts            bandswitch
+web/src/app/kanaal.ts           bandswitch
+web/src/app/drafts.ts           bandswitch recordings overleg kanaal prikbord pleinen release live
+web/src/app/draftspure.ts       bandswitch
+web/src/app/resume.ts           bandswitch recordings
+web/src/app/resumepure.ts       bandswitch
+web/src/app/prikbord.ts         bandswitch
+web/src/app/pleinen.ts          bandswitch
