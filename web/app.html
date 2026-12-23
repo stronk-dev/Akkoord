@@ -928,6 +928,8 @@ textarea#src:focus-visible{outline:none}
 .pp .cnt{display:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}.pp .cnt.show{display:inline}
 .plcf{display:inline-flex;align-items:center;flex-wrap:nowrap;overflow:hidden}
 .plcf>*+*{margin-left:-4px}.plcf .av{box-shadow:0 0 0 1.5px var(--card)}
+/* Every face whole in a narrow desk cell (S78): what does not fit wraps to a next row of faces, never cut; the red × keeps its room. */
+.pday .plcf{flex-wrap:wrap;row-gap:2px;padding:0 3px 3px 0}.pday .plcf>*+*{margin-left:0}.pday .plcf>:not(:last-child){margin-right:-4px}
 .plno{position:relative;display:inline-flex;flex:none}
 .plno>.av{background:light-dark(#6b645c,#5a544e)!important;color:#fff;filter:grayscale(1)}
 .plx{position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:50%;background:#c33620;color:#fff;display:grid;place-items:center;box-shadow:0 0 0 1.5px var(--card)}.plx .ic{width:8px;height:8px;stroke-width:3.5}
