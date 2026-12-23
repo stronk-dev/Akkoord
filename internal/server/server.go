@@ -333,6 +333,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
 	mux.Handle("PUT /api/ink/{song}/private", s.auth(s.putPrivateInk))
+	mux.Handle("GET /api/ink/{song}/erased", s.auth(s.getInkErased))
+	mux.Handle("POST /api/ink/{song}/erased/restore", s.auth(s.restoreInkErased))
 	mux.Handle("GET /api/margin/{song}", s.auth(s.getMargin))
 	mux.Handle("POST /api/margin/{song}", s.auth(s.addMargin))
 	mux.Handle("PUT /api/margin/{song}/{id}", s.auth(s.putMargin))
@@ -385,6 +387,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
 	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
+	mux.Handle("GET /api/setlists/{id}/skips", s.auth(s.setSkips))
+	mux.Handle("POST /api/setlists/{id}/skips", s.auth(s.postSetSkips))
 	// Begin hier (startbegin.go): Niet meer tonen per membership or per list
 	// without a band, Hulp's list to show again, and the marks the app reports.
 	mux.Handle("PUT /api/begin/hidden", s.auth(s.putBeginHidden))

@@ -152,3 +152,56 @@ func TestSongStatusDerived(t *testing.T) {
 		t.Fatalf("manual after the gig: %s %+v", status(3), why[3])
 	}
 }
+
+// The next confirmed date whose set has the song (S53, the Liedjes row's
+// "Optreden za 26 dec"): whatever the status, never a date that passed, a
+// proposal or a cancelled one; the earliest wins.
+func TestSongStatusNextDate(t *testing.T) {
+	ctx := context.Background()
+	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "next.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	s := &Store{DB: conn}
+	ws, err := s.CreateWorkspace(ctx, "De Kade")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.DB.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for id, title := range map[int64]string{1: "Klaar en weer op de set", 2: "Twee data", 3: "Alleen een voorstel", 4: "Alleen geweest", 5: "Afgelast"} {
+		exec(`INSERT INTO songs(id, workspace_id, title, status) VALUES(?, ?, ?, 'uitzoeken')`, id, ws, title)
+	}
+	exec(`INSERT INTO setlists(id, workspace_id, name, body_json) VALUES(1, ?, 'Zaterdag', '{"items":[{"song":1},{"song":2}]}')`, ws)
+	exec(`INSERT INTO setlists(id, workspace_id, name, body_json) VALUES(2, ?, 'Later', '{"items":[{"song":2}]}')`, ws)
+	exec(`INSERT INTO setlists(id, workspace_id, name, body_json) VALUES(3, ?, 'Voorstel', '{"items":[{"song":3}]}')`, ws)
+	exec(`INSERT INTO setlists(id, workspace_id, name, body_json) VALUES(4, ?, 'Vorige', '{"items":[{"song":4}]}')`, ws)
+	exec(`INSERT INTO setlists(id, workspace_id, name, body_json) VALUES(5, ?, 'Afgelast', '{"items":[{"song":5}]}')`, ws)
+	exec(`INSERT INTO events(id, workspace_id, day, part, kind, setlist_id, state) VALUES(1, ?, '2026-12-26', 'avond', 'optreden', 1, 'bevestigd')`, ws)
+	exec(`INSERT INTO events(id, workspace_id, day, part, kind, setlist_id, state) VALUES(2, ?, '2027-01-09', 'avond', 'repetitie', 2, 'bevestigd')`, ws)
+	exec(`INSERT INTO events(id, workspace_id, day, part, kind, setlist_id, state) VALUES(3, ?, '2026-12-24', 'avond', 'optreden', 3, 'voorstel')`, ws)
+	exec(`INSERT INTO events(id, workspace_id, day, part, kind, setlist_id, state) VALUES(4, ?, '2026-12-01', 'avond', 'repetitie', 4, 'bevestigd')`, ws)
+	exec(`INSERT INTO events(id, workspace_id, day, part, kind, setlist_id, state) VALUES(5, ?, '2026-12-27', 'avond', 'optreden', 5, 'geschrapt')`, ws)
+	// Song 1 was played at a gig already: Klaar, and still on Saturday's set.
+	exec(`INSERT INTO played(id, workspace_id, day, kind) VALUES(1, ?, '2026-10-10', 'optreden')`, ws)
+	exec(`INSERT INTO played_songs(played_id, pos, song_id, title) VALUES(1, 0, 1, 'Klaar en weer op de set')`)
+	why, err := s.SyncSongStatus(ctx, ws, "2026-12-22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]*NextDate{1: {"2026-12-26", 1, "optreden"}, 2: {"2026-12-26", 1, "optreden"}}
+	for id := int64(1); id <= 5; id++ {
+		got, w := why[id].Next, want[id]
+		if (got == nil) != (w == nil) || got != nil && *got != *w {
+			t.Errorf("song %d: next %+v, want %+v", id, got, w)
+		}
+	}
+	if why[1].Kind != "gig" {
+		t.Errorf("song 1 stays Klaar from its gig: %+v", why[1])
+	}
+}

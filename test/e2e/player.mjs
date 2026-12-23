@@ -152,19 +152,27 @@ try {
   w = await npv(A);
   check(near(w.now, 7, 1) && near(await nowT(), 31), 'release: line 7 s is 31 s in the recording (the cough at 28–30 is not on the line)', { w, t: await nowT() });
 
-  // ±5/±15 clamp to the chapter.
+  const key = async (P, k, code, vk, mods = 0) => {
+    await P.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods, ...(k.length === 1 ? { text: k } : {}) });
+    if (k.length === 1) await P.send('Input.dispatchKeyEvent', { type: 'char', key: k, code, text: k, modifiers: mods });
+    await P.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods });
+    await sleep(60);
+  };
+  // One skip pair, ±15 (the leader, 23 Dec); ←/→ keep the 5 s step. Both clamp to the chapter.
+  const arrow = async right => { await A.ev(`document.activeElement?.blur()`); await key(A, right ? 'ArrowRight' : 'ArrowLeft', right ? 'ArrowRight' : 'ArrowLeft', right ? 39 : 37) };
+  check(await A.ev(`return !document.querySelector('#recNow [data-n=b5],#recNow [data-n=f5]')&&!!document.querySelector('#recNow [data-n=b15]')&&!!document.querySelector('#recNow [data-n=f15]')`), 'Nu speelt: one skip pair, ±15');
   await A.click('#recNow [data-n=f15]');
   check(near(await nowT(), 38, 0.3), '+15 near the end stops at the end of the chapter', await nowT());
   await A.click('#recNow [data-n=b15]'); await A.click('#recNow [data-n=b15]');
   check(near(await nowT(), 22, 0.3), '−15 twice stops at its start', await nowT());
-  await A.click('#recNow [data-n=f5]');
-  check(near(await nowT(), 27, 0.3), '+5 from the start', await nowT());
-  await A.click('#recNow [data-n=f5]');
-  check(near(await nowT(), 34, 0.3), '+5 again crosses the cough (27 → 34, not into 28–30)', await nowT());
-  await A.click('#recNow [data-n=b5]');
-  check(near(await nowT(), 27, 0.3), '−5 back across it', await nowT());
+  await arrow(true);
+  check(near(await nowT(), 27, 0.3), '→ +5 from the start', await nowT());
+  await arrow(true);
+  check(near(await nowT(), 34, 0.3), '→ +5 again crosses the cough (27 → 34, not into 28–30)', await nowT());
+  await arrow(false);
+  check(near(await nowT(), 27, 0.3), '← −5 back across it', await nowT());
   // Playing on: playback stops at the end of the chapter.
-  await A.click('#recNow [data-n=f15]'); await A.click('#recNow [data-n=b5]');
+  await A.click('#recNow [data-n=f15]'); await arrow(false);
   await A.ev(`${au}.play()`);
   check(await A.until(`return ${au}.paused&&${au}.currentTime>=37.8&&${au}.currentTime<38.6`, 9000), 'played on, it stops at the end of the chapter', await nowT());
 
@@ -186,7 +194,7 @@ try {
   await rate(1.25);
   check(await A.ev(`return ${au}.playbackRate===1.25&&npRate.value==='1.25'`), 'speed 1,25×');
   await rate(1);
-  await A.click('#recNow [data-n=ab]'); await A.click('#recNow [data-n=f5]'); await A.click('#recNow [data-n=ab]');
+  await A.click('#recNow [data-n=ab]'); await A.click('#recNow [data-n=f15]'); await A.click('#recNow [data-n=ab]');
   check(await A.until(`return !document.querySelector('#recNow .np-loop').hidden&&document.querySelector('#recNow [data-n=abx]')`), 'A–B: a loop set from two points, shown on the waveform');
   await A.click('#recNow [data-n=abx]');
   check(await A.ev(`return document.querySelector('#recNow .np-loop').hidden&&!!document.querySelector('#recNow [data-n=ab]')`), 'A–B cleared');
@@ -207,14 +215,8 @@ try {
   check(await A.until(`return akListen.state().vol===1`), '↓: back to 100 %');
 
   // ----- keys: anywhere, but not while typing -----
-  const key = async (P, k, code, vk, mods = 0) => {
-    await P.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods, ...(k.length === 1 ? { text: k } : {}) });
-    if (k.length === 1) await P.send('Input.dispatchKeyEvent', { type: 'char', key: k, code, text: k, modifiers: mods });
-    await P.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods });
-    await sleep(60);
-  };
   await A.ev(`document.activeElement?.blur()`);
-  await A.click('#recNow [data-n=f15]'); await A.click('#recNow [data-n=b5]'); // line 9: 33
+  await A.click('#recNow [data-n=f15]'); await arrow(false); // line 9: 33
   let t0 = await nowT();
   await key(A, 'ArrowLeft', 'ArrowLeft', 37);
   check(near(t0, 33, 0.3) && near(await nowT(), 26, 0.3), '← 5 s back (33 → 26: the cough at 28–30 is not counted)', [t0, await nowT()]);
@@ -311,8 +313,8 @@ try {
   await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: wr2.x + wr2.w * 15 / 46, y: wr2.y, button: 'left', clickCount: 1 });
   await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: wr2.x + wr2.w * 15 / 46, y: wr2.y, button: 'left', clickCount: 1 });
   check(near(await nowT(), 17, 0.4), 'a click on the line seeks (line 15 = 17 s)', await nowT());
-  await A.click('#recNow [data-n=f5]');
-  check(near(await nowT(), 26, 0.4) && !inSkip(await nowT()), '+5 near the end of a song crosses into the next, not into the talk', await nowT());
+  await key(A, 'ArrowRight', 'ArrowRight', 39);
+  check(near(await nowT(), 26, 0.4) && !inSkip(await nowT()), '→ +5 near the end of a song crosses into the next, not into the talk', await nowT());
   // From line 13 (15 s, near the end of the first song): +15 three times.
   await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: wr2.x + wr2.w * 13 / 46, y: wr2.y, button: 'left', clickCount: 1 });
   await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: wr2.x + wr2.w * 13 / 46, y: wr2.y, button: 'left', clickCount: 1 });

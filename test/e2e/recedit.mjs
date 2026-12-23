@@ -328,7 +328,9 @@ try {
   if(!linked)throw Error('Missing published song or peaks: '+JSON.stringify(await B.ev(`return (await(await fetch('/api/recordings')).json()).map(r=>[r.id,r.peak_rate,r.chapters[0]?.song,r.jobs?.map(j=>[j.kind,j.state])])`)));
   const row=`#rList .rs-loose [data-loose="${jam}"]`;
   const named = (p,name) => p.until(`return document.querySelector('${row} .rs-ln')?.textContent==='${name}'`);
-  await A.go('/opnames'); await B.go('/opnames');
+  // S54: Per liedje lists songs only; jams and loose pieces have their own tab.
+  const loose = async p => { await p.until("return !!document.querySelector('#vRec.active [data-oscope=loose]')"); await p.click('#vRec.active [data-oscope=loose]'); };
+  await A.go('/opnames'); await B.go('/opnames'); await loose(A); await loose(B);
   check(await named(A,'Jam in E')&&await named(B,'Jam in E'),'the named jam is on both devices after reload');
   check(await B.ev(`return !document.querySelector('${row} [data-lrename]')`),'only the uploader sees the rename action');
   await A.click(row+' [data-lrename]');
@@ -336,7 +338,7 @@ try {
   await A.type('dialog.dlg[open] [name=v]','Jam in F');
   await A.click('dialog.dlg[open] [value=ok]');
   check(await named(A,'Jam in F'),'rename from the jam row');
-  await B.go('/opnames');
+  await B.go('/opnames'); await loose(B);
   check(await named(B,'Jam in F')&&await A.ev(`return ${R}.chapters[0].title==='Jam in F'`),'source and second device agree after reload');
 
   // Inspect the actual waveform and the moving cursor on the linked take.
@@ -345,6 +347,7 @@ try {
     await B.go(`/opnames/liedje/${song.id}`);
     if (!await B.until("return !!document.querySelector('.sr-t .sr-wave svg rect')",15000)) throw Error('Take waveform missing: '+await B.ev("return JSON.stringify(document.querySelector('#rSongPane')?.innerText.slice(0,320))"));
     // The side list fills from its own request, after the take's waveform.
+    if (width === 1440 && await B.until("return !!document.querySelector('#vRec.active [data-oscope=loose]')?.offsetWidth",15000)) await B.click('#vRec.active [data-oscope=loose]'); // S54: jams have their own tab
     if (width === 1440) check(await B.until(`const row=document.querySelector('${row}');const p=row?.querySelector('.rl-play'),l=row?.querySelector('.rs-ln');return !!p&&!!l&&p.getBoundingClientRect().right<=l.getBoundingClientRect().left`,15000),'the jam title clears the play button beside a take');
     await B.click('.sr-t [data-rp]');
     await B.until("return !document.querySelector('#recAudio').paused && document.querySelector('#recAudio').duration>10");

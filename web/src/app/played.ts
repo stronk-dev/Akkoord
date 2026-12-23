@@ -12,7 +12,7 @@ import { formDialog, $, esc, api, app, toast, arm, modal, on, inspector, closeIn
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
-import { songHistory, staleSongs, lastPlayed, playSummary, rhythms, longAgo, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
+import { songHistory, staleSongs, lastPlayed, playSummary, rhythms, longAgo, changedTransitions, performanceText, unplayed, playedProposal, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
 
@@ -88,13 +88,21 @@ interface Draft {
   id?: number; rev?: number; day: string; kind: Kind; place: string; note: string; setlist: number; setName: string; event: number;
   rows: Row[]; auto: boolean; recorded: number;
   plan: Row[]; // the setlist's songs, to show what was not played
+  skipped: number[]; // songs of the set skipped that night on Podium (S55): not proposed, shown as overgeslagen
 }
 let draft: Draft | null = null, busy = false;
 
 const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, version: i.version, take: i.take, performance: i.performance }));
 function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
-  return { plan: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
+  return { plan: [], skipped: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
     setName: e.setlist_name || base.setName || '', event: e.event ?? 0, rows: rowsOf(e.items), auto: !!e.auto, recorded: e.recorded ?? 0 };
+}
+
+/** The songs of set id skipped on Podium on day (S55); none when unknown or unreachable. */
+async function skipsOf(id: number | undefined, day: string): Promise<number[]> {
+  if (!id || !day) return [];
+  const r = await api<{ songs: number[] }>('GET', `/api/setlists/${id}/skips?day=${day}`, undefined, true);
+  return r.ok ? r.j.songs ?? [] : [];
 }
 
 /** Open Gespeeld for a planner event, a setlist, an existing entry, or nothing (songs by hand). */
@@ -112,13 +120,16 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
     if (!r.ok) { toast(uiText('uiAgenda.hetLogboekIsNietBereikbaar')); return }
     entry = r.j[0];
   }
-  const base = { plan, setName: setlist?.name ?? '' };
+  const day = entry?.day ?? event?.day ?? (setlist?.date && setlist.date <= today() ? setlist.date : today());
+  const skipped = await skipsOf(setlist?.id, day);
+  const base = { plan, skipped, setName: setlist?.name ?? '' };
   draft = entry ? fromEntry(entry, base) : {
-    ...base, day: event?.day ?? (setlist?.date && setlist.date <= today() ? setlist.date : today()),
+    ...base, day,
     kind: event?.kind ?? 'optreden', place: event?.place || setlist?.place || '', note: '',
     setlist: setlist?.id ?? 0, event: event?.id ?? 0, auto: false, recorded: 0,
     // Marking a setlist as played starts from the set; an event starts empty (its recording fills it).
-    rows: event ? [] : (setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo, version: it.version }] : []),
+    // Songs skipped tonight on Podium are left out (S55); they show under not played.
+    rows: event ? [] : playedProposal((setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo, version: it.version }] : []), skipped),
   };
   const b = inspector(uiText('setlist.played'), () => { detailDialog()?.close(); draft = null });
   b.onclick = formClick; b.onchange = formChange; b.oninput = formInput; b.onkeydown = formKey;
@@ -135,7 +146,7 @@ function drawForm() {
   const d = draft, b = $('inspB');
   if (!d) return;
   const keep = document.activeElement?.id === 'pfAdd' ? ($('pfAdd') as HTMLInputElement).value : null;
-  const notPlayed = unplayed(d.plan, d.rows);
+  const notPlayed = unplayed(d.plan, d.rows), proposal = playedProposal(d.plan, d.skipped);
   const takes = d.rows.filter(r => r.take).length;
   const head = d.event
     ? `<p class="pfev">${icon('calendar')} <b>${KIND_NL[d.kind]}</b> <span>${esc([fmtDay(d.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.place].filter(Boolean).join(' · '))}</span>${d.setName ? `<span class="small">${uiText('firstday.setlist')} ${d.setlist ? `<a href="/setlijsten/${d.setlist}">${esc(d.setName)}</a>` : esc(d.setName)}</span>` : ''}</p>`
@@ -152,14 +163,16 @@ function drawForm() {
     <div class="pfh"><h3>${uiText('setlist.played')} <span class="small">${d.rows.length} ${uiText('setlist.song')}${d.rows.length === 1 ? '' : 's'}</span></h3>${takes > 1 ? `<button type="button" class="sm" data-a="playall">${icon('play')} ${uiText('firstchannel.play')}</button>` : ''}</div>
     <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}"${r.song ? '' : ' class="los"'}>
       ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} ${uiAttribute('uiAgenda.afspelen')}" data-tip="${uiAttribute('uiAgenda.takeVanDezeAvondAfspelen')}">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
-      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || uiText('firstday.untitled'))}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || uiText('firstday.untitled'))}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="${uiAttribute('uiAgenda.eenLiedjeVanDeBand')}">${icon('plus')} ${uiText('uiAgenda.maakErEenLiedjeVan')}</button>`}</span>
+      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || uiText('firstday.untitled'))}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || uiText('firstday.untitled'))}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}</span>
       <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="${uiAttribute('uiAgenda.detailsVan')} ${i + 1}. ${esc(r.title)}" data-tip="${uiAttribute('uiAgenda.bandnotitieEnOvergang')}">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="${uiAttribute('setlist.up')}"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="${uiAttribute('setlist.down')}"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="${uiAttribute('uiAgenda.nietGespeeld')}">${icon('x')}</button></span>
+      ${r.song ? '' : `<div class="pfadoptw"><button type="button" class="pfadopt" data-a="adopt" data-tip="${uiAttribute('uiAgenda.eenLiedjeVanDeBand')}">${icon('plus')} ${uiText('uiAgenda.maakErEenLiedjeVan')}</button></div>`}
       ${r.performance ? `<div class="pfObservation">${esc(performanceText(r, d.rows[i+1]))}</div>` : ''}</li>`).join('')}</ol>
-    ${d.rows.length ? '' : notPlayed.length
+    ${d.rows.length ? '' : proposal.length
       // K27 (journey C): without a recording, the set as played in one tap; then take out what was skipped.
-      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button><span class="small">${uiText('songs.all')} ${notPlayed.length} ${uiText('uiAgenda.liedjesVanDeSetlijstAls')}</span></div>`
+      // S55: what was skipped tonight on Podium is already left out.
+      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button><span class="small">${proposal.length < d.plan.length ? uiText('uiAgenda.asSetSkipped', { songs: tn('firstday.song', proposal.length) }) : `${uiText('songs.all')} ${notPlayed.length} ${uiText('uiAgenda.liedjesVanDeSetlijstAls')}`}</span></div>`
       : `<p class="small pfempty">${uiText('uiAgenda.nogGeenLiedjesZoekHieronder')}</p>`}
-    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="${uiAttribute('uiAgenda.nietGespeeldVanDeSetlijst')}">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">${uiText('uiAgenda.nietGespeeld2')}</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="${uiAttribute('uiAgenda.tochGespeeld')}">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
+    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="${uiAttribute('uiAgenda.nietGespeeldVanDeSetlijst')}">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">${p.song && d.skipped.includes(p.song) ? uiText('uiAgenda.overgeslagen') : uiText('uiAgenda.nietGespeeld2')}</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="${uiAttribute('uiAgenda.tochGespeeld')}">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
     <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="${uiAttribute('uiAgenda.liedjeToevoegenZoekOfTyp')}" aria-label="${uiAttribute('songs.addLabel')}" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="${uiAttribute('uiAgenda.notitieBvGeluidWasMatig')}" aria-label="${uiAttribute('firstday.note')}">${esc(d.note)}</textarea>
     <div class="row">${live(d)
@@ -316,7 +329,7 @@ async function formClick(e: MouseEvent) {
       if (!await replaceRows(d, d.rows.filter((_, n) => n !== i))) return;
       drawForm(); if (live(d)) persist(); break;
     case 'asset':
-      d.rows = d.plan.map(p => ({ ...p }));
+      d.rows = playedProposal(d.plan, d.skipped).map(p => ({ ...p }));
       drawForm(); document.querySelector<HTMLElement>('#pfItems li')?.focus();
       if (live(d)) persist(); break;
     case 'addplan': {
@@ -448,13 +461,16 @@ export async function playedAsSet(event: EventLike): Promise<boolean> {
   if (!event.setlist) return false;
   const [set, all] = await Promise.all([api<SetLike>('GET', `/api/setlists/${event.setlist}`, undefined, true), bandSongs()]);
   if (!set.ok) { toast(uiText('uiAgenda.deSetlijstIsNietBereikbaar'), 4000, 'shake'); return false }
-  const ids = new Set(all.map(s => s.id));
-  const items = (set.j.items ?? []).flatMap(it => it.song && ids.has(it.song) ? [{ song: it.song, transpose: it.transpose ?? 0, capo: it.capo ?? null, ...(it.version ? { version: it.version } : {}) }] : []);
+  const ids = new Set(all.map(s => s.id)), skipped = await skipsOf(event.setlist, event.day);
+  // S55: a song skipped tonight on Podium is not logged as played.
+  const left = (set.j.items ?? []).filter(it => it.song && skipped.includes(it.song) && ids.has(it.song));
+  const items = (set.j.items ?? []).flatMap(it => it.song && ids.has(it.song) && !skipped.includes(it.song) ? [{ song: it.song, transpose: it.transpose ?? 0, capo: it.capo ?? null, ...(it.version ? { version: it.version } : {}) }] : []);
   if (!items.length) { toast(uiText('uiAgenda.deSetlijstHeeftNogGeen'), 4000); return false }
   const r = await api<Played>('POST', '/api/played', { day: event.day, kind: event.kind, place: event.place ?? '', note: '', setlist: event.setlist, event: event.id, reviewed_performance: true, items });
   if (!r.ok) { toast(uiText('uiAgenda.vastleggenLukteNiet'), 5000, 'shake'); return false }
   log = null; changed();
-  toast(`${uiText('musicMsg.playedCount',{songs:tn('firstday.song',items.length)})} ${uiText('uiAgenda.zoalsDeSetlijstHaalWeg')}`, 6000, 'nod');
+  const skipNote = left.length ? ` ${uiText('uiAgenda.skippedOnStage', { titles: [...new Set(left.map(it => all.find(s => s.id === it.song)?.title ?? ''))].filter(Boolean).join(', ') })}` : '';
+  toast(`${uiText('musicMsg.playedCount',{songs:tn('firstday.song',items.length)})} ${uiText('uiAgenda.zoalsDeSetlijstHaalWeg')}${skipNote}`, 6000, 'nod');
   return true;
 }
 
@@ -562,11 +578,14 @@ const CSS = `
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .pfplay{width:32px;justify-content:center;color:var(--accent-text)}
 .pft{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pft a{color:inherit;display:inline-block;vertical-align:middle;line-height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.pfbadge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
+.pfbadge{display:inline-block;white-space:nowrap;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mut);vertical-align:1px}
 .pfact{display:flex;gap:2px;flex:none}
 .pfnot li{background:none;border-style:dashed;color:var(--mut)}
 .pfitems li.los .pft{white-space:normal}
-.pfadopt{display:flex;align-items:center;gap:3px;border:0;background:none;padding:0;min-height:24px!important;font-size:12px;color:var(--accent-text);cursor:pointer}.pfadopt .ic{width:13px;height:13px}
+/* S57: Maak er een liedje van takes its own line under the title, aligned with it, so the four row
+   buttons never squeeze it; on a phone it is a 44 px target. */
+.pfadoptw{flex-basis:100%;display:flex;padding-left:32px;margin-top:-4px}
+.pfitems .pfadopt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0 6px;min-height:32px;max-width:100%;font-size:13px;color:var(--accent-text);cursor:pointer;white-space:nowrap}.pfadopt .ic{width:14px;height:14px}
 .pfadopt:hover{text-decoration:underline}
 .pfempty{margin:0}
 .pfasset{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.pfasset .small{flex:1 1 200px}
@@ -577,6 +596,7 @@ const CSS = `
 @media(max-width:700px){
   .pfitems button{min-height:36px;min-width:36px}
   .pft{white-space:normal;overflow-wrap:anywhere}
+  .pfitems .pfadopt{min-height:44px}.pfadoptw{margin-top:-6px}
 }
 .pfcount{margin:0}.pfocc ul{margin:6px 0;padding-left:18px}.pfocc li{margin:2px 0}
 .litems>li.lhint{background:none;border:0;padding:0 8px 0 44px;font-size:12px;color:var(--mut);gap:10px}

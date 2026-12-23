@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 	"unicode"
 
 	"golang.org/x/crypto/argon2"
@@ -523,8 +522,5 @@ func (s *Store) SeenAlerts(ctx context.Context, acct int64, ids []int64) error {
 
 // clock is the store's time for the reclaim wait (Store.Now; tests move it).
 func (s *Store) clock() int64 {
-	if s.Now != nil {
-		return s.Now().Unix()
-	}
-	return time.Now().Unix()
+	return s.clockNow().Unix()
 }

@@ -447,7 +447,7 @@ internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
 internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
-web/src/app/ink.ts              songs lineup pen followset printfor
+web/src/app/ink.ts              songs lineup pen followset printfor inkband
 web/src/app/editor.ts           pen
 web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
@@ -485,8 +485,10 @@ internal/store/songviews.go     editview songs
 web/src/app/stats.ts            played songs
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
-internal/server/ink.go          songs
-internal/store/ink.go           songs lineup
+internal/server/ink.go          songs inkband
+internal/store/ink.go           songs lineup inkband
+internal/store/inkerased.go     inkband pen history
+internal/db/migrations/0257_ink_erased.sql inkband pen
 internal/server/ownnotes.go     kant pen tiers datarights lineup memoriam
 internal/store/ownnotes.go      kant pen tiers datarights lineup memoriam
 internal/server/ownnotesleft.go invallerend pen tiers reach
@@ -776,11 +778,11 @@ web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
 web/src/app/akkoorden.ts        overleg gesprek tiers reach
 web/src/app/threads.ts          overleg social
-web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
+web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge overlegblik
 web/src/app/talkcss.ts          overleg social
-web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough noemen
+web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough noemen overlegblik
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
-web/src/app/convcss.ts          social review pleinen overleg gesprek widescreen
+web/src/app/convcss.ts          social review pleinen overleg gesprek widescreen overlegblik
 web/src/app/convpop.ts          social review pleinen
 web/src/app/convtext.ts         social review recordings songrecs pleinen noemen
 web/src/app/emoji.ts            social review
@@ -877,6 +879,7 @@ web/src/app/gesprek.ts          gesprek prikbord samenspelen trust invaller
 internal/server/gesprekken.go   gesprek prikbord samenspelen trust
 internal/store/gesprekken.go    gesprek prikbord samenspelen trust
 test/e2e/gesprek.mjs            SELF
+test/e2e/overlegblik.mjs        SELF
 internal/store/lineup.go        jam
 
 # ---- the band pot, shared costs and rooms (DESIGN §10.6) ---------------------
@@ -1308,6 +1311,7 @@ web/src/app/reclib.ts                    objectpage
 test/e2e/objectpage.mjs                  SELF
 web/src/app/setlists.ts                  setphone reach setlists
 web/src/app/objectpage.ts                setphone
+web/src/app/setgig.ts                    setlists setphone
 test/e2e/setphone.mjs                    SELF
 test/e2e/setlists.mjs                    SELF
 web/src/app/medley.ts                    setlists setphone followset
@@ -2653,6 +2657,30 @@ web/src/app/today.ts             labelslang
 web/src/app/tiling.ts            labelslang
 web/src/app/setlists.ts          labelslang
 web/src/app/songs.ts             labelslang
+
+# S53: the song ⋯ menu, the last take in the song head, the Liedjes rows, the grip panel.
+test/e2e/songmenu.mjs           SELF
+web/src/app/songactions.ts      songmenu
+web/src/app/songs.ts            songmenu
+web/src/app/bands.ts            songmenu
+web/src/app/recordings.ts       songmenu
+internal/store/songstatus.go    songmenu kiezen played
+internal/server/songs.go        songmenu
+
+# S54: Opnames for the member who comes to play a take (head, Per liedje, Toevoegen, the player's ⋯).
+test/e2e/opnameslean.mjs          SELF
+web/src/app/recsongs.ts           opnameslean
+web/src/app/reclib.ts             opnameslean
+web/src/app/recordings.ts         opnameslean
+web/src/app/tracks.ts             opnameslean
+web/src/app/recplayer.ts          opnameslean
+web/src/app/audioClick.ts         opnameslean
+
+# S55: songs skipped tonight on Podium reach Gespeeld
+web/src/app/stageskips.ts        followset played
+internal/store/setskips.go       followset played
+internal/server/setskips_test.go NONE
+
 # ---- The same group link for a date, a gig offer and a vote (G22) ----
 web/src/app/groepslink.ts           groepslink buiten
 web/src/app/delen.ts                groepslink
@@ -2669,6 +2697,7 @@ internal/store/dateround.go         groepslink
 internal/store/conversations.go     groepslink overleg kiezen
 test/e2e/groepslink.mjs             SELF
 internal/db/migrations/0255_vote_via.sql groepslink overleg kiezen
+test/e2e/inkband.mjs            SELF
 
 # ---- S34 Proberen-dan-toepassen for the band's edits (J11) ----
 test/e2e/proberen.mjs           SELF

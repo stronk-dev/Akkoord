@@ -27,6 +27,7 @@ type inkStroke struct {
 	K     string      `json:"k"`               // line key, "" = section top
 	P     [][]float64 `json:"p"`               // points [x, y(, pressure)] in row units
 	T     int64       `json:"t,omitempty"`     // created, unix seconds
+	A     int64       `json:"a,omitempty"`     // drawer on the band layer: stamped by the store, never taken from the client
 }
 
 func (st inkStroke) valid() bool {
@@ -100,7 +101,8 @@ func readStrokes(w http.ResponseWriter, r *http.Request) (int64, []byte, bool) {
 		writeErr(w, http.StatusBadRequest, "too many strokes")
 		return 0, nil, false
 	}
-	for _, st := range in.Strokes {
+	for i, st := range in.Strokes {
+		in.Strokes[i].A = 0
 		if !st.valid() {
 			writeErr(w, http.StatusBadRequest, "invalid stroke")
 			return 0, nil, false
@@ -162,6 +164,56 @@ func (s *server) putInk(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 	case errors.Is(err, store.ErrStale):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": l})
+	case err != nil:
+		serverErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, l)
+	}
+}
+
+// getInkErased lists the song's gummed band strokes of the last 30 days
+// (S59): Geschiedenis shows them with Terugzetten.
+func (s *server) getInkErased(w http.ResponseWriter, r *http.Request) {
+	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
+	if err != nil || song <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	out, err := s.st.BandInkErased(r.Context(), member(r).Workspace.ID, song)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// restoreInkErased puts gummed band strokes back ({ids}): the toast's
+// Ongedaan maken and Geschiedenis's Terugzetten.
+func (s *server) restoreInkErased(w http.ResponseWriter, r *http.Request) {
+	song, err := strconv.ParseInt(r.PathValue("song"), 10, 64)
+	if err != nil || song <= 0 {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > inkMaxStrokes {
+		writeErr(w, http.StatusBadRequest, "ids")
+		return
+	}
+	l, err := s.st.RestoreBandInk(r.Context(), member(r).Workspace.ID, song, member(r).ID, in.IDs)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
 	case err != nil:
 		serverErr(w, err)
 	default:
