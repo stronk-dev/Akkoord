@@ -143,7 +143,7 @@ export function straksPointers(next: Commitment[], night?: Night, money?: Money)
   // The date is the tile's own (Straks names it above): on a phone the line keeps only Kom je? and the
   // two buttons on one row, so a live stream below still shows on the first screen.
   const same = !!ask && next[0]?.id === ask.id && next[0]?.slug === ask.slug;
-  if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog">
+  if (ask) lines.push(`<div class="tkomrow${ans ? ' ans' : ''}${ans && same ? ' same' : ''}"><button type="button" class="tline tkom" id="tKom" data-kom="${ask.id}" data-day="${esc(ask.day)}" data-slug="${esc(ask.slug)}" aria-haspopup="dialog" aria-label="${esc(tr('agenda.answerLink') + ' ' + label)}">
     <b>${tr('agenda.answerLink')}</b> <span>${esc(label)}</span>${icon('right')}</button>${ans}</div>`);
   if (night) {
     const what = [night.takes ? tn('onehome.takes', night.takes) : night.recordings ? tn('onehome.recordings', night.recordings) : '',

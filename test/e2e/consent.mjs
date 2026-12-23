@@ -24,6 +24,7 @@ async function shot(p,sel,name){
      'phone reply is visible without an overlapping toast', await p.ev(`const b=s=>{const e=document.querySelector(s);if(!e)return '-';const r=e.getBoundingClientRect();return Math.round(r.top)+'/'+Math.round(r.bottom)};
        return [innerHeight,'ta',b('#inspB .cvf textarea'),'dock',b('#inspB .cvdock'),'form',b('#inspB .cvf'),'inspB',b('#inspB'),'insp',b('#insp'),'st',document.getElementById('inspB')?.scrollTop,document.getElementById('inspB')?.scrollHeight,document.getElementById('inspB')?.clientHeight].join(' ')`));
    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'.png');
+   if(process.env.E2E_SHOTS&&name==='objection'){await p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});await sleep(200);await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'-dark.png');await p.send('Emulation.setEmulatedMedia',{features:[]})}
  }
 }
 async function twice(p,action){

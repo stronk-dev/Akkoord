@@ -193,6 +193,9 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 #bTalk{margin-top:10px}
 .tk .tkback,.tkform .tkback{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .tk,.tkform,.tkform label,.tkconv,.rwrap,.rmain,.ritems,.rnotes{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+/* The composer stays at the inspector's bottom however short the conversation (S69): a sticky box never
+   leaves its parent, so the conversation's wrappers give way and the whole topic is its parent. */
+#inspB .tkthread>.tkconv,#inspB .tkthread>.tkconv>.cv{display:contents}
 .tk .rsec{display:inline-flex;align-items:center;min-height:28px;max-width:100%;white-space:normal}
 .tkform select,.tkform input,.rctl select,.rprom select{max-width:100%;min-width:0}
 @media (max-width:700px){
