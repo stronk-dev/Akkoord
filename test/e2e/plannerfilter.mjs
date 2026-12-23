@@ -183,7 +183,8 @@ try {
       check(await open(A, w), `${l} ${w}: Maand opens with the filter set`);
       const fades = await A.ev(`return [...document.querySelectorAll('#plGrid .pp.s-fade')].filter(e=>e.getClientRects().length).map(e=>'#plGrid .pday[data-day="'+e.closest('.pday').dataset.day+'"] .pp[data-part='+e.dataset.part+']')`);
       const cut = [];
-      for (const sel of fades) for (const c of await A.ev(clipped(sel))) cut.push(sel.slice(25) + ' ' + c);
+      // The reason itself (the cell's change dot sits on its corner on purpose).
+      for (const sel of fades) for (const c of await A.ev(clipped(sel + ' .why'))) cut.push(sel.slice(25) + ' ' + c);
       const ell = await A.ev(`return [...document.querySelectorAll('#plGrid .pp.s-fade .why')].filter(e=>getComputedStyle(e).textOverflow==='ellipsis'||(()=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.closest('.pp').getBoundingClientRect();return t.right>b.right+1||t.bottom>b.bottom+1})()).map(e=>e.textContent)`);
       const whys = await A.ev(`return [...new Set([...document.querySelectorAll('#plGrid .pp.s-fade .why')].map(e=>e.textContent))]`);
       check(fades.length >= 10 && !cut.length && !ell.length, `${l} ${w}: every faded cell shows its reason whole, no ellipsis (${fades.length} cells: ${whys.join(' | ')})`, { cut: cut.slice(0, 6), ell: ell.slice(0, 6) });

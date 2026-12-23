@@ -7657,7 +7657,7 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
 .plfold summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}.plfold[open] summary::before{transform:rotate(45deg)}
 .plfrow{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:start;cursor:pointer}
 .plfrow:hover .go{text-decoration:underline}
-.plfrow .d{flex:0 0 auto;min-width:120px;color:var(--mut)}.plfrow .r{color:var(--mut);min-width:0;overflow-wrap:anywhere}
+.plfrow .d{flex:0 0 auto;min-width:120px;color:var(--mut)}.plfrow .r{flex:1 1 auto;color:var(--mut);min-width:0;white-space:normal;overflow-wrap:anywhere}
 .plfrow .go{margin-left:auto;color:var(--sup);font-size:12.5px;display:inline-flex;align-items:center;white-space:nowrap}.plfrow .go .ic{width:13px;height:13px}
 .pllegend .plchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;line-height:1.6}.pllegend .plchips>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 @media (min-width:701px){
