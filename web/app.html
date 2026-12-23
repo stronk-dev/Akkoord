@@ -259,7 +259,6 @@ svg.ak-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
 .inking .ak-page{touch-action:none;cursor:crosshair}
 .inking .ak-b{outline:1.5px dashed #2f5fa766;outline-offset:3px;border-radius:2px}
 .inking .ak-c[data-c],.inking .ak-dg{pointer-events:none}
-#pInk{min-height:32px;min-width:32px;padding:0 6px}
 #pInk.on,#stageInk.on{background:var(--action);color:#fff}
 #inkBar{position:fixed;left:var(--safe-center);width:max-content;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:0 8px 28px #0003;max-width:calc(var(--safe-w) - 20px)}
 #inkBar[hidden]{display:none}
@@ -540,7 +539,7 @@ ak-preview[data-current] button[data-listen]{color:var(--accent-text);border-col
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .stitle{display:flex;flex-direction:column;flex:1;min-width:0}
 #vReh .rwrap>:empty{display:none}
-#pEdit[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#pEdit[aria-pressed=true],#pPrev[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
 #sFiles:empty{display:none}
 #sFiles,#sFiles button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
@@ -2342,7 +2341,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #pLpScreen .panes button{min-height:36px}
 @container song (max-width:1120px){
   #songButtons button,#sFacts .fchip,#sFacts #sRoles{font-size:13px;padding:0 6px}
-  #songButtons :is(#pEdit,#pLay,#sLinks,#sTalk) .ic,#sRoles .ic,.bpm-unit{display:none}
+  #songButtons :is(#pEdit,#pPrev,#pLay,#pInk,#sLinks,#sTalk) .ic,#sRoles .ic,.bpm-unit{display:none}
   #songButtons,#sFacts,#scoreTime{gap:4px}
 }
 @container song (max-width:890px){
@@ -2362,12 +2361,12 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp),#songButtons #sTalk{display:none}
   #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}
   #vSongs .sbar{flex:none;padding:4px 6px;gap:4px}
-  #vSongs #songButtons{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));width:100%;gap:4px}
+  #vSongs #songButtons{display:grid;grid-auto-flow:column;grid-template-columns:auto;grid-auto-columns:minmax(0,1fr);width:100%;gap:4px}
   #vSongs #songButtons :is(#sPrint,#sTalk){display:none}
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.3vw,15px);gap:4px}
   #vSongs #songButtons #sStage{padding-inline:8px}
-  #vSongs #songButtons :is(#pEdit,#pLay,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
+  #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:inline-block;width:15px;height:15px;margin:0}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
   #vSongs #sFacts :is(#sTranspose,#scoreTime) button{min-width:44px}
@@ -2389,8 +2388,12 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 @media(max-width:390px){
   #vSongs #sFacts .score-key{display:none}
 }
+/* S72: with Tekenen the phone row has four equal buttons beside Podium; words before icons. */
+@media(max-width:480px){
+  #vSongs #songButtons:has(#pInk:not([hidden])) :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
+}
 @media(max-width:375px){
-  #vSongs #songButtons :is(#pEdit,#pLay,#sLinks) .ic{display:none}
+  #vSongs #songButtons :is(#pEdit,#pLay,#pInk,#sLinks) .ic{display:none}
   #vSongs #songButtons #sStage{padding-inline:4px}
   #vSongs #songButtons{gap:2px}
 }
@@ -2768,7 +2771,9 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div id="songButtons">
             <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span>
             <button id="pEdit" data-i18n="songs.editLabel" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken</button>
+            <button id="pPrev" hidden aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel" data-i18n="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
             <button class="sm" id="pLay" data-i18n="songs.layoutShort" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)" data-i18n-tip="sheetUI.layoutTip"><span data-ic="layout"></span> Opmaak</button>
+            <button class="sm" id="pInk" hidden data-i18n="chart.draw" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling." data-i18n-tip="sheetUI.inkTip" data-i18n-label="chart.draw"><span data-ic="pencil"></span> Tekenen</button>
             <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip"><span data-ic="printer"></span> Afdrukken</button>
           </div>
         </div>
@@ -2777,7 +2782,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         <div id="sPrepare" hidden><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
           <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
-          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling." data-i18n-tip="sheetUI.inkTip" data-i18n-label="chart.draw"></button>
         </div>
       </div>
       <dialog id="conflict" hidden>
@@ -2851,7 +2855,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="seg panes" role="group" aria-label="Panelen" data-i18n-label="sheetUI.panels">
             <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel" data-i18n="songs.stripLabel"><span data-ic="chords"></span> Grepenbalk</button>
             <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel" data-i18n="songs.listLabel"><span data-ic="sidebar"></span> Liedjeslijst</button>
-            <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel" data-i18n="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
           </div>
           </div>
           <div class="lpane" id="pLpSong" role="tabpanel" aria-labelledby="pTabSong" data-lpane="song">

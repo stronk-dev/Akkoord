@@ -459,7 +459,7 @@ try {
     check(await p.until(`const bar=document.getElementById('pLayBar'), tabs=[...bar.querySelectorAll('[role=tab]')];
       return bar.offsetWidth && tabs.map(t=>t.textContent).join()==='Dit scherm,Voor de band,Papier' &&
         tabs[0].getAttribute('aria-selected')==='true' && document.querySelectorAll('#pLayBar [role=tabpanel]:not([hidden])').length===1 &&
-        ['pLayout','pStrip','pPrev','pList'].every(id=>document.getElementById(id).checkVisibility()) &&
+        ['pLayout','pStrip','pList'].every(id=>document.getElementById(id).checkVisibility()) && !pLayBar.contains(pPrev) &&
         document.querySelector('#pLpScreen [data-pstep=stageScale]')?.checkVisibility() && !document.getElementById('pOptions')`),
       'Opmaak opens with only this screen’s choices, with named tabs for the band and paper');
     for (const [id, attr] of [['pStrip','strip'],['pList','list']]) {
@@ -469,6 +469,7 @@ try {
       await p.click('#'+id);
       check(await p.until(`return vSongs.dataset.${attr}===${JSON.stringify(was)}`),id+' restores the pane');
     }
+    // Blad sits beside Bewerken while editing (S72), not in Opmaak.
     await p.click('#pPrev');
     check(await p.until(`return !pLayBar.checkVisibility() && vSongs.dataset.prev==='0' && vSongs.dataset.edit==='1'`),'the sheet toggle leaves the editor open');
     await p.click('#pLay');
