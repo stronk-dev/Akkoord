@@ -204,13 +204,7 @@ export async function versionsPanel() {
     else if (a === 'band') { closeInspector(); void makeBand(v.id) }
     else if (a === 'rename') {
       const n = await modal({ title: uiText('copy.rename'), icon: 'pencil', field: { label: uiText('set.name'), value: v.name }, ok: uiText('firstday.save') });
-      // A version name is the band's: one tap back (J11 row 28).
-      const was = v.name;
-      if (typeof n === 'string' && n !== was && await patch({ name: n })) { drawVersions(); undoToast(uiText('bandEdit.forBand', { what: uiText('bandEdit.renamed', { name: n }) }), async () => {
-        const now = vl?.versions.find(x => x.id === id);
-        if (now && now.name !== n) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
-        if (await patch({ name: was })) drawVersions();
-      }) }
+      if (typeof n === 'string' && n !== v.name && await patch({ name: n })) { drawVersions(); toast(`${uiText('uiLiedjes.hernoemdNaar')} ${n}.`, 3000, 'nod') }
     } else if (a === 'old') {
       if (await patch({ old: true })) {
         if (now.v === v.id) await host.open(c.id);

@@ -29,8 +29,6 @@ import { verb } from './touch.ts';
 
 export interface EditorHooks {
   parts(): {mine:string[];names:string[]};
-  /** Jouw partij (G25 B9): the name my lane carries ('' when no part is known) and the sheet to choose one. */
-  ownPart?(): {name:string; open:()=>void} | null;
   partsReady(): Promise<boolean>;
   tabEdit(next:string): void;
   tabGrip(sym:string, section:string): (number | null)[] | null;
@@ -370,7 +368,7 @@ export function editTabAt(row: number, column?: number): boolean {
 
 /** All insertion points resolve to a row of the same original source. */
 let tabRequest = 0;
-export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string, part?:string) {
+export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string) {
   const request = ++tabRequest, source = ta.value;
   if (!await hooks.partsReady() || request !== tabRequest) return;
   if (source !== ta.value) { toast(uiText('tabsheet.textChanged')); return }
@@ -378,7 +376,7 @@ export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:st
   closePop();
   const {base,parts,time,names,apply} = tabContext();
   openTabEditor({
-    parts, names, time, lines:[], kinds:[], chord:null, grip:hooks.tabGrip, paste, ...(part ? {part} : {}),
+    parts, names, time, lines:[], kinds:[], chord:null, grip:hooks.tabGrip, paste,
     ...tabTargets(base,row,parts.names),
     done:(out,part,target) => {
       if (target) apply(placeTab(base,target,part ? [part+':',...out] : out));
@@ -859,12 +857,7 @@ function labelParts() {
 }
 
 function partItems():CtxItem[] {
-  // Jouw partij first (G25 B9): a line for my part at the caret's section, or the sheet to choose a part.
-  const own=hooks.ownPart?.();
-  const mine:CtxItem[]=own?[own.name
-    ?{label:uiText('own.lineFor',{part:own.name}),icon:'plus',off:ta.readOnly,run:()=>insertTab(undefined,undefined,own.name)}
-    :{label:uiText('own.lineForPick'),icon:'plus',run:own.open},'-']:[];
-  return [...mine,...folds.menuItems(),'-',{label:uiText('uiLiedjes.tabsZonderPartijLabelen2'),icon:'pencil',off:ta.readOnly,run:labelParts}];
+  return [...folds.menuItems(),'-',{label:uiText('uiLiedjes.tabsZonderPartijLabelen2'),icon:'pencil',off:ta.readOnly,run:labelParts}];
 }
 
 // Assignment data can arrive after the text, even when there are no parts
@@ -893,7 +886,7 @@ export function initEditor(h: EditorHooks) {
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
-    `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span><i class="edMark" aria-hidden="true">${icon('down')}</i></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
+    `<button type="button" id="edAdd" aria-haspopup="menu"><span class="edCompact">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span></span><span class="edDesk">+ ${uiText('uiLiedjes.sectie')} ▾</span></button>` +
     `<button type="button" id="edTab" class="edDesk pri" aria-keyshortcuts="B" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')} (B)">+ ${uiText('uiLiedjes.tab')}</button>` +
     `<button type="button" id="edNote" class="edDesk" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">+ ${uiText('uiLiedjes.notitie')}</button>` +
     `<button type="button" id="edField" class="edDesk" aria-haspopup="dialog" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('editorBar.field')}</button>` +

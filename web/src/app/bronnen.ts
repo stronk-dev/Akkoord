@@ -282,8 +282,6 @@ export interface SourcesHost {
   readonly(): string;
   /** Saves one revision with this change and label; '' when saved, else a message. */
   commit(change: (body: string) => string, label: string): Promise<string>;
-  /** Chords into the whole text (J11 row 16): tried in the song first (Proberen), saved for the band only on Toepassen. True when the trial opened. */
-  tryText?(change: (body: string) => string, what: string, label: string): Promise<boolean>;
   revisions(): Promise<RevLabel[]>;
   /** Lyrics and chords: the editor's Aanvullen proposal with both source cards (LRCLIB is not a slot). */
   importText(): void;
@@ -409,7 +407,6 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     return '';
   }
   /** The band's own chord loop: one for the verses, optionally one for the refreinen, through the same preview. */
-  const LOOP_LABEL = 'Akkoordenloop in de tekst gezet';
   let loop: { verse: string; chorus: string } | null = null;
   function drawLoop() {
     const l = loop!, ro = host.readonly();
@@ -438,18 +435,14 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       if (t.dataset.lp === 'back') { loop = null; restore(); draw(); return }
       t.disabled = true;
       const before = host.body(), v = chords(l.verse), c = chords(l.chorus);
-      if (host.tryText) {
-        if (await host.tryText(body => placeLoop(body, v, c).body, uiText('try.watLoop'), LOOP_LABEL)) { loop = null; restore(); return }
-        t.disabled = false; return;
-      }
       let after = '';
-      const msg = await host.commit(body => (after = placeLoop(body, v, c).body), LOOP_LABEL);
+      const msg = await host.commit(body => (after = placeLoop(body, v, c).body), 'Akkoordenloop in de tekst gezet');
       if (msg) { t.disabled = false; const m = b.querySelector('[data-msg]'); if (m) m.textContent = msg; return }
       revs = await host.revisions();
       loop = null; restore();
       note = uiText('uiLiedjes.akkoordenloopInDeTekstGezet');
       draw();
-      undoToast(LOOP_LABEL, async () => {
+      undoToast('Akkoordenloop in de tekst gezet', async () => {
         const back = await host.commit(body => body === after ? before : body, 'Akkoordenloop ongedaan gemaakt');
         if (back || host.body() !== before) throw new Error(back || 'changed');
         revs = await host.revisions(); note = 'Akkoordenloop weer weggehaald.'; draw();
@@ -506,10 +499,6 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       }
       t.disabled = true;
       const label = sourceLabel(['chords'], 'gekoppeld', chart.via);
-      if (host.tryText) {
-        if (await host.tryText(body => placeProgression(body, chart).body, uiText('try.watChords'), label)) { preview = null; restore(); return }
-        t.disabled = false; return;
-      }
       let after = '';
       const err = await host.commit(body => (after = placeProgression(body, chart).body), label);
       if (err) { t.disabled = false; const msg = b.querySelector('[data-msg]'); if (msg) msg.textContent = err; return }
@@ -528,19 +517,11 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
   async function save(changes: Change[], label: string) {
     if (!changes.length) return '';
     working = true; draw();
-    const before = host.body();
-    let after = '';
-    const err = await host.commit(body => (after = apply(body, changes)), label);
+    const err = await host.commit(body => apply(body, changes), label);
     if (!err) revs = await host.revisions();
     working = false;
     note = err || label.replace(/^Bronnen: /, '') + '.';
     draw();
-    // Linking or unlinking changes what everyone plays along with: one tap back (J11 row 25).
-    if (!err && after && after !== before) undoToast(uiText('bandEdit.forBand', { what: label.replace(/^Bronnen: /, '') }), async () => {
-      const back = await host.commit(body => body === after ? before : body, uiText('copy.undone', { label }));
-      if (back || host.body() !== before) throw new Error(back || 'changed');
-      revs = await host.revisions(); note = uiText('setlist.undone'); draw();
-    });
     return err;
   }
   /** On opening: only this server's own catalogue index, by the song's Spotify track. */

@@ -97,17 +97,6 @@ export function listOf<T extends ListPart>(parts: T[]) {
   return { events: by('event'), rows: by('answered'), none: by('none'), faded: by('fade') };
 }
 
-/** The head of the fold *Valt af door je filter* (S70) counts what the fold
- *  lists: a day part off as a whole by name (one line), then the dates that
- *  drop out for a reason of their own, named by their part when they share
- *  one ("29 avonden"), else as dagdelen. */
-export function fadedHead(faded: { part: Part; why: FadeWhy | null }[]): { off: Part[]; n: number; part: Part | null } {
-  const off = PARTS.filter(p => faded.some(x => x.part === p && x.why?.kind === 'part'));
-  const own = faded.filter(x => x.why?.kind !== 'part');
-  const parts = new Set(own.map(x => x.part));
-  return { off, n: own.length, part: parts.size === 1 ? [...parts][0] : null };
-}
-
 /** An old Week link (/planner/week/YYYY-MM-DD): the month of the named day and
  *  where its week starts in that month; without a valid day, this week. */
 export function weekLink(s: string | null | undefined, today: string): { month: string; from: string } {

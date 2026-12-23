@@ -40,13 +40,6 @@ const MAKE_WAV = `
 const pick = (sel) => `const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.querySelector(${JSON.stringify(sel)});i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`;
 // The night key of a recording (the night page, /opnames/sessie/{key}; K27: the library has no session rows).
 const nightKeyOf = (r) => `n${r.day}_${r.part || ''}_${r.event || 0}`;
-// S54: Alles afspelen lives in the player's ⋯; the zoom is Ctrl+scroll (or a trackpad pinch) on the waveform.
-const playAll = async P => {
-  await P.click('.rtrans [data-a=pmore]');
-  await P.until(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some(x=>x.textContent.includes('Alles afspelen'))`);
-  await P.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('Alles afspelen')).click()`);
-};
-const zoomIn = P => P.ev(`const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-70,clientX:r.left+r.width/2,clientY:r.top+r.height/2}))`);
 const post = (path, body) => `return (await fetch(${JSON.stringify(path)},{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).json()`;
 
 try {
@@ -546,8 +539,8 @@ try {
   await B.until(`return document.getElementById('rCl')&&${au}.readyState>=1`);
   await B.ev(`${au}.currentTime=30`);
   await B.ev(key('c'));
-  check(await B.until(`return document.querySelector('#rCf .rcf textarea')`), 'C opens a comment at the playhead, under the strip (S76)');
-  await B.ev(`const t=document.querySelector('#rCf .rcf textarea');t.value='Hier gaat de overgang mis';document.querySelector('#rCf .rcf [type=submit]').click()`);
+  check(await B.until(`return document.querySelector('#rCms .rcf textarea')`), 'C opens a comment at the playhead');
+  await B.ev(`const t=document.querySelector('#rCms .rcf textarea');t.value='Hier gaat de overgang mis';document.querySelector('#rCms .rcf [type=submit]').click()`);
   const cms = await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===1&&r`);
   check(cms && Math.abs(cms[0].at - 30) < 0.5 && cms[0].name === 'Bas', 'comment stored at the playhead', cms);
   check(await B.until(`return document.querySelectorAll('#rCl .rcm').length===1&&document.querySelector('#rCl .rcm .av')`), 'comment shown as an avatar on the waveform');
@@ -568,8 +561,8 @@ try {
   check(await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===2&&r[1].parent===r[0].id`), 'reply');
   // The lane: click an empty spot to comment there.
   await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*0.9,clientY:r.top+10}))`);
-  check(await B.until(`return document.querySelector('#rCf > .rcf .rtime')?.textContent`) , 'clicking the lane opens a comment at that moment, under the strip (S76)', await B.ev(`return document.querySelector('#rCf > .rcf .rtime')?.textContent`));
-  await B.click('#rCf [data-a=cmcancel]');
+  check(await B.until(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`) , 'clicking the lane opens a comment at that moment', await B.ev(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`));
+  await B.click('#rCms [data-a=cmcancel]');
   // Member feedback (16 Dec): the "Alleen op tijd" filter belongs to one recording. It shows only with both kinds of
   // comments and is off again on the next recording, even after it was switched on here.
   const generalComment = async text => {
@@ -595,43 +588,6 @@ try {
   check(await B.until(`return document.querySelector('#rCms .rcms').textContent.includes('Mooie overgang') && !document.querySelector('#rCms [data-a=cmtimed]')`), 'another recording with only timed comments: no filter and nothing hidden', await B.ev(`return document.querySelector('#rCms')?.textContent`));
   await generalComment('Algemeen over de take');
   check(await B.until(`const b=document.querySelector('#rCms [data-a=cmtimed]');return b && b.getAttribute('aria-pressed')==='false' && document.querySelector('#rCms .rcms').textContent.includes('Algemeen over de take')`), 'the filter starts off on the next recording');
-  // S76 (G25 B1, leader 23 Dec: "als je comment springt hij naar beneden"): commenting never moves the
-  // member's place. A click in the strip under the waveform opens the field there, in view, and neither
-  // opening nor posting scrolls the take page or moves the waveform. The list reads in time order, so the
-  // new comment sits at its moment, general remarks after the timed ones.
-  {
-    const place = `const s=document.querySelector('section.recm'),c=document.getElementById('rCanvas');return s&&c?[Math.round(s.scrollTop),Math.round(c.getBoundingClientRect().top)]:null`;
-    const field = `const t=document.activeElement;return t?.matches?.('.rcf textarea')&&t`;
-    const theme = v => B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
-    const shoot = async n => { if (!SHOTS) return; for (const v of ['light', 'dark']) { await theme(v); await sleep(250); await B.shot(`${SHOTS}/s76-${n}-${v}.png`) } await theme('light'); await sleep(150) };
-    for (const [w, h, x, text] of [[390, 844, 0.4, 'Hier de tweede stem'], [1440, 900, 0.7, 'Hier valt de bas weg']]) {
-      await B.size(w, h); await sleep(500);
-      await B.until(`return document.getElementById('rCl')&&${au}.readyState>=1`);
-      await B.ev(`document.querySelector('section.recm').scrollTop=0`); await sleep(300);
-      const before = await B.ev(place);
-      const count = await B.ev(`return (await (await fetch('/api/recordings/${take.id}/comments')).json()).length`);
-      await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*${x},clientY:r.top+10}))`);
-      check(await B.until(`${field}&&true`), `${w}: a click in the strip opens a comment field with the focus`);
-      await sleep(800); // a smooth scroll would have finished
-      const opened = await B.ev(place);
-      check(JSON.stringify(opened) === JSON.stringify(before), `${w}: opening a comment from the strip leaves the page and the waveform where they were`, { before, opened });
-      check(await B.ev(`const t=document.activeElement,r=t.getBoundingClientRect();return t.matches('.rcf textarea')&&r.top>=0&&r.bottom<=innerHeight&&r.top>document.getElementById('rCl').getBoundingClientRect().bottom-1`),
-        `${w}: the comment field opens in view, under the strip`, await B.ev(`const t=document.activeElement;return [t?.className,JSON.stringify(t?.getBoundingClientRect()),innerHeight]`));
-      await shoot(`open-${w}`);
-      await B.ev(`const t=document.querySelector(':is(#rCf,#rCms) .rcf textarea');t.value=${JSON.stringify(text)};t.dispatchEvent(new Event('input',{bubbles:true}));t.closest('form').querySelector('[type=submit]').click()`);
-      check(await B.until(`return (await (await fetch('/api/recordings/${take.id}/comments')).json()).length===${count + 1}`), `${w}: the comment is posted`);
-      await B.until(`return document.querySelector('#rCms .rcms').textContent.includes(${JSON.stringify(text)})`);
-      await sleep(800);
-      const posted = await B.ev(place);
-      check(JSON.stringify(posted) === JSON.stringify(before), `${w}: posting leaves the page and the waveform where they were`, { before, posted });
-      await shoot(`posted-${w}`);
-    }
-    const order = await B.ev(`return [...document.querySelectorAll('#rCms .rcms>li[data-cmi]')].map(li=>{const b=li.querySelector(':scope>.rcb>.rch .rtime');return b?+b.dataset.t:null})`);
-    const timed = order.filter(t => t != null), firstGeneral = order.indexOf(null);
-    check(order.length >= 4 && timed.every((t, i) => !i || timed[i - 1] <= t) && (firstGeneral < 0 || order.slice(firstGeneral).every(t => t == null)),
-      'the comment list is in time order, general remarks after the timed ones', order);
-    await B.size(1400, 900); await sleep(300);
-  }
   await goRec(id);
   await B.until(`return document.querySelector('#rCl .rcm')&&${au}.readyState>=1&&${au}.src.includes('/recordings/${id}/')`);
 
@@ -693,9 +649,9 @@ try {
   const short = await B.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.short&&r.short.state!=='uploading'&&r.short`, 30000);
   check(short && Math.abs(short.duration - expect) < 0.01 && short.cuts.length === skips.length, 'uploaded as the band\'s condensed version', short && { d: short.duration, cuts: short.cuts });
   check(await B.until(`return ${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player streams the condensed version', await B.ev(`return ${au}.src`));
-  await playAll(B);
-  check(await B.until(`return ['', '?v=proxy', '?v=rlow'].some(q=>${au}.src.endsWith('/recordings/${id}/audio'+q))`), '"Alles afspelen" (in the player\'s ⋯) plays the whole file again', await B.ev(`return ${au}.src`));
-  await playAll(B);
+  await B.ev(`document.getElementById('rAll').click()`);
+  check(await B.until(`return ['', '?v=proxy', '?v=rlow'].some(q=>${au}.src.endsWith('/recordings/${id}/audio'+q))`), '"Alles afspelen" plays the whole file again', await B.ev(`return ${au}.src`));
+  await B.ev(`document.getElementById('rAll').click()`);
 
   // ----- the server's ffmpeg jobs (only when the server has ffmpeg) -----
   const caps = await B.ev(`return (await fetch('/api/recordings/caps')).json()`);
@@ -709,16 +665,17 @@ try {
     // Browser connection estimates vary with the load on the test host.
     await B.ev(`Object.defineProperty(navigator,'connection',{configurable:true,value:{effectiveType:'4g',downlink:10}})`);
     check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')||${au}.src.endsWith('/recordings/${short?.id}/audio')`), 'the player prefers the light version', await B.ev(`return ${au}.src`));
-    await playAll(B);
+    await B.ev(`document.getElementById('rAll').click()`);
     check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=proxy')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'the proxy plays, on the same timeline', await B.ev(`return [${au}.src,${au}.duration]`));
-    check(!await B.ev(`return !!document.querySelector('[data-a=norm]')`), 'S54: no Genormaliseerd/Origineel toggle; listening follows the recording\'s own level');
+    await B.click('[data-a=norm][data-v="0"]');
+    check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio')`), '"Origineel" plays the uploaded file');
     await B.ev(`navigator.connection.effectiveType='3g'`);
-    await playAll(B); await playAll(B);
+    await B.click('[data-a=norm][data-v="1"]');
     check(await B.until(`return ${au}.src.endsWith('/recordings/${id}/audio?v=rlow')&&${au}.readyState>=1&&Math.abs(${au}.duration-130)<0.2`), 'a slow connection plays the small copy on the same timeline');
     await B.ev(`delete navigator.connection`);
-    await playAll(B);
-    // zoomed in (Ctrl+scroll), the waveform asks for a finer level
-    for (let i = 0; i < 6; i++) await zoomIn(B);
+    await B.ev(`document.getElementById('rAll').click()`);
+    // zoomed in, the waveform asks for a finer level
+    for (let i = 0; i < 6; i++) await B.click('[data-a=zin]');
     check(await B.until(`return performance.getEntriesByType('resource').some(e=>e.name.includes('/peaks?spp='))`), 'zoomed in: the waveform fetches server peaks');
     // server render of one chapter
     await B.click('[data-a=export]');
@@ -741,9 +698,8 @@ try {
 
   // ----- listening: Shift-drag to pan when zoomed in, a click seeks -----
   await A.go('/opnames/' + id);
-  await A.until(`return document.getElementById('rCanvas')&&${au}.readyState>=1`, 8000);
-  check(await A.ev(`return !document.querySelector('[data-a=zin],[data-a=zout]')`), 'S54: no unlabelled − / + on the player');
-  for (let i = 0; i < 4; i++) await zoomIn(A);
+  await A.until(`return document.querySelector('[data-a=zin]')&&${au}.readyState>=1`, 8000);
+  for (let i = 0; i < 4; i++) await A.click('[data-a=zin]');
   await A.ev(`${au}.currentTime=50`);
   const ptr = (type, x, shift = false) => `{const c=document.getElementById('rCanvas'),r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:1,shiftKey:${shift},clientX:r.left+${x},clientY:r.top+90,button:0}))}`;
   await A.ev(`${ptr('pointerdown', 100, true)};${ptr('pointermove', 160)};${ptr('pointermove', 260)};${ptr('pointerup', 260)}`);

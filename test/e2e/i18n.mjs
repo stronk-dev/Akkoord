@@ -86,7 +86,7 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','App en offline','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))&&!h.includes('Pen')&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Dit apparaat|Ik als muzikant|Account en veiligheid|Ingrijpend'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave','Grepen en akkoorden','Grepen','Blad','Akkoorden','Pen','Luisteren en diensten','Meldingen instellen','Privacy','Account','Apparaten','App en offline','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))&&[...document.querySelectorAll('#ikSetTabs a')].map(a=>a.textContent.trim()).join('|')==='Dit apparaat|Ik als muzikant|Account en veiligheid|Ingrijpend'`), 'Dutch member: Instellingen in four tabs, its groups and Grepen en akkoorden with three blocks',
       await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
@@ -533,16 +533,11 @@ async function firstDay(admin, p) {
   for (const [w,h] of [[390,844],[1440,900]]) {
     await p.size(w,h);
     await p.go('/vandaag');
-    // On a phone the Kom je? line shows only Tu viens ? and its buttons: the tile above names the day and the
-    // rehearsal (integ-81). The line's accessible name still carries both, at every width (S69).
-    check(await p.until(`const a=document.querySelector('${ask}'),t=document.querySelector('#tStraks'); return !!a && (a.getAttribute('aria-label')||'').includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
-      t.innerText.toLowerCase().includes(${JSON.stringify(c['agenda.rehearsal'].toLowerCase())}) &&
+    check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
       a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.dataset.kom==='${event.id}' &&
-      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`,
-      await p.ev(`const a=document.querySelector('${ask}'),t=document.querySelector('#tStraks');return {kom:a?.innerText,komHtml:a?.outerHTML.slice(0,400),row:a?.parentElement?.className,tile:t?.innerText.slice(0,300),h2:document.querySelector('#vToday .tkop h2')?.textContent}`));
+      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
     check(await fits(p,'#tStraks') === true, `fr: the question line fits at ${w}`, await fits(p,'#tStraks'));
     await shot(p, `fr-welcome-${w}`);
-    if (SHOTS) { await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await shot(p, `fr-welcome-${w}-dark`); await p.send('Emulation.setEmulatedMedia', { features: [] }) }
     await p.click(ask);
     check(await p.until(`const a=document.querySelector('${panel}'); return a?.dataset.ev==='${event.id}' &&
       a.innerText.includes(${JSON.stringify(place)}) && a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) &&

@@ -47,14 +47,14 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
 import { finePointer } from './touch.ts';
 import { bandWritable } from './bandgate.ts';
-import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, bestCan, cleanFilter, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; programme?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
@@ -133,10 +133,6 @@ const me = () => app.me?.id ?? 0;
 const myRoles = () => plan.members.find(m => m.id === me())?.roles ?? [];
 const nowMs = () => Date.now() + skew;
 const today = () => isoLocal(new Date());
-/** A date of today that has begun, from its start or its day part's (store.EventStart): Herinner is no
- *  longer offered, the server refuses it too (S63). The day sheet's Kom je? still takes an answer. */
-const begun = (e: { day: string; part: string; start?: string }) => e.day === today() &&
-  new Date(nowMs()).toTimeString().slice(0, 5) >= (e.start || (e.part === 'middag' ? '14:00' : '20:00'));
 const confirmedAt = (id: number, day: string, part: Part) => confirmed.get(key(id, day, part));
 const stale = (id: number, day: string, part: Part) => {
   const c = confirmedAt(id, day, part);
@@ -342,9 +338,6 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .plrow{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .plrow>:is(.plrh,.plask2){grid-column:1/-1}
   .plf{width:48px}.plf .plnm,.plf .w{max-width:48px}
-  /* Four faces fit on one line beside the answer buttons, also in German (S70):
-     the 48 px a face takes already leaves room around each picture. */
-  .plfaces2{column-gap:0}
   .plans{display:flex;gap:4px;margin:0}.plans button{min-height:36px;font-size:13px;padding:0 9px;gap:4px}
 }
 @media (max-width:700px){
@@ -619,14 +612,8 @@ function whyText(w: FadeWhy, full = false) {
 }
 /** A day part that is off in the filter as a whole folds into one line (S65),
  *  "Middagen staan uit in je filter", which opens the filter bar to switch it back on. */
-/** The fold's head counts what the member sees in it (S70): "middagen uit · 29 avonden". */
-function fadedSub(faded: PInfo[]) {
-  const h = fadedHead(faded);
-  return [...h.off.map(p => tr(p === 'middag' ? 'plf.offAftShort' : 'plf.offEveShort')),
-    !h.n ? '' : h.part === 'middag' ? tn('plf.nAft', h.n) : h.part === 'avond' ? tn('plf.nEve', h.n) : tn('plf.nParts', h.n), tr('plf.fadedSub')].filter(Boolean).map(esc).join(' · ');
-}
 function offRows(faded: PInfo[]) {
-  return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-offpart="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
+  return PARTS.filter(p => faded.some(x => x.part === p && x.why!.kind === 'part')).map(p => `<button type="button" class="plfrow plfoff" data-a="filteropen" data-off="${p}"><span class="r">${tr(p === 'middag' ? 'plf.offAft' : 'plf.offEve')}</span><span class="go">${tr('plf.changeFilter')} ${icon('right')}</span></button>`).join('');
 }
 /** Faces of who can, then who cannot (grey, a red ×), up to five; more as +n. */
 function cellFaces(c: PInfo['c'], size: number) {
@@ -647,7 +634,7 @@ function partCell(i: PInfo) {
   const phone = phoneWidth();
   const lv = green ? 1 : c.level;
   const short = part === 'middag' ? tr('firstday.aft') : tr('firstday.eve');
-  const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ` <span>${esc(ev.start)}</span>` : ''}${ev.programme ? ' · ' + esc(tr('prog.word')) : ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` <span>+${evs.length - 1}</span>` : ''}</span>` : '';
+  const evb = ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(eventState(ev.state))}</i> ` : ''}${esc(eventName(ev.kind))}${ev.start ? ` <span>${esc(ev.start)}</span>` : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` <span>+${evs.length - 1}</span>` : ''}</span>` : '';
   const cnt = counted ? `<span class="cnt${green || (c.by.kan.length + c.by.niet.length) > 5 ? ' show' : ''}">${c.can ? `${c.can}/${c.total}` : ''}${c.maybe ? ` <span>${c.can ? '+' : ''}${c.maybe}?</span>` : ''}</span>` : '';
   // A part that is off as a whole shows only the dashed fade (S65): the filter's
   // summary and the fold's one line say it once, not in every cell of the month.
@@ -710,7 +697,7 @@ function drawList(f = currentFilter()) {
     <h2 class="plh">${on ? tr('plf.fits') : tr('plf.answered')} <span class="small">${esc(tn('plf.nParts', l.rows.length))}${on ? '' : ' ' + tr('plf.withAnswers')}</span></h2>
     ${l.rows.map(rowHtml).join('') || `<p class="small plempty">${on ? tr('plf.noneFit') : tr('plf.noneAnswered')}</p>`}
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
-    ${on && l.faded.length ? fold('faded', tr('plf.faded'), fadedSub(l.faded), offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
+    ${on && l.faded.length ? fold('faded', tr('plf.faded'), `${esc(tn('plf.nParts', l.faded.length))} · ${tr('plf.fadedSub')}`, offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
   if (listFrom) {
     // An old Week link: the list from that week's first row.
@@ -725,7 +712,7 @@ const faceWords = (): Record<FaceAnswer, string> => ({ kan: tr('firstday.can'), 
 /** May I nudge who has not answered this part (the day sheet's Herinner)? */
 function remindable(day: string, part: Part) {
   const e = liveEvent(day, part);
-  return !!e && mayManage(e) && day >= today() && !begun(e) && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
+  return !!e && mayManage(e) && day >= today() && eventsOf(day, part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
   const k = key(m.id, day, part), via = vias.get(k), mine = m.id === me();
@@ -1020,11 +1007,11 @@ function partHtml(day: string, part: Part) {
       ${e.setlist ? `<div class="small">${tr('firstday.setlist')} <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${learnLine(e)}
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
-      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e) && !begun(e)) : ''}
+      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
       ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
-      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${e.programme ? `${tr('prog.word')} · ${esc(e.programme)}` : tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
+      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>${tr('rail.bemiddeling')}</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? tr('firstday.agreements') : tr('firstday.view')}</a></div>` : ''}
       ${e.bill ? `<div class="small plbill" data-bill="${e.bill.id}">${icon('users')} <b>${esc(billLabel(e.bill) || tr('bill.off'))}</b>${e.bill.other && billLabel(e.bill) ? ` · ${esc(tr('bill.otherSet', { band: e.bill.with, set: e.bill.other }))}` : ''} · <a href="${afspraakPath(e.id)}?afspraken=1">${tr('bill.card')}</a></div>` : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">${tr('firstday.book')}</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="${esc(tr(e.kind === 'optreden' ? 'firstday.openGig' : 'firstday.openReh', { kind:eventName(e.kind).toLowerCase() }))}">${icon('list')} ${tr('firstday.openEvent')}</a>${shares(e) ? shareButton(`data-a="delen" data-id="${e.id}"`) : ''}${announceButton(e)}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="${tr('firstday.more')}: ${esc([manage(e) ? tr('firstday.edit') : '', tr('rail.overleg'), lid ? tr('firstday.visibility') : '', manage(e) ? tr('firstday.delete') : ''].filter(Boolean).join(', ').toLowerCase())}">${icon('dots')}<span class="plhide"> ${tr('firstday.more')}</span></button></div>
@@ -1159,7 +1146,7 @@ function komHtml(e: Ev, ask: boolean) {
  *  who is open, the nudge is the next step, not a sheet away. The same rule as
  *  the card's own Herinner (partHtml's question); from 701 px it stays on the card. */
 function komRemind(e: Ev) {
-  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || begun(e) || deleting || editing) return false;
+  if (!mayManage(e) || e.state === 'geschrapt' || e.day < today() || deleting || editing) return false;
   return cov(e.day, e.part).by.geen.some(m => m.id !== me()) && eventsOf(e.day, e.part).find(x => x.state !== 'geschrapt')?.id === e.id;
 }
 // Only links from the personal agenda opt into crossing bands. The band
@@ -1585,7 +1572,7 @@ export function initPlanner() {
   });
   $('plList').addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.dataset?.fold) { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold) } }, true);
   $('plGrid').addEventListener('keydown', gridKey);
-  bindRounds($('plHead'), () => { void load().then(drawAll) }, () => currentFilter());
+  bindRounds($('plHead'), () => { void load().then(drawAll) });
   // A mouse right click steps back on a part and closes the selected day.
   // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {

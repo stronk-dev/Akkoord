@@ -14,7 +14,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -67,17 +66,6 @@ type moveReport struct {
 	Moves     []moveStatus `json:"moves,omitempty"`
 	Error     string       `json:"error,omitempty"`
 	Policy    []string     `json:"policy,omitempty"`
-	// out: the statement files a step wrote, by name; the CLI puts them in
-	// its -out folder, the app (MoveOps) keeps or serves them.
-	out map[string][]byte
-}
-
-// put records a statement file the step wrote.
-func (r *moveReport) put(name string, data []byte) {
-	if r.out == nil {
-		r.out = map[string][]byte{}
-	}
-	r.out[name] = data
 }
 
 type moveStatus struct {
@@ -226,91 +214,24 @@ func (r *moveReport) run(args []string, now func() time.Time, kill func(string) 
 	if needOrigin && m.origin == "" {
 		return errors.New("this server's public address is needed: pass -public-url (or set AKKOORD_PUBLIC_URL)")
 	}
-	read := func(flag, kind string) ([]byte, error) {
-		if flags[flag] == "" {
-			return nil, nil
-		}
-		return readStatementFile(flags[flag], kind)
-	}
-	var stepErr error
 	switch r.Command {
 	case "offer":
-		ws, _ := strconv.ParseInt(flags["workspace-id"], 10, 64)
-		if ws <= 0 || flags["target"] == "" {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.offer(r, ws, flags["target"], bools["public-redirect"], flags["out"], offerOpts{})
+		return m.offer(r, flags, bools["public-redirect"])
 	case "receive":
-		raw, err := read("offer", kindOffer)
-		if err != nil {
-			return err
-		}
-		if raw == nil || flags["code"] == "" {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.receive(r, raw, flags["code"], rest[0])
+		return m.receive(r, flags, rest[0])
 	case "accept":
-		if flags["move"] == "" {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.accept(r, flags["move"])
+		return m.accept(r, flags)
 	case "decline":
-		raw, err := read("offer", kindOffer)
-		if err != nil {
-			return err
-		}
-		if flags["move"] == "" && (raw == nil || flags["code"] == "") {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.decline(r, flags["move"], raw, flags["code"], flags["reason"])
+		return m.decline(r, flags)
 	case "release":
-		raw, err := read("receipt", kindReceipt)
-		if err != nil {
-			return err
-		}
-		if raw == nil || flags["code"] == "" {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.release(r, raw, flags["code"])
+		return m.release(r, flags)
 	case "settle":
-		rel, err := read("release", kindRelease)
-		if err != nil {
-			return err
-		}
-		ab, err := read("abort", kindAbort)
-		if err != nil {
-			return err
-		}
-		if (rel == nil) == (ab == nil) {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.settle(r, rel, ab)
+		return m.settle(r, flags)
 	case "abort":
-		raw, err := read("decline", kindDecline)
-		if err != nil {
-			return err
-		}
-		if flags["move"] == "" {
-			return errors.New(moveUsage)
-		}
-		stepErr = m.abort(r, flags["move"], raw, flags["code"])
+		return m.abort(r, flags)
 	default:
-		return m.status(r, flags["move"])
+		return m.status(r, flags)
 	}
-	if stepErr != nil {
-		return stepErr
-	}
-	names := make([]string, 0, len(r.out))
-	for name := range r.out {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if err := writeOut(flags["out"], name, r.out[name]); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func newMoveID() string {
@@ -321,22 +242,17 @@ func newMoveID() string {
 	return hex.EncodeToString(b)
 }
 
-// readStatementFile reads a statement file given on the command line.
-func readStatementFile(path, kind string) ([]byte, error) {
+// readStatement reads a statement file given on the command line.
+func readStatement(path, kind string) (parsed, []byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the %s file", kind)
+		return parsed{}, nil, fmt.Errorf("cannot read the %s file", kind)
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, maxStatement+1))
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the %s file", kind)
+		return parsed{}, nil, fmt.Errorf("cannot read the %s file", kind)
 	}
-	return raw, nil
-}
-
-// readStatement parses the bytes of a statement file of kind.
-func readStatement(raw []byte, kind string) (parsed, []byte, error) {
 	p, err := parseStatement(raw, kind)
 	return p, raw, err
 }
@@ -390,21 +306,19 @@ func sha(b []byte) string {
 
 // ---------- old server ----------
 
-// offerOpts: what the app adds to an offer (V15): the target's key id when
-// an admin checked it (§9), and how many lids agreed.
-type offerOpts struct {
-	TargetKey  string
-	LidsAgreed int
-}
-
-func (m *mover) offer(r *moveReport, ws int64, targetRaw string, publicRedirect bool, dir string, opt offerOpts) error {
-	target, err := originOf(targetRaw)
+func (m *mover) offer(r *moveReport, f map[string]string, publicRedirect bool) error {
+	ws, _ := strconv.ParseInt(f["workspace-id"], 10, 64)
+	if ws <= 0 || f["target"] == "" {
+		return errors.New(moveUsage)
+	}
+	target, err := originOf(f["target"])
 	if err != nil {
 		return fmt.Errorf("-target: %v", err)
 	}
 	if target == m.origin {
 		return errors.New("the target is this server: a band moves to another server")
 	}
+	dir := f["out"]
 	r.Workspace, r.Role = ws, "source"
 	existing, openErr := m.st.OpenBandMove(m.ctx, ws)
 	if openErr == nil && !(existing.Role == "source" && existing.State == store.MoveFenced && existing.PeerOrigin == target) {
@@ -460,11 +374,14 @@ func (m *mover) offer(r *moveReport, ws int64, targetRaw string, publicRedirect 
 	if err != nil {
 		return err
 	}
-	// lids_agreed: an operator's offer from the command line counts none;
-	// the app's request counts the lids who asked and confirmed (V15).
-	st := offerStatement{head: head{moveFormat, moveV, kindOffer, mv.Move}, Source: me, Target: party{Origin: target}, TargetKey: opt.TargetKey, Band: e.m.Band,
+	var lids int
+	m.conn.QueryRowContext(m.ctx, `SELECT count(*) FROM members WHERE workspace_id = ? AND tier = 'lid' AND removed_at IS NULL AND account_id IS NOT NULL`, ws).Scan(&lids)
+	st := offerStatement{head: head{moveFormat, moveV, kindOffer, mv.Move}, Source: me, Target: party{Origin: target}, Band: e.m.Band,
 		Bundle:   bundleRef{Manifest: rep.Digest, Content: contentDigest(e.m), Schema: e.m.Schema, Format: e.m.Format, Version: e.m.Version},
-		LidsAgreed: opt.LidsAgreed, FencedAt: mv.FencedAt, AcceptUntil: mv.AcceptUntil, PublicRedirect: mv.PublicRedirect}
+		FencedAt: mv.FencedAt, AcceptUntil: mv.AcceptUntil, PublicRedirect: mv.PublicRedirect}
+	// lids_agreed: an operator's offer from the command line counts none;
+	// the app's two-lid request (V15) fills it.
+	_ = lids
 	file, err := sign(key, st)
 	if err != nil {
 		return err
@@ -484,7 +401,9 @@ func (m *mover) offer(r *moveReport, ws int64, targetRaw string, publicRedirect 
 	if err := m.step("pack"); err != nil {
 		return err
 	}
-	r.put("verhuisbrief.json", file)
+	if err := writeOut(dir, "verhuisbrief.json", file); err != nil {
+		return err
+	}
 	p, _ := parseStatement(file, kindOffer)
 	r.Code, r.CodeKind, r.Digest = p.code(), "verhuiscode", rep.Digest
 	r.Wrote = []string{"bundle.zip", "verhuisbrief.json"}
@@ -518,12 +437,15 @@ func (m *mover) preflight(ws int64) error {
 	return nil
 }
 
-func (m *mover) release(r *moveReport, receipt []byte, code string) error {
-	p, raw, err := readStatement(receipt, kindReceipt)
+func (m *mover) release(r *moveReport, f map[string]string) error {
+	if f["receipt"] == "" || f["code"] == "" {
+		return errors.New(moveUsage)
+	}
+	p, raw, err := readStatement(f["receipt"], kindReceipt)
 	if err != nil {
 		return err
 	}
-	if !sameCode(code, p.code()) {
+	if !sameCode(f["code"], p.code()) {
 		return errors.New("the ontvangstcode does not match this receipt: nothing changed")
 	}
 	var rc receiptStatement
@@ -538,8 +460,7 @@ func (m *mover) release(r *moveReport, receipt []byte, code string) error {
 	if mv.State == store.MoveReleased && mv.Receipt == string(raw) {
 		// A rerun: write the same release again.
 		r.State, r.Wrote = mv.State, []string{"vrijgave.json"}
-		r.put("vrijgave.json", []byte(mv.Release))
-		return nil
+		return writeOut(f["out"], "vrijgave.json", []byte(mv.Release))
 	}
 	if mv.State != store.MoveFenced || mv.Offer == "" {
 		return errors.New("a receipt came for a move that was stopped or is not waiting for one: the band stays here, nothing changed")
@@ -587,12 +508,14 @@ func (m *mover) release(r *moveReport, receipt []byte, code string) error {
 	}
 	r.State, r.Wrote = done.State, []string{"vrijgave.json"}
 	r.Waiting = "send vrijgave.json to the new server's admin; the band's rows here are deleted after 30 days"
-	r.put("vrijgave.json", []byte(done.Release))
-	return nil
+	return writeOut(f["out"], "vrijgave.json", []byte(done.Release))
 }
 
-func (m *mover) abort(r *moveReport, move string, decline []byte, code string) error {
-	mv, err := m.st.BandMoveByID(m.ctx, move)
+func (m *mover) abort(r *moveReport, f map[string]string) error {
+	if f["move"] == "" {
+		return errors.New(moveUsage)
+	}
+	mv, err := m.st.BandMoveByID(m.ctx, f["move"])
 	if err != nil || mv.Role != "source" {
 		return errors.New("this server offered no such move")
 	}
@@ -601,7 +524,7 @@ func (m *mover) abort(r *moveReport, move string, decline []byte, code string) e
 		r.State = mv.State
 		if mv.Abort != "" {
 			r.Wrote = []string{"afbreking.json"}
-			r.put("afbreking.json", []byte(mv.Abort))
+			return writeOut(f["out"], "afbreking.json", []byte(mv.Abort))
 		}
 		return nil
 	}
@@ -614,13 +537,13 @@ func (m *mover) abort(r *moveReport, move string, decline []byte, code string) e
 			offerDigest = p.digest()
 		}
 	}
-	if decline != nil {
+	if f["decline"] != "" {
 		// The new server said no: its weigering, checked by its own code.
-		p, raw, err := readStatement(decline, kindDecline)
+		p, raw, err := readStatement(f["decline"], kindDecline)
 		if err != nil {
 			return err
 		}
-		if code == "" || !sameCode(code, p.code()) {
+		if f["code"] == "" || !sameCode(f["code"], p.code()) {
 			return errors.New("the weigering's code does not match: nothing changed")
 		}
 		var d declineStatement
@@ -654,18 +577,20 @@ func (m *mover) abort(r *moveReport, move string, decline []byte, code string) e
 	}
 	r.State, r.Wrote = done.State, []string{"afbreking.json"}
 	r.Waiting = "send afbreking.json to the new server's admin if they received the band"
-	r.put("afbreking.json", []byte(done.Abort))
-	return nil
+	return writeOut(f["out"], "afbreking.json", []byte(done.Abort))
 }
 
 // ---------- new server ----------
 
-func (m *mover) receive(r *moveReport, offer []byte, code, bundle string) error {
-	p, raw, err := readStatement(offer, kindOffer)
+func (m *mover) receive(r *moveReport, f map[string]string, bundle string) error {
+	if f["offer"] == "" || f["code"] == "" {
+		return errors.New(moveUsage)
+	}
+	p, raw, err := readStatement(f["offer"], kindOffer)
 	if err != nil {
 		return err
 	}
-	if !sameCode(code, p.code()) {
+	if !sameCode(f["code"], p.code()) {
 		return errors.New("the verhuiscode does not match this offer: nothing changed")
 	}
 	var o offerStatement
@@ -734,14 +659,17 @@ func (m *mover) checkOffer(p parsed, o offerStatement) ([]byte, error) {
 	return pub, nil
 }
 
-func (m *mover) accept(r *moveReport, move string) error {
-	mv, err := m.st.BandMoveByID(m.ctx, move)
+func (m *mover) accept(r *moveReport, f map[string]string) error {
+	if f["move"] == "" {
+		return errors.New(moveUsage)
+	}
+	mv, err := m.st.BandMoveByID(m.ctx, f["move"])
 	if err != nil || mv.Role != "target" {
 		return errors.New("this server received no such move")
 	}
 	r.Move, r.Role, r.Workspace = mv.Move, mv.Role, mv.Workspace
 	if mv.State == store.MoveAccepted {
-		return m.writeReceipt(r, mv.Receipt, mv.State)
+		return m.writeReceipt(r, f["out"], mv.Receipt, mv.State)
 	}
 	if mv.State != store.MoveReceived {
 		return fmt.Errorf("the move is %s, not waiting for a check", mv.State)
@@ -772,18 +700,17 @@ func (m *mover) accept(r *moveReport, move string) error {
 	if err != nil {
 		return err
 	}
-	return m.writeReceipt(r, done.Receipt, done.State)
+	return m.writeReceipt(r, f["out"], done.Receipt, done.State)
 }
 
-func (m *mover) writeReceipt(r *moveReport, receipt, state string) error {
+func (m *mover) writeReceipt(r *moveReport, dir, receipt, state string) error {
 	p, err := parseStatement([]byte(receipt), kindReceipt)
 	if err != nil {
 		return err
 	}
 	r.State, r.Code, r.CodeKind, r.Wrote = state, p.code(), "ontvangstcode", []string{"ontvangstbewijs.json"}
 	r.Waiting = "send ontvangstbewijs.json to the old server's admin; a lid reads the ontvangstcode to them separately"
-	r.put("ontvangstbewijs.json", []byte(receipt))
-	return nil
+	return writeOut(dir, "ontvangstbewijs.json", []byte(receipt))
 }
 
 // publicPage: does the band's page answer publicly here now (an imported
@@ -794,7 +721,8 @@ func (m *mover) publicPage(ws int64) bool {
 	return on
 }
 
-func (m *mover) decline(r *moveReport, move string, offerRaw []byte, code, reason string) error {
+func (m *mover) decline(r *moveReport, f map[string]string) error {
+	reason := f["reason"]
 	if reason == "" {
 		reason = "band_said_no"
 	}
@@ -805,13 +733,16 @@ func (m *mover) decline(r *moveReport, move string, offerRaw []byte, code, reaso
 	if err != nil {
 		return err
 	}
-	if move == "" {
+	if f["move"] == "" {
 		// An offer that expired before it was received: a weigering without a band.
-		p, raw, err := readStatement(offerRaw, kindOffer)
+		if f["offer"] == "" || f["code"] == "" {
+			return errors.New(moveUsage)
+		}
+		p, raw, err := readStatement(f["offer"], kindOffer)
 		if err != nil {
 			return err
 		}
-		if !sameCode(code, p.code()) {
+		if !sameCode(f["code"], p.code()) {
 			return errors.New("the verhuiscode does not match this offer: nothing changed")
 		}
 		var o offerStatement
@@ -825,7 +756,7 @@ func (m *mover) decline(r *moveReport, move string, offerRaw []byte, code, reaso
 		r.Move, r.Role = o.Move, "target"
 		if prev, err := m.st.BandMoveByID(m.ctx, o.Move); err == nil {
 			if prev.State == store.MoveDeclined && prev.Decline != "" {
-				return m.writeDecline(r, prev.Decline)
+				return m.writeDecline(r, f["out"], prev.Decline)
 			}
 			return errors.New("this move was already handled on this server: decline it with -move")
 		}
@@ -836,15 +767,15 @@ func (m *mover) decline(r *moveReport, move string, offerRaw []byte, code, reaso
 		if err := m.st.DeclinedWithoutBand(m.ctx, o.Move, o.Source.Origin, o.Source.Key, pub, string(raw), string(file)); err != nil {
 			return err
 		}
-		return m.writeDecline(r, string(file))
+		return m.writeDecline(r, f["out"], string(file))
 	}
-	mv, err := m.st.BandMoveByID(m.ctx, move)
+	mv, err := m.st.BandMoveByID(m.ctx, f["move"])
 	if err != nil || mv.Role != "target" {
 		return errors.New("this server received no such move")
 	}
 	r.Move, r.Role, r.Workspace = mv.Move, mv.Role, mv.Workspace
 	if mv.State == store.MoveDeclined && mv.Decline != "" {
-		return m.writeDecline(r, mv.Decline)
+		return m.writeDecline(r, f["out"], mv.Decline)
 	}
 	if mv.State != store.MoveReceived {
 		return fmt.Errorf("the move is %s: only a received band can be declined (after the receipt only the old server stops it)", mv.State)
@@ -867,18 +798,17 @@ func (m *mover) decline(r *moveReport, move string, offerRaw []byte, code, reaso
 		return err
 	}
 	m.removeMedia(w.Media)
-	return m.writeDecline(r, string(file))
+	return m.writeDecline(r, f["out"], string(file))
 }
 
-func (m *mover) writeDecline(r *moveReport, file string) error {
+func (m *mover) writeDecline(r *moveReport, dir, file string) error {
 	p, err := parseStatement([]byte(file), kindDecline)
 	if err != nil {
 		return err
 	}
 	r.State, r.Code, r.CodeKind, r.Wrote = store.MoveDeclined, p.code(), "weigeringscode", []string{"weigering.json"}
 	r.Waiting = "send weigering.json to the old server's admin with its code; the band stays there and becomes writable again"
-	r.put("weigering.json", []byte(file))
-	return nil
+	return writeOut(dir, "weigering.json", []byte(file))
 }
 
 // removeMedia removes the files of deleted media rows (the server's own
@@ -892,12 +822,12 @@ func (m *mover) removeMedia(ids []int64) {
 	}
 }
 
-func (m *mover) settle(r *moveReport, release, abort []byte) error {
-	if (release == nil) == (abort == nil) {
+func (m *mover) settle(r *moveReport, f map[string]string) error {
+	if (f["release"] == "") == (f["abort"] == "") {
 		return errors.New(moveUsage)
 	}
-	if abort != nil {
-		p, raw, err := readStatement(abort, kindAbort)
+	if f["abort"] != "" {
+		p, raw, err := readStatement(f["abort"], kindAbort)
 		if err != nil {
 			return err
 		}
@@ -928,7 +858,7 @@ func (m *mover) settle(r *moveReport, release, abort []byte) error {
 		r.State = done.State
 		return nil
 	}
-	p, raw, err := readStatement(release, kindRelease)
+	p, raw, err := readStatement(f["release"], kindRelease)
 	if err != nil {
 		return err
 	}
@@ -970,19 +900,19 @@ func (m *mover) settle(r *moveReport, release, abort []byte) error {
 	return nil
 }
 
-func (m *mover) status(r *moveReport, move string) error {
+func (m *mover) status(r *moveReport, f map[string]string) error {
 	all, err := m.st.BandMoves(m.ctx)
 	if err != nil {
 		return err
 	}
 	for _, mv := range all {
-		if move != "" && mv.Move != move {
+		if f["move"] != "" && mv.Move != f["move"] {
 			continue
 		}
 		r.Moves = append(r.Moves, moveStatus{Move: mv.Move, Role: mv.Role, State: mv.State, Workspace: mv.Workspace, Peer: mv.PeerOrigin,
 			FencedAt: mv.FencedAt, AcceptUntil: mv.AcceptUntil, SettleUntil: mv.SettleUntil, ReleasedAt: mv.ReleasedAt, Waiting: waiting(mv)})
 	}
-	if move != "" && len(r.Moves) == 0 {
+	if f["move"] != "" && len(r.Moves) == 0 {
 		return errors.New("no such move on this server")
 	}
 	return nil

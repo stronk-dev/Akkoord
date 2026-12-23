@@ -10,22 +10,11 @@ async function shot(p,sel,name){
    await sleep(220);
    check(await p.ev(`const el=document.querySelector('${sel}'),r=el.getBoundingClientRect();
      return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1`),name+' fits '+w);
-   // S69: the sticky composer sits inside the inspector before any scroll, at every width.
-   if(name==='objection')check(await p.ev(`const d=document.querySelector('#inspB .cvdock')?.getBoundingClientRect(),b=document.getElementById('inspB').getBoundingClientRect();
-     return !!d&&d.height>0&&d.bottom<=b.bottom+1&&d.top>=b.top-1`),'the composer sits inside the inspector before scrolling at '+w,
-     await p.ev(`const out=[];for(let e=document.querySelector('#inspB .cvdock');e&&e!==document.body;e=e.parentElement){const c=getComputedStyle(e),r=e.getBoundingClientRect();
-       out.push([e.id||e.className.toString().slice(0,30)||e.nodeName,Math.round(r.top),Math.round(r.bottom),c.position,c.overflowX+'/'+c.overflowY,c.display,c.paddingBottom,e.scrollHeight,e.clientHeight,e.scrollTop].join(' '));if(e.id==='insp')break}
-       return {vh:innerHeight,vv:visualViewport?.height,chain:out,cls:document.body.className}`));
-   if(process.env.E2E_SHOTS&&name==='objection'&&w===390)await p.shot(process.env.E2E_SHOTS+'/consent-objection-390-unscrolled.png');
-   // The reply sits at the end of the decision panel: the person scrolls to it (S48's one-row composer).
-   if(name==='objection'&&w===390)await p.ev(`document.querySelector('#inspB .cvf textarea')?.scrollIntoView({block:'nearest'})`);
    if(name==='objection'&&w===390)check(await p.ev(`const reply=document.querySelector('#inspB .cvf textarea').getBoundingClientRect(),
      toast=document.querySelector('#toast').getBoundingClientRect();
      return reply.height>0&&reply.top>=0&&reply.bottom<=innerHeight+1&&(!toast.height||toast.bottom<=reply.top||toast.top>=reply.bottom)`),
-     'phone reply is visible without an overlapping toast', await p.ev(`const b=s=>{const e=document.querySelector(s);if(!e)return '-';const r=e.getBoundingClientRect();return Math.round(r.top)+'/'+Math.round(r.bottom)};
-       return [innerHeight,'ta',b('#inspB .cvf textarea'),'dock',b('#inspB .cvdock'),'form',b('#inspB .cvf'),'inspB',b('#inspB'),'insp',b('#insp'),'st',document.getElementById('inspB')?.scrollTop,document.getElementById('inspB')?.scrollHeight,document.getElementById('inspB')?.clientHeight].join(' ')`));
+     'phone reply is visible without an overlapping toast');
    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'.png');
-   if(process.env.E2E_SHOTS&&name==='objection'){await p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});await sleep(200);await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'-dark.png');await p.send('Emulation.setEmulatedMedia',{features:[]})}
  }
 }
 async function twice(p,action){
@@ -41,7 +30,6 @@ try{
  await a.size(1440,900);
  await a.go('/liedjes/'+song);
  await a.click('#sRoles');
- await a.until(`return !!document.querySelector('#ownPart[open] [data-own=lineup]')`); await a.click('#ownPart[open] [data-own=lineup]'); // the chip opens Jouw partij (G25 B9); the whole Bezetting is one tap on
  await seen(a,root+'[data-role=add]');
  await a.click(root+'[data-role=add]');
  await a.type(root+'[name=label]','Tweede stem');
