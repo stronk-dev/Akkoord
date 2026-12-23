@@ -1,0 +1,197 @@
+package transfer
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// importReport is all import-band prints: counts and ids of the target, never
+// names, song text, paths, tokens or codes.
+type importReport struct {
+	Status        string     `json:"status"` // imported | rejected
+	Workspace     int64      `json:"workspace,omitempty"`
+	Digest        string     `json:"manifest_sha256,omitempty"`
+	Schema        int        `json:"schema,omitempty"`
+	Counts        *counts    `json:"counts,omitempty"`
+	Seats         int        `json:"seats_to_claim,omitempty"`
+	AssetsWaiting int        `json:"assets_waiting,omitempty"` // attachments, recordings, photos, videos: V07
+	Omitted       *omissions `json:"source_omissions,omitempty"`
+	Policy        []string   `json:"policy"`
+	Error         string     `json:"error,omitempty"`
+}
+
+// ImportBand restores a band bundle into a new, isolated band on this
+// server (V06). The manifest digest, obtained independently from the
+// source, is required: a write is never "unverified". The bundle is checked
+// exactly as preview-band checks it, every blob is hashed again as it is
+// read, and everything is written in one transaction.
+func ImportBand(args []string, out io.Writer) error {
+	r := importReport{Status: "rejected", Policy: append([]string{
+		"Import into a new band only. Never merged into an existing band.",
+		"Seats stay unclaimed. No account, session, passkey, invite, share link or key is imported or created.",
+		"Recordings, photos, videos and attachments are not restored yet (V07).",
+	}, transferPolicy...)}
+	ws, err := r.run(args)
+	if err != nil {
+		r.Error = err.Error()
+	} else {
+		r.Status, r.Workspace = "imported", ws
+	}
+	if e := json.NewEncoder(out).Encode(r); e != nil {
+		return errors.New("could not write import report")
+	}
+	return err
+}
+
+func (r *importReport) run(args []string) (int64, error) {
+	const usage = "usage: akkoord import-band -data akkoord.db -sha256 HEX bundle.zip"
+	var data, expected string
+	for len(args) > 1 && strings.HasPrefix(args[0], "-") {
+		switch args[0] {
+		case "-data":
+			data = args[1]
+		case "-sha256":
+			expected = strings.ToLower(args[1])
+		default:
+			return 0, errors.New(usage)
+		}
+		args = args[2:]
+	}
+	if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") || data == "" {
+		return 0, errors.New(usage)
+	}
+	if !hexDigest(expected) {
+		return 0, errors.New("pass -sha256 with the 64-digit SHA-256 of manifest.json, obtained from the source separately")
+	}
+	if info, err := os.Stat(data); err != nil || !info.Mode().IsRegular() {
+		return 0, errors.New("choose this server's existing database with -data")
+	}
+	f, size, err := openBundle(args[0])
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	var p report
+	if err := p.inspect(f, size, expected); err != nil {
+		return 0, err
+	}
+	r.Digest, r.Schema, r.Counts, r.Omitted = p.Digest, p.Schema, p.Counts, p.Omitted
+	g, err := p.graph()
+	if err != nil {
+		return 0, err
+	}
+	r.Seats = len(g.People)
+	r.AssetsWaiting = len(p.m.Assets)
+	ctx := context.Background()
+	conn, err := db.Open(ctx, data)
+	if err != nil {
+		return 0, errors.New("cannot open this server's database")
+	}
+	defer conn.Close()
+	st := &store.Store{DB: conn}
+	ws, err := st.ImportBand(ctx, g)
+	var already store.ErrImported
+	if errors.As(err, &already) {
+		return 0, err
+	}
+	if err != nil {
+		// Database errors may quote values; say only that nothing was written.
+		return 0, errors.New("import failed and was rolled back: nothing was written")
+	}
+	return ws, nil
+}
+
+// graph reads every graph blob again, checks its digest as read, and maps
+// the manifest onto the store's import graph.
+func (p *report) graph() (store.BandImport, error) {
+	m := p.m
+	read := func(id int64, b blob) (string, error) {
+		f := p.files[b.Path]
+		if f == nil || b.Size > maxText {
+			return "", fmt.Errorf("object %d: missing or over 4 MiB", id)
+		}
+		var buf bytes.Buffer
+		h := sha256.New()
+		if err := readEntry(f, io.MultiWriter(&buf, h)); err != nil || hex.EncodeToString(h.Sum(nil)) != b.SHA256 {
+			return "", fmt.Errorf("object %d: changed while importing, obtain a fresh bundle", id)
+		}
+		if !utf8.Valid(buf.Bytes()) {
+			return "", fmt.Errorf("object %d: not UTF-8 text", id)
+		}
+		return buf.String(), nil
+	}
+	readJSON := func(id int64, b blob, open byte) (string, error) {
+		s, err := read(id, b)
+		if err != nil {
+			return "", err
+		}
+		t := strings.TrimSpace(s)
+		if !json.Valid([]byte(t)) || t == "" || t[0] != open {
+			return "", fmt.Errorf("object %d: expected a JSON document of its kind", id)
+		}
+		return s, nil
+	}
+	g := store.BandImport{Digest: p.Digest, Band: m.Band}
+	for _, x := range m.People {
+		pp := store.ImportPerson{Key: x.ID, Name: x.Name, Tier: x.Tier, Instrument: x.Instrument}
+		for _, ro := range x.Roles {
+			pp.Roles = append(pp.Roles, store.ImportRole{Role: ro.Role, Usual: ro.Usual})
+		}
+		g.People = append(g.People, pp)
+	}
+	for _, s := range m.Songs {
+		g.Songs = append(g.Songs, store.ImportSong{Key: s.ID, Head: s.Head, VersionOf: s.VersionOf, BandRow: s.BandRow, ForkRow: s.ForkRow,
+			ForkRev: s.ForkRev, Grips: s.Grips, VersionName: s.VersionName, Status: s.Status, Old: s.Old})
+	}
+	sheets := map[int64]string{}
+	for _, s := range m.Snapshots {
+		body, err := readJSON(s.ID, s.File, '{')
+		if err != nil {
+			return g, err
+		}
+		sheets[s.ID] = body
+	}
+	for _, v := range m.Revisions {
+		body, err := read(v.ID, v.File)
+		if err != nil {
+			return g, err
+		}
+		g.Revisions = append(g.Revisions, store.ImportRevision{Key: v.ID, Song: v.Song, Parent: v.Parent, Author: v.Author,
+			Kind: v.Kind, Label: v.Label, Body: body, Sheet: sheets[v.Sheet], At: v.At})
+	}
+	for _, x := range m.Grips {
+		body, err := readJSON(x.ID, x.File, '{')
+		if err != nil {
+			return g, err
+		}
+		g.Grips = append(g.Grips, store.ImportGrips{Key: x.ID, Song: x.Song, Name: x.Name, Body: body})
+	}
+	for _, l := range m.Ink {
+		strokes, err := readJSON(l.ID, l.File, '[')
+		if err != nil {
+			return g, err
+		}
+		g.Ink = append(g.Ink, store.ImportInk{Song: l.Song, Layer: l.Layer, UpdatedBy: l.UpdatedBy, Strokes: strokes, At: l.At})
+	}
+	for _, sl := range m.Setlists {
+		set := store.ImportSetlist{Name: sl.Name, Date: sl.Date, Place: sl.Place, Items: []store.ImportSlot{}}
+		for _, it := range sl.Items {
+			set.Items = append(set.Items, store.ImportSlot{Song: it.Song, Version: it.Version, Break: it.Break, Join: it.Join,
+				Medley: it.Medley, Note: it.Note, Transpose: it.Transpose, Capo: it.Capo, BPM: it.BPM})
+		}
+		g.Setlists = append(g.Setlists, set)
+	}
+	return g, nil
+}

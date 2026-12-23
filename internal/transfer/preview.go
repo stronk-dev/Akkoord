@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/stronk-dev/akkoord/internal/db"
@@ -22,6 +23,9 @@ type counts struct {
 	Setlists    int   `json:"setlists"`
 	Slots       int   `json:"slots"`
 	Pins        int   `json:"pins"`
+	Grips       int   `json:"grips"`
+	Snapshots   int   `json:"grip_snapshots"`
+	Ink         int   `json:"ink_layers"`
 	Attachments int   `json:"attachments"`
 	Recordings  int   `json:"recordings"`
 	Photos      int   `json:"photos"`
@@ -40,6 +44,9 @@ type report struct {
 	Blocked      *conflicts `json:"source_conflicts,omitempty"`
 	Policy       []string   `json:"policy"`
 	Error        string     `json:"error,omitempty"`
+
+	m     manifest // the checked manifest, for import-band only
+	files entries  // every verified blob, for import-band only
 }
 
 // PreviewBand runs before service startup. Its only inputs are a regular
@@ -58,28 +65,14 @@ func PreviewBand(args []string, out io.Writer) error {
 	if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
 		return errors.New(usage)
 	}
-	info, err := os.Lstat(args[0])
-	if err != nil || !info.Mode().IsRegular() {
-		return errors.New("choose a regular local bundle file")
-	}
-	f, err := os.Open(args[0])
+	f, size, err := openBundle(args[0])
 	if err != nil {
-		return errors.New("cannot open the local bundle for reading")
+		return err
 	}
 	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
-		return errors.New("bundle file changed while opening it")
-	}
-	r := report{Status: "rejected", Verification: "unverified", Policy: []string{
-		"Read-only preview. No target access, import, grant or redirection.",
-		"Require an explicit target claim for each person. Never match by name or email.",
-		"Private recordings stay behind without separate owner consent. No private bytes are accepted.",
-		"Cross-band history stays on the source.",
-		"Source revocation takes precedence. Never revive access links. Old public URLs may redirect only temporarily, then return 404.",
-		"Source counts and consent cannot be independently established from this file.",
-	}}
-	err = r.inspect(f, opened.Size(), expected)
+	r := report{Status: "rejected", Verification: "unverified", Policy: append([]string{
+		"Read-only preview. No target access, import, grant or redirection."}, transferPolicy...)}
+	err = r.inspect(f, size, expected)
 	if err != nil {
 		r.Error = err.Error()
 	} else {
@@ -89,6 +82,32 @@ func PreviewBand(args []string, out io.Writer) error {
 		return errors.New("could not write preview report")
 	}
 	return err
+}
+
+var transferPolicy = []string{
+	"Require an explicit target claim for each person. Never match by name or email.",
+	"Private recordings stay behind without separate owner consent. No private bytes are accepted.",
+	"Cross-band history stays on the source.",
+	"Source revocation takes precedence. Never revive access links. Old public URLs may redirect only temporarily, then return 404.",
+	"Source counts and consent cannot be independently established from this file.",
+}
+
+// openBundle opens one regular local file and refuses a swap while opening.
+func openBundle(path string) (*os.File, int64, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, 0, errors.New("choose a regular local bundle file")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, errors.New("cannot open the local bundle for reading")
+	}
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
+		f.Close()
+		return nil, 0, errors.New("bundle file changed while opening it")
+	}
+	return f, opened.Size(), nil
 }
 
 func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
@@ -116,6 +135,9 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 	if err := json.Unmarshal(raw.Bytes(), &m); err != nil {
 		return errors.New("invalid manifest.json: check JSON types and required fields")
 	}
+	if m.Format == format && m.Version == 2 {
+		return errors.New("unsupported format: version 2 has no grips, ink or roles; ask the source for a version 3 bundle")
+	}
 	if m.Format != format || m.Version != version {
 		return fmt.Errorf("unsupported format: supply %s version %d", format, version)
 	}
@@ -130,7 +152,8 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 	if err != nil || !bytes.Equal(raw.Bytes(), canonical) {
 		return errors.New("invalid manifest shape: use the compact v2 encoding with exact keys and complete counts")
 	}
-	if !validLabel(m.Band) || len(m.People) == 0 || m.Songs == nil || m.Revisions == nil || m.Setlists == nil || m.Assets == nil {
+	if !validLabel(m.Band) || len(m.People) == 0 || m.Songs == nil || m.Revisions == nil || m.Setlists == nil ||
+		m.Grips == nil || m.Snapshots == nil || m.Ink == nil || m.Assets == nil {
 		return errors.New("supply one band, its people and all object arrays")
 	}
 	o, b := m.Omitted, m.Blocked
@@ -149,8 +172,27 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 		return err
 	}
 	r.Counts = &c
+	all := entries{}
+	for n, f := range files {
+		all[n] = f
+	}
 	for _, v := range m.Revisions {
 		if err := files.verify(v.ID, v.File, &c); err != nil {
+			return err
+		}
+	}
+	for _, g := range m.Grips {
+		if err := files.verify(g.ID, g.File, &c); err != nil {
+			return err
+		}
+	}
+	for _, s := range m.Snapshots {
+		if err := files.verify(s.ID, s.File, &c); err != nil {
+			return err
+		}
+	}
+	for _, l := range m.Ink {
+		if err := files.verify(l.ID, l.File, &c); err != nil {
 			return err
 		}
 	}
@@ -162,7 +204,27 @@ func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
 	if len(files) != 0 {
 		return errors.New("unexpected payload: remove all unreferenced files")
 	}
+	r.m, r.files = m, all
 	return nil
+}
+
+// maxText bounds one chart text or JSON document (revision, grips,
+// snapshot, ink); import-band holds it in memory.
+const maxText = 4 << 20
+
+var revisionKinds = map[string]bool{"text": true, "transpose": true, "grips": true, "status": true, "restore": true,
+	"import": true, "fork": true, "version": true, "merge": true}
+
+var songStatuses = map[string]bool{"uitzoeken": true, "suggestie": true, "oefenen": true, "klaar": true, "nietmeer": true}
+
+// A label may be empty; when present it is one line of readable text.
+func validOptional(s string, max int) bool {
+	return len([]rune(s)) <= max && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+func validDay(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
 }
 
 func validLabel(s string) bool {
@@ -194,6 +256,16 @@ func (m manifest) validate(c *counts) error {
 		default:
 			return fmt.Errorf("person %d: unsupported membership tier", p.ID)
 		}
+		if !validOptional(p.Instrument, 80) {
+			return fmt.Errorf("person %d: invalid instrument", p.ID)
+		}
+		seen := map[string]bool{}
+		for _, r := range p.Roles {
+			if !validLabel(r.Role) || !validOptional(r.Role, 40) || seen[r.Role] {
+				return fmt.Errorf("person %d: invalid or repeated role", p.ID)
+			}
+			seen[r.Role] = true
+		}
 		people[p.ID] = true
 	}
 	c.People = len(people)
@@ -205,6 +277,9 @@ func (m manifest) validate(c *counts) error {
 		if !validLabel(s.Title) {
 			return fmt.Errorf("song %d: missing title", s.ID)
 		}
+		if !songStatuses[s.Status] {
+			return fmt.Errorf("song %d: unsupported status", s.ID)
+		}
 		songs[s.ID] = s
 	}
 	revs := map[int64]revision{}
@@ -215,6 +290,9 @@ func (m manifest) validate(c *counts) error {
 		}
 		if !people[v.Author] {
 			return fmt.Errorf("revision %d: missing author", v.ID)
+		}
+		if !revisionKinds[v.Kind] || !validOptional(v.Label, 80) || v.At <= 0 || v.File.Size > maxText {
+			return fmt.Errorf("revision %d: unsupported kind, label, time or size", v.ID)
 		}
 		if s, ok := songs[v.Song]; !ok || s.BandRow != 0 {
 			return fmt.Errorf("revision %d: supply the owning arrangement", v.ID)
@@ -231,16 +309,46 @@ func (m manifest) validate(c *counts) error {
 	if cyclic(parents) {
 		return errors.New("revision history contains a cycle")
 	}
+	snaps := map[int64]bool{}
+	for _, sn := range m.Snapshots {
+		if err := add(sn.ID); err != nil {
+			return err
+		}
+		if sn.File.Size > maxText {
+			return fmt.Errorf("snapshot %d: over 4 MiB", sn.ID)
+		}
+		snaps[sn.ID] = true
+	}
+	c.Snapshots = len(snaps)
+	for _, v := range m.Revisions {
+		if v.Sheet != 0 && !snaps[v.Sheet] {
+			return fmt.Errorf("revision %d: missing grips snapshot", v.ID)
+		}
+	}
+	grips := map[int64]grip{}
+	for _, g := range m.Grips {
+		if err := add(g.ID); err != nil {
+			return err
+		}
+		if !validOptional(g.Name, 200) || g.File.Size > maxText {
+			return fmt.Errorf("grips %d: invalid name or size", g.ID)
+		}
+		if s, ok := songs[g.Song]; g.Song != 0 && (!ok || s.BandRow != 0) {
+			return fmt.Errorf("grips %d: supply the owning arrangement", g.ID)
+		}
+		grips[g.ID] = g
+	}
+	c.Grips = len(grips)
 	forks := map[int64]int64{}
 	for _, s := range m.Songs {
 		if s.VersionOf == 0 {
 			c.Songs++
-			if s.ForkRow != 0 || s.ForkRev != 0 || s.VersionName != "" {
-				return fmt.Errorf("song %d: only an arrangement can have fork fields or a version name", s.ID)
+			if s.ForkRow != 0 || s.ForkRev != 0 || s.VersionName != "" || s.Old {
+				return fmt.Errorf("song %d: only an arrangement can have fork fields, a version name or be an old version", s.ID)
 			}
 			if s.BandRow != 0 {
 				v := songs[s.BandRow]
-				if v.VersionOf != s.ID || v.Head != s.Head {
+				if v.VersionOf != s.ID || v.Head != s.Head || (s.Grips != 0 && s.Grips != v.Grips) {
 					return fmt.Errorf("song %d: missing or mismatched band version", s.ID)
 				}
 				continue
@@ -261,6 +369,9 @@ func (m manifest) validate(c *counts) error {
 		if revs[s.Head].Song != s.ID {
 			return fmt.Errorf("song %d: missing head revision in this arrangement", s.ID)
 		}
+		if s.Grips != 0 && grips[s.Grips].Song != s.ID {
+			return fmt.Errorf("song %d: its grips belong to another arrangement", s.ID)
+		}
 	}
 	if cyclic(forks) {
 		return errors.New("arrangement history contains a cycle")
@@ -270,11 +381,23 @@ func (m manifest) validate(c *counts) error {
 		if err := add(l.ID); err != nil {
 			return err
 		}
-		if !validLabel(l.Name) || l.Items == nil {
+		if !validLabel(l.Name) || l.Items == nil || !validOptional(l.Date, 10) || !validOptional(l.Place, 200) {
 			return fmt.Errorf("setlist %d: supply a name and ordered items", l.ID)
+		}
+		if l.Date != "" && !validDay(l.Date) {
+			return fmt.Errorf("setlist %d: date must be YYYY-MM-DD", l.ID)
 		}
 		for i, item := range l.Items {
 			c.Slots++
+			if !validOptional(item.Note, 500) || !validOptional(item.Medley, 200) {
+				return fmt.Errorf("setlist %d item %d: invalid note or medley", l.ID, i+1)
+			}
+			if item.Break {
+				if item.Song != 0 || item.Version != 0 {
+					return fmt.Errorf("setlist %d item %d: a break names no song", l.ID, i+1)
+				}
+				continue
+			}
 			if root, ok := songs[item.Song]; !ok || root.VersionOf != 0 {
 				return fmt.Errorf("setlist %d item %d: missing song root", l.ID, i+1)
 			}
@@ -285,6 +408,23 @@ func (m manifest) validate(c *counts) error {
 				c.Pins++
 			}
 		}
+	}
+	for _, l := range m.Ink {
+		if err := add(l.ID); err != nil {
+			return err
+		}
+		if _, ok := songs[l.Song]; !ok || (l.Layer != 0 && !people[l.Layer]) || (l.UpdatedBy != 0 && !people[l.UpdatedBy]) || l.At <= 0 || l.File.Size > maxText {
+			return fmt.Errorf("ink %d: missing song, layer or author, or over 4 MiB", l.ID)
+		}
+		c.Ink++
+	}
+	layers := map[[2]int64]bool{}
+	for _, l := range m.Ink {
+		k := [2]int64{l.Song, l.Layer}
+		if layers[k] {
+			return fmt.Errorf("ink %d: one layer per person and song", l.ID)
+		}
+		layers[k] = true
 	}
 	for _, a := range m.Assets {
 		if err := add(a.ID); err != nil {

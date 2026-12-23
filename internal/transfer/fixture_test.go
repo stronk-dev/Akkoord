@@ -191,13 +191,22 @@ func instances(t *testing.T) fixture {
 	// Build a closed projection from this fixture's known source identities.
 	// No IDs escape an installation and matching names do not collapse authors.
 	f.m = manifest{Format: format, Version: version, Schema: db.Latest(), Band: "River",
-		People: []person{{11, "Robin", "lid"}, {12, "Robin", "lid"}},
+		People: []person{{ID: 11, Name: "Robin", Tier: "lid", Instrument: "gitaar", Roles: []role{{"zang", true}, {"geluid", false}}}, {ID: 12, Name: "Robin", Tier: "lid"}},
 		Songs: []song{
-			{ID: 21, Title: head.Title, Head: 32, BandRow: 22},
-			{ID: 22, Title: head.Title, Head: 32, VersionOf: 21, VersionName: versions[0].Name},
-			{ID: 23, Title: fork.Title, Head: 33, VersionOf: 21, VersionName: fork.Name, ForkRow: 22, ForkRev: 32},
+			{ID: 21, Title: head.Title, Head: 32, BandRow: 22, Grips: 61, Status: "klaar"},
+			{ID: 22, Title: head.Title, Head: 32, VersionOf: 21, VersionName: versions[0].Name, Grips: 61, Status: "klaar"},
+			{ID: 23, Title: fork.Title, Head: 33, VersionOf: 21, VersionName: fork.Name, ForkRow: 22, ForkRev: 32, Old: true, Status: "klaar"},
 		},
-		Setlists: []setlist{{41, sl.Name, []slot{{21, 0}, {21, 23}}}},
+		Setlists: []setlist{{ID: 41, Name: sl.Name, Date: "2027-01-15", Place: "De Kelder", Items: []slot{{Song: 21, Capo: 2}, {Break: true, Note: "Pauze"}, {Song: 21, Version: 23, Join: true}}}},
+	}
+	// Band grips of the Bandversie (mirrored on the root), the snapshot saved
+	// with its head revision, and two shared ink layers: the band's and one
+	// of the two people called Robin.
+	f.m.Grips = []grip{{ID: 61, Song: 22, Name: "Light", File: f.blob(61, []byte(gripBody))}}
+	f.m.Snapshots = []snapshot{{ID: 62, File: f.blob(62, []byte(gripBody))}}
+	f.m.Ink = []ink{
+		{ID: 71, Song: 21, Layer: 0, UpdatedBy: 11, At: 1767000000, File: f.blob(71, []byte(`[{"c":"#c00","p":[[1,2],[3,4]]}]`))},
+		{ID: 72, Song: 21, Layer: 12, UpdatedBy: 12, At: 1767000100, File: f.blob(72, []byte(`[{"c":"#00c","p":[[5,6]]}]`))},
 	}
 	var att []byte
 	check(t, st.DB.QueryRow("SELECT data FROM song_files WHERE workspace_id=? AND song_id=?", ws, head.ID).Scan(&att))
@@ -210,10 +219,14 @@ func instances(t *testing.T) fixture {
 	songs := map[int64]int64{versions[0].ID: 22, fork.ID: 23}
 	revs := map[int64]int64{first.Rev: 31, head.Rev: 32, fork.Rev: 33}
 	for _, r := range []int64{first.Rev, head.Rev, fork.Rev} {
-		var songID, author, parent int64
-		var body string
-		check(t, st.DB.QueryRow("SELECT song_id,author_id,coalesce(parent_id,0),body FROM revisions WHERE id=?", r).Scan(&songID, &author, &parent, &body))
-		f.m.Revisions = append(f.m.Revisions, revision{revs[r], songs[songID], revs[parent], people[author], f.blob(revs[r], []byte(body))})
+		var songID, author, parent, at int64
+		var body, kind, label string
+		check(t, st.DB.QueryRow("SELECT song_id,author_id,coalesce(parent_id,0),body,kind,label,created_at FROM revisions WHERE id=?", r).Scan(&songID, &author, &parent, &body, &kind, &label, &at))
+		v := revision{ID: revs[r], Song: songs[songID], Parent: revs[parent], Author: people[author], Kind: kind, Label: label, At: at, File: f.blob(revs[r], []byte(body))}
+		if r == head.Rev {
+			v.Sheet = 62
+		}
+		f.m.Revisions = append(f.m.Revisions, v)
 	}
 	check(t, st.DB.QueryRow(`SELECT
  (SELECT count(*) FROM recordings WHERE workspace_id=?1 AND visibility='private'),
@@ -236,6 +249,8 @@ func instances(t *testing.T) fixture {
 }
 
 const score = "%PDF-1.4\n% synthetic chart\n%%EOF\n"
+
+const gripBody = `{"chords":[{"name":"G","frets":"320003"}]}`
 
 func TestOfflineInstances(t *testing.T) {
 	f := instances(t)
@@ -262,7 +277,7 @@ func TestOfflineInstances(t *testing.T) {
 			files[entry.Name] = v
 		}
 		if files["manifest.json"] != "" {
-			if files["blobs/51"] != score || files["blobs/52"] != "audio-original" || files["blobs/53"] != "cleaned-picture" || len(files) != 7 {
+			if files["blobs/51"] != score || files["blobs/52"] != "audio-original" || files["blobs/53"] != "cleaned-picture" || len(files) != 11 {
 				t.Fatal("wrong preview inventory")
 			}
 			continue

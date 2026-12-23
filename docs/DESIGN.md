@@ -2097,6 +2097,17 @@ Disconnect requires changing storage and delivery first. The admin can
 restore the originals from the connection panel using the same reviewed
 placement operations. Failed downloads never retire the verified receipt.
 
+## 9f. Restoring a band from a band bundle (built Dec 2026)
+
+A band bundle (format `akkoord-band-bundle`, version 3) is a closed ZIP: one compact `manifest.json` and one `blobs/<id>` file per object, every id local to the bundle. `akkoord preview-band` checks one offline and writes nothing. `akkoord import-band -data akkoord.db -sha256 HEX bundle.zip` restores it on the server that will hold the band:
+
+- **Verified first.** The manifest digest, obtained from the source by a separate channel, is required; the whole bundle is checked as in the preview (inventory, typed manifest with no unknown keys, schema equal to this binary's, graph, size and SHA-256 of every blob) and each blob is hashed again as it is read.
+- **A new band, one transaction.** The band gets a new workspace (fresh slug, default plan and channels, no creator account, no public page, no connections). It is never merged into an existing band. Any error rolls everything back. `band_imports` keeps the manifest digest, so the same bundle is imported once; deleting the band removes the mark.
+- **Seats, not accounts.** Every person becomes a named member with their tier, instrument and usual roles, and no account, recovery or inviter. Equal names stay separate seats. Only an explicit claim on the target binds an account to a seat; nothing matches by name or e-mail.
+- **What is restored.** Song roots and their versions (Bandversie, forks with their fork revision, Oude versies); every revision as a full snapshot with its parent, author seat, kind, label, time and grips snapshot; band grips per arrangement; shared ink layers (the band's and each person's); sets with order, repeats, pins, breaks, notes and set date and place. Title, artist, key, capo, tempo and duration are derived from the head text (rule 3). A status of *Oefenen* or *Klaar* arrives as a manual choice (§4e), since the gigs it came from stay behind.
+- **What never travels.** There is no field for accounts, sessions, passkeys, passwords, recovery phrases, invites, join codes, share links, feeds, provider tokens, machine keys or server keys, and the import creates none of them. Personal grip sets, private ink and other personal material stay with their owner; cross-band history stays at the source. Recordings, photos, videos and attachments are validated but not yet restored.
+- **The report** names the new band id and counts, never names, song text, paths or codes.
+
 ## 10. Conversations, spaces and notices
 
 ### Part proposals

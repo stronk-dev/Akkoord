@@ -58,7 +58,7 @@ func TestPreviewBand(t *testing.T) {
 	for _, b := range f.files {
 		size += int64(len(b))
 	}
-	want := counts{People: 2, Songs: 1, Versions: 2, Revisions: 3, Setlists: 1, Slots: 2, Pins: 1, Attachments: 1, Recordings: 1, Photos: 1, Files: 6, Bytes: size}
+	want := counts{People: 2, Songs: 1, Versions: 2, Revisions: 3, Setlists: 1, Slots: 3, Pins: 1, Grips: 1, Snapshots: 1, Ink: 2, Attachments: 1, Recordings: 1, Photos: 1, Files: 10, Bytes: size}
 	if valid.Verification != "unverified" || valid.Digest != digest || valid.Counts == nil || *valid.Counts != want || valid.Omitted == nil || *valid.Omitted != f.m.Omitted || valid.Blocked == nil || *valid.Blocked != (conflicts{}) {
 		t.Fatalf("unexpected report: %+v counts %+v", valid, valid.Counts)
 	}
@@ -95,13 +95,33 @@ func TestPreviewBand(t *testing.T) {
 		{"root", "band version", func(m *manifest) { m.Songs[0].BandRow = 999 }},
 		{"mirror", "band version", func(m *manifest) { m.Songs[0].Head = 31 }},
 		{"head", "head revision", func(m *manifest) { m.Songs[2].Head = 32 }},
-		{"setlist", "item 2: missing", func(m *manifest) { m.Setlists[0].Items[1].Song = 23 }},
-		{"pin", "item 2: pinned", func(m *manifest) { m.Setlists[0].Items[1].Version = 111 }},
-		{"foreign pin", "item 2: pinned", func(m *manifest) {
-			m.Songs = append(m.Songs, song{ID: 24, Title: "Other", Head: 34})
-			m.Revisions = append(m.Revisions, revision{ID: 34, Song: 24, Author: 11})
-			m.Setlists[0].Items[1].Song = 24
+		{"setlist", "item 3: missing", func(m *manifest) { m.Setlists[0].Items[2].Song = 23 }},
+		{"pin", "item 3: pinned", func(m *manifest) { m.Setlists[0].Items[2].Version = 111 }},
+		{"foreign pin", "item 3: pinned", func(m *manifest) {
+			m.Songs = append(m.Songs, song{ID: 24, Title: "Other", Head: 34, Status: "uitzoeken"})
+			m.Revisions = append(m.Revisions, revision{ID: 34, Song: 24, Author: 11, Kind: "text", At: 1})
+			m.Setlists[0].Items[2].Song = 24
 		}},
+		{"version 2", "version 2 has no grips", func(m *manifest) { m.Version = 2 }},
+		{"break with song", "a break names no song", func(m *manifest) { m.Setlists[0].Items[1].Song = 21 }},
+		{"set date", "YYYY-MM-DD", func(m *manifest) { m.Setlists[0].Date = "15-01-27" }},
+		{"status", "unsupported status", func(m *manifest) { m.Songs[1].Status = "live" }},
+		{"revision kind", "unsupported kind", func(m *manifest) { m.Revisions[0].Kind = "sql" }},
+		{"revision time", "unsupported kind", func(m *manifest) { m.Revisions[0].At = 0 }},
+		{"role twice", "repeated role", func(m *manifest) { m.People[0].Roles = append(m.People[0].Roles, role{"zang", false}) }},
+		{"snapshot", "missing grips snapshot", func(m *manifest) { m.Revisions[0].Sheet = 999 }},
+		{"grips of root", "owning arrangement", func(m *manifest) { m.Grips[0].Song = 21 }},
+		{"grips elsewhere", "another arrangement", func(m *manifest) { m.Songs[2].Grips = 61 }},
+		{"grips mirror", "band version", func(m *manifest) {
+			m.Songs[0].Grips = 0
+			m.Songs[1].Grips = 0
+			m.Songs[0].Grips = 61
+			m.Grips[0].Song = 0
+		}},
+		{"old root", "old version", func(m *manifest) { m.Songs[0].Old = true }},
+		{"ink layer", "missing song, layer", func(m *manifest) { m.Ink[1].Layer = 99 }},
+		{"ink song", "missing song, layer", func(m *manifest) { m.Ink[1].Song = 999 }},
+		{"ink twice", "one layer per person", func(m *manifest) { m.Ink[1].Layer = 0 }},
 		{"attachment reference", "missing owning song", func(m *manifest) { m.Assets[0].Song = 999 }},
 		{"attachment owner", "owner reference", func(m *manifest) { m.Assets[0].Owner = 99 }},
 		{"attachment length", "wrong byte length", func(m *manifest) { m.Assets[0].File.Size++ }},

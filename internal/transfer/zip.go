@@ -124,7 +124,7 @@ func inventory(input io.ReaderAt, n int64) (entries, error) {
 }
 
 func missingManifest() error {
-	return errors.New("missing manifest.json: the readable v1 export cannot supply identities, version relationships or digests. Use a v2 preview bundle")
+	return errors.New("missing manifest.json: the readable v1 export cannot supply identities, version relationships or digests. Use a version 3 band bundle")
 }
 
 // Bound the actual stream too. Consume through EOF so archive/zip also
