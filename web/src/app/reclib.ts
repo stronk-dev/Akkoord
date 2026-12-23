@@ -463,7 +463,7 @@ function restoreRow(selector: string) {
 }
 /** The Liedjes page (recsongs.ts): Hele opnames, Jams en losse stukken, then each song with its growth line. */
 function drawSongs(el: HTMLElement) {
-  el.setAttribute('role', 'list');
+  el.removeAttribute('role'); // the song cards are their own list (recsongs.ts)
   const c = root.querySelector('#rlCount');
   if (c) c.textContent = '';
   lines?.disconnect();
@@ -1055,7 +1055,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); root.querySelector<HTMLElement>('.rs-row')?.focus(); return }
       const row = t.closest<HTMLElement>('.rs-row');
       if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSongRow(row); return }
-      if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); ((e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null)?.focus(); return }
+      if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const card = row.closest('.rs-card'); ((e.key === 'ArrowDown' ? card?.nextElementSibling : card?.previousElementSibling)?.querySelector('.rs-row') as HTMLElement | null)?.focus(); return }
       return;
     }
     if (t.id === 'rlQ' && e.key === 'ArrowDown') { e.preventDefault(); focusItem(items()[0]); return }

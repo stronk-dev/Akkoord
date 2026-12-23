@@ -1,7 +1,7 @@
 // J69: Opnames' Hele opnames and Jams en losse stukken (recsongs.ts), drawn as strings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wholesInOrder, wholesHtml, songsTabHtml, type Overview, type OvWhole } from './recsongs.ts';
+import { wholesInOrder, wholesHtml, songsTabHtml, newestTake, type Overview, type OvWhole, type OvSong } from './recsongs.ts';
 
 const whole = (id: number, day: string, pieces: number, edit = true): OvWhole => ({ id, night: `n${day}_avond_0`, name: `Avond ${id}`, day, by: 'Sanne', duration: 3600, pieces, edit, mine: edit, shared: false });
 test('J69: whole recordings: what I still have to cut first, then the newest; three shown, the rest folded', () => {
@@ -22,8 +22,29 @@ test('J69: whole recordings: what I still have to cut first, then the newest; th
 
 test('J69: a jam without a song is a named piece, not a to-do', () => {
   const ov: Overview = { songs: [], wholes: [], lid: true, loose: [{ id: 9, name: 'Jam in E', day: '2026-10-02', by: 'Sanne', duration: 300, origin: 'repetitie', take: true, mine: true, event: 4 }] };
-  const html = songsTabHtml(ov, '', 360, true);
+  const html = songsTabHtml({ ...ov, scope: 'loose' }, '', 360, true);
   assert.match(html, /Jams en losse stukken/); assert.match(html, /Ze mogen zo blijven/); assert.doesNotMatch(html, /Nog zonder liedje/);
   assert.match(html, /<a class="rs-ln" href="\/opnames\/9"[^>]*>Jam in E<\/a>/);
   assert.match(songsTabHtml(ov, 'jam', 360, true), /data-loose="9"/, 'a search finds it by its name');
+});
+
+const take = (id: number, day: string, origin = 'repetitie') => ({ id, key: `${id}:a`, chapter: 'a', day, by: 'Sanne', origin, rating: 0 });
+const song = (id: number, title: string, takes: ReturnType<typeof take>[]): OvSong => ({ id, title, takes, last: takes.map(t => t.day).sort().at(-1) ?? '' });
+test('S54: Per liedje shows the songs, not the whole recordings or jams; my evening still to cut stays as a to-do', () => {
+  const ov: Overview = { scope: 'songs', counts: { songs: 1, whole: 2, loose: 1 }, lid: true,
+    songs: [song(7, 'Zomerregen', [take(11, '2026-12-01'), take(12, '2026-12-20', 'thuis'), take(13, '2026-12-22', 'referentie')])],
+    wholes: [whole(2, '2026-12-21', 0), whole(3, '2026-12-18', 3)],
+    loose: [{ id: 9, name: 'Jam in E', day: '2026-10-02', by: 'Sanne', duration: 300, origin: 'repetitie', take: true, mine: true }] };
+  const html = songsTabHtml(ov, '', 900, false);
+  assert.deepEqual([...html.matchAll(/data-whole="(\d+)"/g)].map(m => +m[1]), [2], 'only the uncut evening of mine');
+  assert.doesNotMatch(html, /data-loose=/, 'no jams under Per liedje');
+  assert.match(html, /class="rs-card" role="listitem"><button type="button" class="rs-play" data-lplay="12"/, 'the card leads with the newest take (not the original)');
+  assert.match(html, /aria-label="Nieuwste take van Zomerregen afspelen \([^)]+\)"/);
+  assert.match(songsTabHtml(ov, 'jam', 900, false), /data-loose="9"/, 'a search still shows what else it found');
+});
+test('S54: the newest take is the band\'s, never the original; none, then no play button', () => {
+  assert.equal(newestTake(song(1, 'A', [take(1, '2026-01-01'), take(2, '2026-02-01'), take(3, '2026-03-01', 'referentie')]))?.id, 2);
+  assert.equal(newestTake(song(1, 'A', [take(3, '2026-03-01', 'referentie')])), undefined);
+  const html = songsTabHtml({ scope: 'songs', lid: true, loose: [], songs: [song(1, 'Alleen origineel', [take(3, '2026-03-01', 'referentie')])] }, '', 900, false);
+  assert.doesNotMatch(html, /data-lplay/); assert.match(html, /rs-noplay/);
 });

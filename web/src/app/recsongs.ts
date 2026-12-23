@@ -98,6 +98,16 @@ function looseHtml(ov: Overview, q: string): string {
     </div>`).join('')}</section>`;
 }
 
+/** The take a song card plays (S54): the band's newest take of it, never the original it is learnt from. */
+export function newestTake(s: OvSong): OvTake | undefined {
+  return s.takes.filter(t => t.origin !== 'referentie').sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id)[0];
+}
+/** Per liedje keeps one thing that is not a song: my own evening still to cut (J69), as a to-do above the songs. */
+function todoHtml(ov: Overview, q: string): string {
+  const todo = wholesInOrder(searchRows(ov.wholes ?? [], q)).filter(w => w.edit && !w.pieces);
+  if (!todo.length) return '';
+  return `<section class="rs-sec rs-whole rs-todo" aria-label="${uiAttribute('uiOpnames.nogOpTeDelen2')}">${todo.map(wholeHtml).join('')}</section>`;
+}
 /** The Liedjes page. width: the room for a row's growth line; phone: rows stack. */
 export function songsTabHtml(ov: Overview, q: string, width: number, phone: boolean): string {
   const { songs, hi, month } = searchSongs(ov, q);
@@ -112,19 +122,24 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
       legend.ref ||= !!t.ref; legend.master ||= !!t.master; legend.fresh ||= !!t.fresh;
     }
     const fresh = s.takes.some(t => t.fresh), ref = s.takes.find(t => t.ref), master = s.takes.some(t => t.master);
-    const st = STATUS[s.status ?? ''];
-    return `<div class="rs-row" data-song="${s.id}" data-point="${esc(pointAt(s, hi.get(s.id)))}" role="button" tabindex="0" aria-label="${esc(s.title)}: ${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'}, laatst ${esc(dayFmt(s.last))}">
-      <span class="rs-cov" style="background:${songColour(s.id)}" aria-hidden="true">${esc(initials(s.title))}</span>
+    const st = STATUS[s.status ?? ''], newest = newestTake(s);
+    const playLabel = newest ? uiText('uiOpnames.nieuwsteTakeAfspelen', { title: s.title || uiText('firstday.untitled'), day: dayFmt(newest.day) }) : '';
+    const play = newest ? `<button type="button" class="rs-play" data-lplay="${newest.id}" style="--song:${songColour(s.id)}" aria-label="${esc(playLabel)}" data-tip="${esc(playLabel)}">${icon('play')}</button>`
+      : `<span class="rs-play rs-noplay" style="--song:${songColour(s.id)}" aria-hidden="true">${esc(initials(s.title))}</span>`;
+    return `<div class="rs-card" role="listitem">${play}<div class="rs-row" data-song="${s.id}" data-point="${esc(pointAt(s, hi.get(s.id)))}" role="button" tabindex="0" aria-label="${esc(s.title)}: ${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'}, laatst ${esc(dayFmt(s.last))}">
       <span class="rs-t"><span class="rs-tt"><b>${esc(s.title || uiText('firstday.untitled'))}</b>${st ? `<span class="rs-st st-${esc(s.status!)}">${esc(st)}</span>` : ''}${fresh ? `<i class="rs-new" title="${uiAttribute('firstday.newPerformance')}"></i>` : ''}</span>
         <span class="small rs-sub">${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'} · laatst ${esc(dayFmt(s.last))}${ref ? ` · ${icon('star')} referentie` : ''}${master ? ` · ${icon('flag')} master` : ''}</span></span>
       <span class="rs-gl">${ov.counts ? '' : songLine(s, lw, phone, hi.get(s.id))}</span>
-    </div>`;
+    </div></div>`;
   }).join('');
   const empty = !songs.length && !(ov.counts && (ov.counts.whole || ov.counts.loose)) ? `<div class="rl-empty"><p>${q.trim() ? (month ? uiText('uiOpnames.geenTakesInDieMaand') : uiText('uiOpnames.geenLiedjeMetOpnamesDat')) : `${uiText('uiOpnames.nogGeenTakesBijEen')} <a href="/agenda/geweest">${uiText('uiOpnames.agendaGeweest')}</a>${uiText('uiOpnames.ofVoegEenOpnameToe')} <b>${uiText('firstbook.add')}</b>.`}</p></div>` : '';
   const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} ${uiText('uiOpnames.gemarkeerdDeTakesUitDie')}</p>` : '';
-  const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} ${uiText('uiLiedjes.perLiedje')}</h3>${legendSvg(legend)}</div>` : '';
-  const shortcuts = wholesHtml(ov, q) + looseHtml(ov, q);
-  return `${shortcuts ? `<div class="rs-preview">${shortcuts}</div>` : ''}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
+  // The tab already says Per liedje: no second title, only the legend the growth lines need (J69: no hover-only marks).
+  const head = songs.length ? `<div class="rs-songsh">${legendSvg(legend)}</div>` : '';
+  // S54: Per liedje lists songs. Whole recordings and jams have their own tabs; only my evening still to cut stays here,
+  // and a search shows what else it found (Enter opens the one match).
+  const todo = q.trim() ? wholesHtml(ov, q) + looseHtml(ov, q) : todoHtml(ov, q);
+  return `${todo ? `<div class="rs-preview">${todo}</div>` : ''}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}" role="list">${rows}</div>${empty}`;
 }
 
 function songLine(s: OvSong, width: number, phone: boolean, hi?: Set<string>): string {
@@ -174,10 +189,16 @@ export const RECSONGS_CSS = `
 .rs-songsh .gl-legend{margin:0}
 .gl-legend{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--mut)}.gl-legend span{display:inline-flex;gap:4px;align-items:center}.gl-legend svg{flex:none}
 .rs-rows{display:grid}
-.rs-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);border-radius:10px;cursor:pointer;min-height:56px;color:var(--ink)}
+/* A song card (S54): the newest take's play button first, then the row that opens the song's takes. */
+.rs-card{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:center;padding-left:4px;border-bottom:1px solid var(--line)}
+.rs-play{width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:var(--song);color:#fff;cursor:pointer;font-weight:800;font-size:13px}
+.rs-play .ic{width:20px;height:20px}
+.rs-play:hover{filter:brightness(1.12)}.rs-play:active{transform:scale(.95)}
+.rs-play:focus-visible{outline:2px solid var(--sup);outline-offset:2px}
+.rs-noplay{cursor:default;width:38px;height:38px;border-radius:9px;margin-left:3px}
+.rs-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 6px;border-radius:10px;cursor:pointer;min-height:56px;color:var(--ink)}
 .rs-row:hover,.rs-row.cur{background:var(--card)}.rs-row.cur{box-shadow:inset 3px 0 0 var(--acc)}
 .rs-row:focus-visible{outline:2px solid var(--sup);outline-offset:-2px}
-.rs-cov{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px}
 .rs-t{display:grid;gap:1px;min-width:0}.rs-tt{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.rs-tt b{overflow-wrap:anywhere}
 .rs-sub{color:var(--mut)}.rs-sub .ic{width:12px;height:12px;vertical-align:-2px}
 /* The song's state as words with a small dot in its colour: never a filled pill (the shared .st-* colours paint backgrounds). */
@@ -202,12 +223,13 @@ export const RECSONGS_CSS = `
 .rs-scope button[aria-pressed=true]{color:var(--ink);border-color:var(--sup);background:var(--card);box-shadow:inset 0 -3px var(--sup)}
 .rs-pages{align-items:center;justify-content:space-between}
 .rs-gl svg{display:block;overflow:visible}
-.rs-rows.phone .rs-row{grid-template-columns:38px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
+.rs-rows.phone .rs-row{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "g";row-gap:4px}
 /* A phone row is one target: its line shows the takes, the song's own line (once open) picks one. */
 .rs-rows.phone .rs-gl{pointer-events:none}
-.rs-rows.phone .rs-cov{grid-area:c}.rs-rows.phone .rs-t{grid-area:t}.rs-rows.phone .rs-gl{grid-area:g}
-#vRec.has-rec .rs-row{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"c t" "g g";row-gap:4px}
-#vRec.has-rec .rs-cov{grid-area:c;width:30px;height:30px;font-size:11px}#vRec.has-rec .rs-t{grid-area:t}#vRec.has-rec .rs-gl{grid-area:g;overflow:hidden}
+.rs-rows.phone .rs-t{grid-area:t}.rs-rows.phone .rs-gl{grid-area:g}
+#vRec.has-rec .rs-row{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "g";row-gap:4px}
+#vRec.has-rec .rs-t{grid-area:t}#vRec.has-rec .rs-gl{grid-area:g;overflow:hidden}
+.rs-card>.rs-row{min-width:0}#vRec.has-rec .rs-rows:not(.phone) .rs-gl{width:auto;max-width:100%}
 #vRec.has-rec .rs-la .sm,#vRec.has-rec .rs-la .btn{padding:0 8px}
 /* A phone keeps the sections short, so the songs stay near: the note folds away, De avond is its icon. */
 @media (max-width:640px){.rs-lrow{grid-template-columns:30px minmax(0,1fr) auto}.rs-lnote{display:none}.rs-la .lbl{display:none}.rs-la .btn,.rs-la .sm{padding:0 10px}.rs-la [data-wedit] .lbl,.rs-la [data-lsong] .lbl{display:inline}}

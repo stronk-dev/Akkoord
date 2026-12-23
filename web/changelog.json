@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-opnames-spelen",
+    "date": "2026-12-23",
+    "title": "Opnames: meteen de nieuwste take spelen, en uploaden zonder eerst te kiezen",
+    "items": [
+      "Opnames → Per liedje laat alleen de liedjes zien. Elk liedje begint met een speelknop: één tik speelt de nieuwste take van de band (nooit het origineel). Hele opnames en jams staan onder hun eigen tab; je eigen avond die nog opgedeeld moet worden, blijft bovenaan staan.",
+      "Toevoegen staat meteen op Een avond, met de datum uit het bestand: kies het bestand en upload. Studio, idee, thuis, les, origineel en losse sporen staan onder Iets anders.",
+      "De speler van een opname is rustiger: Klik en Alles afspelen staan onder de ⋯ op de balk. Het volume volgt altijd het niveau dat in Bewerken is ingesteld."
+    ]
+  },
+  {
     "id": "2026-12-23-liedje-laatste-take",
     "date": "2026-12-23",
     "title": "Een liedje met zijn laatste take, en een kortere Meer",
