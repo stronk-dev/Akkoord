@@ -67,8 +67,10 @@ try {
   await R.until(`return !!document.querySelector('#bLeden [data-person="${JULES}"]')`, 10000);
   const jr = await row(R, JULES), rr = await row(R, RUBEN);
   check(jr?.seat && /Nog niet overgenomen/.test(jr.text) && rr && !rr.seat, 'Leden marks Jules as a seat and Ruben not', { jr, rr });
+  await R.ev(`document.querySelector('#bLeden [data-person="${JULES}"]').scrollIntoView({block:'center'})`);
   await shots(R, 'leden-390');
   let card = await openCard(R, JULES);
+  check(!(await R.ev(`return /Nu niet online|lid sinds/.test(document.querySelector('#inspB .mcardp .prhead').textContent)`)), 'a seat\'s card claims no presence and no joining date');
   check(/Nog niemand logt in als Jules/.test(card?.note) && card.acts.some(a => /Plek laten overnemen/.test(a)) && !card.acts.some(a => /Bericht|terugkoppelen/i.test(a)),
     'Jules\'s card: nobody signs in as Jules yet, Plek laten overnemen…, no Bericht or Lid terugkoppelen', card);
   await shots(R, 'card-390');
@@ -104,6 +106,7 @@ try {
   await R.go('/band/leden');
   const joined = await R.until(`const g=document.querySelector('#joined [data-joined="${JULES}"]');return g&&{seat:g.dataset.seat,text:g.textContent.replace(/\\s+/g,' ')}`, 10000);
   check(joined?.seat === '1' && /Jules nam de eigen plek over als lid/.test(joined.text) && /plek-link/.test(joined.text), 'Net binnen: Jules took over his own seat, by a seat link', joined);
+  check(/persoonlijke link of een plek-link/.test(await R.ev(`return document.getElementById('joined').textContent`)), 'Net binnen\'s hint names the seat link too');
   await shots(R, 'joined-390');
   await R.click(`#joined [data-refuse="${JULES}"]`);
   await R.until(`return document.querySelector('#joined [data-refuse="${JULES}"]')?.dataset.armed`, 3000);

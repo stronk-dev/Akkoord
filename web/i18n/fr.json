@@ -14326,6 +14326,7 @@
   "seat.linkForBy": "via un lien de place de {by}",
   "seat.refused": "La place de {name} est de nouveau libre.",
   "seat.refusedBy": "{name} a finalement refusé ; la place est de nouveau libre.",
+  "seat.joinedHint": "Arrivé·e avec un lien personnel ou un lien de place. Si quelque chose ne va pas, chaque membre peut encore refuser pendant 24 heures.",
   "pub.part.ochtend": "le matin",
   "pub.part.middag": "l’après-midi",
   "pub.part.avond": "le soir",

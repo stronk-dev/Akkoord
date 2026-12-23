@@ -131,7 +131,7 @@ function renderJoined(box: HTMLElement | null, qs: Joined[]) {
   if (!box) return;
   const armed = (id: number) => armedJoin.member === id && armedJoin.until > Date.now();
   box.hidden = !qs.length;
-  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText('personal.joinedHint')}</p>` + qs.map(q =>
+  changed(box, qs.length ? `<h3>${uiText('personal.joinedTitle')}</h3><p class="small">${uiText(qs.some(q => q.seat) ? 'seat.joinedHint' : 'personal.joinedHint')}</p>` + qs.map(q =>
     `<div class="grant" data-joined="${q.member}"${q.seat ? ' data-seat="1"' : ''}><div><b>${esc(uiText(q.seat ? 'seat.joinedAs' : 'personal.joinedAs', { name: q.name, tier: TIER_NAME[q.tier].toLowerCase() }))}</b>
       <span class="small">${esc(q.seat ? uiText(q.by ? 'seat.linkForBy' : 'seat.linkFor', { by: q.by ?? '' }) : uiText(q.by ? 'personal.linkForBy' : 'personal.linkFor', { name: q.for, by: q.by ?? '' }))} · ${esc(time(q.at))}</span>
       <span class="small">${esc(uiText('personal.refuseUntil', { time: time(q.until) }))}</span></div>

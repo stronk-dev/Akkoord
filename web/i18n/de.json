@@ -14219,6 +14219,7 @@
   "seat.linkForBy": "über einen Platz-Link von {by}",
   "seat.refused": "Der Platz von {name} ist wieder frei.",
   "seat.refusedBy": "{name} hat doch abgelehnt; der Platz ist wieder frei.",
+  "seat.joinedHint": "Mit einem persönlichen Link oder einem Platz-Link dazugekommen. Stimmt etwas nicht, kann jedes Mitglied innerhalb von 24 Stunden doch ablehnen.",
   "pub.part.ochtend": "vormittags",
   "pub.part.middag": "nachmittags",
   "pub.part.avond": "abends",

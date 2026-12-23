@@ -14219,6 +14219,7 @@
   "seat.linkForBy": "via een plek-link van {by}",
   "seat.refused": "De plek van {name} is weer vrij.",
   "seat.refusedBy": "{name} weigerde toch; de plek is weer vrij.",
+  "seat.joinedHint": "Binnengekomen met een persoonlijke link of een plek-link. Klopt er iets niet, dan kan elk lid binnen 24 uur toch weigeren.",
   "pub.part.ochtend": "'s ochtends",
   "pub.part.middag": "'s middags",
   "pub.part.avond": "'s avonds",
