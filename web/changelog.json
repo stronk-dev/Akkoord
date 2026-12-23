@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-23-sets-en-wissels",
+    "date": "2026-12-23",
+    "title": "Een avond van drie sets, en wisselen op het podium",
+    "items": [
+      "Pauzes in een setlijst verdelen de avond in sets. Boven elke set staat hoe lang hij duurt tegenover hoe lang hij mag duren (standaard 45 minuten, met één tik aan te passen), en bovenaan de muziek en de hele avond met pauzes. Een liedje zonder Duur: telt als 4 minuten en dat staat er dan bij.",
+      "Op het podium wissel je het volgende liedje in twee tikken: Meer (op een breed scherm Wissel) geeft liedjes in de buurt van zijn toon en tempo, Later en Overslaan. Wie volgt in Samen ziet het meteen, de set wordt bewaard als nieuwe versie en Ongedaan maken zet hem terug. Zonder verbinding werkt het ook; de wissel gaat naar de band zodra er weer verbinding is."
+    ]
+  },
+  {
     "id": "2026-12-23-rondleiding",
     "date": "2026-12-23",
     "title": "Een nieuwe rondleiding, Begin hier tot het af is, en uitleg op elke plek",
