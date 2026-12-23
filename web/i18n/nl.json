@@ -16376,5 +16376,20 @@
   "prik.againMissing": "Nog {n} te gaan: {names}.",
   "prik.againOpen": "Open: {dates}.",
   "prik.againBefore": "Vóór {day}",
-  "prik.againFail": "De ronde is niet aangepast. Probeer het nog eens."
+  "prik.againFail": "De ronde is niet aangepast. Probeer het nog eens.",
+  "inkErase.bandOf_one": "{n} krabbel van {name} weggegumd op de bandlaag.",
+  "inkErase.bandOf_other": "{n} krabbels van {name} weggegumd op de bandlaag.",
+  "inkErase.band_one": "{n} krabbel van een ander weggegumd op de bandlaag.",
+  "inkErase.band_other": "{n} krabbels van anderen weggegumd op de bandlaag.",
+  "inkErase.undo": "Ongedaan maken",
+  "inkErase.undoFailed": "Terugzetten lukte niet.",
+  "inkErase.history": "Weggegumd op de bandlaag",
+  "inkErase.historyNote": "Krabbels van een ander die van de bandlaag zijn weggegumd, kun je 30 dagen terugzetten.",
+  "inkErase.row_one": "{n} krabbel van {name}",
+  "inkErase.row_other": "{n} krabbels van {name}",
+  "inkErase.rowUnknown_one": "{n} krabbel",
+  "inkErase.rowUnknown_other": "{n} krabbels",
+  "inkErase.by": "weggegumd door {by}",
+  "inkErase.restore": "Terugzetten",
+  "inkErase.restored": "Weer op de bandlaag."
 }

@@ -447,7 +447,7 @@ internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
 internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
-web/src/app/ink.ts              songs lineup pen followset printfor
+web/src/app/ink.ts              songs lineup pen followset printfor inkband
 web/src/app/editor.ts           pen
 web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
@@ -485,8 +485,10 @@ internal/store/songviews.go     editview songs
 web/src/app/stats.ts            played songs
 internal/server/chordsearch.go  chords
 internal/catalog/**             chords
-internal/server/ink.go          songs
-internal/store/ink.go           songs lineup
+internal/server/ink.go          songs inkband
+internal/store/ink.go           songs lineup inkband
+internal/store/inkerased.go     inkband pen history
+internal/db/migrations/0257_ink_erased.sql inkband pen
 internal/server/ownnotes.go     kant pen tiers datarights lineup memoriam
 internal/store/ownnotes.go      kant pen tiers datarights lineup memoriam
 internal/server/ownnotesleft.go invallerend pen tiers reach
@@ -2695,3 +2697,4 @@ internal/store/dateround.go         groepslink
 internal/store/conversations.go     groepslink overleg kiezen
 test/e2e/groepslink.mjs             SELF
 internal/db/migrations/0255_vote_via.sql groepslink overleg kiezen
+test/e2e/inkband.mjs            SELF

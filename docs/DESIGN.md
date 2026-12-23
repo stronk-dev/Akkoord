@@ -266,6 +266,39 @@ readers.
   the band's margin when there is room beside its lines, else a lock marker
   beside its first line. *Eigen kanttekeningen tonen op dit scherm* hides
   them on this device.
+### 4d-bis. The band ink layer's history (S59, band leader 23 Dec 2026)
+
+The band layer (`ink` layer 0) is one whole-layer save without revisions, so a
+mark gummed by mistake was gone after a reload and missing from every print
+after it (J11 decision 3).
+
+- **Drawers.** Each band stroke carries `a`, the member who drew it. The store
+  stamps it on every save (`store/inkerased.go` `stampBandInk`): kept from the
+  stored stroke, else from the history when the stroke comes back, else the
+  saver; a client's own `a` is dropped (`server/ink.go` `readStrokes`). A
+  stroke from before has none and counts as someone else's. A member's own and
+  private layers carry none. A leaver's part given to the band layer is stamped
+  with them; a member merge moves `a` and the history to the remaining seat;
+  the band bundle writes drawers as person keys and an import reads them back
+  as its own seats (`MapInkAuthors`).
+- **Kept.** A save that removes strokes of others puts each into `ink_erased`
+  (migration 0258: song, stroke id and JSON, drawer, who gummed, when in ms;
+  band-scoped through the song) and answers with `erased: [{author, name, n,
+  ids, at}]`, one entry per drawer. Your own strokes go as before.
+- **Back.** The toast's *Ongedaan maken* and Geschiedenis's *Terugzetten* both
+  call `POST /api/ink/{song}/erased/restore {ids}`: the strokes go back on the
+  band layer with their drawer (skipped when already there or no longer kept),
+  leave the history, and the layer's rev moves, so open pages reload it on the
+  `ink` live topic. Re-adding a kept stroke through a save (the pen's own undo)
+  does the same. `GET /api/ink/{song}/erased` lists the last 30 days, newest
+  first, one entry per drawer and run of saves by the same eraser (within two
+  minutes, `InkEraseRun`: gumming three marks is three saves). The toast
+  likewise adds up the saves of one gesture while it is up, and its *Ongedaan
+  maken* restores them all.
+- **Forgotten.** The minute sweep (`PurgeInkErased`, with the other purges in
+  `runInvallerSweep`) deletes rows older than 30 days (`store.InkErasedKeep`).
+  Deleting the song deletes them.
+
 ### 4e. Derived song status (22 Dec 2026, migration 0231)
 A band need not keep Akkoord up to date to play. A song's status in the loop works itself out from what the band did (`store/songstatus.go`):
 - **Klaar** once the band played it at a gig: an *optreden* entry in the Gespeeld log (§9, *Played log*), or a confirmed gig in the past whose setlist holds the song and that has no log entry (an entry, when there is one, says what was played); a song skipped at that gig on Podium (`set_skips`, S55) does not count.

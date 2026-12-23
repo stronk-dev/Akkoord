@@ -16376,5 +16376,20 @@
   "prik.againMissing": "Still {n} to answer: {names}.",
   "prik.againOpen": "Open: {dates}.",
   "prik.againBefore": "Before {day}",
-  "prik.againFail": "The round was not changed. Try again."
+  "prik.againFail": "The round was not changed. Try again.",
+  "inkErase.bandOf_one": "{n} scribble by {name} erased from the band layer.",
+  "inkErase.bandOf_other": "{n} scribbles by {name} erased from the band layer.",
+  "inkErase.band_one": "{n} scribble by someone else erased from the band layer.",
+  "inkErase.band_other": "{n} scribbles by others erased from the band layer.",
+  "inkErase.undo": "Undo",
+  "inkErase.undoFailed": "Could not put them back.",
+  "inkErase.history": "Erased from the band layer",
+  "inkErase.historyNote": "Scribbles by someone else that were erased from the band layer can be put back for 30 days.",
+  "inkErase.row_one": "{n} scribble by {name}",
+  "inkErase.row_other": "{n} scribbles by {name}",
+  "inkErase.rowUnknown_one": "{n} scribble",
+  "inkErase.rowUnknown_other": "{n} scribbles",
+  "inkErase.by": "erased by {by}",
+  "inkErase.restore": "Put back",
+  "inkErase.restored": "Back on the band layer."
 }

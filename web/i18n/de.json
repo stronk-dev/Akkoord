@@ -16376,5 +16376,20 @@
   "prik.againMissing": "Noch {n} fehlen: {names}.",
   "prik.againOpen": "Zur Wahl: {dates}.",
   "prik.againBefore": "Bis {day}",
-  "prik.againFail": "Die Runde wurde nicht geändert. Versuch es noch einmal."
+  "prik.againFail": "Die Runde wurde nicht geändert. Versuch es noch einmal.",
+  "inkErase.bandOf_one": "{n} Notiz von {name} von der Bandebene radiert.",
+  "inkErase.bandOf_other": "{n} Notizen von {name} von der Bandebene radiert.",
+  "inkErase.band_one": "{n} Notiz von jemand anderem von der Bandebene radiert.",
+  "inkErase.band_other": "{n} Notizen von anderen von der Bandebene radiert.",
+  "inkErase.undo": "Rückgängig",
+  "inkErase.undoFailed": "Zurücksetzen hat nicht geklappt.",
+  "inkErase.history": "Von der Bandebene radiert",
+  "inkErase.historyNote": "Notizen von anderen, die von der Bandebene radiert wurden, kannst du 30 Tage lang zurückholen.",
+  "inkErase.row_one": "{n} Notiz von {name}",
+  "inkErase.row_other": "{n} Notizen von {name}",
+  "inkErase.rowUnknown_one": "{n} Notiz",
+  "inkErase.rowUnknown_other": "{n} Notizen",
+  "inkErase.by": "radiert von {by}",
+  "inkErase.restore": "Zurückholen",
+  "inkErase.restored": "Wieder auf der Bandebene."
 }
