@@ -165,7 +165,10 @@ try {
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
   await a.click('#rMain [data-a=f15]');
   const cued="return document.getElementById('rSamen')?.textContent.includes('0:15') && document.getElementById('rTime')?.textContent.includes('0:15')";
-  check(await b.until(cued),'the new position can open before the stale read completes');
+  const cueDiag=async()=>JSON.stringify({b:await b.ev("return [location.pathname,document.getElementById('rTime')?.textContent,document.getElementById('rSamen')?.textContent,samen.textContent,!!window.releaseRecording]"),
+    server:await a.ev("const r=await fetch('/api/live/sessions');return (await r.json()).map(s=>({seq:s.seq,target:s.target}))"),
+    a:await a.ev("return [location.pathname,document.getElementById('rTime')?.textContent,samen.textContent,document.querySelector('#rMain [data-a=f15]')?.disabled]")});
+  check(await b.until(cued),'the new position can open before the stale read completes',await cueDiag());
   await b.ev('window.releaseRecording?.()');
   await sleep(180);
   check(await b.ev(cued),'a deliberate recording cue updates the idle view',await b.ev("return [document.getElementById('rTime')?.textContent,document.getElementById('rSamen')?.textContent,samen.textContent]"));
