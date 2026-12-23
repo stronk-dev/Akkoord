@@ -49,6 +49,9 @@ try {
   // ---- the first lid of a fresh server is offered admin (once) ----
   await A.go('/ik/account');
   check(await A.until(`return document.getElementById('admOffer')?.textContent.includes('Maak mij beheerder')`), 'fresh server: the first lid is offered "Maak mij beheerder"');
+  // The offer is the operator's once-only act: Ik → Account holds it, Vandaag's Voor jou does not (S49).
+  await A.go('/b/de-wolven/');
+  check(await A.until(`return !!document.querySelector('#vToday.active #jdTiles')`, 10000) && await A.ev(`return !document.querySelector('#vToday [data-kind=admin_offer]')&&!/Beheerder worden/.test(document.getElementById('vToday').textContent)`), 'fresh server: Vandaag does not offer admin', await A.ev(`return [...document.querySelectorAll('#vToday [data-kind]')].map(x=>x.dataset.kind).join()`));
   await B.go('/ik/account');
   check(await B.until(`return !!document.getElementById('admClaim')`) && !(await B.ev(`return !!document.getElementById('admOffer')`)), 'fresh server: a later member is not offered it (only "Beheerder worden" with a code)');
 

@@ -228,7 +228,7 @@ try {
   check(await B.ev(`return [...document.querySelectorAll('#jdRibbon .rev')].every(a=>{const r=a.querySelector('.rl');const k=a.querySelector('.kw');return r.getClientRects().length===1&&r.getBoundingClientRect().height<20&&(!k.offsetHeight||k.scrollWidth<=k.clientWidth+1)})`), 'lid: ribbon words fit whole on one line or are left out', await B.ev(`return [...document.querySelectorAll('#jdRibbon .rev')].map(a=>a.innerText.replace(/\\n/g,'/')).join(' | ')`));
   check(await B.ev(`return getComputedStyle(document.getElementById('jdRibbonNext')).display==='none'`), 'lid: no summary line at 1440');
   await B.size(390, 844); await sleep(300);
-  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const n=document.getElementById('jdRibbonNext');return d.length===7&&getComputedStyle(n).display!=='none'&&/optreden 21:30/.test(n.textContent)`), 'lid: 7 days at 390 and the summary line', await B.ev(`return document.getElementById('jdRibbonNext').textContent`));
+  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const n=document.getElementById('jdRibbonNext');return d.length===7&&getComputedStyle(n).display!=='none'&&/optreden 21:30 · Café De Ruif/.test(n.textContent)`), 'lid: 7 days at 390 and the summary line says when and where', await B.ev(`return document.getElementById('jdRibbonNext').textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#jdRibbon a.rev')].every(a=>a.getAttribute('aria-label'))`), 'lid: each ribbon event names itself in words');
   await B.size(1280, 900);
   // Motion: a live tile flips to its second face now and then, and back.

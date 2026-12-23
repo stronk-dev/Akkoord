@@ -319,6 +319,10 @@ func TestStartBegin(t *testing.T) {
 	if got := beginOf(t, v); got != "lid_few 0/4:begin_add,begin_planner,roles,recovery" {
 		t.Fatalf("new lid rows = %s (%s)", got, raw)
 	}
+	// Zeg of je komt carries the day part, so Kan and Kan niet answer on the row itself (S49).
+	if !strings.Contains(raw, `"kind":"begin_planner"`) || !strings.Contains(raw, `"day":"`+gigDay+`","kind":"optreden","part":"avond"`) {
+		t.Fatalf("begin_planner without its day part: %s", raw)
+	}
 	if v.Kop.Title != "Welkom in De Demoband" || v.Kop.Text != "Vier dingen om mee te beginnen." {
 		t.Fatalf("newcomer Kop = %+v", v.Kop)
 	}
