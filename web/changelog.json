@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-23-overleg-blik",
+    "date": "2026-12-23",
+    "title": "Overleg in één oogopslag",
+    "items": [
+      "Overleg → Inbox laat per gesprek zien wie het laatst iets zei en wat, met het aantal ongelezen berichten. ‘De band’ of ‘Band en aanhang’ staat er niet meer bij.",
+      "Het schrijfveld is een chatveld: vet, cursief, lijst, link, emoji en @. Op je telefoon past het op één regel; foto, bestand, Delen…, @ en opmaak zitten onder +.",
+      "Op een groot scherm staan de kanalen nog maar één keer in beeld, en + in de Inbox opent ook een nieuwe ruimte met een andere band. De regel ‘Waarover?’ in Algemeen zie je één keer."
+    ]
+  },
+  {
     "id": "2026-12-23-verhuizen",
     "date": "2026-12-23",
     "title": "Een band verhuizen naar een andere server (proef)",

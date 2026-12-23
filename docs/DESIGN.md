@@ -2237,8 +2237,10 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   already loads; a date, song or set anchors the new topic (`event`, `song`,
   `setlist` on `POST /api/threads`), a take opens the take's own comments.
   The whole band (an unanchored topic) is the last, quiet choice and says it
-  is optional. Algemeen, the band's first channel, carries one closable line
-  that points to the same chooser. No server change; nothing to maintain.
+  is optional. Algemeen, the band's first channel, carries one line that
+  points to the same chooser, once per person: the first visit marks it seen
+  in the account settings (`talkThingSeen`, S48), so it does not return on
+  any device. No server change; nothing to maintain.
 - **Cards are references, not copies.** A message stores `{kind, id[, chapter]}`
   (band) or `{kind, item}` (space). The server resolves it for each viewer at
   read time: a song (title, artist, key, capo, the header's tempo, status;
