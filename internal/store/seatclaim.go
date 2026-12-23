@@ -233,6 +233,10 @@ func releaseSeatTx(ctx context.Context, tx *sql.Tx, s *Store, ws, id int64, tier
 	}{
 		{`UPDATE members SET account_id = NULL, claimed_at = NULL, refuse_until = NULL, tier = coalesce(nullif(?, ''), tier) WHERE id = ?`, []any{tier, id}},
 		{`UPDATE revisions SET author_account = NULL WHERE author_id = ? AND created_at < ?`, []any{id, claimed.Int64}},
+		// The seat's uploads from before the claim are no longer that account's either
+		// (its data export and storage figures must not list them).
+		{`UPDATE recordings SET owner_account = NULL WHERE uploaded_by = ? AND created_at < ?`, []any{id, claimed.Int64}},
+		{`UPDATE media SET owner_account = NULL WHERE uploader_id = ? AND created_at < ?`, []any{id, claimed.Int64 * 1000}},
 		{`DELETE FROM tier_requests WHERE member_id = ? AND kind = 'tier'`, []any{id}},
 		{`DELETE FROM invites WHERE member_id = ? OR created_by = ?`, []any{id, id}},
 		{`DELETE FROM member_avatars WHERE member_id = ?`, []any{id}},
