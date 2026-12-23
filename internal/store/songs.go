@@ -81,6 +81,10 @@ type SongWork struct {
 	Makers string `json:"makers"`
 }
 
+// OwnWork: the song is marked eigen werk (songs.work, the song part of
+// takeWorkSQL). Only eigen werk may carry real lyrics to another band.
+func (w SongWork) OwnWork() bool { return w.Work == "own" }
+
 type SongInfo struct {
 	SongWork
 	ID         int64  `json:"id"`

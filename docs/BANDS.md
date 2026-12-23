@@ -808,9 +808,13 @@ Built (migration `0026_event_states`; DESIGN §7.0.1, UX Agenda):
 - **In a space**: a shared song card (scat as before for viewing) gets
   *Kopie nemen* for members of the other band(s) once the owning band allows it
   (the sharer ticks *mag gekopieerd worden* when sharing). Taking a copy
-  creates the song in the taker's band with real lyrics, server side; the text
-  never passes through the space view, and the space itself still shows only
-  scat. Unsharing stops new copies; copies made stay.
+  creates the song in the taker's band, server side, with real lyrics only
+  when the song is marked *eigen werk* (`songs.work`, read at the copy; leader's
+  decision 23 Dec 2026). Any other song's copy carries its chords, grips and the
+  space's own scat, never the words. The tick and *Kopie nemen* say which of the
+  two it is (`with_lyrics` on the space item). The text never passes through the
+  space view, and the space itself still shows only scat. Unsharing stops new
+  copies; copies made stay.
 - **Rights notice** shown once per account before the first copy: "Je bent zelf
   verantwoordelijk voor de rechten op tekst en muziek." (stored in the account
   settings document).

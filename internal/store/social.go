@@ -93,7 +93,7 @@ func CheckCategory(kind, category, profileTier string) error {
 func ShowAddress(host bool, status string) bool { return host || status == "going" }
 
 // JamWindow: the jam night, from the day's start until 06:00 the next
-// morning (local time). Shared lyrics of the host's originals show only then.
+// morning (local time). Shared lyrics of the host's eigen werk show only then.
 func JamWindow(day string, now time.Time) bool {
 	d, err := time.ParseInLocation("2006-01-02", day, time.Local)
 	if err != nil {
@@ -641,7 +641,7 @@ type PoolItem struct {
 	FromHost    bool   `json:"from_host"`
 	HasSong     bool   `json:"has_song"` // chords and scat to open
 	Added       bool   `json:"added"`
-	Original    bool   `json:"original"`
+	Original    bool   `json:"original"` // the song is marked eigen werk (songs.work), not a per-jam tick
 	SuggestedBy string `json:"suggested_by,omitempty"`
 	Votes       int    `json:"votes"`
 	Mine        bool   `json:"mine"` // I voted for it
@@ -654,7 +654,7 @@ type PoolItem struct {
 // Pool lists a jam's pool for acct (their votes marked), in the order added.
 func (s *Store) Pool(ctx context.Context, e SceneEvent, acct int64) ([]PoolItem, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.id, p.title, coalesce(so.key, ''), coalesce(w.name, ''), coalesce(p.workspace_id, 0), coalesce(p.song_id, 0),
-		p.added, p.original, coalesce(sm.display_name || ' · ' || sw.name, ''), coalesce(p.suggested_by, 0), p.seed,
+		p.added, coalesce(so.work = 'own', 0), coalesce(sm.display_name || ' · ' || sw.name, ''), coalesce(p.suggested_by, 0), p.seed,
 		(SELECT count(*) FROM jam_votes v WHERE v.pool_id = p.id),
 		EXISTS (SELECT 1 FROM jam_votes v WHERE v.pool_id = p.id AND v.account_id = ?)
 		FROM jam_pool p LEFT JOIN songs so ON so.id = p.song_id LEFT JOIN workspaces w ON w.id = p.workspace_id
@@ -729,19 +729,14 @@ func (s *Store) AddPool(ctx context.Context, e SceneEvent, ws, song int64, title
 	return res.LastInsertId()
 }
 
-// SetPool: the host takes a suggestion into the pool, marks a host song as
-// their own original, or (remove) drops an item.
-func (s *Store) SetPool(ctx context.Context, e SceneEvent, id int64, added, original *bool, remove bool) error {
+// SetPool: the host takes a suggestion into the pool or (remove) drops an
+// item. Whether a song is the host's own is the song's eigen werk mark.
+func (s *Store) SetPool(ctx context.Context, e SceneEvent, id int64, added *bool, remove bool) error {
 	if remove {
 		return affected(s.DB.ExecContext(ctx, `DELETE FROM jam_pool WHERE id = ? AND event_id = ?`, id, e.ID))
 	}
 	if added != nil {
 		if err := affected(s.DB.ExecContext(ctx, `UPDATE jam_pool SET added = ? WHERE id = ? AND event_id = ?`, *added, id, e.ID)); err != nil {
-			return err
-		}
-	}
-	if original != nil { // only a song of the host band can be the host's original
-		if err := affected(s.DB.ExecContext(ctx, `UPDATE jam_pool SET original = ? WHERE id = ? AND event_id = ? AND workspace_id = ?`, *original, id, e.ID, e.Band)); err != nil {
 			return err
 		}
 	}
@@ -1370,7 +1365,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				n.Page += "/r/" + strconv.FormatInt(n.Release, 10)
 			}
 		} else if n.Kind == "scene-release" { // what is still live of it: the count, the latest title and page
-			if c, latest, title := s.liveReleases(ctx, acct,n.FollowBand,n.detail); c > 0 {
+			if c, latest, title := s.liveReleases(ctx, acct, n.FollowBand, n.detail); c > 0 {
 				n.Count, n.Release, n.What = c, latest, title
 			} else {
 				continue

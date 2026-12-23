@@ -55,7 +55,7 @@ const BILL_NOTICE: Record<string, string> = { samen: 'bill.nStart', samenja: 'bi
 interface Chan extends ConvInfo { unread: number; last_at: number; messages?: number; people?: number[]; last_body?: string; last_by?: string; last_member?: number }
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
-interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
+interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean; with_lyrics?: boolean }
 interface Profile { use_profile?: boolean; band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
   // The band page (bandpage.ts), when the band lets us see it.
   bio?: string; logo?: number; region?: string; region_name?: string; genres?: string[]; links?: Record<string, string>;
@@ -535,8 +535,8 @@ async function showSpace(main: HTMLElement, id: number) {
       <h3>${uiText('uiOverleg.gedeeld')}${items.length})</h3>
       <ul class="tkcards" id="tItems">${items.map(it => `<li data-item="${it.item}">${cardHtml(it, { scope: 'space' })}<span class="acts"><span class="small">${esc(it.shared_by)}, ${esc(ago(Date.now() - it.created_at))}</span>
         ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} ${uiText('uiOverleg.bespreken')}</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">${uiText('uiOverleg.nietMeerDelen')}</button>` : ''}${it.kind === 'song' && !it.gone ? (it.mine
-          ? `<label class="small"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> ${uiText('uiOverleg.magGekopieerdWordenMetTekst')}</label>`
-          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} ${uiText('uiOverleg.kopieNemen')}</button>` : '') : ''}</span></li>`).join('') || `<li class="small"><span class="grow">${uiText('uiOverleg.nogNietsGedeeldDeelIets')} <b>${uiText('talk.share')}</b> ${uiText('uiOverleg.inEenKanaalHierboven')}</span></li>`}</ul>
+          ? `<label class="small" data-copy-lyrics="${it.with_lyrics ? 'yes' : 'no'}"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> ${uiText(it.with_lyrics ? 'uiOverleg.copyWithLyrics' : 'uiOverleg.copyScatOnly')}</label>`
+          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} ${uiText('uiOverleg.kopieNemen')}</button><span class="small" data-copy-lyrics="${it.with_lyrics ? 'yes' : 'no'}">${uiText(it.with_lyrics ? 'uiOverleg.copyGetsLyrics' : 'uiOverleg.copyGetsScat')}</span>` : '') : ''}</span></li>`).join('') || `<li class="small"><span class="grow">${uiText('uiOverleg.nogNietsGedeeldDeelIets')} <b>${uiText('talk.share')}</b> ${uiText('uiOverleg.inEenKanaalHierboven')}</span></li>`}</ul>
     </div>`;
 }
 
