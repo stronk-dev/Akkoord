@@ -1618,7 +1618,7 @@ function drawJob() {
   btn.textContent = st === 'stale' ? tr('try.retry') : st === 'offline' || st === 'queued' ? tr('try.applyOffline') : tr('songs.tryApplyBand');
   $('tryBar').dataset.state = st;
   const p = $('tryPropose');
-  p.hidden = job.propose === undefined || !canPropose() || st === 'stale';
+  p.hidden = job.propose === undefined || !canPropose() || st !== 'try';
 }
 /** Toepassen voor de band (or, after a stale base, the change again on the newer song). */
 async function jobApply() {
