@@ -3,7 +3,8 @@
 //     operator lists them with `akkoord claim-seat` and prints Ruben's link.
 //   - Ruben opens it signed out (390): the join page names his seat and the
 //     band, asks no name, only the 16+ tick; Plek overnemen lands him as that
-//     seat (same member id, lid), the link works once.
+//     seat (same member id, lid), the link works once; Band → Spullen still
+//     shows his own guitar and the band's PA he keeps, its loan intact (S42).
 //   - Band → Leden marks the others "Nog niet overgenomen"; Jules's card says
 //     nobody signs in as Jules yet and offers Plek laten overnemen…, which
 //     makes one link for Jules (no Bericht or Lid terugkoppelen on a seat).
@@ -34,6 +35,10 @@ try {
   sql(`UPDATE workspaces SET second_lid = 0 WHERE id = 1`);
   const song = +sql(`INSERT INTO songs(workspace_id, created_at, updated_at) VALUES (1, 1, 1) RETURNING id`);
   sql(`INSERT INTO revisions(song_id, author_id, body, created_at) VALUES (${song}, ${JULES}, 'Title: Lantaarn\n\n[Couplet]\nG D\nla la la', 1000); INSERT INTO member_roles(member_id, role, usual) VALUES (${JULES}, 'gitaar', 1)`);
+  // Ruben's seat holds gear: his own guitar (reserved for Jules) and the band's PA he keeps (S42).
+  const GUITAR = +sql(`INSERT INTO gear_items(workspace_id, name, band_owned, keeper) VALUES (1, 'Gibson ES-335', 0, ${RUBEN}) RETURNING id`);
+  const PA = +sql(`INSERT INTO gear_items(workspace_id, name, band_owned, keeper) VALUES (1, 'PA-set', 1, ${RUBEN}) RETURNING id`);
+  sql(`INSERT INTO gear_loans(item_id, borrower, first_day, last_day, state, changed_at) VALUES (${GUITAR}, ${JULES}, '2099-01-10', '2099-01-12', 'reserved', 1)`);
 
   // ---- the operator: list the seats, print Ruben's link ----
   const list = cli();
@@ -61,6 +66,15 @@ try {
   const used = await again.until(`return document.querySelector('#inbA button')&&!document.getElementById('inbAge').hidden?null:document.getElementById('inbT').textContent`, 10000);
   check(used && !/Plek overnemen/.test(await again.ev(`return document.getElementById('inbA').textContent`)), 'the link works once', used);
   await again.closeTab();
+
+  // ---- Band → Spullen: Ruben's gear is still his after the claim (S42) ----
+  check(sql(`SELECT group_concat(keeper || ':' || archived) FROM gear_items WHERE id IN (${GUITAR}, ${PA}) ORDER BY id`) === `${RUBEN}:0,${RUBEN}:0`
+    && sql(`SELECT state FROM gear_loans WHERE item_id = ${GUITAR}`) === 'reserved', 'the claim keeps the seat\'s gear, its keeper mark and the loan');
+  await R.go('/band/spullen');
+  const gear = await R.until(`const c=id=>document.querySelector('#bGear #spul-'+id+' .gearHead')?.textContent.replace(/\\s+/g,' ');const g=c(${GUITAR}),p=c(${PA});return g&&p&&{g,p}`, 10000);
+  check(/Gibson ES-335/.test(gear?.g) && /Van jou/.test(gear.g) && /PA-set/.test(gear.p) && /Ruben beheert dit/.test(gear.p),
+    'Band → Spullen shows Ruben his own guitar and the PA he keeps', gear);
+  await shots(R, 'spullen-390');
 
   // ---- Band → Leden: the seats, Jules's card, Plek laten overnemen… ----
   await R.go('/band/leden');
