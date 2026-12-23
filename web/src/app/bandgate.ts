@@ -46,6 +46,10 @@ export const WRITE_CONTROLS: readonly string[] = [
   '.plday :is([data-a=plan],[data-a=edit],[data-a=del],[data-a=state],[data-a=lineup],[data-a=takeover],[data-a=findsub],[data-a=invitedate],[data-a=brief])',
   '.pldecide [data-a=state]', ':is(#vPlan,.plday) [data-remind]', '#plLegend [data-a=feed]', '#agWrap :is([data-still],[data-still-all],[data-confirm])',
   '[data-a=announce]:not(.cvannb)', '.mshot',
+  // Datum prikken (G18): Delen in the planner head starts a round; a round card's Invullen, Kiezen, its share and ⋯ change or reopen it.
+  '#plHead [data-a=prik]', '.prikcard .acts',
+  // Week (G23): filling in for a bandmate (the strip and the name buttons of who has not answered).
+  '#plGrid .plwfor', '#plGrid [data-forwho]',
   // Opnames: a new take or upload, releasing, sharing and managing a take, the archive.
   '#rNew', ':is(#vRec,#vBand) [data-release-start]', '#rForm', '#rResume', '.rl-arch[data-sa=arch]',
   '#rMain :is([data-a=publish],[data-a=unpublish],[data-a=del],[data-a=keep],[data-a=share],[data-a=unshare],[data-a=xshare],[data-a=lshare],[data-a=ltrack],[data-a=ref],[data-a=fav],[data-a=helpers],[data-a=ladder],[data-a=mark],[data-a=edit],[data-a=bppub],[data-a=bpdel],[data-a=jobretry],[data-a=srcdel],[data-a=export],[data-lad])',
@@ -66,9 +70,10 @@ export const WRITE_CONTROLS: readonly string[] = [
 ];
 
 /** Controls that also show a state (my answer, the song's status, a set's
- *  name): they stay visible as a display but take no tap. */
+ *  name): they stay visible as a display but take no tap. A month cell is
+ *  not one: its tap only opens the day (G23). */
 export const INERT_CONTROLS: readonly string[] = [
-  '#sState', '#sList .stw', '#plGrid .pp', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
+  '#sState', '#sList .stw', '#plGrid .plwans [data-ans]', '.plday .plmine [data-ans]', '.plday [data-all]', '.plday .plold [data-ans]', '.plautome [data-ans]',
   '.plkom [data-ans]', '.cvrsvp [data-rsvp]', '#vPrac [data-done]',
 ];
 
