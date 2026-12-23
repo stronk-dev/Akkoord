@@ -27,7 +27,7 @@ export interface Card {
 }
 
 export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave', vraag: 'chat' };
-export const KIND_LABEL: Record<Card['kind'], string> = uiTable(() => ({ song: uiText('uiOverleg.liedje'), setlist: uiText('agenda.setlist'), event: uiText('firstday.event'), recording: uiText('firstcard.recording'), sessie: uiText('uiOpnames.sessie2'), vraag: 'Vraag via de bandpagina' }));
+export const KIND_LABEL: Record<Card['kind'], string> = uiTable(() => ({ song: uiText('uiOverleg.liedje'), setlist: uiText('agenda.setlist'), event: uiText('firstday.event'), recording: uiText('firstcard.recording'), sessie: uiText('uiOverleg.avond'), vraag: 'Vraag via de bandpagina' }));
 export const EVENT_KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiBand.repetitie'), optreden: uiText('firstsub.gig'), anders: uiText('firstday.event') }));
 const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
 const ANSWERS: [string, string][] = uiTable(() => ([['kan', uiText('firstsub.can')], ['misschien', uiText('agenda.maybe')], ['niet', uiText('firstsub.cant')]]));
