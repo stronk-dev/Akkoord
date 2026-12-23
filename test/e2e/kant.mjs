@@ -32,6 +32,23 @@ alles wat er komt
 `;
 const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
 const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
+// S73: the hover button's own contrast, in the theme that is on: its glyph and
+// dashed edge reach 3:1 against the sheet around it (a UI component, WCAG
+// 1.4.11), its label 4.5:1 against its own fill (small text, 1.4.3). The
+// button's opacity counts, as it paints.
+const plusContrast = () => p.ev(`const b=document.getElementById('kantPlus');if(!b||b.hidden)return null;
+  const rgb=c=>{const m=c.match(/[\\d.]+/g).map(Number);return [m[0],m[1],m[2],m.length>3?m[3]:1]};
+  const over=(f,g)=>[0,1,2].map(i=>f[i]*f[3]+g[i]*(1-f[3]));
+  const lum=c=>{const f=x=>{x/=255;return x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4};return 0.2126*f(c[0])+0.7152*f(c[1])+0.0722*f(c[2])};
+  const ratio=(a,c)=>{const x=lum(a),y=lum(c);return Math.round((Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)*100)/100};
+  const a=b.getBoundingClientRect();let under=null;
+  for(const e of document.elementsFromPoint(a.left-3,a.top+a.height/2)){if(e===b||b.contains(e))continue;
+    for(let x=e;x;x=x.parentElement){const c=rgb(getComputedStyle(x).backgroundColor);if(c[3]>0.99){under=c;break}}if(under)break}
+  under=under||rgb(getComputedStyle(document.body).backgroundColor);
+  const s=getComputedStyle(b),op=Number(s.opacity),fill=over(rgb(s.backgroundColor),under);
+  const seen=c=>over([...over(c,fill).slice(0,3),op],under);
+  const ink=seen(rgb(s.color)),edge=seen(rgb(s.borderTopColor)),face=over([...fill,op],under);
+  return {lone:b.classList.contains('lone'),color:s.color,border:s.borderTopColor,glyph:ratio(ink,under),edge:ratio(edge,under),label:ratio(ink,face)}`);
 // The mouse over a header or line, then a press on "+ Kanttekening" (no drag).
 const plusOn = async (el) => {
   await p.ev(`const e=${el};const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+8,clientY:r.top+4}))`);
@@ -357,11 +374,19 @@ try {
         if(hit||(near&&(cover||!level||!inside)))out.push({line:el.textContent.slice(0,20),plus:[a.left,a.top,a.width,a.height].map(Math.round),note:hit&&[hit.left,hit.top,hit.width].map(Math.round),words:cover&&[cover.left,cover.top,cover.width].map(Math.round),level,inside})}
       return {noted,out}`);
     check(covers.noted > 0 && !covers.out.length, `S71 ${w}: on a line with a note beside it, "+ Kanttekening" covers no note, pencil or words, level with the line and on the page`, covers);
-    await plusOn(lyric('alles wat er komt'));
-    await shot('plus-noted-' + w);
-    await p.ev("document.documentElement.dataset.theme='dark'"); await sleep(150);
-    await plusOn(lyric('alles wat er komt'));
-    await shot('plus-noted-dark-' + w);
+    for (const theme of ['light', 'dark']) {
+      await p.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(150);
+      // S73: both forms, the labelled button on a bare line and the round + on a noted one.
+      await plusOn(lyric('Laat maar komen'));
+      const bare = await plusContrast();
+      check(bare && !bare.lone && bare.glyph >= 3 && bare.edge >= 3 && bare.label >= 4.5, `S73 ${w} ${theme}: "+ Kanttekening" reads at 3:1 against the sheet (glyph and edge) and its label at 4.5:1`, bare);
+      await plusOn(lyric('alles wat er komt'));
+      const lone = await plusContrast();
+      check(lone && lone.lone && lone.glyph >= 3 && lone.edge >= 3, `S73 ${w} ${theme}: the round + reads at 3:1 against the sheet, glyph and edge`, lone);
+      await shot('plus-noted-' + (theme === 'dark' ? 'dark-' : '') + w);
+      await plusOn(lyric('Laat maar komen'));
+      await shot('plus-bare-' + (theme === 'dark' ? 'dark-' : '') + w);
+    }
     await p.ev("document.documentElement.dataset.theme='light'"); await sleep(100);
     // pointerleave: the button goes when the pointer leaves the sheet.
     await p.ev("document.getElementById('pages').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
