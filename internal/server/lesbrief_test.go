@@ -577,3 +577,24 @@ func TestLessonPractice(t *testing.T) {
 		}
 	}
 }
+
+// The practice list on the public page speaks the visitor's language (E62):
+// its heading, the hidden-task line, the take and the jump to the chords.
+func TestLessonPracticeInTheVisitorsLanguage(t *testing.T) {
+	take := lessonTakeView{N: 1, Kind: "docent", Day: "x", Src: "/lesbrief/tok/opname/1"}
+	v := lessonView{Band: "B", Until: "x", Dates: []lessonDate{{ISO: "2027-01-05", Day: "x", Kind: "repetitie"}},
+		Practice: &lessonPracticeView{Heading: textFor("en").T("pub.l.practiceNext"), Hidden: 2,
+			Tasks: []lessonTaskView{{N: 1, Title: "Kadelicht", Anchor: "lied-0", Take: &take, KeyNote: true}}}}
+	page := lessonPage(textFor("en"), nil, v, "/lesbrief/tok")
+	for _, w := range []string{"<h2>Practice for the next lesson</h2>", "Practice recording by the teacher", "See the chords", "2 tasks are left out for now",
+		"<h2>Coming dates</h2>", "may be in a different key", `src="/lesbrief/tok/opname/1"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("English page lacks %q", w)
+		}
+	}
+	for _, nl := range []string{"Oefen", "Bekijk akkoorden", "Komende data", "opdracht"} {
+		if strings.Contains(page, nl) {
+			t.Errorf("English page still says %q", nl)
+		}
+	}
+}

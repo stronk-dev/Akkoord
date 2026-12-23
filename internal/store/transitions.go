@@ -1353,7 +1353,7 @@ func (s *Store) agreementVotes(ctx context.Context, q queryer, ws int64, a *Agre
 	if err != nil {
 		return err
 	}
-	a.Result = ProposalResult(ja, nee, 0, len(lids))
+	a.Result = agreementResult(ja, nee, len(lids))
 	return nil
 }
 

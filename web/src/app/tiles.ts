@@ -154,6 +154,8 @@ const CSS = `
 .tile .tgo svg,.tmore svg{width:16px;height:16px;vertical-align:-3px}
 .tile .tmore{font-size:13.5px;justify-self:start;color:var(--accent-text);text-decoration:none;font-weight:600}.tile .tmore:hover{text-decoration:underline}
 .tile .tlines{display:grid;gap:0;border-top:1px solid var(--line)}.tile .tline{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:14.5px;text-align:left;text-decoration:none;cursor:pointer;width:100%}.tile .tline span{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile .tline svg{width:16px;height:16px;flex:none;color:var(--accent-text)}.tile .tline:hover b{text-decoration:underline}
+.tile .tkomrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.tile .tkomrow .tline{border-bottom:0;flex:1;min-width:0}.tile .tkans{display:flex;gap:8px;flex:none}.tile .tkans button{min-height:44px;min-width:44px}
+@media(max-width:700px){.tile .tkomrow.ans{flex-wrap:wrap;padding-bottom:8px}.tile .tkomrow.ans .tkans{flex-basis:100%}.tile .tkomrow.ans .tkans button{flex:1}}
 .tile .tready{display:inline-flex;align-items:center;gap:4px;min-height:44px;justify-self:start;font-size:14.5px;font-weight:600;color:var(--accent-text);text-decoration:none}.tile .tready:hover{text-decoration:underline}.tile .tready svg{width:16px;height:16px}
 .tile .row{gap:6px;flex-wrap:wrap}
 #tLive .row .btn{min-height:44px;padding:0 16px}
@@ -202,7 +204,7 @@ const CSS = `
 .mk-ask{border-style:dashed}
 .mk-jam{border-radius:50%}
 .mk-other{border-radius:50%;background:var(--c);width:8px;height:8px}
-.rnext{display:none;margin:-6px 0 0;font-size:13.5px;color:var(--mut)}.rnext b{color:var(--ink)}
+.rnext{display:none;margin:-6px 0 0;font-size:13.5px;color:var(--mut)}.rnext b{color:var(--ink)}.rnext .rn{display:block}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tgrid.tiled{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(84px,auto);gap:10px}
 .tiled>*{grid-column:var(--dc);grid-row:var(--dr);margin:0;min-width:0;position:relative;border-radius:6px}

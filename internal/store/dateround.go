@@ -38,7 +38,7 @@ type Round struct {
 	Title       string        `json:"title"`
 	Start       string        `json:"start,omitempty"`
 	Place       string        `json:"place,omitempty"`
-	Deadline    string        `json:"deadline"` // YYYY-MM-DD, answers through that day
+	Deadline    string        `json:"deadline"` // YYYY-MM-DD, answers through that day; "" none (S43)
 	State       string        `json:"state"`    // open | gekozen | gestopt
 	Closed      bool          `json:"closed"`   // past the deadline or ended: read-only
 	ChosenEvent int64         `json:"chosen_event,omitempty"`
@@ -82,6 +82,8 @@ type RoundGrid struct {
 	// Person: the member a personal link opens on (their row only, their
 	// own answers); 0 for the group link and in the app.
 	Person int64 `json:"-"`
+	// Event: the date a date link (G22) opens on, its one option; nil for a round.
+	Event *Event `json:"-"`
 }
 
 func roundToday() string { return time.Now().Format(time.DateOnly) }
@@ -106,13 +108,13 @@ func validRoundDay(d string) bool {
 }
 
 // CreateRound saves a round of a lid's band and returns it with its link
-// token. ErrConflict: no dates, a date in the past or twice, or a deadline
-// before today.
+// token. The deadline is optional (S43). ErrConflict: no dates, a date in
+// the past or twice, or a deadline before today.
 func (s *Store) CreateRound(ctx context.Context, m Member, in Round) (Round, string, error) {
 	if m.Tier != TierLid {
 		return Round{}, "", ErrNotFound
 	}
-	if len(in.Options) == 0 || len(in.Options) > 26 || !validRoundDay(in.Deadline) || in.Deadline < roundToday() {
+	if len(in.Options) == 0 || len(in.Options) > 26 || (in.Deadline != "" && (!validRoundDay(in.Deadline) || in.Deadline < roundToday())) {
 		return Round{}, "", ErrConflict
 	}
 	if in.Kind != "optreden" {
@@ -172,7 +174,6 @@ func (s *Store) round(ctx context.Context, where string, args ...any) (Round, er
 		return r, err
 	}
 	r.ChosenEvent, r.CreatedBy = chosen.Int64, by.Int64
-	r.Closed = r.State != "open" || roundToday() > r.Deadline
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part FROM date_round_options WHERE round_id = ? ORDER BY day, part = 'avond', pos`, r.ID)
 	if err != nil {
 		return r, err
@@ -186,66 +187,102 @@ func (s *Store) round(ctx context.Context, where string, args ...any) (Round, er
 		o.Letter = roundLetter(len(r.Options))
 		r.Options = append(r.Options, o)
 	}
+	r.Closed = r.State != "open" || roundToday() > r.lastDay()
 	return r, rows.Err()
 }
 
+// lastDay: the last day answers are taken: the deadline, or without one
+// the round's last date (a round nobody chooses closes by itself, rule 7).
+func (r Round) lastDay() string {
+	if r.Deadline != "" {
+		return r.Deadline
+	}
+	last := ""
+	for _, o := range r.Options {
+		if o.Day > last {
+			last = o.Day
+		}
+	}
+	return last
+}
+
 // linkAlive: the link opens while the round is open, read-only for
-// roundLinkDays after its deadline; Kiezen and Stoppen end it.
+// roundLinkDays after its deadline (or its last date); Kiezen and Stoppen
+// end it.
 func (r Round) linkAlive() bool {
 	if r.State != "open" {
 		return false
 	}
-	d, err := time.Parse(time.DateOnly, r.Deadline)
+	d, err := time.Parse(time.DateOnly, r.lastDay())
 	return err == nil && roundToday() <= d.AddDate(0, 0, roundLinkDays).Format(time.DateOnly)
 }
 
-// Grid: the round's rows (the band's lids) and its answers.
+// Grid: the round's rows (the band's lids) and its answers on its dates.
 func (s *Store) roundGrid(ctx context.Context, r Round) (RoundGrid, error) {
 	g := RoundGrid{Round: r, Members: []RoundMember{}, Cells: []RoundCell{}}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' ORDER BY display_name COLLATE NOCASE, id`, r.workspace)
+	members, firstOf, err := s.roundLids(ctx, r.workspace)
 	if err != nil {
 		return g, err
 	}
+	g.Members = members
+	for _, o := range r.Options {
+		cells, err := s.DB.QueryContext(ctx, `SELECT a.member_id, a.answer, coalesce(a.answered_by, 0), a.weekly FROM availability a
+			JOIN members m ON m.id = a.member_id AND m.removed_at IS NULL AND m.tier = 'lid'
+			WHERE a.workspace_id = ? AND a.day = ? AND a.part = ?`, r.workspace, o.Day, o.Part)
+		if err != nil {
+			return g, err
+		}
+		for cells.Next() {
+			c := RoundCell{Option: o.ID}
+			if err := cells.Scan(&c.Member, &c.Answer, &c.By, &c.Weekly); err != nil {
+				cells.Close()
+				return g, err
+			}
+			if c.By > 0 {
+				c.ByName = firstOf[c.By]
+				if c.ByName == "" {
+					c.By = viaLink // a former member: say only that someone else did
+				}
+			}
+			g.Cells = append(g.Cells, c)
+		}
+		cells.Close()
+		if err := cells.Err(); err != nil {
+			return g, err
+		}
+	}
+	return g, nil
+}
+
+// roundLids: the band's lids as the rows of a link page (first names), and
+// each lid's first name by id.
+func (s *Store) roundLids(ctx context.Context, ws int64) ([]RoundMember, map[int64]string, error) {
+	out := []RoundMember{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' ORDER BY display_name COLLATE NOCASE, id`, ws)
+	if err != nil {
+		return out, nil, err
+	}
+	defer rows.Close()
 	var full []string
 	for rows.Next() {
 		var m RoundMember
 		var name string
 		if err := rows.Scan(&m.ID, &name); err != nil {
-			rows.Close()
-			return g, err
+			return out, nil, err
 		}
-		g.Members = append(g.Members, m)
+		out = append(out, m)
 		full = append(full, name)
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, nil, err
+	}
 	names := firstNames(full)
 	firstOf := map[int64]string{}
-	for i := range g.Members {
-		g.Members[i].Name = names[i]
-		firstOf[g.Members[i].ID] = names[i]
+	for i := range out {
+		out[i].Name = names[i]
+		firstOf[out[i].ID] = names[i]
 	}
-	cells, err := s.DB.QueryContext(ctx, `SELECT a.member_id, o.id, a.answer, coalesce(a.answered_by, 0), a.weekly FROM date_round_options o
-		JOIN availability a ON a.workspace_id = ? AND a.day = o.day AND a.part = o.part
-		JOIN members m ON m.id = a.member_id AND m.removed_at IS NULL AND m.tier = 'lid'
-		WHERE o.round_id = ?`, r.workspace, r.ID)
-	if err != nil {
-		return g, err
-	}
-	defer cells.Close()
-	for cells.Next() {
-		var c RoundCell
-		if err := cells.Scan(&c.Member, &c.Option, &c.Answer, &c.By, &c.Weekly); err != nil {
-			return g, err
-		}
-		if c.By > 0 {
-			c.ByName = firstOf[c.By]
-			if c.ByName == "" {
-				c.By = viaLink // a former member: say only that someone else did
-			}
-		}
-		g.Cells = append(g.Cells, c)
-	}
-	return g, cells.Err()
+	return out, firstOf, nil
 }
 
 // firstNames: each name's first word, or the whole name where two share it.
@@ -320,6 +357,10 @@ func (s *Store) RoundLink(ctx context.Context, m Member, id int64) (string, erro
 func (s *Store) RoundByToken(ctx context.Context, token string) (RoundGrid, int64, error) {
 	if token == "" || len(token) > 64 {
 		return RoundGrid{}, 0, ErrNotFound
+	}
+	// A date's group link (G22): "a<id>-<mac>", nothing stored.
+	if g, ws, err := s.eventRoundByToken(ctx, token); !errors.Is(err, ErrNotFound) {
+		return g, ws, err
 	}
 	h := HashToken(token)
 	var person int64
@@ -461,21 +502,6 @@ func (s *Store) ExtendRound(ctx context.Context, m Member, id int64, deadline st
 		return ErrConflict
 	}
 	return s.roundAct(ctx, m, id, `UPDATE date_rounds SET deadline = ?`, deadline)
-}
-
-// NewRoundLink: Nieuwe link. The old link stops working; returns the new token.
-func (s *Store) NewRoundLink(ctx context.Context, m Member, id int64) (string, error) {
-	r, err := s.round(ctx, `r.id = ? AND r.workspace_id = ?`, id, m.Workspace.ID)
-	if err != nil {
-		return "", err
-	}
-	tok := s.roundToken(ctx, id, r.gen+1)
-	if err := s.roundAct(ctx, m, id, `UPDATE date_rounds SET gen = ?, token_hash = ?`, r.gen+1, HashToken(tok)); err != nil {
-		return "", err
-	}
-	// Personal links of the old generation stop working too.
-	_, err = s.DB.ExecContext(ctx, `DELETE FROM date_round_people WHERE round_id = ?`, id)
-	return tok, err
 }
 
 // StopRound: Stoppen. The link ends; answers stay in the planner.

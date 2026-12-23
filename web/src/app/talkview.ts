@@ -1,4 +1,5 @@
 import { lastAttachText } from './convattach.ts';
+import { bandReadonly } from './bandgate.ts';
 import { serverProblem } from './serverproblem.ts';
 import { helpDetails } from './help.ts';
 import { t as uiText, uiAttribute, uiTable, tn } from './i18n.ts';
@@ -20,7 +21,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, store, TIER_NAME, type Tier, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, may, bp, tier, menu, modal, settings, setSetting, nav, onCtx, load, TIER_NAME, type Tier, type CtxItem } from './core.ts';
 import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
@@ -265,10 +266,10 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd caret" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}${may('beheer') ? `, ${tr('talk.newSpace')}` : ''}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
       <div id="inboxRequests"></div>
-      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
+      ${full() ? `<div class="jlinks tkinlinks"><a href="/overleg/onderwerpen" data-thing>${tr('talk.aboutThing')}</a><a href="/band/leden" class="caret" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a>${may('beheer') ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <section id="inboxChords" hidden></section>
@@ -414,12 +415,17 @@ async function showConv(main: HTMLElement, id: number) {
 
 /** Algemeen reads as optional (E70): in the band's first channel one quiet line
  *  says that talk about a song, date, set or take starts there, with Waarover?
- *  (the same chooser as Nieuw onderwerp). Closed once, it stays closed on this device. */
-const THING_OFF = 'akkoord.talk.thingLine';
+ *  (the same chooser as Nieuw onderwerp). Once per person (S43): the first visit
+ *  that shows it marks it seen in the account's settings, so it does not stand
+ *  under the header again on any device; × closes it at once. */
+const THING_OFF = 'akkoord.talk.thingLine'; // the device-only flag before S43, still honoured
+let thingNow = 0; // the channel showing the line during this visit
 function thingLine(c: Chan) {
-  if (!full() || c.scope !== 'band' || c.space || c.archived_at || load(THING_OFF, false)) return '';
+  if (thingNow !== c.id) thingNow = 0;
+  if (!full() || c.scope !== 'band' || c.space || c.archived_at || load(THING_OFF, false) || (settings.talkThingSeen && !thingNow)) return '';
   const first = chans.filter(x => x.scope === 'band' && !x.space).sort((a, b) => a.id - b.id)[0];
   if (first?.id !== c.id) return '';
+  if (!settings.talkThingSeen) { thingNow = c.id; setSetting('talkThingSeen', true) }
   return `<p class="tkthing" id="tkThing">${icon('chat')}<span>${tr('talk.thingLine')}</span><button type="button" class="sm" data-a="thing">${tr('talk.aboutWhat')}</button><button type="button" class="sm" data-a="thingoff" aria-label="${uiAttribute('common.close')}">${icon('x')}</button></p>`;
 }
 
@@ -756,7 +762,7 @@ async function click(e: MouseEvent) {
     }
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'thing': void startTopic(); return;
-    case 'thingoff': store(THING_OFF, true); document.getElementById('tkThing')?.remove(); return;
+    case 'thingoff': thingNow = 0; setSetting('talkThingSeen', true); document.getElementById('tkThing')?.remove(); return;
     case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
       if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake'); return }
@@ -1136,7 +1142,7 @@ export function initTalk() {
     const items = contextLink(row, tr('context.openChat'), 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
-    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    if (channel && !channel.archived_at && !bandReadonly()) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
     return items;
   }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {

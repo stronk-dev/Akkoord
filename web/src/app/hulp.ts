@@ -87,7 +87,7 @@ async function drawTour(box: HTMLElement, want: string, active: () => boolean) {
     const c = CATALOGUE.find(x => x.id === id)!, ch = chapter(id)!, ok = done.has(id);
     return `<button type="button" class="tbRow${ok ? ' done' : ''}" id="hulpCh-${id}" data-chapter="${id}">${icon(c.icon)}<span class="tbName">${esc(chapterName(id))}</span>`
       + `<span class="tbSteps small">${esc(tn('tour.bookSteps', ch.steps.length))}</span>`
-      + `${ok ? `<span class="tbDone">${icon('check')}<span class="vh">${esc(t('tour.bookDone'))}</span></span>` : ''}</button>`;
+      + `${ok ? `<span class="tbDone">${icon('check')}<span class="vh">${esc(t('tour.bookDone'))}</span></span>` : ''}<span class="tbGo" aria-hidden="true">${icon('right')}</span></button>`;
   };
   box.innerHTML = head + `<p class="small">${esc(t('tour.bookIntro'))}</p>
     ${resume ? `<button type="button" class="pri tbResume" id="hulpResume" data-resume>${icon('start')} ${esc(t('tour.bookResume', { chapter: chapterName(resume.chapter), n: resume.shown || resume.step + 1 }))}</button>` : ''}
@@ -178,7 +178,7 @@ const HULP_CSS = `.hulpwrap{max-width:1200px;width:100%;box-sizing:border-box;al
 .hulpwrap h2{display:flex;align-items:center;gap:8px;font-size:17px;margin:0 0 6px}.hulpwrap h2 .ic{width:20px;height:20px}
 .hulpwrap h3{font-size:14px;margin:12px 0 4px;color:var(--mut)}
 #hulpTour .tbList{display:grid;gap:4px}
-#hulpTour .tbRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;min-height:48px;text-align:left;width:100%}
+#hulpTour .tbRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:10px;align-items:center;min-height:48px;text-align:left;width:100%}#hulpTour .tbGo{grid-column:5}
 #hulpTour .tbRow.done .tbName{color:var(--mut)}
 #hulpTour .tbResume{min-height:44px;margin:6px 0}
 #hulpTour .tbDomain>summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600}

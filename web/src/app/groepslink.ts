@@ -1,0 +1,26 @@
+import { api } from './core.ts';
+import { delen, shareLink } from './delen.ts';
+import { dateLine, voteLine } from './delenpure.ts';
+// The same group link for a date and a vote (G22, UX §4bb). A date's Delen
+// hands the group chat the date's line with a link that opens without
+// sign-in (/prik/a…): anyone answers kan, misschien or kan niet for anyone,
+// in one tap. An open song proposal's Delen does the same for its vote
+// (/stemmen/…). The server derives the link; nothing is stored. When it
+// cannot be had (offline), the date falls back to its app page (E11).
+
+interface DateEv { id: number; kind: string; day: string; part?: string; start?: string; place?: string; state?: string }
+
+/** Delen on a date: its line and its group link. */
+export async function shareDate(e: DateEv, today: string, title: string) {
+  const r = await api<{ link: string }>('GET', `/api/planner/events/${e.id}/link`, undefined, true);
+  if (r.ok && r.j?.link) return shareLink(dateLine(e, today), location.origin + r.j.link, title);
+  return delen(dateLine(e, today), `/afspraak/${e.id}?kom=1`, title);
+}
+
+/** Delen on an open song proposal: its line and its vote link. */
+export async function shareVote(p: { id: number; kind: string; title: string; artist?: string }) {
+  const r = await api<{ link: string }>('GET', `/api/threads/${p.id}/link`, undefined, true);
+  if (!r.ok || !r.j?.link) return false;
+  await shareLink(voteLine(p), location.origin + r.j.link, `${p.title} · Akkoord`);
+  return true;
+}

@@ -383,9 +383,16 @@ func TestProposals(t *testing.T) {
 	if code, _ := vote(a, topic, "ja"); code != 400 {
 		t.Fatalf("vote on a topic = %d", code)
 	}
-	vote(a, add, "nee")
+	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, nil); code != 409 {
+		t.Fatalf("apply before anyone voted = %d", code)
+	}
+	// Silence counts nothing (band leader's decision, 23 Dec 2026): the
+	// standing is the votes given, so one nee rejects it for now…
+	if _, got := vote(a, add, "nee"); got.Result != "verworpen" || got.ClosedAt != 0 {
+		t.Fatalf("one nee of 3 = %+v", got)
+	}
 	code, got := vote(a, add, "ja") // a second vote changes it
-	if code != 200 || len(got.Votes) != 1 || got.Votes[0].Choice != "ja" || got.Votes[0].Name != "Anna" || got.Result != "open" {
+	if code != 200 || len(got.Votes) != 1 || got.Votes[0].Choice != "ja" || got.Votes[0].Name != "Anna" || got.Result != "aangenomen" {
 		t.Fatalf("changed vote = %d %+v", code, got)
 	}
 	// Who has not voted yet: the other lids, by name, for everyone in the band.
@@ -399,8 +406,12 @@ func TestProposals(t *testing.T) {
 			t.Fatalf("waiting in the list = %+v", l.Waiting)
 		}
 	}
+	// …and the vote stays open for the others until someone carries it out.
+	if _, got = vote(b, add, "nee"); got.Result != "open" || len(got.Waiting) != 1 {
+		t.Fatalf("1 ja 1 nee of 3 = %+v", got)
+	}
 	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, nil); code != 409 {
-		t.Fatalf("apply before accepted = %d", code)
+		t.Fatalf("apply on a tie = %d", code)
 	}
 	if _, got = vote(b, add, "ja"); got.Result != "aangenomen" || got.ClosedAt != 0 {
 		t.Fatalf("2 of 3 ja = %+v", got)
@@ -451,12 +462,11 @@ func TestProposals(t *testing.T) {
 		t.Fatalf("apply on an existing song = %d %+v", code, songTitles("")["Maan"])
 	}
 
-	// Drop: rejected (2 nee) → can't apply, can close; a later one is accepted and archives.
+	// Drop: rejected (1 nee, the others silent) → can't apply, can close; a later one is accepted and archives.
 	zon, _ := mkSong(t, a, "Title: Zon\n")
 	drop := mkThread(t, a, map[string]any{"kind": "drop", "title": "Zon eruit?", "song": zon})
-	vote(b, drop, "nee")
-	if _, got = vote(c, drop, "nee"); got.Result != "verworpen" {
-		t.Fatalf("2 of 3 nee = %+v", got)
+	if _, got = vote(b, drop, "nee"); got.Result != "verworpen" {
+		t.Fatalf("1 nee of 3 = %+v", got)
 	}
 	if code := a.do("POST", "/api/threads/"+itoa(drop.ID)+"/apply", nil, nil); code != 409 {
 		t.Fatalf("apply a rejected proposal = %d", code)
@@ -513,7 +523,7 @@ func TestProposals(t *testing.T) {
 	if code := a.do("DELETE", "/api/members/"+itoa(meID(c)), nil, nil); code != 204 {
 		t.Fatalf("remove member = %d", code)
 	}
-	if th := threadsOf(t, a, ""); th[0].ID != open.ID || th[0].Members != 2 || len(th[0].Votes) != 1 || th[0].Result != "open" {
+	if th := threadsOf(t, a, ""); th[0].ID != open.ID || th[0].Members != 2 || len(th[0].Votes) != 1 || th[0].Result != "aangenomen" {
 		t.Fatalf("after a member left = %+v", th[0])
 	}
 }
@@ -523,14 +533,18 @@ func TestProposalResult(t *testing.T) {
 		ja, nee, neutraal, members int
 		want                       string
 	}{
+		// Silence counts nothing: only the votes given decide the standing.
 		{0, 0, 0, 3, "open"},
-		{1, 0, 0, 3, "open"},
+		{1, 0, 0, 3, "aangenomen"},
 		{2, 0, 0, 3, "aangenomen"},
-		{2, 1, 0, 4, "open"},
-		{2, 1, 1, 4, "aangenomen"}, // everyone voted, ja wins
+		{2, 1, 0, 4, "aangenomen"},
+		{2, 1, 1, 4, "aangenomen"},
 		{1, 0, 3, 4, "aangenomen"}, // nobody objects, one wants it
-		{2, 2, 0, 4, "verworpen"},  // a tie does not carry
-		{0, 0, 3, 3, "verworpen"},  // nobody wants it
+		{0, 1, 0, 5, "verworpen"},
+		{1, 1, 0, 4, "open"},       // a tie waits for the others
+		{0, 0, 1, 3, "open"},       // only maakt niet uit so far
+		{2, 2, 0, 4, "verworpen"},  // everyone voted: a tie does not carry
+		{0, 0, 3, 3, "verworpen"},  // everyone voted, nobody wants it
 		{0, 2, 0, 3, "verworpen"},
 		{0, 0, 0, 0, "verworpen"},
 	} {

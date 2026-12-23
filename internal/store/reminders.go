@@ -50,7 +50,7 @@ func openReminderProposal(c Conv) bool {
 			c.ClosedAt == 0 && d.State == "pending" && d.Deadline > nowMS()
 	}
 	return isProposal(c) && c.Scope == ScopeInternal && c.Recording == 0 && c.Archived == 0 &&
-		c.ClosedAt == 0 && c.Result == ResultOpen && (c.Kind != KindDrop || (c.Song != 0 && !c.SongArchived))
+		c.ClosedAt == 0 && (c.Kind != KindDrop || (c.Song != 0 && !c.SongArchived))
 }
 
 // The global directory supplies automatic Planner replies. A manual override
@@ -145,6 +145,9 @@ func (q Reminder) check(ctx context.Context, tx *sql.Tx, ws int64) error {
 	 AND closed_at IS NULL AND archived_at IS NULL AND decision_state='pending' AND decision_due>?)`, ws, q.Conv, nowMS()).Scan(&decision); err != nil || decision {
 		return err
 	}
+	// Silence counts nothing (23 Dec 2026): a proposal whose standing already
+	// turned still takes votes, so a reminder goes as long as someone has not
+	// voted and nobody carried it out or closed it.
 	var ja, nee, neutral, total int
 	err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE v.choice='ja'),count(*) FILTER(WHERE v.choice='nee'),
         count(*) FILTER(WHERE v.choice='neutraal'), count(*)
@@ -154,7 +157,7 @@ func (q Reminder) check(ctx context.Context, tx *sql.Tx, ws int64) error {
         AND c.recording_id IS NULL AND c.closed_at IS NULL AND c.archived_at IS NULL
         AND (c.kind='add' OR EXISTS (SELECT 1 FROM songs WHERE id=c.song_id AND archived_at IS NULL AND deleted_at IS NULL))
         GROUP BY c.id`, ws, q.Conv).Scan(&ja, &nee, &neutral, &total)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && ProposalResult(ja, nee, neutral, total) != ResultOpen) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && ja+nee+neutral >= total) {
 		return ErrNotFound
 	}
 	return err

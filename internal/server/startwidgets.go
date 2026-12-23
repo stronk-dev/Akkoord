@@ -523,7 +523,7 @@ func inAppointment(next []store.MyEvent, now time.Time) bool {
 }
 
 // accountKind: the rows of Voor jou (the account's own chores).
-var accountKind = map[string]bool{"recovery": true, "signin": true, "mail": true, "spotify": true, "admin_offer": true}
+var accountKind = map[string]bool{"recovery": true, "signin": true, "mail": true, "spotify": true}
 
 // arrange applies hide and pin, then the composer order.
 func arrange(ws []startWidget, p startPrefs) []startWidget {

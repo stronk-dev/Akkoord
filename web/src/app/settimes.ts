@@ -3,8 +3,9 @@ import { t as msg, tn } from './i18n.ts';
 // song's Duur:, a break's minutes from its note) and the set clock on stage
 // ("nog 12 min tot pauze", over or under against the plan).
 
-/** One setlist entry: a song with its length in seconds (0: unknown), or a break. */
-export type PlanIn = { song: true; title: string; seconds: number } | { song: false; note?: string };
+/** One setlist entry: a song with its length in seconds (0: unknown), or a break.
+ *  skip: skipped for tonight on stage (E90): it keeps its place in the order but takes no time. */
+export type PlanIn = { song: true; title: string; seconds: number; skip?: boolean } | { song: false; note?: string };
 
 export interface PlanItem {
   kind: 'song' | 'break';
@@ -47,6 +48,7 @@ export function plan(entries: PlanIn[], gap = 0): Plan {
       cur = { n, at: t, dur: 0, songs: 0, guessed: 0 };
       continue;
     }
+    if (e.skip) { items.push({ kind: 'song', title: e.title, at: t, dur: 0, guessed: false, set: n }); continue }
     if (cur.songs && gap) t += gap;
     const guessed = !(e.seconds > 0), dur = guessed ? GUESS : e.seconds;
     items.push({ kind: 'song', title: e.title, at: t, dur, guessed, set: n });

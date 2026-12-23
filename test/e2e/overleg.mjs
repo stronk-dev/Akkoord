@@ -217,7 +217,7 @@ try {
   check(made && made.status === 'suggestie' && made.artist === 'De Rups', 'add: the proposal is a song on Suggestie, and it opens', made);
   check(await B.until(`const c=document.querySelector('#sKiezen .kzcard');return !!c&&!!c.querySelector('[data-kz=listen]')&&c.querySelectorAll('[data-kz-vote]').length===3&&c.querySelector('[data-kz=listen]').compareDocumentPosition(c.querySelector('[data-kz-vote]'))&Node.DOCUMENT_POSITION_FOLLOWING`), 'add: the song page shows Luisteren before the reactions');
   await B.click('#sKiezen [data-kz-vote=ja]');
-  check(await B.until(`const w=document.querySelector('#sKiezen .tkbarw')?.textContent.replace(/\\s+/g,' ');return /Ja 1/.test(w)&&!document.querySelector('#sKiezen [data-kz=apply]')`), 'add: 1 of 2, nothing to apply yet');
+  check(await B.until(`const w=document.querySelector('#sKiezen .tkbarw')?.textContent.replace(/\\s+/g,' ');return /Ja 1/.test(w)&&/Nog niet 1/.test(w)&&!!document.querySelector('#sKiezen [data-kz=apply]')&&document.querySelectorAll('#sKiezen [data-kz-vote]').length===3`), 'add: 1 of 2 said ja and silence counts nothing, so it can be applied while the other may still vote');
   await A.send('Page.bringToFront');
   check(await A.until(`return [...document.querySelectorAll('#bTalk .tkrow')].some(r=>r.textContent.includes('Vlinder'))`), 'live: the proposal is listed for A');
   await A.go('/overleg/inbox');
@@ -364,6 +364,7 @@ try {
   await B.size(1280, 900);
   await B.go(`/overleg/${alg}`);
   await B.until(`return !!document.getElementById('tMute')`);
+  check(await B.until(`return /Begin daar/.test(document.getElementById('tkThing')?.textContent||'')`), 'Algemeen: the line is per person: Bas sees it on his own first visit (S43)');
   const level = t => `document.getElementById('tMute').click();await new Promise(r=>setTimeout(r,200));const i=[...document.querySelectorAll('.pop [role=menuitem]')].find(e=>e.textContent.trim().startsWith(${JSON.stringify(t)}));if(!i)return false;i.click();return true`;
   check(await B.ev(level('Stil')), 'mute: the header button offers Meldingen, Stil and Ook vermeldingen stil');
   check(await B.until(`return document.getElementById('tMute')?.getAttribute('aria-pressed')==='true'&&!!document.querySelector('#vTalk .tch.muted[href$="/overleg/${alg}"] .tchm')`), 'mute: Stil in the channel header, the channel quiet in the side list');
@@ -392,6 +393,9 @@ try {
   await A.size(390, 844);
   await A.go(`/overleg/${alg}`);
   await A.until(`return !!document.querySelector('.cvf [data-a=announce]')`);
+  check(!await A.ev(`return !!document.getElementById('tkThing')`), 'Algemeen: the line shows once per person; seen, it does not stand there again (S43)');
+  check(await A.ev(`const r=await (await fetch('/api/me/settings')).json().catch(()=>({}));return JSON.stringify(r).includes('"talkThingSeen":true')`), 'Algemeen: seen is kept with the account, not only this device (S43)');
+  if (SHOTS) { for (const [w, h] of [[1440, 900], [390, 844]]) for (const dark of [false, true]) { await A.size(w, h); await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); await sleep(300); await A.shot(`${SHOTS}/s43-algemeen-seen-${w}-${dark ? 'dark' : 'light'}.png`) } await A.send('Emulation.setEmulatedMedia', { features: [] }); await A.size(390, 844); await sleep(200) }
   check(await A.ev(`const b=document.querySelector('.cvf [data-a=announce]');const r=b.getBoundingClientRect();return r.height>=34&&r.right<=390&&b.textContent.includes('Mededeling')`), '390: the Mededeling button sits in the composer toolbar');
   await A.click('.cvf [data-a=announce]');
   check(await A.until(`return !!document.querySelector('.cvf.ann .cvannl')&&document.querySelector('.cvf .cvannl').textContent.includes('ook wie het stil heeft gezet')&&document.querySelector('.cvf .cvsend').getAttribute('aria-label')==='Mededeling versturen'&&document.documentElement.scrollWidth<=390`), '390: announce mode says who gets it, also who muted');

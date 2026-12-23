@@ -170,7 +170,8 @@ web/src/app/stagepack.ts        screenshots
 web/src/app/grepen.ts           screenshots
 web/src/app/setlists.ts         screenshots
 web/src/app/planner.ts          screenshots
-web/src/app/weekpure.ts         availability
+web/src/app/weekpure.ts         availability prik
+web/src/app/plannerpure.ts      plannerfilter availability alleenlezen band
 web/src/app/practice.ts         screenshots
 web/src/app/today.ts            screenshots
 web/src/app/recordings.ts       screenshots
@@ -196,7 +197,10 @@ test/e2e/release.test.mjs       NONE
 test/e2e/imagetags.test.mjs     NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots
+test/e2e/demo-band.mjs          walkthrough reach targets contrast screenshots affordance
+test/e2e/audit-checks.mjs       affordance
+# Every page's tappable things (S45): a change to any app module can add one.
+web/src/app/*.ts                affordance
 test/e2e/reach-journeys.mjs     reach
 test/e2e/auditcrawl.mjs         SELF
 test/e2e/alreadygone.mjs        SELF
@@ -217,7 +221,7 @@ test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/stagepassage.mjs       followset
 test/e2e/stageswap.mjs          followset
-test/e2e/labels.mjs             layout followset
+test/e2e/labels.mjs             layout followset labelslang
 web/src/app/stageswap.ts        followset
 web/src/app/setlengths.ts       setlists
 test/e2e/songchoice.mjs         followset
@@ -285,7 +289,7 @@ test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           updates machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/adminroute.ts       admin adminnoband jobs machines machinelink workerjobs about trust pleinen datarights plans bemiddeling spotify catworker mail backups shutdown bestanden reach
-web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
+web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans labelslang
 web/src/app/adminhosting.ts     plans
 internal/server/hosting.go      plans
 internal/server/hosting_text.go plans
@@ -1474,7 +1478,7 @@ web/src/app/stagepack.ts        i18n
 web/src/app/language.ts         i18n signedout band
 web/src/app/recoverywords.ts    i18n signin bands
 web/i18n/nl.json                ALL
-web/i18n/*.json                 i18n signedout
+web/i18n/*.json                 i18n signedout labelslang
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
 test/e2e/tab-locale.mjs         i18n tabedit
@@ -1998,6 +2002,9 @@ web/src/app/band.ts                      compleet
 web/src/app/planner.ts                   compleet
 internal/store/planner.go                compleet
 test/e2e/compleet.mjs                    compleet
+web/src/app/planner.ts                   plannerfilter
+web/src/app/prik.ts                      plannerfilter
+test/e2e/plannerfilter.mjs               plannerfilter
 # The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
 internal/db/migrations/0130_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller
 # ---- the gone page and old links without a band (UX §4an) ----
@@ -2400,7 +2407,7 @@ internal/store/songviews.go          printfor
 web/src/app/songs.ts                 printfor
 test/e2e/printfor.mjs                printfor
 # The evening's kladblok (E81, UX §4kb)
-web/src/app/kladblok.ts                  kladblok afspraak sessionpage reach
+web/src/app/kladblok.ts                  kladblok afspraak sessionpage reach labelslang
 web/src/app/padnight.ts                  kladblok
 web/src/app/padnight.test.ts             NONE
 internal/server/pad.go                   kladblok
@@ -2639,3 +2646,26 @@ web/src/app/badges.ts           verhuizen
 cmd/akkoord/main.go             verhuizen
 internal/db/migrations/0253_band_moves.sql verhuizen
 test/e2e/verhuizen.mjs          SELF
+
+# S41: whole labels in English, German and French on the densest screens.
+web/src/app/planner.ts           labelslang
+web/src/app/today.ts             labelslang
+web/src/app/tiling.ts            labelslang
+web/src/app/setlists.ts          labelslang
+web/src/app/songs.ts             labelslang
+# ---- The same group link for a date, a gig offer and a vote (G22) ----
+web/src/app/groepslink.ts           groepslink buiten
+web/src/app/delen.ts                groepslink
+web/src/app/delenpure.ts            groepslink
+web/src/app/afspraak.ts             groepslink
+web/src/app/planner.ts              groepslink
+web/src/app/overleg.ts              groepslink
+web/src/app/threads.ts              groepslink
+internal/server/groepslink.go       groepslink buiten
+internal/server/prik.go             groepslink
+internal/server/appcard.go          groepslink buiten
+internal/store/grouplink.go         groepslink buiten
+internal/store/dateround.go         groepslink
+internal/store/conversations.go     groepslink overleg kiezen
+test/e2e/groepslink.mjs             SELF
+internal/db/migrations/0255_vote_via.sql groepslink overleg kiezen

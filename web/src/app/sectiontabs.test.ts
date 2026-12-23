@@ -21,7 +21,7 @@ test('the mobile setlist tab never displaces the desktop Agenda or follows anoth
   assert.equal(tabPath(lid, 'agenda', 'sets', false), undefined);
   for (const phone of [false, true]) {
     assert.equal(tabPath(lid, 'agenda', 'maand', phone), '/planner');
-    assert.equal(tabPath(lid, 'agenda', 'week', phone), '/planner/week');
+    assert.equal(tabPath(lid, 'agenda', 'week', phone), '/planner');
     assert.equal(tabPath(lid, 'agenda', 'geweest', phone), '/agenda/geweest');
     assert.equal(tabPath(lid, 'agenda', 'komend', phone), undefined);
     for (const tier of ['aanhang', 'geen', 'oud-lid', 'wacht'] as const) {

@@ -65,6 +65,7 @@ try {
 
   // ----- Bas opens the gig in the planner: Gespeeld is already filled -----
   await B.go('/planner/' + DAY.slice(0, 7));
+  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return !!document.querySelector('#inspB [data-afspraak="${ev.id}"]')`);
   await B.click(`#inspB [data-afspraak="${ev.id}"]`);
@@ -186,6 +187,7 @@ try {
 
   // ----- Terug naar opname -----
   await B.go('/planner/' + DAY.slice(0, 7));
+  await B.until(`return !!document.querySelector('#plGrid .pday')`); await B.ev(`document.querySelector('#plGrid [data-a=gone][aria-expanded=false]')?.click()`); // G24: past weeks of this month fold
   await B.click(`.pday[data-day="${DAY}"] .dn`);
   await B.until(`return !!document.querySelector('#inspB [data-afspraak="${ev.id}"]')`);
   await B.click(`#inspB [data-afspraak="${ev.id}"]`);

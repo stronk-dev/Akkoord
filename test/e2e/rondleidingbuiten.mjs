@@ -144,6 +144,8 @@ try {
   check(await a.until(`const s=await (await fetch('/api/me/tour')).json();return s.chapters.some(c=>c.chapter==='overleg'&&c.done_at)`), 'Overleg is done in the account');
 
   // ---- 13 Naar buiten ----
+  // The real Algemeen (Nu echt) marks its one-time channel line seen (E70, S43); let that save land before this chapter counts writes.
+  await a.until(`const r=await (await fetch('/api/me/settings')).json();return r.settings?.talkThingSeen===true`, 4000);
   muts = [];
   await begin(a, 'buiten');
   await step(a, 'buiten', 0, 1, 4, nl, 390);

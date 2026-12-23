@@ -374,6 +374,13 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				if len(o.Next) < 3 {
+					if e.Waits {
+						for _, b := range bands {
+							if b.Slug == e.Slug {
+								e.ReadOnly = s.st.BandStatusOf(ctx, b.ID).State == "readonly"
+							}
+						}
+					}
 					o.Next = append(o.Next, e)
 				}
 				o.agenda = append(o.agenda, e)
@@ -757,9 +764,9 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 			todo(startTodo{Kind: "spotify", Icon: "link", Title: "Spotify opnieuw koppelen", Hint: "Je koppeling loopt af op " + dayNL(exp.Format("2006-01-02"), now) + ".", Href: "/ik/instellingen#diensten"})
 		}
 	}
-	if s.st.AdminOffer(r.Context(), me.Account) {
-		todo(startTodo{Kind: "admin_offer", Icon: "lock", Title: "Beheerder worden van deze server", Hint: "Eenmalig aanbod · Ik → Instellingen → Account", Href: "/ik/instellingen#aAdmin"})
-	}
+	// The first lid's one-time admin offer (a fresh server's setup link) is the
+	// operator's once-only act, not band life: Ik → Account holds it (DESIGN §6.4
+	// Bootstrap), and Vandaag no longer asks it of the band's founder.
 	var contacts struct {
 		Incoming []json.RawMessage `json:"incoming"`
 	}
@@ -1240,7 +1247,9 @@ func (t startThread) open() bool {
 	case t.Kind == "topic", t.Closed != 0:
 		return false
 	}
-	return t.Result != "aangenomen" && t.Result != "verworpen"
+	// Silence counts nothing (23 Dec 2026): a song proposal takes votes
+	// until someone carries it out or closes it, whatever its standing.
+	return true
 }
 
 func (t startThread) voted(member int64) bool {

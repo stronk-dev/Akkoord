@@ -256,6 +256,11 @@ export const JOURNEYS = c => {
     // E13 (leader 22 Dec, "Kan en Kan niet in de melding"): the ask answers where it arrives, outside the app.
     J('passief-antwoord-push', 'lid', 'weekly', 'phone', 'Answer a date ask from the notification itself, without opening the app (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'the notification → Kan or Kan niet (Misschien: a tap on it opens the day sheet)',
       noPath: 'a notification button is outside any page; covered by notify.mjs: 1 tap (Kan in the pushed notification), the service worker answers with the device\'s session' }),
+    // G22 (leader 23 Dec, I21): the date and the vote answer from the group chat's link, signed out.
+    J('passief-kom-je-groepslink', 'lid', 'weekly', 'phone', 'Say whether I come from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the date\'s link → Kan, Misschien or Kan niet on my row',
+      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the answer, no sign-in or name question' }),
+    J('passief-stemmen-groepslink', 'lid', 'monthly', 'phone', 'Vote on a song proposal from the link in the group chat, signed out (G22)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the group chat → the proposal\'s link → Ja, Nee or Maakt niet uit on my row',
+      noPath: 'the link is opened from the group chat, outside the app shell; covered by groepslink.mjs: 1 tap from the chat to the page, 1 tap on the vote' }),
     J('stil-antwoord-mail', 'lid', 'weekly', 'phone', 'Answer a date ask from the mail, signed out (E13)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'the mail → Kan or Kan niet → the question → the button (Toch anders on the confirmation)',
       noPath: 'e-mail is off on this server (no relay configured); covered by buiten.mjs: the link in the mail, then 1 tap on the question page (a link scanner never answers)' }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie komt er?.
@@ -287,8 +292,8 @@ export const JOURNEYS = c => {
     J('cover-medley', 'leider', 'weekly', 'desk', 'Make two songs of the set one medley: one slot, one count-in (E88)', { home: 'the setlist → the row → Medley met vorige', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li[data-i="1"] .n')], goal: '#lItems li[data-i="1"] .led:not([hidden]) [data-a=join][aria-pressed=false]' }),
     // E89 (segment C20, coverbands): an evening of sets split by the breaks; each set's length against its own target, changed from its line.
-    J('cover-sets', 'leider', 'weekly', 'desk', 'See how long each set of the evening runs and give the second set its own target (E89)', { home: 'the setlist → the set\'s line → van 45 min', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, act: true,
-      start: `/setlijsten/${c.demo.set}`, steps: [tap('#lItems li.lset[data-set="2"] [data-a=target]')], goal: 'dialog.dlg[open] input[type=number]' }),
+    J('cover-sets', 'leider', 'weekly', 'desk', 'See how long each set of the evening runs and give the second set its own target (E89)', { home: 'the setlist → the set\'s line → van 45 min (on a phone in Volgorde aanpassen, S43)', moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, act: true,
+      start: `/setlijsten/${c.demo.set}`, steps: [objMore, sheetItem('^Volgorde aanpassen', { vp: 390 }), tap('#lItems li.lset[data-set="2"] [data-a=target]')], goal: 'dialog.dlg[open] input[type=number]' }),
     // E90 (segment C20, coverbands): on stage the room wants something else: swap the next song from Podium (Meer, or Wissel on a wide screen).
     J('cover-swap', 'leider', 'weekly', 'phone', 'On stage, swap the next song for one that fits the room (E90)', { home: 'Podium → Meer → the next song\'s section', moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 2, act: true,
       start: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]'), stageMenu, tap('#stageSwap .swbtn', {vp:1440})], goal: '#stageSwap .swbody [data-sw-song]' }),
@@ -1660,11 +1665,12 @@ export const JOURNEYS = c => {
       noPath: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '`/` is Vandaag (designed, no setting)',
       steps: [], goal: '#vToday' }),
-    // U80: the first planner visit opens on the month and "Nog jouw antwoord",
-    // not on a change list or the roles block (both start folded or absent).
-    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → Nog jouw antwoord (no change list on a first visit)',
+    // U80, G24: the first planner visit opens on the month and the list beside
+    // it, where a row that waits for my answer is outlined and says so; no
+    // change list on a first visit.
+    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Agenda (Maand on a phone) → the list: the row marked Jouw antwoord ontbreekt (no change list on a first visit)',
       // On a phone the Planner is Agenda → Maand (U85).
-      steps: [...month], goal: '#plAsk [data-askday]' }),
+      steps: [...month], goal: '#plList .plrow.asks .plans [data-ans=kan]' }),
 
     // ---------------- a newcomer from the invite link (Mila, U79) ----------------
     // The fixture follows a fresh invite link and checks that it lands on

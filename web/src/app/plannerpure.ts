@@ -1,0 +1,97 @@
+// The planner's month and list (G24, UX §4bc) without DOM: the person's own
+// filter, why a day part falls away, the order of the faces, the list's
+// sections and the folded past. Only the past falls away by itself; the rest
+// is the filter, which reuses Datum prikken's prikDates (G18), so "at least X
+// can" and "these roles covered" mean the same in the planner and in Delen.
+// A kan niet is a signal, never a drop; silence never counts.
+import type { Answer, Part } from './quorum.ts';
+import { PARTS } from './quorum.ts';
+import { prikDates } from './prikpure.ts';
+import { mondayOf, parseWeek } from './weekpure.ts';
+
+/** One person's way of looking at the planner of one band (account settings, per band). */
+export interface PlanFilter { min: number; roles: string[]; parts: Part[] }
+export const NO_FILTER: Readonly<PlanFilter> = Object.freeze({ min: 0, roles: [], parts: [...PARTS] }) as PlanFilter;
+export interface FMember { id: number; roles: string[] }
+
+const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
+
+export const filterActive = (f: PlanFilter) => f.min > 0 || f.roles.length > 0 || f.parts.length < PARTS.length;
+/** The count on the Filter button: each criterion that is set counts once. */
+export const filterCount = (f: PlanFilter) => (f.min > 0 ? 1 : 0) + (f.roles.length ? 1 : 0) + (f.parts.length < PARTS.length ? 1 : 0);
+
+/** The role chips: every role a member plays now, once (the first spelling), sorted. */
+export function filterRoles(members: FMember[]): string[] {
+  const seen = new Map<string, string>();
+  for (const m of members) for (const r of m.roles) { const k = norm(r); if (k && !seen.has(k)) seen.set(k, r.trim()) }
+  return [...seen.values()].sort((a, b) => norm(a).localeCompare(norm(b), 'nl'));
+}
+
+/** A stored filter made safe: a role nobody plays any more is dropped (rule 7), the
+ *  minimum stays within the band, day parts are known ones (none left: both). */
+export function cleanFilter(raw: unknown, roles: string[], members: number): PlanFilter {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const min = Math.max(0, Math.min(members, Math.floor(Number(o.min) || 0)));
+  const known = new Map(roles.map(r => [norm(r), r]));
+  const picked = new Set<string>();
+  for (const r of Array.isArray(o.roles) ? o.roles : []) if (typeof r === 'string' && known.has(norm(r))) picked.add(norm(r));
+  const parts = PARTS.filter(p => Array.isArray(o.parts) && o.parts.includes(p));
+  return { min, roles: [...picked].map(k => known.get(k)!), parts: parts.length ? parts : [...PARTS] };
+}
+
+export type FadeWhy = { kind: 'part' } | { kind: 'min'; can: number; min: number } | { kind: 'roles'; missing: string[] };
+
+/** Why this day part does not pass the filter, or null when it passes. answerOf
+ *  gives the effective answer (a stale kan already counts as misschien). */
+export function fadeWhy(f: PlanFilter, members: FMember[], answerOf: (member: number, day: string, part: Part) => Answer | undefined, day: string, part: Part): FadeWhy | null {
+  if (!filterActive(f)) return null;
+  if (prikDates({ from: day, to: day, parts: f.parts.filter(p => p === part), min: f.min, roles: f.roles }, members, answerOf).length) return null;
+  if (!f.parts.includes(part)) return { kind: 'part' };
+  const can = members.filter(m => answerOf(m.id, day, part) === 'kan');
+  if (f.min > 0 && can.length < f.min) return { kind: 'min', can: can.length, min: f.min };
+  return { kind: 'roles', missing: f.roles.filter(r => !can.some(m => m.roles.some(x => norm(x) === norm(r)))) };
+}
+
+export type PartState = 'past' | 'event' | 'fade' | 'answered' | 'none';
+/** The relevance rule (design §3), in its order: the past, an appointment, the filter, answers, silence. */
+export function partState(x: { day: string; today: string; event: boolean; why: FadeWhy | null; answered: boolean }): PartState {
+  if (x.day < x.today) return 'past';
+  if (x.event) return 'event';
+  if (x.why) return 'fade';
+  return x.answered ? 'answered' : 'none';
+}
+
+export type FaceAnswer = Answer | 'geen';
+const ORDER: Record<FaceAnswer, number> = { kan: 0, misschien: 1, niet: 2, geen: 3 };
+/** Every member's face for a day part: kan, misschien, kan niet, then who has not answered. */
+export function facesOf<T extends { id: number }>(members: T[], answerOf: (id: number) => Answer | undefined): { member: T; answer: FaceAnswer }[] {
+  return members.map((member, i) => ({ member, answer: (answerOf(member.id) ?? 'geen') as FaceAnswer, i }))
+    .sort((a, b) => ORDER[a.answer] - ORDER[b.answer] || a.i - b.i).map(({ member, answer }) => ({ member, answer }));
+}
+
+/** "4/5" under a day on a phone: the most who can on a part that passes. */
+export const bestCan = (parts: { can: number; passes: boolean }[]) => Math.max(0, ...parts.filter(p => p.passes).map(p => p.can));
+
+export interface ListPart { day: string; part: Part; state: PartState }
+/** The list beside the month: appointments, the answered parts that pass, and the two folds. */
+export function listOf<T extends ListPart>(parts: T[]) {
+  const by = (s: PartState) => parts.filter(p => p.state === s).sort((a, b) => a.day.localeCompare(b.day) || PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
+  return { events: by('event'), rows: by('answered'), none: by('none'), faded: by('fade') };
+}
+
+/** How many leading weeks of a month grid are wholly past (they fold into one
+ *  line). A grid that is wholly past keeps every week: it is history to read. */
+export function foldedWeeks(grid: string[], today: string): number {
+  const weeks = Math.floor(grid.length / 7);
+  let n = 0;
+  while (n < weeks && grid[n * 7 + 6] < today) n++;
+  return n === weeks ? 0 : n;
+}
+
+/** An old Week link (/planner/week/YYYY-MM-DD): the month of the named day and
+ *  where its week starts in that month; without a valid day, this week. */
+export function weekLink(s: string | null | undefined, today: string): { month: string; from: string } {
+  const day = parseWeek(s) ? s! : today, mon = mondayOf(day);
+  const month = day.slice(0, 7);
+  return { month, from: mon.slice(0, 7) === month ? mon : month + '-01' };
+}

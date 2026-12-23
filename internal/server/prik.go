@@ -2,15 +2,17 @@ package server
 
 // Datum prikken with one group link (G18, UX §4bb). The app side: a lid
 // saves a round (the subset of dates the share form's filters left), every
-// lid sees its card and grid, chooses at the deadline, extends it, replaces
-// or stops its link. The link side, /prik/{token}: the round's grid without
-// sign-in, server-rendered so it works without JavaScript; a small script
-// only saves a tap without reloading. Anyone holding the link fills in
-// anyone's row (band leader's decision, 23 Dec 2026: no trust machinery
-// for this kind of coordination); who fills in is a label remembered on the
-// device, never a lock. The page shows the round's dates, first names, start time,
-// place and marks: never the band's name, songs, lyrics, notes or other
-// dates (hard rule 1). GET never writes; the generic preview card.
+// lid sees its card and grid, chooses, and with a deadline extends or stops
+// it. The link side, /prik/{token}: the round's grid without sign-in,
+// server-rendered so it works without JavaScript; a small script only saves
+// a tap without reloading. Anyone holding the link fills in anyone's row
+// (band leader's decision, 23 Dec 2026: no trust machinery for this kind of
+// coordination). A tap answers at once, with no name question in front of
+// the passive member (S43): a signed-in lid is known (their own row first,
+// door … on someone else's), anyone else is via de groepslink. The page
+// shows the round's dates, first names and marks: never the band's name,
+// songs, lyrics, notes or other dates (hard rule 1). GET never writes; the
+// generic preview card.
 
 import (
 	"crypto/rand"
@@ -21,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/stronk-dev/akkoord/internal/invite"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -31,12 +34,12 @@ func (s *server) prikRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/planner/rounds", s.auth(s.createRound))
 	mux.Handle("PUT /api/planner/rounds/{id}/cells", s.auth(s.putRoundCell))
 	mux.Handle("POST /api/planner/rounds/{id}/extend", s.auth(s.extendRound))
-	mux.Handle("POST /api/planner/rounds/{id}/link", s.auth(s.newRoundLink))
 	mux.Handle("POST /api/planner/rounds/{id}/personal", s.auth(s.personalRoundLink))
 	mux.Handle("POST /api/planner/rounds/{id}/stop", s.auth(s.stopRound))
 	mux.Handle("POST /api/planner/rounds/{id}/choose", s.auth(s.chooseRound))
 	mux.HandleFunc("GET /prik/{token}", limits.limit(s.prikPage))
 	mux.HandleFunc("POST /prik/{token}", limits.limit(s.prikTap))
+	s.groupLinkRoutes(mux, limits) // G22: a date's and a vote's group link (groepslink.go)
 }
 
 // ---------- the app ----------
@@ -186,19 +189,6 @@ func (s *server) extendRound(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) newRoundLink(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	tok, err := s.st.NewRoundLink(r.Context(), member(r), id)
-	if err != nil {
-		roundErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"link": "/prik/" + tok})
-}
-
 // personalRoundLink: a personal link for one lid (the same round on their
 // row; what they fill in there is their own answer).
 func (s *server) personalRoundLink(w http.ResponseWriter, r *http.Request) {
@@ -267,22 +257,16 @@ func init() {
 		"prik.allCan":    {"Alles kan", "All fine", "Alles geht", "Tout me va"},
 		"prik.self":      {"zelf", "self", "selbst", "soi-même"},
 		"prik.by":        {"door %s", "by %s", "von %s", "par %s"},
-		"prik.viaLink":   {"via link", "via link", "per Link", "via le lien"},
+		"prik.viaLink":   {"via de groepslink", "via the group link", "über den Gruppenlink", "via le lien du groupe"},
 		"prik.weekly":    {"vast", "weekly", "fest", "habituel"},
 		"prik.you":       {"jij", "you", "du", "toi"},
-		"prik.who":       {"Wie vult er in?", "Who is filling in?", "Wer trägt ein?", "Qui répond ?"},
-		"prik.whyWho":    {"Dan ziet je band bij elk antwoord wie het invulde. Dit telefoontje onthoudt het; het is geen slot.", "Then your band sees who filled in each answer. This phone remembers it; it locks nothing.", "Dann sieht deine Band bei jeder Antwort, wer sie eingetragen hat. Dieses Gerät merkt es sich; es sperrt nichts.", "Ton groupe verra qui a donné chaque réponse. Cet appareil s’en souvient ; ça ne verrouille rien."},
-		"prik.noSay":     {"Zeg ik liever niet", "I’d rather not say", "Sag ich lieber nicht", "Je préfère ne pas le dire"},
-		"prik.fillsIn":   {"Je vult in als %s.", "You’re filling in as %s.", "Du trägst ein als %s.", "Tu réponds en tant que %s."},
-		"prik.anon":      {"Je vult in zonder naam.", "You’re filling in without a name.", "Du trägst ohne Namen ein.", "Tu réponds sans nom."},
-		"prik.change":    {"Wijzigen", "Change", "Ändern", "Changer"},
 		"prik.ownTitle":  {"%s vulde dit zelf in. Toch wijzigen?", "%s filled this in themselves. Change it anyway?", "%s hat das selbst eingetragen. Trotzdem ändern?", "%s a répondu elle-même ou lui-même. Modifier quand même ?"},
 		"prik.yes":       {"Toch wijzigen", "Change anyway", "Trotzdem ändern", "Modifier quand même"},
 		"prik.no":        {"Laat staan", "Leave it", "Lassen", "Laisser"},
 		"prik.saved":     {"Opgeslagen", "Saved", "Gespeichert", "Enregistré"},
 		"prik.closed":    {"De keuze volgt. Invullen kan niet meer.", "The choice is coming. Answers are closed.", "Die Wahl folgt. Eintragen geht nicht mehr.", "Le choix arrive. Les réponses sont closes."},
 		"prik.gone":      {"Deze link werkt niet meer", "This link no longer works", "Dieser Link funktioniert nicht mehr", "Ce lien ne fonctionne plus"},
-		"prik.goneWhy":   {"De datum is gekozen, de ronde is gestopt of er is een nieuwe link. Kijk in de groepsapp of in de agenda.", "The date was chosen, the round stopped or there is a new link. Check the group chat or the calendar.", "Der Termin ist gewählt, die Runde beendet oder es gibt einen neuen Link. Schau in den Gruppenchat oder den Kalender.", "La date est choisie, le tour est arrêté ou il y a un nouveau lien. Regarde le groupe ou l’agenda."},
+		"prik.goneWhy":   {"De datum is gekozen of de ronde is gestopt. Kijk in de groepsapp of in de agenda.", "The date was chosen or the round stopped. Check the group chat or the calendar.", "Der Termin ist gewählt oder die Runde beendet. Schau in den Gruppenchat oder den Kalender.", "La date est choisie ou le tour est arrêté. Regarde le groupe ou l’agenda."},
 		"prik.private":   {"Alleen deze data en voornamen staan hier, niets anders van de band.", "Only these dates and first names are here, nothing else of the band.", "Hier stehen nur diese Termine und Vornamen, sonst nichts von der Band.", "Seules ces dates et ces prénoms sont ici, rien d’autre du groupe."},
 		"prik.next":      {"tik: %s", "tap: %s", "tippen: %s", "toucher : %s"},
 		"prik.kan":       {"kan", "can", "kann", "oui"},
@@ -291,6 +275,25 @@ func init() {
 		"prik.empty":     {"nog geen antwoord", "no answer yet", "noch keine Antwort", "pas encore de réponse"},
 		"prik.repetitie": {"Repetitie", "Rehearsal", "Probe", "Répétition"},
 		"prik.optreden":  {"Optreden", "Gig", "Auftritt", "Concert"},
+		// S46: the band is read-only; the link reads, takes no answer, and says why.
+		"prik.pausedTitle":     {"Invullen kan nu even niet", "Answering is paused", "Eintragen geht gerade nicht", "Impossible de répondre pour l’instant"},
+		"prik.paused.move":     {"De band verhuist naar een andere server. Tot dat klaar is, kun je hier alleen kijken.", "The band is moving to another server. Until that is done, you can only look here.", "Die Band zieht auf einen anderen Server um. Bis das erledigt ist, kannst du hier nur schauen.", "Le groupe déménage vers un autre serveur. En attendant, tu peux seulement consulter."},
+		"prik.paused.rustend":  {"De band rust. Je kunt hier alleen kijken.", "The band is resting. You can only look here.", "Die Band pausiert. Du kannst hier nur schauen.", "Le groupe fait une pause. Tu peux seulement consulter."},
+		"prik.paused.opheffen": {"De band wordt opgeheven. Je kunt hier alleen kijken.", "The band is being closed. You can only look here.", "Die Band wird aufgelöst. Du kannst hier nur schauen.", "Le groupe va être dissous. Tu peux seulement consulter."},
+		"prik.paused.shutdown": {"Deze server stopt. Je kunt hier alleen kijken.", "This server is shutting down. You can only look here.", "Dieser Server wird abgeschaltet. Du kannst hier nur schauen.", "Ce serveur va s’arrêter. Tu peux seulement consulter."},
+		"prik.paused.readonly": {"De band is alleen-lezen. Je kunt hier alleen kijken.", "The band is read-only. You can only look here.", "Die Band ist schreibgeschützt. Du kannst hier nur schauen.", "Le groupe est en lecture seule. Tu peux seulement consulter."},
+		"prik.notSaved":        {"Je antwoord is niet opgeslagen.", "Your answer was not saved.", "Deine Antwort wurde nicht gespeichert.", "Ta réponse n’a pas été enregistrée."},
+		// G22: a date's group link, one date with three answers per row.
+		"prik.comeYou":        {"Kom je?", "Are you coming?", "Kommst du?", "Tu viens ?"},
+		"prik.canYou":         {"Kun je?", "Can you make it?", "Kannst du?", "Tu peux ?"},
+		"prik.offer.optie":    {"Optie: nog niet bevestigd", "Option: not confirmed yet", "Option: noch nicht bestätigt", "Option : pas encore confirmé"},
+		"prik.offer.voorstel": {"Voorstel: nog niet bevestigd", "Proposal: not confirmed yet", "Vorschlag: noch nicht bestätigt", "Proposition : pas encore confirmée"},
+		"prik.howtoOne":       {"Tik op je antwoord. Je mag ook voor een bandgenoot invullen.", "Tap your answer. You may fill in for a bandmate too.", "Tippe deine Antwort an. Du darfst auch für jemand aus der Band eintragen.", "Touche ta réponse. Tu peux aussi répondre pour un membre du groupe."},
+		"prik.howtoOneSelf":   {"Tik op je antwoord.", "Tap your answer.", "Tippe deine Antwort an.", "Touche ta réponse."},
+		"prik.goneCancelled":  {"Deze afspraak gaat niet door. Kijk in de groepsapp of in de agenda.", "This date is off. Check the group chat or the calendar.", "Dieser Termin fällt aus. Schau in den Gruppenchat oder den Kalender.", "Ce rendez-vous est annulé. Regarde le groupe ou l’agenda."},
+		"prik.gonePast":       {"Deze datum is voorbij.", "This date has passed.", "Dieser Termin ist vorbei.", "Cette date est passée."},
+		"prik.clear":          {"tik nog eens: leeg", "tap again: empty", "nochmal tippen: leer", "toucher encore : vide"},
+		"prik.privateOne":     {"Alleen deze datum en voornamen staan hier, niets anders van de band.", "Only this date and first names are here, nothing else of the band.", "Hier stehen nur dieser Termin und Vornamen, sonst nichts von der Band.", "Seuls cette date et ces prénoms sont ici, rien d’autre du groupe."},
 	} {
 		noticePhrases[k] = v
 	}
@@ -324,6 +327,17 @@ type prikRow struct {
 	Me         bool
 	Cells      []prikCell
 	AllValue   string
+	// One date or a vote (G22): the row's answers as buttons, and the mark
+	// of who gave the current one (zelf, door …, via de groepslink).
+	Mark    string
+	Choices []prikChoice
+}
+
+// prikChoice: one answer button of a row on a one-date or vote page. On:
+// the current answer (its value takes it back).
+type prikChoice struct {
+	Value, Label, Cls, Aria string
+	On                      bool
 }
 
 type prikData struct {
@@ -332,19 +346,20 @@ type prikData struct {
 	Nonce, Action                                    string
 	Closed                                           bool
 	ClosedLine                                       string
+	Paused                                           bool   // the band is read-only (S46): a display, no answers
+	PausedTitle, PausedWhy, NotSaved                 string // NotSaved: a refused tap
+	Fixed                                            bool   // Closed or Paused: cells are spans
 	Cols                                             []prikCol
 	Rows                                             []prikRow
 	AllCan                                           string
-	WhoLine, Change                                  string
-	Ask                                              bool // Wie vult er in?
-	AskTitle, AskWhy, NoSay                          string
-	Pending                                          string // the tap waiting for the answer to Wie or Toch wijzigen
-	Names                                            []prikRow
+	Pending                                          string // the tap waiting for Toch wijzigen
 	Confirm                                          string // Toch wijzigen? line
 	Yes, No                                          string
 	Saved                                            string
 	Gone                                             bool
 	GoneTitle, GoneWhy                               string
+	Single                                           bool   // one date or a vote (G22): rows with answer buttons
+	Offer                                            string // a date not confirmed yet: Optie / Voorstel: nog niet bevestigd
 }
 
 var prikTmpl = template.Must(template.New("prik").Parse(`<!DOCTYPE html><html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>{{.Title}} · Akkoord</title>{{.Card}}<style>
@@ -358,30 +373,40 @@ th{font-weight:600;font-size:13px;text-align:center;vertical-align:bottom;line-h
 th.n,td.n{position:sticky;left:0;background:var(--card);text-align:left;min-width:88px;max-width:120px;z-index:1;vertical-align:middle}td.n b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tr.me td{background:transparent}tr.me td.n{box-shadow:inset 3px 0 0 var(--acc);padding-left:6px}
 button{font:inherit;color:inherit;cursor:pointer}.cell{width:100%;min-width:56px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;gap:0}
-.cell .m{font-size:20px;font-weight:700;line-height:1}.cell .s{font-size:11px;color:var(--soft);max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell .m{font-size:20px;font-weight:700;line-height:1}.cell .s{font-size:11px;line-height:1.15;color:var(--soft);max-width:80px;overflow:hidden;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .a-kan{background:var(--kanbg);border-color:var(--kan)}.a-kan .m{color:var(--kan)}.a-misschien{background:var(--misbg);border-color:var(--mis)}.a-misschien .m{color:var(--mis)}.a-niet{background:var(--nietbg);border-color:var(--niet)}.a-niet .m{color:var(--niet)}.a- .m{color:var(--soft)}
 .all{margin-top:4px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:13px;font-weight:600;color:var(--acc)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pri{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--acc);background:var(--acc);color:#fff;font-weight:600}.alt{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+span.cell{border-color:transparent;cursor:default}span.cell.a-{background:transparent}
+.paused{border-color:var(--mis);background:var(--misbg)}.paused p{margin:2px 0}.no{color:var(--niet);font-weight:600}
 .link{background:none;border:0;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}.ask{border-color:var(--acc)}.ok{color:var(--kan);font-weight:600}
-</style></head><body><main id="prik" data-closed="{{.Closed}}" data-ask="{{.Ask}}" data-confirm="{{if .Confirm}}true{{end}}">
+.offer{display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;border:1px dashed var(--mis);color:var(--mis);font-size:14px;font-weight:600}
+ul.one{list-style:none;margin:0;padding:0}ul.one li{display:grid;gap:6px;padding:10px 4px;border-bottom:1px solid var(--line)}ul.one li:last-child{border-bottom:0}
+ul.one li.me{box-shadow:inset 3px 0 0 var(--acc);padding-left:12px}.who{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.who b{font-size:17px}.mk{font-size:13px;color:var(--soft)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ch{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:15px;line-height:1.15;padding:4px 6px;display:flex;align-items:center;justify-content:center;text-align:center}
+.ch.on.a-kan,.ch.on.a-ja{background:var(--kanbg);border-color:var(--kan);color:var(--kan)}.ch.on.a-misschien,.ch.on.a-neutraal{background:var(--misbg);border-color:var(--mis);color:var(--mis)}.ch.on.a-niet,.ch.on.a-nee{background:var(--nietbg);border-color:var(--niet);color:var(--niet)}
+.ch.on::before{content:"✓ ";white-space:pre}span.ch{opacity:.75}span.ch.on{opacity:1}
+@media(min-width:640px){ul.one li{grid-template-columns:minmax(160px,1fr) minmax(0,2fr);align-items:center}}
+</style></head><body><main id="prik" data-closed="{{.Closed}}" data-paused="{{.Paused}}" data-confirm="{{if .Confirm}}true{{end}}">
 {{if .Gone}}<div class="box"><h1 id="prikGone">{{.GoneTitle}}</h1><p>{{.GoneWhy}}</p></div>{{else}}
-<h1 id="prikTitle">{{.Title}}</h1><p class="soft" id="prikSub">{{.Sub}}</p><p class="soft"><span id="prikCount">{{.Count}}</span> · {{.Silence}}</p>
+<h1 id="prikTitle">{{.Title}}</h1>{{if .Offer}}<p class="offer" id="prikOffer">{{.Offer}}</p>{{end}}<p class="soft" id="prikSub">{{.Sub}}</p><p class="soft"><span id="prikCount">{{.Count}}</span> · {{.Silence}}</p>
 <form method="post" action="{{.Action}}" id="prikForm">
-{{if .Ask}}<div class="box ask" id="prikWho"><h2 style="font-size:18px;margin:0 0 4px">{{.AskTitle}}</h2><p class="soft">{{.AskWhy}}</p><input type="hidden" name="cel" value="{{.Pending}}"><div class="bar">{{range .Names}}<button class="alt" name="wie" value="{{.ID}}">{{.Name}}</button>{{end}}<button class="link" name="wie" value="0">{{.NoSay}}</button></div></div>{{end}}
 {{if .Confirm}}<div class="box ask" id="prikConfirm"><p><b>{{.Confirm}}</b></p><input type="hidden" name="cel" value="{{.Pending}}"><div class="bar"><button class="pri" name="force" value="1" id="prikYes">{{.Yes}}</button><a class="alt" style="display:inline-flex;align-items:center;text-decoration:none" href="{{.Action}}" id="prikNo">{{.No}}</a></div></div>{{end}}
-{{if .Closed}}<div class="box"><p id="prikClosed"><b>{{.ClosedLine}}</b></p></div>{{else}}<p class="soft">{{.Howto}}</p>{{end}}
-<div class="box"><div class="wrap"><table id="prikGrid"><thead><tr><th class="n"></th>{{range .Cols}}<th scope="col" aria-label="{{.Label}}"><span class="l">{{.Letter}}</span>{{.Day}}<br>{{.Month}}<span class="p">{{.Part}}</span></th>{{end}}</tr></thead><tbody>
-{{range .Rows}}<tr data-member="{{.ID}}"{{if .Me}} class="me" id="prikMe"{{end}}><td class="n"><b>{{.Name}}</b>{{if .Note}}<span class="soft">{{.Note}}</span>{{end}}{{if not $.Closed}}<br><button class="all" name="cel" value="{{.AllValue}}">{{$.AllCan}}</button>{{end}}</td>
-{{range .Cells}}<td>{{if $.Closed}}<span class="cell a-{{.Answer}}" aria-label="{{.Aria}}"><span class="m">{{.Mark}}</span><span class="s">{{.Note}}</span></span>{{else}}<button class="cell a-{{.Answer}}" name="cel" value="{{.Value}}" aria-label="{{.Aria}}" data-cel="{{.Value}}"><span class="m" aria-hidden="true">{{.Mark}}</span><span class="s">{{.Note}}</span></button>{{end}}</td>{{end}}</tr>
-{{end}}</tbody></table></div></div>
-{{if .WhoLine}}<p class="soft" id="prikWhoLine">{{.WhoLine}} <a href="{{.Action}}?wie=1" class="link" id="prikWhoChange">{{.Change}}</a></p>{{end}}
+{{if .Closed}}<div class="box"><p id="prikClosed"><b>{{.ClosedLine}}</b></p></div>{{else if .Paused}}<div class="box paused" id="prikPaused" role="status"><p><b>{{.PausedTitle}}</b></p><p>{{.PausedWhy}}</p>{{if .NotSaved}}<p class="no" id="prikNotSaved">{{.NotSaved}}</p>{{end}}</div>{{else}}<p class="soft">{{.Howto}}</p>{{end}}
+{{if .Single}}<div class="box"><ul class="one" id="prikList">
+{{range .Rows}}<li data-member="{{.ID}}"{{if .Me}} class="me" id="prikMe"{{end}}><div class="who"><b>{{.Name}}</b>{{if .Note}}<span class="soft">{{.Note}}</span>{{end}}{{if .Mark}}<span class="mk">{{.Mark}}</span>{{end}}</div>
+<div class="seg" role="group" aria-label="{{.Name}}">{{range .Choices}}{{if $.Fixed}}<span class="ch a-{{.Cls}}{{if .On}} on{{end}}" aria-label="{{.Aria}}">{{.Label}}</span>{{else}}<button class="ch a-{{.Cls}}{{if .On}} on{{end}}" name="cel" value="{{.Value}}" aria-pressed="{{.On}}" aria-label="{{.Aria}}" data-cel="{{.Value}}">{{.Label}}</button>{{end}}{{end}}</div></li>
+{{end}}</ul></div>{{else}}<div class="box"><div class="wrap"><table id="prikGrid"><thead><tr><th class="n"></th>{{range .Cols}}<th scope="col" aria-label="{{.Label}}"><span class="l">{{.Letter}}</span>{{.Day}}<br>{{.Month}}<span class="p">{{.Part}}</span></th>{{end}}</tr></thead><tbody>
+{{range .Rows}}<tr data-member="{{.ID}}"{{if .Me}} class="me" id="prikMe"{{end}}><td class="n"><b>{{.Name}}</b>{{if .Note}}<span class="soft">{{.Note}}</span>{{end}}{{if not $.Fixed}}<br><button class="all" name="cel" value="{{.AllValue}}">{{$.AllCan}}</button>{{end}}</td>
+{{range .Cells}}<td>{{if $.Fixed}}<span class="cell a-{{.Answer}}" aria-label="{{.Aria}}"><span class="m">{{.Mark}}</span><span class="s">{{.Note}}</span></span>{{else}}<button class="cell a-{{.Answer}}" name="cel" value="{{.Value}}" aria-label="{{.Aria}}" data-cel="{{.Value}}"><span class="m" aria-hidden="true">{{.Mark}}</span><span class="s">{{.Note}}</span></button>{{end}}</td>{{end}}</tr>
+{{end}}</tbody></table></div></div>{{end}}
 <p class="ok" id="prikSaved" role="status" aria-live="polite">{{.Saved}}</p>
 </form><p class="soft">{{.Private}}</p>{{end}}
 </main><script nonce="{{.Nonce}}">
 (function(){var busy=false;document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#prikForm button');if(!b||busy)return;e.preventDefault();var f=document.getElementById('prikForm');var d=new URLSearchParams();
 f.querySelectorAll('input[type=hidden]').forEach(function(i){d.append(i.name,i.value)});if(b.name)d.set(b.name,b.value);busy=true;
 fetch(f.action,{method:'POST',body:d,headers:{'X-Prik':'1'},credentials:'same-origin'}).then(function(r){return r.text()}).then(function(t){var n=new DOMParser().parseFromString(t,'text/html').getElementById('prik');var o=document.getElementById('prik');busy=false;if(!n||!o)return;o.replaceWith(n);
-var k=b.dataset.cel?b.dataset.cel.split(':').slice(0,2).join(':')+':':'';var c=document.querySelector('#prikWho button,#prikYes')||(k&&document.querySelector('[data-cel^="'+k+'"]'));if(c)c.focus()}).catch(function(){busy=false;f.submit()})});})();
+var k=b.dataset.cel?b.dataset.cel.split(':').slice(0,2).join(':')+':':'';var c=document.querySelector('#prikYes')||(k&&document.querySelector('[data-cel^="'+k+'"]'));if(c)c.focus()}).catch(function(){busy=false;f.submit()})});})();
 </script></body></html>`))
 
 func prikNonce() string {
@@ -411,57 +436,63 @@ func (s *server) prikLanguage(r *http.Request) (noticeLanguage, string) {
 	return l, invite.Negotiate("", header)
 }
 
-func (s *server) prikGone(w http.ResponseWriter, r *http.Request) {
+// prikGone: a link that no longer works, with the reason: a round chosen
+// or stopped, or (a date's link, G22) the date called off or past.
+func (s *server) prikGone(w http.ResponseWriter, r *http.Request, err error) {
 	l, lang := s.prikLanguage(r)
+	why, card := l.line("prik.goneWhy"), "prik"
+	switch {
+	case errors.Is(err, store.ErrDateCancelled):
+		why, card = l.line("prik.goneCancelled"), "date"
+	case errors.Is(err, store.ErrDatePast):
+		why, card = l.line("prik.gonePast"), "date"
+	}
 	renderPrik(w, http.StatusNotFound, prikData{Lang: noticeCodes[l], Title: l.line("prik.title"), Nonce: prikNonce(), Gone: true,
-		GoneTitle: l.line("prik.gone"), GoneWhy: l.line("prik.goneWhy"), Card: template.HTML(appCardMeta(s.baseURL(r), lang, "prik"))})
+		GoneTitle: l.line("prik.gone"), GoneWhy: why, Card: template.HTML(appCardMeta(s.baseURL(r), lang, card))})
 }
 
-// prikCookie: who fills in on this device, per round ("<member>" or "0").
-func prikCookie(id int64) string { return "ak_prik_" + strconv.FormatInt(id, 10) }
-
-// prikFiller: who fills in. A signed-in lid of the band is always
-// themselves; otherwise the device's remembered choice (-1: without a
-// name). known false: nobody said yet.
-func (s *server) prikFiller(r *http.Request, g store.RoundGrid, ws int64) (filler int64, signedIn, known bool) {
+// prikFiller: who fills in. A personal link is that member; a signed-in
+// lid of the band is themselves; anyone else answers via de groepslink
+// (-1), without being asked who they are (S43).
+func (s *server) prikFiller(r *http.Request, g store.RoundGrid, ws int64) (filler int64, signedIn bool) {
 	if g.Person != 0 { // a personal link: that member fills in their own row
-		return g.Person, true, true
+		return g.Person, true
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		if id := s.st.RoundSessionLid(r.Context(), c.Value, ws); id != 0 && g.IsRoundLid(id) {
-			return id, true, true
+			return id, true
 		}
 	}
-	if c, err := r.Cookie(prikCookie(g.ID)); err == nil {
-		id, err := strconv.ParseInt(c.Value, 10, 64)
-		if err == nil && id == 0 {
-			return -1, false, true
-		}
-		if err == nil && g.IsRoundLid(id) {
-			return id, false, true
-		}
-	}
-	return 0, false, false
+	return -1, false
 }
 
-// prikView builds the page. pending: a tap waiting for Wie or Toch wijzigen.
-func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, ask bool, confirm, pending, saved string) prikData {
+// prikView builds the page. pending: a tap waiting for Toch wijzigen.
+func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, confirm, pending, saved string) prikData {
 	l, lang := s.prikLanguage(r)
 	token := r.PathValue("token")
-	filler, signedIn, known := s.prikFiller(r, g, ws)
+	filler, signedIn := s.prikFiller(r, g, ws)
 	d := prikData{Lang: noticeCodes[l], Nonce: prikNonce(), Action: "/prik/" + token, Closed: g.Closed,
 		Card: template.HTML(appCardMeta(s.baseURL(r), lang, "prik")), Silence: l.line("prik.silence"), Howto: l.line("prik.howto"),
-		Private: l.line("prik.private"), AllCan: l.line("prik.allCan"), Change: l.line("prik.change"), ClosedLine: l.line("prik.closed"),
-		Ask: ask, AskTitle: l.line("prik.who"), AskWhy: l.line("prik.whyWho"), NoSay: l.line("prik.noSay"),
+		Private: l.line("prik.private"), AllCan: l.line("prik.allCan"), ClosedLine: l.line("prik.closed"),
 		Confirm: confirm, Pending: pending, Yes: l.line("prik.yes"), No: l.line("prik.no"), Saved: saved}
 	if g.Person != 0 {
 		d.Howto = l.line("prik.howtoSelf") // a personal link fills in only that row
+	}
+	if why := s.prikPaused(r, ws); why != "" && !g.Closed {
+		d.Paused, d.PausedTitle, d.PausedWhy = true, l.line("prik.pausedTitle"), l.line("prik.paused."+why)
+	}
+	d.Fixed = d.Closed || d.Paused
+	if g.Event != nil {
+		return s.prikDateView(r, l, lang, g, d, filler, signedIn)
 	}
 	d.Title = g.Title
 	if d.Title == "" {
 		d.Title = l.line("prik." + g.Kind)
 	}
-	sub := []string{l.line("prik.before", l.when(g.Deadline, "", "", ""))}
+	sub := []string{}
+	if g.Deadline != "" {
+		sub = append(sub, l.line("prik.before", l.when(g.Deadline, "", "", "")))
+	}
 	if g.Start != "" {
 		sub = append(sub, g.Start)
 	}
@@ -493,16 +524,8 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, ask bool
 				a, any = c.Answer, true
 			}
 			note := ""
-			switch {
-			case !ok:
-			case c.Weekly:
-				note = l.line("prik.weekly")
-			case c.By > 0:
-				note = l.line("prik.by", c.ByName)
-			case c.By < 0:
-				note = l.line("prik.viaLink")
-			default:
-				note = l.line("prik.self")
+			if ok {
+				note = prikNote(l, c.Weekly, c.By, c.ByName)
 			}
 			next := nextAnswer(a)
 			label := map[string]string{"": "prik.empty", "kan": "prik.kan", "misschien": "prik.misschien", "niet": "prik.niet"}
@@ -510,7 +533,7 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, ask bool
 			if note != "" {
 				aria += " (" + note + ")"
 			}
-			if !g.Closed {
+			if !d.Fixed {
 				aria += ". " + l.line("prik.next", l.line(label[next]))
 			}
 			row.Cells = append(row.Cells, prikCell{Answer: a, Mark: prikMarks[a], Note: note, Aria: aria,
@@ -524,49 +547,100 @@ func (s *server) prikView(r *http.Request, g store.RoundGrid, ws int64, ask bool
 		} else {
 			d.Rows = append(d.Rows, row)
 		}
-		d.Names = append(d.Names, prikRow{ID: m.ID, Name: m.Name})
 	}
 	d.Count = l.line("prik.count", answered, len(g.Members))
-	if known && !signedIn && !g.Closed {
-		if filler > 0 {
-			for _, m := range g.Members {
-				if m.ID == filler {
-					d.WhoLine = l.line("prik.fillsIn", m.Name)
-				}
-			}
-		} else {
-			d.WhoLine = l.line("prik.anon")
-		}
-	}
 	return d
 }
 
-// prikPage: the grid. Reads only, whatever the query: ?wie=… asks who
-// fills in, ?bevestig=… asks Toch wijzigen (the no-script steps of a tap).
+// prikNote: who gave an answer: the member's weekly answer, door … (a lid
+// for them), via de groepslink, or zelf.
+func prikNote(l noticeLanguage, weekly bool, by int64, byName string) string {
+	switch {
+	case weekly:
+		return l.line("prik.weekly")
+	case by > 0:
+		return l.line("prik.by", byName)
+	case by < 0:
+		return l.line("prik.viaLink")
+	}
+	return l.line("prik.self")
+}
+
+// upper: the first letter as a capital ("repetitie" → "Repetitie").
+func upper(v string) string {
+	r := []rune(v)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
+}
+
+// prikDateView: a date's group link (G22): one date, so each row has its
+// three answers as buttons (the planner's kan, misschien, kan niet; the
+// current one again takes it back) instead of the round's cycling cell.
+func (s *server) prikDateView(r *http.Request, l noticeLanguage, lang string, g store.RoundGrid, d prikData, filler int64, signedIn bool) prikData {
+	e, o := g.Event, g.Options[0]
+	ask := "prik.comeYou"
+	if e.State == "voorstel" || e.State == "optie" {
+		ask, d.Offer = "prik.canYou", l.line("prik.offer."+e.State)
+	}
+	d.Single, d.Title = true, upper(l.eventKind(e.Kind))+" · "+l.line(ask)
+	d.Sub = l.when(e.Day, e.Start, e.Part, e.Place)
+	d.Card = template.HTML(appCardMeta(s.baseURL(r), lang, "date"))
+	d.Howto, d.Private = l.line("prik.howtoOne"), l.line("prik.privateOne")
+	if g.Person != 0 {
+		d.Howto = l.line("prik.howtoOneSelf")
+	}
+	cells := map[int64]store.RoundCell{}
+	for _, c := range g.Cells {
+		cells[c.Member] = c
+	}
+	answered := 0
+	opt := strconv.FormatInt(o.ID, 10)
+	for _, m := range g.Members {
+		id := strconv.FormatInt(m.ID, 10)
+		row := prikRow{ID: m.ID, Name: m.Name, Me: signedIn && m.ID == filler}
+		if row.Me {
+			row.Note = " (" + l.line("prik.you") + ")"
+		}
+		c, ok := cells[m.ID]
+		if ok {
+			answered++
+			row.Mark = prikNote(l, c.Weekly, c.By, c.ByName)
+		}
+		for _, a := range []string{"kan", "misschien", "niet"} {
+			ch := prikChoice{Value: id + ":" + opt + ":" + a, Label: upper(l.line("prik." + a)), Cls: a, On: ok && c.Answer == a}
+			ch.Aria = m.Name + ": " + ch.Label
+			if ch.On {
+				ch.Value = id + ":" + opt + ":"
+				ch.Aria += " (" + row.Mark + "), " + l.line("prik.clear")
+			}
+			row.Choices = append(row.Choices, ch)
+		}
+		if row.Me {
+			d.Rows = append([]prikRow{row}, d.Rows...)
+		} else {
+			d.Rows = append(d.Rows, row)
+		}
+	}
+	d.Count = l.line("prik.count", answered, len(g.Members))
+	return d
+}
+
+// prikPage: the grid. Reads only, whatever the query: ?bevestig=… asks
+// Toch wijzigen (the no-script step of a tap on someone's own answer).
 func (s *server) prikPage(w http.ResponseWriter, r *http.Request) {
 	g, ws, err := s.st.RoundByToken(r.Context(), r.PathValue("token"))
 	if err != nil {
-		s.prikGone(w, r)
+		s.prikGone(w, r, err)
 		return
 	}
-	q := r.URL.Query()
 	pending, confirm := "", ""
-	ask := false
-	if g.Closed {
-		renderPrik(w, http.StatusOK, s.prikView(r, g, ws, false, "", "", ""))
-		return
-	}
-	if v := q.Get("wie"); v != "" {
-		ask = true
-		if validCel(v) {
-			pending = v
-		}
-	}
-	if v := q.Get("bevestig"); validCel(v) {
+	if v := r.URL.Query().Get("bevestig"); !g.Closed && validCel(v) && s.prikPaused(r, ws) == "" {
 		pending = v
 		confirm = s.ownLine(r, g, v)
 	}
-	renderPrik(w, http.StatusOK, s.prikView(r, g, ws, ask, confirm, pending, ""))
+	renderPrik(w, http.StatusOK, s.prikView(r, g, ws, confirm, pending, ""))
 }
 
 func validCel(v string) bool {
@@ -591,51 +665,46 @@ func (s *server) ownLine(r *http.Request, g store.RoundGrid, cel string) string 
 	return ""
 }
 
-// prikTap: a tap. Fields: wie (who fills in, remembered on this device),
-// cel "<member>:<option>:<answer>" or "<member>:alles", force (Toch
-// wijzigen). Without script the answer is a redirect back to the page
+// prikTap: a tap. Fields: cel "<member>:<option>:<answer>" or
+// "<member>:alles", force (Toch wijzigen). Without script the answer is a redirect back to the page
 // (or to its question); the page's script (X-Prik) gets the page itself.
 func (s *server) prikTap(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	r.ParseForm()
 	token := r.PathValue("token")
 	if !sameOrigin(r) {
-		s.prikGone(w, r)
+		s.prikGone(w, r, nil)
 		return
 	}
 	g, ws, err := s.st.RoundByToken(r.Context(), token)
 	if err != nil {
-		s.prikGone(w, r)
+		s.prikGone(w, r, err)
 		return
 	}
 	script := r.Header.Get("X-Prik") == "1"
 	back := "/prik/" + token
-	show := func(ask bool, confirm, pending, saved string) {
+	show := func(confirm, pending, saved string) {
 		if script {
 			g, ws, _ = s.st.RoundByToken(r.Context(), token)
-			renderPrik(w, http.StatusOK, s.prikView(r, g, ws, ask, confirm, pending, saved))
+			renderPrik(w, http.StatusOK, s.prikView(r, g, ws, confirm, pending, saved))
 			return
 		}
 		u := back
-		switch {
-		case ask:
-			u += "?wie=" + pending
-		case confirm != "":
+		if confirm != "" {
 			u += "?bevestig=" + pending
 		}
 		http.Redirect(w, r, u, http.StatusSeeOther)
 	}
 	if g.Closed {
-		show(false, "", "", "")
+		show("", "", "")
 		return
 	}
-	if v := r.PostForm.Get("wie"); v != "" {
-		id, err := strconv.ParseInt(v, 10, 64)
-		if err == nil && (id == 0 || g.IsRoundLid(id)) {
-			http.SetCookie(w, &http.Cookie{Name: prikCookie(g.ID), Value: strconv.FormatInt(id, 10), Path: "/prik/", MaxAge: 60 * 86400,
-				HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: secure(r)})
-			r.AddCookie(&http.Cookie{Name: prikCookie(g.ID), Value: strconv.FormatInt(id, 10)})
-		}
+	// A read-only band takes no answer from a link either (S46): the same
+	// rule as the app's gate (server.go auth), with the reason on the page.
+	// A band fenced for a move would lose it on this server.
+	if s.prikPaused(r, ws) != "" {
+		s.prikRefused(w, r, g, ws, "")
+		return
 	}
 	// The tapped button comes after a pending tap's hidden field.
 	cel := ""
@@ -643,14 +712,10 @@ func (s *server) prikTap(w http.ResponseWriter, r *http.Request) {
 		cel = v[len(v)-1]
 	}
 	if cel == "" || !validCel(cel) {
-		show(false, "", "", "")
+		show("", "", "")
 		return
 	}
-	filler, _, known := s.prikFiller(r, g, ws)
-	if !known {
-		show(true, "", cel, "")
-		return
-	}
+	filler, _ := s.prikFiller(r, g, ws)
 	parts := strings.Split(cel, ":")
 	target, _ := strconv.ParseInt(parts[0], 10, 64)
 	force := r.PostForm.Get("force") == "1"
@@ -671,13 +736,54 @@ func (s *server) prikTap(w http.ResponseWriter, r *http.Request) {
 	l, _ := s.prikLanguage(r)
 	switch {
 	case errors.Is(err, store.ErrOwnAnswer):
-		show(false, s.ownLine(r, g, cel), cel, "")
+		show(s.ownLine(r, g, cel), cel, "")
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrRoundClosed):
-		show(false, "", "", "")
+		show("", "", "")
+	case store.IsFenced(err): // the fence under every writer (db/fence.go)
+		s.prikRefused(w, r, g, ws, store.ReasonMove)
 	case err != nil:
 		serverErr(w, err)
 	default:
 		s.roundChanged(r, ws)
-		show(false, "", "", l.line("prik.saved"))
+		show("", "", l.line("prik.saved"))
 	}
+}
+
+// prikPaused: the read-only reason the link page shows, "" when the band
+// takes answers. Any read-only band (admin, plan, rest, closing, shutdown,
+// move) refuses them, as the app's gate does; the reason picks the line.
+// The admin's note is never shown: the page carries only dates and first
+// names (hard rule 1, G18).
+func (s *server) prikPaused(r *http.Request, ws int64) string {
+	bs := s.st.BandStatusOf(r.Context(), ws)
+	if bs.State != store.BandReadonly {
+		return ""
+	}
+	switch bs.Reason {
+	case store.ReasonMove, store.ReasonRest, store.ReasonClose, store.ReasonShutdown:
+		return bs.Reason
+	}
+	return "readonly"
+}
+
+// prikRefused answers a tap on a read-only band: 403 with the page itself
+// (script or not, so the reason is seen at once), the grid as a display and
+// "Je antwoord is niet opgeslagen". why overrides the band's reason (a
+// fence error before the status says move).
+func (s *server) prikRefused(w http.ResponseWriter, r *http.Request, g store.RoundGrid, ws int64, why string) {
+	s.refusedPage(w, r, s.prikView(r, g, ws, "", "", ""), why)
+}
+
+// refusedPage: the 403 page of a refused tap on a read-only band (a round,
+// a date or a vote link).
+func (s *server) refusedPage(w http.ResponseWriter, r *http.Request, d prikData, why string) {
+	l, _ := s.prikLanguage(r)
+	if why != "" || !d.Paused {
+		if why == "" {
+			why = "readonly"
+		}
+		d.Paused, d.Fixed, d.PausedTitle, d.PausedWhy = true, true, l.line("prik.pausedTitle"), l.line("prik.paused."+why)
+	}
+	d.NotSaved = l.line("prik.notSaved")
+	renderPrik(w, http.StatusForbidden, d)
 }
