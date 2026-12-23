@@ -13,7 +13,7 @@ interface Req { id: number; band: string; state: string; target: string; at: num
   asked_name?: string; agreed_name?: string; lids_agreed: number; approved_at?: number; target_key?: string; stop_asked_name?: string; move?: string; error?: string }
 interface Move { move: string; role: 'source' | 'target'; state: string; peer: string; band: string; code?: string; code_kind?: string;
   files: string[]; waiting: string; request?: Req; accept_until?: number; settle_until?: number; done_at?: number;
-  direct?: Direct | null; inbox?: Inbox[] }
+  direct?: Direct | null; direct_can?: boolean; inbox?: Inbox[] }
 interface Seat { id: number; name: string; tier: string }
 // The direct hand-off (V16, the server's movedirect.go).
 interface Send { state: 'sending' | 'sent' | 'failed'; have?: number; size?: number; error?: string; sent: string[] }
@@ -109,7 +109,7 @@ function direct(m: Move): string {
     <div class="row">${it.needs_code ? `<input class="mono" data-inbox-code="${esc(it.kind)}" autocomplete="off" spellcheck="false" aria-label="${T('mva.code')}" placeholder="${CODE_PH}">` : ''}
     <button type="button" class="sm pri" data-apply="${esc(it.kind)}" data-apply-move="${mv}">${icon('check')} ${T(it.needs_code ? 'mvd.apply' : APPLY[it.kind] ?? 'mvd.apply')}</button></div></div>`).join('');
   if (!d) {
-    if (m.waiting === 'done' && !m.files.length) return inbox;
+    if (!m.direct_can) return inbox;
     return `${inbox}<details class="mvdLink"><summary>${icon('send')} ${T('mvd.head')}</summary><p class="small">${T('mvd.line')}</p>
       <div class="row"><input data-link-origin="${mv}" autocomplete="off" spellcheck="false" aria-label="${T('mvd.address')}" placeholder="${T('mvd.addressPh')}">
       <button type="button" class="sm" data-link="${mv}">${icon('link')} ${T('mvd.connect')}</button></div></details>`;
@@ -120,7 +120,7 @@ function direct(m: Move): string {
   else if (snd?.state === 'sent') status = `<p class="small" data-send-state="sent">${icon('check')} ${T('mvd.sent', { what: snd.sent.map(k => uiText(KIND[k] ?? 'mvd.kind_bundle')).join(', '), host: d.host })}</p>`;
   else if (snd?.state === 'failed') status = `<p class="small warn" data-send-state="failed">${icon('warn')} ${T(FAILED[snd.error || ''] ?? 'mvd.failed_refused', { host: d.host })}</p>`;
   return `${inbox}<div class="mvdLinked"><p class="small">${icon('link')} ${T('mvd.linked', { host: d.host, key: d.key })}</p>${status}
-    <div class="row">${d.can_send ? `<button type="button" class="sm pri" data-send="${mv}"${snd?.state === 'sending' ? ' disabled' : ''}>${icon('send')} ${T('mvd.send', { host: d.host })}</button>` : ''}
+    <div class="row">${d.can_send ? `<button type="button" class="sm${snd?.state === 'sent' || m.inbox?.length ? '' : ' pri'}" data-send="${mv}"${snd?.state === 'sending' ? ' disabled' : ''}>${icon('send')} ${T('mvd.send', { host: d.host })}</button>` : ''}
     <button type="button" class="sm" data-unlink="${mv}">${icon('x')} ${T('mvd.unlink')}</button></div></div>`;
 }
 
@@ -152,7 +152,7 @@ export async function drawMoves(box: HTMLElement) {
     <details id="mvaOut"${reqs.length || out.length ? ' open' : ''}><summary>${T('mva.outHead')} ${reqs.length + out.length ? `<span class="pill">${reqs.length + out.length}</span>` : ''}</summary>
       ${reqs.map(reqCard).join('')}${out.map(moveCard).join('')}${reqs.length || out.length ? '' : `<p class="small">${T('mva.outNone')}</p>`}</details>
     <details id="mvaIn"${inn.length || expected.length ? ' open' : ''}><summary>${T('mva.inHead')} ${inn.length + expected.length ? `<span class="pill">${inn.length + expected.length}</span>` : ''}</summary>
-      ${inn.map(moveCard).join('')}${expected.map(expectedCard).join('')}
+      ${expected.map(expectedCard).join('')}${inn.map(moveCard).join('')}
       <form class="admcard mvdExpect" id="mvdExpect"><h3>${icon('send')} ${T('mvd.inHead')}</h3><p class="small">${T('mvd.inLine')}</p>
         <div class="row"><input id="mvdOrigin" autocomplete="off" spellcheck="false" required aria-label="${T('mvd.addressOld')}" placeholder="${T('mvd.addressPh')}">
         <button class="sm">${icon('key')} ${T('mvd.expect')}</button></div></form>
@@ -314,5 +314,5 @@ const css = `
 #admMoves .mvdLink>summary{font-weight:500}
 #admMoves .mvdLink,#admMoves .mvdLinked,#admMoves .mvdIn{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:8px}
 #admMoves .mvdIn{border:1px solid var(--accent);border-radius:10px;padding:8px 10px}
-#admMoves .row input{flex:1 1 14em;min-width:0}
+#admMoves .row input{flex:0 1 24em;min-width:0}
 `;

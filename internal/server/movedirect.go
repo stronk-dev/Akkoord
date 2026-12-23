@@ -315,11 +315,11 @@ func (s *server) toSend(mv store.BandMoveRec) []string {
 	switch {
 	case mv.Role == "source" && mv.State == store.MoveFenced && mv.Offer != "":
 		return []string{"verhuisbrief", "bundle"}
-	case mv.Role == "source" && (mv.State == store.MoveReleased || mv.State == store.MoveWiped) && mv.Release != "":
+	case mv.Role == "source" && mv.State == store.MoveReleased && mv.Release != "":
 		return []string{"vrijgave"}
 	case mv.Role == "source" && mv.State == store.MoveActive && mv.Abort != "":
 		return []string{"afbreking"}
-	case mv.Role == "target" && mv.Receipt != "" && (mv.State == store.MoveAccepted || mv.State == store.MoveHome):
+	case mv.Role == "target" && mv.Receipt != "" && mv.State == store.MoveAccepted:
 		return []string{"ontvangstbewijs"}
 	case mv.Role == "target" && mv.Decline != "":
 		return []string{"weigering"}

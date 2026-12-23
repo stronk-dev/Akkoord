@@ -589,6 +589,7 @@ type adminMove struct {
 	Request   *store.MoveRequest `json:"request,omitempty"`
 	Waiting   string             `json:"waiting"`
 	Direct    *directView        `json:"direct"`
+	DirectCan bool               `json:"direct_can"` // something to send directly in this state
 	Inbox     []inboxView        `json:"inbox"`
 }
 
@@ -631,6 +632,7 @@ func (s *server) adminMoves(w http.ResponseWriter, r *http.Request) {
 		}
 		a.Waiting = moveWaiting(mv)
 		a.Direct, a.Inbox = s.directFor(ctx, mv)
+		a.DirectCan = len(s.toSend(mv)) > 0 || mv.Role == "target" && mv.State == store.MoveReceived
 		moves = append(moves, a)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"origin": s.origin(), "available": s.moveRun != nil && s.origin() != "", "requests": reqs, "moves": moves, "expected": s.expectedViews(ctx)})
