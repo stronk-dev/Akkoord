@@ -1,0 +1,43 @@
+// Label checks for bars and sheets (S37): a label is never cut off by its
+// box, and a one-line control never breaks its label over two lines. Each
+// export is the body of a function for p.ev() that returns the offenders
+// (empty when all is well), with enough sizes to see why.
+
+/** Clipped: every visible element inside `sel` whose content is wider than
+ * its box (text cut off, with or without an ellipsis), or a button whose
+ * lines run past its bottom. An element marked
+ * data-trunc holds the person's own words (a song title, a device name),
+ * which may end in an ellipsis because its control names them in full. */
+export const clipped = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
+  const out=[];
+  for(const e of [root,...root.querySelectorAll('*')]){
+    if(!e.getClientRects().length||e.closest('[hidden]')||e.closest('svg'))continue;
+    const s=getComputedStyle(e);if(s.display==='inline'||s.display==='contents'||s.visibility==='hidden')continue;
+    if(!e.textContent.trim()||e.clientWidth<=1||e.closest('[data-trunc]'))continue;
+    if(e.scrollWidth>e.clientWidth+1)out.push((e.id||e.className||e.tagName)+':'+e.clientWidth+'<'+e.scrollWidth);
+    else if(e.tagName==='BUTTON'&&e.scrollHeight>e.clientHeight+1)out.push((e.id||e.className)+':h'+e.clientHeight+'<'+e.scrollHeight);
+  }
+  return out`;
+
+/** Wrapped: every visible button inside `sel` whose own text runs over more
+ * than one line (each text node is measured on its own, so a title above a
+ * small hint is fine). */
+export const wrapped = sel => `const root=document.querySelector(${JSON.stringify(sel)});if(!root)return ['no '+${JSON.stringify(sel)}];
+  const out=[];
+  for(const b of root.querySelectorAll('button')){
+    if(!b.getClientRects().length||b.closest('[hidden]'))continue;
+    const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;
+    while((n=w.nextNode())){
+      if(!n.textContent.trim())continue;
+      const r=document.createRange();r.selectNodeContents(n);
+      const tops=new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top)));
+      if(tops.size>1){out.push((b.id||b.className||b.dataset.a||'')+':'+n.textContent.trim()+':'+tops.size+' lines in '+Math.round(b.getBoundingClientRect().width));break}
+    }
+  }
+  return out`;
+
+/** The bar's controls with their width and the width their content asks
+ * (diagnostics for a failing clipped() check). */
+export const widths = sel => `const root=document.querySelector(${JSON.stringify(sel)});
+  const ctl=[...root.querySelectorAll(':scope>*:not(#stageTools),#stageTools>*,#stageTools section>*')].filter(e=>e.getClientRects().length&&e.tagName!=='SECTION'&&e.tagName!=='H3');
+  return 'strip '+root.clientWidth+'/'+root.scrollWidth+' '+ctl.map(e=>(e.id||e.className||e.tagName).slice(0,12)+'='+e.offsetWidth+(e.scrollWidth>e.clientWidth+1?'<'+e.scrollWidth:'')).join(' ')`;
