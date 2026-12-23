@@ -293,6 +293,7 @@ func init() {
 		"prik.goneCancelled":  {"Deze afspraak gaat niet door. Kijk in de groepsapp of in de agenda.", "This date is off. Check the group chat or the calendar.", "Dieser Termin fällt aus. Schau in den Gruppenchat oder den Kalender.", "Ce rendez-vous est annulé. Regarde le groupe ou l’agenda."},
 		"prik.gonePast":       {"Deze datum is voorbij.", "This date has passed.", "Dieser Termin ist vorbei.", "Cette date est passée."},
 		"prik.clear":          {"tik nog eens: leeg", "tap again: empty", "nochmal tippen: leer", "toucher encore : vide"},
+		"prik.privateOne":     {"Alleen deze datum en voornamen staan hier, niets anders van de band.", "Only this date and first names are here, nothing else of the band.", "Hier stehen nur dieser Termin und Vornamen, sonst nichts von der Band.", "Seuls cette date et ces prénoms sont ici, rien d’autre du groupe."},
 	} {
 		noticePhrases[k] = v
 	}
@@ -585,7 +586,7 @@ func (s *server) prikDateView(r *http.Request, l noticeLanguage, lang string, g 
 	d.Single, d.Title = true, upper(l.eventKind(e.Kind))+" · "+l.line(ask)
 	d.Sub = l.when(e.Day, e.Start, e.Part, e.Place)
 	d.Card = template.HTML(appCardMeta(s.baseURL(r), lang, "date"))
-	d.Howto = l.line("prik.howtoOne")
+	d.Howto, d.Private = l.line("prik.howtoOne"), l.line("prik.privateOne")
 	if g.Person != 0 {
 		d.Howto = l.line("prik.howtoOneSelf")
 	}

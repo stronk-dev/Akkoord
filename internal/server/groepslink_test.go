@@ -51,7 +51,7 @@ func TestGroupLinkDate(t *testing.T) {
 			t.Fatalf("the date link shows %q", bad)
 		}
 	}
-	for _, good := range []string{"Repetitie", "Kom je?", "19:30", "Oefenhok Noord", ">Jo<", ">Pim<", ">Noor<", "0 van 3 ingevuld", "Geen antwoord telt niet mee.", `og:title" content="Een afspraak van je band · Akkoord"`} {
+	for _, good := range []string{"Repetitie", "Kom je?", "19:30", "Oefenhok Noord", "Alleen deze datum en voornamen", ">Jo<", ">Pim<", ">Noor<", "0 van 3 ingevuld", "Geen antwoord telt niet mee.", `og:title" content="Een afspraak van je band · Akkoord"`} {
 		if !strings.Contains(page, good) {
 			t.Fatalf("the date link lacks %q", good)
 		}
