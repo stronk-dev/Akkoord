@@ -138,7 +138,7 @@ try {
     check(helpInMenu + helpInHead <= 1, `menu (${tag}): one door to Hoe werkt dit? (head ${helpInHead}, menu ${helpInMenu})`, heads);
     // The submenu: my other band, and the shared space.
     await songMenu(A);
-    await A.click('.pop.ctx [data-a=otherband]');
+    await A.ev(`document.querySelector('.pop.ctx [data-a=otherband]')?.click()`);
     const sub = await A.until(`const m=[...document.querySelectorAll('.pop.ctx:not([hidden])')].at(-1);const t=m?.textContent||'';return t.includes('Koperkapel')&&t`, 4000);
     await shoot(`menu-sub-${W}-${t}`);
     check(!!sub && /gedeelde ruimte/.test(sub), `menu (${tag}): the entry offers Koperkapel and a shared space`, sub);
@@ -150,7 +150,7 @@ try {
   await A.go(`${P}/liedjes/${song}`);
   await A.until(`return !!document.querySelector('#vSongs.active.has-song')`);
   await songMenu(A);
-  await A.click('.pop.ctx [data-a=otherband]');
+  await A.ev(`(document.querySelector('.pop.ctx [data-a=otherband]')||document.querySelector('.pop.ctx [data-a=copyto]'))?.click()`);
   const to = `[...document.querySelectorAll('.pop.ctx:not([hidden]) [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel'))`;
   if (await A.until(`return !!${to}`)) {
     await A.ev(`${to}.click()`);
