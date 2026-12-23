@@ -41,6 +41,15 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-server',what:'spotify'}), '/beheer?tab=inrichten&view=spotify&focus=admSpotify');
   assert.equal(noticePath({kind:'scene-spotify',what:'ready'}), '/ik/instellingen#diensten');
   assert.equal(noticePath({kind:'scene-server',what:'reports'}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports');
+  // Admin calls (S86): with one item waiting its id rides in the label and the notice opens it.
+  assert.equal(noticePath({kind:'scene-server',what:'reports',band:'12',count:1}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports&item=12');
+  assert.equal(noticePath({kind:'scene-server',what:'problems',band:'4',count:1}), '/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs&item=4');
+  assert.equal(noticePath({kind:'scene-server',what:'problems',count:3}), '/beheer?tab=bewaken&view=problemen&category=open&focus=admProbs');
+  assert.equal(noticePath({kind:'scene-server',what:'plans',band:'9',count:1}), '/beheer?tab=plannen&focus=admPlanReqs&item=9');
+  assert.equal(noticePath({kind:'scene-server',what:'held',count:2}), '/beheer?tab=toelaten&view=uitnodigingen&focus=admHeld');
+  assert.equal(noticePath({kind:'scene-server',what:'jobs',count:1}), '/beheer?tab=bewaken&view=taken&jobs=failed&focus=admRuns');
+  assert.equal(noticePath({kind:'scene-problem',page:'/hulp?melding=5'}), '/hulp?melding=5');
+  assert.equal(noticePath({kind:'scene-problem',page:'https://elders'}), '/hulp');
   assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=bewaken&focus=admBackup');
   assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=bewaken&focus=admDisk-recordings');
   assert.equal(noticePath({kind:'scene-server',what:'machine',band:'NAS'}), '/beheer?tab=machines&focus=admMachSummary');

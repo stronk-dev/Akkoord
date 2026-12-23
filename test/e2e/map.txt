@@ -2709,3 +2709,23 @@ web/src/app/grepen.ts           proberen
 web/src/app/bronnen.ts          proberen
 web/src/app/versions.ts         proberen
 web/src/app/changeproposal.ts   proberen
+# Admin calls arrive and get answered (S86).
+test/e2e/admincalls.mjs SELF
+internal/server/opsnotices.go admincalls admin
+internal/store/admincalls.go admincalls admin
+internal/server/admincalls_test.go NONE
+internal/server/datarights.go admincalls
+internal/store/datarights.go admincalls
+internal/store/shutdown.go admincalls shutdown
+internal/server/update.go admincalls updates
+internal/store/update.go admincalls updates
+internal/server/start.go admincalls
+internal/server/jobrunner.go admincalls jobs
+internal/server/push.go admincalls notify
+internal/store/social.go admincalls notify
+web/src/app/beheer.ts admincalls
+web/src/app/hulp.ts admincalls
+web/src/app/talkview.ts admincalls
+web/src/app/destinations.ts admincalls
+web/src/app/adminupdate.ts admincalls
+internal/db/migrations/*_problem_reply.sql admincalls datarights

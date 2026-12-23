@@ -39,6 +39,7 @@ func (s *server) dataRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/account/delete", s.auth(s.deleteCheck))
 	mux.Handle("POST /api/account/delete", s.auth(s.deleteAccount))
 	mux.Handle("POST /api/problems", s.auth(s.reportProblem))
+	mux.Handle("GET /api/problems", s.auth(s.myProblems))
 	mux.Handle("GET /api/band/export", s.auth(s.bandExport))
 	for _, k := range store.Policies {
 		mux.HandleFunc("GET /"+k, s.policyPage(k))
@@ -418,9 +419,29 @@ func (s *server) adminProblem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Done *bool `json:"done"`
+		Done  *bool   `json:"done"`
+		Reply *string `json:"reply"` // an answer to the reporter's bell (S86)
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Reply != nil {
+		text, ok := cleanText(*req.Reply, store.ProblemReplyMax)
+		text = strings.TrimSpace(text)
+		if !ok || text == "" {
+			writeErr(w, http.StatusBadRequest, "reply must be 1–500 characters")
+			return
+		}
+		acct, err := s.st.ReplyProblem(r.Context(), s.actor(r), id, text, req.Done != nil && *req.Done)
+		if err != nil {
+			adminErr(w, err)
+			return
+		}
+		if acct != 0 {
+			s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "notices"})
+		}
+		s.adminChanged()
+		writeJSON(w, http.StatusOK, map[string]any{"told": acct != 0})
 		return
 	}
 	if req.Done == nil {
@@ -428,6 +449,17 @@ func (s *server) adminProblem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.done(w, s.st.SetProblemDone(r.Context(), s.actor(r), id, *req.Done))
+}
+
+// myProblems: the signed-in person's own problem reports, with the admin's
+// answer, for Hulp (Jouw meldingen; S86).
+func (s *server) myProblems(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.MyProblems(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // ---------- policy texts (the pages: policy.go) ----------

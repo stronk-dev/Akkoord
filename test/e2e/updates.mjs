@@ -351,6 +351,10 @@ else{const [h,port]=a[a.indexOf('-addr')+1].split(':');http.createServer((q,r)=>
   check(await p.until(`return !!document.querySelector('${card('form[data-request] [name=version]')}')`, 15000) && (await api()).designated,
     'after confirming, the admin is designated and can ask for a version', await text(''));
   check(q(`SELECT count(*) FROM admin_log WHERE action='update_claim' AND actor=${account}`) === '1', 'the audit log records who took the decision');
+  // S86: the field starts with the release the version check found, so the admin types nothing.
+  const found = (await api()).found || '';
+  const field = await p.ev(`return document.querySelector('${card('form[data-request] [name=version]')}')?.value||''`);
+  check(found ? field === found : field === '', 'the version field starts with the release the version check found', {found, field});
   check((await text('[data-helper]')).includes(running) && await p.ev(`return !!document.querySelector('${card('form[data-request] [name=version]')}')`),
     'the designated admin can ask for a version; the helper names the running one', await text('[data-helper]'));
   const ask = async v => {

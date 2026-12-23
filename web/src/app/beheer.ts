@@ -62,7 +62,7 @@ interface ForumPerson { id: number; name: string; band: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; slow: number; moderators: ForumPerson[]; orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string }
 interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
 
-interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string }
+interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string; reply?: string; reply_by?: string; reply_at?: number; reporter?: boolean }
 interface Policy { key: string; title: string; text: string; updated: number; template: string; differences?:string[]; destinations?:{host:string;label:string;enabled:boolean}[] }
 
 function privacyChecks(p:Policy) {
@@ -339,6 +339,13 @@ ${versionCheckCSS}
   .admbandplan{gap:4px}
 }
 .admerr{white-space:pre-wrap;margin:0;background:var(--bg);padding:6px 8px;border-radius:8px;overflow-wrap:anywhere}
+.admreply{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.admreply textarea{font-size:16px;width:100%;box-sizing:border-box;min-height:64px}
+.admreply .admrow{align-items:center;flex-wrap:wrap}
+.admquote{margin:0;padding:6px 10px;border-inline-start:3px solid var(--accent,var(--ink));white-space:pre-wrap;overflow-wrap:anywhere}
+.admnolid{display:grid;gap:8px;border-color:var(--warn,var(--accent,var(--ink)))}
+.admnolid form{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.admnolid select{min-height:44px;font-size:16px}
 .admcard textarea{width:100%;min-width:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box}
 .admwrap :is(.admpanel,#admBody,section,.admgrid,.admtable)>*{min-width:0}
 .admwrap [tabindex="-1"]:focus-visible:not(button){outline:2px solid var(--accent-text);outline-offset:3px;border-radius:12px}
@@ -499,7 +506,7 @@ async function drawTab() {
     case 'logboek': await drawLog(panel);break;
     case 'machines': await drawMachines(panel);break;
     case 'bewaken': {
-      if(view==='problemen'){await drawProblems(panel);break}
+      if(view==='problemen'){await drawProblems(panel,positive(params.get('item')));break}
       if(view==='status'){await drawHealth(panel);break}
       panel.innerHTML='<div id="admRuns"><section class="admcard" id="admJobs"></section></div>';
       const jobs=$('admJobs');
@@ -724,12 +731,13 @@ async function drawPlanRequests(box:HTMLElement) {
   const r=await adm<PlanReq[]>('GET','/api/admin/plan-requests');
   if(!box.isConnected||!r.ok)return;
   const open=r.j.filter(x=>x.state==='open'), done=r.j.filter(x=>x.state!=='open').slice(0,5);
+  const item=positive(route().params.get('item')); // a notice for one request opens it (S86)
   box.hidden=!r.j.length;
   const label=(k:string)=>ov!.plans.find(p=>p.key===k)?.label||k;
   const states:Record<string,string>={approved:'goedgekeurd',rejected:'afgewezen',withdrawn:'ingetrokken'};
   box.innerHTML=`<h3>${icon('bell')} Planaanvragen${open.length?` (${open.length})`:''}</h3>
     ${open.length?'':`<p class="small">${uiText('uiScene.geenOpenAanvragen')}</p>`}
-    ${open.map(x=>`<form class="admcard" data-plan-req="${x.id}"><h3>${link(x.band_name,'bands',{band:x.band})} <span class="small">${uiText('uiBeheer.van')} ${esc(label(x.current_plan))} ${uiText('uiBeheer.naar')} <b>${esc(x.plan_label)}</b></span></h3>
+    ${open.map(x=>`<form class="admcard${x.id===item?' admfocus':''}" data-plan-req="${x.id}" id="admPlanReq-${x.id}"><h3>${link(x.band_name,'bands',{band:x.band})} <span class="small">${uiText('uiBeheer.van')} ${esc(label(x.current_plan))} ${uiText('uiBeheer.naar')} <b>${esc(x.plan_label)}</b></span></h3>
       <p class="small">${esc(x.by)}, ${day(x.created)}</p>${x.note?`<p>“${esc(x.note)}”</p>`:''}
       <div class="admrow"><label class="field"><span>${uiText('uiBeheer.looptTotEnMetMag')}</span><input type="date" name="until"></label>
         <label class="field grow"><span>${uiText('uiBeheer.berichtVoorDeBandMag')}</span><input name="note" maxlength="300"></label></div>
@@ -745,6 +753,7 @@ async function drawPlanRequests(box:HTMLElement) {
     f.onsubmit=e=>{e.preventDefault();decide(true)};
     f.querySelector<HTMLButtonElement>('[data-reject]')!.onclick=()=>decide(false);
   });
+  if(item)document.getElementById('admPlanReq-'+item)?.scrollIntoView({block:'start'});
 }
 
 const partsText:Record<Parts,string>=uiTable(() => ({auto:uiText('set.spAuto'),request:'Op aanvraag',off:uiText('firstday.off')}));
@@ -888,6 +897,8 @@ async function drawBands(body:HTMLElement,access=false) {
 interface BandDetail {
   parts_policy:'takes'|'all'; parts_processors:{id:string;name:string}[];
   band:ABand; members:{id:number;account:number;name:string;tier:string}[];
+  /** No lid with an account is left (S86): Lid aanwijzen. */
+  no_lid?:boolean;
   max_recording_mb:number; max_media_mb:number; media_quota_mb:number;
 }
 function bandParts({band,parts_policy,parts_processors}:BandDetail){
@@ -944,6 +955,7 @@ async function drawBand(body:HTMLElement,id:number) {
         <button type="button" class="sm" data-inherit>${uiText('uiBeheer.allesVolgensPlan')}</button></div>
       <p role="status" class="small"></p>
     </form>
+    ${r.j.no_lid?noLidCard(members):''}
     <section class="admcard"><div class="admrow"><h3 class="grow">${uiText('uiBeheer.leden')}${members.length})</h3>
       ${link('Accounts bekijken','mensen',{band:id})}</div>
       <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{account:m.account,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
@@ -989,11 +1001,35 @@ async function drawBand(body:HTMLElement,id:number) {
   const until=box.querySelector<HTMLFormElement>('#admUntil')!;
   until.onsubmit=e=>{e.preventDefault();const v=untilOf((until.elements.namedItem('until') as HTMLInputElement).value);if(!draft())void put({plan_until:v||null},v?uiText('adminMsg.date'):uiText('adminMsg.clear'))};
   until.querySelector<HTMLButtonElement>('[data-until-clear]')?.addEventListener('click',()=>{if(!draft())void put({plan_until:null},uiText('adminMsg.clear'))});
+  // Lid aanwijzen (S86): a band whose only lid is gone gets one again.
+  const appoint=body.querySelector<HTMLFormElement>('#admAppoint');
+  if(appoint)appoint.onsubmit=async e=>{
+    e.preventDefault();
+    const pick=appoint.querySelector('select')!;
+    const m=members.find(x=>x.id===+pick.value);
+    if(!m)return;
+    if(await modal({title:uiText('adminCalls.appointAsk',{name:m.name,band:b.name}),icon:'users',ok:uiText('adminCalls.appoint'),note:uiText('adminCalls.appointNote',{name:m.name})})!==true||!body.isConnected)return;
+    const res=await adm<{reopened:boolean}>('POST','/api/admin/bands/'+id+'/lid',{member:m.id});
+    if(res.status===409&&res.j?.has_lid){toast(uiText('adminCalls.hasLid'),5000);await reload();return}
+    if(saved(res,uiText(res.j?.reopened?'adminCalls.appointedOpen':'adminCalls.appointed',{name:m.name})))await reload();
+  };
   const log=$('admBandLog');
   await Promise.all([drawStorage($('admStorage'),id,true),
     adm<Page<Entry>>('GET','/api/admin/log?page=1&band='+id).then(res=>{
       log.innerHTML=res.ok?logRows(res.j.items.slice(0,5)):uiText('uiBeheer.logboekLadenLukteNiet');
     })]);
+}
+
+// A band whose only lid is gone (S86): the people who are still in it and
+// signed up may become lid; seats without an account get a claim link.
+function noLidCard(members:BandDetail['members']) {
+  const can=members.filter(m=>m.account>0&&m.tier!=='wacht');
+  return `<section class="admcard admnolid" id="admNoLid"><h3>${icon('users')} ${esc(uiText('adminCalls.noLidTitle'))}</h3>
+    <p class="small">${esc(uiText('adminCalls.noLidText'))}</p>
+    ${can.length?`<form id="admAppoint"><label class="field grow"><span>${esc(uiText('adminCalls.appointLabel'))}</span>
+      <select name="member">${can.map(m=>`<option value="${m.id}">${esc(m.name)} · ${esc(m.tier)}</option>`).join('')}</select></label>
+      <button class="sm pri" type="submit">${esc(uiText('adminCalls.appoint'))}</button></form>`
+    :`<p class="small" data-no-candidates>${esc(uiText('adminCalls.noCandidates'))}</p>`}</section>`;
 }
 
 const stateLabel = (s: BandState) => s.state === 'grace' ? uiText('uiBeheer.planLooptAf') : s.state === 'readonly' ? (s.reason === 'move' ? uiText('moved.fenced') : s.reason === 'plan' ? uiText('uiBeheer.alleenLezenPlanVerlopen') : s.reason === 'rustend' ? uiText('uiBeheer.rustendDoorDeBand') : s.reason === 'opheffen' ? `${uiText('uiBeheer.wordtOpgeheven')}${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : ''} ${uiText('uiBeheer.actiefDraaitHetTerug')}` : uiText('uiBeheer.alleenLezenGepauzeerd')) : '';
@@ -1315,7 +1351,11 @@ async function drawReports(body: HTMLElement) {
   if (!r.ok) { body.textContent = uiText('firstday.load'); return }
   const ui=list({title:uiText('shell.noticesLabel'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
-  const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
+  // A notice for one report opens that report (S86): first, marked.
+  const item = positive(route().params.get('item'));
+  const focus = item ? r.j.find(x => x.id === item) : undefined;
+  const items = focus ? [focus, ...rows.items.filter(x => x !== focus)] : rows.items;
+  const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}${x === focus ? ' admfocus' : ''}" data-report-card="${x.id}" id="admReport-${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
       ${x.plein ? `<span class="admpill" data-report-plein="${x.plein}">${esc(uiText(x.moderators ? 'modr.withMods' : 'modr.inPlein', {plein: x.plein_title ?? ''}))}</span>` : ''}
       ${x.probation ? `<span class="admpill">${uiText('uiBeheer.nieuwAccount')}</span>` : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
     <p class="small">${uiText('uiBeheer.gemeldDoor')} ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: planText('publish.releaseItem'), secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: planText('publish.comment'), live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
@@ -1331,8 +1371,9 @@ async function drawReports(body: HTMLElement) {
       ${x.category === 'jonger16' && x.kind !== 'band' && x.state === 'open' ? `<button class="sm" data-act="remove">${uiText('uiBeheer.accountVerwijderen2')}</button>` : ''}
       ${x.state === 'open' ? `<button class="sm" data-act="dismiss">${uiText('uiBeheer.afwijzen')}</button>` : ''}</div></div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.jeZietAlleenHetMeegestuurde')}</p>
-    <div class="admgrid" id="admReports">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
+    <div class="admgrid" id="admReports">${items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
+  if (focus) requestAnimationFrame(() => document.getElementById('admReport-' + focus.id)?.scrollIntoView({block:'start'}));
   body.onclick=async e=>{
     const t=e.target as HTMLElement;
     const b = t.closest<HTMLElement>('[data-act]'), c = t.closest<HTMLElement>('[data-report-card]');
@@ -1382,22 +1423,48 @@ function issueText(p: Problem) {
   return `### Wat ging er mis\n\n${p.note}\n\n### Omgeving\n\n- Versie: ${p.version}\n- Browser: ${p.browser}${p.screen ? `\n- Scherm: ${p.screen}` : ''}\n- Pagina: \`${p.route}\`\n${p.errors ? `\n### Foutmeldingen\n\n\`\`\`\n${p.errors}\n\`\`\`\n` : ''}\n_Gemeld via Probleem melden; geen namen of songteksten._\n`;
 }
 
-async function drawProblems(body: HTMLElement) {
+async function drawProblems(body: HTMLElement, item = 0) {
   const r = await adm<Problem[]>('GET', '/api/admin/problems');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = uiText('firstday.load'); return }
   const ui=list({title: uiText('copy.problems'),placeholder:uiText('uiBeheer.naamPaginaOfVersie'),category:'open',categories:{open:uiText('uiBeheer.open'),done:'Afgehandeld',all:uiText('songs.all')}});
   const rows=ui.local(r.j,p=>({at:p.created,category:p.done?'done':'open',terms:[p.name,p.route,p.version,p.note,p.browser]}));
-  const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}" data-prob="${p.id}"><h3>${esc(p.name || 'Iemand')} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
+  // A notice or Vandaag's line for one report opens that report (S86): first, marked.
+  const focus = item ? r.j.find(x => x.id === item) : undefined;
+  const items = focus ? [focus, ...rows.items.filter(x => x !== focus)] : rows.items;
+  const who = (p: Problem) => p.name || 'Iemand';
+  // A short answer to the reporter's bell (S86); without an account it would reach no one.
+  const reply = (p: Problem) => p.reporter
+    ? `<form class="admreply" data-reply="${p.id}"><label class="field"><span>${esc(uiText('adminCalls.replyLabel', {name: who(p)}))}</span>
+        <textarea name="reply" rows="2" maxlength="500" required></textarea></label>
+        <p class="small">${esc(uiText('adminCalls.replyHint', {name: who(p)}))}</p>
+        <div class="admrow">${p.done ? '' : `<label class="small"><input type="checkbox" name="done" checked> ${esc(uiText('adminCalls.replyDone'))}</label>`}
+        <button class="sm pri" type="submit">${icon('reply')} ${esc(uiText('adminCalls.replySend'))}</button></div></form>`
+    : `<p class="small" data-no-reporter>${esc(uiText('adminCalls.replyNoOne'))}</p>`;
+  const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}${p === focus ? ' admfocus' : ''}" data-prob="${p.id}" id="admProb-${p.id}"><h3>${esc(who(p))} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
     <p>${esc(p.note)}</p>
     <p class="small">${uiText('places.page')} <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
     ${p.errors ? `<pre class="small admerr">${esc(p.errors)}</pre>` : ''}
     ${p.done ? `<p class="small">${uiText('uiBeheer.afgehandeldDoor')} ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
-    <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">${uiText('uiBeheer.weerOpen')}</button>` : `<button class="sm pri" data-done="${p.id}">${icon('check')} ${uiText('uiBeheer.afgehandeld')}</button>`}
+    ${p.reply ? `<p class="small" data-replied>${esc(uiText('adminCalls.repliedBy', {name: p.reply_by ?? '', date: day(p.reply_at)}))}</p><blockquote class="admquote">${esc(p.reply)}</blockquote>` : ''}
+    ${reply(p)}
+    <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">${uiText('uiBeheer.weerOpen')}</button>` : `<button class="sm" data-done="${p.id}">${icon('check')} ${uiText('uiBeheer.afgehandeld')}</button>`}
       <button class="sm" data-issue="${p.id}">${icon('copy')} ${uiText('uiBeheer.kopierenAlsGitHubIssue')}</button></div></div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.technischeProblemenVanLedenControleer')}</p>
-    <div class="admgrid" id="admProbs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
+    <div class="admgrid" id="admProbs">${items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
+  if (focus) requestAnimationFrame(() => document.getElementById('admProb-' + focus.id)?.scrollIntoView({block:'start'}));
+  body.onsubmit = async e => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-reply]');
+    if (!f) return;
+    e.preventDefault();
+    const text = (f.elements.namedItem('reply') as HTMLTextAreaElement).value.trim();
+    if (!text) return;
+    const done = !!(f.elements.namedItem('done') as HTMLInputElement | null)?.checked;
+    f.querySelector('button')!.disabled = true;
+    if (saved(await adm('PUT', '/api/admin/problems/' + f.dataset.reply, { reply: text, ...(done ? { done: true } : {}) }), uiText('adminCalls.replySent'))) reload();
+    else f.querySelector('button')!.disabled = false;
+  };
   body.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
     if (!t) return;

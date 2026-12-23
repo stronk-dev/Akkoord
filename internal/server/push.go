@@ -414,6 +414,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Vraag deze muzikant (musicianquestion.go): only that a question came
 		// in, never the visitor's name, contact or words.
 		a.Kind, a.Body, a.Path = "requests", l.line("cardQuestion"), "/ik/muzikantkaart#mkVragen"
+	case "scene-problem":
+		// An admin answered a problem report (datarights.go): only that an
+		// answer came, never its words; it opens the report in Hulp.
+		a.Kind, a.Title, a.Body, a.Path = "talk", l.line("admin"), l.line("problemReply"), n.Page
 	case "scene-server":
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the
