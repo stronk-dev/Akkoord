@@ -112,7 +112,14 @@ try{
       check(st.appt===when.startsWith('inside'),w+' rehearsal pinned '+when,st);
       check(st.first==='live',w+' Nu live leads Vandaag '+when,st);
       check(await visible(b,watch),w+' Vandaag shows Nu live with Kijken '+when);
-      await shot(b,'vandaag-nulive-'+when.split(' ')[0],w);
+      await b.ev(`document.documentElement.dataset.theme='${theme}'`);
+      await shot(b,'vandaag-nulive-'+when.split(' ')[0]+'-'+theme,w);
+      if(process.env.E2E_SHOTS){
+        const other=theme==='dark'?'light':'dark';
+        await b.ev(`document.documentElement.dataset.theme='${other}'`);await sleep(200);
+        await shot(b,'vandaag-nulive-'+when.split(' ')[0]+'-'+other,w);
+        await b.ev(`document.documentElement.dataset.theme='${theme}'`);
+      }
       const tileBox=await b.ev(`const t=document.querySelector('#tLive'),a=t.querySelector('#tLiveWatch'),r=a.getBoundingClientRect();
         return {text:t.textContent.replace(/\\s+/g,' ').trim(),h:r.height,top:r.top,bottom:r.bottom,vh:innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:document.documentElement.scrollWidth<=innerWidth+1}`);
       check(/Nu live/.test(tileBox.text)&&/Avondband/.test(tileBox.text)&&/Begonnen/.test(tileBox.text)&&tileBox.h>=44&&tileBox.top>=0&&tileBox.bottom<=tileBox.vh&&tileBox.hit&&tileBox.fit,w+' Nu live is in view, its Kijken a full target, '+when,tileBox);
