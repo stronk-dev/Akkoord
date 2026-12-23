@@ -77,7 +77,7 @@ import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, phoneWidth, withHelpItem } from './objectpage.ts';
 import { lessonFrom, practicePart } from '../music/workplay.ts';
-import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
+import { initFollow, alongPlaying, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken, stageCarry, stageCarrying } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { filterButton, mountFilters, drawFilters, passes, anyFilter, emptyFiltered, clearFilters, toggleOpen, closeFilters, onClear, labelHit } from './songfilterui.ts';
@@ -2850,13 +2850,99 @@ export async function poll() {
   if (c.v && r.j.version_of !== c.id) return;
   c.resolved = c.v || r.j.band_version;
   const sh = r.j.sheet;
+  const gripsMoved = !!sh && (sh.id !== sheet.id || sh.rev !== sheet.rev), textMoved = !(r.j.rev === c.rev && r.j.body === saved);
+  // Played along or on Podium: the sheet never changes mid-song (J11 §5, leader 23 Dec).
+  if ((gripsMoved || textMoved) && performingOpen()) { holdNews({ doc: r.j, take: () => takeDoc(c, r.j) }); return }
+  if (held?.doc) dropNews();
+  takeDoc(c, r.j);
+}
+/** A band version of the open song reaches the page: grips and text, as poll() found them. */
+function takeDoc(c: Extract<Cur, { kind: 'band' }>, d: Doc) {
+  if (cur !== c || dirty || saving || conflict || viewing || trying) return;
+  const sh = d.sheet;
   if (sh && (sh.id !== sheet.id || sh.rev !== sheet.rev)) { sheet = { id: sh.id, rev: sh.rev, chords: sh.chords }; rerender(); chordRedraw?.() }
-  if (r.j.rev === c.rev && r.j.body === saved) return;
+  if (d.rev === c.rev && d.body === saved) return;
   const sel = [src().selectionStart, src().selectionEnd];
-  c.rev = r.j.rev; savedAt=r.j.updated_at; setText(r.j.body);
+  c.rev = d.rev; savedAt=d.updated_at; setText(d.body);
   if (!caretBack()) src().setSelectionRange(sel[0], sel[1]);
-  status(`${uiText('uiLiedjes.bijgewerktDoor')} ${r.j.updated_by || uiText('uiLiedjes.iemandAnders')}.`);
+  status(`${uiText('uiLiedjes.bijgewerktDoor')} ${d.updated_by || uiText('uiLiedjes.iemandAnders')}.`);
   mascot('nod');
+}
+
+// ---------- a band change while the song is played (J11 §5) ----------
+// Leader 23 Dec ("Rustige regel, wijziging pas na het nummer"): someone saves
+// the song while this device plays it along (Meespelen) or performs it on
+// Podium. The sheet does not reflow mid-song: a quiet line names who changed
+// it, with Tonen. The change arrives on Tonen, when playback stops, when
+// Podium closes, or at the next song of the set. Nothing is stored: a reload
+// reads the band's version as usual.
+/** The open song is on Podium (not a set entry) or Meespelen plays it. */
+function performingOpen() { return (!$('stage').hidden && !curEntry()) || alongPlaying() }
+/** The waiting change: the open song's doc (take), or a set entry on Podium (entry, at queue index i). */
+let held: { doc?: Doc; take?: () => void; entry?: { i: number; from: SetEntry; next: SetEntry } } | null = null, heldT = 0;
+function newsLine() {
+  let el = document.getElementById('songNews');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'songNews'; el.className = 'note songnews'; el.setAttribute('role', 'status'); el.hidden = true;
+    el.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-news=show]')) showNews() });
+  }
+  // On Podium it sits in the status row above the sheet; on the song page above the sheet.
+  const home = $('stage').hidden ? $('coEdit') : null;
+  if (home) { if (el.nextElementSibling !== home) home.before(el) } else if (el.parentElement?.id !== 'stageStatus') $('stageStatus').prepend(el);
+  return el;
+}
+function holdNews(h: NonNullable<typeof held>, by = h.doc?.updated_by ?? '') {
+  held = h;
+  const el = newsLine();
+  el.innerHTML = `<span>${esc(tr('songs.changedBy', { name: by || uiText('uiLiedjes.eenBandlid') }))}</span> <span aria-hidden="true">·</span> <button type="button" class="sm lnk" data-news="show">${esc(tr('songs.changedShow'))}</button>`;
+  el.hidden = false;
+  // Playback stopped or Podium closed: the change comes in by itself.
+  clearInterval(heldT);
+  heldT = window.setInterval(() => {
+    if (!held) return;
+    // Another song opened meanwhile: that one is read as it is.
+    if (held.doc && (cur?.kind !== 'band' || docId(cur) !== held.doc.id)) { dropNews(); return }
+    if (held.take && !performingOpen()) { showNews(); return }
+    newsLine(); // Podium opened or closed: the line moves along
+  }, 400);
+}
+function dropNews() {
+  held = null; clearInterval(heldT);
+  const el = document.getElementById('songNews');
+  if (el) el.hidden = true;
+}
+/** Tonen, the end of playback or the next song: the waiting change is shown now. */
+function showNews() {
+  const h = held;
+  dropNews();
+  if (h?.take) h.take();
+  if (!h?.entry) return;
+  const { i, from, next } = h.entry;
+  if (i >= 0 && queue?.[i] === from) queue[i] = next;
+  else if (i < 0 && soloEntry === from && next.kind === 'song') soloEntry = next;
+  else return;
+  if (!$('stage').hidden) stageRender();
+}
+/** A set on Podium (or a song presented in Samen): a song of it changed. The one on show waits; the others change now. */
+async function entryNews(path?: string) {
+  const id = +(/^\/api\/songs\/(\d+)$/.exec(path ?? '')?.[1] ?? 0);
+  if (!id || $('stage').hidden) return;
+  const list = queue ?? (soloEntry ? [soloEntry] : []);
+  if (!list.some(x => x.kind === 'song' && (x.version || x.id) === id)) return;
+  const r = await api<Doc>('GET', `/api/songs/${id}`, undefined, true);
+  if (!r.ok || $('stage').hidden) return;
+  const d = r.j;
+  (queue ?? (soloEntry ? [soloEntry] : [])).forEach((x, i) => {
+    if (x.kind !== 'song' || (x.version || x.id) !== id) return;
+    const chords = d.sheet?.chords ?? x.chords;
+    if (x.body === d.body && JSON.stringify(x.chords) === JSON.stringify(chords)) return;
+    const next: SetEntry = { ...x, body: d.body, chords, rev: d.rev, title: d.title || x.title };
+    if (x === curEntry()) {
+      if (queue) holdNews({ entry: { i, from: x, next } }, d.updated_by);
+      else if (soloEntry === x) holdNews({ entry: { i: -1, from: x, next } }, d.updated_by);
+    } else if (queue) queue[i] = next;
+  });
 }
 
 // ---------- info + history (inspector) ----------
@@ -4191,6 +4277,8 @@ function setPages(box: HTMLElement, inked: Map<number, HTMLElement[]>, name: str
 
 function stageRender() {
   clearSight();
+  // The next song of the set: a change that waited for the one on show comes in now (J11 §5).
+  if (held?.entry && held.entry.i >= 0 && held.entry.i !== qi) { const h = held.entry; dropNews(); if (queue?.[h.i] === h.from) queue[h.i] = h.next }
   const e = curEntry();
   // Reserve the same space across page turns. The clock and next-song
   // cue must never obscure a chord even when the last page is full.
@@ -4797,6 +4885,7 @@ function stageClose() {
   leaveStageRun();
   stageView();
   stagePackClose();
+  if (held?.entry) dropNews(); // the set is closed: it reads the band's version when it opens again
   autoSet = false; autoStop(); viewSemis = 0; queue = null; soloEntry=null; stageSrc = undefined; swapOpen(false); inkStop(); render();
   $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -5706,6 +5795,7 @@ function bind() {
   let wasDown = false;
   onOfflineChange(() => { const down = netDown(); if (wasDown && !down) void jobsOnline(); else if (trying?.job) drawJob(); wasDown = down });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'songs' || e.topic === 'sheets')) poll() });
+  onLive(e => { if (e.type === 'changed' && e.topic === 'songs' && !$('stage').hidden && curEntry()) void entryNews(e.path) });
 }
 
 /** Back online: send edits of songs that were left while offline. A song changed

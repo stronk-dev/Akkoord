@@ -921,6 +921,8 @@
   "tabsheet.opened": "{file} geopend.",
   "songs.savingEdit": "Bewaren…",
   "songs.concurrentSave": "{name} bewaarde om {time} terwijl jij typte.",
+  "songs.changedBy": "{name} heeft dit liedje aangepast",
+  "songs.changedShow": "Tonen",
   "songs.concurrentParts": "Ook {parts} is aangepast. De andere wijzigingen blijven staan.",
   "songs.theirPart": "Hun partij",
   "songs.they": "Zij",

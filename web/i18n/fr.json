@@ -924,6 +924,8 @@
   "tabsheet.opened": "Fichier {file} ouvert.",
   "songs.savingEdit": "Enregistrement…",
   "songs.concurrentSave": "{name} a enregistré à {time} pendant que tu écrivais.",
+  "songs.changedBy": "{name} a modifié ce morceau",
+  "songs.changedShow": "Afficher",
   "songs.concurrentParts": "La partie {parts} a aussi changé. Les autres modifications sont conservées.",
   "songs.theirPart": "Leur partie",
   "songs.they": "Eux",
