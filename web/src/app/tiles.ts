@@ -202,7 +202,7 @@ const CSS = `
 .mk-ask{border-style:dashed}
 .mk-jam{border-radius:50%}
 .mk-other{border-radius:50%;background:var(--c);width:8px;height:8px}
-.rnext{display:none;margin:-6px 0 0;font-size:13.5px;color:var(--mut)}.rnext b{color:var(--ink)}
+.rnext{display:none;margin:-6px 0 0;font-size:13.5px;color:var(--mut)}.rnext b{color:var(--ink)}.rnext .rn{display:inline-block;max-width:100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tgrid.tiled{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(84px,auto);gap:10px}
 .tiled>*{grid-column:var(--dc);grid-row:var(--dr);margin:0;min-width:0;position:relative;border-radius:6px}

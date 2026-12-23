@@ -5733,7 +5733,7 @@ today.
 | Push devices list | `/ik/privacy` | all | rare | **I· Meldingen instellen** (moved) |
 | Herstelcode, e-mail address, passkeys, password, account alerts | `/ik/account` | all | once | **I· Account**; I · *Je account* tile; V · D while one is missing |
 | Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
-| Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
+| Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded, open for the one-time offer). Not on Vandaag (S49): the server's operator, not the band's day; BEHEER.md step 1 sends them to Ik → Account |
 | My devices, pairing, *Uitloggen op dit apparaat* | `/ik/instellingen#apparaten` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
 | Accounts koppelen | `/ik/account` | all | once | **I· Account** (folded) |
 | Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
@@ -6649,8 +6649,10 @@ ribbon**, so "when" is always answered.
   the kind's word shows below only where it fits whole (never cut,
   hyphenated or broken), and the full event is in the accessible name and
   the tooltip (decided 19 Dec 2026). At 390 a one-line
-  summary follows ("vandaag … · morgen …"). It replaces the *Deze week*
-  widget. Tier gates as *Straks*.
+  summary follows with when and where ("za optreden 20:00 · De Kelder ·
+  ma repetitie 20:00 · Oefenhok"; the band too with more than one; a line
+  break falls between two dates, never inside one, S49). It replaces the
+  *Deze week* widget. Tier gates as *Straks*.
 - **Master tile.** The first widget in order. 5 to 8 of 12 columns at
   1440, by weight; full width and 2 to 4 rows at 390, by urgency.
 - **Stack.** Up to three next widgets beside the master at 1440, heights
