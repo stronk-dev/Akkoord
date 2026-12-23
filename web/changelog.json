@@ -1,14 +1,23 @@
 [
   {
+    "id": "2026-12-23-agenda-week",
+    "date": "2026-12-23",
+    "title": "Agenda: de week is terug, met gezichten",
+    "items": [
+      "Onder Agenda staat weer Week, tussen Komend en Maand. Je ziet zeven dagen naast elkaar, en per middag en avond wie kan, misschien kan of niet kan, met gezicht en naam, plus de afspraak met tijd.",
+      "Je eigen antwoord is één knop: klik of tik om te wisselen tussen kan, misschien, kan niet en open. Ongedaan maken staat er meteen bij. Op de telefoon staan de dagen onder elkaar."
+    ]
+  },
+  {
     "id": "2026-12-23-jouw-partij",
     "date": "2026-12-23",
     "title": "Jouw partij in een liedje",
     "items": [
       "Bovenaan een liedje staat altijd Jij: met wat je speelt, of Jij: kies je partij. Tik erop voor Jouw partij: kies je instrument uit de lijst (ook een saxofoon als de band er nog nooit een had) en zet jezelf met Toevoegen in de bezetting, direct of als voorstel aan de band.",
       "Schrijf je eigen regel bij een sectie, zoals een sax-regel bij de brug. Hij staat in het liedje, ingeklapt voor de anderen en open voor jou. Ook via Mijn partij hier als je op een sectie tikt, en in Bewerken onder Partijen."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-23-tekenen-blad",
     "date": "2026-12-23",
     "title": "Tekenen en het blad verbergen: weer één tik",
