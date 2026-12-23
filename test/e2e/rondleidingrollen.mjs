@@ -89,7 +89,8 @@ try {
     const s = await tour(p);
     check(JSON.stringify(s.for_you) === JSON.stringify(list), `${name}: Voor jou is ${list.join(', ')}`, s.for_you);
     const shown = await book(p);
-    check(JSON.stringify(shown) === JSON.stringify(list.filter(id => id !== 'account')), `${name}: the list shows Voor jou in that order`, shown);
+    // Jij en je account (F14) is a chapter for everyone, with or without a band: the list shows all of Voor jou.
+    check(JSON.stringify(shown) === JSON.stringify(list), `${name}: the list shows Voor jou in that order`, shown);
     await p.ev(`document.querySelector('#tourBook')?.close()`);
   }
   check(JSON.stringify((await tour(L, '?place=scene')).for_you) === '["avond","zonder-band"]', 'Lina in Scene: Een avond organiseren first');
@@ -145,7 +146,11 @@ try {
       return {simple:d.classList.contains('simple'),small,edge:parseFloat(getComputedStyle(d.querySelector('.tourRing')).borderTopWidth)}`);
     check(look.simple && !look.small.length && look.edge >= 8, `${w} 16: letters of at least 18 px and a thick edge`, look);
     check(JSON.stringify(await buttons(H)) === JSON.stringify([nl['tour.cardSkip']]), `${w} 16.1: one button (Sla over until he tries)`, await buttons(H));
-    await H.click('.plkom [data-ans="kan"]');
+    // Kom je?'s one home is the day sheet (I09): the line on the date page opens it; one button on the card all along.
+    await H.click('#vAfspraak [data-b=kom] .afkomline');
+    check(await H.until(`return !!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-ans="kan"]')`, 6000), `${w} 16.1: the Kom je? line opens the day sheet`);
+    check(JSON.stringify(await buttons(H)) === JSON.stringify([nl['tour.cardSkip']]), `${w} 16.1: with the sheet open, still one button`, await buttons(H));
+    await H.click('#inspB .plkom [data-ans="kan"]');
     check(await H.until(`return document.querySelector('#tourTry').textContent===${JSON.stringify(nl['tour.ess1Done'])}`), `${w} 16.1: Kan tried, the card says it is not saved`);
     check(JSON.stringify(await buttons(H)) === JSON.stringify([nl['tour.next']]), `${w} 16.1: still one button`, await buttons(H));
     await shot(H, `ess-${w}-1`);

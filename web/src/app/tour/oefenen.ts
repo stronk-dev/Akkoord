@@ -7,7 +7,7 @@ import { forget, pick, settle, tapped } from './music.ts';
 register({
   id: 'oefenen',
   name: 'tour.chOefenen',
-  roles: ['lid', 'invaller'],
+  roles: ['lid', 'invaller', 'coach'],
   mock: ['worklist', 'songs'],
   steps: [
     { anchor: 'worklist', wayfinder: 'oefenen', route: '/oefenen', kind: 'kijk', title: 'tour.oefenen1Title', lead: 'tour.oefenen1Lead', text: 'tour.oefenen1Text' },

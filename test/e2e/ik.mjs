@@ -255,6 +255,8 @@ try {
 
   await A.size(390, 844);
   await A.go('/b/de-wolven/ik');
+  // A new account's first stay on Ik opens its Hoe werkt dit? (I20 F17; the 1440 visit above was too short to count): Begrepen.
+  if (await A.until(`return document.querySelector('#vIk.active .helpbox')?.dataset.mode==='open'`, 3000)) await A.click('#vIk.active .helpbox [data-help=got]');
   check(await A.until(`return !!document.querySelector('#ovBands .ovband')&&document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight`), '390: Mijn bands above the fold');
   check(await fits(A), '390: Overzicht fits');
   await shot(A, 'overzicht-390');

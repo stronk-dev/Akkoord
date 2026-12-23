@@ -163,6 +163,11 @@ func (s *server) tourFacts(r *http.Request, t store.TourState, hostEv int64) tou
 		return f
 	}
 	f.Tier = m.Tier
+	// A coach is an invaller with the coach label (E97): their own order, not Invallen (§4 P6).
+	if m.Coach && m.Tier == "invaller" {
+		f.Tier = "coach"
+		return f
+	}
 	if b, err := s.st.Begin(ctx, m.Workspace.ID, m.ID, m.Account, time.Now().Format("2006-01-02")); err == nil {
 		f.Founder, f.Songs = b.Founder, b.Songs
 	}
@@ -190,7 +195,7 @@ func lineMember(r *http.Request) int64 {
 }
 
 // linePersona: whose sentence the line says (design §4, P1–P10).
-func linePersona(f tourFacts, coach bool) string {
+func linePersona(f tourFacts) string {
 	switch f.Tier {
 	case "lid":
 		switch {
@@ -203,10 +208,9 @@ func linePersona(f tourFacts, coach bool) string {
 		}
 		return "lid"
 	case "invaller":
-		if coach {
-			return "coach"
-		}
 		return "invaller"
+	case "coach":
+		return "coach"
 	case "aanhang":
 		return "aanhang"
 	}
@@ -234,7 +238,7 @@ func (s *server) writeTour(w http.ResponseWriter, r *http.Request) {
 		ForYou    []string `json:"for_you"`
 		HostEvent int64    `json:"host_event,omitempty"`
 		Line      tourLine `json:"line"`
-	}{t, tourOrder(f), hostEv, tourLine{Show: !l.Hidden, Existing: l.Existing, Persona: linePersona(f, m.Coach && f.Tier == "invaller")}})
+	}{t, tourOrder(f), hostEv, tourLine{Show: !l.Hidden, Existing: l.Existing, Persona: linePersona(f)}})
 }
 
 func (s *server) getTour(w http.ResponseWriter, r *http.Request) { s.writeTour(w, r) }

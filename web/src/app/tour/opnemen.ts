@@ -10,7 +10,7 @@ const take = () => '/opnames/' + pick.take;
 register({
   id: 'opnemen',
   name: 'tour.chOpnemen',
-  roles: ['lid'],
+  roles: ['lid', 'coach'],
   mock: ['session', 'songs'],
   steps: [
     { anchor: 'rec-add', wayfinder: 'opnames', route: '/opnames', kind: 'kijk', title: 'tour.opnemen1Title', lead: 'tour.opnemen1Lead', text: 'tour.opnemen1Text' },

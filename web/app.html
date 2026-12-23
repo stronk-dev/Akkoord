@@ -1227,6 +1227,11 @@ a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
   #appTour .tourCard[data-side=bottom]::before{bottom:-8px;left:calc(var(--arrow,24px) - 7px);border-top:0;border-left:0}
 }
 @media(prefers-reduced-motion:reduce){#appTour .tourRing{transition:none}}
+/* While a chapter runs on a phone, each page gets a scroll tail: a control low on a short page can
+   scroll up, so the card below it never covers the ring (§2.2). As the player's tail (bottom.ts). */
+@media(max-width:700px){html[data-tour-run] main :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm)::after,
+  html[data-tour-run] main>.view.active:not(#vSongs,#vSets,#vRec,#vTalk,#vSkel)>:only-child::after{
+  content:"";display:block;flex:none;grid-column:1/-1;height:max(45dvh,var(--player-overlap,0px));pointer-events:none}}
 /* The chapter list (§2.1): a sheet of full height on a phone, a 420 px panel beside Vandaag. */
 dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
 @media(max-width:700px){dialog#tourBook.dlg[data-overlay][open]{height:var(--safe-h);max-height:var(--safe-h)}}

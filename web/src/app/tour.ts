@@ -53,6 +53,8 @@ export const tourState = () => state;
 /** The person's role for the chapters' roles (design §4). */
 function role(): Role {
   const tier = app.me?.tier ?? 'geen';
+  // A coach is an invaller with the coach label (E97): the music chapters, not Invallen (§4 P6).
+  if (tier === 'invaller' && app.me?.coach) return 'coach';
   if (tier === 'lid' || tier === 'invaller' || tier === 'aanhang') return tier;
   return app.me?.admin ? 'beheerder' : 'geen';
 }
@@ -447,6 +449,7 @@ export async function startTour(id: string, from = 0, opener: HTMLElement | null
   root.classList.toggle('simple', !!ch.simple);
   delete root.dataset.ready;
   if (!root.isConnected) document.body.append(root);
+  document.documentElement.dataset.tourRun = id; // the phone's scroll tail (app.html)
   inert(true);
   card.querySelector<HTMLElement>('#tourTitle')!.focus({ preventScroll: true });
   for (const f of hooks.begin) await f(ch);
@@ -479,6 +482,7 @@ function teardown(r: Run) {
   clearStep();
   for (const e of r.inerted) e.inert = false;
   r.root.remove();
+  delete document.documentElement.dataset.tourRun;
   if (run === r) run = null;
 }
 

@@ -46,6 +46,8 @@ const JOBS = {
   // The tour per role (F15): a founder and five others (stand-in, lid, aanhang, one without a band, an admin without a band).
   rondleidingrollen: { est: 90, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   // Begin hier per role (UX §4ad): Anna founds, Kees joins as lid, Ivo becomes invaller then aanhang (by sqlite3).
+  // The first time per persona (F19): Noor's empty band, Anna's full band (she invites the others by personal link), the CLI for an admin.
+  eerstekeer:     { est: 150, setup: c => [c.newBand('Noorband'), c.newBand('De Wolven'), c.bin, c.db] },
   beginhier:      { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.db] },
   hulp:           { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },

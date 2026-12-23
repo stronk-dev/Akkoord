@@ -127,9 +127,15 @@ try {
   await next(a);
   await step(a, 'plannen', 2, 3, 5, 390);
   check(await a.ev(`return document.querySelector('#appTour').dataset.kind==='probeer'&&location.pathname.endsWith('/afspraak/${EX.rehearsal}')`), '8.3 on the example rehearsal is a probeer step on its page');
-  check(await a.until(`return document.querySelector('#tourTry')?.textContent.includes(${JSON.stringify(fill(nl['tour.plannen3Say'], { kan: nl['agenda.can'] }))})`), '8.3 says: Tik Kan.', await a.text('#tourTry'));
-  await click(a, '#vAfspraak [data-b=kom] [data-tour~=komje] [data-ans=kan]');
-  check(await a.until(`return document.querySelector('#tourTry')?.textContent===${JSON.stringify(nl['tour.plannen3Done'])}&&document.querySelector('#vAfspraak [data-tour~=komje] [data-ans=kan]')?.classList.contains('on')`),
+  check(await a.until(`return document.querySelector('#tourTry')?.textContent.includes(${JSON.stringify(fill(nl['tour.plannen3Say'], { antwoorden: nl['onehome.answer'], kan: nl['agenda.can'] }))})`), '8.3 says: Tik Antwoorden en dan Kan.', await a.text('#tourTry'));
+  // Kom je?'s one home is the day sheet (I09): the page's line opens it, the ring follows to its answers.
+  check(await ringAround(a, '#vAfspraak [data-b=kom] .afkomline'), '8.3: the ring is around the Kom je? line on the date page');
+  await click(a, '#vAfspraak [data-b=kom] .afkomline');
+  check(await a.until(`return !!document.querySelector('#insp:not([hidden]) #inspB .plkom [data-tour~=komje] [data-ans=kan]')`, 6000), '8.3: the line opens the day sheet over the page, with Kom je?');
+  check(await a.until(`const r=document.querySelector('#appTour .tourRing'),k=document.querySelector('#inspB .plkom [data-tour~=komje]');if(!r||r.hidden||!k)return false;const a=r.getBoundingClientRect(),b=k.getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&b.top>=a.top-1&&b.bottom<=a.bottom+1`, 4000),
+    '8.3: the ring moves to the answers in the sheet', await a.ev(`return [${rect('#appTour .tourRing')},${rect('#inspB .plkom [data-tour~=komje]')}]`));
+  await click(a, '#inspB .plkom [data-tour~=komje] [data-ans=kan]');
+  check(await a.until(`return document.querySelector('#tourTry')?.textContent===${JSON.stringify(nl['tour.plannen3Done'])}&&document.querySelector('#inspB .plkom [data-tour~=komje] [data-ans=kan]')?.classList.contains('on')`),
     '8.3: Kan turns on and the card confirms it, in the example only', await a.text('#tourTry'));
   const real = await server(a, `/api/planner?from=${inDays(0)}&to=${inDays(60)}`);
   check((real.events ?? []).length === 0 && !(real.availability ?? []).some(x => x.member === me), 'the server has neither the example date nor the answer', real.availability);
@@ -260,8 +266,8 @@ try {
   await step(b, 'plannen', 1, 2, 5, 1440);
   await next(b);
   await step(b, 'plannen', 3, 3, 5, 1440);
-  check(await b.ev(`return document.querySelector('#appTour').dataset.kind==='kijk'&&location.pathname.endsWith('/afspraak/${reh.id}')`) && await ringAround(b, '#vAfspraak [data-b=kom] [data-tour~=komje]'),
-    '1440 8.3 on a real date: kijk, the ring around Kom je? on its own page', await b.ev(`return [document.querySelector('#appTour')?.dataset.kind,location.pathname,${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=kom] [data-tour~=komje]')},${rect('#appTour .tourCard')}]`));
+  check(await b.ev(`return document.querySelector('#appTour').dataset.kind==='kijk'&&location.pathname.endsWith('/afspraak/${reh.id}')`) && await ringAround(b, '#vAfspraak [data-b=kom] .afkomline'),
+    '1440 8.3 on a real date: kijk, the ring around the Kom je? line on its own page', await b.ev(`return [document.querySelector('#appTour')?.dataset.kind,location.pathname,${rect('#appTour .tourRing')},${rect('#vAfspraak [data-b=kom] .afkomline')},${rect('#appTour .tourCard')}]`));
   await next(b);
   await step(b, 'plannen', 4, 4, 5, 1440);
   await next(b);

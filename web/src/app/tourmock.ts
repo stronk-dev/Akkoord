@@ -293,8 +293,14 @@ function install() {
   installed = true;
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!examplesOn()) return realFetch(input, init);
     const req = input instanceof Request ? input : null;
+    if (!examplesOn()) {
+      // A late read of an example's page (a panel that loads after a delay) once the chapter ended:
+      // an example id never reaches the server; it is simply not there.
+      const u = new URL(req ? req.url : String(input), location.href);
+      if (u.origin === location.origin && u.pathname.startsWith('/api/') && EXAMPLE_ID.test(u.pathname + u.search)) return json({ error: 'not found' }, 404);
+      return realFetch(input, init);
+    }
     const url = new URL(req ? req.url : String(input), location.href);
     const method = (init?.method ?? req?.method ?? 'GET').toUpperCase();
     const path = apiPath(url.pathname);

@@ -506,6 +506,24 @@ the chapters for the person's role and the band's state in a recommended
 order (a founder of an empty band starts with *Zo werkt Akkoord*, a member
 of a full band with *Plannen*), then *Alle hoofdstukken* by domain. Nothing
 is asked up front and nothing starts by itself.
+The first minute is the same way in for everyone: the link, then the sheet
+about a second way in, then Vandaag with the line. From the line each person
+is in their first chapter within that minute (design I20 §4, checked per
+persona at 390 in light and 1440 in dark): the founder of an empty band in
+*Zo werkt Akkoord* (then *Liedjes erin*, *De band erin*, *Plannen*, *De set
+en het podium*, *Opnemen en terugluisteren*); a new lid of a full band in
+*Plannen*; a lid of a band with fewer than five songs in *Zo werkt
+Akkoord*, then *Samen kiezen*; a stand-in in *Invallen* only; a coach in *De
+set en het podium*, then *Opnemen en terugluisteren* (never *Invallen*: a
+coach has no leerlijst); aanhang in *Aanhang*; the quiet member taps
+*Alleen het hoognodige* and is in *Het hoognodige* at once; without a band
+*Zonder band* or *Een avond organiseren* start straight from the line; an
+admin without a band reaches *Een server beheren*. *Jij en je account* ends
+*Voor jou* while there is no second way in. Paused on the phone, the line
+on the laptop says *Verder met de rondleiding: …* and resumes at that step.
+Where a chapter asks *Kom je?* (*Plannen*, *Het hoognodige*) it follows the
+answer's one home: the date page's Kom je? line opens the day sheet, and the
+answer is given there.
 A chapter stands on the real screens. Each step puts a ring around the real
 control and a card beside it: at the bottom of a phone (at most 45 % of the
 screen, at the top when the ring is in the lower half, never over the ring),
