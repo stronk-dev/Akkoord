@@ -595,6 +595,42 @@ try {
   check(await B.until(`return document.querySelector('#rCms .rcms').textContent.includes('Mooie overgang') && !document.querySelector('#rCms [data-a=cmtimed]')`), 'another recording with only timed comments: no filter and nothing hidden', await B.ev(`return document.querySelector('#rCms')?.textContent`));
   await generalComment('Algemeen over de take');
   check(await B.until(`const b=document.querySelector('#rCms [data-a=cmtimed]');return b && b.getAttribute('aria-pressed')==='false' && document.querySelector('#rCms .rcms').textContent.includes('Algemeen over de take')`), 'the filter starts off on the next recording');
+  // S76 (G25 B1, leader 23 Dec: "als je comment springt hij naar beneden"): commenting never moves the
+  // member's place. A click in the strip under the waveform opens the field there, in view, and neither
+  // opening nor posting scrolls the take page or moves the waveform. The list reads in time order, so the
+  // new comment sits at its moment, general remarks after the timed ones.
+  {
+    const place = `const s=document.querySelector('section.recm'),c=document.getElementById('rCanvas');return s&&c?[Math.round(s.scrollTop),Math.round(c.getBoundingClientRect().top)]:null`;
+    const field = `const t=document.activeElement;return t?.matches?.('.rcf textarea')&&t`;
+    const placeShots = SHOTS && process.env.S76_SHOTS;
+    for (const [w, h, x, text] of [[390, 844, 0.4, 'Hier de tweede stem'], [1440, 900, 0.7, 'Hier valt de bas weg']]) {
+      await B.size(w, h); await sleep(500);
+      await B.until(`return document.getElementById('rCl')&&${au}.readyState>=1`);
+      await B.ev(`document.querySelector('section.recm').scrollTop=0`); await sleep(300);
+      const before = await B.ev(place);
+      const count = await B.ev(`return (await (await fetch('/api/recordings/${take.id}/comments')).json()).length`);
+      await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*${x},clientY:r.top+10}))`);
+      check(await B.until(`${field}&&true`), `${w}: a click in the strip opens a comment field with the focus`);
+      await sleep(800); // a smooth scroll would have finished
+      const opened = await B.ev(place);
+      check(JSON.stringify(opened) === JSON.stringify(before), `${w}: opening a comment from the strip leaves the page and the waveform where they were`, { before, opened });
+      check(await B.ev(`const t=document.activeElement,r=t.getBoundingClientRect();return t.matches('.rcf textarea')&&r.top>=0&&r.bottom<=innerHeight&&r.top>document.getElementById('rCl').getBoundingClientRect().bottom-1`),
+        `${w}: the comment field opens in view, under the strip`, await B.ev(`const t=document.activeElement;return [t?.className,JSON.stringify(t?.getBoundingClientRect()),innerHeight]`));
+      if (placeShots) await B.shot(`${SHOTS}/s76-open-${w}.png`);
+      await B.ev(`const t=document.activeElement;t.value=${JSON.stringify(text)};t.dispatchEvent(new Event('input',{bubbles:true}));t.closest('form').querySelector('[type=submit]').click()`);
+      check(await B.until(`return (await (await fetch('/api/recordings/${take.id}/comments')).json()).length===${count + 1}`), `${w}: the comment is posted`);
+      await B.until(`return document.querySelector('#rCms .rcms').textContent.includes(${JSON.stringify(text)})`);
+      await sleep(800);
+      const posted = await B.ev(place);
+      check(JSON.stringify(posted) === JSON.stringify(before), `${w}: posting leaves the page and the waveform where they were`, { before, posted });
+      if (placeShots) await B.shot(`${SHOTS}/s76-posted-${w}.png`);
+    }
+    const order = await B.ev(`return [...document.querySelectorAll('#rCms .rcms>li[data-cmi]')].map(li=>{const b=li.querySelector(':scope>.rcb>.rch .rtime');return b?+b.dataset.t:null})`);
+    const timed = order.filter(t => t != null), firstGeneral = order.indexOf(null);
+    check(order.length >= 4 && timed.every((t, i) => !i || timed[i - 1] <= t) && (firstGeneral < 0 || order.slice(firstGeneral).every(t => t == null)),
+      'the comment list is in time order, general remarks after the timed ones', order);
+    await B.size(1400, 900); await sleep(300);
+  }
   await goRec(id);
   await B.until(`return document.querySelector('#rCl .rcm')&&${au}.readyState>=1&&${au}.src.includes('/recordings/${id}/')`);
 
