@@ -1262,6 +1262,8 @@ dialog#tourBook.dlg[data-overlay][open]{--ov-width:420px}
 #tourBook .tbResume{width:100%;justify-content:flex-start;text-align:left}
 #tourBook .tbList{display:grid;gap:6px}
 #tourBook .tbRow{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;justify-content:flex-start}
+/* A chapter row opens the tour: › at its end, as a Rij that opens another screen (UX, S45). */
+.tbRow .tbGo{display:inline-flex;margin-left:auto;color:var(--mut)}.tbRow .tbGo .ic{width:16px;height:16px}#hulpTour .tbRow .tbGo{margin-left:0}
 #tourBook .tbName{flex:1;font-weight:600}
 #tourBook .tbDone{color:var(--ok);display:inline-flex}
 #tourBook .tbDomain summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600}

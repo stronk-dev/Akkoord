@@ -645,7 +645,8 @@ map replaces).
     which turns when open; the folds of Hulp, the tour book and the planner's
     Uitleg have it without markup; it is their `::after`, so on a phone their
     44 px hit area is the `::before`); › (`icon('right')`) at the end of a row
-    that opens another screen or sheet (the *Rij* below). A phone's top bar
+    that opens another screen or sheet (the *Rij* below; the tour's chapter
+    rows in Hulp and the tour book carry it since S45). A phone's top bar
     next to *Samen* has no room for the chevron, as the band chip's.
   The current tab or the chosen segment needs no hover: tapping it again
   changes nothing. The browser script `affordance` walks every page at 1440
