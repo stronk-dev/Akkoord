@@ -201,7 +201,7 @@ try {
     check(await F.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#mkLibrary')`), `${w}: visit the card selector`);
     await F.click('#mkLibrary');
     check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&!window.oldList.isConnected&&${kept}`), `${w}: reopening from the card restores the same private results`,
-      await F.ev(`return {path:location.pathname,old:window.oldList.isConnected,find:document.querySelector('#ownFind')?.value,page:document.querySelector('#ownResults select')?.value,row:document.querySelector('${lastRow} b')?.textContent,scroll:document.querySelector('#vIk').scrollTop,before:${before},help:[...document.querySelectorAll('.helpbox')].map(h=>h.dataset.mode+':'+h.getBoundingClientRect().height+':'+h.parentElement.className),rowTop:document.querySelector('${lastRow}')?.offsetTop,kids:[...document.querySelector('#vIk .pagewrap')?.children??[]].map(e=>e.id||e.className),b:window.beforeInfo}`));
+      await F.ev(`const b=window.beforeInfo;return [document.querySelector('#vIk').scrollTop,${before},document.querySelector('${lastRow}')?.offsetTop,b.rowTop,[...document.querySelectorAll('.helpbox')].length,b.help.join(),b.kids.join('|'),[...document.querySelector('#vIk .pagewrap')?.children??[]].map(e=>e.id||e.className).join('|')].join(' ~ ')`));
   }
   await sleep(50);
 } catch (e) {
