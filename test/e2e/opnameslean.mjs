@@ -51,8 +51,8 @@ try {
     await a.go('/opnames');
     await theme(a, t);
     check(await a.until(`return !!document.querySelector('#vRec.active .rs-card .rs-row')`, 10000), `${tag}: Opnames opens on its song cards`);
-    // Iets uitbrengen stays in the head (the leader's T40 decision 1 placed an entry in Opnames); S54 asks about it.
-    check(await a.ev(`return !!document.querySelector('#vRec #rNew')`), `${tag}: the head has Toevoegen`);
+    // The leader, 23 Dec: "Weg, alleen bij de take": a release starts from a take's Uitbrengen.
+    check(await a.ev(`return !!document.querySelector('#vRec #rNew')&&!document.querySelector('#vRec [data-release-start]')`), `${tag}: the head has Toevoegen and no Iets uitbrengen`);
     check(await a.ev(`return document.querySelector('[data-oscope=songs]')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('#rList [data-loose]')`), `${tag}: Per liedje shows no jams or loose pieces`);
     check(await a.ev(`const ws=[...document.querySelectorAll('#rList [data-whole]')].map(x=>+x.dataset.whole);return ws.length===1&&ws[0]===${uncut.id}&&/Nog op te delen/.test(document.querySelector('#rList [data-whole]').textContent)`),
       `${tag}: of the whole recordings only my evening still to cut, as a to-do`, await a.ev(`return [...document.querySelectorAll('#rList [data-whole]')].map(x=>x.dataset.whole)`));
@@ -117,8 +117,10 @@ try {
     check(await a.until(`return !!document.querySelector('.rtrans [data-a=pmore]')&&document.getElementById('recAudio')?.readyState>=1`, 10000), `${tag}: the player has its ⋯`);
     check(await a.ev(`const tr=document.querySelector('.rtrans');return !tr.querySelector('[data-a=norm]')&&!tr.querySelector('[data-a=zin],[data-a=zout]')&&!tr.querySelector('#rAll')&&!tr.querySelector('[data-audio-click]')&&!/Genormaliseerd/.test(tr.textContent)`),
       `${tag}: no Genormaliseerd/Origineel, no unlabelled − / +, no Klik or Alles afspelen on the bar`);
-    check(await a.ev(`const tr=document.querySelector('.rtrans');return ['play','b5','f5','b15','f15','loop','mark','cmnew'].every(k=>tr.querySelector('[data-a='+k+']'))&&!!tr.querySelector('#rSpeed')`),
-      `${tag}: play, both skip pairs, speed, Herhalen, Markering and a comment stay`);
+    check(await a.ev(`const tr=document.querySelector('.rtrans');return ['play','b15','f15','loop','mark','cmnew'].every(k=>tr.querySelector('[data-a='+k+']'))&&!!tr.querySelector('#rSpeed')`),
+      `${tag}: play, ±15, speed, Herhalen, Markering and a comment stay`);
+    // The leader, 23 Dec: "Alleen ±15". The ←/→ keys keep their 5 s step.
+    check(await a.ev(`return !document.querySelector('.rtrans [data-a=b5],.rtrans [data-a=f5]')`), `${tag}: one skip pair: no ±5 buttons`);
     if (w === 1440) check(await a.ev(`const l=document.querySelector('#vRec .rl-table')||document.getElementById('rList');return !!document.querySelector('#rList .rs-card')&&l.scrollWidth<=l.clientWidth+1`), `${tag}: the song cards fit the library pane beside the recording`,
       await a.ev(`const l=document.querySelector('#vRec .rl-table');return l&&[l.scrollWidth,l.clientWidth]`));
     await a.ev(`document.querySelector('.rtrans').scrollIntoView({block:'center',behavior:'instant'})`);
