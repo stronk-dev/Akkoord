@@ -178,6 +178,7 @@ try {
   cli('band', '-id', String(ws), '-pause');
   check(await open(V, link), 'paused: the date link reads');
   check(await V.ev(`return !!document.getElementById('prikPaused')&&!document.querySelector('#prikList button')`), 'paused: the date link offers no answer and says why');
+  check(await V.ev(`return [...document.querySelectorAll('#prikList span.ch')].every(c=>{const s=getComputedStyle(c);return s.borderTopColor==='rgba(0, 0, 0, 0)'&&s.cursor!=='pointer'})`), 'paused: the choices look flat, not tappable');
   await shots(V, 'date-paused', [[390, 844]]);
   await V.size(390, 844);
   check(await open(V, vlink), 'paused: the vote link reads');
