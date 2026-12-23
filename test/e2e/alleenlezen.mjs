@@ -31,7 +31,8 @@ try {
   const band = (await call(A, 'GET', '/api/me')).j.workspace.id;
   const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Havenlicht\nKey: C\n\n[Couplet]\nC        G\nla la la la\n' })).j;
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Zaterdag', items: [{ song: song.id }] })).j;
-  check(song?.id && set?.id, 'setup: a song and a set', { song, set });
+  const alg = (await call(A, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen')?.id;
+  check(song?.id && set?.id && alg, 'setup: a song, a set and Algemeen', { song, set, alg });
 
   // One pass over the band's pages: which create and edit controls are offered.
   const offered = async (w, ro, tag) => {
@@ -60,16 +61,16 @@ try {
     await A.go('/setlijsten/' + set.id);
     await A.until(`return document.getElementById('lName')?.value==='Zaterdag'||document.body.textContent.includes('Zaterdag')`, 9000);
     check(await A.ev(`return document.body.textContent.includes('Havenlicht')`), `${tag} ${w}: the set opens with its song`);
-    check(want(await shown(A, '#lAdd')), `${tag} ${w}: adding to the set ${say}`);
+    if (w > 700) check(want(await shown(A, '#lAdd')), `${tag} ${w}: adding to the set ${say}`); // the phone adds in Aanpassen (⋯)
     if (ro) await shot(A, `${tag}-set-${w}`);
     await A.go('/oefenen');
     await A.until(`return !!document.getElementById('prAdd')||document.getElementById('vPrac')?.classList.contains('active')`);
     check(want(await shown(A, '#prAdd')), `${tag} ${w}: adding to the work list ${say}`);
-    await A.go('/overleg');
-    const composer = await A.until(`const f=document.querySelector('.cvf textarea');return !!f&&f.getClientRects().length>0`, 9000);
+    await A.go(`/overleg/${alg}`);
+    const composer = await A.until(`const f=document.querySelector('#tConv .cvf textarea');return !!f&&f.getClientRects().length>0`, 9000);
     check(composer, `${tag} ${w}: writing in Algemeen stays`);
     if (ro) await shot(A, `${tag}-overleg-${w}`);
-    if (ro) check(!(await shown(A, '.cvf [data-a=attpic]')) && !(await shown(A, '.cvf [data-a=voice]')), `${tag} ${w}: no attachments or voice notes`);
+    if (ro) check(!(await shown(A, '#tConv .cvf [data-a=attpic]')) && !(await shown(A, '#tConv .cvf [data-a=voice]')), `${tag} ${w}: no attachments or voice notes`);
   };
 
   for (const w of [390, 1440]) {
