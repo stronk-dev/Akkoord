@@ -173,7 +173,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkabband{margin-top:8px;background:none;border-style:dashed}.tkabband b{font-weight:500}
 .tkabother select{width:100%;min-height:44px}
 .tkover{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
-.tkthing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font-size:13.5px}.tkthing span{flex:1;min-width:12em}.tkthing svg{width:16px;height:16px;flex:none}
+.tkthing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font-size:13.5px}.tkthing span{flex:1;min-width:12em}.tkthing svg{width:16px;height:16px;flex:none}
 /* Kiezen on a Suggestie song (kiezen.ts): listen first, then react. */
 .kzbox{padding:8px 12px 0}
 .kzcard{display:grid;gap:8px;border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--acc));border-radius:12px;background:var(--card);padding:10px 12px;max-width:760px}

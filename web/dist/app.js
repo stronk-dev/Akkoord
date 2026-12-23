@@ -5123,7 +5123,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkabband{margin-top:8px;background:none;border-style:dashed}.tkabband b{font-weight:500}
 .tkabother select{width:100%;min-height:44px}
 .tkover{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
-.tkthing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font-size:13.5px}.tkthing span{flex:1;min-width:12em}.tkthing svg{width:16px;height:16px;flex:none}
+.tkthing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--mut);font-size:13.5px}.tkthing span{flex:1;min-width:12em}.tkthing svg{width:16px;height:16px;flex:none}
 /* Kiezen on a Suggestie song (kiezen.ts): listen first, then react. */
 .kzbox{padding:8px 12px 0}
 .kzcard{display:grid;gap:8px;border:1px solid var(--line);border-left:4px solid var(--accent-text,var(--acc));border-radius:12px;background:var(--card);padding:10px 12px;max-width:760px}
@@ -11332,7 +11332,7 @@ Repeteren
 .tiled .tile .tmenu:hover,.tiled .tile .tmenu:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 .tile .tmenu svg{width:18px;height:18px}.tile:has(>.tmenu) .tq{padding-right:30px}
 @media(max-width:700px){.tiled .tile .tmenu{width:44px;height:44px;top:0;right:0}}
-.jdoff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0 6px;color:var(--mut)}.jdoff svg{width:16px;height:16px;flex:none}.jdoff button{min-height:36px}
+.jdoff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0 88px;color:var(--mut)}.jdoff svg{width:16px;height:16px;flex:none}.jdoff button{min-height:36px}
 @media(min-width:701px){.tile .tnext .rib14,.tile .tnext.rib14{display:none}}
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
 [data-colour=rustig] .tiled>[data-u="1"]{background:color-mix(in srgb,var(--action) 11%,var(--bg));border-color:transparent;box-shadow:inset 4px 0 0 var(--action)}
