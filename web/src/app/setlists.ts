@@ -39,10 +39,12 @@ import { biggestChange, silhouette, nextDated, layout as curveLayout, draw as cu
 import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
 import * as M from './medley.ts';
+import * as L from './setlengths.ts';
 
 /** join: runs on from the song before it (one medley slot, E88); medley: that medley's name, on its first song. */
 interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string; join?: boolean; medley?: string }
-interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
+/** targets: minutes per set of the evening (sets split by breaks), 0 or missing = 45 (E89). */
+interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; targets?: number[]; updated_at: number }
 interface SongInfo { rev:number; id: number; title: string; artist: string; key: string; status: string; versions?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
 interface SongDoc { title?: string; id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
@@ -236,7 +238,7 @@ async function save() {
   clearTimeout(saveT);
   const c = cur, version = serial, key = draftKey(c.id), snapshot = JSON.stringify(c);
   $('lState').textContent = msg('setlist.saving');
-  const request = api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, rev: c.rev });
+  const request = api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, targets: c.targets ?? [], rev: c.rev });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -258,12 +260,13 @@ async function save() {
 function bandEdit(label: string, change: (c: SetDoc) => void) {
   const c = cur;
   if (!c) return;
-  const before = JSON.stringify(c.items);
-  change(c); const after=JSON.stringify(c.items); queueSave(); drawMain();
+  const snap = () => JSON.stringify([c.items, c.targets ?? []]);
+  const before = snap();
+  change(c); const after = snap(); queueSave(); drawMain();
   undoToast(label, () => {
     if (cur !== c) { toast(msg('setlist.otherOpen')); return }
-    if (JSON.stringify(c.items)!==after) { toast(msg('setlist.changed')); return }
-    c.items = JSON.parse(before); queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
+    if (snap() !== after) { toast(msg('setlist.changed')); return }
+    [c.items, c.targets] = JSON.parse(before); queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
   });
 }
 const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || msg('songs.add') : msg('context.pause'));
@@ -347,6 +350,27 @@ function rowHtml(it: Item, i: number, n: number, event: number, p?: M.Place) {
       ${join}${note}<button data-a="play" data-tip="${esc(msg('setlist.stageFrom'))}">${icon('play')} ${msg('setlist.from')}</button>${move}${rm}
       <p class="small lcolhelp">${msg('setlist.gigHint')}</p></div>${listenLine(it)}</li>`;
 }
+/** A length in the reader's words ("48 min", "2 u 14 min"), with ≈ when an estimate is in it (E89, rule 7). */
+function lenText(sec: number, guessed = 0) {
+  const t = L.hm(sec);
+  const v = t.h ? (t.m ? msg('setlist.lenHM', { h: t.h, m: t.m }) : msg('setlist.lenH', { h: t.h })) : msg('setlist.lenM', { n: t.total });
+  return guessed ? msg('setlist.approx', { len: v }) : v;
+}
+const evOf = (c: SetDoc) => L.evening(c.items, it => duration(it.song), c.targets);
+/** The set's header line: songs, and the evening when the breaks split it into sets (E89). */
+function summaryText(ev: L.Evening, count: number) {
+  if (!count) return tn('setlist.songs', 0);
+  const est = ev.guessed ? msg('setlist.guessed', { n: ev.guessed }) : '';
+  if (ev.sets.length > 1) return [tn('setlist.songs', count), tn('setlist.nSets', ev.sets.length), msg('setlist.music', { len: lenText(ev.music, ev.guessed) }), msg('setlist.evening', { len: lenText(ev.total, ev.guessed) }), est].filter(Boolean).join(' · ');
+  return [tn('setlist.songs', count), lenText(ev.music, ev.guessed), est].filter(Boolean).join(' · ');
+}
+/** The line above a set's first song when the breaks split the evening (E89): its length against its own target, the target one tap away. */
+function setLineHtml(s: L.SetLen) {
+  const v = L.verdict(s), len = lenText(s.sec, s.guessed);
+  const word = v.state === 'ok' ? msg('setlist.onTarget') : msg(v.state === 'long' ? 'setlist.tooLong' : 'setlist.tooShort', { n: Math.round(v.diff / 60) });
+  const est = s.guessed ? msg('chart.estimated', { n: s.guessed }) : '';
+  return `<li class="lset" data-set="${s.n}" aria-label="${esc([msg('setlist.setN', { n: s.n }), len, msg('setlist.targetOf', { n: s.target }), word, est].filter(Boolean).join(', '))}"><span class="st"><b>${msg('setlist.setN', { n: s.n })}</b><span class="sdur">${esc(len)}</span><button type="button" class="sm starget" data-a="target" data-tip="${esc(msg('setlist.targetHint'))}">${msg('setlist.targetOf', { n: s.target })}</button><span class="sv ${v.state}">${v.state === 'ok' ? icon('check') : ''}${esc(word)}</span>${s.guessed ? `<span class="sg" data-tip="${esc(est)}">${msg('setlist.guessed', { n: s.guessed })}</span>` : ''}</span></li>`;
+}
 /** The line above a medley's songs (E88): its number, name, how many songs and the sum of their lengths; rename, move it whole, dissolve. */
 function medleyHtml(c: SetDoc, p: M.Place, n: number) {
   const name = M.nameOf(c.items, p), len = M.slotSeconds(c.items, p, it => duration(it.song));
@@ -425,7 +449,9 @@ function drawMain() {
   const fromEvent = setEvent();
   const logNow = !!app.me && (fromEvent > 0 || !!c.date && c.date <= today());
   const logButton = `<button data-a="played" data-tip="${esc(msg('setlist.playedHint'))}">${icon('check')} ${msg('setlist.played')}</button>`;
-  const total = c.items.reduce((a, it) => a + duration(it.song), 0), known = c.items.filter(it => it.song && duration(it.song)).length, count = c.items.filter(i => i.song).length;
+  const count = c.items.filter(i => i.song).length, ev = evOf(c), setAt = new Map(ev.sets.length > 1 ? ev.sets.map(s => [s.start, s] as const) : []);
+  const last = ev.sets[ev.sets.length - 1];
+  fillMin = L.targetOf(c.targets, last?.n ?? 1);
   m.innerHTML = `
     ${conflict ? `<div class="banner"><span>${msg('setlist.conflict')}</span>${compareTempos(c,conflict)}<span class="row"><button data-a="theirs">${msg('setlist.load')}</button><button data-a="mine">${msg('setlist.replace')}</button></span></div>` : ''}
     <div class="lhead">
@@ -453,11 +479,11 @@ function drawMain() {
         <button data-a="del" data-tip="${esc(msg('setlist.deleteHint'))}">${msg('setlist.delete')}</button>
       </div>
       ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
-      <p class="small">${tn('setlist.songs', count)}${total ? ` · ${msg('setlist.durationMin',{n:Math.round(total/60)})}${known < count ? ` (${msg('setlist.known',{n:known})})` : ''}` : ''} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
+      <p class="small">${esc(summaryText(ev, count))} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
       ${c.id ? sharedPlaylistsHtml(c.id, c.rev) : ''}
     </div>
     <div id="lRoles"></div>
-    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; return hintHtml(hs[i], p.pos > 0) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
+    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf), ps = M.places(c.items); return c.items.map((it, i) => { const p = ps[i]; n = p.n; const sl = setAt.get(i); return (sl ? setLineHtml(sl) : '') + hintHtml(hs[i], p.pos > 0) + (p.size > 1 && p.pos === 0 ? medleyHtml(c, p, n) : '') + rowHtml(it, i, n, fromEvent, p) }).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
     <div class="ladd">
       <div class="lsearch"><input id="lAdd" placeholder="${esc(msg('setlist.find'))}" autocomplete="off" aria-label="${esc(msg('songs.addLabel'))}"><div id="lAddRes" class="lres" hidden></div></div>
       <button data-a="brk" data-tip="${esc(msg('setlist.breakHelp'))}">${icon('plus')} ${msg('context.pause')}</button>
@@ -480,12 +506,12 @@ function drawMain() {
 function head() {
   const host = $('vSets').querySelector<HTMLElement>('.setl')!, c = cur;
   if (!c) { dropObjectHead(host); host.classList.remove('arrange'); return }
-  const count = c.items.filter(i => i.song).length, total = c.items.reduce((a, it) => a + duration(it.song), 0);
+  const count = c.items.filter(i => i.song).length, ev = evOf(c);
   host.classList.toggle('arrange', arrange || !c.items.length);
   host.classList.toggle('can-done', arrange && !!c.items.length);
   objectHead(host, {
     title: c.name || msg('agenda.setlist'), back: '/setlijsten', backLabel: msg('rail.setlijsten'), more: sheetItems, moreLabel: msg('setlist.more'),
-    sub: [fmtDate(c.date), c.place, tn('setlist.songs', count), total ? Math.round(total / 60) + ' min' : ''].filter(Boolean).join(' · '),
+    sub: [fmtDate(c.date), c.place, tn('setlist.songs', count), count ? lenText(ev.music, ev.guessed) : ''].filter(Boolean).join(' · '),
   });
 }
 function setArrange(on: boolean) {
@@ -615,6 +641,106 @@ export async function liveEntries(id: number, rev: number, current: () => boolea
   return stageEntries(r.j, 0, sheets, my.j ?? [], key => sheets.get(key)?.title);
 }
 
+// ---------- quick swaps on stage (E90) ----------
+// Podium changes the set it plays: the next song swapped, pushed later or
+// skipped. Each change is a save on the set's own revision (rule 4: base rev,
+// a 409 is a conflict, never overwritten). Without a network the changed set
+// waits on this device (one copy per set, on top of the revision Podium
+// played) and goes to the band when the network returns; a conflict then
+// becomes the set page's own draft with its usual choice.
+export type StageSave = { rev: number; entries: SetEntry[]; queued: boolean } | { error: 'conflict' | 'song' | 'fail' };
+interface StagePending { id: number; base: number; items: Item[]; name: string; date: string; place: string; targets?: number[] }
+const stageKey = (id: number) => `akkoord.set.stage.${owner()}.${id}`;
+/** Song documents for swaps, kept for this page (the suggestions are fetched ahead so a swap works offline). */
+const swapDocs = new Map<number, SongDoc>();
+export async function prefetchSwap(ids: number[]) {
+  await batch(ids.filter(id => !swapDocs.has(id)), async id => {
+    const r = await api<SongDoc>('GET', '/api/songs/' + id, undefined, true);
+    if (r.ok && r.j?.id === id) swapDocs.set(id, r.j);
+  }, () => true);
+}
+/** The set Podium plays, as saved (or as changed on this device while offline) at revision rev. */
+async function stageBase(id: number, rev: number): Promise<StagePending | 'conflict' | null> {
+  const pending = load<StagePending | null>(stageKey(id), null);
+  if (pending?.id === id && pending.base === rev) return pending;
+  // A copy this page already has at that revision is enough: the save names its base, so a newer set is a 409, never overwritten.
+  const known = (cur?.id === id && cur.rev === rev && !dirty ? cur : undefined) ?? sets.find(x => x.id === id && x.rev === rev);
+  if (known) return { id, base: rev, items: known.items, name: known.name, date: known.date, place: known.place, targets: known.targets };
+  const r = await api<SetDoc>('GET', '/api/setlists/' + id, undefined, true);
+  if (r.ok && r.j?.id === id && r.j.rev === rev) return { id, base: rev, items: r.j.items, name: r.j.name, date: r.j.date, place: r.j.place, targets: r.j.targets };
+  // Online and newer: someone changed the set. Offline the service worker's copy may be older: no decision then.
+  return r.ok && r.j?.id === id && navigator.onLine && r.j.rev > rev ? 'conflict' : null;
+}
+/** Write the changed set; a network failure keeps it on this device. */
+async function stagePut(p: StagePending): Promise<{ rev: number } | 'conflict' | 'queued'> {
+  const r = await api<SetDoc>('PUT', '/api/setlists/' + p.id, { name: p.name, date: p.date, place: p.place, items: p.items, targets: p.targets ?? [], rev: p.base }, true);
+  if (r.ok) {
+    removeStored(stageKey(p.id));
+    const doc: SetDoc = { ...r.j, items: p.items };
+    sets = sets.map(x => x.id === p.id ? { ...x, ...doc } : x);
+    if (cur?.id === p.id && !dirty && !saving) { Object.assign(cur, doc); if ($('vSets').classList.contains('active')) { drawMain(); drawList() } }
+    return { rev: r.j.rev };
+  }
+  if (r.status === 409) return 'conflict';
+  store(stageKey(p.id), p);
+  return 'queued';
+}
+/**
+ * Change the set Podium plays (id at revision rev) with `change` on its items,
+ * and rebuild the stage's entries from the ones it has (only a swapped-in song
+ * needs its document). Returns the new revision and entries, or why not.
+ */
+export async function stageChange(id: number, rev: number, entries: SetEntry[], change: (items: Item[]) => Item[] | null): Promise<StageSave> {
+  if (flushing) await flushing;
+  const base = await stageBase(id, rev);
+  if (base === 'conflict') return { error: 'conflict' };
+  if (!base) return { error: 'fail' };
+  const items = change(base.items.map(x => ({ ...x })));
+  if (!items) return { error: 'fail' };
+  // The documents Podium already has, keyed like stageEntries wants them.
+  const sheets = new Map<number, SongDoc>(), views: MyView[] = [];
+  for (const e of entries) if (e.kind === 'song' && e.id) {
+    sheets.set(e.version || e.id, { id: e.version || e.id, rev: e.rev ?? 0, title: e.title, body: e.body, sheet: { chords: e.chords } });
+    if (e.mine) views.push({ song: e.id, semis: e.mine.semis, capo: e.mine.capo });
+  }
+  for (const it of items) if (it.song && !sheets.has(it.version || it.song)) {
+    const d = swapDocs.get(it.version || it.song) ?? (await api<SongDoc>('GET', '/api/songs/' + (it.version || it.song), undefined, true)).j;
+    if (!d || d.id !== (it.version || it.song)) return { error: 'song' };
+    sheets.set(d.id, d);
+  }
+  const next: StagePending = { ...base, items };
+  const put = await stagePut(next);
+  if (put === 'conflict') return { error: 'conflict' };
+  const newRev = put === 'queued' ? rev : put.rev;
+  const doc = { id, rev: newRev, name: base.name, date: base.date, place: base.place, items, updated_at: 0 } as SetDoc;
+  return { rev: newRev, entries: stageEntries(doc, 0, sheets, views, key => sheets.get(key)?.title), queued: put === 'queued' };
+}
+/** Back online: every set changed on this device goes to the band; tells Podium the new revision. */
+let flushing: Promise<void> | null = null;
+export function flushStageChanges() {
+  flushing ??= flushNow().finally(() => { flushing = null });
+  return flushing;
+}
+async function flushNow() {
+  if (!app.me || !navigator.onLine) return;
+  const prefix = `akkoord.set.stage.${owner()}.`;
+  for (const k of Object.keys(localStorage).filter(k => k.startsWith(prefix))) {
+    const p = load<StagePending | null>(k, null);
+    if (!p) { removeStored(k); continue }
+    const put = await stagePut(p);
+    if (put === 'queued') return;
+    if (put === 'conflict') {
+      // Someone changed the set meanwhile: the set page shows the usual choice (rule 4).
+      removeStored(k);
+      const known = sets.find(x => x.id === p.id);
+      store(draftKey(p.id), { ...(known ?? {}), id: p.id, rev: p.base, name: p.name, date: p.date, place: p.place, items: p.items, targets: p.targets, updated_at: 0 });
+      toast(msg('setlist.stageConflict'), 8000);
+      continue;
+    }
+    dispatchEvent(new CustomEvent('akkoord-stage-saved', { detail: { id: p.id, base: p.base, rev: put.rev } }));
+  }
+}
+
 export async function openSet(id: number | null, push = true) {
   listening.clear(); ++listenRequest;localRow=sharedRow=listenPlan=linkCue=undefined;
   const seq = ++opening;
@@ -706,6 +832,12 @@ function bind() {
   });
   m.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
+    // Vul aan tot is the last set's target (E89): kept with the set for the band.
+    if (cur && t.id === 'lFillMin') {
+      const n = evOf(cur).sets.at(-1)?.n ?? 1, v = Math.round(+t.value);
+      if (v >= 5 && v <= 300 && v !== L.targetOf(cur.targets, n)) bandEdit(msg('setlist.targetSaved', { n, m: v }), c => { c.targets = L.withTarget(c.targets, n, v) });
+      return;
+    }
     if (cur && t.dataset.a === 'ver') {
       const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = +t.value, it = cur.items[i];
       const name = vers.get(it.song!)?.find(x => x.id === v)?.name;
@@ -846,6 +978,19 @@ function bind() {
         bandEdit(msg('setlist.medleyRenamed'), c => { c.items = M.rename(c.items, at, v) });
         break;
       }
+      // A set's own target (E89): minutes, 45 unless changed; a band edit with undo.
+      case 'target': {
+        const n = Number(b.closest<HTMLElement>('[data-set]')?.dataset.set ?? 0);
+        if (!n) break;
+        const v = await modal({ title: msg('setlist.targetTitle', { n }), icon: 'flag', note: msg('setlist.targetNote'),
+          field: { label: msg('setlist.minutes'), value: String(L.targetOf(c.targets, n)), type: 'number', min: 5, max: 300 }, ok: msg('setlist.apply') });
+        if (typeof v !== 'string' || c !== cur) break;
+        const mins = Math.round(+v);
+        if (!(mins >= 5 && mins <= 300)) { toast(msg('setlist.targetRange')); break }
+        bandEdit(msg('setlist.targetSaved', { n, m: mins }), c => { c.targets = L.withTarget(c.targets, n, mins) });
+        document.querySelector<HTMLElement>(`#lItems li.lset[data-set="${n}"] [data-a=target]`)?.focus();
+        break;
+      }
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
       case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast(msg('setlist.unavailable'));break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast(msg('setlist.noSongs')); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
@@ -869,7 +1014,9 @@ function bind() {
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
         b.setAttribute('disabled', '');
-        fillSugg = await suggestFill(fillMin, onSet, c.items.reduce((a, x) => a + duration(x.song), 0));
+        // The last set (E89): the fill adds to the end, so it fills the last set to that set's target.
+        const lastSet = evOf(c).sets.at(-1);
+        fillSugg = await suggestFill(fillMin, onSet, lastSet?.sec ?? 0);
         drawMain(); break;
       }
       case 'fillall': if (fillSugg) { for (const f of fillSugg) c.items.push({ song: f.id }); fillSugg = null; await loadDocs(c.items.flatMap(x => x.song ? [x.song] : [])); queueSave(); drawMain() } break;
@@ -1007,7 +1154,8 @@ export function initSets() {
   bind();
   onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
   on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; songs = []; songIndex.clear(); docs.clear(); vers.clear(); drawList(); drawMain() });
-  addEventListener('online', () => { if (dirty) void save() });
+  addEventListener('online', () => { if (dirty) void save(); void flushStageChanges() });
+  on('me', () => { if (app.me) void flushStageChanges() });
   addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async (changed?:Event|string) => {
     if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
@@ -1038,6 +1186,17 @@ const PHONE_CSS = `
 .litems>li.lhint.med{border-left:4px solid var(--acc);margin-top:-3px;padding-left:10px}
 .litems>li.med{border-left:4px solid var(--acc);border-top-left-radius:0;border-bottom-left-radius:0;margin-top:-3px}
 .litems>li.med.med-end{border-bottom-left-radius:10px}
+.litems>li.lset{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 2px 4px;margin-top:6px}
+.litems>li.lset:first-child{margin-top:0;padding-top:2px}
+.litems>li.lset .st{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
+.litems>li.lset b{font-size:15px}
+.litems>li.lset .sdur{font-variant-numeric:tabular-nums;font-weight:600}
+.litems>li.lset .starget{min-height:28px}
+.litems>li.lset .sv{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mut)}
+.litems>li.lset .sv.ok{color:var(--ok)}
+.litems>li.lset .sv:is(.long,.short){color:var(--maybe)}
+.litems>li.lset .sv .ic{width:14px;height:14px}
+.litems>li.lset .sg{font-size:12.5px;color:var(--mut);font-style:italic}
 .litems .ljoin[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .lhead:has(.vlwrap){grid-template-columns:minmax(0,1fr)}
 @media(max-width:700px){
@@ -1073,6 +1232,7 @@ const PHONE_CSS = `
   .setl:not(.arrange) .litems .led :is(.mv,.rm){display:none}
   .setl:not(.arrange) .litems>li.lmed .medact{display:none}
   .litems>li.lmed{min-height:44px;padding:6px 8px}
+  .litems>li.lset .starget{min-height:40px;padding-inline:10px}
   .setl:not(.arrange) .litems>li[data-i]{min-height:52px;padding:6px 8px}
   .setl:not(.arrange) .litems .n{font-size:16px}
   .setl:not(.arrange) .litems .t b{font-size:17px;line-height:22px}

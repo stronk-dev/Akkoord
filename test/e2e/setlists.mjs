@@ -9,6 +9,12 @@
 // it is; with Bladeren the next song of a medley starts at once (no wait, no
 // "begint over 8 s"), the song after the medley waits as before. The gig
 // brief and the personal brief (signed out, 390) show one numbered slot.
+// Set lengths (E89): the breaks split the evening into sets; each set has a
+// line above its first song with its length against its own target (45 by
+// default, changed from the line at 390 and kept with the set), a song without
+// Duur: counts as an estimate that says so, the header has the evening (sets,
+// music, the evening with its breaks), a move or a medley changes the sums at
+// once, and Vul aan tot works on the last set's target.
 // usage: node test/e2e/setlists.mjs <base> <invite> (screenshots: E2E_SHOTS)
 import { page, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.env.E2E_SHOTS;
@@ -51,7 +57,7 @@ try {
   check(JSON.stringify(await saved(A, set.id)) === JSON.stringify([String(ids.Kade), String(ids.Zomerregen), ids.Lantaarn + '+', ids.Nachtbus + '+', 'P', String(ids.Slotlied)]), '1440: saved for the band as run-on marks', await saved(A, set.id));
   check(await A.ev(`const k=i=>document.querySelector('#lItems li[data-i="'+i+'"] .key').textContent.replace(/\\s+/g,' ').trim();return k(1)==='A → B'&&k(2)==='D capo 3'&&k(3)==='E'`), '1440: each song in the medley keeps its own key and capo', await A.ev(`return [...document.querySelectorAll('#lItems li[data-i] .key')].map(x=>x.textContent)`));
   check(await A.ev(`return document.querySelector('#lItems li[data-i="3"] [data-a=join]').getAttribute('aria-pressed')==='true'`), '1440: the toggle says it is on');
-  check(/^5 liedjes · ongeveer 16 min/.test(await A.text('#lMain .lhead>p')), '1440: the set still counts songs and minutes', await A.text('#lMain .lhead>p'));
+  check(/^5 liedjes · 2 sets · 16 min muziek · avond 31 min met pauzes/.test(await A.text('#lMain .lhead>p')), '1440: the set still counts songs and minutes, per evening now (E89)', await A.text('#lMain .lhead>p'));
   await shot(A, 'medley-1440');
 
   // A name, from the medley's line.
@@ -142,6 +148,57 @@ try {
   order = await A.ev(ORDER);
   check(JSON.stringify(order) === JSON.stringify(['1 Kade', '2 Lantaarn']), '390: removing the first song of a two-song medley leaves single songs', order);
   await A.size(1440, 900);
+
+  // ---------- E89: set lengths for an evening of sets split by breaks ----------
+  // Set 1: 3:00 + 3:20 + 2:40 = 9 min; set 2: 4:00 + a song without Duur: (≈ 4 min); set 3: 3:00.
+  ids.Zonder = (await A.ev(req('POST', '/api/songs', { body: 'Title: Zonder duur\nKey: C\nTempo: 90\n\n[Couplet]\nC G\nla la\n' }))).j.id;
+  const eve = (await A.ev(req('POST', '/api/setlists', { name: 'Drie sets', items: [{ song: ids.Kade }, { song: ids.Zomerregen }, { song: ids.Lantaarn }, { break: true, note: '15 min' }, { song: ids.Nachtbus }, { song: ids.Zonder }, { break: true, note: 'pauze 20 min' }, { song: ids.Slotlied }] }))).j;
+  const SETS = `return [...document.querySelectorAll('#lItems>li.lset')].map(li=>[li.querySelector('b').textContent,li.querySelector('.sdur').textContent,li.querySelector('[data-a=target]').textContent.trim(),li.querySelector('.sv').textContent.trim(),li.querySelector('.sg')?.textContent.trim()||''].join('|'))`;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/setlijsten/' + eve.id);
+    await A.until(`return document.querySelectorAll('#lItems li[data-i]').length===8`);
+    const sets = await A.until(`const s=(()=>{${SETS}})();return s.length===3&&s`);
+    check(JSON.stringify(sets) === JSON.stringify(['Set 1|9 min|van 45 min|36 min te kort|', 'Set 2|≈ 8 min|van 45 min|37 min te kort|1 geschat', 'Set 3|3 min|van 45 min|42 min te kort|']), `${w}: each set between the breaks has its own length against its target; an unknown length is an estimate, said as such`, sets);
+    check(await A.ev(`const l=[...document.querySelectorAll('#lItems>li')];return l.indexOf(document.querySelector('#lItems>li.lset[data-set="2"]'))===l.indexOf(document.querySelector('#lItems li[data-i="4"]'))-1`), `${w}: the set line stands right above the set's first song`);
+    const headP = await A.text('#lMain .lhead>p');
+    check(/^6 liedjes · 3 sets · ≈ 20 min muziek · avond ≈ 55 min met pauzes · 1 geschat/.test(headP), `${w}: the evening: sets, music, the evening with its breaks, how many estimated`, headP);
+    check(await A.ev(`const b=document.querySelector('#lItems li.lset[data-set="3"] [data-a=target]').getBoundingClientRect();return b.width>0&&b.height>=(${w}<700?40:28)&&b.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`), `${w}: the target button can be tapped and nothing scrolls sideways`);
+    await shot(A, `sets-${w}`);
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await shot(A, `sets-${w}-dark`);
+    await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  }
+  // 390 in read mode: change set 1's target to 10 (the café's short first set): a band edit with undo.
+  await A.click('#lItems li.lset[data-set="1"] [data-a=target]');
+  await A.until(`return !!document.querySelector('dialog.dlg[open] input')`);
+  check(await A.ev(`return document.querySelector('dialog.dlg[open] input').value==='45'`), '390: the target field starts at the current target');
+  await A.ev(`document.querySelector('dialog.dlg[open] input').value=''`);
+  await A.type('dialog.dlg[open] input', '10');
+  await A.click('dialog.dlg[open] .pri');
+  await settle(A);
+  check(await A.until(`return document.querySelector('#lItems li.lset[data-set="1"] .sv').textContent.trim()==='op schema'&&document.querySelector('#lItems li.lset[data-set="1"] [data-a=target]').textContent.trim()==='van 10 min'`), '390: within three minutes of the new target the set is on schema', await A.ev(SETS));
+  check(JSON.stringify((await A.ev(`return (await (await fetch('/api/setlists/${eve.id}')).json()).targets`))) === '[10]', '390: the target is saved with the set for the band', await A.ev(`return (await (await fetch('/api/setlists/${eve.id}')).json()).targets`));
+  // The last item of the page can be reached: the last set's line and its last song.
+  check(await A.ev(`const li=document.querySelector('#lItems li[data-i="7"]');li.scrollIntoView({block:'center'});const r=li.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return li.contains(hit)`), '390: the last song of the last set can be scrolled to and tapped');
+  // 1440: a song moved into set 2 changes both sets at once; a medley counts once and as its sum.
+  await A.size(1440, 900);
+  await A.go('/setlijsten/' + eve.id);
+  await A.until(`return document.querySelectorAll('#lItems li.lset').length===3`);
+  await openRow(A, 2);
+  await A.click('#lItems li[data-i="2"] .led [data-a=mvdn]');
+  await settle(A);
+  const moved = await A.ev(SETS);
+  check(moved[0].startsWith('Set 1|6 min|van 10 min|') && moved[1].startsWith('Set 2|≈ 11 min|'), '1440: moving a song past the break changes both sets at once', moved);
+  await openRow(A, 5);
+  await A.click('#lItems li[data-i="5"] [data-a=join]');
+  await settle(A);
+  check((await A.ev(SETS))[1].startsWith('Set 2|≈ 11 min|') && await A.ev(`return document.querySelectorAll('#lItems li.lmed').length===1`), '1440: a medley inside a set counts as the sum of its songs', await A.ev(SETS));
+  // The fill row works on the last set and its target.
+  check(await A.ev(`return document.getElementById('lFillMin').value==='45'`), '1440: Vul aan tot shows the last set\'s target');
+  await A.ev(`const f=document.getElementById('lFillMin');f.value='50';f.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await settle(A);
+  check(await A.until(`return document.querySelector('#lItems li.lset[data-set="3"] [data-a=target]').textContent.trim()==='van 50 min'`), '1440: changing Vul aan tot changes the last set\'s target');
 
   // ---------- the gig brief and the personal brief, signed out at 390 ----------
   const DAY = ymd(new Date(Date.now() + 12 * 864e5));
