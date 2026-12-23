@@ -3900,6 +3900,8 @@
   "agenda.clashWith": "en conflit avec {bands}",
   "agenda.elsewhere": "ailleurs : {fx}",
   "agenda.thisWeek": "Revenir à cette semaine",
+  "agenda.week": "Semaine",
+  "agenda.prevWeek": "Semaine précédente",
   "agenda.nextWeek": "Semaine suivante",
   "agenda.weeksBack": "Semaines précédentes",
   "agenda.weeksNext": "Semaines suivantes",
