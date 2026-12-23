@@ -249,6 +249,8 @@ try {
   await A.go(`/overleg/onderwerpen?onderwerp=${t1}`);
   check(await A.until(`const s=document.querySelector('.tkDecision');return s&&!!s.querySelector('[data-vote=ja]')&&/Gaat alleen door als een lid akkoord geeft/.test(s.textContent)`), 'a lid gets Akkoord and Bezwaar and the same rule');
   await V.click('.tkDecision [data-decision=withdraw]');
+  await sleep(300);
+  await V.click('.tkDecision [data-decision=withdraw]'); // armed: the second tap is Echt intrekken
   check(await V.until(`return (await (await fetch('/api/threads/${t1}')).json()).thread?.decision?.state==='withdrawn'`), 'the invaller withdraws it');
   const t2 = await guest(D, 'coach', 'coach');
   check((await call(V, 'GET', `/api/threads/${t2}`)).status === 404, 'the invaller does not see the coach\'s proposal');
