@@ -143,12 +143,17 @@ try {
   await a.size(390, 844);
 
   // ---------- the write guard ----------
+  // A refused write says so only right after the member did something (a background write stays quiet):
+  // a real key press first, as a tap on Opslaan would be.
+  const gesture = async () => { await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft' }); await a.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft' }) };
+  await gesture();
   const tried = await a.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Lek\\n'})});
     return [r.status,(await r.json()).error, document.getElementById('vbStrip')?.textContent]`);
   check(tried[0] === 423 && tried[1] === 'Niet in de rondleiding' && tried[2] === 'Niet in de rondleiding', 'a write during the chapter is refused in the page and the strip says so', tried);
   // A real control that writes (sending a message in the example Algemeen) goes nowhere either.
   await inApp(a, '/overleg/' + algemeen);
   await a.until(`return !!document.querySelector('.view.active form.cvf textarea')`, 8000);
+  await gesture();
   await a.ev(`const f=document.querySelector('.view.active form.cvf'), ta=f.querySelector('textarea');ta.value='Hallo allemaal';ta.dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit()`);
   check(await a.until(`return document.getElementById('vbStrip')?.textContent==='Niet in de rondleiding'`, 4000), 'sending a message in the example is refused, and the strip says so');
   await sleep(500);
