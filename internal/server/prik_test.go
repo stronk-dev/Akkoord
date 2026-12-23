@@ -304,7 +304,7 @@ func TestDateRoundPersonalLink(t *testing.T) {
 	want(t, jo.do("POST", "/api/planner/rounds/"+id+"/personal", map[string]int64{"member": 999999}, nil), 404)
 	anon := newClient(t, ts.URL)
 	code, _, page := prikGet(t, anon, pl.Link)
-	if code != 200 || !strings.Contains(page, ">Noor<") || strings.Contains(page, ">Jo<") || strings.Contains(page, "Wie vult er in?") {
+	if code != 200 || !strings.Contains(page, ">Noor<") || strings.Contains(page, ">Jo<") || strings.Contains(page, "Wie vult er in?") || !strings.Contains(page, "Tik op een vakje: kan, misschien, kan niet, leeg.<") {
 		t.Fatalf("personal page: %d", code)
 	}
 	opt := strconv.FormatInt(r.Options[0].ID, 10)

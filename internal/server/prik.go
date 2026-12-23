@@ -263,6 +263,7 @@ func init() {
 		"prik.count":     {"%d van %d ingevuld", "%d of %d filled in", "%d von %d ausgefüllt", "%d sur %d ont répondu"},
 		"prik.silence":   {"Geen antwoord telt niet mee.", "No answer doesn’t count.", "Keine Antwort zählt nicht.", "Sans réponse, ça ne compte pas."},
 		"prik.howto":     {"Tik op een vakje: kan, misschien, kan niet, leeg. Je mag ook voor een bandgenoot invullen.", "Tap a box: can, maybe, can’t, empty. You may fill in for a bandmate too.", "Tippe auf ein Feld: kann, vielleicht, kann nicht, leer. Du darfst auch für jemand aus der Band eintragen.", "Touche une case : oui, peut-être, non, vide. Tu peux aussi répondre pour un membre du groupe."},
+		"prik.howtoSelf": {"Tik op een vakje: kan, misschien, kan niet, leeg.", "Tap a box: can, maybe, can’t, empty.", "Tippe auf ein Feld: kann, vielleicht, kann nicht, leer.", "Touche une case : oui, peut-être, non, vide."},
 		"prik.allCan":    {"Alles kan", "All fine", "Alles geht", "Tout me va"},
 		"prik.self":      {"zelf", "self", "selbst", "soi-même"},
 		"prik.by":        {"door %s", "by %s", "von %s", "par %s"},
