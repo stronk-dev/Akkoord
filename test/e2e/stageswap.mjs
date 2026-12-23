@@ -8,7 +8,7 @@
 // revision when the network returns. Screens at 390 and 1440, light and dark;
 // the last button of the Meer panel can be scrolled to and tapped.
 import { check, sleep } from './cdp.mjs';
-import { clipped, wrapped } from './labels.mjs';
+import { clipped, wrapped, widths } from './labels.mjs';
 
 export async function stageSwap({ a, b, add, action, status, shots }) {
   const shot = async (p, name) => { if (shots) { await sleep(300); await p.shot(`${shots}/stageswap-${name}.png`) } };
@@ -47,6 +47,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
     await a.size(w, 900); await sleep(250);
     const cut = await a.ev(clipped('#stageStrip'));
     check(cut.length === 0, `stage swap ${w}: no label in the bar is cut off (Wissel shown)`, cut);
+    if (cut.length) for (const part of (await a.ev(widths('#stageStrip'))).match(/.{1,200}(\s|$)/g)) console.log('FAIL   widths ' + w + ': ' + part.trim());
     if (shots && w !== 1440) await shot(a, `strip-${w}`);
   }
   await a.size(1440, 900); await sleep(250);

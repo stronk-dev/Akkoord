@@ -3527,6 +3527,7 @@ const SWAP_CSS = `
  #stageSwap{position:relative}
  #stageSwap.open .swbody{display:flex;position:fixed;right:12px;bottom:calc(var(--safe-end,0px) + 60px);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:12px 14px 14px;background:var(--paper);color:var(--type);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 36px #0004;font-size:14px;z-index:30}
  #stageSwap.open .swbtn{background:var(--chosen);color:var(--contrast)}
+ #stageSwap .swbtn{flex-direction:column;gap:1px;padding-inline:6px}
 }
 @media(max-width:1220px){
  #stageTools #stageToolsHead{order:-2}
