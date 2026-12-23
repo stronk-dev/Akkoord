@@ -540,6 +540,8 @@ func topicOf(path string) string {
 		return t // own kanttekeningen: only the author's pages (server.go)
 	case "approvals":
 		return "members" // a tier changed: member lists show it
+	case "merges":
+		return "songs" // splitting a merge back changes two songs, like the merge itself
 	}
 	// Conversations, messages, spaces and notices are announced by their
 	// handlers, to their audience only (talk.go), not to the poster's whole band.

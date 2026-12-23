@@ -104,12 +104,19 @@ try {
         const el=d.querySelector('[data-te='+k+']'),b=el.getBoundingClientRect();
         return b.top>=0&&b.right<=innerWidth&&b.left>=0&&b.bottom<=innerHeight&&el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))})`),'reachable controls and no horizontal overflow at '+w);
   }
+  // Bob plays along with the same take while Anna corrects it (S35): his
+  // Meespelen takes the new clock without a reload.
+  const B=await newPage(BASE);await B.join(INV2,'Bob');
+  await B.size(1440,900);
+  await B.go('/liedjes/'+song+'?meespelen='+rec+':'+chapter);
+  check(await B.until(`return plAudio.duration>91&&!!dkTiming.textContent&&!dkTiming.textContent.includes('Anna')`,15000),'a second member plays along with the take before it is aligned',await B.ev('return dkTiming.textContent'));
   await at(68);await te('preview');
   check(await A.until(`return document.querySelector('.te-preview [data-pass="3"].active [data-from].active')?.textContent.includes('laatste halte')`),'preview follows the repeated section and line');
   check(!(await read(A)).rev,'preview writes nothing');
   await shot('timing-preview-390');
   await te('save');
   check(await A.until(`return !document.querySelector('#timingEditor')&&dkTiming.textContent.includes('Anna')`),'save updates the selected take',await A.ev('return document.querySelector(".te-notice")?.textContent'));
+  check(await B.until(`return dkTiming.textContent.includes('Anna')`,4000),'the second member\'s Meespelen takes the saved timing without reloading',await B.ev('return dkTiming.textContent'));
   const saved=await read(A);
   check(JSON.stringify(saved.blocks.map(x=>[x.seq,x.start]))==='[[0,8],[1,24],[-1,40],[1,64],[3,80]]'&&saved.blocks[3].lines.join(',')==='65,74','exact arrangement and independent lines saved',saved);
   await at(47);
@@ -134,7 +141,6 @@ try {
   await te('restore');await select(3);
   check(await A.ev(`return document.querySelector('[data-line-time]').value==='65'`),'restoring the earlier timing changes only the draft');
   await te('cancel');await te('discard');
-  const B=await newPage(BASE);await B.join(INV2,'Bob');
   const shared=await read(B);
   check(shared.rev>saved.rev && shared.blocks[3]?.lines?.[0]===66,'another member receives the correction',shared);
   const unchanged=(await call(B,'GET',sheet)).j;
