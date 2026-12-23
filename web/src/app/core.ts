@@ -585,6 +585,17 @@ export function formDialog(kind: 'ask' | 'panel') {
  *  any live resources remain the responsibility of the calling feature.
  *  User dismissals are guarded. Successful saves and forced account changes
  *  can still call close() directly. */
+// How the last thing was opened (S56): a heading that takes focus as its
+// panel opens keeps that focus for screen readers, but shows the ring only
+// when a key opened it, as a focused field or button would.
+let keyed = false;
+document.addEventListener('keydown', e => { if (!['Shift','Control','Alt','Meta'].includes(e.key)) keyed = true }, true);
+document.addEventListener('pointerdown', () => { keyed = false }, true);
+function focusHeading(h: HTMLElement) {
+  if (keyed) delete h.dataset.quiet;
+  else { h.dataset.quiet = ''; h.addEventListener('blur', () => { delete h.dataset.quiet }, { once: true }) }
+  h.focus({ preventScroll: true });
+}
 export function overlay(o: OverlayOptions) {
   const { root, kind } = o, d = root instanceof HTMLDialogElement ? root : null;
   const opener = o.opener === undefined ? document.activeElement as HTMLElement | null : o.opener;
@@ -695,11 +706,11 @@ export function overlay(o: OverlayOptions) {
       if (signal.aborted || root.hidden || !root.isConnected) return;
       const first = [...root.querySelectorAll<HTMLElement>('input,textarea,select')].find(f =>
         f.offsetWidth && !f.matches(':disabled,[readonly],[type=hidden],[type=radio],[type=checkbox],[type=range],[type=file]'));
-      (o.focusHeading ? heading : first ?? heading).focus({ preventScroll: true });
+      if (o.focusHeading || !first) focusHeading(heading); else first.focus({ preventScroll: true });
     };
     if (d) focus();
     else {
-      heading.focus({ preventScroll: true });
+      focusHeading(heading);
       queueMicrotask(() => { if (!signal.aborted) { clean(); if (document.activeElement === heading) focus() } });
     }
   }

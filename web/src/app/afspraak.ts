@@ -601,8 +601,7 @@ ${BILL_CSS}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
 @media (max-width:640px){
-  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]){display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
-  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
+  #vAfspraak .rnCheck li:is([data-wrap=notities],[data-wrap=kosten]) :is(button,a,.row){min-height:44px}
 }
 #vAfspraak .afready{margin-inline-start:auto;font-size:14px;color:var(--mut);font-weight:600}
 #vAfspraak .afb[data-b=klaar]{border-color:var(--ink)}

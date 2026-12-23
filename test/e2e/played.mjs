@@ -8,6 +8,7 @@
 // shows a pen and its menu offers Weer vanzelf laten gaan.
 // usage: node test/e2e/played.mjs <baseURL> <invite1> <invite2> [screenshot dir]
 import { songMenu } from './song-actions.mjs';
+import { brokenWords } from './labels.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
@@ -72,7 +73,42 @@ try {
   await B.click('#vAfspraak [data-fase=erna]');
   // K27 step 2: the one Afronden holds Gespeeld itself (no hop to the session's Afronden tab).
   await B.until(`return document.querySelector('#vAfspraak [data-b=afronden] [data-a=played][data-id="${ev.id}"]')`);
-  await B.click(`[data-a=played][data-id="${ev.id}"]`);
+  // S56: the organiser reads the wrap-up at a desk; a narrow column wraps between words, never inside one.
+  const whole = async open => { for (const w of [1221, 1280, 1440]) { await B.size(w, 900); await sleep(300);
+    const bad = await B.ev(brokenWords('#afronden')); check(!bad.length, `Afronden: no word broken at ${w}${open ? ' beside the inspector' : ''}`, bad) } };
+  await whole(false);
+  // S56: a mouse click opens Gespeeld: focus moves to its title (for screen readers) without a ring;
+  // opened with the keyboard, the ring shows.
+  const ring = `const t=document.getElementById('inspT'),s=getComputedStyle(t);return {focus:document.activeElement===t,ring:s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0}`;
+  const s56shots = async tag => { if (!process.env.E2E_SHOTS) return;
+    for (const [w, h] of [[1440, 900], [390, 844]]) for (const theme of ['light', 'dark']) {
+      await B.size(w, h); await B.ev(`document.documentElement.dataset.theme='${theme}'`); await sleep(350);
+      await B.ev(`document.querySelector('#afronden [data-wrap=kosten]')?.scrollIntoView({block:'center'})`); await sleep(150);
+      await B.shot(`${process.env.E2E_SHOTS}/s56-${tag}-${w}-${theme}.png`);
+    }
+    await B.ev(`document.documentElement.dataset.theme='light'`); await B.size(1440, 900); await sleep(300) };
+  const openBtn = `[data-a=played][data-id="${ev.id}"]`;
+  // Opened without any pointer or key first (a script, as a link that opens the panel on load does): no ring.
+  await B.click(openBtn);
+  const byScript = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
+  check(byScript && !byScript.ring, 'Gespeeld opened without a key: focus on its title, no focus ring', byScript || await B.ev(ring));
+  await B.click('#inspX');
+  await B.until(`return document.getElementById('insp').hidden`);
+  await B.ev(`document.querySelector('${openBtn}').scrollIntoView({block:'center'})`); await sleep(200);
+  const at = await B.ev(`const r=document.querySelector('${openBtn}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+  const byMouse = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
+  check(byMouse && !byMouse.ring, 'Gespeeld opened by mouse: focus on its title, no focus ring', byMouse || await B.ev(ring));
+  await whole(true);
+  await s56shots('open');
+  await B.click('#inspX');
+  await B.until(`return document.getElementById('insp').hidden`);
+  await s56shots('card');
+  await B.ev(`document.querySelector('${openBtn}').focus()`);
+  for (const type of ['keyDown', 'keyUp']) await B.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  const byKey = await B.until(`const r=(()=>{${ring}})();return r.focus&&r`);
+  check(byKey && byKey.ring, 'Gespeeld opened with the keyboard: focus on its title with the ring', byKey || await B.ev(ring));
+  await B.size(1280, 900);
   const titles = `return [...document.querySelectorAll('#pfItems li .pft')].map(e=>e.childNodes[0].textContent.trim()).join('|')`;
   check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Twee|Superstition|Drie'`), 'Gespeeld fills itself from the recording, in recorded order', await B.ev(titles));
   check(await B.ev(`return !!document.querySelector('.pfsrc[data-src=auto]')`), 'marked "Uit de opname"');
