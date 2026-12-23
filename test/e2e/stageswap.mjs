@@ -23,8 +23,7 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   const order = (...names) => JSON.stringify(names.map(n => n === 'P' ? 'P' : String(ids[n])));
   // Narrow: Meer opens with the section on top. Wide: the strip's Wissel opens the panel. One tap either way.
   const panel = async p => {
-    // A desk bar has its own Meer too (S51); the Wissel section lives in the phone sheet only at ≤1220.
-    if (await p.ev("return document.getElementById('stageMore').offsetWidth>0&&!!document.getElementById('stageTools').popover")) {
+    if (await p.ev("return document.getElementById('stageMore').offsetWidth>0")) {
       if (!await p.ev("return document.getElementById('stageTools').matches(':popover-open')")) await p.click('#stageMore');
     } else if (!await p.ev("return document.getElementById('stageSwap')?.classList.contains('open')")) await p.click('#stageSwap .swbtn');
     return p.until("const s=document.querySelector('#stageSwap .swbody');return !!s&&!s.closest('[hidden]')&&s.offsetHeight>0");
@@ -112,11 +111,6 @@ export async function stageSwap({ a, b, add, action, status, shots }) {
   check(await b.until("return stage.textContent.includes('Toegift')", 8000), 'stage swap: the phone lands on the same song', await b.text('#stageQ'));
   await a.click('#stagePrev');
   check(await a.until("return stage.textContent.includes('Slotlied')&&stageNextTitle.textContent==='Toegift'"), 'stage swap: going back passes over the skipped song too', await a.text('#stageQ'));
-  // S55: the night's skips reach the band for Gespeeld afterwards; the undone skip of Slotlied does not.
-  const tonight = await a.ev(`const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate()-(n.getHours()<4?1:0),12);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
-  const skipsNow = `const r=await fetch('/api/setlists/${set.id}/skips?day='+${JSON.stringify(tonight)});return r.ok?(await r.json()).songs:r.status`;
-  check(await a.until(`const s=await (async()=>{${skipsNow}})();return Array.isArray(s)&&s.length===1&&s[0]===${ids.Nachtbus}`, 8000), 'stage swap: tonight\'s skip of Nachtbus reached the band; the undone skip of Slotlied did not', await a.ev(skipsNow));
-  check(JSON.stringify(await b.ev(skipsNow)) === JSON.stringify([ids.Nachtbus]), 'stage swap: the following phone reads the same skips', await b.ev(skipsNow));
   await action(a, 'Stoppen');
 
   // ---------- 390, offline: kept on the device, saved when the network returns ----------

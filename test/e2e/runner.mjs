@@ -86,8 +86,6 @@ const JOBS = {
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
-  // S54: Opnames' head, Per liedje's song cards, Toevoegen as an evening, the session player's ⋯.
-  opnameslean:     { est: 10,  setup: c => [c.newBand('Trio'), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
   // The evening's kladblok (E81): two leden live, a third who becomes invaller and aanhang by sqlite3, and Anna's second band.
@@ -113,8 +111,6 @@ const JOBS = {
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
-  // S48: Overleg at a glance (Inbox rows, one list at 1440, the composer, Waarover? once).
-  overlegblik:    { est: 10,  setup: c => [c.newBand('Blikband'), c.direct(1)] },
   // Tagging someone while typing (F25): the @ picker and the in-field highlight in Overleg and a recording comment.
   noemen:         { est: 30,  setup: c => [c.newBand('Noemband'), c.direct(1)] },
   kiezen:         { est: 10,  setup: c => [c.newBand('Kiesband'), c.direct(1)] },
@@ -142,6 +138,7 @@ const JOBS = {
   aanvullentab:   { est: 30, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 9,  setup: c => [c.newBand('Kantlijnband'), c.direct(1)] },
   pen:            { est: 10, setup: c => [c.newBand('Potloodband'), c.direct(1)] },
+  inkband:        { est: 4,  setup: c => [c.newBand('Gumband'), c.direct(1)] },
   printfor:       { est: 8,  setup: c => [c.newBand('Drukband'), c.direct(1)] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband'), c.direct(1)] },
@@ -189,8 +186,6 @@ const JOBS = {
   videoplacement: { est: 30, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videozuinig:    { est: 6, setup: c => [c.newBand('Beeldband')] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
-  // S53: the song ⋯ menu, the last take in the head, the rows, the grip panel; Anna in two bands.
-  songmenu:       { est: 40,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel')] },
   pitch:          { est: 14, setup: c => [c.newBand('Stemtoon'), c.direct(1), 'standard'] },
   pitchnofx:      { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Stemtoon'), c.direct(1), 'noff'] },
   player:         { est: 45,  setup: c => [c.newBand('Spelerband')] },

@@ -81,6 +81,7 @@ func (s *server) runInvallerSweep(ctx context.Context) {
 		slog.Error("live chat purge", "err", err)
 	}
 	s.st.PurgePublicNotices(ctx) // the notifier's contact, 6 months after the decision (publicnotice.go)
+	s.st.PurgeInkErased(ctx)     // gummed band strokes of others, after 30 days (inkerased.go)
 	s.st.PurgeBandQuestions(ctx) // a visitor's question from the public band page, after 90 days (bandquestions.go)
 	// a personal brief link's name and fee, once the link stopped working (store/brief.go)
 	if err := s.st.SweepBriefLinks(ctx, time.Now().Format("2006-01-02")); err != nil && ctx.Err() == nil {
