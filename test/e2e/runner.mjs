@@ -179,6 +179,8 @@ const JOBS = {
   videoplacement: { est: 30, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videozuinig:    { est: 6, setup: c => [c.newBand('Beeldband')] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
+  // S53: the song ⋯ menu, the last take in the head, the rows, the grip panel; Anna in two bands.
+  songmenu:       { est: 40,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel')] },
   pitch:          { est: 14, setup: c => [c.newBand('Stemtoon'), c.direct(1), 'standard'] },
   pitchnofx:      { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Stemtoon'), c.direct(1), 'noff'] },
   player:         { est: 45,  setup: c => [c.newBand('Spelerband')] },
