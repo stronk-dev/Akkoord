@@ -97,7 +97,7 @@ import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { t as translate } from './i18n.ts';
 import { contextActions } from './context.ts';
-import { closeInspector, menu, modal, onCtx, keepScroll, offTip } from './core.ts';
+import { closeInspector, menu, modal, onCtx, keepScroll, offTip, onTheme } from './core.ts';
 import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
@@ -3830,6 +3830,8 @@ export function initRecordings() {
   });
   addEventListener('beforeunload', e => { if ([...ups.values()].some(u => !u.done && !u.failed) || dirty || saving || recorderBusy()) e.preventDefault() });
   onPeaks(() => { if (active()) drawWave() });
+  // The waveform takes its ink from the page when it draws: a theme switch redraws it (S78).
+  onTheme(() => { if (active()) drawWave() });
   let identity = '';
   on('me', () => {
     if (identity && identity !== owner()) {

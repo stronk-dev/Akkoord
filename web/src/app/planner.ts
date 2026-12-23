@@ -47,11 +47,12 @@ import {
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, soleLid } from './quorum.ts';
 import { finePointer } from './touch.ts';
 import { bandWritable } from './bandgate.ts';
-import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, weekLink, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
+import { NO_FILTER, bestCan, cleanFilter, fadedHead, facesOf, fadeWhy, whySaid, filterActive, filterCount, filterRoles, listOf, partState, type FaceAnswer, type FadeWhy, type PartState, type PlanFilter } from './plannerpure.ts';
 import { lineupCoverage, groupByMember, slotLabel, vocal, meets, PLAYED, type RoleWord, type Slot, type SlotState } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { briefButton, markBriefs, openPersonBrief, personalBriefs } from './brief.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
+import { addDays, mondayOf, parseWeek, weekDays } from './weekpure.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
 interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; agreement?: string; programme?: string; bill?: { id: number; role: string; with: string; state: string; other?: string }; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
@@ -80,7 +81,9 @@ let month = isoLocal(new Date()).slice(0, 7);
 /** The filter bar under the head is open (G24); the filter itself lives in account settings. */
 let filterOpen = false;
 /** An old Week link: the list scrolls to this day's first row once the month is drawn. */
-let listFrom = '';
+/** The Monday of Agenda → Week (S79); '' while Maand shows. month is then the
+ *  Monday's month, whose grid (and so the loaded range) holds the whole week. */
+let week = '';
 /** Filling in for a bandmate (G24, G23 §3.3 entered from a face): the list's buttons record their answers. 0: my own. */
 let forWho = 0;
 const empty = (): Plan => ({ members: [], required: [], lineup: [], lineup_set: false, availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
@@ -100,6 +103,8 @@ let setlists: SetInfo[] = [];
 let learn: Learn | null = null;
 let feedUrl = '';
 let loadSeq = 0;
+/** My own answers on their way to the server: a reload meanwhile would show an older one (quick flips, S79). */
+let saves = 0;
 
 const parts = (): Record<Part, string> => ({ middag: tr('firstday.afternoon'), avond: tr('firstday.evening') });
 const answerLabels = (): Record<Answer | 'geen', string> => ({ kan: tr('agenda.can'), misschien: tr('agenda.maybe'), niet: tr('agenda.cannot'), geen: tr('firstday.openAns') });
@@ -160,6 +165,8 @@ const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day ===
  *  touch the hints say what a finger does instead (touch.ts, shared). */
 const mouse = finePointer;
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString(locale(), o);
+/** "4 – 10 jan. 2027": the week in the reader's locale. */
+const weekTitle = (mon: string) => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(new Date(mon + 'T12:00'), new Date(addDays(mon, 6) + 'T12:00'));
 
 // Quiet cells, my answer's word, the folded changes line, role slots, the
 // non-responders' faces and the event card's Meer (after app.html's planner rules).
@@ -353,13 +360,81 @@ html[data-band-ro] .plrow.asks{border-color:var(--line);box-shadow:none}
   .pllist{padding:0 4px}
 }`;
 
+/* Agenda → Week (S79): seven days side by side at a desk, a list on a phone; per day part the faces by answer. */
+const CSS_S79 = `
+/* ‹ Vandaag › stay together when the head wraps (both views). */
+.plstepnav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none}
+#plGrid.plweekv{display:block;max-height:none;container:plw/inline-size}
+#vPlan.plwkmode .plbody{grid-template-columns:minmax(0,1fr)}
+#vPlan.plwkmode #plList,#vPlan.plwkmode .pllegend .plchips{display:none}
+.plwk{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.plwd{display:grid;gap:6px;align-content:start;min-width:0;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.plwd.today{border-color:color-mix(in srgb,#b3321f 55%,var(--line));box-shadow:inset 0 3px 0 #b3321f}
+.plwd.sel{outline:3px solid var(--sup);outline-offset:1px}
+.plwd.past{border-style:dashed;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mut) 16%,transparent) 6px 7.5px),color-mix(in srgb,var(--line) 28%,transparent)}
+.plwd.past .plwdn{color:var(--mut)}
+.plwdn{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;width:100%;min-height:44px;margin:0;padding:4px 6px;border:0;border-radius:8px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.plwdn:hover{background:var(--hover,#8881)}.plwdn:focus-visible{outline:2px solid var(--sup);outline-offset:1px}
+.plwdn b{text-transform:capitalize;font-size:15px}
+.plwtoday{font-size:11.5px;font-weight:700;line-height:18px;padding:0 6px;border-radius:6px;background:#b3321f;color:#fff}
+.plwgo{margin-left:auto;display:inline-flex;color:var(--sup)}.plwgo .ic{width:14px;height:14px}
+.plwp{display:flex;flex-direction:column;gap:6px;min-width:0;padding:7px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--line) 22%,var(--card))}
+.plwp.ok{background:color-mix(in srgb,var(--ok-fill) 14%,var(--card));border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.plwp.has-ev:not(.ok){background:color-mix(in srgb,var(--sup-fill) 9%,var(--card));border-color:color-mix(in srgb,var(--sup) 40%,var(--line))}
+.plwp.s-fade{border-style:dashed;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mut) 18%,transparent) 6px 7.5px),color-mix(in srgb,var(--line) 30%,transparent)}
+.plwp.s-fade .plwg{opacity:.75}
+.plwd.past .plwp{background:transparent;border-style:dashed}
+.plwph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+.plwpn{font-weight:700;font-size:13.5px}
+.plwev{white-space:normal;overflow-wrap:anywhere;text-decoration:none;min-height:22px}.plwev>span{white-space:nowrap}
+.plwev.st-geschrapt{background:#6b645c;text-decoration:line-through}
+.plwplace{color:var(--mut);overflow-wrap:anywhere}
+.plwhy{margin:0;color:var(--mut);overflow-wrap:break-word}
+.plwp .plask2{margin:0}
+.plwme{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:inherit;font:inherit;font-size:13.5px;font-weight:600;text-align:start;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.plwme .ic{width:16px;height:16px;flex:none}
+button.plwme:hover{border-color:var(--ink)}button.plwme:active{transform:scale(.97)}
+.plwme.a-geen{color:var(--mut);border-style:dashed}
+.plwme.a-kan{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
+.plwme.a-misschien{background:#8a6700;border-color:#8a6700;color:#fff}
+.plwme.a-niet{background:#b3321f;border-color:#b3321f;color:#fff}
+.plwme.auto{border-style:dashed;border-width:2px}
+.plwme.asks{border:1.5px solid var(--acc);color:var(--accent-text)}
+p.plwme.ro{cursor:default;background:none;border-color:transparent;color:var(--mut);min-height:0;padding:0 2px}
+.plwg{display:grid;gap:2px;min-width:0}
+.plwgh{color:var(--mut);font-weight:600}
+.plwfs{display:flex;flex-wrap:wrap;gap:2px 0;min-width:0}
+.plwg .plf .w:not(.via){display:none}
+@media(prefers-reduced-motion:reduce){button.plwme:active{transform:none}}
+/* A desk: the seven days side by side; the middagen and the avonden each share one row. */
+@container plw (min-width:820px){
+  .plwk{grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  .plwd{grid-row:span 3;grid-template-rows:subgrid;row-gap:6px}
+  .plwdn{flex-direction:column;align-items:flex-start;gap:0;padding:2px 4px}
+  .plwgo{position:absolute;right:8px;top:10px}.plwd{position:relative}
+  .plwp{padding:6px 5px}
+  .plwme{padding:4px 7px;font-size:13px;gap:4px}
+}
+/* Between a phone and a desk: a day per row, the two parts beside each other. */
+@container plw (min-width:560px) and (max-width:819.98px){
+  .plwd{grid-template-columns:minmax(96px,120px) minmax(0,1fr) minmax(0,1fr);align-items:start}
+  .plwdn{flex-direction:column;align-items:flex-start;gap:0}
+}
+/* A phone: the seven days as a list with large rows. */
+@container plw (max-width:559.98px){
+  .plwk{gap:10px}.plwd{padding:8px}
+  .plwdn b{font-size:16px}
+  .plwp .plf{width:56px}.plwp .plf .plnm{max-width:56px}
+}`;
+
 // ---------- data ----------
 /** visit: this opens the planner (records the visit; highlights what's newer than the one before). */
 async function load(visit = false) {
   if (!app.me) return;
   const days = monthGrid(month), seq = ++loadSeq;
   const [r] = await Promise.all([api<Plan>('GET', `/api/planner?from=${days[0]}&to=${days[days.length - 1]}${visit ? '&seen=1' : ''}`), loadRounds()]);
-  if (seq !== loadSeq || !r.ok) return;
+  // A load that raced my own flips brings an answer from before them; the last save reloads.
+  if (seq !== loadSeq || !r.ok || saves) return;
   plan = r.j;
   skew = plan.now - Date.now();
   rememberAvatars(plan.members);
@@ -396,14 +471,15 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   else { answers.delete(k); autos.delete(k) }
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
-  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
+  saves++;
+  const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true).finally(() => saves--);
   if (current) {
     if (r.ok) await refreshRound(current);
     current.saving = false;
   }
   // The badge's list also tells Volgende which later months still ask.
   if (r.ok) void askBadge().then(() => { if (openDay === day && !editing) drawDay() });
-  if (r.ok && !editing) { await load(); drawAll(); if (a) void refreshTalk() }
+  if (r.ok && !editing && !saves) { await load(); drawAll(); if (a) void refreshTalk() }
   if (!r.ok) {
     if (before) answers.set(k, before); else answers.delete(k);
     if (beforeC !== undefined) confirmed.set(k, beforeC);
@@ -440,18 +516,18 @@ async function answerUndo(day: string, ps: Part[], a: Answer | undefined) {
 // ---------- header + roles ----------
 function drawHead() {
   const [y, m] = month.split('-').map(Number);
-  const title = new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
-  const prev = tr('firstday.prev'), next = tr('firstday.nextMonth');
+  const title = week ? weekTitle(week) : new Date(y, m - 1, 15).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+  const prev = week ? tr('agenda.prevWeek') : tr('firstday.prev'), next = week ? tr('agenda.nextWeek') : tr('firstday.nextMonth');
   const f = currentFilter(), on = filterActive(f), n = filterCount(f);
-  withAgendaTabs($('plHead'), agendaTabs('maand'), `
+  withAgendaTabs($('plHead'), agendaTabs(week ? 'week' : 'maand'), `
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
       <div class="plconf"><span class="plfwrap"><button class="sm plfbtn${on ? ' on' : ''}" data-a="filter" aria-expanded="${filterOpen}" aria-controls="plFilter" data-tip="${esc(tr('plf.filterTip'))}"${on ? ` aria-label="${esc(tr('plf.filterSet', { n }))}"` : ''}>${icon('sliders')} ${tr('plf.filter')}${on ? ` <span class="plfn">${n}</span>` : ''}</button>${on && !filterOpen ? `<span class="small plfsum">${esc(filterSummary(f))} · <button type="button" class="plflink" data-a="fclear">${tr('plf.clear')}</button></span>` : ''}</span>${tier() === 'lid' ? `<button class="sm" data-a="prik" data-tip="${esc(tr('prik.buttonTip'))}">${icon('share')} ${tr('prik.button')}</button>` : ''}<button class="sm" data-a="range" data-tour="meerdere-dagen">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-lines="2" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
-      <button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
-      <button data-a="today" data-tip="${esc(tr('firstday.reset'))}">${tr('agenda.today')}</button>
-      <button data-a="next" aria-label="${esc(next)}" data-tip="${esc(next)}">${icon('right')}</button>
+      <span class="plstepnav"><button data-a="prev" aria-label="${esc(prev)}" data-tip="${esc(prev)}">${icon('left')}</button>
+      <button data-a="today" data-tip="${esc(week ? tr('agenda.thisWeek') : tr('firstday.reset'))}">${tr('agenda.today')}</button>
+      <button data-a="next" aria-label="${esc(next)}" data-tip="${esc(next)}">${icon('right')}</button></span>
     </div>
     ${filterOpen ? filterBar(f) : ''}
     <nav class="plask plconfirm" id="plConfirm" aria-label="${esc(tr('firstday.toConfirm'))}" hidden></nav>
@@ -671,6 +747,9 @@ function dayCell(d: string, f: PlanFilter) {
     ${ps.map(partCell).join('')}${past ? '' : `<span class="kc" aria-hidden="true">${best && ps[0] ? `${best}/${ps[0].c.total}` : ''}</span>`}${nope ? `<span class="nd" aria-hidden="true"></span>` : ''}</div>`;
 }
 function drawGrid() {
+  $('vPlan').classList.toggle('plwkmode', !!week);
+  $('plGrid').classList.toggle('plweekv', !!week);
+  if (week) { drawWeek(); return }
   const days = monthGrid(month), f = currentFilter();
   // Keep the keyboard on the cell it was on: a tap redraws the grid.
   const had = document.activeElement?.closest<HTMLElement>('#plGrid .pp, #plGrid .dn');
@@ -682,6 +761,72 @@ function drawGrid() {
   drawConfirm(); drawLegend(f); drawList(f);
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
+// ---------- Agenda → Week (S79) ----------
+/** Seven days, Monday first: side by side at a desk, a list on a phone. A week
+ *  has fewer dates than the month, so each day part shows more: the faces with
+ *  names by answer, its appointments whole, the filter's fade in place, and my
+ *  own answer as one button that flips it (S74's flip, with Ongedaan maken). */
+function drawWeek() {
+  const g = $('plGrid'), t = today(), f = currentFilter();
+  // Keep the keyboard where it was: a flip redraws the week.
+  const had = document.activeElement?.closest<HTMLElement>('#plGrid :is([data-a=flip],[data-a=day],[data-face])');
+  const at = had?.closest<HTMLElement>('[data-day]')?.dataset.day, part = had?.closest<HTMLElement>('[data-part]')?.dataset.part;
+  const back = had && at ? `.plwd[data-day="${at}"] ${had.dataset.a === 'day' ? '.plwdn' : `.plwp[data-part="${part}"] ${had.dataset.face ? `[data-face="${had.dataset.face}"]` : '[data-a=flip]'}`}` : '';
+  g.innerHTML = `<ol class="plwk" aria-label="${esc(weekTitle(week))}">${weekDays(week).map(d => weekDay(d, t, f)).join('')}</ol>`;
+  drawConfirm();
+  if (back) g.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
+}
+function weekDay(d: string, t: string, f: PlanFilter) {
+  const past = d < t;
+  return `<li class="plwd${d === t ? ' today' : ''}${past ? ' past' : ''}${d === openDay ? ' sel' : ''}" data-day="${d}">
+    <button type="button" class="plwdn" data-a="day" aria-label="${esc(fmtDay(d))}: ${esc(tr('firstday.details'))}" data-tip="${esc(tr('firstday.openDay'))}"><b>${esc(fmtDay(d, { weekday: 'short' }).replace('.', ''))}</b><span>${esc(fmtDay(d, { day: 'numeric', month: 'short' }))}</span>${d === t ? `<span class="plwtoday">${tr('agenda.today')}</span>` : ''}<span class="plwgo" aria-hidden="true">${icon('right')}</span></button>
+    ${PARTS.map(p => weekPart(info(d, p, f), past)).join('')}</li>`;
+}
+/** My answer flips here on a day still to come, as a member of a band that can be written (as the month's flips, at every width). */
+const weekFlips = (day: string) => day >= today() && bandWritable() && plan.members.some(m => m.id === me());
+function weekPart(i: PInfo, past: boolean) {
+  const { day, part, c, evs, why, state } = i, k = key(me(), day, part), mine = answers.get(k);
+  const member = plan.members.some(m => m.id === me()), live = !!liveEvent(day, part);
+  const ask = !past && member && !mine && live && soleLid(plan.members) !== me();
+  const everyone = plan.members.length > 0 && c.by.kan.length === plan.members.length;
+  const evHtml = evs.map(e => `<a class="pltag ev plwev ev-${e.kind} st-${e.state}" href="${afspraakPath(e.id)}">${esc(eventName(e.kind))}${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.state !== 'bevestigd' ? ` · ${esc(eventState(e.state).toLowerCase())}` : ''}</a>${e.place && e.state !== 'geschrapt' ? `<span class="small plwplace">${esc(e.place)}</span>` : ''}`).join('');
+  const tag = state === 'fade' ? '' : everyone ? `<span class="pltag ok">${tr('plf.everyone')}</span>` : c.green ? `<span class="pltag ok">${tr('plf.complete')}</span>` : '';
+  const word = faceWords()[mine ?? 'geen'], tip = mouse() ? tr('firstday.click') : tr('firstday.tap');
+  const me1 = !member ? '' : !past && weekFlips(day)
+    ? `<button type="button" class="plwme a-${mine ?? 'geen'}${ask ? ' asks' : ''}${autos.get(k)?.auto ? ' auto' : ''}" data-a="flip" data-mine="${mine ?? ''}" aria-label="${esc(`${fmtDay(day)}, ${partName(part).toLowerCase()}: ${tr('onehome.you', { answer: word })}. ${tip}`)}" data-tip="${esc(tip)}">${icon(ANSWER_IC[mine ?? 'geen'])}<span>${esc(tr('onehome.you', { answer: word }))}</span></button>`
+    : mine ? `<p class="plwme ro a-${mine}">${icon(ANSWER_IC[mine])}<span>${esc(tr('onehome.you', { answer: word }))}</span></p>` : '';
+  // Who said what, by answer. Who has not answered shows by face only where an
+  // appointment waits for them (someone to remind or fill in for); elsewhere a count.
+  const fs = past ? [] : facesOf(plan.members, answerOf(day, part)).filter(x => x.member.id !== me() || x.answer !== 'geen');
+  const groups = (['kan', 'misschien', 'niet', 'geen'] as FaceAnswer[]).map(a => {
+    const xs = fs.filter(x => x.answer === a);
+    if (!xs.length) return '';
+    const head = `<span class="plwgh small">${esc(faceWords()[a])} · ${xs.length}</span>`;
+    if (a === 'geen' && !live) return `<div class="plwg" data-g="geen">${head}</div>`;
+    return `<div class="plwg" data-g="${a}">${head}<div class="plwfs">${xs.map(x => faceHtml(day, part, x.member, x.answer)).join('')}</div></div>`;
+  }).join('');
+  const reason = state === 'fade' && why && why.kind !== 'part' ? `<p class="plwhy small">${esc(whyText(why, true))}</p>` : '';
+  return `<div class="plwp s-${state}${c.green && state !== 'fade' ? ' ok' : ''}${evs.length ? ' has-ev' : ''}" data-part="${part}"${state === 'fade' && why ? ` data-tip="${esc(whyText(why, true))}"` : ''}>
+    <div class="plwph"><span class="plwpn">${esc(parts()[part])}</span>${evHtml}${tag}</div>${reason}
+    ${ask ? `<p class="plask2 small">${icon('open')} ${tr('plf.askEvent')}</p>` : ''}${me1}${groups}</div>`;
+}
+/** A tap in the week: my answer flips (with Ongedaan maken), a face fills in for
+ *  or reminds that bandmate, the date opens the day; an appointment is a link. */
+function weekClick(t: HTMLElement, day: string) {
+  if (t.closest('a[href]')) return;
+  const part = t.closest<HTMLElement>('[data-part]')?.dataset.part as Part | undefined;
+  if (t.closest('[data-a=flip]') && part && weekFlips(day)) { void answerUndo(day, [part], nextAnswer(answers.get(key(me(), day, part)))); return }
+  const face = t.closest<HTMLElement>('[data-face]');
+  if (face && part) { const id = +face.dataset.face!; if (mayAnswerFor(id, day, part)) answerForMenu(face, day, part, id); else faceMenu(face, day, part, id); return }
+  if (t.closest('[data-a=day]')) { openDayPanel(day); if (part) showPart(part) }
+}
+function goWeek(mon: string) {
+  week = mon; month = mon.slice(0, 7);
+  history.pushState(null, '', `/planner/week/${mon}`);
+  closeInspector();
+  drawAll();
+  load().then(drawAll);
+}
 // ---------- the list beside the month (G24) ----------
 const foldOpen = new Set<string>();
 /** Afspraken, then what was answered (or what fits the filter), then the folds:
@@ -690,7 +835,7 @@ const foldOpen = new Set<string>();
 function drawList(f = currentFilter()) {
   const el = document.getElementById('plList');
   if (!el) return;
-  if (!app.me || !plan.members.length) { el.innerHTML = ''; return }
+  if (!app.me || !plan.members.length || week) { el.innerHTML = ''; return }
   const t = today(), on = filterActive(f);
   const had = document.activeElement?.closest<HTMLElement>('#plList [data-ans], #plList [data-face], #plList summary, #plList [data-a=day]');
   const row = had?.closest<HTMLElement>('[data-day][data-part]');
@@ -712,12 +857,6 @@ function drawList(f = currentFilter()) {
     ${l.none.length ? fold('none', tr('plf.none'), esc(tn('plf.nParts', l.none.length)), l.none.map(x => frow(x, tr('plf.noneRow'), tr('plf.fillIn'))).join('')) : ''}
     ${on && l.faded.length ? fold('faded', tr('plf.faded'), fadedSub(l.faded), offRows(l.faded) + l.faded.filter(x => x.why!.kind !== 'part').map(x => frow(x, esc(whyText(x.why!, true)), tr('plf.view'))).join('')) : ''}`;
   if (back) el.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
-  if (listFrom) {
-    // An old Week link: the list from that week's first row.
-    const first = [...el.querySelectorAll<HTMLElement>('.plrow[data-day]')].find(x => x.dataset.day! >= listFrom);
-    listFrom = '';
-    if (first) requestAnimationFrame(() => first.scrollIntoView({ block: 'start' }));
-  }
 }
 const rowDate = (day: string, part: Part) => `${fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${partName(part).toLowerCase()}`;
 /** Words under a face: what they said, or "nog niet". */
@@ -733,7 +872,7 @@ function faceHtml(day: string, part: Part, m: PMember, a: FaceAnswer) {
   const tag = fill || nudge ? `button type="button" data-face="${m.id}" aria-haspopup="menu" aria-label="${esc(fill ? tr('avfor.fillFor', { name: m.name }) : `${m.name}: ${tr('firstday.remind')}`)}"` : 'span';
   const pic = a === 'geen' ? `<span class="av plopen" aria-hidden="true" style="--s:30px">${esc(initials(m.name))}</span>` : avatar(m, 30);
   const name = mine ? tr('plf.you') : m.name;
-  return `<${tag} class="plf f-${a}${autos.get(k)?.auto ? ' isauto' : ''}"><span class="plfp">${pic}${a !== 'geen' ? `<span class="plbd b-${a}">${icon(ANSWER_IC[a])}</span>` : ''}</span><span class="plnm">${esc(name)}</span><span class="w">${esc(via && a !== 'geen' ? tr('avfor.via', { name: via }) : faceWords()[a])}</span></${tag === 'span' ? 'span' : 'button'}>`;
+  return `<${tag} class="plf f-${a}${autos.get(k)?.auto ? ' isauto' : ''}"><span class="plfp">${pic}${a !== 'geen' ? `<span class="plbd b-${a}">${icon(ANSWER_IC[a])}</span>` : ''}</span><span class="plnm">${esc(name)}</span><span class="w${via && a !== 'geen' ? ' via' : ''}">${esc(via && a !== 'geen' ? tr('avfor.via', { name: via }) : faceWords()[a])}</span></${tag === 'span' ? 'span' : 'button'}>`;
 }
 function rowHtml(i: PInfo) {
   const { day, part, c } = i, e = liveEvent(day, part), mine = answers.get(key(me(), day, part));
@@ -1439,13 +1578,13 @@ function drawAll() {
 export async function showPlanner(m: string | null, following?:()=>boolean, wk?: string | null) {
   personalRound = null;
   if (wk !== undefined) {
-    // An old Week link (/planner/week[/YYYY-MM-DD], G23): Week is gone (G24); Maand
-    // opens on that week's month and its list starts at that week.
-    const w = weekLink(wk, today());
-    if (w.month !== month) openDay = null;
-    month = w.month; listFrom = w.from;
-    history.replaceState(history.state, '', `/planner/${month}` + location.search);
+    // Agenda → Week (S79): /planner/week is this week, /planner/week/YYYY-MM-DD the week that holds that day.
+    const mon = parseWeek(wk) ?? mondayOf(today());
+    if (mon !== week) openDay = null;
+    week = mon; month = mon.slice(0, 7);
+    if (wk !== mon) history.replaceState(history.state, '', `/planner/week/${mon}` + location.search);
   } else {
+    week = '';
     const want = parseMonth(m) ?? month;
     if (want !== month) { month = want; openDay = null }
     if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
@@ -1504,7 +1643,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean, wk?:
 }
 
 function go(m: string) {
-  month = m;
+  month = m; week = '';
   history.pushState(null, '', `/planner/${m}`);
   closeInspector();
   drawAll();
@@ -1512,7 +1651,7 @@ function go(m: string) {
 }
 
 export function initPlanner() {
-  const style = document.createElement('style'); style.textContent = '.plev a.pllearn{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600}' + CSS + CSS_G24; document.head.append(style);
+  const style = document.createElement('style'); style.textContent = '.plev a.pllearn{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600}' + CSS + CSS_G24 + CSS_S79; document.head.append(style);
   // A compact chip legend under the grid; the long explanation folds behind Uitleg.
   // Six marks under the month (drawLegend, G24); the long explanation folds behind Uitleg.
   $('plLegend').innerHTML = `<div class="plchips"></div>
@@ -1531,9 +1670,9 @@ export function initPlanner() {
   $('plHead').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
-    if (a === 'prev') go(addMonths(month, -1));
-    if (a === 'next') go(addMonths(month, 1));
-    if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
+    if (a === 'prev') { if (week) goWeek(addDays(week, -7)); else go(addMonths(month, -1)) }
+    if (a === 'next') { if (week) goWeek(addDays(week, 7)); else go(addMonths(month, 1)) }
+    if (a === 'today') { if (week) goWeek(mondayOf(today())); else go(isoLocal(new Date()).slice(0, 7)) }
     // The filter (G24): the button opens one bar; Wissen clears it, Klaar closes the bar.
     if (a === 'filter') { filterOpen = !filterOpen; drawHead(); $('plHead').querySelector<HTMLElement>(filterOpen ? '#plFilter [data-fmin="1"]' : '[data-a=filter]')?.focus({ preventScroll: true }); return }
     if (a === 'fdone') { filterOpen = false; drawHead(); $('plHead').querySelector<HTMLElement>('[data-a=filter]')?.focus({ preventScroll: true }); return }
@@ -1559,6 +1698,7 @@ export function initPlanner() {
     const t = e.target as HTMLElement;
     const day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
     if (!day) return;
+    if (week) { weekClick(t, day); return }
     // One tap on a part flips my answer (S74, as before G23): kan, misschien,
     // kan niet, open, with Ongedaan maken. The date and the rest of the cell
     // open the day; on a phone the whole day opens it (U87).
@@ -1591,8 +1731,8 @@ export function initPlanner() {
   $('plGrid').addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
     if (byPress(e as PointerEvent) || contextSelection(t)) return;
-    const pp = t.closest<HTMLElement>('.pp');
-    if (day && pp && flips(day)) { e.preventDefault(); const p = pp.dataset.part as Part; void answerUndo(day, [p], prevAnswer(answers.get(key(me(), day, p)))); return }
+    const pp = t.closest<HTMLElement>('.pp, .plwp:has(> .plwme[data-a=flip]) [data-a=flip]');
+    if (day && pp && (week ? weekFlips(day) : flips(day))) { e.preventDefault(); const p = pp.closest<HTMLElement>('[data-part]')!.dataset.part as Part; void answerUndo(day, [p], prevAnswer(answers.get(key(me(), day, p)))); return }
     if (openDay && (!day || day === openDay)) { e.preventDefault(); closeInspector() }
   });
   onCtx($('plGrid'), target => {

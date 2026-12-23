@@ -37,6 +37,8 @@ const box = (p, sel) => p.ev(`const e=document.querySelector(${JSON.stringify(se
 
 try {
   const A = await page(base), B = await page(base), C = await page(base), J = await page(base);
+  // Name the expression behind an exception (an intermittent one after the filter section, seen since S74).
+  for (const k of ['ev', 'until']) { const f = A[k].bind(A); A[k] = async (c, ...r) => { try { return await f(c, ...r) } catch (e) { console.log('FAIL DEBUG ' + k + ': ' + String(c).replace(/\s+/g, ' ').slice(0, 300)); throw e } } }
   await A.join(one, 'Anna'); await B.join(two, 'Bram'); await C.join(three, 'Cas'); await J.join(four, 'Jules');
   const band = (await call(A, 'GET', '/api/me')).j.workspace.id;
   await call(A, 'PUT', '/api/planner/roles', { roles: ['zang'], usual: ['zang'] });
@@ -187,7 +189,7 @@ try {
   await A.click('#plFilter [data-a=fdone]');
   const sum = await A.until(`const s=document.querySelector('#plHead .plfsum');return !document.getElementById('plFilter')&&s&&{t:s.textContent.trim(),n:document.querySelector('#plHead [data-a=filter] .plfn')?.textContent}`);
   check(sum && /Minstens 3/.test(sum.t) && /drums/.test(sum.t) && /avond/.test(sum.t) && /Wissen/.test(sum.t) && sum.n === '3', 'filter: Klaar closes the bar; the button counts 3 and a summary line with Wissen follows', sum);
-  const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');return {h:h[1],fold:d?.querySelector('summary').textContent,rows:[...(d?.querySelectorAll('.plfrow[data-day]')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r.querySelector('.r').textContent),off:[...(d?.querySelectorAll('.plfrow[data-offpart]')??[])].map(r=>r.dataset.offpart+': '+r.querySelector('.r').textContent)}`);
+  const lst = await A.ev(`const h=[...document.querySelectorAll('#plList h2')].map(x=>x.textContent);const d=document.querySelector('#plList details[data-fold=faded]');const r_=r=>r.querySelector('.r')?.textContent??('no .r: '+r.outerHTML.slice(0,160));return {h:h[1],fold:d?.querySelector('summary')?.textContent??(d&&'no summary: '+d.outerHTML.slice(0,200)),rows:[...(d?.querySelectorAll('.plfrow[data-day]')??[])].map(r=>r.dataset.day+' '+r.dataset.part+': '+r_(r)),off:[...(d?.querySelectorAll('.plfrow[data-offpart]')??[])].map(r=>r.dataset.offpart+': '+r_(r))}`);
   check(/^Past bij je filter/.test(lst.h) && /Valt af door je filter/.test(lst.fold) && lst.rows.some(r => r === `${D(4)} avond: Geen drums: Jules kan niet`) && lst.rows.some(r => r === `${D(5)} avond: 2 van de 3 die je zoekt kunnen`), 'filter: the list shows what fits; the rest folds with its reason under Valt af door je filter', lst);
   // A day part that is off as a whole (S65): one line in the fold, not a row per day.
   check(!lst.rows.some(r => / middag:/.test(r)) && lst.off.join('|') === 'middag: Middagen staan uit in je filter', 'filter: the middagen fold into one line "Middagen staan uit in je filter", no row per day', lst.off);
@@ -213,6 +215,82 @@ try {
   check(await A.until(`return !!document.querySelector('#plHead .plfsum')&&document.querySelector(${JSON.stringify(cell(5))})?.classList.contains('s-fade')`), 'filter: still set after a reload');
   if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/g24-filterset-1440-${t ? 'dark' : 'light'}.png`) }
   await dark(A, false);
+
+  // ---------- Week (S79; the leader: "je hebt MEER ruimte ... nog geeneens de hoofdjes") ----------
+  // Agenda → Week: seven days side by side at a desk, per day part the faces
+  // with names grouped kan / misschien / kan niet / nog niet, the appointment
+  // whole, the filter's fade hatched in place, and my own answer flipped with
+  // one click and Ongedaan maken. At 390 the days are a list with 44 px targets.
+  const mon = (() => { const d = new Date(D(4) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10) })();
+  const plus = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) };
+  const wp = (day, part = 'avond') => `#plGrid .plwd[data-day="${day}"] .plwp[data-part=${part}]`;
+  const openWeek = async (p, w, day = mon) => {
+    await p.size(w, w < 700 ? 844 : 900);
+    await p.go(`/planner/week/${day}`);
+    return p.until(`return !!document.querySelector(${JSON.stringify(wp(day))})`, 9000);
+  };
+  // The week that holds day n (days 4 to 7 usually share one; a month that starts late splits them).
+  const at = async n => { if (!(await A.ev(`return !!document.querySelector(${JSON.stringify(wp(D(n)))})`))) await openWeek(A, await A.ev('return innerWidth'), D(n)) };
+  check(await openWeek(A, 1440), 'week: /planner/week/<day> opens Week on that week');
+  const wtabs = await A.ev(`return {tabs:[...document.querySelectorAll('#vPlan .agseg a')].map(a=>a.textContent).slice(0,4).join('|'),on:document.querySelector('#vPlan .agseg [aria-selected=true]')?.dataset.agseg,title:document.getElementById('plTitle')?.textContent,days:[...document.querySelectorAll('#plGrid .plwd')].map(d=>d.dataset.day)}`);
+  check(wtabs.tabs === 'Komend|Week|Maand|Geweest' && wtabs.on === 'week', 'week: the tabs read Komend · Week · Maand · Geweest, Week selected', wtabs);
+  check(wtabs.days.length === 7 && wtabs.days[0] === mon && wtabs.days[6] === plus(mon, 6), 'week: seven days, Monday first', wtabs);
+  const side = await A.ev(`const ds=[...document.querySelectorAll('#plGrid .plwd')].map(d=>d.getBoundingClientRect());return {tops:[...new Set(ds.map(r=>Math.round(r.top)))].length,lr:ds.every((r,i)=>!i||r.left>=ds[i-1].right-1),w:Math.round(ds[0].width)}`);
+  check(side.tops === 1 && side.lr && side.w >= 110, '1440 week: the seven days stand side by side', side);
+  // Faces with names, grouped by answer (the filter is set: Minstens 3, drums, avond).
+  const g4 = await A.ev(`const p=document.querySelector(${JSON.stringify(wp(D(4)))});const g=k=>[...p.querySelectorAll('.plwg[data-g='+k+'] .plf .plnm')].map(e=>e.textContent);return {kan:g('kan'),niet:g('niet'),av:p.querySelectorAll('.plwg .plf .av').length,head:p.querySelector('.plwg[data-g=niet] .plwgh')?.textContent.trim()}`);
+  check(g4.kan.length === 3 && g4.kan.includes('Jij') && g4.niet.join() === 'Jules' && g4.av === 4 && /kan niet/.test(g4.head || ''), 'week: day 4 avond shows three faces with names under kan and Jules under kan niet', g4);
+  await at(6);
+  const ev6 = await A.ev(`const e=document.querySelector(${JSON.stringify(wp(D(6)) + ' .plwev')});if(!e)return null;const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),b=e.getBoundingClientRect(),p=e.closest('.plwp').getBoundingClientRect();return {text:e.textContent.replace(/\\s+/g,' ').trim(),cut:e.scrollWidth>e.clientWidth+1||t.right>b.right+1||b.right>p.right+1}`);
+  check(ev6 && /Repetitie/.test(ev6.text) && /20:00/.test(ev6.text) && !ev6.cut, 'week: day 6 avond shows "Repetitie 20:00" whole', ev6);
+  await at(5);
+  const fd = await A.ev(`const p=document.querySelector(${JSON.stringify(wp(D(5)))}),o=document.querySelector('#plGrid .plwd .plwp[data-part=avond]'),m=document.querySelector(${JSON.stringify(wp(D(5), 'middag'))});return {fade:p.classList.contains('s-fade'),bg:getComputedStyle(p).backgroundImage,why:p.querySelector('.plwhy')?.textContent,faces:p.querySelectorAll('.plf').length,mid:m.classList.contains('s-fade')&&/repeating-linear-gradient/.test(getComputedStyle(m).backgroundImage),same:Math.abs(p.getBoundingClientRect().top-o.getBoundingClientRect().top)<2}`);
+  check(fd.fade && /repeating-linear-gradient/.test(fd.bg) && /2 van/.test(fd.why || '') && fd.faces >= 2 && fd.mid && fd.same, 'week: what the filter drops stays in place, hatched, with its reason and its faces', fd);
+  // One click flips my answer, with Ongedaan maken (S74's code).
+  const flip = wp(D(7)) + ' [data-a=flip]';
+  const mine7 = async () => JSON.stringify((await call(A, 'GET', `/api/planner?from=${D(7)}&to=${D(7)}`)).j.availability.filter(x => x.part === 'avond').map(x => [x.member, x.answer]));
+  await at(7);
+  const was7 = await mine7();
+  const fb = await box(A, flip);
+  check(fb && fb.h >= 36, 'week: my own answer is a button in the part', fb);
+  await A.click(flip);
+  check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine==='kan'&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), 'week: one click flips my answer to kan, with Ongedaan maken');
+  check(await A.until(`return [...document.querySelectorAll(${JSON.stringify(wp(D(7)) + ' .plwg[data-g=kan] .plnm')})].some(e=>e.textContent==='Jij')`), 'week: my face moves under kan');
+  check(!(await A.ev(`return document.body.classList.contains('insp-open')`)), 'week: the flip does not open the day');
+  if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s79-flip-1440-${t ? 'dark' : 'light'}.png`) }
+  await dark(A, false);
+  await A.click(flip);
+  check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine==='misschien'`), 'week: a second click goes on to misschien');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
+  check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine==='kan'`), 'week: Ongedaan maken puts kan back');
+  for (const want of ['misschien', 'niet', '']) { await A.click(flip); await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine===${JSON.stringify(want)}`) }
+  await sleep(600);
+  check(await mine7() === was7, 'week: the round ends empty again on the server', { was7, now: await mine7() });
+  // The date opens the day; ‹ › step a week; Vandaag goes to this week.
+  await openWeek(A, 1440);
+  await A.click(`#plGrid .plwd[data-day="${D(4)}"] .plwdn`);
+  check(await A.until(`return document.body.classList.contains('insp-open')&&!!document.querySelector('#inspB .plpart')`), 'week: the date opens the day');
+  await A.ev(`document.getElementById('inspX').click()`); await A.until(`return !document.body.classList.contains('insp-open')`);
+  await A.click('#plHead [data-a=next]');
+  check(await A.until(`return location.pathname.endsWith('/planner/week/${plus(mon, 7)}')&&document.querySelector('#plGrid .plwd')?.dataset.day==='${plus(mon, 7)}'`), 'week: › steps to the next week');
+  await A.click('#plHead [data-a=prev]');
+  check(await A.until(`return document.querySelector('#plGrid .plwd')?.dataset.day==='${mon}'`), 'week: ‹ steps back');
+  await A.click('#plHead [data-a=today]');
+  const thisMon = (() => { const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 12)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10) })();
+  check(await A.until(`return document.querySelector('#plGrid .plwd')?.dataset.day==='${thisMon}'&&!!document.querySelector('#plGrid .plwd.today')`), 'week: Vandaag goes to this week', thisMon);
+  // The phone: the seven days as a list with large rows, 44 px targets and faces.
+  check(await openWeek(A, 390, D(4)), '390 week: Week opens');
+  const ph7 = await A.ev(`const ds=[...document.querySelectorAll('#plGrid .plwd')].map(d=>d.getBoundingClientRect());const f=document.querySelector('#plGrid [data-a=flip]').getBoundingClientRect(),dn=document.querySelector('#plGrid .plwd .plwdn').getBoundingClientRect();return {stack:ds.every((r,i)=>!i||r.top>=ds[i-1].bottom-1),full:ds.every(r=>r.width>=340),flip:Math.round(f.height),dn:Math.round(dn.height),faces:document.querySelectorAll(${JSON.stringify(wp(D(4)) + ' .plf .av')}).length,wide:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1}`);
+  check(ph7.stack && ph7.full && ph7.flip >= 44 && ph7.dn >= 44 && ph7.faces === 4 && ph7.wide, '390 week: the days stack as a list, 44 px targets, faces shown, no sideways scroll', ph7);
+  await at(7);
+  await A.click(flip);
+  check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine==='kan'&&[...document.querySelectorAll('#toast button')].some(b=>/Ongedaan/.test(b.textContent))`), '390 week: one tap flips my answer, with Ongedaan maken');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
+  check(await A.until(`return document.querySelector(${JSON.stringify(flip)})?.dataset.mine===''`), '390 week: Ongedaan maken clears it again');
+  await sleep(600);
+  const lastDay = await A.ev(`const d=[...document.querySelectorAll('#plGrid .plwd')].pop();d.scrollIntoView({block:'end'});await new Promise(x=>setTimeout(x,300));const b=d.querySelector('[data-a=flip]')?.getBoundingClientRect()??d.getBoundingClientRect();const bar=document.querySelector('nav.rail');const top=bar?bar.getBoundingClientRect().top:innerHeight;return {ok:b.bottom<=top+1,bottom:b.bottom,top}`);
+  check(lastDay.ok, '390 week: Sunday can be reached above the bottom bar', lastDay);
+  await A.size(1440, 900);
   // The reason is whole wherever it shows (S61): short in a desk cell ("2 van 3",
   // "Jules kan niet", "dagdeel uit"), never clipped or ellipsised; the sentence in
   // the fold Valt af door je filter. In Dutch and German, at 1221, 1280 and 1440.
@@ -267,6 +345,16 @@ try {
       if (SHOTS) { await A.ev(`document.querySelector(${JSON.stringify(row(6))}).scrollIntoView({block:'center'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s65-row-${l}-${w}-${t ? 'dark' : 'light'}.png`) } }
       await dark(A, false);
       await A.ev(`const d=document.querySelector('#plList details[data-fold=faded]');if(d?.open)d.querySelector('summary').click()`);
+      // Week (S79): every label whole in this language and width, with the filter set.
+      if (w !== 1280) {
+        check(await openWeek(A, w, D(4)), `${l} ${w}: Week opens`);
+        // (A face's answer badge sits on its corner on purpose, as in the list.)
+        const wc = (await A.ev(clipped('#plGrid .plwk'))).filter(x => !/^plfp:/.test(x));
+        check(!wc.length, `${l} ${w}: every label in Week is whole`, wc.slice(0, 6));
+        if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s79-week-${l}-${w}-${t ? 'dark' : 'light'}.png`) }
+        if (SHOTS && w < 700) { await A.ev(`[...document.querySelectorAll('#plGrid .plwd')][3].scrollIntoView({block:'start'})`); await sleep(250); for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s79-week-${l}-${w}-mid-${t ? 'dark' : 'light'}.png`) } }
+        await dark(A, false);
+      }
     }
   }
   check(await lang('nl'), 'nl: back to Dutch');
@@ -343,7 +431,23 @@ try {
       await A.go('/agenda'); await sleep(900); await A.shot(`${SHOTS}/g24-komend-${w}-${t ? 'dark' : 'light'}.png`);
       await A.go('/agenda/geweest'); await sleep(900); await A.shot(`${SHOTS}/g24-geweest-${w}-${t ? 'dark' : 'light'}.png`);
       await A.go(`/planner/${now.getFullYear()}-${pad(now.getMonth() + 1)}`); await sleep(700); await A.shot(`${SHOTS}/g24-thismonth-${w}-${t ? 'dark' : 'light'}.png`);
+      // Week without a filter (S79): next month's week, then this week with today and the past days.
+      await A.go(`/planner/week/${D(4)}`); await A.until(`return !!document.querySelector('#plGrid .plwd')`); await sleep(400); await A.shot(`${SHOTS}/s79-week-plain-${w}-${t ? 'dark' : 'light'}.png`);
+      await A.go('/planner/week'); await A.until(`return !!document.querySelector('#plGrid .plwd.today')`); await sleep(400); await A.shot(`${SHOTS}/s79-thisweek-${w}-${t ? 'dark' : 'light'}.png`);
+      if (w < 700) { await A.ev(`document.querySelector('#plGrid .plwd.today').scrollIntoView({block:'start'})`); await sleep(300); await A.shot(`${SHOTS}/s79-thisweek-${w}-today-${t ? 'dark' : 'light'}.png`) }
     }
+    await dark(A, false);
+  }
+  // S78: in a desk month cell every face is whole, the fourth too (and the
+  // red × of who cannot): at 1221, 1280 and 1440 none ends past its part.
+  for (const w of [1221, 1280, 1440]) {
+    await A.size(w, 900); await A.go(`/planner/${MONTH}`); await A.until(`return !!document.querySelector(${JSON.stringify(cell(3))})`, 9000); await sleep(300);
+    const f = await A.ev(`const out=[];let n=0;for(const fc of document.querySelectorAll('#plGrid .plcf')){if(!fc.getClientRects().length)continue;n++;
+        const b=fc.getBoundingClientRect(),pp=fc.closest('.pp').getBoundingClientRect(),clip=getComputedStyle(fc).overflowX!=='visible';
+        for(const a of fc.querySelectorAll('.av,.plx')){const r=a.getBoundingClientRect();if((clip&&(r.right>b.right+.5||r.left<b.left-.5))||r.right>pp.right-1)out.push({day:fc.closest('.pday').dataset.day,face:a.textContent,right:Math.round(r.right),box:Math.round(b.right),pp:Math.round(pp.right)})}}
+      const c3=document.querySelector(${JSON.stringify(cell(3))});return {n,out,four:c3.querySelectorAll('.plcf>.av').length,w:Math.round(c3.getBoundingClientRect().width)}`);
+    check(f.n >= 3 && f.four === 4 && !f.out.length, `S78 ${w}: every face in a desk month cell is whole, the fourth and the red × too`, f);
+    if (SHOTS) for (const t of [false, true]) { await dark(A, t); await sleep(250); await A.shot(`${SHOTS}/s78-faces-${w}-${t ? 'dark' : 'light'}.png`) }
     await dark(A, false);
   }
   // This month (S74; the leader: "where are the days?"): every date keeps its
